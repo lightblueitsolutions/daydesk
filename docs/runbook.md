@@ -48,7 +48,7 @@ For the first one, a new one, or one who lost both the phone and the backup code
 
 ## Unlock the console
 
-After five failed tries, sign-in stops for 30 minutes and every Product Admin gets an email. Wait, and try again. If nobody of yours was trying, tell Claude the time of the email.
+After five failed tries, sign-in stops for 30 minutes and every Product Admin gets an email. Someone already signed in can go on. Wait 30 minutes, and try again. If nobody of yours was trying, tell Claude the time of the email.
 
 ## Lock or unlock a customer
 

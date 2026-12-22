@@ -317,6 +317,13 @@ begin
   return session;
 end $$;
 
+-- An address counts together with its whole network at home or in an office, because one person there can use any of them.
+create function app.console_address(from_ip text) returns text
+language sql immutable set search_path = '' as $$
+  select 'console address:' || app.scrambled(case when family(from_ip::inet) = 6
+    then host(network(set_masklen(from_ip::inet, 64))) else from_ip end);
+$$;
+
 -- 5 failures in 10 minutes lock the account, and the address they came from, for 30 minutes. A try is counted before it
 -- is judged, so tries sent at the same moment can't slip past. One that was right is taken back.
 create function app.console_count(who text, from_ip text) returns int
@@ -324,7 +331,7 @@ language plpgsql volatile set search_path = '' as $$
 declare
   waiting int := 0;
   counted text;
-  counts constant text[] := array['console:' || who, 'console address:' || app.scrambled(from_ip)];
+  counts constant text[] := array['console:' || who, app.console_address(from_ip)];
 begin
   -- Looked at first, so a try during the wait for one doesn't count for the other.
   select coalesce(max(ceil(extract(epoch from locked_until - now()))), 0)::int into waiting
@@ -342,21 +349,28 @@ end $$;
 create function app.console_uncount(who text, from_ip text) returns void
 language sql volatile set search_path = '' as $$
   update app.limits set hits = greatest(hits - 1, 0), locked_until = null
-  where key in ('console:' || who, 'console address:' || app.scrambled(from_ip)) and hits > 0;
+  where key in ('console:' || who, app.console_address(from_ip)) and hits > 0;
 $$;
 
 create function app.console_locked(who text, from_ip text) returns boolean
 language sql stable set search_path = '' as $$
   select exists (select from app.limits
-    where key in ('console:' || who, 'console address:' || app.scrambled(from_ip)) and locked_until > now());
+    where key in ('console:' || who, app.console_address(from_ip)) and locked_until > now());
 $$;
 
 -- Writes a failure down. When it was the one that started a lock, it answers with everyone who should hear of it.
+-- Strangers can go on for ever, so at most 60 of their failures an hour and one of their locks in 30 minutes are told.
 create function app.console_failure(admin uuid, who text, step text, from_ip text, device text) returns jsonb
 language plpgsql volatile set search_path = '' as $$
+declare
+  stranger constant boolean := starts_with(who, 'stranger ');
 begin
-  perform app.write_platform_audit(admin, 'Sign-in failed', null, step, ip => from_ip, device => device);
-  if not app.console_locked(who, from_ip) then
+  if not stranger or (app.hit('console strangers', 60, '1 hour', '1 hour')).wait_seconds = 0 then
+    perform app.write_platform_audit(admin, 'Sign-in failed', null, step, ip => from_ip, device => device);
+  end if;
+  if not app.console_locked(who, from_ip)
+    or (stranger and (app.hit('console strangers locked', 1, '30 minutes', '30 minutes')).wait_seconds > 0)
+  then
     return '[]';
   end if;
   perform app.write_platform_audit(admin, 'Sign-in locked', null, '30 minutes', ip => from_ip, device => device);
@@ -370,10 +384,21 @@ language sql stable set search_path = '' as $$
   select a from public.platform_admins a where a.email = lower(trim(typed)) and a.state = 'active';
 $$;
 
--- A Product Admin is counted under their id and an unknown email under itself, so both lock in the same way.
-create function app.console_name(admin uuid, typed text) returns text
+-- Someone who doesn't have the Product ID is counted as a stranger, known email or not. So nobody can keep a Product Admin
+-- out by failing in their name.
+create function app.stranger(typed_email text) returns text
 language sql immutable set search_path = '' as $$
-  select coalesce(admin::text, app.scrambled(lower(trim(typed))));
+  select 'stranger ' || app.scrambled(lower(trim(coalesce(typed_email, ''))));
+$$;
+
+-- Whose tries a sign-in, a set-up link or a session counts for. A session counts by itself, so a locked sign-in doesn't stop
+-- someone who is already in.
+create function app.console_counted(token_hash text) returns text
+language sql stable set search_path = '' as $$
+  select coalesce(
+    (select s.admin_id::text from public.platform_sign_ins s where s.token_hash = console_counted.token_hash),
+    (select a.id::text from public.platform_admins a where a.set_up_link_hash = console_counted.token_hash),
+    (select 'session ' || s.id from public.platform_sessions s where s.token_hash = console_counted.token_hash));
 $$;
 
 create function app.sign_in_on_its_way(sign_in_hash text, at_step text) returns public.platform_sign_ins
@@ -394,9 +419,10 @@ create function public.console_sign_in_start(
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   admin constant public.platform_admins := app.product_admin_by_email(typed_email);
-  waiting constant int := app.console_count(app.console_name(admin.id, typed_email), from_ip);
+  known constant boolean := admin.id is not null and app.is_product_id(typed_product_id);
+  waiting constant int := app.console_count(case when known then admin.id::text else app.stranger(typed_email) end, from_ip);
 begin
-  if waiting > 0 or admin.id is null or not app.is_product_id(typed_product_id) then
+  if waiting > 0 or not known then
     return jsonb_build_object('address', null, 'wait_seconds', waiting);
   end if;
   delete from public.platform_sign_ins where created_at < now() - interval '1 day';
@@ -428,7 +454,7 @@ declare
     (select a.id from public.platform_admins a where a.set_up_link_hash = console_sign_in_failed.token_hash),
     (app.product_admin_by_email(typed_email)).id);
 begin
-  return app.console_failure(admin, app.console_name(admin, typed_email),
+  return app.console_failure(admin, coalesce(app.console_counted(token_hash), app.stranger(typed_email)),
     case step when 'details' then 'Email, Product ID or password' when 'authenticator' then 'Authenticator code' end,
     from_ip, device);
 end $$;
@@ -443,12 +469,13 @@ create function public.console_authenticator_start(token_hash text, from_ip text
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   admin constant uuid := app.at_authenticator(token_hash);
+  who constant text := app.console_counted(token_hash);
   waiting int;
 begin
   if admin is null then
     return null;
   end if;
-  waiting := app.console_count(admin::text, from_ip);
+  waiting := app.console_count(who, from_ip);
   return jsonb_build_object('admin_id', admin, 'wait_seconds', waiting, 'secret', case when waiting = 0 then
     (select authenticator_secret from public.platform_admins where id = admin) end);
 end $$;
@@ -466,13 +493,14 @@ returns boolean
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   admin constant uuid := app.at_authenticator(token_hash);
+  who constant text := app.console_counted(token_hash);
 begin
   update public.platform_admins set authenticator_step = time_step where id = admin and authenticator_step < time_step;
   if not found then
     return false;
   end if;
   perform app.second_step_done(token_hash);
-  perform app.console_uncount(admin::text, from_ip);
+  perform app.console_uncount(who, from_ip);
   return true;
 end $$;
 
@@ -481,12 +509,13 @@ returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   admin constant uuid := app.at_authenticator(token_hash);
+  who constant text := app.console_counted(token_hash);
   waiting int;
 begin
   if admin is null then
     return null;
   end if;
-  waiting := app.console_count(admin::text, from_ip);
+  waiting := app.console_count(who, from_ip);
   if waiting > 0 then
     return jsonb_build_object('ok', false, 'wait_seconds', waiting, 'tell', '[]'::jsonb);
   end if;
@@ -494,10 +523,10 @@ begin
     where admin_id = admin and code_hash = typed_code_hash and used_at is null;
   if not found then
     return jsonb_build_object('ok', false, 'wait_seconds', 0,
-      'tell', app.console_failure(admin, admin::text, 'Backup code', from_ip, device));
+      'tell', app.console_failure(admin, who, 'Backup code', from_ip, device));
   end if;
   perform app.second_step_done(token_hash);
-  perform app.console_uncount(admin::text, from_ip);
+  perform app.console_uncount(who, from_ip);
   perform app.write_platform_audit(admin, 'Backup code used', ip => from_ip, device => device);
   return (
     select jsonb_build_object('ok', true, 'wait_seconds', 0, 'tell', jsonb_build_array(
@@ -552,7 +581,7 @@ begin
       'tell', app.console_failure(sign_in.admin_id, who, 'Emailed code', from_ip, device));
   end if;
   update public.platform_sign_ins set step = 'done', code_hash = null where id = sign_in.id;
-  delete from app.limits where key in ('console:' || who, 'console address:' || app.scrambled(from_ip));
+  delete from app.limits where key in ('console:' || who, app.console_address(from_ip));
   insert into public.platform_sessions (admin_id, token_hash, second_step_at, ip, device)
     values (sign_in.admin_id, new_session_hash, sign_in.second_step_at, from_ip::inet, left(device, 80));
   perform app.write_platform_audit(sign_in.admin_id, 'Signed in', ip => from_ip, device => device);
@@ -736,6 +765,8 @@ end $$;
 
 create function app.keep_answer(request uuid, answer jsonb) returns jsonb
 language sql volatile set search_path = '' as $$
+  -- A form isn't sent again after a day, and the answer can hold a contact's details.
+  delete from app.console_requests where created_at < now() - interval '1 day';
   insert into app.console_requests (id, answer) values (request, answer) returning answer;
 $$;
 
@@ -747,8 +778,13 @@ begin
   end if;
 end $$;
 
--- Works out seats and prices from what a form sent. `term_months` decides about the yearly discount.
-create function app.plan_from(typed jsonb, term_months int) returns public.subscriptions
+create function app.is_yearly(first_day date, last_day date) returns boolean
+language sql immutable set search_path = '' as $$
+  select last_day + 1 >= first_day + interval '1 year';
+$$;
+
+-- Works out seats and prices from what a form sent. A term of a year or more gets the yearly discount on list prices.
+create function app.plan_from(typed jsonb, yearly boolean) returns public.subscriptions
 language plpgsql stable set search_path = '' as $$
 declare
   plan public.subscriptions;
@@ -770,7 +806,7 @@ begin
     end if;
     plan.pc_price := coalesce(set_up.pc_list_price, 0);
     plan.work_price := coalesce(set_up.work_list_price, 0);
-    plan.discount_percent := case when term_months >= 12 then set_up.yearly_discount_percent else 0 end;
+    plan.discount_percent := case when yearly then set_up.yearly_discount_percent else 0 end;
   else
     perform app.need(plan.price = 'custom', 'price');
     perform app.need(plan.pc_seats = 0 or typed ->> 'pc_price' ~ '^[0-9]{1,8}(\.[0-9]{1,2})?$', 'pc_price');
@@ -851,7 +887,7 @@ begin
   perform app.need(char_length(trim(typed ->> 'basis_confirmed_by')) between 2 and 120, 'basis_confirmed_by');
   months := typed ->> 'months';
   starts_on := typed ->> 'starts_on';
-  plan := app.plan_from(typed, months);
+  plan := app.plan_from(typed, months >= 12);
   if exists (select from public.user_logins where email = new_email) then
     raise exception 'duplicate: email';
   end if;
@@ -928,28 +964,32 @@ declare
   session constant public.platform_sessions := app.console_writer(session_hash);
   before constant jsonb := app.answered_before(request_id);
   company constant public.entities := app.held_customer(customer);
-  was constant public.subscriptions := app.current_term(company.id);
+  now_or_next constant public.subscriptions := app.current_term(company.id);
+  was public.subscriptions;
+  changed public.subscriptions;
   plan public.subscriptions;
 begin
   if before is not null then
     return before;
   end if;
-  if was.id is null then
+  if now_or_next.id is null then
     raise exception 'not_found';
   end if;
-  plan := app.plan_from(typed, app.months_in(was.term_start, was.term_end));
-  update public.subscriptions set plan = plan.plan, pc_seats = plan.pc_seats, work_seats = plan.work_seats,
-    price = plan.price, pc_price = plan.pc_price, work_price = plan.work_price, discount_percent = plan.discount_percent
-    where id = was.id;
-  perform app.write_both_audits(session, company.id, 'Plan changed', null, app.term_details(was),
-    app.term_details(app.current_term(company.id)));
+  -- A term that was renewed early changes too, or the old plan would come back with it.
+  for was in
+    select * from public.subscriptions where entity_id = company.id and status = 'active'
+      and term_start >= now_or_next.term_start order by term_start
+  loop
+    plan := app.plan_from(typed, app.is_yearly(was.term_start, was.term_end));
+    update public.subscriptions set plan = plan.plan, pc_seats = plan.pc_seats, work_seats = plan.work_seats,
+      price = plan.price, pc_price = plan.pc_price, work_price = plan.work_price,
+      discount_percent = plan.discount_percent
+      where id = was.id returning * into changed;
+    perform app.write_both_audits(
+      session, company.id, 'Plan changed', null, app.term_details(was), app.term_details(changed));
+  end loop;
   return app.keep_answer(request_id, jsonb_build_object('below_lowest', app.below_lowest(plan)));
 end $$;
-
-create function app.months_in(first_day date, last_day date) returns int
-language sql immutable set search_path = '' as $$
-  select (extract(year from gap) * 12 + extract(month from gap))::int from (select age(last_day + 1, first_day) as gap) one;
-$$;
 
 create function public.customer_renew(session_hash text, request_id uuid, customer uuid, months int) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
@@ -959,6 +999,7 @@ declare
   company constant public.entities := app.held_customer(customer);
   last_one public.subscriptions;
   next_one public.subscriptions;
+  discount numeric;
 begin
   if before is not null then
     return before;
@@ -969,10 +1010,15 @@ begin
   if last_one.id is null then
     raise exception 'not_found';
   end if;
+  -- The prices stay as they were agreed. The yearly discount follows the length of the new term.
+  discount := case
+    when last_one.price = 'custom' or months < 12 then 0
+    when app.is_yearly(last_one.term_start, last_one.term_end) then last_one.discount_percent
+    else (select yearly_discount_percent from public.platform_settings) end;
   insert into public.subscriptions (entity_id, plan, pc_seats, work_seats, price, pc_price, work_price, discount_percent,
       currency, term_start, term_end)
     values (company.id, last_one.plan, last_one.pc_seats, last_one.work_seats, last_one.price, last_one.pc_price,
-      last_one.work_price, last_one.discount_percent, last_one.currency, last_one.term_end + 1,
+      last_one.work_price, discount, last_one.currency, last_one.term_end + 1,
       (last_one.term_end + 1 + make_interval(months => months))::date - 1)
     returning * into next_one;
   perform app.write_both_audits(session, company.id, 'Subscription renewed', null, null, app.term_details(next_one));

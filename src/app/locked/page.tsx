@@ -27,10 +27,10 @@ export default async function LockedPage() {
   const { company, contact, records_until, invoice } = notice;
   return (
     <BesideBrand
-      title={<h1 className="title">Your account is locked for non-payment.</h1>}
+      title={<h1 className="title">Your account is locked{contact && !invoice ? "" : " for non-payment"}.</h1>}
       words={
         contact
-          ? `Pay the overdue invoice to unlock at once. PCs keep capturing until ${day(records_until!)}, then stop.`
+          ? `${invoice ? "Pay the overdue invoice to unlock at once. " : ""}PCs keep capturing until ${day(records_until!)}, then stop.`
           : "Ask your company's DayDesk administrator to contact DayDesk."
       }
       foot={<span className="small mono">{host.startsWith("work.") ? "work.daydesk.in" : "monitor.daydesk.in"}</span>}
@@ -49,11 +49,11 @@ export default async function LockedPage() {
                 <span className="mono">{money(invoice.amount, invoice.currency)}</span> · due {day(invoice.due_on)}
               </p>
             )}
-            <p className="small muted">Contact DayDesk to pay.</p>
+            <p className="small muted">Contact DayDesk to {invoice ? "pay" : "unlock"}.</p>
             <div className="row">
               <ButtonLink
                 look="main"
-                href={`mailto:${contact}?subject=${encodeURIComponent(`Payment for ${company}`)}`}
+                href={`mailto:${contact}?subject=${encodeURIComponent(`${invoice ? "Payment" : "Locked account"} for ${company}`)}`}
               >
                 Contact DayDesk
               </ButtonLink>

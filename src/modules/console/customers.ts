@@ -245,9 +245,9 @@ export const createCustomer = (visit: SignedIn) =>
           link_hash: fingerprint(link),
         },
       );
-      // The first copy of this form already sent the invitation.
-      const sent = made.repeated || (await sendInvitation(visit, made, link));
-      return go(`/customers/${made.id}?done=${sent ? "created" : "not-invited"}${made.below_lowest ? "&low=yes" : ""}`);
+      // The first copy of this form made the invitation, and nobody knows here whether its email went out.
+      const done = made.repeated ? "again" : (await sendInvitation(visit, made, link)) ? "created" : "not-invited";
+      return go(`/customers/${made.id}?done=${done}${made.below_lowest ? "&low=yes" : ""}`);
     },
     (answers) => newCustomerPage(visit, answers),
     {
@@ -301,6 +301,7 @@ type Customer = {
 
 const doneWords: Record<string, string> = {
   created: "Customer created. The invitation is on its way.",
+  again: "Customer created. If the invitation doesn't arrive, send it again below.",
   "not-invited": "Customer created, but we couldn't send the invitation. Send it again below.",
   invited: "Invitation sent. The link before it has stopped working.",
   "invite-failed": "We couldn't send the email. Try again.",

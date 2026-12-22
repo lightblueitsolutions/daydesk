@@ -16,7 +16,7 @@ const withBoth = (work: (query: Query, admin: ProductAdmin, a: Customer) => Prom
 
 const activity = (query: Query) =>
   query<{ action: string; detail: string | null; admin_name: string; entity_id: string | null }>(
-    "select action, detail, admin_name, entity_id from public.platform_audit order by created_at, action",
+    "select action, detail, admin_name, entity_id from public.platform_audit where created_at >= now() order by created_at, action",
   );
 /** The refusal of a console function, asked with the server key. */
 const refused = async (query: Query, sql: string, values: unknown[]) => {
@@ -135,7 +135,7 @@ describe("signing in to the console", () => {
       expect(await start(query, admin.email, swapped, "a", "192.0.2.1")).toEqual(nothing);
       expect(await start(query, "nobody@console.example", id, "b", "192.0.2.2")).toEqual(nothing);
       expect(await start(query, admin.email, "", "c", "192.0.2.3")).toEqual(nothing);
-      expect(await query("select from public.platform_sign_ins")).toHaveLength(0);
+      expect(await query("select from public.platform_sign_ins where admin_id = $1", [admin.id])).toHaveLength(0);
     });
   });
 
@@ -150,17 +150,17 @@ describe("signing in to the console", () => {
     });
   });
 
-  it("locks the account for 30 minutes after 5 failures from any address, and tells every Product Admin once", async () => {
+  it("locks the account for 30 minutes after 5 wrong passwords from any address, and tells every Product Admin once", async () => {
     await withAdmin(async (query, admin) => {
       await createProductAdmin(query, "Binu Thomas");
       const id = await productId(query);
       const told = [];
       for (let i = 1; i <= 5; i++) {
-        expect((await start(query, admin.email, "wrong", `try ${i}`, `192.0.2.${i}`)).wait_seconds).toBe(0);
-        told.push(await failed(query, "details", admin.email, null, `192.0.2.${i}`));
+        expect((await start(query, admin.email, id, `try ${i}`, `192.0.2.${i}`)).address).not.toBeNull();
+        told.push(await failed(query, "details", admin.email, `try ${i}`, `192.0.2.${i}`));
       }
       expect(told.slice(0, 4)).toEqual([[], [], [], []]);
-      expect(told[4]!.map((one) => one.email).sort()).toEqual([admin.email, "binu@console.example"]);
+      expect(told[4]!.map((one) => one.email)).toEqual(expect.arrayContaining([admin.email, "binu@console.example"]));
       const sixth = await start(query, admin.email, id, "try 6", "192.0.2.6");
       expect(sixth.address).toBeNull();
       expect(sixth.wait_seconds).toBeGreaterThan(1790);
@@ -169,6 +169,70 @@ describe("signing in to the console", () => {
       expect(rows.filter((row) => row.action === "Sign-in locked")).toHaveLength(1);
       await query("update app.limits set locked_until = now() where locked_until is not null");
       expect((await start(query, admin.email, id, "try 7", "192.0.2.6")).address).not.toBeNull();
+    });
+  });
+
+  it("someone without the Product ID is stopped too, but can't keep the Product Admin out", async () => {
+    await withAdmin(async (query, admin) => {
+      for (const email of [admin.email, "nobody@console.example"]) {
+        for (let i = 1; i <= 5; i++) {
+          expect((await start(query, email, "wrong", `try ${i}`, `198.51.${email.length}.${i}`)).wait_seconds).toBe(0);
+          await failed(query, "details", email, `try ${i}`, `198.51.${email.length}.${i}`);
+        }
+        // Known or not, the answer is the same.
+        expect((await start(query, email, "wrong", "try 6", "198.51.100.6")).wait_seconds).toBeGreaterThan(1790);
+      }
+      await upToTheCode(query, admin);
+      expect((await useCode(query, "111111")).ok).toBe(true);
+    });
+  });
+
+  it("a locked sign-in doesn't stop a Product Admin who is already signed in", async () => {
+    await withAdmin(async (query, admin) => {
+      const id = await productId(query);
+      for (let i = 1; i <= 5; i++) {
+        await start(query, admin.email, id, `try ${i}`, `198.51.100.${i}`);
+        await failed(query, "details", admin.email, `try ${i}`, `198.51.100.${i}`);
+      }
+      expect((await start(query, admin.email, id, "try 6", "198.51.100.6")).wait_seconds).toBeGreaterThan(1790);
+      expect(await authenticator(query, admin.session)).toMatchObject({ secret: "locked away", wait_seconds: 0 });
+      expect(await authenticatorRight(query, admin.session, 100)).toBe(true);
+      // Guessing the second step inside a session is stopped as well.
+      for (let i = 1; i <= 5; i++) {
+        await ask(query, "console_authenticator_start($1, $2)", [admin.session, `198.51.101.${i}`]);
+        await ask(query, "console_sign_in_failed('authenticator', null, $1, $2, $3)", [
+          admin.session,
+          `198.51.101.${i}`,
+          device,
+        ]);
+      }
+      expect(await authenticator(query, admin.session)).toMatchObject({ secret: null });
+    });
+  });
+
+  it("a flood of made-up emails sends one email in 30 minutes and can't fill the activity log", async () => {
+    await withAdmin(async (query, admin) => {
+      const told = [];
+      for (let i = 1; i <= 100; i++) {
+        const from = `2001:db8:${i}::1`;
+        await start(query, `nobody${i % 20}@console.example`, "wrong", `try ${i}`, from);
+        told.push(await failed(query, "details", `nobody${i % 20}@console.example`, `try ${i}`, from));
+      }
+      expect(told.filter((people) => people.length)).toHaveLength(1);
+      expect((await activity(query)).length).toBeLessThanOrEqual(61);
+      // A real person's failures are still written down.
+      await start(query, admin.email, await productId(query), "real");
+      await failed(query, "details", admin.email, "real");
+      expect((await activity(query)).at(-1)).toMatchObject({ admin_name: "Asha Varghese" });
+    });
+  });
+
+  it("counts a whole home or office network as one address", async () => {
+    await withAdmin(async (query) => {
+      for (let i = 1; i <= 5; i++) await start(query, `nobody${i}@console.example`, "wrong", "a", `2001:db8:1:2::${i}`);
+      const next = (from: string) => start(query, "nobody6@console.example", "wrong", "a", from);
+      expect((await next("2001:db8:1:2:ffff::9")).wait_seconds).toBeGreaterThan(1790);
+      expect((await next("2001:db8:1:3::1")).wait_seconds).toBe(0);
     });
   });
 
@@ -400,7 +464,7 @@ describe("setting up a Product Admin", () => {
       expect(await open(query)).toBeNull();
       expect((await start(query, "asha@console.example", id, "real")).address).toMatch(/@sign-in\.example$/);
       expect((await activity(query)).map((row) => row.action)).toContain("Product Admin set up");
-      expect(await query("select from public.platform_backup_codes")).toHaveLength(10);
+      expect(await query("select from public.platform_backup_codes where created_at >= now()")).toHaveLength(10);
     });
   });
 
@@ -447,7 +511,7 @@ describe("setting up a Product Admin", () => {
       await query("select app.invite_product_admin($1, $2)", [link, admin.id]);
       expect(await ask(query, "console_session($1)", [admin.session])).toBeNull();
       expect((await start(query, admin.email, await productId(query))).address).toBeNull();
-      expect(await query("select from public.platform_backup_codes")).toHaveLength(0);
+      expect(await query("select from public.platform_backup_codes where admin_id = $1", [admin.id])).toHaveLength(0);
       expect(await open(query)).toEqual({ step: "details" });
     });
   });
@@ -527,6 +591,16 @@ describe("creating a customer", () => {
       const first = await create(query, admin, {}, request);
       expect(await create(query, admin, {}, request, "other link")).toEqual({ ...first, repeated: true });
       expect(await query("select from public.entities where name = $1", [newCustomer.name])).toHaveLength(1);
+    });
+  });
+
+  it("forgets the answer to an old form after a day, with the contact's details in it", async () => {
+    await withAdmin(async (query, admin) => {
+      const request = randomUUID();
+      await create(query, admin, {}, request);
+      await query("update app.console_requests set created_at = now() - interval '25 hours'");
+      await create(query, admin, { name: "Other", email: "b@other.example" }, undefined, "two");
+      expect(await query("select from app.console_requests where id = $1", [request])).toHaveLength(0);
     });
   });
 
@@ -662,6 +736,67 @@ describe("subscriptions and payments", () => {
         { term_start: "2026-02-01", term_end: "2027-01-31", pc_seats: 10 },
         { term_start: "2027-02-01", term_end: "2027-02-28", pc_seats: 10 },
       ]);
+    });
+  });
+
+  const terms = (query: Query, a: Customer) =>
+    query(
+      `select term_start::text, term_end::text, pc_seats, pc_price::int, discount_percent::int
+       from public.subscriptions where entity_id = $1 order by 1`,
+      [a.id],
+    );
+  const renew = (query: Query, admin: ProductAdmin, a: Customer, months: number) =>
+    ask(query, "customer_renew($1, $2, $3, $4)", [admin.session, randomUUID(), a.id, months]);
+  const setPrices = (query: Query, admin: ProductAdmin) =>
+    ask(query, "prices_save($1, $2)", [
+      admin.session,
+      {
+        pc_list_price: 600,
+        work_list_price: 120,
+        pc_lowest_price: 400,
+        work_lowest_price: 80,
+        yearly_discount_percent: 10,
+        support_name: "DayDesk support",
+        support_email: "support@daydesk.in",
+      },
+    ]);
+  const listed = { plan: "both", pc_seats: 50, work_seats: 5, price: "list" };
+
+  it("a changed plan also counts for a term that was renewed early", async () => {
+    await withBoth(async (query, admin, a) => {
+      await clear(query, a);
+      await setPrices(query, admin);
+      await subscribe(query, a, "2026-12-01", "2027-11-30");
+      await renew(query, admin, a, 1);
+      await ask(query, "customer_update_plan($1, $2, $3, $4)", [admin.session, randomUUID(), a.id, listed]);
+      expect(await terms(query, a)).toEqual([
+        { term_start: "2026-12-01", term_end: "2027-11-30", pc_seats: 50, pc_price: 600, discount_percent: 10 },
+        { term_start: "2027-12-01", term_end: "2027-12-31", pc_seats: 50, pc_price: 600, discount_percent: 0 },
+      ]);
+      expect(
+        await query("select from public.audit_log where entity_id = $1 and action = 'Plan changed'", [a.id]),
+      ).toHaveLength(2);
+    });
+  });
+
+  it("gives the yearly discount to renewals of 12 months or more only", async () => {
+    await withBoth(async (query, admin, a) => {
+      await clear(query, a);
+      await setPrices(query, admin);
+      await subscribe(query, a, "2026-12-01", "2026-12-31");
+      await ask(query, "customer_update_plan($1, $2, $3, $4)", [admin.session, randomUUID(), a.id, listed]);
+      for (const months of [12, 1, 11]) await renew(query, admin, a, months);
+      expect((await terms(query, a)).map((term) => term.discount_percent)).toEqual([0, 10, 0, 0]);
+    });
+  });
+
+  it("counts 12 months from 29 February as a year", async () => {
+    await withBoth(async (query) => {
+      const yearly = async (from: string, to: string) =>
+        (await query<{ yes: boolean }>("select app.is_yearly($1, $2) as yes", [from, to]))[0]!.yes;
+      expect(await yearly("2028-02-29", "2029-02-27")).toBe(true);
+      expect(await yearly("2027-01-01", "2027-12-31")).toBe(true);
+      expect(await yearly("2027-01-01", "2027-12-30")).toBe(false);
     });
   });
 

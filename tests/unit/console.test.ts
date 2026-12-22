@@ -10,7 +10,12 @@ const at = (host: string) => new Headers({ host });
 describe("the console's address", () => {
   it("is the real one on the live site only, and a local one for tests", () => {
     vi.stubEnv("VERCEL_ENV", "production");
-    expect(isConsoleHost(at("product.admin.console.daydesk.in"))).toBe(true);
+    for (const host of [
+      "product.admin.console.daydesk.in",
+      "Product.Admin.Console.DayDesk.in",
+      "product.admin.console.daydesk.in.:443",
+    ])
+      expect(isConsoleHost(at(host)), host).toBe(true);
     for (const host of ["monitor.daydesk.in", "product.admin.console.localhost", "x.product.admin.console.daydesk.in"])
       expect(isConsoleHost(at(host)), host).toBe(false);
     vi.stubEnv("VERCEL_ENV", "preview");

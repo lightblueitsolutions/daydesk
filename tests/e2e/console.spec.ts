@@ -101,6 +101,16 @@ test.describe("the console's own address", () => {
       expect(answer.status()).toBe(403);
     }
   });
+
+  test("answers a form it can't read like any wrong form, with the same strict headers", async ({ request }) => {
+    const answer = await request.post(`http://127.0.0.1:${sitePort}/sign-in`, {
+      headers: { host: consoleHost, "sec-fetch-site": "same-origin" },
+      data: { email: "a@b.test" },
+    });
+    expect(answer.status()).toBe(422);
+    expect(await answer.text()).toContain(incorrect);
+    expect(answer.headers()["content-security-policy"]).toContain("default-src 'none'");
+  });
 });
 
 test.describe("console sign-in", () => {
@@ -117,6 +127,11 @@ test.describe("console sign-in", () => {
     await page.goto(`${consoleSite}/sign-in/authenticator`);
     await box(page, "Authenticator code").fill(await admin.code());
     await page.getByRole("button", { name: "Continue" }).click();
+
+    // When the email couldn't be sent, nothing says that it was.
+    await page.goto(`${consoleSite}/sign-in/email-code?say=not-sent`);
+    await expect(alert(page)).toHaveText("We couldn't send the email. Try again.");
+    await expect(page.getByText("We sent")).toHaveCount(0);
 
     const email = await newestEmailTo(admin.email);
     expect(email.subject).toMatch(/^Admin console sign-in code: \d{6}$/);
@@ -165,10 +180,10 @@ test.describe("console sign-in", () => {
     await expect(alert(page)).toHaveText(incorrect);
   });
 
-  test("locks for 30 minutes after 5 failures and emails the Product Admins", async ({ page }) => {
+  test("locks for 30 minutes after 5 wrong passwords and emails the Product Admins", async ({ page }) => {
     const admin = await newProductAdmin();
     for (let i = 0; i < 5; i++) {
-      await firstStep(page, admin.email, "wrong");
+      await firstStep(page, admin.email, await productId(), "wrong");
       await expect(alert(page)).toHaveText(i < 4 ? incorrect : "Too many tries. Try again in 30 minutes.");
     }
     const email = await newestEmailTo(admin.email);
@@ -271,6 +286,20 @@ test.describe("customers", () => {
     await page.getByRole("button", { name: "Create customer" }).click();
     await expect(page.getByRole("status")).toHaveText("Customer created. The invitation is on its way.");
     await expect(page.getByRole("heading", { name })).toBeVisible();
+
+    // The same form once more, as when the first answer never came. It can't promise an email.
+    const [first] = await sql<{ id: string }>("select id from app.console_requests where answer ->> 'email' = $1", [
+      email,
+    ]);
+    await page.goto(`${consoleSite}/customers/new`);
+    await fillCustomer(page, name, email);
+    await page
+      .locator("input[name=request]")
+      .evaluate((input, id) => ((input as HTMLInputElement).value = id), first!.id);
+    await page.getByRole("button", { name: "Create customer" }).click();
+    await expect(page.getByRole("status")).toHaveText(
+      "Customer created. If the invitation doesn't arrive, send it again below.",
+    );
 
     const invitation = await newestEmailTo(email);
     expect(invitation.subject).toBe(`${name}: your DayDesk invitation`);

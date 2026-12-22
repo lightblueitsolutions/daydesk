@@ -26,7 +26,7 @@ import {
   useAuthenticator,
   useEmailCode,
 } from "./sign-in";
-import { visitOf, type Visit } from "./visit";
+import { report, visitOf, type Visit } from "./visit";
 
 type Answer<V> = (visit: V) => Response | Promise<Response>;
 
@@ -47,7 +47,7 @@ const outside: Record<string, Answer<Visit>> = {
 /** Everything else is for a signed-in Product Admin only. Each has the name it goes by when it can't be read. */
 const inside: Record<string, [string, Answer<SignedIn>]> = {
   "GET /": ["Customers", customersPage],
-  "GET /customers/new": ["Create a customer", (visit) => newCustomerPage(visit)],
+  "GET /customers/new": ["The form", (visit) => newCustomerPage(visit)],
   "POST /customers/new": ["Create a customer", createCustomer],
   "GET /customers/*": ["Customer", (visit) => customerPage(visit)],
   "POST /customers/*": ["Customer", changeCustomer],
@@ -59,8 +59,18 @@ const inside: Record<string, [string, Answer<SignedIn>]> = {
   "POST /backup-codes": ["Backup codes", makeBackupCodes],
 };
 
-/** Answers every request to the console's address. The proxy leads them here, and this checks the address again. */
+/** Answers every request to the console's address. */
 export async function openConsole(request: NextRequest, path: string[]): Promise<Response> {
+  try {
+    return await answerTo(request, path);
+  } catch (error) {
+    report(error);
+    return plain(500, "Something went wrong. Try again.");
+  }
+}
+
+/** The proxy leads requests here, and this checks the address again. */
+async function answerTo(request: NextRequest, path: string[]): Promise<Response> {
   if (!isConsoleHost(request.headers)) return notFound();
   const method = request.method === "POST" ? "POST" : "GET";
   // Browsers say where a form was sent from. Only the console's own pages may send one.
@@ -70,7 +80,7 @@ export async function openConsole(request: NextRequest, path: string[]): Promise
   const names = [exact, path.length === 2 ? `${method} /${path[0]}/*` : exact];
 
   const open = names.map((name) => Object.hasOwn(outside, name) && outside[name]).find(Boolean);
-  if (open) return open(await visitOf(request, path));
+  if (open) return await open(await visitOf(request, path));
   const page = names.map((name) => Object.hasOwn(inside, name) && inside[name]).find(Boolean);
   if (!page) return notFound();
   const visit = await signedIn(await visitOf(request, path));

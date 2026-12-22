@@ -85,7 +85,8 @@ async function checkSession(request: NextRequest): Promise<{ state: State; chang
     const { data, error } = await person.auth.getSession();
     if (error && !(isAuthApiError(error) && error.status < 500 && error.status !== 429)) return undefined;
     if (!data.session) return "ended";
-    if (request.headers.get("sec-fetch-dest") === "empty") return "unknown";
+    // A person who was just turned away comes to the sign-in page. Only the check knows if the company was locked.
+    if (request.headers.get("sec-fetch-dest") === "empty" && request.nextUrl.pathname !== signIn) return "unknown";
     const check = await person.rpc("session_check");
     if (check.error) return check.status === 401 ? "ended" : "unknown";
     if (!check.data) return "ended";

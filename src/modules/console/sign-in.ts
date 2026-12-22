@@ -63,7 +63,7 @@ export async function signIn(visit: Visit) {
       await ask("console_password_right", { sign_in_hash: fingerprint(token), from_ip: visit.from_ip });
       return setCookie(go("/sign-in/authenticator"), cookies.signIn, token, 900);
     }
-    const locked = await failed(visit, "details", { email });
+    const locked = await failed(visit, "details", { email, token: fingerprint(token) });
     await longEnough;
     return again(locked ? tooManyTries(1800) : incorrect);
   } catch (error) {
@@ -120,7 +120,7 @@ export const emailCodePage = ({ query }: Visit, problem = aboutTheCode[query.get
   page({
     title: "Emailed code",
     problem,
-    body: html`<p>We sent a 6-digit code to your email. It works for 10 minutes.</p>
+    body: html`${problem !== aboutTheCode["not-sent"] && html`<p>We sent a 6-digit code to your email. It works for 10 minutes.</p>`}
       ${form(
         "/sign-in/email-code",
         "Sign in",

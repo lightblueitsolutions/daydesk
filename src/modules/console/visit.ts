@@ -25,8 +25,9 @@ export type Visit = {
 export async function visitOf(request: NextRequest, path: string[]): Promise<Visit> {
   const { device, browser } = deviceFrom(request.headers.get("user-agent") ?? "");
   const typed: Record<string, string> = {};
-  if (request.method === "POST")
-    for (const [name, value] of await request.formData()) if (typeof value === "string") typed[name] = value;
+  // A form that can't be read counts as an empty one.
+  const sent = request.method === "POST" ? await request.formData().catch(() => []) : [];
+  for (const [name, value] of sent) if (typeof value === "string") typed[name] = value;
   return {
     request,
     path,

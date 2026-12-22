@@ -49,6 +49,31 @@ test("everyone in a locked company sees the lock page and nothing else, until it
   await expect(page).toHaveURL("/me-profile");
 });
 
+test("someone inside DayDesk when the company is locked is led to the lock page by the next link", async ({ page }) => {
+  const customer = await lockedCustomer();
+  const person = await customer.add("super_admin");
+  await signIn(page, person.username);
+  await expect(page.getByRole("navigation").first()).toBeVisible();
+  await customer.lock();
+  await page.getByRole("link", { name: "Monitor" }).first().click();
+  await expect(page).toHaveURL("/locked");
+});
+
+test("a company locked without an unpaid invoice isn't asked to pay one", async ({ page }) => {
+  const customer = await lockedCustomer();
+  const person = await customer.add("super_admin");
+  await sql(
+    "update public.payments set status = 'paid', paid_on = '2026-12-01', reference = 'NEFT 1' where entity_id = $1",
+    [customer.id],
+  );
+  await customer.lock();
+  await signIn(page, person.username);
+  await expect(page).toHaveURL("/locked");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your account is locked.");
+  await expect(page.locator("main:visible")).toContainText("Contact DayDesk to unlock.");
+  await expect(page.locator("main:visible")).not.toContainText(/invoice|pay/i);
+});
+
 test("the lock page isn't there for anyone else", async ({ page }) => {
   await page.goto("/locked");
   await expect(page).toHaveURL("/sign-in");

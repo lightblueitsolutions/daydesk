@@ -95,3 +95,6 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M8 | Locking is one date on the customer, checked where the database asks who is signed in | One check closes every table and function at once, also for people already signed in | A check on each page |
 | 2026-12-23 | M8 | The locked page also has Sign out and the light and dark switch | A person with two accounts could otherwise not leave it | The page without a way out |
 | 2026-12-23 | M8 | Demo Exports has a yearly plan with paid sample invoices | The console and the later Subscription page need something to show | An empty console |
+| 2026-12-23 | M8 | Failed tries without the right Product ID are counted apart from those with it | Anyone who knows a Product Admin's email could otherwise keep them out for ever | One count for both |
+| 2026-12-23 | M8 | A changed plan also changes a term that was already renewed. The prices of a renewal stay as agreed, and the yearly discount follows the new term's length | The old plan would otherwise come back with the next term | Changing the current term only |
+| 2026-12-23 | M8 | Export on the locked page comes with exports themselves | Nothing can be exported yet, and 03-screens.md S78 keeps it for the Super Admin | A button that does nothing |
