@@ -9,6 +9,7 @@ The order and the tests for each milestone are in 06-build-plan.md.
 | M0.2 Look and frame | Done | The rail, menu, top bar, banner, table, pop-up, notifications panel and the four states are within 2% of the prototype at 1,280 px, light and dark; the table also on a phone. |
 | M0.3 Customers kept apart | Done | Every table is tested with customer A against customer B. Demo Exports is in place with the prototype's made-up people. |
 | M0.4 Sign-in | Built, waiting for release | Sign in, forgot password, emailed codes, invitations, first-time password, session ended, and the Account part of My profile. The screens are within 2% of the prototype at 1,280 px, light and dark. |
+| M1 The program joins and stays alive | In progress | The Windows program, its tables, its checked functions and its addresses on the site are built. An install trial on Windows 10 passed, against a stand-in server. S13 and S14 come next, then the tests on a real PC below. |
 
 ## Stand-ins
 
@@ -20,8 +21,21 @@ Outside services or keys that are missing. Each is built and tested against a st
 | `SEND_EMAIL_HOOK_SECRET` | Not needed: DayDesk sends every code itself | None |
 | `SMS_PROVIDER_API_KEY` | SMS stays off | Later |
 | Keys that Vercel holds for production only | Screens that need them say so on previews | All previews |
+| A real PC joined to the live site | The install trial against a stand-in server on GitHub's Windows machine. The site's own tests send the same example messages to the real addresses | M1 |
+| A certificate to sign the Windows program | The program is unsigned. It is for internal trials only | M1; signing is needed before the pilot |
+
+## Still to be tested on a real PC
+
+- M1: the company code comes from `enrolment_code_renew`, which a signed-in Admin runs. No code exists before that, so this waits for sign-in (M0.4).
+- M1: install with a company code against the live site. The PC shows as Unassigned within 2 minutes.
+- M1: a stop on that PC appears on One PC, with one alert.
+- M1: the clock set 12 minutes off shows as flagged on One PC.
+- M1: the program starts again by itself after Windows restarts, and that isn't reported as a stop.
+- M1: Microsoft Defender switched on during an install. It is off on GitHub's machine, so the trial there says nothing about it.
+- M1: a full working day of check-ins, with sleep and lost internet in between.
 
 ## Needed before the pilot
 
 - In Supabase, under Authentication: switch off new sign-ups, and ask for passwords of at least 8 characters with letters and digits. A sign-up made around DayDesk opens nothing, and its own forms already ask for such a password; this is a second lock. Also switch on "IP address forwarding" under Rate Limits, so that people at different companies don't share one limit.
 - Windows 11 test, needed before the pilot. Windows builds and tests run on one Windows 10 PC until then.
+- The Windows program signed with a certificate.
