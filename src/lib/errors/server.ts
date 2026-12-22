@@ -6,7 +6,8 @@ export function startErrorReports() {
     ...errorReportOptions,
     dsn: process.env.SENTRY_DSN,
     integrations: (defaults) => [
-      ...defaults.filter((part) => !isVisitCounter(part)),
+      // "Http" counts every request, so its server half is added again with counting off.
+      ...defaults.filter((part) => !isVisitCounter(part) && part.name !== "Http"),
       Sentry.httpServerIntegration({ sessions: false }),
     ],
   });
