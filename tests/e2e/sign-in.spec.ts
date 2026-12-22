@@ -401,9 +401,13 @@ test.describe("a preview link", () => {
     const person = await (await newCustomer()).add("super_admin");
     await signIn(page, person.username);
     await expect(page.getByText(/^Sign-in details incorrect/)).toBeVisible();
+    // Nothing there can check a second step, so it is left out.
     await openDemoPerson("divya.n");
     await signIn(page, "divya.n");
     await expect(page).toHaveURL("/me-profile");
+    await expect(page.getByText("Required for your role")).toBeVisible();
+    await page.goto("/two-factor/set-up");
+    await expect(page.getByText("Codes aren't available on preview links.")).toBeVisible();
     await page.context().clearCookies();
     for (const address of ["/forgot-password", "/sign-in/code"]) {
       await page.goto(address);

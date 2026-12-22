@@ -44,5 +44,7 @@ export type FrameProps = {
   person: { name: string; shownAs: string; role: string; profile?: string };
   /** `closed` holds the ids in this device's "closed-banners" cookie, so that a closed one is never drawn. */
   announcements?: { messages: { id: string; text: string }[]; closed: string[] };
+  /** What this person still has to do, with the page to do it on. */
+  reminders?: { text: string; href: string; label: string }[];
   signOut: () => Promise<void>;
 };

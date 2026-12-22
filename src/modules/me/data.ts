@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { asPerson, run } from "@/lib/database/clients";
 import { askedPage } from "@/lib/database/visitor";
-import { signInPage } from "@/modules/sign-in/addresses";
+import { wayBack } from "@/modules/sign-in/server";
 
 export type Me = {
   id: string;
@@ -16,6 +16,7 @@ export type Me = {
   email: string;
   mobile: string | null;
   role: string;
+  super_admin: boolean;
   reports_to: string | null;
   location: string;
   area: string;
@@ -23,11 +24,16 @@ export type Me = {
   company: string;
   org_id: string;
   rights: string[];
+  /** When two-factor starts, for someone who still has to set it up. */
+  two_factor_by: string | null;
+  /** They give or get Super Admin, and it isn't finished yet. */
+  handover: boolean;
+  no_backup_codes: boolean;
 };
 
 /** Who is signed in, asked once for a whole page. */
 export const getMe = cache(async () => {
   const me = await run<Me | null>(await asPerson(), "me");
-  if (!me) redirect(signInPage({ say: "ended", next: await askedPage() }));
+  if (!me) redirect(await wayBack(await askedPage()));
   return me;
 });

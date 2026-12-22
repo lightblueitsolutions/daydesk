@@ -1,9 +1,10 @@
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { createPool, type Row } from "../db/client";
 import { localDatabase } from "./local-database";
-import { emailAddress } from "./stand-ins";
+import { codeAt, encryptSecret, newSecret } from "../../src/lib/two-factor";
+import { emailAddress, testAuthenticatorKey } from "./stand-ins";
 
 export const password = "Made-up-1";
 
@@ -21,14 +22,18 @@ export async function makeSignIn() {
   return made.data.user.id;
 }
 
-/** A new made-up customer with nobody in it yet. Each test makes its own, so tests can run side by side. */
-export async function newCustomer(name = "Test Traders") {
+/**
+ * A new made-up customer with nobody in it yet. Each test makes its own, so tests can run side by side. Its roles don't
+ * ask for two-factor, unless the test is about that.
+ */
+export async function newCustomer(name = "Test Traders", { twoFactor = false } = {}) {
   const [entity] = await sql<{ id: string }>(
     `insert into public.entities (org_id, name, short_name, support_name, support_email, support_phone)
      values (app.new_org_id(), $1, $1, 'Help desk', 'help@mail.test', '+910000000000') returning id`,
     [name],
   );
   await sql("select app.create_default_roles($1)", [entity!.id]);
+  if (!twoFactor) await sql("update public.roles set two_factor = 'off' where entity_id = $1", [entity!.id]);
   const [place] = await sql<{ id: string }>(
     "insert into public.locations (entity_id, name, short_name) values ($1, 'Head Office', 'HO') returning id",
     [entity!.id],
@@ -89,6 +94,45 @@ export async function signIn(page: Page, name: string, secret = password) {
   await box(page, "Password").fill(secret);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
+
+/** Opens a page as one of Demo Exports' people, whose roles ask for two-factor. The second step is taken as done. */
+export async function openAsDemoPerson(page: Page, username: string, address = "/me-profile") {
+  await openDemoPerson(username);
+  await signIn(page, username);
+  await page.waitForURL(/\/two-factor/);
+  await sql(
+    `update public.sessions s set second_step_at = now(), second_step_method = 'app' from public.user_logins l
+     where l.user_id = s.user_id and l.username = $1 and s.second_step_at is null`,
+    [username],
+  );
+  await page.goto(address);
+}
+
+/** Sets the authenticator app up for a person, and answers with a way to read its codes. */
+export async function giveApp(person: { id: string }) {
+  process.env.TOTP_ENCRYPTION_KEY = testAuthenticatorKey;
+  const secret = newSecret();
+  await sql(
+    `insert into public.two_factor_methods (entity_id, user_id, kind, secret, last_used_step)
+     select entity_id, id, 'app', $2, 0 from public.users where id = $1`,
+    [person.id, encryptSecret(secret, person.id)],
+  );
+  await sql("update public.user_logins set two_factor_on = true where user_id = $1", [person.id]);
+  return {
+    secret,
+    /** The code the app shows now. A used one is forgotten first, so a test doesn't wait for the next. */
+    code: async () => {
+      await sql("update public.two_factor_methods set last_used_step = 0 where user_id = $1", [person.id]);
+      return codeOf(secret);
+    },
+  };
+}
+
+/** The code that a phone with this secret shows now. */
+export const codeOf = (secret: string) => codeAt(secret, Math.floor(Date.now() / 30_000));
+
+/** Presses a switch where a person does: on the part that shows. */
+export const flip = (choice: Locator) => choice.locator("..").click();
 
 type Email = { to: string; subject: string; text: string };
 export const emailsTo = async (address: string): Promise<Email[]> =>

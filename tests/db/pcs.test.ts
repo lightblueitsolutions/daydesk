@@ -369,11 +369,10 @@ describe("cancelling and renewing", () => {
       const signIn = randomUUID();
       await query("insert into auth.users (id, email) values ($1, 'lock-test@example.com')", [signIn]);
       await query("update public.user_logins set auth_user_id = $1 where user_id = $2", [signIn, demo!.person]);
-      await query("insert into public.sessions (entity_id, user_id, auth_session_id) values ($1, $2, $3)", [
-        demo!.customer,
-        demo!.person,
-        signIn,
-      ]);
+      await query(
+        "insert into public.sessions (entity_id, user_id, auth_session_id, second_step_at) values ($1, $2, $3, now())",
+        [demo!.customer, demo!.person, signIn],
+      );
       const busy = (table: string, id: string) =>
         trial(pool, (other) =>
           refusal(other, `select from public.${table} where id = $1 for no key update nowait`, [id]),

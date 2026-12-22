@@ -8,7 +8,8 @@ The order and the tests for each milestone are in 06-build-plan.md.
 | M0.1 Project set-up and first release | Done | A planted failing test and a made-up key turned the checks red. |
 | M0.2 Look and frame | Done | The rail, menu, top bar, banner, table, pop-up, notifications panel and the four states are within 2% of the prototype at 1,280 px, light and dark; the table also on a phone. |
 | M0.3 Customers kept apart | Done | Every table is tested with customer A against customer B. Demo Exports is in place with the prototype's made-up people. |
-| M0.4 Sign-in | Built, waiting for release | Sign in, forgot password, emailed codes, invitations, first-time password, session ended, and the Account part of My profile. The screens are within 2% of the prototype at 1,280 px, light and dark. |
+| M0.4 Sign-in | Done | Sign in, forgot password, emailed codes, invitations, first-time password, session ended, and the Account part of My profile. The screens are within 2% of the prototype at 1,280 px, light and dark. |
+| M0.5 Two-factor and safety | Built, waiting for release | Authenticator app, emailed codes and backup codes, remembered computers, two-factor for each role, automatic sign-out, signed-in devices and handing Super Admin over. Authenticator secrets are encrypted. My profile, Security and Sign-in and the hand-over page are within 2% of the prototype at 1,280 px, light and dark. |
 | M1 The program joins and stays alive | Built, waiting for the tests on a real PC | The Windows program, its tables, its checked functions and its addresses on the site are built. An install trial on Windows 10 passed, against a stand-in server. All PCs (S13) and One PC's health (S14) are within 2% of the prototype at 1,280 px, light and dark. What only a real PC can prove is listed below. |
 | M2 PC set-up, people and the notice | Unfinished: the database is built, the screens and the Windows program are not | Who uses each PC and when, Windows accounts, hardware, and the record of who confirmed the notice. The program's part (the notice, new accounts, hardware) is waiting for a review and a real PC. |
 | M3 Activity: worked, idle, apps and sites | Unfinished: the database is built, the screens and the Windows program are not | Minutes, apps and websites, productivity lists and the daily summaries, tested with made-up device data. Test 2 (overnight work counts on the day its shift started) waits for shifts in M11; until then a day runs from midnight to midnight, as 06-build-plan.md section 7 allows. |
@@ -20,7 +21,7 @@ Outside services or keys that are missing. Each is built and tested against a st
 
 | Missing | Stand-in | Needed for |
 |---|---|---|
-| `ZOHO_CPAAS_EMAIL_KEY`, `EMAIL_API_URL`, `EMAIL_FROM` | The tests send to a stand-in. On the live site no code arrives until these exist | M0.4: invitations and codes |
+| `ZOHO_CPAAS_EMAIL_KEY`, `EMAIL_API_URL`, `EMAIL_FROM` | The tests send to a stand-in. On the live site no code arrives until these exist | M0.4: invitations and codes. M0.5: emailed second steps and hand-over codes. Until then a second step needs an authenticator app |
 | The same email keys, for the console | The tests send the console's code to a stand-in. On the live site its last sign-in step can't be passed until the keys exist, and nothing takes its place | M8: signing in to the console |
 | A real Product Admin | A made-up one, in the tests only. The owner sets up their own from a private link | M8: using the console |
 | `SEND_EMAIL_HOOK_SECRET` | Not needed: DayDesk sends every code itself | None |

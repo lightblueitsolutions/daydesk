@@ -1,0 +1,127 @@
+import "server-only";
+
+import { createHash, randomBytes, randomInt } from "node:crypto";
+import * as Sentry from "@sentry/nextjs";
+import { cookies, headers } from "next/headers";
+import { redirect, unstable_rethrow } from "next/navigation";
+import { after } from "next/server";
+import { asPerson, asServer, DatabaseRefusal, run } from "@/lib/database/clients";
+import { cookieDomain, cookieOptions } from "@/lib/database/cookie";
+import { serverKey } from "@/lib/database/keys";
+import { siteHost, visitorAddress, visitorPlace } from "@/lib/database/visitor";
+import { sendEmail } from "@/lib/email";
+import type { Me } from "@/modules/me/data";
+import type { FormAnswer } from "@/ui/form";
+import { arrivedCookie, landing, signInPage, siteAddress, stepPage, steps } from "./addresses";
+import { deviceFrom } from "./device";
+import { codeEmail } from "./emails";
+
+export type Person = Awaited<ReturnType<typeof asPerson>>;
+
+export const words = (typed: FormData, name: string) => String(typed.get(name) ?? "").trim();
+export const secret = (typed: FormData, name: string) => String(typed.get(name) ?? "");
+export const fingerprint = (text: string) => createHash("sha256").update(text).digest("hex");
+export const newCode = () => String(randomInt(1_000_000)).padStart(6, "0");
+
+/** Reports a failure and says something plain. Moving to another page also arrives as an error, and goes on. */
+export function failed(error: unknown, problem: string, typed: FormAnswer["typed"] = {}): FormAnswer {
+  unstable_rethrow(error);
+  Sentry.captureException(error);
+  return { problem, typed };
+}
+
+/** Work that the person doesn't wait for, so its time and its failures don't tell a stranger who has an account. */
+export const later = (work: () => Promise<unknown>) =>
+  after(() => work().catch((error) => void Sentry.captureException(error)));
+
+type Owed = { must_change_password: boolean; second_step: "code" | "set_up" | null };
+type Check = Owed & { locked: boolean };
+type Going = { next?: string; site?: string };
+
+/** The page a person still owes, or nothing when everything is open to them. */
+function owedPage({ must_change_password, second_step }: Owed, going: Going) {
+  if (must_change_password) return stepPage(steps.newPassword, going);
+  if (second_step) return stepPage(second_step === "code" ? steps.code : steps.setUp, going);
+}
+
+/** Where someone goes whose session stopped answering: to the sign-in, to what they still owe, or to the locked page. */
+export async function wayBack(next?: string) {
+  const check = await run<Check | null>(await asPerson(), "session_check");
+  if (!check) return signInPage({ say: "ended", next });
+  return owedPage(check, { next }) ?? (check.locked ? "/locked" : landing(next));
+}
+
+/** Starts the session behind a fresh sign-in token and opens the page the person wanted. */
+export async function enter(person: Person, typed: FormData): Promise<never> {
+  const going = { next: words(typed, "next"), site: words(typed, "site") };
+  const owed = await run<Owed>(person, "session_start", {
+    ...deviceFrom((await headers()).get("user-agent") ?? ""),
+    from_ip: await visitorAddress(),
+    place: await visitorPlace(),
+    computer: (await cookies()).get(computerCookie)?.value ?? null,
+  });
+  if (owed.second_step && !serverKey()) {
+    // A preview link opens the demo company only, and holds nothing to check a second step with.
+    await run(person, "second_step_skip");
+    owed.second_step = null;
+  }
+  if (!owed.must_change_password && owed.second_step === "code") {
+    const mine = await run<{ session: string; method: string }>(person, "my_two_factor");
+    if (mine.method === "email") {
+      later(() => sendSecondStep(mine.session));
+      redirect(stepPage(steps.code, { ...going, by: "sent" }));
+    }
+  }
+  const page = owedPage(owed, going);
+  return page ? redirect(page) : arrive(person, going);
+}
+
+/** Opens DayDesk to someone who owes nothing more. */
+export async function arrive(person: Person, going: Going): Promise<never> {
+  const host = await siteHost();
+  const me = await run<Me | null>(person, "me");
+  // Someone who owes nothing and still sees nothing belongs to a locked company.
+  if (!me) redirect("/locked");
+  const wanted = going.site === "work" ? "work" : "monitor";
+  const site = me.rights.includes("monitoring.view") ? wanted : "work";
+  // Read once by the next page, which shows it as a short message.
+  (await cookies()).set(arrivedCookie, site === wanted ? "yes" : "work-instead", {
+    maxAge: 60,
+    sameSite: "lax",
+    domain: cookieDomain(host),
+  });
+  redirect(`${siteAddress(site, host)}${landing(going.next)}`);
+}
+
+export async function endSession(person: Person) {
+  try {
+    await run(person, "session_end");
+  } catch (error) {
+    // A sign-in that is no longer valid has nothing left to end. Anything else must not look like a sign-out.
+    if (!(error instanceof DatabaseRefusal && [401, 403].includes(error.status))) throw error;
+  }
+  await person.auth.signOut({ scope: "local" });
+}
+
+export async function sendSecondStep(session: string) {
+  const code = newCode();
+  const to = await run<{ email: string; first_name: string } | null>(asServer(), "two_factor_send", {
+    session,
+    new_code_hash: fingerprint(code),
+  });
+  if (to) await sendEmail(codeEmail({ email: to.email, name: to.first_name }, "two_factor", code));
+}
+
+const computerCookie = "daydesk-computer";
+
+/** Makes the mark that a remembered computer keeps. The database learns only its fingerprint. */
+export function newComputer(days: number) {
+  const mark = randomBytes(32).toString("base64url");
+  return {
+    fingerprint: fingerprint(mark),
+    keep: async () => {
+      const options = { ...cookieOptions(await siteHost()), name: computerCookie, maxAge: days * 24 * 60 * 60 };
+      (await cookies()).set({ ...options, value: mark });
+    },
+  };
+}

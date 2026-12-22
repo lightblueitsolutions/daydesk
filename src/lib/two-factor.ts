@@ -14,7 +14,7 @@ function bytesOf(secret: string): Buffer {
 export const newSecret = () => Array.from(randomBytes(32), (byte) => base32[byte % 32]).join("");
 
 /** The code of one 30-second step (RFC 6238). */
-function codeAt(secret: string, step: number): string {
+export function codeAt(secret: string, step: number): string {
   const counter = Buffer.alloc(8);
   counter.writeBigUInt64BE(BigInt(step));
   const digest = createHmac("sha1", bytesOf(secret)).update(counter).digest();
