@@ -51,6 +51,7 @@ internal sealed class AgentService : ServiceBase
 
     private static async Task WorkAsync(AgentLoop loop, CancellationToken stop)
     {
+        var refused = 0;
         while (!stop.IsCancellationRequested)
         {
             TimeSpan wait;
@@ -67,6 +68,12 @@ internal sealed class AgentService : ServiceBase
                 // Only the kind of problem is written: a message could hold a person's details.
                 Log.Write($"Round failed: {problem.GetType().Name}");
                 wait = TimeSpan.FromMinutes(1);
+            }
+
+            if (loop.EventsRefused > refused)
+            {
+                Log.Write($"Events the server refused: {loop.EventsRefused - refused}");
+                refused = loop.EventsRefused;
             }
 
             await Task.Delay(wait, stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
@@ -99,7 +106,14 @@ internal static class StopNote
 
     public static void Leave(StopReason reason) => File.WriteAllText(FilePath, reason.ToString());
 
-    public static void Clear() => File.Delete(FilePath);
+    public static void Clear()
+    {
+        // Deleting fails when the whole folder is gone, and that must not stop the program.
+        if (File.Exists(FilePath))
+        {
+            File.Delete(FilePath);
+        }
+    }
 
     public static StopReason? Read()
     {

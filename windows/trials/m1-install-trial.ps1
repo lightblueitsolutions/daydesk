@@ -86,12 +86,14 @@ try {
     Start-Process "$programFolder\DayDeskDeviceManager.exe" -ArgumentList '--quiet' -Wait
     $results.keepsRunningWhenOpened = (Get-ServicePid) -eq $third
 
+    $checkInsBefore = Get-Seen 'check-in'
     $over = Start-Process $Setup -ArgumentList '--quiet', '--server', 'http://localhost:5080' -PassThru -Wait
     $results.installOverExitCode = $over.ExitCode
-    $checkInsBefore = Get-Seen 'check-in'
-    $results.runsAfterInstallOver = $null -ne (Wait-For { (Get-Seen 'check-in') -gt $checkInsBefore -or (Get-Service $service).Status -eq 'Running' } 20)
+    # A new check-in proves that it kept its key. Merely running doesn't.
+    $results.runsAfterInstallOver = $null -ne (Wait-For { (Get-Seen 'check-in') -gt $checkInsBefore } 30)
     Start-Sleep -Seconds 3
-    $results.joinedOnce = (Get-Seen '/enrol') -eq 1
+    # Refused joins count too: a program that lost its key would ask again.
+    $results.joinedOnce = @(Get-Content $log | Where-Object { $_ -match '/enrol' }).Count -eq 1
     $results.tamperAfterInstallOver = Get-Seen '"kind":"tamper"'
 
     $results.defenderDetections = @(Get-MpThreatDetection | Where-Object { $_.InitialDetectionTime -gt $trialStart } |

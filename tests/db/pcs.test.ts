@@ -244,14 +244,13 @@ describe("a stopped program", () => {
 
   it("an event the server can't use is refused by its id, and the rest are saved", async () => {
     await withCustomer(async (query, a) => {
-      const [unknown, old, untimed] = [randomUUID(), randomUUID(), randomUUID()];
+      const [unknown, untimed] = [randomUUID(), randomUUID()];
       const reply = await upload(query, keyOf(orgA, "stores"), [
         { ...stopped(5), id: unknown, kind: "confetti" },
-        stopped(60 * 24 * 40, old),
         { id: untimed, kind: "tamper", at: "yesterday-ish" },
         stopped(4),
       ]);
-      expect(reply.refused.sort()).toEqual([unknown, old, untimed].sort());
+      expect(reply.refused.sort()).toEqual([unknown, untimed].sort());
       expect(await alerts(query, a.pcs.stores)).toHaveLength(1);
     });
   });
@@ -262,6 +261,29 @@ describe("a stopped program", () => {
       expect(
         await query("select from public.pc_events where pc_id = $1 and happened_at = now()", [a.pcs.stores]),
       ).toHaveLength(1);
+    });
+  });
+
+  it("a stop dated over 30 days ago is kept with the time it arrived, so a changed clock can't hide it", async () => {
+    await withCustomer(async (query, a) => {
+      expect(await upload(query, keyOf(orgA, "stores"), [stopped(60 * 24 * 40)])).toEqual({ refused: [] });
+      expect(
+        await query("select from public.pc_events where pc_id = $1 and happened_at = now()", [a.pcs.stores]),
+      ).toHaveLength(1);
+      expect(await alerts(query, a.pcs.stores)).toHaveLength(1);
+    });
+  });
+
+  it("one PC can't fill the database: after 1,000 events in an hour it has to wait", async () => {
+    await withCustomer(async (query) => {
+      const attempt = () => deviceRefusal(query, uploadCall, [keyOf(orgA, "stores"), randomUUID(), batchOf(500)]);
+      const batchOf = (size: number) => JSON.stringify(Array.from({ length: size }, () => stopped(5)));
+      expect(await attempt()).toBeUndefined();
+      expect(await attempt()).toBeUndefined();
+      expect(await attempt()).toBe("limit_reached");
+      expect(
+        await deviceRefusal(query, uploadCall, [keyOf(orgA, "employee"), randomUUID(), batchOf(1)]),
+      ).toBeUndefined();
     });
   });
 
@@ -309,6 +331,50 @@ describe("cancelling and renewing", () => {
       ]);
       const [key] = await query("select cancelled_by from public.device_keys where pc_id = $1", [a.pcs.employee]);
       expect(key!.cancelled_by).toBe(a.people.admin.id);
+    });
+  });
+
+  it("a PC cancelled before its first check-in gets no new key by asking again", async () => {
+    await withCustomer(async (query, a) => {
+      const request = randomUUID();
+      await enrol(query, codeOf(orgA), request);
+      const [pc] = await query("select id from public.pcs where enrol_request_id = $1", [request]);
+      await as(query, a.people.admin.signIn, () => query("select public.pc_key_cancel($1)", [pc!.id]));
+      expect(await deviceRefusal(query, enrolCall, [request, codeOf(orgA), ...pcFacts])).toBe("expired");
+    });
+  });
+
+  it("cancelling holds the PC and renewing holds the customer, so neither can cross with another call", async () => {
+    await trial(pool, async (query) => {
+      // Rows that are really saved, so a second connection can see them.
+      const [demo] = await query<{ customer: string; person: string; pc: string }>(
+        `select e.id as customer, u.id as person, p.id as pc
+          from public.entities e
+          join public.users u on u.entity_id = e.id and u.user_number = '40128301'
+          join public.pcs p on p.entity_id = e.id and p.number = 'PC-001'
+          where e.org_id = '4820193756'`,
+      );
+      const signIn = randomUUID();
+      await query("insert into auth.users (id, email) values ($1, 'lock-test@example.com')", [signIn]);
+      await query("update public.user_logins set auth_user_id = $1 where user_id = $2", [signIn, demo!.person]);
+      const busy = (table: string, id: string) =>
+        trial(pool, (other) =>
+          refusal(other, `select from public.${table} where id = $1 for no key update nowait`, [id]),
+        );
+
+      expect(await busy("pcs", demo!.pc)).toBeUndefined();
+      await as(query, signIn, () => query("select public.pc_key_cancel($1)", [demo!.pc]));
+      expect(await busy("pcs", demo!.pc)).toContain("could not obtain lock");
+      expect(await busy("entities", demo!.customer)).toBeUndefined();
+      await as(query, signIn, () => query("select public.enrolment_code_renew()"));
+      expect(await busy("entities", demo!.customer)).toContain("could not obtain lock");
+    });
+  });
+
+  it("a customer has one working code", async () => {
+    await withCustomer(async (query, a) => {
+      const second = "insert into public.enrolment_codes (entity_id, code_hash) values ($1, 'second')";
+      expect(await refusal(query, second, [a.id])).toContain("enrolment_codes_one_working");
     });
   });
 

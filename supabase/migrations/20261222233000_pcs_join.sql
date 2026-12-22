@@ -79,6 +79,7 @@ create table public.enrolment_codes (
   foreign key (entity_id, issued_by) references public.users (entity_id, id),
   foreign key (entity_id, cancelled_by) references public.users (entity_id, id)
 );
+create unique index enrolment_codes_one_working on public.enrolment_codes (entity_id) where cancelled_at is null;
 create index enrolment_codes_issued_by on public.enrolment_codes (entity_id, issued_by);
 create index enrolment_codes_cancelled_by on public.enrolment_codes (entity_id, cancelled_by);
 create trigger touch before update on public.enrolment_codes for each row execute function app.touch();
@@ -114,6 +115,7 @@ create table public.pc_events (
   foreign key (entity_id, pc_id) references public.pcs (entity_id, id) on delete cascade
 );
 create index pc_events_newest on public.pc_events (entity_id, pc_id, happened_at desc);
+create index pc_events_arrived on public.pc_events (entity_id, pc_id, created_at);
 
 create table public.alerts (
   id uuid primary key default gen_random_uuid(),
@@ -128,7 +130,7 @@ create table public.alerts (
   foreign key (entity_id, pc_id) references public.pcs (entity_id, id) on delete cascade,
   foreign key (entity_id, person_id) references public.users (entity_id, id)
 );
-comment on column public.alerts.person_id is 'The person the PC belonged to at that moment. Empty for a PC without one person.';
+comment on column public.alerts.person_id is 'The person the PC belonged to when it reported this. Empty for a PC without one person.';
 comment on column public.alerts.count is 'The same thing again within 10 minutes counts here instead of making another alert.';
 create index alerts_newest on public.alerts (entity_id, fired_at desc);
 create index alerts_pc on public.alerts (entity_id, pc_id, type, fired_at desc);
@@ -250,8 +252,10 @@ begin
         trim(device_enrol.program_version), request_id)
       returning * into pc;
     perform app.write_audit(customer, null, 'PC joined', 'pc', pc.id, null, null, pc.number, 'system');
-  elsif pc.last_seen_at is not null then
-    -- The PC already has its key, so this is someone else.
+  elsif pc.last_seen_at is not null
+    or exists (select from public.device_keys k where k.pc_id = pc.id and k.cancelled_by is not null)
+  then
+    -- The PC already has its key, so this is someone else. Or an Admin cancelled it.
     raise exception 'expired';
   else
     -- The reply was lost. The key in it was never used, so it stops working.
@@ -304,14 +308,24 @@ begin
   then
     raise exception 'invalid';
   end if;
+  -- A copied key can't fill the database. A PC keeps its events and tries again later.
+  if (select count(*) >= 1000 from public.pc_events e
+    where e.entity_id = pc.entity_id and e.pc_id = pc.id and e.created_at > now() - interval '1 hour')
+  then
+    raise exception 'limit_reached';
+  end if;
   for event in
     select (e ->> 'id')::uuid as id, e ->> 'kind' as kind,
       case when pg_input_is_valid(e ->> 'at', 'timestamptz') then least((e ->> 'at')::timestamptz, now()) end as at
     from jsonb_array_elements(events) e order by at
   loop
-    if event.kind is distinct from 'tamper' or coalesce(event.at < now() - interval '30 days', true) then
+    if event.kind is distinct from 'tamper' or event.at is null then
       refused := refused || event.id;
       continue;
+    end if;
+    -- A PC doesn't hold a stop for this long, so its clock was wrong. The stop still happened.
+    if event.at < now() - interval '30 days' then
+      event.at := now();
     end if;
     insert into public.pc_events (entity_id, pc_id, id, kind, happened_at)
       values (pc.entity_id, pc.id, event.id, event.kind, event.at) on conflict do nothing
@@ -354,7 +368,9 @@ begin
     raise exception 'forbidden';
   end if;
   select * into pc from public.pcs p
-    where p.id = pc_key_cancel.pc_id and p.entity_id = app.my_entity_id() and p.id = any (app.my_pc_ids());
+    where p.id = pc_key_cancel.pc_id and p.entity_id = app.my_entity_id() and p.id = any (app.my_pc_ids())
+    -- Held, so a PC that is joining again at this moment can't come away with a new key.
+    for update;
   if pc.id is null then
     raise exception 'not_found';
   end if;
@@ -377,6 +393,8 @@ begin
   if not app.can('pcs.manage') then
     raise exception 'forbidden';
   end if;
+  -- One renewal at a time.
+  perform from public.entities e where e.id = customer for no key update;
   update public.enrolment_codes c set cancelled_at = now(), cancelled_by = me
     where c.entity_id = customer and c.cancelled_at is null;
   insert into public.enrolment_codes (entity_id, code_hash, issued_by)

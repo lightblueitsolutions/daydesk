@@ -10,7 +10,7 @@ No table. A function that must be open, such as one that reads an invitation, is
 |---|---|---|---|
 | `device_enrol` | The Windows program, once | The company's enrolment code. Only its fingerprint is kept | Nothing without the code. With a leaked one: add Unassigned PCs, at most 500 an hour, which record nothing. An Admin renews the code and the old one stops |
 | `device_check_in` | The Windows program, each minute | The PC's own key. Only its fingerprint is kept | Nothing without the key. With a copied one: report for that one PC and read its settings. An Admin cancels the key |
-| `device_upload_batch` | The Windows program | The PC's own key | The same: add events for that one PC. It reads nothing back |
+| `device_upload_batch` | The Windows program | The PC's own key | The same: add events for that one PC, at most about 1,000 an hour. It reads nothing back |
 
 They run as a visitor because the Windows program has no sign-in and the server key must not be used for it (04-architecture.md AD-11). The customer and the PC come from the code or the key, never from the message. A cancelled customer is refused by all three. The program calls `/api/device/...` on the site, which only translates the message and is closed on previews.
 

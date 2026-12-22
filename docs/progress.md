@@ -25,10 +25,12 @@ Outside services or keys that are missing. Each is built and tested against a st
 
 ## Still to be tested on a real PC
 
+- M1: the company code comes from `enrolment_code_renew`, which a signed-in Admin runs. No code exists before that, so this waits for sign-in (M0.4).
 - M1: install with a company code against the live site. The PC shows as Unassigned within 2 minutes.
 - M1: a stop on that PC appears on One PC, with one alert.
 - M1: the clock set 12 minutes off shows as flagged on One PC.
 - M1: the program starts again by itself after Windows restarts, and that isn't reported as a stop.
+- M1: Microsoft Defender switched on during an install. It is off on GitHub's machine, so the trial there says nothing about it.
 - M1: a full working day of check-ins, with sleep and lost internet in between.
 
 ## Needed before the pilot

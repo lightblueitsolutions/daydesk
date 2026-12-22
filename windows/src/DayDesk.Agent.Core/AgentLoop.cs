@@ -19,7 +19,8 @@ public sealed class AgentLoop(
 
     private TimeSpan _nextRetry = FirstRetry;
     private TimeSpan _nextUploadRetry = FirstRetry;
-    private DateTimeOffset _uploadNotBefore = DateTimeOffset.MinValue;
+    private long? _uploadFailedAt;
+    private TimeSpan _uploadWait;
     private bool _sendOneByOne;
 
     public ServerClock Clock { get; } = new(time);
@@ -56,6 +57,18 @@ public sealed class AgentLoop(
 
         store.RunningInBoot = null;
         store.Save();
+    }
+
+    /// <summary>
+    /// Forgets the old key so this PC joins again as a new one. The old settings go too: a new PC
+    /// is Unassigned and records nothing until the server says otherwise.
+    /// </summary>
+    public static void PrepareToJoinAgain(IAgentStore store)
+    {
+        store.DeviceKey = null;
+        store.EnrolRequestId = null;
+        store.Settings = null;
+        store.KeyRefused = false;
     }
 
     /// <summary>Does one round and says how long to wait before the next.</summary>
@@ -124,7 +137,8 @@ public sealed class AgentLoop(
     /// <summary>Has its own retry timing: a broken upload must not make a healthy PC look offline.</summary>
     private async Task UploadAsync(string key, CancellationToken cancel)
     {
-        if (time.GetUtcNow() < _uploadNotBefore)
+        // Counted from Windows' own running time: the clock can be put right in between.
+        if (_uploadFailedAt is { } failedAt && time.GetElapsedTime(failedAt) < _uploadWait)
         {
             return;
         }
@@ -133,10 +147,12 @@ public sealed class AgentLoop(
         {
             await SendWaitingEventsAsync(key, cancel).ConfigureAwait(false);
             _nextUploadRetry = FirstRetry;
+            _uploadFailedAt = null;
         }
         catch (ServerUnreachableException)
         {
-            _uploadNotBefore = time.GetUtcNow() + _nextUploadRetry;
+            _uploadFailedAt = time.GetTimestamp();
+            _uploadWait = _nextUploadRetry;
             _nextUploadRetry = Longer(_nextUploadRetry);
         }
     }

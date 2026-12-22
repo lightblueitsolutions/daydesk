@@ -151,6 +151,25 @@ public sealed class StayingAliveTests
     }
 
     [Fact]
+    public async Task An_upload_that_failed_while_the_clock_was_years_ahead_is_tried_again_once_it_is_right()
+    {
+        var rightTime = _time.GetUtcNow();
+        NewAgent().Started();
+        var agent = NewAgent();
+        agent.Started();
+        _time.AdjustTime(rightTime.AddYears(5));
+        _server.UploadsBroken = true;
+        await agent.RunOnceAsync(CancellationToken.None);
+
+        _time.AdjustTime(rightTime);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        _server.UploadsBroken = false;
+        await agent.RunOnceAsync(CancellationToken.None);
+
+        Assert.Single(Sent);
+    }
+
+    [Fact]
     public async Task One_event_the_server_refuses_does_not_block_the_others()
     {
         NewAgent().Started();

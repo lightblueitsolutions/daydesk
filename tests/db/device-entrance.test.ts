@@ -77,13 +77,30 @@ describe("the messages the Windows program sends", () => {
     const second = await send(checkIn, { ...messages.checkIn.request, settingsVersion: 1 }, reply.deviceKey);
     expect(await second.json()).toMatchObject({ settings: messages.checkIn.replyWhenNothingChanged.settings });
 
-    const event = { id: randomUUID(), kind: "tamper", at: new Date().toISOString() };
+    // The example's names, with an id and a time of our own.
+    const example = messages.uploadBatch.request;
+    const event = { ...example.events[0]!, id: randomUUID(), at: new Date().toISOString() };
     const unknown = { ...event, id: randomUUID(), kind: "something else" };
-    const upload = await send(uploadBatch, { batchId: randomUUID(), events: [event, unknown] }, reply.deviceKey);
+    const upload = await send(uploadBatch, { ...example, events: [event, unknown] }, reply.deviceKey);
     expect(upload.status).toBe(200);
-    expect(await upload.json()).toEqual({ refused: [unknown.id] });
+    expect(await upload.json()).toEqual({ ...messages.uploadBatch.reply, refused: [unknown.id] });
     const saved = await pool.query("select id from public.pc_events where entity_id = $1", [customer]);
     expect(saved.rows).toEqual([{ id: event.id }]);
+  });
+});
+
+describe("the same join request sent twice at once", () => {
+  it("makes one PC with one working key", async () => {
+    const requestId = randomUUID();
+    const replies = await Promise.all([1, 2, 3].map(() => join({ requestId })));
+    expect(replies.map((reply) => reply.status)).toEqual([200, 200, 200]);
+    const { rows } = await pool.query(
+      `select count(distinct p.id)::int as pcs, count(k.id)::int as keys
+        from public.pcs p join public.device_keys k on k.pc_id = p.id and k.cancelled_at is null
+        where p.entity_id = $1 and p.enrol_request_id = $2`,
+      [customer, requestId],
+    );
+    expect(rows).toEqual([{ pcs: 1, keys: 1 }]);
   });
 });
 

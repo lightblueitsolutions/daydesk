@@ -132,9 +132,7 @@ internal static partial class Installer
         if (code is not null && (store.DeviceKey is null || store.KeyRefused))
         {
             // A PC whose key was cancelled joins again with the new code.
-            store.DeviceKey = null;
-            store.EnrolRequestId = null;
-            store.KeyRefused = false;
+            AgentLoop.PrepareToJoinAgain(store);
             store.EnrolmentCode = code;
         }
 

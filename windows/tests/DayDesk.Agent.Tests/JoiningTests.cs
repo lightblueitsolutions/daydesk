@@ -127,6 +127,22 @@ public sealed class JoiningTests
     }
 
     [Fact]
+    public async Task A_pc_that_joins_again_records_nothing_until_the_server_says_so()
+    {
+        _server.Settings = new AgentSettings(Version: 2, Record: true);
+        await NewAgent().RunOnceAsync(CancellationToken.None);
+        AgentLoop.PrepareToJoinAgain(_store);
+        _store.Save();
+
+        _server.IsOnline = false;
+        var again = NewAgent();
+        await again.RunOnceAsync(CancellationToken.None);
+
+        Assert.False(again.MayRecord);
+        Assert.Null(_store.DeviceKey);
+    }
+
+    [Fact]
     public async Task A_cancelled_key_still_stops_recording_after_a_restart_without_internet()
     {
         _server.Settings = new AgentSettings(Version: 2, Record: true);
