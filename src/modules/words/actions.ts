@@ -13,11 +13,14 @@ export async function saveWords(_last: FormAnswer, typed: FormData): Promise<For
   const own = renamable.map((word) => {
     const singular = typedWords(typed, word);
     const plural = typedWords(typed, `${word}-many`);
-    return { word, singular, plural: plural || (singular && pluralOf(singular)) };
+    return { word, singular, plural: singular && (plural || pluralOf(singular)), guessed: !plural };
   });
   const asTyped = Object.fromEntries([...typed].filter((box): box is [string, string] => typeof box[1] === "string"));
-  const alone = own.find(({ singular, plural }) => plural && !singular);
-  if (alone) return { problem: "Fill in the word for one as well.", fields: { [alone.word]: "Empty" }, typed: asTyped };
+  const long = own.find(({ singular, plural, guessed }) => guessed && singular.length <= 30 && plural.length > 30);
+  if (long) {
+    const problem = "This word is long, so type it for several too, in 1 to 30 letters.";
+    return { problem, fields: { [`${long.word}-many`]: problem }, typed: asTyped };
+  }
   const saved = await change(
     page,
     "terms_save",

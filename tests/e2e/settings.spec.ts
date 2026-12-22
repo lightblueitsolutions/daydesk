@@ -111,7 +111,7 @@ test.describe("Location Master", () => {
     await openAs(page, "admin", "/set-locations");
     await press(page, "Add location");
     await save(page);
-    await expect(dialog(page).getByText("Enter a name.")).toBeVisible();
+    await expect(dialog(page).getByText("Enter a name of 2 to 120 letters.")).toBeVisible();
     await dialog(page).getByLabel("Name", { exact: true }).fill("Chennai Branch");
     await dialog(page).getByLabel("City").fill("Chennai");
     await dialog(page).getByLabel("Phone").fill("0484 000 1100");
@@ -212,7 +212,10 @@ test.describe("Teams", () => {
     await expect(page.getByText("Reporting chain: whole chain")).toBeVisible();
     await press(page, "New team");
     await save(page);
-    await expect(dialog(page).getByText("Enter a name.")).toBeVisible();
+    await expect(dialog(page).getByText("Enter a name of 2 to 120 letters.")).toBeVisible();
+    await dialog(page).getByLabel("Name").fill("D");
+    await save(page);
+    await expect(dialog(page).getByText("Enter a name of 2 to 120 letters.")).toBeVisible();
     await dialog(page).getByLabel("Name").fill("Documentation");
     await dialog(page).getByLabel("Manager").selectOption({ label: "Rahul Test" });
     await save(page);
@@ -250,7 +253,22 @@ test.describe("Terminology Master", () => {
     await box(page, "Word for several Teams").fill("Crew groups");
     await press(page, "Save words");
     await expect(toast(page)).toHaveText("Saved · every screen now uses your words");
-    await expect(box(page, "Word for several Projects")).toHaveValue("Jobs");
+    // A plural that DayDesk made follows the word. One that was typed stays.
+    await expect(box(page, "Word for several Projects")).toHaveValue("");
+    await expect(box(page, "Word for several Projects")).toHaveAttribute("placeholder", "Jobs");
+    await expect(box(page, "Word for several Teams")).toHaveValue("Crew groups");
+
+    const long = "Customs Documentation Handling";
+    await box(page, "Word for one Task").fill(long);
+    await press(page, "Save words");
+    await expect(page.getByText("This word is long, so type it for several too, in 1 to 30 letters.")).toBeVisible();
+    await box(page, "Word for several Tasks").fill("Customs Documents");
+    await press(page, "Save words");
+    await expect(toast(page)).toHaveText("Saved · every screen now uses your words");
+    // An empty box is DayDesk's word again, whatever stands beside it.
+    await box(page, "Word for one Task").fill("");
+    await press(page, "Save words");
+    await expect(box(page, "Word for several Tasks")).toHaveValue("");
 
     await page.goto("/set-roles");
     await expect(page.getByRole("cell", { name: "Work: jobs and tasks" })).toBeVisible();

@@ -15,7 +15,7 @@ export default async function WordsPage() {
         title="Terminology Master"
         description="Rename product words. Saved words show on every screen. Empty box = the product word."
       />
-      <OwnWords own={(await getMyCompany()).words} />
+      <OwnWords words={(await getMyCompany()).words} />
     </>
   );
 }

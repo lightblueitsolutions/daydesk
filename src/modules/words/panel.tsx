@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useFormStatus } from "react-dom";
 import { Button } from "@/ui/button";
 import { FormProblem, PageForm, SendButton, SettingRow } from "@/ui/form";
 import { Panel } from "@/ui/page";
@@ -17,7 +18,7 @@ const examples: Record<Renamable, string> = {
 };
 
 /** One line for each word that a customer can rename: their word for one, and for several. */
-export function OwnWords({ own }: { own: OwnWord[] }) {
+export function OwnWords({ words }: { words: OwnWord[] }) {
   const [resetting, reset] = useSaving();
   return (
     <Panel title="Words">
@@ -25,9 +26,11 @@ export function OwnWords({ own }: { own: OwnWord[] }) {
         {({ problem, fields, typed }) => (
           <>
             {renamable.map((word) => {
-              const saved = own.find((one) => one.word === word);
+              const saved = words.find((one) => one.word === word);
               const one = typed?.[word] ?? saved?.singular ?? "";
-              const many = typed?.[`${word}-many`] ?? saved?.plural ?? "";
+              // A plural that DayDesk made shows as a suggestion, so that it follows the word.
+              const own = saved && saved.plural !== pluralOf(saved.singular) ? saved.plural : "";
+              const many = typed?.[`${word}-many`] ?? own;
               return <WordRow key={`${word} ${one} ${many}`} {...{ word, one, many }} wrong={fields} />;
             })}
             <FormProblem>{problem}</FormProblem>
@@ -49,8 +52,16 @@ type RowProps = { word: Renamable; one: string; many: string; wrong?: Record<str
 
 function WordRow({ word, one, many, wrong }: RowProps) {
   const [typed, setTyped] = useState(one);
+  // The answer fills the boxes again, so anything typed meanwhile would be lost.
+  const { pending } = useFormStatus();
   const { One, Many } = productWords[word];
-  const box = { className: "inp", type: "text", autoComplete: "off", style: { width: 180 } } as const;
+  const box = {
+    className: "inp",
+    type: "text",
+    autoComplete: "off",
+    readOnly: pending,
+    style: { width: 180 },
+  } as const;
   return (
     <SettingRow title={One} detail={`Product word · example: ${examples[word]}`}>
       <div className="row">

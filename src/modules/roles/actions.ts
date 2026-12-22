@@ -1,6 +1,6 @@
 "use server";
 
-import { change, type Changed } from "@/modules/settings/server";
+import { badName, change, type Changed } from "@/modules/settings/server";
 import { words as typedWords } from "@/modules/sign-in/server";
 import type { SaveResult } from "@/ui/form";
 import { count } from "@/lib/formats";
@@ -8,7 +8,7 @@ import type { ApproverKind } from "./data";
 
 const page = "/set-roles";
 const refusals = {
-  "invalid: name": { fields: { name: "Enter a name." } },
+  ...badName,
   "duplicate: name": { fields: { name: "Another role already has this name." } },
   "invalid: super_admin": { problem: "The Super Admin role can't be changed." },
   not_held: { problem: "You can only give or take rights that you have yourself." },
@@ -33,7 +33,10 @@ export async function deleteRole(id: string): Promise<SaveResult> {
     page,
     "role_delete",
     { role_id: id },
-    refusals,
+    {
+      ...refusals,
+      in_handover: { problem: "The hand-over of Super Admin names this role. Finish it or cancel it first." },
+    },
   );
   if (!result.ok || !result.answer) return result;
   const { people, deactivated } = result.answer;

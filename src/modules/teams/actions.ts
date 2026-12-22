@@ -1,6 +1,6 @@
 "use server";
 
-import { change } from "@/modules/settings/server";
+import { badName, change } from "@/modules/settings/server";
 import { words as typedWords } from "@/modules/sign-in/server";
 import { getWords } from "@/modules/company/mine";
 import type { SaveResult } from "@/ui/form";
@@ -18,7 +18,7 @@ export async function saveTeam(id: string | null, typed: FormData): Promise<Save
       manager: typedWords(typed, "manager") || null,
     },
     {
-      "invalid: name": { fields: { name: "Enter a name." } },
+      ...badName,
       "invalid: manager": { fields: { manager: `This person can't run a ${team.one}. Pick someone else.` } },
       "duplicate: name": { fields: { name: `Another ${team.one} already has this name.` } },
     },

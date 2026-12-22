@@ -424,6 +424,21 @@ describe("a role", () => {
   });
 });
 
+it("a role that a hand-over in progress names is not deleted", async () => {
+  await start(async (query, a) => {
+    const manager = await roleOf(query, a, "manager");
+    const next = await asked<string>(query, a.people.owner, "public.role_duplicate($1, 'Adviser')", [manager]);
+    await query(
+      `insert into public.handovers (entity_id, from_user_id, to_user_id, next_role_id, from_code_hash, to_code_hash)
+       values ($1, $2, $3, $4, 'a', 'b')`,
+      [a.id, a.people.owner.id, a.people.admin.id, next],
+    );
+    expect(await refused(query, a.people.owner, "public.role_delete($1)", [next])).toBe("in_handover");
+    await query("update public.handovers set cancelled_at = now()");
+    expect(await asked(query, a.people.owner, "public.role_delete($1)", [next])).toBeNull();
+  });
+});
+
 describe("an approver", () => {
   const save = "public.approver_save($1, $2, $3)";
   const approvers = async (query: Query, person: Person) =>
@@ -446,6 +461,23 @@ describe("an approver", () => {
         await roleOf(query, a, "employee"),
       ]);
       expect(await approvers(query, a.people.employee)).toEqual([{ approver_id: a.people.lead.id, goes_to: true }]);
+    });
+  });
+
+  it("who moves to another role that can approve goes on, and deleting their old role changes nothing", async () => {
+    await start(async (query, a) => {
+      const manager = await roleOf(query, a, "manager");
+      const lead = await asked<string>(query, a.people.owner, "public.role_duplicate($1, 'Shift Lead')", [manager]);
+      const employee = await roleOf(query, a, "employee");
+      await query("update public.users set role_id = $2 where id = $1", [a.people.lead.id, lead]);
+      await asked(query, a.people.admin, save, [employee, "person", a.people.lead.id]);
+      await query("update public.users set role_id = $2 where id = $1", [a.people.lead.id, manager]);
+      const now = await approvers(query, a.people.employee);
+      expect(now.filter((one) => one.goes_to)).toEqual([{ approver_id: a.people.lead.id, goes_to: true }]);
+      expect(ids(now)).toEqual([a.people.manager.id, a.people.lead.id].sort());
+
+      expect(await asked(query, a.people.owner, "public.role_delete($1)", [lead])).toBeNull();
+      expect(await approvers(query, a.people.employee)).toEqual(now);
     });
   });
 

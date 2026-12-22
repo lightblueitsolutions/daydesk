@@ -146,7 +146,7 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M0.6 | The table of rights has a row for every right there is. A test compares the two lists | A right that no page shows can't be given or checked | The prototype's 17 rows only |
 | 2026-12-23 | M0.6 | Role Master doesn't show the AI connector yet, Teams has no Shifts column, and Organisation Profile has no Export all data | They come with later milestones. A switch that does nothing would mislead | Showing them switched off |
 | 2026-12-23 | M0.6 | Nobody changes the default monitoring mode of their own role. A Super Admin does it | Nobody changes their own monitoring settings | Allowing it with a warning |
-| 2026-12-23 | M0.6 | When the named approver has left, a request goes to everyone in the role they had | Nothing waits for a person who is gone | Sending it to the Super Admin |
+| 2026-12-23 | M0.6 | When the named approver can't approve any more, a request goes to everyone in the role they had. One who only moved to another role that can approve goes on | Nothing waits for a person who is gone | Sending it to the Super Admin |
 | 2026-12-23 | M0.6 | A role is deleted only when nobody has it, deactivated people included | Their history names the role | Moving people to another role by itself |
 | 2026-12-23 | M0.6 | A location has a short name and an ID. Both are made from its name when left empty | Lists and reports need a short form, and companies have codes of their own | Asking for both every time |
 | 2026-12-23 | M0.6 | A deleted location or area disappears from every list, but its row stays | Records of the past name it | Deleting the row |
@@ -156,3 +156,4 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M0.6 | The registered address and phone are those of the first location | The prototype shows the head office there | A second address to keep right |
 | 2026-12-23 | M0.6 | Phone numbers are kept with their country code and no spaces, and shown in groups | The same number is then always written the same | Keeping what was typed |
 | 2026-12-23 | M0.6 | On a phone, the lines of a table card with a button in it grow with what they hold | Buttons are 44 px high there and lay over the next line | Smaller buttons |
+| 2026-12-23 | M0.6 | "No approver is set for this role. Ask your admin." shows with the first thing that needs an approval. The rule behind it is built and tested | Nothing asks for an approval yet | A page only to show it |

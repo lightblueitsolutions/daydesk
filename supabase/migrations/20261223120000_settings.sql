@@ -128,15 +128,15 @@ create table public.approver_settings (
   role_id uuid not null,
   kind text not null check (kind in ('reporting_manager', 'super_admin', 'admin', 'manager', 'person')),
   person_id uuid,
-  -- The role that person had when they were chosen. When they are gone, anyone in it can act.
+  -- The role that person had when they were chosen. When they can't approve any more, anyone in it can act.
   person_role_id uuid,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   primary key (entity_id, role_id),
-  check ((kind = 'person') = (person_id is not null) and (person_id is null) = (person_role_id is null)),
+  check ((kind = 'person') = (person_id is not null) and (person_id is not null or person_role_id is null)),
   foreign key (entity_id, role_id) references public.roles (entity_id, id) on delete cascade,
   foreign key (entity_id, person_id) references public.users (entity_id, id),
-  foreign key (entity_id, person_role_id) references public.roles (entity_id, id) on delete cascade
+  foreign key (entity_id, person_role_id) references public.roles (entity_id, id) on delete set null (person_role_id)
 );
 comment on table public.approver_settings is 'Who approves for the people of a role. No row means that nobody does.';
 create index approver_settings_person on public.approver_settings (entity_id, person_id);
@@ -615,7 +615,7 @@ exception when unique_violation then
   raise exception 'duplicate: name';
 end $$;
 
--- Deletes a role that nobody has. Otherwise answers how many people have it, and how many of them are deactivated.
+-- Deletes a role that nobody has or is about to get in a hand-over. Otherwise answers how many people have it, and how many of them are deactivated.
 create function public.role_delete(role_id uuid) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -627,6 +627,11 @@ begin
     into counted from public.users u where u.entity_id = me.entity_id and u.role_id = was.id;
   if (counted ->> 'people')::int > 0 then
     return counted;
+  end if;
+  if exists (select from public.handovers h where h.entity_id = me.entity_id and h.next_role_id = was.id
+    and h.finished_at is null and h.cancelled_at is null and h.expires_at > now())
+  then
+    raise exception 'in_handover';
   end if;
   delete from public.roles r where r.id = was.id;
   perform app.write_audit(me.entity_id, me.id, 'Role deleted', 'role', was.id, jsonb_build_object('name', was.name), null,
@@ -738,7 +743,8 @@ begin
     chosen_role := (select role_id from public.users where id = chosen);
   elsif setting.kind = 'person' then
     chosen := setting.person_id;
-    chosen_role := setting.person_role_id;
+    chosen_role := coalesce(
+      (select one.role_id from app.leaders(asks.entity_id) one where one.person_id = chosen), setting.person_role_id);
   end if;
   return query
     with able as (

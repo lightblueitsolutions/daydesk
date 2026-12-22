@@ -1,14 +1,13 @@
 "use server";
 
 import { phoneFrom } from "@/lib/phone";
-import { change } from "@/modules/settings/server";
+import { badName, change } from "@/modules/settings/server";
 import { words as typedWords } from "@/modules/sign-in/server";
 import { getWords } from "@/modules/company/mine";
 import type { SaveResult } from "@/ui/form";
 import { stillInUse, type InUse } from "./in-use";
 
 const page = "/set-locations";
-const noName = { fields: { name: "Enter a name." } };
 
 /** Changes a location, or adds one when `id` is empty. */
 export async function savePlace(id: string | null, typed: FormData): Promise<SaveResult> {
@@ -28,7 +27,7 @@ export async function savePlace(id: string | null, typed: FormData): Promise<Sav
       zone: typedWords(typed, "zone"),
     },
     {
-      "invalid: name": noName,
+      ...badName,
       "invalid: phone": { fields: { phone: "Start with the country code, such as +91 484 000 1100." } },
       "invalid: code": { fields: { code: "Use up to 15 letters, digits, dots or dashes." } },
       "duplicate: name": { fields: { name: taken("name") } },
@@ -52,7 +51,7 @@ export async function saveArea(id: string | null, place: string, typed: FormData
     "area_save",
     { area_id: id, location_id: place, called: typedWords(typed, "name") },
     {
-      "invalid: name": noName,
+      ...badName,
       "duplicate: name": { fields: { name: `Another ${area.one} here already has this name.` } },
     },
   );

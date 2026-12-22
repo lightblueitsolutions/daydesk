@@ -43,4 +43,7 @@ export async function change<T = unknown>(
   }
 }
 
+/** For everything here that has a name. */
+export const badName = { "invalid: name": { fields: { name: "Enter a name of 2 to 120 letters." } } };
+
 const gone: Refusal = { problem: "Someone else has removed this. Reload the page." };
