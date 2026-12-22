@@ -17,7 +17,7 @@ async function trial<T>(work: (query: (sql: string) => Promise<{ rows: Record<st
 }
 
 describe("a new object starts closed", () => {
-  it.each(["anon", "authenticated"])("a new table gives %s nothing", async (role) => {
+  it.each(["anon", "authenticated", "service_role"])("a new table gives %s nothing", async (role) => {
     const granted = await trial(async (query) => {
       await query("create table public.trial (id int)");
       const { rows } = await query(
@@ -28,7 +28,7 @@ describe("a new object starts closed", () => {
     expect(granted).toBe(false);
   });
 
-  it.each(["anon", "authenticated"])("a new sequence gives %s nothing", async (role) => {
+  it.each(["anon", "authenticated", "service_role"])("a new sequence gives %s nothing", async (role) => {
     const granted = await trial(async (query) => {
       await query("create sequence public.trial_numbers");
       const { rows } = await query(
@@ -42,8 +42,10 @@ describe("a new object starts closed", () => {
   it.each([
     ["public", "anon"],
     ["public", "authenticated"],
+    ["public", "service_role"],
     ["app", "anon"],
     ["app", "authenticated"],
+    ["app", "service_role"],
   ])("a new function in %s can't be run by %s", async (schema, role) => {
     const granted = await trial(async (query) => {
       await query(`create function ${schema}.trial() returns int language sql as 'select 1'`);

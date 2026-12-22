@@ -6,11 +6,50 @@ const productWide = ["retired_org_ids", "retired_user_numbers"];
 /** Functions a visitor who hasn't signed in may run. Each one is explained in docs/security-review.md. */
 const openToVisitors: string[] = [];
 
+/** Functions a signed-in person may run. Each one checks who is asking, or only tells people about themselves. */
+const openToSignedIn = [
+  "app.can(text)",
+  "app.my_area_ids()",
+  "app.my_entity_id()",
+  "app.my_location_ids()",
+  "app.my_person_ids()",
+  "app.my_scope_area_ids()",
+  "app.my_team_ids()",
+  "app.my_user_id()",
+  "app.sees_everyone()",
+];
+
+/** Tables that everyone in the company may read, whatever their role and scope. Each one needs a reason here. */
+const openToTheCompany: string[] = [];
+
+/** Schemas that Supabase looks after. Every other schema is ours, so the rules cover it. */
+const supabaseSchemas = [
+  "_realtime",
+  "auth",
+  "extensions",
+  "graphql",
+  "graphql_public",
+  "information_schema",
+  "pgbouncer",
+  "realtime",
+  "storage",
+  "supabase_functions",
+  "supabase_migrations",
+  "vault",
+];
+
 /** Every way in which a table or function in the database breaks the rules in 04-architecture.md section 5. */
 export async function brokenRules(query: Query): Promise<string[]> {
   const found = await query<{ problem: string }>(
     `
-    with customer_tables as (
+    with ours as (
+      select oid, nspname as name from pg_namespace where nspname <> all ($5) and nspname !~ '^pg_'
+    ),
+    our_functions as (
+      select p.oid, p.oid::regprocedure::text as name, p.prosecdef, p.proconfig
+      from pg_proc p join ours on ours.oid = p.pronamespace
+    ),
+    customer_tables as (
       select c.oid, c.relname as name, c.relrowsecurity as locked,
              case when c.relname = 'entities' then 'id' else 'entity_id' end as customer_column
       from pg_class c
@@ -47,6 +86,10 @@ export async function brokenRules(query: Query): Promise<string[]> {
       where r.qual not like '((' || t.customer_column || ' = ( SELECT app.my_entity_id() AS my_entity_id)) AND %'
         and r.qual <> '(' || t.customer_column || ' = ( SELECT app.my_entity_id() AS my_entity_id))'
     union all
+    select t.name || ': the read rule checks neither a role nor a scope' from customer_tables t
+      join rules r on r.tablename = t.name and r.cmd = 'SELECT'
+      where t.name <> all ($4) and r.qual !~ 'app\\.(can|my_user_id|my_\\w+_ids)\\('
+    union all
     select tablename || ': the rule "' || policyname || '" lets people write directly' from rules where cmd <> 'SELECT'
     union all
     select tablename || ': the rule "' || policyname || '" runs a function for every row' from rules
@@ -80,15 +123,26 @@ export async function brokenRules(query: Query): Promise<string[]> {
         and not exists (select from pg_index i where i.indrelid = c.conrelid
           and (i.indkey::int2[])[0:cardinality(c.conkey) - 1] @> c.conkey)
     union all
-    select p.oid::regprocedure || ': runs with full rights but no fixed search path' from pg_proc p
-      where p.pronamespace in ('public'::regnamespace, 'app'::regnamespace) and p.prosecdef
-        and not coalesce(p.proconfig @> array['search_path=""'], false)
+    select c.oid::regclass || ': only tables in the public schema may be opened to people' from pg_class c
+      join ours on ours.oid = c.relnamespace, unnest(array['anon', 'authenticated']) role
+      where ours.name <> 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
+        and (has_table_privilege(role, c.oid, 'select, insert, update, delete, truncate')
+          or has_any_column_privilege(role, c.oid, 'select, insert, update'))
     union all
-    select p.oid::regprocedure || ': visitors can run it' from pg_proc p
-      where p.pronamespace in ('public'::regnamespace, 'app'::regnamespace)
-        and has_function_privilege('anon', p.oid, 'execute') and p.proname <> all ($2)
+    select name || ': runs with full rights but no fixed search path' from our_functions
+      where prosecdef and not coalesce(proconfig @> array['search_path=""'], false)
+    union all
+    select name || ': visitors can run it' from our_functions
+      where has_function_privilege('anon', oid, 'execute') and name <> all ($2)
+    union all
+    select name || ': signed-in people can run it' from our_functions
+      where has_function_privilege('authenticated', oid, 'execute') and name <> all ($2) and name <> all ($3)
+    union all
+    select c.oid::regclass || ': the server key can reach it directly' from pg_class c join ours on ours.oid = c.relnamespace
+      where c.relkind in ('r', 'p', 'v', 'm', 'f')
+        and has_table_privilege('service_role', c.oid, 'select, insert, update, delete, truncate')
     `,
-    [productWide, openToVisitors],
+    [productWide, openToVisitors, openToSignedIn, openToTheCompany, supabaseSchemas],
   );
   return found.map((row) => row.problem).sort();
 }

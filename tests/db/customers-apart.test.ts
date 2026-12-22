@@ -164,6 +164,31 @@ describe("who sees whom inside one customer", () => {
     });
   });
 
+  it("being someone's reporting manager opens nothing by itself", async () => {
+    await seen(async (query, a, see) => {
+      const before = await see("manager");
+      await query("update public.users set reporting_manager_id = $1 where id = any ($2)", [
+        a.people.manager.id,
+        [a.people.outsider.id, a.people.owner.id],
+      ]);
+      expect(await see("manager")).toEqual(before);
+    });
+  });
+
+  it("contact details show only to those who may open User Master, and one's own login always", async () => {
+    await seen(async (query, a, see) => {
+      const logins = () => as(query, a.people.manager.signIn, () => query("select user_id from public.user_logins"));
+      expect(await logins()).toHaveLength(3);
+      await query(`delete from public.role_permissions where entity_id = $1 and permission = 'masters.view'`, [a.id]);
+      expect(await logins()).toEqual([{ user_id: a.people.manager.id }]);
+      expect(await see("manager")).toEqual(["employee", "lead", "manager"]);
+      for (const person of [a.people.owner, a.people.manager])
+        expect(await as(query, person.signIn, () => refusal(query, "select mobile from public.users"))).toContain(
+          "permission denied",
+        );
+    });
+  });
+
   it("two managers who report to each other don't hang the check", async () => {
     await seen(async (query, a, see) => {
       await query("insert into public.team_members (entity_id, team_id, user_id) values ($1, $2, $3)", [
@@ -239,6 +264,19 @@ describe("what a role may do", () => {
   });
 });
 
+describe("a role's kind", () => {
+  it("never changes, so a role can't keep a right its new kind may never have", async () => {
+    await trial(pool, async (query) => {
+      const a = await createCustomer(query, "Customer A", "7302948156");
+      expect(
+        await refusal(query, "update public.roles set base = 'employee' where entity_id = $1 and base = 'manager'", [
+          a.id,
+        ]),
+      ).toContain("never changes");
+    });
+  });
+});
+
 describe("the audit trail", () => {
   it("nobody can edit, delete or empty it, not even the database owner or the server key", async () => {
     await trial(pool, async (query) => {
@@ -248,6 +286,10 @@ describe("the audit trail", () => {
         "delete from public.audit_log",
         "truncate public.audit_log",
       ];
+      // Not even when the owner tells the database to skip its ordinary checks.
+      await query("set local session_replication_role = replica");
+      for (const change of changes) expect(await refusal(query, change), change).toContain("audit trail");
+      await query("set local session_replication_role = origin");
       for (const change of changes) {
         expect(await refusal(query, change), `owner: ${change}`).toContain("audit trail");
         await query("set local role service_role");
@@ -268,8 +310,12 @@ describe("the audit trail", () => {
         `insert into public.audit_log (entity_id, actor_name, action, target_kind, via) values ('${a.id}', 'x', 'x', 'x', 'screen')`,
         `select app.write_audit('${a.id}', null, 'x', 'x', null, null, null)`,
       ];
-      for (const call of calls)
+      for (const call of calls) {
         expect(await as(query, a.people.owner.signIn, () => refusal(query, call))).toContain("permission denied");
+        await query("set local role service_role");
+        expect(await refusal(query, call), "the server key").toContain("permission denied");
+        await query("reset role");
+      }
     });
   });
 
@@ -292,6 +338,33 @@ describe("the audit trail", () => {
         before_after: {
           before: { title: "Clerk", mobile: "changed", login: { email: "changed" } },
           after: { title: "Head clerk", mobile: "changed", login: { email: "changed" } },
+        },
+      });
+    });
+  });
+
+  it("says a contact detail changed only when it did, and hides one typed into the note", async () => {
+    await trial(pool, async (query) => {
+      const a = await createCustomer(query, "Customer A", "7302948156");
+      await query("select app.write_audit($1, $2, 'Person changed', 'user', $3, $4, $5, $6)", [
+        a.id,
+        a.people.admin.id,
+        a.people.employee.id,
+        { title: "Clerk", mobile: "+910000000001", email: null, people: [{ phone: "1" }, { phone: "2" }] },
+        {
+          title: "Head clerk",
+          mobile: "+910000000001",
+          email: "new@example.com",
+          people: [{ phone: "1" }, { phone: "3" }],
+        },
+        "Asked by old.name@example.com and +91 00000 00001 on PC-016 at 10:05",
+      ]);
+      const [row] = await query("select detail, before_after from public.audit_log where action = 'Person changed'");
+      expect(row).toEqual({
+        detail: "Asked by [email] and [phone] on PC-016 at 10:05",
+        before_after: {
+          before: { title: "Clerk", email: null, people: [{}, { phone: "changed" }] },
+          after: { title: "Head clerk", email: "changed", people: [{}, { phone: "changed" }] },
         },
       });
     });
@@ -353,7 +426,8 @@ describe("the check that every new table is kept apart", () => {
   const lock = "alter table public.visits enable row level security";
   const rule = (words: string) =>
     `create policy visits_read on public.visits for select to authenticated using (${words})`;
-  const mine = "entity_id = (select app.my_entity_id())";
+  const customer = "entity_id = (select app.my_entity_id())";
+  const mine = `${customer} and (select app.can('audit.view'))`;
 
   it.each<[string, string[], string]>([
     ["no row security", [table, index], "visits: row security is off"],
@@ -365,7 +439,7 @@ describe("the check that every new table is kept apart", () => {
     ],
     [
       "the customer as one of two choices",
-      [table, index, lock, rule(`${mine} or true`)],
+      [table, index, lock, rule(`${customer} or true`)],
       "visits: the read rule does not check the customer first",
     ],
     [
@@ -375,12 +449,12 @@ describe("the check that every new table is kept apart", () => {
     ],
     [
       "a check for every row",
-      [table, index, lock, rule(`${mine} and app.can('audit.view')`)],
+      [table, index, lock, rule(`${customer} and app.can('audit.view')`)],
       'visits: the rule "visits_read" runs a function for every row',
     ],
     [
       "a right that doesn't exist",
-      [table, index, lock, rule(`${mine} and (select app.can('visits.view'))`)],
+      [table, index, lock, rule(`${customer} and (select app.can('visits.view'))`)],
       'visits: the rule "visits_read" names the unknown right visits.view',
     ],
     ["no index", [table, lock, rule(mine)], "visits: no index that starts with entity_id"],
@@ -413,6 +487,40 @@ describe("the check that every new table is kept apart", () => {
       "an unsafe function",
       ["create function app.risky() returns int language sql security definer as 'select 1'"],
       "app.risky(): runs with full rights but no fixed search path",
+    ],
+    [
+      "only the customer checked",
+      [table, index, lock, rule(customer)],
+      "visits: the read rule checks neither a role nor a scope",
+    ],
+    [
+      "a function that hands out everyone's rows",
+      [
+        `create function public.everybody() returns setof public.users language sql security definer set search_path = ''
+         as 'select * from public.users'`,
+        "grant execute on function public.everybody() to authenticated",
+      ],
+      "everybody(): signed-in people can run it",
+    ],
+    [
+      "an internal helper opened to people",
+      ["grant execute on function app.scope_person_ids(uuid, uuid) to authenticated"],
+      "app.scope_person_ids(uuid,uuid): signed-in people can run it",
+    ],
+    [
+      "an open table in the app schema",
+      ["create table app.visits (id int)", "grant select on app.visits to authenticated"],
+      "app.visits: only tables in the public schema may be opened to people",
+    ],
+    [
+      "an open table in a new schema",
+      ["create schema extra", "create table extra.visits (id int)", "grant select on extra.visits to anon"],
+      "extra.visits: only tables in the public schema may be opened to people",
+    ],
+    [
+      "direct reach for the server key",
+      [table, index, lock, rule(mine), "grant select on public.visits to service_role"],
+      "visits: the server key can reach it directly",
     ],
   ])("a new table or function with %s turns the checks red", async (_what, steps, problem) => {
     await trial(pool, async (query) => {
@@ -472,6 +580,18 @@ describe("Demo Exports Private Limited", () => {
           "select from public.users u join public.entities e on e.id = u.entity_id where e.is_demo and u.mobile is not null",
         ),
       ).toEqual([]);
+    });
+  });
+
+  it("shows only phone numbers that nobody can have", async () => {
+    await trial(pool, async (query) => {
+      const numbers = await query<{ phone: string }>(
+        `select l.phone from public.locations l join public.entities e on e.id = l.entity_id where e.is_demo
+         union all select support_phone from public.entities where is_demo`,
+      );
+      expect(numbers).toHaveLength(5);
+      // No Indian landline starts with 0 after its area code.
+      for (const { phone } of numbers) expect(phone.replaceAll(" ", "")).toMatch(/^\+91(484|22)0/);
     });
   });
 

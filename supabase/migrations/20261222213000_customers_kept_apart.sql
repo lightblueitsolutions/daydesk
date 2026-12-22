@@ -4,6 +4,12 @@
 -- "(select ...)", so each is worked out once per request. Nobody writes to a table directly: later changes add
 -- checked functions.
 
+-- The server key passes every read rule, so from here on it reaches nothing either, except the functions a later change
+-- opens to it by name. A stolen key then can't read or empty a table.
+alter default privileges for role postgres in schema public revoke all on tables from service_role;
+alter default privileges for role postgres in schema public revoke all on sequences from service_role;
+alter default privileges for role postgres in schema public revoke all on functions from service_role;
+
 ---------------------------------------------------------------------------------------------------- numbers and dates
 
 create function app.touch() returns trigger
@@ -233,6 +239,17 @@ comment on column public.roles.default_mode is
 create unique index roles_name_key on public.roles (entity_id, lower(name));
 create unique index roles_one_super_admin on public.roles (entity_id) where base = 'super_admin';
 create trigger touch before update on public.roles for each row execute function app.touch();
+
+-- The kind decides which rights a role may ever have, so it stays as it was made.
+create function app.guard_role() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.base <> old.base then
+    raise exception 'invalid' using detail = 'The kind of a role never changes';
+  end if;
+  return new;
+end $$;
+create trigger guard before update on public.roles for each row execute function app.guard_role();
 
 create table public.role_permissions (
   entity_id uuid not null references public.entities (id),
@@ -534,12 +551,10 @@ begin
   whole_chain := (select reporting_chain = 'whole' from public.entities where id = me.entity_id);
   return array(
     with recursive reports (manager_id, person_id) as (
+      -- Teams only. A reporting manager gets notices and approvals, which open nothing (03-screens.md section 18, P7).
       select t.manager_id, m.user_id
       from public.teams t join public.team_members m on m.entity_id = t.entity_id and m.team_id = t.id
       where t.entity_id = me.entity_id
-      union
-      select u.reporting_manager_id, u.id from public.users u
-      where u.entity_id = me.entity_id and u.reporting_manager_id is not null
     ),
     below (id) as (
       select r.person_id from reports r where r.manager_id = me.id
@@ -628,20 +643,25 @@ create trigger add_only before update or delete on public.audit_log
   for each row execute function app.refuse_audit_change();
 create trigger never_emptied before truncate on public.audit_log
   for each statement execute function app.refuse_audit_change();
-revoke update, delete, truncate on public.audit_log from service_role;
+-- "Always", so a session that skips ordinary triggers is still refused.
+alter table public.audit_log enable always trigger add_only;
+alter table public.audit_log enable always trigger never_emptied;
 
--- Contact details become the word "changed", at any depth.
-create function app.without_contact_details(details jsonb) returns jsonb
+-- A contact detail that differs from the other side becomes the word "changed". One that is the same on both sides is
+-- left out. Works at any depth.
+create function app.without_contact_details(details jsonb, other_side jsonb) returns jsonb
 language plpgsql immutable set search_path = '' as $$
 begin
   return case jsonb_typeof(details)
     when 'object' then (
       select coalesce(jsonb_object_agg(key, case
         when key ~* '(email|mobile|phone|address)' and value <> 'null' then '"changed"'::jsonb
-        else app.without_contact_details(value) end), '{}')
-      from jsonb_each(details))
+        else app.without_contact_details(value, other_side -> key) end), '{}')
+      from jsonb_each(details)
+      where key !~* '(email|mobile|phone|address)' or value is distinct from other_side -> key)
     when 'array' then (
-      select coalesce(jsonb_agg(app.without_contact_details(value)), '[]') from jsonb_array_elements(details))
+      select coalesce(jsonb_agg(app.without_contact_details(value, other_side -> (place - 1)::int) order by place), '[]')
+      from jsonb_array_elements(details) with ordinality as item (value, place))
     else details end;
 end $$;
 
@@ -659,8 +679,11 @@ begin
     coalesce((select trim(u.first_name || ' ' || u.last_name) from public.users u where u.id = actor), 'DayDesk'),
     write_audit.action, write_audit.target_kind, write_audit.target_id,
     case when was is not null or now_is is not null then
-      jsonb_build_object('before', app.without_contact_details(was), 'after', app.without_contact_details(now_is)) end,
-    write_audit.detail, write_audit.via, write_audit.ip, write_audit.device);
+      jsonb_build_object('before', app.without_contact_details(was, now_is), 'after', app.without_contact_details(now_is, was)) end,
+    -- What a person types into a note can hold an address or a number too.
+    regexp_replace(regexp_replace(write_audit.detail, '[^\s@]+@[^\s@]+\.[[:alnum:]-]+', '[email]', 'g'),
+      '\+[0-9][0-9 -]{6,}[0-9]', '[phone]', 'g'),
+    write_audit.via, write_audit.ip, write_audit.device);
 end $$;
 
 ---------------------------------------------------------------------------------------------------------- read rules
@@ -690,8 +713,10 @@ create policy role_permissions_read on public.role_permissions for select to aut
   using (entity_id = (select app.my_entity_id()) and (select app.can('roles.view')));
 create policy users_read on public.users for select to authenticated
   using (entity_id = (select app.my_entity_id()) and id = any ((select app.my_person_ids())::uuid[]));
+-- A username and an email address are contact details, so they also need the right to open User Master.
 create policy user_logins_read on public.user_logins for select to authenticated
-  using (entity_id = (select app.my_entity_id()) and user_id = any ((select app.my_person_ids())::uuid[]));
+  using (entity_id = (select app.my_entity_id()) and (user_id = (select app.my_user_id())
+    or ((select app.can('masters.view')) and user_id = any ((select app.my_person_ids())::uuid[]))));
 create policy teams_read on public.teams for select to authenticated
   using (entity_id = (select app.my_entity_id()) and id = any ((select app.my_team_ids())::uuid[]));
 create policy team_members_read on public.team_members for select to authenticated
@@ -707,8 +732,12 @@ create policy audit_log_read on public.audit_log for select to authenticated
   using (entity_id = (select app.my_entity_id()) and (select app.can('audit.view')));
 
 grant select on public.entities, public.locations, public.areas, public.roles, public.role_permissions,
-  public.scope_sets, public.scope_items, public.users, public.user_logins, public.teams, public.team_members,
-  public.audit_log to authenticated;
+  public.scope_sets, public.scope_items, public.user_logins, public.teams, public.team_members, public.audit_log
+  to authenticated;
+-- Every column but `mobile`. A checked function gives that one, because a read rule can't hide a single column.
+grant select (id, entity_id, user_number, first_name, last_name, preferred_name, employee_id, title,
+  reporting_manager_id, role_id, home_location_id, area_id, mode_override, is_monitored, has_work_login, task_check_on,
+  private_time_allowed, scope_set_id, status, last_active_at, created_at, updated_at) on public.users to authenticated;
 
 -- What the rules above call. The rest of the schema stays closed.
 grant execute on function app.my_user_id(), app.my_entity_id(), app.can(text), app.sees_everyone(),

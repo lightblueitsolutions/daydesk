@@ -1,13 +1,13 @@
 -- Demo Exports Private Limited: the made-up company from the prototype. It stays in production, marked demo and left out
 -- of usage totals (04-architecture.md section 9). Every address ends in .example and nobody has a mobile number, so it
--- can't receive a real message.
+-- can't receive a real message. The office numbers start with 0 after the area code, which no real landline does.
 
 do $demo$
 declare
   demo uuid;
 begin
   insert into public.entities (org_id, name, short_name, is_demo, region, support_name, support_email, support_phone)
-    values ('4820193756', 'Demo Exports Private Limited', 'Demo Exports', true, 'Kerala', 'Divya Nair', 'help@demoexports.example', '+914844001100')
+    values ('4820193756', 'Demo Exports Private Limited', 'Demo Exports', true, 'Kerala', 'Divya Nair', 'help@demoexports.example', '+914840001100')
     returning id into demo;
   perform app.create_default_roles(demo);
   insert into public.roles (entity_id, name, base, default_mode, two_factor)
@@ -27,10 +27,10 @@ begin
 
   insert into public.locations (entity_id, name, short_name, city, address, phone, time_zone)
     select demo, place.* from (values
-    ('Head Office', 'HO', 'Kochi', '4th Floor, Seaview Chambers, MG Road, Kochi 682011 (sample)', '+91 484 400 1100', 'Asia/Kolkata'),
-    ('Port Office', 'Port', 'Kochi port', 'Unit 12, Harbour Trade Centre, Willingdon Island, Kochi 682003 (sample)', '+91 484 400 2200', 'Asia/Kolkata'),
-    ('Warehouse', 'WH', 'Aluva', 'Plot 7, Riverside Industrial Estate, Aluva 683101 (sample)', '+91 484 400 3300', 'Asia/Kolkata'),
-    ('Mumbai Branch', 'MUM', 'Mumbai', 'Office 506, Lakeview Business Park, Andheri East, Mumbai 400069 (sample)', '+91 22 4000 4400', 'Asia/Kolkata')
+    ('Head Office', 'HO', 'Kochi', '4th Floor, Seaview Chambers, MG Road, Kochi 682011 (sample)', '+91 484 000 1100', 'Asia/Kolkata'),
+    ('Port Office', 'Port', 'Kochi port', 'Unit 12, Harbour Trade Centre, Willingdon Island, Kochi 682003 (sample)', '+91 484 000 2200', 'Asia/Kolkata'),
+    ('Warehouse', 'WH', 'Aluva', 'Plot 7, Riverside Industrial Estate, Aluva 683101 (sample)', '+91 484 000 3300', 'Asia/Kolkata'),
+    ('Mumbai Branch', 'MUM', 'Mumbai', 'Office 506, Lakeview Business Park, Andheri East, Mumbai 400069 (sample)', '+91 22 0000 4400', 'Asia/Kolkata')
     ) as place;
   insert into public.areas (entity_id, location_id, name)
     select demo, l.id, place.area from (values

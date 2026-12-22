@@ -6,13 +6,23 @@ What the database lets people reach, and how a new table joins safely. The desig
 
 Nothing. A function that must be open, such as one that reads an invitation, is added to `openToVisitors` in `tests/db/table-rules.ts` and explained here.
 
+## Open to signed-in people
+
+The helpers in the table below that start with `my_`, `app.can` and `app.sees_everyone`. They only answer about the person who asks. A new function that people may run is added to `openToSignedIn` in `tests/db/table-rules.ts`. It checks who is asking, their right and their scope before anything else.
+
+A person's mobile number isn't readable from `users`. A checked function gives it.
+
+## Open to the server key
+
+Nothing. The server key skips row security, so a function it needs is granted to `service_role` by name, and tables never are.
+
 ## Adding a customer table
 
-The database tests fail until all of this is true.
+The database tests check points 1, 2, 3 and 5, and that nobody can write directly. A reviewer checks the rest of point 4.
 
 1. `entity_id uuid not null references public.entities (id)`, and an index that starts with it.
 2. A link to another customer table carries the customer too: `foreign key (entity_id, x_id) references public.x (entity_id, id)`, with an index.
-3. In the same migration: row security on, one read rule for `authenticated`, and `grant select`. The rule starts with `entity_id = (select app.my_entity_id())`. Role and scope follow with `and`. Every helper is inside `(select ...)`.
+3. In the same migration: row security on, one read rule for `authenticated`, and `grant select`. The rule starts with `entity_id = (select app.my_entity_id())`. Then `and`, and a check of role or scope, or both. A table that the whole company may read is named in `openToTheCompany` in `tests/db/table-rules.ts` with its reason. Every helper is inside `(select ...)`.
 4. No direct writing. A change goes through a checked function that also calls `app.write_audit` in the same transaction.
 5. A row for the table in `tests/db/two-customers.ts`, so the A-against-B test covers it.
 
@@ -23,10 +33,10 @@ The database tests fail until all of this is true.
 | `app.my_user_id()` | Who is asking. Empty when the person isn't active, which closes every table |
 | `app.my_entity_id()` | Their customer |
 | `app.can('alerts.view')` | Whether their role has this right. The rights are in `app.permissions` |
-| `app.my_person_ids()` | The people they see: themselves, their teams and their viewing scope, minus exceptions |
-| `app.my_scope_area_ids()` | The Areas in their viewing scope. A PC shows when its Area is here or its person is in `my_person_ids()` |
+| `app.my_person_ids()` | The people they see: themselves, their teams and their viewing scope, minus exceptions. A reporting manager sees nobody extra |
+| `app.my_scope_area_ids()` | The Areas in their viewing scope. A PC with a person shows only when that person is in `my_person_ids()`. A PC without one shows when its Area is here. On a shared PC, each session, screenshot and alert follows its own person |
 | `app.my_area_ids()`, `app.my_location_ids()`, `app.my_team_ids()` | The names they may read |
 | `app.scope_person_ids(customer, scope)`, `app.scope_area_ids(customer, scope)` | What any scope covers, for rules |
-| `app.write_audit(...)` | Adds an audit row. Contact details become "changed" |
+| `app.write_audit(...)` | Adds an audit row. A contact detail that changed becomes "changed", and one typed into the note is hidden |
 | `app.counted_customers()` | Where every usage total starts. It leaves out the demo company |
 | `app.create_default_roles(customer)` | The five roles a new customer starts with |
