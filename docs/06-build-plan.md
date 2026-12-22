@@ -1,6 +1,6 @@
 # docs/06-build-plan.md
 
-Changelog: v1.7 (23 Dec 2026): public edition. Some details are kept privately by the owner; nothing the build follows was removed. DayDesk is built as a **disclosed** monitoring product: the program is visible to the person on the PC and staff are told their company PC is monitored.
+Changelog: v1.7 (23 Dec 2026): public edition. DayDesk is built as a **disclosed** monitoring product: the program is visible to the person on the PC and staff are told their company PC is monitored.
 
 | | |
 |---|---|
@@ -14,7 +14,7 @@ Changelog: v1.7 (23 Dec 2026): public edition. Some details are kept privately b
 
 ---
 
-## 1. The design change that makes DayDesk disclosed
+## 1. DayDesk is disclosed
 
 A person on a monitored PC can tell the program is there and has been told the PC is monitored. These seven rules say how. **For the build, this section wins over any older wording in the other documents.**
 
@@ -22,7 +22,7 @@ A person on a monitored PC can tell the program is there and has been told the P
 |---|---|---|
 | DC-1 | The program is always listed in the Windows installed-programs list under its real name, "DayDesk Device Manager". | PRD B5, 03-screens.md section 12 |
 | DC-2 | "Background mode" becomes **Quiet mode**: no pop-ups or tray menu bother the person, but the program is listed (DC-1) and the person was told (DC-3). It is not invisible. | PRD B5 |
-| DC-3 | A one-time **monitoring notice** when a PC is set up and at the first Windows sign-in on a monitored account: it says the PC is company-owned and monitored, lists what is captured (including that screens may be viewed live), names the employer as the controller, and is acknowledged. | Any wording that says no notice is shown |
+| DC-3 | A one-time **monitoring notice** when a PC is set up and at the first Windows sign-in on a monitored account: it says the PC is company-owned and monitored, lists what is captured (including that screens may be viewed live), names the employer as the controller, and is acknowledged. | — |
 | DC-4 | The program does **not** try to get past antivirus. It is code-signed before the pilot and openly added to the customer's allow-list. Defender seeing it is fine. | — |
 | DC-5 | DayDesk ships a short **data-protection notice** and records the employer's lawful basis (monitoring of company devices for work). Retention limits already in the PRD stay. | — |
 | DC-6 | When a site is blocked: in Interactive mode a page says it is blocked by company policy and names DayDesk; in Quiet mode the site simply doesn't open, with no pop-up. Blocking itself works in both modes. | PRD E3, 03-screens.md section 12 |
@@ -46,6 +46,8 @@ Unchanged: screenshots, activity, app and site history, typing and click counts,
 8. Each milestone updates `docs/progress.md` so work continues after a break.
 9. The four hard stops (`04-architecture.md` section 15.4) stay: spending or opening an account; changing real customer data once the pilot's data is in; an [NN] rule that can't be met; messaging real people outside Demo Exports, and going live.
 10. **Database changes have one route to production:** Supabase's GitHub connection applies them on merge (`04-architecture.md` section 9, AD-21). Never add a GitHub job that applies them, and never apply one by hand. Once the pilot's data is in, the owner's yes and that day's backup come before the merge.
+11. For each milestone: write its tests first, build it, get the fresh review, fix the findings, update `docs/progress.md`, then merge. Never skip or weaken a test.
+12. `main` is protected with the checks required. "Supabase Preview" is not a required check, because automatic branching is off.
 
 **"Done" for every milestone, on top of its own list:**
 
@@ -67,7 +69,7 @@ These need his identity or his PCs. Key **names** only; values go straight into 
 | 1 | Point daydesk.in at Vercel and Zoho CPaaS | Addresses, email |
 | 2 | Open the Supabase, Vercel, Sentry, Zoho CPaaS and Cloudflare accounts | The product runs on them |
 | 3 | Paste the keys in `04-architecture.md` section 8 into the places named there | Everything |
-| 4 | Keep a Windows PC on and awake during the Windows milestones (M1–M7, M13, M14) | The Windows program can't be built or tested from the cloud |
+| 4 | Keep a Windows 10 PC on and awake, and a Windows 11 PC before the pilot, during the Windows milestones (M1–M7, M13, M14) | The Windows program can't be built or tested from the cloud |
 | 5 | Save the Product ID and set up the console sign-in | Console |
 | 6 | At the end: sign in, click through, say go live | Go-live |
 
@@ -499,7 +501,7 @@ The build uses the recommended answers if these aren't given, except Q-3.
 
 ## 11. How the build was started
 
-The owner's start text and his standing approval are kept in the project's own instructions. The rules in it are the ones in sections 1 and 2.
+The build follows sections 1 and 2.
 
 ---
 

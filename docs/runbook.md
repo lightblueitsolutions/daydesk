@@ -40,7 +40,3 @@ These keys need more than this, so ask Claude first:
 
 1. On GitHub, open **Actions**, **Live check**, **Run workflow**, tick **Send one test error to Sentry**, and run it.
 2. Within a minute, Sentry's `daydesk` project shows "Live check for [email] on [phone]". The words in brackets prove that personal details are removed.
-
-## Who holds what
-
-The owner holds the accounts for GitHub, Vercel, Supabase, Sentry, Cloudflare and Zoho.

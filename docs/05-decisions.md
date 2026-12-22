@@ -1,6 +1,6 @@
 # docs/05-decisions.md
 
-Changelog: v10 (23 Dec 2026): public edition. Some details are kept privately by the owner; nothing the build follows was removed.
+Changelog: v10 (23 Dec 2026): public edition.
 
 | | |
 |---|---|
@@ -38,7 +38,7 @@ Product decisions made earlier stay in 01-prd.md section 13. Tool decisions stay
 | AD-19 | 22 Dec 2026 | Rule messages carry a link, never images or screen text | An outside address would skip the permission checks | Attaching the screenshot | Claude, confirmed by the owner |
 | AD-20 | 22 Dec 2026 | Every Monitor and Work screen works on a phone, live view and screenshots included. Replaces PRD J9 | Owner, Screens thread | Computer only | The owner |
 | AD-21 | 22 Dec 2026 | Database changes reach production only through Supabase's GitHub connection, on merge. No separate GitHub job. Automatic branching stays off | Owner connected it; one route means nothing is applied twice | A GitHub job using an access token and the database password | The owner; the single-route rule by Claude |
-| AD-22 | 22 Dec 2026 | DayDesk is a disclosed product: the program is always listed, people are told the PC is monitored, and it never tries to get past antivirus. Details: 06-build-plan.md section 1, DC-1 to DC-7 | People know they are monitored | A program people are not told about | The owner |
+| AD-22 | 22 Dec 2026 | DayDesk is a disclosed product: the program is always listed, people are told the PC is monitored, and it never tries to get past antivirus. Details: 06-build-plan.md section 1, DC-1 to DC-7 | People know they are monitored | — | The owner |
 | AD-23 | 22 Dec 2026 | DayDesk's email goes through Zoho CPaaS (formerly ZeptoMail), India account, instead of Resend. One sender part and one key stay | The owner's choice of supplier | Resend; Postmark; Amazon SES | The owner. Set up later. Backup: Resend |
 | AD-24 | 22 Dec 2026 | One R2 bucket, `daydesk`, for all files. Preview links get no file key | Owner wants one, like the one database; no key on previews means they can't reach customer files | A second bucket for demo files | The owner; no key on previews by Claude |
 | AD-25 | 22 Dec 2026 | A PC is woken for live view by an empty message; the real command comes at its normal check-in. `DEVICE_TOKEN_SIGNING_KEY` is dropped | A key that signs passes Supabase accepts could also sign one for the master role (§6.7 [NN]) | A signing key registered in Supabase; a sign-in account per PC | Claude |

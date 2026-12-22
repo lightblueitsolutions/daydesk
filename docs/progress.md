@@ -5,7 +5,7 @@ The order and the tests for each milestone are in 06-build-plan.md.
 | Milestone | State | Notes |
 |---|---|---|
 | Import of documents and prototype | Done | |
-| M0.1 Project set-up and first release | Built, waiting for release | A planted failing test and a made-up key turned the checks red. `main` still needs "All checks passed" as a required check: only the owner can add it |
+| M0.1 Project set-up and first release | Built, waiting for release | A planted failing test and a made-up key turned the checks red. |
 
 ## Stand-ins
 

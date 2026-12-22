@@ -1,6 +1,6 @@
 # docs/03-screens.md
 
-Changelog: v1.3 (23 Dec 2026): public edition. Some details are kept privately by the owner; nothing the build follows was removed. Wording about Background mode follows 06-build-plan.md section 1.
+Changelog: v1.3 (23 Dec 2026): public edition. Wording about Background mode follows 06-build-plan.md section 1.
 
 | | |
 |---|---|
@@ -163,7 +163,7 @@ A person in Background mode is told once, by the monitoring notice (06-build-pla
 | Search | Tasks only | Tasks only |
 | Bell and email | Work messages, own alerts, messages from rules meant for the employee | Work messages only |
 | A closed page typed by address | Goes to their first page | Goes to their first page, with no message |
-| Windows on the PC | Section 12 | None |
+| Windows on the PC | Section 12 | The monitoring notice, once (DC-3) |
 
 Rules for every new text or screen:
 
@@ -1270,7 +1270,7 @@ Story J9. Everything works on a phone, Monitor and Work both. Desktop is the pri
 
 ## 12. On the employee's PC (Interactive mode only)
 
-Stories B5, B7, C13 and E6. Small Windows windows in the same look as the prototype's "On the PC" page. In Background mode none of these exist, except the uninstall window, which appears only if someone starts an uninstall.
+Stories B5, B7, C13 and E6. Small Windows windows in the same look as the prototype's "On the PC" page. The monitoring notice (06-build-plan.md DC-3) appears once in both modes. In Background mode none of the windows below exist, except the uninstall window, which appears only if someone starts an uninstall.
 
 | Window | Text | Buttons |
 |---|---|---|
@@ -1283,7 +1283,7 @@ Stories B5, B7, C13 and E6. Small Windows windows in the same look as the protot
 | Private time, on | "Private time is on. Nothing is captured: no screenshots, apps, typing or live view. Capture never restarts on its own." | End private time |
 | Private time, not allowed | "Private time is not available for your account." | OK |
 
-**Blocked site:** in Interactive mode the page says "This site is blocked by your company." In Background mode the site doesn't open and DayDesk's name isn't shown.
+**Blocked site:** in Interactive mode the page says "This site is blocked by your company." In Background mode the site doesn't open, with no pop-up (DC-6).
 
 **Uninstall window (both modes):**
 

@@ -1,6 +1,6 @@
 # docs/01-prd.md
 
-Changelog: v5.2 (23 Dec 2026): public edition. Some details are kept privately by the owner; nothing the build follows was removed. Wording about Background mode follows 06-build-plan.md section 1.
+Changelog: v5.2 (23 Dec 2026): public edition. Wording about Background mode follows 06-build-plan.md section 1.
 
 | | |
 |---|---|
@@ -294,7 +294,7 @@ A user story is one feature from the user's side. **Must** = version 1. **Later*
 
 | # | Story | Tag | From |
 |---|---|---|---|
-| G1 | As an Employee, I start a task timer; a running-task bar shows it; only one task runs at a time; Pause stops only the task timer | Must | F176, brief 8.4 |
+| G1 | As an Employee, I start a task timer; a running-task bar shows it; only one task runs at a time; Pause stops only the task timer | Must | F176, brief section 8, point 3 |
 | G2 | As a Manager, each task or project has a list of expected apps and websites | Must | F160 |
 | G3 | The product compares task time with the activity on the person's PCs in two tiers: an app that is allowed for the person's team or company but not on the task's expected list is flagged after a longer limit (default 10 minutes); an app on no allowed list (for example YouTube for an accounts team) is flagged after a short limit (default 2 minutes). Both limits are set by the company and can be changed per team, person or task | Must | F099, F163, A10 |
 | G4 | As a Manager, from the report I accept a flagged app once, or add it to the task's expected list | Must | F161, F164 |

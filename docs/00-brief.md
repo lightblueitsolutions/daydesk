@@ -1,6 +1,6 @@
 # docs/00-brief.md
 
-Changelog: v5 (23 Dec 2026): public edition. Some details are kept privately by the owner; nothing the build follows was removed.
+Changelog: v5 (23 Dec 2026): public edition.
 
 | | |
 |---|---|
@@ -17,16 +17,14 @@ Businesses with staff in offices, staff working from home, and shared PCs across
 
 ## 2. Who uses it
 
-1. **Customers:** businesses in any industry, India first, with office staff, work-from-home staff and shared PCs across one or more locations. Built for up to 5,000 monitored employees per customer and 1,000 customers.
+1. **Customers:** businesses in any industry, with office staff, work-from-home staff and shared PCs across one or more locations. Built for up to 5,000 monitored employees per customer and 1,000 customers.
 2. **Daily users:**
    - Managers: check yesterday's team summary, live screen, idle and productivity status, alerts, and task progress.
    - Employees: use the Work site for their tasks, task timer and pause. In Interactive mode they also see a short summary of their own day.
    - The customer's Super Admin and Admins: set up locations, teams, users, PCs, rules and retention.
    - Product Admins (DayDesk's own team): create customers, set plans, prices and seats, mark invoices paid.
 
-## 3. Not in this copy
-
-Kept privately by the owner. The build needs nothing from it.
+## 3. Not used
 
 ## 4. Three must-have outcomes
 

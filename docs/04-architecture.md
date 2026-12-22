@@ -1,6 +1,6 @@
 # docs/04-architecture.md
 
-Changelog: v2.16 (23 Dec 2026): public edition. Some details are kept privately by the owner; nothing the build follows was removed.
+Changelog: v2.16 (23 Dec 2026): public edition.
 
 | | |
 |---|---|
@@ -352,7 +352,7 @@ Each is worked out **once per request**, not once per row (§13.2). Each table i
 5. **Domain:** Zoho asks for [a DKIM record and a CNAME record](https://www.zoho.com/zeptomail/help/domains.html), and says SPF isn't needed because the CNAME covers it. Add a DMARC record too (§11.6). No real email before the domain shows as verified.
 6. **Open and click tracking stays off,** so sign-in links aren't rewritten.
 7. **Codes must never be crowded out.** Zoho sets a [daily limit per agent](https://www.zoho.com/zeptomail/help/email-limits.html) and refuses everything above it. DayDesk counts its own sends and holds back alerts, digests and reports at 80% of that limit, keeping the rest for codes, invitations and security emails. Held emails go out the next day; in-app messages are never held.
-8. **Never running out:** if the account runs out of credit, sign-in codes stop. The owner turns on automatic top-up before the pilot.
+8. **Top-up:** the owner turns on automatic top-up before the pilot.
 9. **If sending breaks:** retried once, then the user sees "We couldn't send the email, try again", and Sentry gets it without the address. By hand only, Supabase SMTP can be switched on with a new token and the SMTP details on the agent's page, then switched off and the token cancelled.
 10. **Until the email account is ready,** the build carries on: automatic tests use a stand-in that records each email instead of sending it. Anything that needs a real email (invitations, codes, resets) is marked "not yet tested with real email" in `docs/progress.md`, and is tested to Gmail and Outlook before go-live. Codes are never shown on screen or written to logs instead.
 11. **Backup:** if Zoho won't accept daydesk.in, Resend takes its place. Only the sender part, the key and the DNS records change.
@@ -370,7 +370,7 @@ Each is worked out **once per request**, not once per row (§13.2). Each table i
 |---|---|
 | Customers | Exactly the §24.6 columns: name, Organisation ID, status, plan, term, end date, payments, subscriber since |
 | Usage (exception, Q7) | Totals only: seats used and paid, PCs reporting, storage, live-view hours, program versions. No names, no activity |
-| Actions | Create customer, approve seats, record payment, lock or unlock, publish banner, pause a program rollout |
+| Actions | Create customer, approve seats, record payment, lock or unlock, publish banner, pause a program rollout, set the list prices and the lowest custom price (empty at first: no warning) |
 | Console activity | Who did what in the console |
 
 5. Every action needs a fresh second step within the last 5 minutes.
@@ -442,7 +442,7 @@ There is no staging database, by the owner's decision (AD-05).
 
 | When | Database backup |
 |---|---|
-| Until just before the pilot | [Daily](https://supabase.com/docs/guides/platform/backups) |
+| Until just before the pilot | [Daily, kept 7 days](https://supabase.com/docs/guides/platform/backups) |
 | From just before the pilot's data (Q6) | [PITR](https://supabase.com/docs/guides/platform/manage-your-usage/point-in-time-recovery), 7 days |
 
 1. Restoring stops the product while it runs. Plan the time.
@@ -478,9 +478,7 @@ There is no staging database, by the owner's decision (AD-05).
 
 ---
 
-## 12. Not in this copy
-
-Kept privately by the owner. The build needs nothing from it.
+## 12. Not used
 
 ---
 
@@ -565,7 +563,7 @@ Do these once, before the build starts. Claude can't do them, because they need 
 | 2 | Open the DayDesk projects on Supabase (Mumbai), Vercel, Sentry, Zoho CPaaS (India) and Cloudflare | Everything |
 | 3 | Create the empty GitHub repository | Code |
 | 4 | Paste the keys from section 8 into the places named there | Everything |
-| 5 | Keep a Windows PC on during the Windows program milestones | Building and testing the program |
+| 5 | Keep a Windows 10 PC on, and a Windows 11 PC before the pilot, during the Windows program milestones | Building and testing the program |
 | 6 | Save the Product ID and set up your own console sign-in | Console |
 | 7 | At the end: sign in, click through, say go live | Go-live |
 

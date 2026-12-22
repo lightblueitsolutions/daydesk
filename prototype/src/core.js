@@ -67,7 +67,7 @@ const can = (k, r) => {
 };
 const isEmp = () => myRole().base === 'employee';
 const interactive = () => me() && me().mode === 'Interactive' && me().mon;
-/* An employee who must see no sign of monitoring anywhere: Background mode, or not monitored at all. */
+/* An employee whose Work screens carry no monitoring content: Background mode, or not monitored at all. */
 const quiet = () => !!me() && isEmp() && !interactive();
 Object.assign(window, { SENS, SENS_FOR, BASE, can, isEmp, interactive, quiet });
 

@@ -1,6 +1,6 @@
 # docs/02-tool-map.md
 
-Changelog: v1.7 (23 Dec 2026): public edition. Some details are kept privately by the owner; nothing the build follows was removed.
+Changelog: v1.7 (23 Dec 2026): public edition.
 
 | | |
 |---|---|
@@ -35,7 +35,7 @@ Changelog: v1.7 (23 Dec 2026): public edition. Some details are kept privately b
 | Live audio | Speaker sound in live view (C14) | The relay | #7 |
 | Large exports | Full data export (A10) | A background job on Vercel, not one web request | — |
 
-Spike #4 was replaced by DC-1 in 06-build-plan.md.
+Number 4 is not used.
 
 ---
 
@@ -107,7 +107,7 @@ Company default: one screenshot every 5 minutes, each image about 150 KB. The co
 
 ## 6. The spikes
 
-All seven were reported as passed on 22 Dec 2026.
+All were reported as passed on 22 Dec 2026.
 
 | # | Name | What it proves |
 |---|---|---|
@@ -127,7 +127,8 @@ No spike is needed for typing-speed maths, the "someone else on this PC" alert (
 1. **No kernel driver** anywhere in the program.
 2. **Self-update checks a fingerprint.** The program verifies every update file against a fingerprint published by the DayDesk server before installing it.
 3. EXE installer only, and people are added by hand, in version 1. An MSI installer and creating people from the PC's system name are ideas for version 2.
-4. There is no payment gateway. Subscription invoices are handled outside the product.
+4. Test versions used before the program is code-signed show a Windows SmartScreen message: choose **More info**, then **Run anyway**.
+5. There is no payment gateway. Subscription invoices are handled outside the product.
 
 ---
 

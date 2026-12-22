@@ -44,7 +44,7 @@ const popHtml = (p, sc) => {
 };
 const uninstallPop = p => {
   const st = ui('un.step', 'id'), tries = ui('un.tries', 0);
-  const head = `<div class="ph">${ic('shield', 14)} Uninstall ${p.mode === 'Background' ? 'DayDesk Agent' : 'DayDesk'}</div>`;
+  const head = `<div class="ph">${ic('shield', 14)} Uninstall ${p.mode === 'Background' ? 'DayDesk Device Manager' : 'DayDesk'}</div>`;
   if (tries >= 5) return `<div class="pop center">${head}<div class="pb2"><p><b>Uninstall not approved.</b></p><p class="small muted" style="margin-top:6px">Too many tries from this PC. Try again in an hour. Every attempt has been reported to the company.</p></div><div class="pf">${btn('Start over (demo)', 'un-reset', { cls: 'sm' })}</div></div>`;
   if (st === 'done') return `<div class="pop center">${head}<div class="pb2"><p><b>Approved by Divya Nair.</b> Uninstall is running.</p><p class="small muted" style="margin-top:6px">The PC frees its seat. The attempt and the approval are in the audit trail.</p></div><div class="pf">${btn('Start over (demo)', 'un-reset', { cls: 'pri sm' })}</div></div>`;
   if (st === 'code') return `<div class="pop center">${head}<div class="pb2"><p>We emailed a 6-digit code to the approver. Ask them for it.</p>${fld('Code from the approver', `<input class="inp mono" id="un-code" inputmode="numeric" maxlength="6" placeholder="000000">`, `Demo code: <span class="mono">271604</span>`)}<p class="small" id="un-err" style="color:var(--danger)"></p></div><div class="pf">${btn('Cancel', 'un-reset', { cls: 'sm' })}${btn('Approve and uninstall', 'un-code', { cls: 'pri sm' })}</div></div>`;
@@ -53,7 +53,7 @@ const uninstallPop = p => {
 route('demo-pc', { area: 'demo', title: 'On the PC', states: false, f: () => {
   const p = pcWho(), sc = ui('pc.sc', 'rule'), bg = p.mode === 'Background', pc = pcsOf(p.id)[0], t = tmr(p.id);
   const scs = [['rule', 'Rule warning'], ['idle', 'Idle question'], ['dispute', 'Dispute an alert'], ['private', 'Private time'], ['tray', 'Tray menu'], ['uninstall', 'Uninstall']];
-  return pageHead({ over: 'Prototype · what the employee sees on Windows', title: 'On the PC', desc: 'A pretend Windows desktop. Interactive mode shows DayDesk to the person; Background mode shows nothing at all. Live view never shows any sign to the person, in either mode.' }) +
+  return pageHead({ over: 'Prototype · what the employee sees on Windows', title: 'On the PC', desc: 'A pretend Windows desktop. Interactive mode shows DayDesk to the person; Background mode shows no pop-ups. The one-time notice covers live view.' }) +
   `<div class="stack"><div class="card"><div class="cb"><div class="row" style="gap:16px;flex-wrap:wrap"><div><div class="overline" style="margin-bottom:6px">Person at the PC</div>${seg('pc.who', PCP.map(id => [id, `${person(id).name.split(' ')[0]} · ${person(id).mode}`]), PCP[0])}</div><div><div class="overline" style="margin-bottom:6px">What happens</div>${seg('pc.sc', scs, 'rule')}</div>
   ${!bg ? `<div><div class="overline" style="margin-bottom:6px">Private time for ${esc(p.name.split(' ')[0])}</div>${sw(p.privateOk, 'pc-privok', '', 'Private time allowed')}</div>` : ''}</div></div></div>
   <div class="desk" aria-label="Pretend Windows desktop">
