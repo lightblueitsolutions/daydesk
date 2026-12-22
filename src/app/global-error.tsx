@@ -1,23 +1,20 @@
 "use client";
 
-import * as Sentry from "@sentry/nextjs";
-import { useEffect } from "react";
+import { FirstTheme } from "@/frame/first-theme";
+import "@/styles/index.css";
+import { ErrorState } from "@/ui/states";
 
 /** Shows when even the frame around the page can't be drawn, so it brings its own document. */
-export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
-  useEffect(() => {
-    Sentry.captureException(error);
-  }, [error]);
-
+export default function GlobalError({ error }: { error: unknown }) {
   return (
-    <html lang="en-IN">
+    <html lang="en-IN" suppressHydrationWarning>
+      <head>
+        <FirstTheme />
+        <title>DayDesk</title>
+      </head>
       <body>
-        <main>
-          <h1>Couldn&apos;t load this page.</h1>
-          <p>We&apos;ve logged it for support.</p>
-          <button type="button" onClick={() => window.location.reload()}>
-            Try again
-          </button>
+        <main className="content">
+          <ErrorState error={error} retry={() => window.location.reload()} />
         </main>
       </body>
     </html>

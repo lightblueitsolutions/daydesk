@@ -4,7 +4,7 @@
  *
  *   node scripts/check-secrets.ts [first commit to skip]
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -117,9 +117,12 @@ function scanWorkingFiles(): Finding[] {
   });
 }
 
+/** A start that isn't here, such as after the history was replaced, means that everything is checked. */
+const isKnown = (commit: string) => spawnSync("git", ["cat-file", "-e", `${commit}^{commit}`]).status === 0;
+
 /** Every version of every file since `base`, and every commit's message: a public repository shows its history too. */
 function scanHistory(base: string): Finding[] {
-  const commits = git("rev-list", `${base}..HEAD`).split("\n").filter(Boolean);
+  const commits = git("rev-list", isKnown(base) ? `${base}..HEAD` : "HEAD").split("\n").filter(Boolean);
   return commits.flatMap((commit) => {
     const short = commit.slice(0, 7);
     const changed = ["diff-tree", "-r", "-m", "--root", "--no-commit-id", "--name-only", "--diff-filter=AMT", "-z"];

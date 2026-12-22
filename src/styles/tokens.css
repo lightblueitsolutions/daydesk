@@ -1,0 +1,143 @@
+/* =====================================================================
+   CONSOLE DESIGN SYSTEM · TOKENS
+   Light is the default. Dark is applied with <html data-theme="dark">.
+   Every component reads these variables; never hard-code a colour.
+   ===================================================================== */
+
+/* Fonts (Google Fonts). Put this <link> in <head>:
+   <link rel="preconnect" href="https://fonts.googleapis.com">
+   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap"> */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Accent: the one brand colour. Primary buttons, active nav marker, selected tab top line,
+     first KPI cell top line, focus ring, count pills, links. Changeable (see accent formula). */
+  --accent: #B04F27;
+  --accent-hover: #973F1B;
+  --accent-wash: #FBEFE7;      /* tinted background for selected chips, row hover, "on" buttons */
+  --on-accent: #FFFFFF;        /* text/icons on top of --accent */
+  --focus-ring: #B04F27;
+
+  /* Surfaces */
+  --canvas: #ECEEF0;           /* page background behind cards */
+  --surface: #FFFFFF;          /* cards, page header band, inputs */
+  --surface-raised: #FFFFFF;   /* modals, drawers, popovers */
+  --surface-sunken: #F4F5F6;   /* card headers, table headers, striped rows, wells */
+  --surface-inverse: #14181B;  /* toast background */
+
+  /* Shell: the always-dark chrome (icon rail, tree sidebar, top header, modal header) */
+  --shell: #15191C;            /* icon rail, top header, modal and drawer header */
+  --shell-raised: #22282C;     /* tree sidebar, hover and active cells in the rail */
+  --shell-deep: #0E1113;       /* search field inside the header */
+  --shell-line: #2E363C;       /* borders inside the shell */
+  --shell-ink: #E6EAED;        /* primary text in the shell */
+  --shell-ink-2: #C2CBD1;      /* nav item text in the tree */
+  --shell-muted: #8D989F;      /* section labels, icons, secondary text in the shell */
+
+  /* Text */
+  --ink: #121519;
+  --ink-muted: #48525A;
+  --ink-subtle: #5F6A73;
+  --ink-inverse: #F2F4F5;
+
+  /* Lines */
+  --line: #DADEE1;             /* inner dividers, table cell grid */
+  --line-strong: #C3CACF;      /* card borders, button borders, tab borders */
+  --control-border: #A7B0B6;   /* text inputs, selects, checkboxes */
+
+  /* Semantic status (always paired with a shape, see status marks) */
+  --success: #1E7A47;   --success-wash: #E3F1E8;
+  --warning: #B98307;   --warning-text: #875F00;   --warning-wash: #FBF1D9;
+  --danger:  #BE2638;   --danger-wash: #FBE5E7;
+  --offline: #857E74;   --offline-text: #665F56;   --offline-wash: #EDEFF1;
+
+  /* Data visualisation */
+  --data-neutral: #B8C0C6;     /* "neither good nor bad" segments */
+  --data-negative: #DE9098;    /* "bad" segments, softer than --danger */
+  --chart-1: var(--accent);
+  --chart-2: #3A444C;
+  --chart-3: #8C9AA4;
+  --chart-4: #66727B;
+
+  /* Elevation: Console uses lines, not shadows. Only floating layers get a shadow. */
+  --shadow-card: none;
+  --shadow-pop: 0 10px 30px rgba(10, 14, 18, .25);
+  --scrim: rgba(20, 18, 16, .55);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --accent: #E2804F;
+  --accent-hover: #EC9468;
+  --accent-wash: #3A2418;
+  --on-accent: #1D1B19;
+  --focus-ring: #E2804F;
+
+  --canvas: #0A0C0E;
+  --surface: #121518;
+  --surface-raised: #191D21;
+  --surface-sunken: #0E1113;
+  --surface-inverse: #E6EAED;
+
+  --shell: #050607;
+  --shell-raised: #14181B;
+  --shell-deep: #0E1113;
+  --shell-line: #2E363C;
+  --shell-ink: #E6EAED;
+  --shell-ink-2: #C2CBD1;
+  --shell-muted: #7F8A92;
+
+  --ink: #E7EBEE;
+  --ink-muted: #9BA6AE;
+  --ink-subtle: #7E8991;
+  --ink-inverse: #121519;
+
+  --line: #22292E;
+  --line-strong: #2F383F;
+  --control-border: #46515A;
+
+  --success: #7CC466;   --success-wash: #1C2B1D;
+  --warning: #E8B53F;   --warning-text: #E8B53F;   --warning-wash: #2E2614;
+  --danger:  #F2707F;   --danger-wash: #341A1D;
+  --offline: #8F877C;   --offline-text: #A59D92;   --offline-wash: #1A1F23;
+
+  --data-neutral: #4A555D;
+  --data-negative: #A04B56;
+  --chart-2: #C9D1D7;
+  --chart-3: #5E6B74;
+  --chart-4: #8A969E;
+
+  --shadow-card: none;
+  --shadow-pop: 0 10px 30px rgba(0, 0, 0, .6);
+}
+
+:root {
+  /* Type */
+  --font-sans: "Source Sans 3", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Source Code Pro", ui-monospace, Menlo, Consolas, monospace;
+
+  /* Spacing scale (4-point) */
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-12: 48px;
+
+  /* Corners: square by design */
+  --radius-xs: 2px;  /* buttons, inputs, badges, tags, chips */
+  --radius-sm: 2px;
+  --radius-md: 3px;  /* cards, panels, kanban columns, avatars */
+  --radius-lg: 4px;  /* modals, large avatars */
+  --radius-full: 999px; /* only for status dots and the timer chip */
+
+  /* Sizes */
+  --control-sm: 26px;
+  --control-md: 30px;
+  --control-lg: 36px;
+  --row: 32px;           /* table row height */
+  --rail: 56px;          /* icon rail width */
+  --tree: 232px;         /* tree sidebar width */
+  --header: 48px;        /* dark top header height */
+  --gap: 12px;           /* gap between cards */
+  --pad: 14px;           /* card padding */
+}

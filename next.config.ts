@@ -19,7 +19,11 @@ const contentSecurityPolicy = Object.entries({
   .map(([name, sources]) => `${name} ${sources.filter(Boolean).join(" ")}`)
   .join("; ");
 
+// Made-up pages for the automatic tests and for previews. The live site is built without them.
+const showFixtures = process.env.FIXTURES === "on" || process.env.VERCEL_ENV === "preview";
+
 const nextConfig: NextConfig = {
+  pageExtensions: ["tsx", "ts", ...(showFixtures ? ["fixture.tsx"] : [])],
   poweredByHeader: false,
   cacheComponents: true,
   partialPrefetching: true,

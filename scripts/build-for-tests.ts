@@ -7,6 +7,7 @@ const { status } = spawnSync("npx", ["next", "build"], {
   env: {
     ...process.env,
     APP_VERSION: "test",
+    FIXTURES: "on",
     NEXT_PUBLIC_SENTRY_DSN: errorCollectorDsn,
     NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
   },

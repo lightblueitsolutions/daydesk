@@ -1,0 +1,202 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Fragment, useEffect, useRef, useState, useTransition } from "react";
+import { rememberOnDevice } from "@/lib/device-memory";
+import { Button, ButtonLink } from "@/ui/button";
+import { SidePanel } from "@/ui/dialog";
+import { Icon } from "@/ui/icon";
+import { Avatar } from "@/ui/people";
+import { showToast } from "@/ui/toast";
+import { Clock } from "./clock";
+import type { FrameProps, Notice } from "./types";
+
+export function TopBar(props: FrameProps & { zone: string; onMenu: () => void }) {
+  const router = useRouter();
+  const { place } = props;
+  return (
+    <header className="topbar">
+      <button type="button" className="btn ghost icon menu-btn" aria-label="Open menu" onClick={props.onMenu}>
+        <Icon name="menu" />
+      </button>
+      <div className="crumb">
+        <span className="env hide-sm">{props.company.toUpperCase()}</span>
+        {place.trail.map((step) => (
+          <Fragment key={step}>
+            <span className="hide-sm">›</span>
+            <span className="hide-sm">{step}</span>
+          </Fragment>
+        ))}
+        <span className="hide-sm">›</span>
+        <b>{place.title}</b>
+      </div>
+      <span className="sp" />
+      {props.search && <Search hint={props.search.hint} />}
+      {props.locations && <LocationChoice locations={props.locations} className="hide-sm" />}
+      <Clock timeZone={props.zone} />
+      <Button
+        look="quiet"
+        icon="refresh"
+        title="Refresh"
+        aria-label="Refresh"
+        onClick={() => {
+          router.refresh();
+          showToast("Refreshed");
+        }}
+      />
+      {props.settings && (
+        <ButtonLink look="quiet" icon="settings" title="Settings" aria-label="Settings" href={props.settings} />
+      )}
+      {props.notices && <Bell notices={props.notices} />}
+      <Profile person={props.person} signOut={props.signOut} />
+    </header>
+  );
+}
+
+function Search({ hint }: { hint: string }) {
+  const router = useRouter();
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const goToSearch = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
+      event.preventDefault();
+      box.current?.focus();
+    };
+    document.addEventListener("keydown", goToSearch);
+    return () => document.removeEventListener("keydown", goToSearch);
+  }, []);
+  return (
+    <form
+      className="hsearch"
+      role="search"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const words = box.current?.value.trim();
+        if (words) router.push(`/search?${new URLSearchParams({ q: words })}`);
+      }}
+    >
+      <Icon name="search" size={14} />
+      <input ref={box} type="search" name="q" placeholder={hint} aria-label="Search" autoComplete="off" />
+      <kbd aria-hidden="true">Ctrl K</kbd>
+    </form>
+  );
+}
+
+export function LocationChoice({
+  locations,
+  className,
+}: {
+  locations: NonNullable<FrameProps["locations"]>;
+  className: string;
+}) {
+  const router = useRouter();
+  const choose = (id: string) => {
+    rememberOnDevice("location", id);
+    router.refresh();
+    const chosen = locations.options.find((option) => option.id === id);
+    showToast(chosen ? `Showing ${chosen.name} only` : `Showing ${locations.all.toLowerCase()}`);
+  };
+  return (
+    <label className={`locsel ${className}`} title={locations.word}>
+      <span className="sr">{locations.word}</span>
+      <select value={locations.chosen} onChange={(event) => choose(event.target.value)} aria-label={locations.word}>
+        <option value="">{locations.all}</option>
+        {locations.options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.shortName}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function Bell({ notices }: { notices: Notice[] }) {
+  const [open, setOpen] = useState(false);
+  const [seen, setSeen] = useState(0);
+  const waiting = notices.length - seen;
+  return (
+    <>
+      <button
+        type="button"
+        className="btn ghost icon"
+        aria-label="Notifications"
+        aria-description={waiting > 0 ? `${waiting} new` : undefined}
+        style={{ position: "relative" }}
+        onClick={() => {
+          setOpen(true);
+          setSeen(notices.length);
+        }}
+      >
+        <Icon name="bell" />
+        {waiting > 0 && <span className="dotc">{waiting}</span>}
+      </button>
+      {open && (
+        <SidePanel title="Notifications" onClose={() => setOpen(false)}>
+          {notices.length === 0 && <div className="empty">No notifications.</div>}
+          {notices.map((notice) => (
+            <div className="li" key={notice.id}>
+              <span className={`ic ${notice.kind}`}>
+                <Icon name={notice.kind === "danger" ? "warning" : "bell"} size={14} />
+              </span>
+              <div className="bd">
+                <b>
+                  <Link className="cover" href={notice.href} onClick={() => setOpen(false)}>
+                    {notice.title}
+                  </Link>
+                </b>
+                <p>{notice.detail}</p>
+              </div>
+              <span className="ts">{notice.at}</span>
+            </div>
+          ))}
+        </SidePanel>
+      )}
+    </>
+  );
+}
+
+function Profile({ person, signOut }: Pick<FrameProps, "person" | "signOut">) {
+  const [open, setOpen] = useState(false);
+  const [leaving, startLeaving] = useTransition();
+  return (
+    <>
+      <button type="button" className="viewas" title="Profile menu" onClick={() => setOpen(true)}>
+        <Avatar name={person.name} />
+        <span className="hide-sm">
+          <small>{person.role}</small>
+          {person.shownAs}
+        </span>
+        <Icon name="chevron-down" size={12} />
+      </button>
+      {open && (
+        <SidePanel title="Profile" onClose={() => setOpen(false)}>
+          <div className="card">
+            <div className="cb">
+              <div className="row nw">
+                <Avatar name={person.name} />
+                <div className="sp">
+                  <b>{person.shownAs}</b>
+                  <div className="small muted">{person.role}</div>
+                </div>
+              </div>
+            </div>
+            <div className="cb flush">
+              {person.profile && (
+                <Link className="li" href={person.profile} onClick={() => setOpen(false)}>
+                  <Icon name="user" />
+                  <span className="sp">My profile</span>
+                </Link>
+              )}
+              <button type="button" className="li" disabled={leaving} onClick={() => startLeaving(signOut)}>
+                <Icon name="sign-out" />
+                <span className="sp">Sign Out</span>
+              </button>
+            </div>
+          </div>
+        </SidePanel>
+      )}
+    </>
+  );
+}

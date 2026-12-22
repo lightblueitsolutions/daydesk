@@ -1,0 +1,345 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+const phone = { width: 360, height: 740 };
+const toast = (page: Page) => page.locator(".toast.on");
+
+test("an address that doesn't exist shows Page not found with a button home", async ({ page }) => {
+  const response = await page.goto("/no-such-page");
+  expect(response?.status()).toBe(404);
+  await expect(page).toHaveTitle("Not found · DayDesk");
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  await expect(page.getByText("This page doesn't exist.")).toBeVisible();
+  await page.getByRole("link", { name: "Go home" }).click();
+  await expect(page).toHaveURL("/");
+});
+
+test("every menu link can be reached and opened with a keyboard alone", async ({ page }) => {
+  await page.goto("/fixtures/not-found");
+  const focused = () =>
+    page.evaluate(() => {
+      const element = document.activeElement as HTMLElement;
+      return {
+        tag: element.tagName,
+        open: (element.parentElement as HTMLDetailsElement | null)?.open,
+        link: element.closest(".rail, .tree") ? element.getAttribute("href") : null,
+        ring: getComputedStyle(element).outlineStyle,
+        done: Boolean(element.closest("main")),
+      };
+    });
+  const reached = new Set<string>();
+  for (let presses = 0; presses < 150; presses++) {
+    await page.keyboard.press("Tab");
+    const now = await focused();
+    if (now.done) break;
+    if (now.tag === "SUMMARY" && !now.open) await page.keyboard.press("Enter");
+    if (now.link) {
+      expect(now.ring, `${now.link} shows where the keyboard is`).toBe("solid");
+      reached.add(now.link);
+    }
+  }
+  const all = await page
+    .locator(".rail a, .tree a")
+    .evaluateAll((links) => links.map((link) => link.getAttribute("href")!));
+  expect(all.length).toBeGreaterThan(40);
+  expect([...reached].sort()).toEqual([...new Set(all)].sort());
+});
+
+test("the page the person is on is marked in the menu", async ({ page }) => {
+  await page.goto("/fixtures/teams");
+  await expect(page.locator('.tree [aria-current="page"]')).toHaveText("Teams");
+  await expect(page.locator('.rail [aria-current="true"]')).toHaveText("Monitor");
+});
+
+test("light or dark view follows the device, then the person's choice, and is remembered", async ({ page }) => {
+  const view = () => page.evaluate(() => document.documentElement.dataset.theme);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/fixtures/not-found");
+  expect(await view()).toBe("dark");
+  await page.getByRole("button", { name: "Switch light or dark" }).click();
+  expect(await view()).toBe("light");
+  await expect(toast(page)).toHaveText("Light view");
+  await page.goto("/no-such-page");
+  expect(await view()).toBe("light");
+});
+
+test("a menu group stays as the person left it", async ({ page }) => {
+  await page.goto("/fixtures/not-found");
+  const group = page.locator(".tree details").filter({ hasText: "Overview" }).first();
+  await expect(group).toHaveAttribute("open", "");
+  await group.locator("summary").click();
+  await page.reload();
+  await expect(group).not.toHaveAttribute("open", "");
+});
+
+test("Ctrl K goes to search, and Enter opens the results", async ({ page }) => {
+  await page.goto("/fixtures/not-found");
+  // Repeated because the first press can come before the page is ready for it.
+  await expect(async () => {
+    await page.keyboard.press("Control+k");
+    await expect(page.getByRole("searchbox", { name: "Search" })).toBeFocused({ timeout: 500 });
+  }).toPass();
+  await page.keyboard.type("Meera P");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/search?q=Meera+P");
+});
+
+test("the clock ticks in the chosen location's time zone", async ({ page }) => {
+  await page.clock.install({ time: "2026-12-22T11:40:30+05:30" });
+  await page.goto("/fixtures/not-found");
+  const clock = page.locator(".topbar .tclock");
+  await expect(clock).toHaveText("11:40IST");
+  await page.clock.runFor(31_000);
+  await expect(clock).toHaveText("11:41IST");
+  await page.getByRole("combobox", { name: "Location" }).first().selectOption({ label: "Dubai" });
+  await expect(clock).toHaveText(/^10:11/);
+  await expect(toast(page)).toHaveText("Showing Dubai Office only");
+  await page.reload();
+  await expect(page.getByRole("combobox", { name: "Location" }).first()).toHaveValue("dubai");
+});
+
+test("Refresh asks for fresh data and keeps the page as it was", async ({ page }) => {
+  await page.goto("/fixtures/not-found");
+  await page.locator(".tree details").filter({ hasText: "Screens" }).first().locator("summary").click();
+  const asked = page.waitForRequest((request) => request.url().includes("/fixtures/not-found"));
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await asked;
+  await expect(toast(page)).toHaveText("Refreshed");
+  await expect(page.locator(".tree details").filter({ hasText: "Screens" }).first()).not.toHaveAttribute("open", "");
+});
+
+test("a new version shows the update bar, and Update loads it", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("/fixtures/not-found");
+  await expect(page.getByText("New update available")).toHaveCount(0);
+  await page.route("**/api/version", (route) => route.fulfill({ json: { version: "newer" } }));
+  await page.clock.runFor(5 * 60_000 + 1000);
+  await expect(page.getByRole("status").filter({ hasText: "New update available" })).toBeVisible();
+  const loaded = page.waitForEvent("load");
+  await page.getByRole("button", { name: "Update" }).click();
+  await loaded;
+});
+
+test("a closed banner stays closed", async ({ page }) => {
+  await page.goto("/fixtures/not-found");
+  await page.getByRole("button", { name: "Close banner" }).click();
+  await expect(page.locator(".topban")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  await expect(page.locator(".topban")).toHaveCount(0);
+});
+
+test("the bell shows what is waiting and stops counting it", async ({ page }) => {
+  await page.goto("/fixtures/not-found");
+  const bell = page.getByRole("button", { name: /^Notifications/ });
+  await expect(bell).toHaveText("7");
+  await bell.click();
+  const panel = page.getByRole("dialog", { name: "Notifications" });
+  await expect(panel.getByRole("link")).toHaveCount(7);
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(bell).toHaveText("");
+  await expect(bell).toBeFocused();
+});
+
+test("the profile panel shows who is signed in, with Sign Out", async ({ page }) => {
+  await page.goto("/fixtures/not-found");
+  await page.getByRole("button", { name: /Arjun · DEX-0101/ }).click();
+  const panel = page.getByRole("dialog", { name: "Profile" });
+  await expect(panel.getByRole("link", { name: "My profile" })).toHaveAttribute("href", "/me-profile");
+  await panel.getByRole("button", { name: "Sign Out" }).click();
+  await expect(page).toHaveURL("/");
+});
+
+test.describe("a pop-up form", () => {
+  const popup = (page: Page) => page.getByRole("dialog", { name: "New team" });
+  const open = async (page: Page) => {
+    await page.goto("/fixtures/teams");
+    await page.getByRole("button", { name: "New team" }).click();
+    return popup(page);
+  };
+
+  test("a mistake is explained under its field, and nothing typed is lost", async ({ page }) => {
+    const form = await open(page);
+    await form.getByLabel("Manager").selectOption("Rahul Varma");
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form.getByLabel("Name")).toHaveAccessibleDescription("Enter a name.");
+    await expect(form.getByLabel("Name")).toBeFocused();
+    await expect(form.getByLabel("Name")).toHaveAttribute("aria-invalid", "true");
+    await expect(form.getByLabel("Manager")).toHaveValue("Rahul Varma");
+  });
+
+  test("Save says it is saving, then closes with a short message", async ({ page }) => {
+    const form = await open(page);
+    await form.getByLabel("Name").fill("Night desk");
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    await expect(form).toBeHidden();
+    await expect(toast(page)).toHaveText("Team created");
+    await expect(page.locator(".toast")).not.toHaveClass(/\bon\b/);
+  });
+
+  test("a failed save keeps the form open with everything typed", async ({ page }) => {
+    const form = await open(page);
+    await form.getByLabel("Name").fill("Night desk");
+    await page.route("**/fixtures/teams", (route) => route.abort());
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form.getByRole("alert")).toContainText("Couldn't save.");
+    await expect(form.getByLabel("Name")).toHaveValue("Night desk");
+    await expect(form.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  test("it closes with Escape, the cross and Cancel, and gives the keyboard back", async ({ page }) => {
+    const form = await open(page);
+    const ways: (() => Promise<void>)[] = [
+      () => page.keyboard.press("Escape"),
+      () => form.getByRole("button", { name: "Close" }).click(),
+      () => form.getByRole("button", { name: "Cancel" }).click(),
+      () => page.mouse.click(5, 5),
+    ];
+    for (const close of ways) {
+      await expect(form).toBeVisible();
+      await close();
+      await expect(form).toBeHidden();
+      await expect(page.getByRole("button", { name: "New team" })).toBeFocused();
+      await page.keyboard.press("Enter");
+    }
+  });
+
+  test("selecting text and letting go outside keeps it open", async ({ page }) => {
+    const form = await open(page);
+    await form.getByLabel("Name").fill("Night desk");
+    const name = (await form.getByLabel("Name").boundingBox())!;
+    await page.mouse.move(name.x + 60, name.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(5, 5);
+    await page.mouse.up();
+    await expect(form.getByLabel("Name")).toHaveValue("Night desk");
+    await expect(form.getByText("You haven't saved what you typed.")).toBeHidden();
+  });
+
+  test("leaving with unsaved typing asks once", async ({ page }) => {
+    const form = await open(page);
+    await form.getByLabel("Name").fill("Night desk");
+    await page.keyboard.press("Escape");
+    await expect(form.getByText("You haven't saved what you typed.")).toBeVisible();
+    await form.getByRole("button", { name: "Keep editing" }).click();
+    await expect(form.getByLabel("Name")).toHaveValue("Night desk");
+    await expect(form.getByLabel("Name")).toBeFocused();
+    await expect(form.getByRole("button", { name: "Save" })).toBeEnabled();
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.keyboard.press("Escape");
+    await form.getByRole("button", { name: "Leave without saving" }).click();
+    await expect(form).toBeHidden();
+  });
+
+  test("the keyboard stays inside while it is open", async ({ page }) => {
+    const form = await open(page);
+    for (let presses = 0; presses < 12; presses++) {
+      await page.keyboard.press("Tab");
+      const outside = await page.evaluate(
+        () => document.activeElement !== document.body && !document.activeElement?.closest("dialog"),
+      );
+      expect(outside).toBe(false);
+    }
+    await expect(form).toBeVisible();
+  });
+});
+
+test("a screen that fails says so, and Try again brings it back", async ({ page }) => {
+  await page.goto("/fixtures/crash");
+  const problem = page.getByRole("alert").filter({ hasText: "Couldn't load this page." });
+  await expect(problem).toContainText("We've logged it for support.");
+  await expect(page.locator(".rail")).toBeVisible();
+  await problem.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Loaded after trying again")).toBeVisible();
+});
+
+test("a table row opens its record by click and by keyboard", async ({ page }) => {
+  for (const how of ["click", "keyboard"]) {
+    await page.goto("/fixtures/teams");
+    const row = page.getByRole("row", { name: /Accounts/ });
+    if (how === "click") {
+      const cell = (await row.getByText("Head Office, Mumbai Branch").boundingBox())!;
+      await page.mouse.click(cell.x + 5, cell.y + 5);
+    } else {
+      await row.getByRole("link", { name: "Accounts" }).focus();
+      await page.keyboard.press("Enter");
+    }
+    await expect(page).toHaveURL("/fixtures/not-found");
+  }
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: phone, hasTouch: true });
+
+  test("the menu slides in, closes, and takes nobody by surprise", async ({ page }) => {
+    await page.goto("/fixtures/not-found");
+    const menu = page.locator(".side");
+    const link = page.getByRole("link", { name: "Working now" });
+    await expect(link).toBeHidden();
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await expect(link).toBeVisible();
+    await expect(menu.getByRole("combobox", { name: "Location" })).toBeVisible();
+    await expect(menu.locator(".tclock")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(link).toBeHidden();
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await page.mouse.click(350, 400);
+    await expect(link).toBeHidden();
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await menu.getByRole("link", { name: "Settings" }).click();
+    await expect(link).toBeHidden();
+  });
+
+  test("search opens over the bar and works", async ({ page }) => {
+    await page.goto("/fixtures/not-found");
+    await page.getByRole("searchbox", { name: "Search" }).click();
+    await expect
+      .poll(async () => (await page.getByRole("searchbox", { name: "Search" }).boundingBox())!.width)
+      .toBeGreaterThan(250);
+    await page.keyboard.type("Meera");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL("/search?q=Meera");
+  });
+
+  test("a pop-up fills the screen", async ({ page }) => {
+    await page.goto("/fixtures/teams");
+    await page.getByRole("button", { name: "New team" }).click();
+    expect(await page.locator(".ov .box").boundingBox()).toEqual({ x: 0, y: 0, ...phone });
+  });
+});
+
+for (const width of [360, 768]) {
+  test(`at ${width} px nothing scrolls sideways and everything tapped is at least 44 px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 740 });
+    for (const address of ["/fixtures/not-found", "/fixtures/teams", "/fixtures/error", "/no-such-page"]) {
+      await page.goto(address);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), address).toBe(width);
+      expect(await tooSmall(page.locator("body")), address).toEqual([]);
+      const menu = page.getByRole("button", { name: "Open menu" });
+      if (await menu.isVisible()) {
+        await menu.click();
+        await expect(page.locator(".side")).toBeVisible();
+        expect(await tooSmall(page.locator(".side")), `${address} menu`).toEqual([]);
+      }
+    }
+    await page.goto("/fixtures/teams");
+    await page.getByRole("button", { name: "New team" }).click();
+    expect(await tooSmall(page.getByRole("dialog"))).toEqual([]);
+  });
+}
+
+/** Lists every visible control whose tap area is under 44 x 44 px. Links inside a sentence don't count. */
+function tooSmall(place: Locator) {
+  return place.evaluate((root) => {
+    const small: string[] = [];
+    for (const control of root.querySelectorAll<HTMLElement>("a, button, input, select, textarea, summary, .sw")) {
+      if (!control.checkVisibility({ visibilityProperty: true }) || control.closest("p, .sw input")) continue;
+      const area = control.getBoundingClientRect();
+      const row = control.closest("tr")?.getBoundingClientRect();
+      const [width, height] = control.matches("tr a") && row ? [row.width, row.height] : [area.width, area.height];
+      if (width < 44 || height < 44) small.push(`${control.outerHTML.slice(0, 90)} ${width}x${height}`);
+    }
+    return small;
+  });
+}

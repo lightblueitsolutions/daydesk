@@ -1,0 +1,75 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  expectSamePart,
+  expectSamePicture,
+  holdStill,
+  openPrototype,
+  prototypeNow,
+  type Theme,
+} from "../pictures/compare";
+
+const frame = { rail: ".rail", sidebar: ".tree", "top bar": "header.topbar", page: "main.content" };
+
+async function openProduct(page: Page, address: string, theme: Theme) {
+  await page.emulateMedia({ colorScheme: theme });
+  await page.clock.setFixedTime(prototypeNow);
+  await page.goto(address);
+  await holdStill(page);
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test.describe(`${theme} view matches the prototype`, () => {
+    test("Monitor, and Page not found inside it", async ({ page, browser }) => {
+      const prototype = await openPrototype(browser, "no-such-page", { theme });
+      await openProduct(page, "/fixtures/not-found", theme);
+      await expectSamePicture(page, prototype, { ...frame, banner: ".ban.topban" });
+    });
+
+    test("Settings, with a table", async ({ page, browser }) => {
+      const prototype = await openPrototype(browser, "set-teams", { theme });
+      await openProduct(page, "/fixtures/teams", theme);
+      await expectSamePicture(page, prototype, frame);
+    });
+
+    test("Work, with every group open", async ({ page, browser }) => {
+      const prototype = await openPrototype(browser, "work-home", { theme });
+      await openProduct(page, "/fixtures/work", theme);
+      for (const side of [page, prototype]) await side.locator(".tree .sub summary").first().click();
+      await expectSamePicture(page, prototype, { rail: ".rail", sidebar: ".tree", "top bar": "header.topbar" });
+    });
+
+    test("a pop-up with a form", async ({ page, browser }) => {
+      const prototype = await openPrototype(browser, "set-teams", { theme });
+      await openProduct(page, "/fixtures/teams", theme);
+      for (const side of [page, prototype]) {
+        await side.getByRole("button", { name: "New team" }).click();
+        await expect(side.locator(".ov .box input").first()).toBeFocused();
+      }
+      await expectSamePicture(page, prototype, { "pop-up": ".ov .box", screen: ".shell" });
+    });
+
+    test("the side panel", async ({ page, browser }) => {
+      const prototype = await openPrototype(browser, "no-such-page", { theme });
+      await openProduct(page, "/fixtures/not-found", theme);
+      for (const side of [page, prototype]) await side.getByRole("button", { name: "Notifications" }).click();
+      await expect(prototype.locator(".drawer.on")).toBeVisible();
+      await expectSamePicture(page, prototype, { panel: ".drawer.on" });
+    });
+
+    for (const state of ["loading", "empty", "error"]) {
+      test(`the ${state} state`, async ({ page, browser }) => {
+        const prototype = await openPrototype(browser, "set-locations", { theme, state });
+        await openProduct(page, `/fixtures/${state}`, theme);
+        await expectSamePicture(page, prototype, { page: "main.content" });
+      });
+    }
+  });
+}
+
+test("the phone view matches the prototype apart from bigger tap sizes", async ({ page, browser }) => {
+  const viewport = { width: 360, height: 740 };
+  const prototype = await openPrototype(browser, "set-teams", { theme: "light", viewport });
+  await page.setViewportSize(viewport);
+  await openProduct(page, "/fixtures/teams", "light");
+  await expectSamePart(page, prototype, "table", "main.content .card table");
+});

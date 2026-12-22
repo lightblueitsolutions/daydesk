@@ -5,7 +5,8 @@ The order and the tests for each milestone are in 06-build-plan.md.
 | Milestone | State | Notes |
 |---|---|---|
 | Import of documents and prototype | Done | |
-| M0.1 Project set-up and first release | Built, waiting for release | A planted failing test and a made-up key turned the checks red. |
+| M0.1 Project set-up and first release | Done | A planted failing test and a made-up key turned the checks red. |
+| M0.2 Look and frame | Built, waiting for release | Every part is within 2% of the prototype, light and dark. |
 
 ## Stand-ins
 
