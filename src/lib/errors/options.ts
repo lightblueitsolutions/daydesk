@@ -14,13 +14,17 @@ const dataCollection = {
   databaseQueryData: false,
   queues: false,
   stackFrameVariables: false,
-  frameContextLines: 5,
+  frameContextLines: 0,
 } satisfies ExhaustiveDataCollection;
 
-/** Shared by the browser and the server. Errors only: no page timings, no screen replay. */
+/** Shared by the browser and the server. Errors only: no page timings, no screen replay, no visit counts. */
 export const errorReportOptions = {
   environment: process.env.NEXT_PUBLIC_APP_ENVIRONMENT,
   release: process.env.NEXT_PUBLIC_APP_VERSION,
   dataCollection,
+  sendClientReports: false,
   beforeSend: scrubEvent,
 };
+
+/** The parts of Sentry that count visits and requests. */
+export const isVisitCounter = ({ name }: { name: string }) => ["BrowserSession", "ProcessSession"].includes(name);

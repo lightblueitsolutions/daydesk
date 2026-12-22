@@ -28,6 +28,17 @@ describe("a new object starts closed", () => {
     expect(granted).toBe(false);
   });
 
+  it.each(["anon", "authenticated"])("a new sequence gives %s nothing", async (role) => {
+    const granted = await trial(async (query) => {
+      await query("create sequence public.trial_numbers");
+      const { rows } = await query(
+        `select has_sequence_privilege('${role}', 'public.trial_numbers', 'usage, select, update') as any_right`,
+      );
+      return rows[0]?.any_right;
+    });
+    expect(granted).toBe(false);
+  });
+
   it.each([
     ["public", "anon"],
     ["public", "authenticated"],

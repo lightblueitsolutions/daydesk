@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -7,6 +7,7 @@ import { scanFile } from "../../scripts/check-secrets.ts";
 
 // Every sample is joined at run time, so this file never holds a key-shaped value.
 const random = "q7Rk2mZx9LpT4vWc8NbY1sDf6GhJ3aEuQ0iO5";
+const hex = "9f3c17ab52de0846".repeat(4);
 const samples: [string, string][] = [
   ["Supabase master key", `const k = "sb_${"secret"}_${random}";`],
   ["Supabase access token", `sbp_${"0a1b2c3d4e".repeat(4)}`],
@@ -18,6 +19,16 @@ const samples: [string, string][] = [
   ["named key", `CRON_${"SECRET"}=${random}`],
   ["named key in code", `process.env.TOTP_${"ENCRYPTION_KEY"} = "${random}";`],
   ["Zoho key", `Authorization: Zoho-${"enczapikey"} ${random}`],
+  ["Supabase hook key", `SEND_EMAIL_HOOK_${"SECRET"}=v1,wh${"sec"}_${random}`],
+  ["hook key on its own", `const hook = "v1,wh${"sec"}_${random}";`],
+  ["hex value called a secret", `const cronSecret = "${hex}";`],
+  ["hex value under a key name", `secretAccessKey: "${hex}"`],
+  ["value after ??", `const key = process.env.CRON_${"SECRET"} ?? "${hex}";`],
+  ["value in a table", `| CRON_${"SECRET"} | ${hex} |`],
+  ["value in backticks", `CRON_${"SECRET"}: \`${hex}\``],
+  ["value in a request", `curl -H "Authorization: Bearer ${hex}"`],
+  ["unquoted value in a settings file", `api_token: ${random}`],
+  ["named password with symbols", `POSTGRES_${"PASSWORD"}="Kj8!x@Qz#4pL$9"`],
   ["long random value called a token", `const apiToken = "${random}${random}";`],
 ];
 
@@ -26,7 +37,7 @@ describe("scanFile", () => {
     const found = scanFile("src/x.ts", `first line\n${line}\n`);
     expect(found.length).toBeGreaterThan(0);
     expect(found[0]).toMatchObject({ path: "src/x.ts", line: 2 });
-    expect(JSON.stringify(found)).not.toContain(random);
+    expect(JSON.stringify(found)).not.toMatch(new RegExp(`${random}|${hex}`));
   });
 
   it("finds a signed token but not the public one of the local test database", () => {
@@ -36,15 +47,20 @@ describe("scanFile", () => {
     expect(scanFile("a.ts", token({ role: "anon", iss: "supabase-demo" }))).toHaveLength(0);
   });
 
-  it.each([".env", ".env.local", "certs/sign.pfx", "a/b.pem"])("refuses the file %s", (name) => {
-    expect(scanFile(name, "anything")).toHaveLength(1);
-  });
+  it.each([".env", ".env.local", "prod.env", ".dev.vars", "certs/sign.pfx", "a/b.pem"])(
+    "refuses the file %s",
+    (name) => {
+      expect(scanFile(name, "anything")).toHaveLength(1);
+    },
+  );
 
   it.each([
     "const key = process.env.CRON_SECRET;",
     "CRON_SECRET: ${{ secrets.CRON_SECRET }}",
     "env: { CRON_SECRET: standInCronSecret },",
     "| `SUPABASE_SECRET_KEY` | The master key |",
+    "| `CRON_SECRET` | Lets only the scheduler start jobs. Format: 32 random bytes, hex | Vercel |",
+    "Authorization: `Bearer ${process.env.CRON_SECRET}`",
     "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
     'const tokenLabel = "Paste the enrolment code from the installer page here";',
   ])("leaves %s alone", (line) => {
@@ -91,5 +107,31 @@ describe("the command", () => {
     const result = run("HEAD~2");
     expect(result.status).toBe(1);
     expect(result.stdout + result.stderr).toContain("gone.ts");
+  });
+
+  const key = `CRON_${"SECRET"}=${random}\n`;
+
+  it("reads text saved the Windows way, and text named as a picture", () => {
+    writeFileSync(path.join(dir, "keys.txt"), Buffer.from(`\ufeff${key}`, "utf16le"));
+    writeFileSync(path.join(dir, "logo.png"), key);
+    git("add", ".");
+    const { stderr } = run();
+    expect(stderr).toContain("keys.txt:1");
+    expect(stderr).toContain("logo.png:1");
+  });
+
+  it("finds a key in a link that became a file, and in a commit message", () => {
+    symlinkSync("ok.txt", path.join(dir, "link"));
+    git("add", ".");
+    git("commit", "-qm", "two");
+    rmSync(path.join(dir, "link"));
+    writeFileSync(path.join(dir, "link"), key);
+    git("add", ".");
+    git("commit", "-qm", "three");
+    git("rm", "-q", "link");
+    git("commit", "-qm", `four ${key}`);
+    const { stderr } = run("HEAD~2");
+    expect(stderr).toMatch(/^link:1/m);
+    expect(stderr).toMatch(/^the message of commit/m);
   });
 });

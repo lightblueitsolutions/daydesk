@@ -27,7 +27,10 @@ test("the front page opens without an error", async ({ page }) => {
 test("a live error reaches Sentry", async ({ page }) => {
   test.skip(process.env.SEND_TEST_ERROR !== "true", "Only when asked for");
   await page.goto("/");
-  const accepted = page.waitForResponse((response) => response.url().includes("/envelope/"));
+  const accepted = page.waitForResponse(
+    (response) =>
+      response.url().includes("/envelope/") && Boolean(response.request().postData()?.includes('"type":"event"')),
+  );
   await page.evaluate(() => {
     setTimeout(() => {
       throw new Error("Live check for asha@example.com on +91 98470 12345");

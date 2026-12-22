@@ -16,6 +16,19 @@ describe("scrubText", () => {
     ['invalid input syntax for type uuid: "meera"', 'invalid input syntax for type uuid: "[removed]"'],
     ["/invite/q7Rk2mZx9LpT4vWc8NbY1sDf6GhJ3aEu", "/invite/[token]"],
     ["/reset?code=481920&next=/work", "/reset?[removed]"],
+    [`Unexpected token 'M', "Meera Nair" is not valid JSON`, `Unexpected token 'M', "[removed]" is not valid JSON`],
+    [
+      `Unexpected token 'M', "Meera Nair"... is not valid JSON`,
+      `Unexpected token 'M', "[removed]"... is not valid JSON`,
+    ],
+    ["Failing row contains (6, Meera Nair, 45000, null).", "Failing row contains ([removed])."],
+    ["Key (name)=(Meera (HR)) already exists.", "Key (name)=([removed]) already exists."],
+    ["Key (name)=(Meera) conflicts with existing key (name)=(Meera).", "Key (name)=([removed])."],
+    ["Key (name)=(Meera) is not present in table", "Key (name)=([removed]) is not present in table"],
+    ["/people/asha%40example.com", "/people/[email]"],
+    ["Mail to josé.garcía@example.com failed", "Mail to [email] failed"],
+    ["Call (98470) 12345 back", "Call [phone] back"],
+    ["Call 098470-12345 back", "Call [phone] back"],
   ])("cleans %s", (given, expected) => {
     expect(scrubText(given)).toBe(expected);
   });
@@ -45,7 +58,8 @@ describe("scrubEvent", () => {
       data: { password: "Passw0rd!" },
     },
     extra: { form: { phone: "+919847012345" } },
-    contexts: { trace: { trace_id: "a".repeat(32), span_id: "b".repeat(16) } },
+    contexts: { trace: { trace_id: "a".repeat(32), span_id: "b".repeat(16), data: { "url.query": "q=meera" } } },
+    fingerprint: ["meera@example.com"],
     breadcrumbs: [
       { category: "fetch", data: { url: "/api/people?q=meera", status_code: 200 } },
       { category: "ui.input", message: "input#f-email" },
@@ -58,7 +72,17 @@ describe("scrubEvent", () => {
           value: "No user meera@example.com",
           stacktrace: {
             frames: [
-              { filename: "app:///_next/x.js", function: "saveUser", lineno: 4, vars: { email: "meera@example.com" } },
+              {
+                filename: "app:///?code=481920&email=meera@example.com",
+                abs_path: "https://www.daydesk.in/#code=481920",
+              },
+              {
+                filename: "app:///_next/x.js",
+                function: "saveUser",
+                lineno: 4,
+                vars: { email: "meera@example.com" },
+                context_line: "<td>Meera Nair</td>",
+              },
             ],
           },
         },
@@ -71,6 +95,7 @@ describe("scrubEvent", () => {
     for (const secret of [
       "asha@",
       "meera",
+      "Meera",
       "203.0.113.42",
       "9847012345",
       "481920",
@@ -87,13 +112,12 @@ describe("scrubEvent", () => {
     expect(sent.event_id).toBe(event.event_id);
     expect(sent.release).toBe(event.release);
     expect(sent.environment).toBe("production");
-    expect(sent.contexts).toEqual(event.contexts);
+    expect(sent.contexts).toEqual({ trace: { trace_id: "a".repeat(32), span_id: "b".repeat(16) } });
     expect(sent.request).toEqual({ url: "https://www.daydesk.in/reset", method: "POST" });
     expect(sent.exception?.values?.[0]?.value).toBe("No user [email]");
-    expect(sent.exception?.values?.[0]?.stacktrace?.frames?.[0]).toEqual({
-      filename: "app:///_next/x.js",
-      function: "saveUser",
-      lineno: 4,
-    });
+    expect(sent.exception?.values?.[0]?.stacktrace?.frames).toEqual([
+      { filename: "app:///", abs_path: "https://www.daydesk.in/" },
+      { filename: "app:///_next/x.js", function: "saveUser", lineno: 4 },
+    ]);
   });
 });

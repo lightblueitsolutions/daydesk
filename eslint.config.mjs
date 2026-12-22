@@ -11,6 +11,24 @@ export default defineConfig([
       "no-console": "error",
     },
   },
+  {
+    // A test that doesn't run proves nothing. tests/live has one that runs only when asked for.
+    files: ["tests/{unit,db,e2e}/**"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "MemberExpression[property.name=/^(skip|skipIf|runIf|only|todo|fixme|fail|fails)$/][object.name=/^(it|test|describe)$/]",
+          message: "Every test runs. Fix the code instead.",
+        },
+        {
+          selector: "MemberExpression[property.name=/^(skip|only|fixme)$/][object.property.name='describe']",
+          message: "Every test runs. Fix the code instead.",
+        },
+      ],
+    },
+  },
   { files: ["scripts/**"], rules: { "no-console": "off" } },
   globalIgnores([".next/**", "prototype/**", "next-env.d.ts", "test-results/**"]),
 ]);

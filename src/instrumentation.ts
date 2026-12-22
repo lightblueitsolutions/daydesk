@@ -1,8 +1,7 @@
-import * as Sentry from "@sentry/nextjs";
-import { errorReportOptions } from "@/lib/errors/options";
+import { captureRequestError } from "@sentry/nextjs";
 
-export function register() {
-  Sentry.init({ ...errorReportOptions, dsn: process.env.SENTRY_DSN });
+export async function register() {
+  if (process.env.NEXT_RUNTIME === "nodejs") (await import("@/lib/errors/server")).startErrorReports();
 }
 
-export const onRequestError = Sentry.captureRequestError;
+export const onRequestError = captureRequestError;

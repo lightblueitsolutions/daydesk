@@ -4,17 +4,19 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 // Order matters: the wider patterns come after the ones that name what they found.
 const REPLACEMENTS: [RegExp, string | ((match: string) => string)][] = [
-  [/=\([^)]*\)(?= already exists| is not present| is still referenced)/g, "=([removed])"],
+  [/Failing row contains \(.*\)/gs, "Failing row contains ([removed])"],
+  [/=\(.*?\)(?= already exists| is not present| is still referenced|\.|$)/g, "=([removed])"],
+  [/".*"(?=(?:\.\.\.)? is not valid JSON)/gs, '"[removed]"'],
   [
     /((?:invalid input (?:syntax|value) for|date\/time field value out of range|value out of range)[^"]*")[^"]*"/g,
     '$1[removed]"',
   ],
   [/\?[^\s"'#]*=[^\s"'#]*/g, "?[removed]"],
-  [/[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/g, "[email]"],
+  [/[\p{L}\p{M}\d.%+_-]+(?:@|%40)[\p{L}\d-]+(?:\.[\p{L}\d-]+)+/giu, "[email]"],
   [/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "[ip]"],
   [/(?<![\w:])(?=[0-9a-f:]*[0-9a-f]:)(?:[0-9a-f]{0,4}:){3,7}[0-9a-f]{0,4}(?![\w:])/gi, "[ip]"],
   [/(?<![\w-])(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{24,}(?![\w-])/g, (match) => (UUID.test(match) ? match : "[token]")],
-  [/(?<![\w.+-])\+?\d(?:[ -]?\d){9,14}(?![\w-])/g, "[phone]"],
+  [/(?<![\w.+-])(?!\d{4}-\d{2}-\d{2})[+(]?\d(?:[ ()-]{0,2}\d){9,14}(?![\w-])/g, "[phone]"],
 ];
 
 /** Removes what could identify a person from a piece of text. */
@@ -46,8 +48,21 @@ function scrubStep(step: Breadcrumb): Breadcrumb {
   };
 }
 
-function scrubFrame({ vars: _vars, ...frame }: StackFrame): StackFrame {
-  return frame;
+/** An address without its codes. A page's own address can stand where a script's name should be. */
+const placeOnly = (address: string | undefined) => address && scrubText(address.split(/[?#]/)[0] ?? "");
+
+/** Source lines are left out: a script inside a page would bring the page's text with it. */
+function scrubFrame(frame: StackFrame): StackFrame {
+  return {
+    filename: placeOnly(frame.filename),
+    abs_path: placeOnly(frame.abs_path),
+    function: frame.function,
+    module: frame.module,
+    lineno: frame.lineno,
+    colno: frame.colno,
+    in_app: frame.in_app,
+    platform: frame.platform,
+  };
 }
 
 /**
@@ -57,8 +72,9 @@ function scrubFrame({ vars: _vars, ...frame }: StackFrame): StackFrame {
  */
 export function scrubEvent(event: ErrorEvent): ErrorEvent {
   const { browser, os, runtime, trace } = event.contexts ?? {};
+  const ids = trace && { trace_id: trace.trace_id, span_id: trace.span_id, parent_span_id: trace.parent_span_id };
   const contexts = Object.fromEntries(
-    Object.entries({ browser, os, runtime, trace }).filter(([, value]) => value !== undefined),
+    Object.entries({ browser, os, runtime, trace: ids }).filter(([, value]) => value !== undefined),
   );
   return {
     type: undefined,
@@ -71,7 +87,7 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
     dist: event.dist,
     environment: event.environment,
     sdk: event.sdk,
-    fingerprint: event.fingerprint,
+    fingerprint: event.fingerprint?.map(scrubText),
     debug_meta: event.debug_meta,
     sdkProcessingMetadata: event.sdkProcessingMetadata,
     contexts,
@@ -79,7 +95,7 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
     transaction: event.transaction === undefined ? undefined : scrubText(event.transaction),
     tags: scrubDeep(event.tags) as ErrorEvent["tags"],
     request: event.request && {
-      url: scrubText(event.request.url?.split(/[?#]/)[0] ?? ""),
+      url: placeOnly(event.request.url),
       method: event.request.method,
     },
     breadcrumbs: event.breadcrumbs?.filter((step) => KEPT_STEPS.has(step.category ?? "")).map(scrubStep),
@@ -89,10 +105,7 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
         value: value.value === undefined ? undefined : scrubText(value.value),
         mechanism: value.mechanism && { type: value.mechanism.type, handled: value.mechanism.handled },
         module: value.module,
-        stacktrace: value.stacktrace && {
-          ...value.stacktrace,
-          frames: value.stacktrace.frames?.map(scrubFrame),
-        },
+        stacktrace: value.stacktrace && { frames: value.stacktrace.frames?.map(scrubFrame) },
       })),
     },
   };

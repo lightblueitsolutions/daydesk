@@ -11,8 +11,7 @@ import { pathToFileURL } from "node:url";
 
 export type Finding = { path: string; line: number; what: string };
 
-const FORBIDDEN_FILES = /(^|\/)\.env(?!\.example$)[^/]*$|\.(pem|pfx|p12|key|jks)$/i;
-const NOT_TEXT = /\.(woff2?|png|jpe?g|gif|webp|ico|pdf|zip)$/i;
+const FORBIDDEN_FILES = /(^|\/)\.env(?!\.example$)[^/]*$|\.(env|pem|pfx|p12|key|jks)$|(^|\/)\.dev\.vars/i;
 
 // 04-architecture.md section 8, plus names that connected services add.
 const NAMED_KEYS = [
@@ -46,16 +45,20 @@ const PATTERNS: [string, RegExp][] = [
   ["Zoho key", /zoho-(?:enczapikey|oauthtoken)\s+[\w.+/=-]{16,}/i],
   ["service key", /\b(?:sk|rk)[-_](?:live|test|ant|proj)[-_][\w-]{16,}|\bxox[abprs]-[\w-]{16,}|\bAIza[\w-]{35}\b/],
   ["database address with a password", /\bpostgres(?:ql)?:\/\/[^\s:/@]+:[^\s@/]+@(?!127\.0\.0\.1|localhost)[^\s/]+/],
+  ["webhook key", /\bwhsec_[\w+/=-]{16,}/],
+  ["key in a request", /\bBearer\s+(?=[\w.+/=-]*\d)[\w.+/=-]{24,}/],
+  // The name, then "=", ":", "??", "||" or a table line, then a value: anything in quotes, or a bare value with a digit.
   [
     "named key",
     new RegExp(
-      `\\b(?:${NAMED_KEYS.join("|")})\\b["']?\\]?\\s*[:=]\\s*(?:["'][\\w+/=-]{12,}|(?=[\\w+/=-]*\\d)[\\w+/=-]{12,})`,
+      `\\b(?:${NAMED_KEYS.join("|")})\\b["'\`\\]]*\\s*(?:\\?\\?|\\|\\||[:=|])\\s*` +
+        "(?:([\"'`])(?!\\$\\{)[^\\s\"'`]{12,}\\1|(?=[^\\s\"'`|]*\\d)(?!process\\.|\\$)[^\\s\"'`|]{12,})",
     ),
   ],
 ];
 const SIGNED_TOKEN = /\beyJ[\w-]+\.(eyJ[\w-]+)\.[\w-]+/g;
 const CALLED_A_SECRET =
-  /(?:secret|token|password|passwd|api_?key|private_?key)\w*["']?\s*[:=]\s*["']([\w+/=-]{32,})["']/gi;
+  /(?:secret|token|password|passwd|(?:api|private|access)_?key)\w*["'`]?\s*(?:[:=]|\?\?)\s*["'`]?(?=[\w+/=-]*\d)([\w+/=-]{32,})/gi;
 
 /** How unpredictable a value is, in bits per character. Words score under 4. */
 function unpredictability(value: string): number {
@@ -66,6 +69,9 @@ function unpredictability(value: string): number {
     return sum + share * Math.log2(share);
   }, 0);
 }
+
+/** Hex has only 16 letters to choose from, so it can never look as unpredictable as other keys. */
+const looksRandom = (value: string) => unpredictability(value) > (/^[0-9a-f]+$/i.test(value) ? 3 : 4);
 
 /** The local test database signs its public tokens as "supabase-demo". */
 function isLocalTestToken(payload: string): boolean {
@@ -81,7 +87,7 @@ function scanLine(line: string): string | undefined {
   for (const [, payload] of line.matchAll(SIGNED_TOKEN))
     if (payload && !isLocalTestToken(payload)) return "signed token";
   for (const [, value] of line.matchAll(CALLED_A_SECRET))
-    if (value && unpredictability(value) > 4) return "random value named as a secret";
+    if (value && looksRandom(value)) return "random value named as a secret";
   return undefined;
 }
 
@@ -93,13 +99,17 @@ export function scanFile(file: string, text: string): Finding[] {
   });
 }
 
-const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1024 ** 3 });
+const gitBytes = (...args: string[]) => execFileSync("git", args, { maxBuffer: 1024 ** 3 });
+const git = (...args: string[]) => gitBytes(...args).toString("utf8");
 const list = (output: string) => output.split("\0").filter(Boolean);
+
+/** Every file is read as text, whatever its name says. Two-byte text reads the same without its empty bytes. */
+const asText = (content: Buffer) => content.toString("utf8").replaceAll("\0", "");
 
 function scanWorkingFiles(): Finding[] {
   return list(git("ls-files", "-z")).flatMap((file) => {
     try {
-      return scanFile(file, NOT_TEXT.test(file) ? "" : readFileSync(file, "utf8"));
+      return scanFile(file, asText(readFileSync(file)));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
       throw error;
@@ -107,19 +117,20 @@ function scanWorkingFiles(): Finding[] {
   });
 }
 
-/** Every version of every file since `base`, because a public repository shows its history too. */
+/** Every version of every file since `base`, and every commit's message: a public repository shows its history too. */
 function scanHistory(base: string): Finding[] {
   const commits = git("rev-list", `${base}..HEAD`).split("\n").filter(Boolean);
-  return commits.flatMap((commit) =>
-    list(
-      git("diff-tree", "-r", "-m", "--root", "--no-commit-id", "--name-only", "--diff-filter=AM", "-z", commit),
-    ).flatMap((file) =>
-      scanFile(file, NOT_TEXT.test(file) ? "" : git("show", `${commit}:${file}`)).map((finding) => ({
-        ...finding,
-        what: `${finding.what} (in commit ${commit.slice(0, 7)})`,
-      })),
-    ),
-  );
+  return commits.flatMap((commit) => {
+    const short = commit.slice(0, 7);
+    const changed = ["diff-tree", "-r", "-m", "--root", "--no-commit-id", "--name-only", "--diff-filter=AMT", "-z"];
+    const files = [...new Set(list(git(...changed, commit)))].flatMap((file) =>
+      scanFile(file, asText(gitBytes("cat-file", "blob", `${commit}:${file}`))),
+    );
+    return [
+      ...files.map((finding) => ({ ...finding, what: `${finding.what} (in commit ${short})` })),
+      ...scanFile(`the message of commit ${short}`, git("log", "-1", "--format=%B", commit)),
+    ];
+  });
 }
 
 function main(base?: string) {
