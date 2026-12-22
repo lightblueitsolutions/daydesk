@@ -1,7 +1,7 @@
 export default function HomePage() {
   return (
-    <main>
-      <h1>DayDesk</h1>
+    <main className="content">
+      <h1 className="title">DayDesk</h1>
     </main>
   );
 }

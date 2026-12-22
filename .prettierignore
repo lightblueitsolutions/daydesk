@@ -4,3 +4,6 @@ prototype/
 package-lock.json
 windows/**/packages.lock.json
 .next/
+src/styles/tokens.css
+src/styles/console.css
+src/styles/additions.css

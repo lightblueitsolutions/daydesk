@@ -5,8 +5,9 @@ The order and the tests for each milestone are in 06-build-plan.md.
 | Milestone | State | Notes |
 |---|---|---|
 | Import of documents and prototype | Done | |
-| M0.1 Project set-up and first release | Built, waiting for release | A planted failing test and a made-up key turned the checks red. |
-| M1 The program joins and stays alive | In progress | Windows program and its tests exist. Real install test, tables, screens and server routes still to do. |
+| M0.1 Project set-up and first release | Done | A planted failing test and a made-up key turned the checks red. |
+| M0.2 Look and frame | Built, waiting for release | The rail, menu, top bar, banner, table, pop-up, notifications panel and the four states are within 2% of the prototype at 1,280 px, light and dark; the table also on a phone. |
+| M1 The program joins and stays alive | In progress | The Windows program and its tests exist, and an install trial on Windows 10 passed. Tables, screens and server routes still to do. |
 
 ## Stand-ins
 
