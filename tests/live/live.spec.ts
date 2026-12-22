@@ -40,6 +40,18 @@ test("an unknown address shows Page not found, and the test screens aren't there
   }
 });
 
+test("the console opens at its own address only, and the product doesn't open there", async ({ request }) => {
+  const console = "https://product.admin.console.daydesk.in";
+  const signIn = await request.get(`${console}/sign-in`);
+  expect(signIn.status()).toBe(200);
+  expect(await signIn.text()).toContain("Admin console");
+  expect(signIn.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+  for (const address of [`${console}/me-profile`, `${console}/api/version`, "/console", "/console/sign-in"])
+    expect((await request.get(address)).status(), address).toBe(404);
+  // This one needs the console's part of the database.
+  expect((await request.get(`${console}/set-up/not-a-real-link`)).status()).toBe(410);
+});
+
 test("a live error reaches Sentry", async ({ page }) => {
   test.skip(process.env.SEND_TEST_ERROR !== "true", "Only when asked for");
   await page.goto("/");

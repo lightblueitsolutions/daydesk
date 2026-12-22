@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { createPool, type Row } from "../db/client";
 import { localDatabase } from "./local-database";
 import { codeAt, encryptSecret, newSecret } from "../../src/lib/two-factor";
-import { emailAddress, testSecretKey } from "./stand-ins";
+import { emailAddress, testAuthenticatorKey } from "./stand-ins";
 
 export const password = "Made-up-1";
 
@@ -16,7 +16,7 @@ const local = localDatabase();
 const signIns = createClient(local.url, local.serverKey, { auth: { persistSession: false } }).auth.admin;
 
 /** A sign-in as DayDesk makes it: under a random address, so that nobody can go to the sign-in service directly. */
-async function makeSignIn() {
+export async function makeSignIn() {
   const made = await signIns.createUser({ email: `${randomUUID()}@sign-in.example`, password, email_confirm: true });
   if (made.error) throw made.error;
   return made.data.user.id;
@@ -110,7 +110,7 @@ export async function openAsDemoPerson(page: Page, username: string, address = "
 
 /** Sets the authenticator app up for a person, and answers with a way to read its codes. */
 export async function giveApp(person: { id: string }) {
-  process.env.TOTP_ENCRYPTION_KEY = testSecretKey;
+  process.env.TOTP_ENCRYPTION_KEY = testAuthenticatorKey;
   const secret = newSecret();
   await sql(
     `insert into public.two_factor_methods (entity_id, user_id, kind, secret, last_used_step)

@@ -54,6 +54,7 @@ describe("a role with two-factor Mandatory", () => {
       expect(await as(query, manager.signIn, () => call(query, "public.session_check()"), session.signIn)).toEqual({
         must_change_password: false,
         second_step: "set_up",
+        locked: false,
       });
       expect(await setUpApp(query, session.id)).toEqual({ ok: true, backup_codes: false });
       expect(await sees(query, manager, session.signIn)).toBe(3);

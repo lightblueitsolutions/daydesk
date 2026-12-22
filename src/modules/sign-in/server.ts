@@ -35,6 +35,7 @@ export const later = (work: () => Promise<unknown>) =>
   after(() => work().catch((error) => void Sentry.captureException(error)));
 
 type Owed = { must_change_password: boolean; second_step: "code" | "set_up" | null };
+type Check = Owed & { locked: boolean };
 type Going = { next?: string; site?: string };
 
 /** The page a person still owes, or nothing when everything is open to them. */
@@ -43,10 +44,11 @@ function owedPage({ must_change_password, second_step }: Owed, going: Going) {
   if (second_step) return stepPage(second_step === "code" ? steps.code : steps.setUp, going);
 }
 
-/** Where someone goes whose session stopped answering: to the sign-in, or to what they still owe. */
+/** Where someone goes whose session stopped answering: to the sign-in, to what they still owe, or to the locked page. */
 export async function wayBack(next?: string) {
-  const owed = await run<Owed | null>(await asPerson(), "session_check");
-  return owed ? (owedPage(owed, { next }) ?? landing(next)) : signInPage({ say: "ended", next });
+  const check = await run<Check | null>(await asPerson(), "session_check");
+  if (!check) return signInPage({ say: "ended", next });
+  return owedPage(check, { next }) ?? (check.locked ? "/locked" : landing(next));
 }
 
 /** Starts the session behind a fresh sign-in token and opens the page the person wanted. */
@@ -77,7 +79,9 @@ export async function enter(person: Person, typed: FormData): Promise<never> {
 /** Opens DayDesk to someone who owes nothing more. */
 export async function arrive(person: Person, going: Going): Promise<never> {
   const host = await siteHost();
-  const me = await run<Me>(person, "me");
+  const me = await run<Me | null>(person, "me");
+  // Someone who owes nothing and still sees nothing belongs to a locked company.
+  if (!me) redirect("/locked");
   const wanted = going.site === "work" ? "work" : "monitor";
   const site = me.rights.includes("monitoring.view") ? wanted : "work";
   // Read once by the next page, which shows it as a short message.

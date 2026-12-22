@@ -21,12 +21,16 @@ test("no colour is written anywhere else", () => {
   const copied = ["src/styles/tokens.css", "src/styles/console.css", "src/styles/additions.css"];
   // The logo's own colours, drawn by the prototype.
   const logo = ["src/ui/logo.tsx", "src/app/icon.svg"];
-  const files = globSync("src/**/*.{css,ts,tsx,svg}").filter((file) => ![...copied, ...logo].includes(file));
+  // The admin console has none of the product's look (04-architecture.md section 7): black on white, grey lines, and red
+  // for what is wrong or ends soon.
+  const plain = "src/modules/console/page.ts";
+  const files = globSync("src/**/*.{css,ts,tsx,svg}").filter((file) => ![...copied, ...logo, plain].includes(file));
   expect(files.length).toBeGreaterThan(10);
   const colour =
     /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|color-mix)\(|:\s*(?:white|black|red|green|blue|grey|gray)\b/gi;
   const found = files.flatMap((file) => (read(file).match(colour) ?? []).map((match) => `${file}: ${match}`));
   expect(found).toEqual([]);
+  expect([...new Set(read(plain).match(colour))].sort()).toEqual(["#000", "#767676", "#b00000", "#fff"]);
 });
 
 test("the logo is the prototype's logo", () => {

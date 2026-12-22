@@ -243,7 +243,8 @@ begin
   if mine.id is null or app.second_step(mine) is not null then
     return null;
   end if;
-  return (select user_id from public.user_logins where user_id = mine.user_id and not force_password_reset);
+  return (select user_id from public.user_logins where user_id = mine.user_id and not force_password_reset
+    and not app.is_locked_out(mine.user_id));
 end $$;
 
 -- The session that the server names, while it is open.
@@ -625,8 +626,26 @@ begin
   end if;
   perform app.session_used(mine);
   return (
-    select jsonb_build_object('must_change_password', force_password_reset, 'second_step', app.second_step(mine))
+    select jsonb_build_object('must_change_password', force_password_reset, 'second_step', app.second_step(mine),
+      'locked', app.is_locked_out(mine.user_id))
     from public.user_logins where user_id = mine.user_id);
+end $$;
+
+-- As before, and only after the second step: the unpaid invoice is not for someone who has just the password.
+create or replace function public.lock_notice() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  return (
+    select jsonb_build_object('company', e.name) || case when r.base <> 'super_admin' then '{}' else jsonb_build_object(
+      'contact', (select support_email from public.platform_settings),
+      'records_until', (e.locked_at at time zone 'Asia/Kolkata')::date + 15,
+      'invoice', (
+        select jsonb_build_object('number', p.invoice_number, 'amount', p.amount, 'currency', p.currency, 'due_on', p.due_on)
+        from public.payments p where p.entity_id = e.id and p.status = 'due' order by p.due_on, p.created_at limit 1)) end
+    from public.users u
+    join public.entities e on e.id = u.entity_id
+    join public.roles r on r.id = u.role_id
+    where u.id = app.signed_in_user_id() and e.status = 'locked' and app.second_step(app.my_session()) is null);
 end $$;
 
 create or replace function public.me() returns jsonb

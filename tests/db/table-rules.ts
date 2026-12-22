@@ -1,7 +1,17 @@
 import type { Query } from "./client";
 
 /** Product-wide tables (04-architecture.md section 4, marked P). They have no customer, and nobody reads them. */
-const productWide = ["retired_org_ids", "retired_user_numbers"];
+const productWide = [
+  "platform_admins",
+  "platform_audit",
+  "platform_backup_codes",
+  "platform_sessions",
+  "platform_settings",
+  "platform_sign_ins",
+  "product_identity",
+  "retired_org_ids",
+  "retired_user_numbers",
+];
 
 /** Functions a visitor who hasn't signed in may run. Each one is explained in docs/security-review.md. */
 const openToVisitors = [
@@ -28,6 +38,7 @@ const openToSignedIn = [
   "handover_cancel()",
   "handover_confirm(text)",
   "handover_now()",
+  "lock_notice()",
   "me()",
   "my_two_factor()",
   "pc_key_cancel(uuid)",

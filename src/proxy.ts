@@ -6,14 +6,20 @@ import { databaseUrl, publishableKey } from "@/lib/database/keys";
 import { signInFetch } from "@/lib/database/sign-in-fetch";
 import { addressIn, askedPageHeader, hostIn } from "@/lib/database/visitor";
 import { within } from "@/lib/within";
+import { isConsoleHost } from "@/modules/console/host";
 import { firstPage, isAppPage, isStep, landing, signInPage, stepPage, steps } from "@/modules/sign-in/addresses";
 
 const signIn = "/sign-in";
+const lockedPage = "/locked";
 
 /** Stands before every page: it renews the sign-in, and sends a person where they have to go first. */
 export async function proxy(request: NextRequest) {
   const { pathname, search, searchParams } = request.nextUrl;
-  const behindSignIn = pathname === "/" || isStep(pathname) || isAppPage(pathname);
+  // DayDesk's own console has its own address, sign-in and pages. Neither side opens anything of the other.
+  if (isConsoleHost(request.headers)) return toConsole(request);
+  if (/^\/console(\/|$)/i.test(pathname)) return new NextResponse("Not found", { status: 404 });
+
+  const behindSignIn = ["/", lockedPage].includes(pathname) || isStep(pathname) || isAppPage(pathname);
   // Saving renews the sign-in and checks the session itself. Unknown addresses go on to "Page not found".
   if (request.method !== "GET" || !(behindSignIn || pathname === signIn)) return NextResponse.next();
 
@@ -34,8 +40,9 @@ export async function proxy(request: NextRequest) {
     if (session.state === "ended") return behindSignIn ? go(signInPage({ next: wanted, say: "ended" })) : goOn();
     if (session.state === "unknown") return pathname === "/" ? go(firstPage) : goOn();
     if (session.owes) return pathname === session.owes ? goOn() : go(stepPage(session.owes, { next: wanted }));
+    if (session.state === "locked") return pathname === lockedPage ? goOn() : go(lockedPage);
     if (pathname === signIn || pathname === "/") return go(landing(searchParams.get("next")));
-    return pathname === steps.newPassword ? go(firstPage) : goOn();
+    return pathname === steps.newPassword || pathname === lockedPage ? go(firstPage) : goOn();
   };
   const response = answer();
   const domain = cookieDomain(hostIn(request.headers));
@@ -47,7 +54,14 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-type State = "ended" | "signed in" | "unknown";
+function toConsole(request: NextRequest) {
+  if (request.nextUrl.pathname === "/robots.txt") return new NextResponse("User-agent: *\nDisallow: /\n");
+  const inside = new URL(request.nextUrl);
+  inside.pathname = `/console${inside.pathname === "/" ? "" : inside.pathname}`;
+  return NextResponse.rewrite(inside);
+}
+
+type State = "ended" | "locked" | "signed in" | "unknown";
 type Step = (typeof steps)[keyof typeof steps];
 type Session = { state: State; owes?: Step };
 type Changed = { name: string; value: string; options: object }[];
@@ -71,13 +85,15 @@ async function checkSession(request: NextRequest): Promise<Session & { changed: 
     const { data, error } = await person.auth.getSession();
     if (error && !(isAuthApiError(error) && error.status < 500 && error.status !== 429)) return undefined;
     if (!data.session) return { state: "ended" };
-    if (request.headers.get("sec-fetch-dest") === "empty") return { state: "unknown" };
+    // A person who was just turned away comes to the sign-in page. Only the check knows if the company was locked.
+    const moving = request.headers.get("sec-fetch-dest") === "empty";
+    if (moving && request.nextUrl.pathname !== signIn) return { state: "unknown" };
     const check = await person.rpc("session_check");
     if (check.error) return { state: check.status === 401 ? "ended" : "unknown" };
     if (!check.data) return { state: "ended" };
-    const { must_change_password, second_step } = check.data;
+    const { must_change_password, second_step, locked } = check.data;
     const step = second_step === "code" ? steps.code : second_step ? steps.setUp : undefined;
-    return { state: "signed in", owes: must_change_password ? steps.newPassword : step };
+    return { state: locked ? "locked" : "signed in", owes: must_change_password ? steps.newPassword : step };
   };
   const session = await within(3000, ask());
   // Nobody is signed out because the internet or the database had a bad moment. The cookies stay as they were.
@@ -87,5 +103,9 @@ async function checkSession(request: NextRequest): Promise<Session & { changed: 
 }
 
 export const config = {
-  matcher: ["/((?!api/|_next/|fixtures/|icon.svg).*)"],
+  matcher: [
+    "/((?!api/|_next/|fixtures/|icon.svg).*)",
+    // At the console's address nothing goes past the proxy, not even a file.
+    { source: "/:path*", has: [{ type: "host", value: "product\\.admin\\.console\\..+" }] },
+  ],
 };

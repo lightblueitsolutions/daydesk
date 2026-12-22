@@ -42,6 +42,8 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/:path*",
+        // The console sends its own, which are stricter (src/modules/console/page.ts).
+        missing: [{ type: "host", value: "product\\.admin\\.console\\..+" }],
         headers: [
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
           { key: "Content-Security-Policy", value: contentSecurityPolicy },

@@ -136,6 +136,19 @@ export async function createCustomer(query: Query, name: string, orgId: string):
       [made],
     );
   }
+  const subscription = await one(
+    `insert into public.subscriptions
+       (entity_id, plan, pc_seats, work_seats, pc_price, work_price, price, currency, term_start, term_end)
+     values ($1, 'both', 10, 5, 500, 100, 'custom', 'INR', current_date - 40, current_date + 324) returning id`,
+    [id],
+  );
+  await query(
+    `insert into public.payments
+       (entity_id, subscription_id, invoice_number, amount, currency, due_on, covers_until, status, paid_on, reference)
+     values ($1, $2, 'TEST-1', 5500, 'INR', current_date - 33, current_date + 20, 'paid', current_date - 35, 'NEFT 1')`,
+    [id, subscription],
+  );
+  await query("insert into public.usage_events (entity_id, day, pcs_reporting) values ($1, current_date - 1, 2)", [id]);
   await query("select app.create_invitation($1, $2, null)", [people.owner.id, `invitation of ${orgId}`]);
   await query(
     `insert into public.sign_in_codes (entity_id, user_id, purpose, code_hash, expires_at)

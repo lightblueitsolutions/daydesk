@@ -229,7 +229,7 @@ describe("a session", () => {
           )
         )[0]!.old;
       await query("update public.sessions set last_active_at = now() - interval '40 seconds'");
-      expect(await check()).toEqual({ must_change_password: false, second_step: null });
+      expect(await check()).toEqual({ must_change_password: false, second_step: null, locked: false });
       expect(await last()).toBe(true);
       await query("update public.sessions set last_active_at = now() - interval '61 seconds'");
       await check();
@@ -259,6 +259,7 @@ describe("a password", () => {
       expect(await as(query, owner.signIn, () => call(query, "public.session_check()", []))).toEqual({
         must_change_password: true,
         second_step: null,
+        locked: false,
       });
       // What the sign-in service does when the person saves a new password.
       await query("update auth.users set encrypted_password = 'new' where id = $1", [owner.signIn]);
