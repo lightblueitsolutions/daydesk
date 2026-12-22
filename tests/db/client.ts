@@ -10,3 +10,46 @@ if (!["127.0.0.1", "localhost"].includes(new URL(databaseUrl).hostname)) {
 export function createPool() {
   return new pg.Pool({ connectionString: databaseUrl, max: 4 });
 }
+
+export type Row = Record<string, unknown>;
+export type Query = <T extends Row = Row>(sql: string, values?: unknown[]) => Promise<T[]>;
+
+/** Runs statements as the database owner, then takes everything back. */
+export async function trial<T>(pool: pg.Pool, work: (query: Query) => Promise<T>) {
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    return await work(async <R extends Row>(sql: string, values?: unknown[]) => {
+      return (await client.query<R>(sql, values)).rows;
+    });
+  } finally {
+    await client.query("rollback");
+    client.release();
+  }
+}
+
+/** Does the work as the API does it for a signed-in person, or for a visitor when there is no sign-in. */
+export async function as<T>(query: Query, signIn: string | null, work: () => Promise<T>) {
+  const role = signIn ? "authenticated" : "anon";
+  await query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: signIn, role })]);
+  await query(`set local role ${role}`);
+  try {
+    return await work();
+  } finally {
+    await query("reset role").catch(() => {});
+  }
+}
+
+/** The error a statement gives. The transaction can go on afterwards. */
+export async function refusal(query: Query, sql: string, values?: unknown[]) {
+  await query("savepoint attempt");
+  try {
+    await query(sql, values);
+    await query("release savepoint attempt");
+    return undefined;
+  } catch (error) {
+    await query("rollback to savepoint attempt");
+    const { message, detail } = error as Error & { detail?: string };
+    return [message, detail].filter(Boolean).join(": ");
+  }
+}

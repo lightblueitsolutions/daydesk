@@ -1,0 +1,99 @@
+import type { Query } from "./client";
+
+export type Person = { id: string; signIn: string };
+export type Customer = {
+  id: string;
+  people: Record<"owner" | "admin" | "manager" | "lead" | "employee" | "outsider" | "auditor", Person>;
+  areas: Record<"sales" | "stores" | "branchSales", string>;
+  locations: Record<"head" | "branch", string>;
+  teams: Record<"sales" | "desk", string>;
+  managerScope: string;
+};
+
+/**
+ * One customer with a row in every customer table. The manager runs the Sales team, where the lead is a member; the lead
+ * runs the Desk team, where the employee is a member. The outsider is in no team and works in the branch.
+ *
+ * A new customer table needs a row here. The database rules test fails until it has one.
+ */
+export async function createCustomer(query: Query, name: string, orgId: string): Promise<Customer> {
+  const one = async (sql: string, values: unknown[]) => (await query<{ id: string }>(sql, values))[0]!.id;
+  const id = await one(
+    `insert into public.entities (org_id, name, short_name, support_name, support_email, support_phone)
+     values ($1, $2, $2, 'Help desk', 'help@example.com', '+910000000000') returning id`,
+    [orgId, name],
+  );
+  await query("select app.create_default_roles($1)", [id]);
+  const role = (base: string) => one("select id from public.roles where entity_id = $1 and base = $2", [id, base]);
+  const location = (place: string) =>
+    one("insert into public.locations (entity_id, name, short_name) values ($1, $2, $2) returning id", [id, place]);
+  const area = (at: string, place: string) =>
+    one("insert into public.areas (entity_id, location_id, name) values ($1, $2, $3) returning id", [id, at, place]);
+
+  const locations = { head: await location("Head"), branch: await location("Branch") };
+  const areas = {
+    sales: await area(locations.head, "Sales"),
+    stores: await area(locations.head, "Stores"),
+    branchSales: await area(locations.branch, "Sales"),
+  };
+
+  const person = async (first: string, base: string, at: keyof typeof locations, inside: keyof typeof areas) => {
+    const username = `${first}.${orgId}`;
+    const user = await one(
+      `insert into public.users
+         (entity_id, user_number, first_name, last_name, role_id, home_location_id, area_id, status, has_work_login)
+       values ($1, app.new_user_number(), $2, 'Test', $3, $4, $5, 'active', true) returning id`,
+      [id, first, await role(base), locations[at], areas[inside]],
+    );
+    const signIn = await one("insert into auth.users (id, email) values (gen_random_uuid(), $1) returning id", [
+      `${username}@example.com`,
+    ]);
+    await query(
+      "insert into public.user_logins (entity_id, user_id, auth_user_id, username, email) values ($1, $2, $3, $4, $5)",
+      [id, user, signIn, username, `${username}@example.com`],
+    );
+    return { id: user, signIn };
+  };
+  const people = {
+    owner: await person("owner", "super_admin", "head", "stores"),
+    admin: await person("admin", "admin", "head", "stores"),
+    manager: await person("manager", "manager", "head", "sales"),
+    lead: await person("lead", "manager", "head", "sales"),
+    employee: await person("employee", "employee", "head", "stores"),
+    outsider: await person("outsider", "employee", "branch", "branchSales"),
+    auditor: await person("auditor", "view_only", "head", "stores"),
+  };
+
+  const team = async (called: string, manager: Person, member: Person) => {
+    const made = await one("insert into public.teams (entity_id, name, manager_id) values ($1, $2, $3) returning id", [
+      id,
+      called,
+      manager.id,
+    ]);
+    await query("insert into public.team_members (entity_id, team_id, user_id) values ($1, $2, $3)", [
+      id,
+      made,
+      member.id,
+    ]);
+    return made;
+  };
+  const teams = {
+    sales: await team("Sales", people.manager, people.lead),
+    desk: await team("Desk", people.lead, people.employee),
+  };
+
+  const managerScope = await one("insert into public.scope_sets (entity_id) values ($1) returning id", [id]);
+  await query("update public.users set scope_set_id = $1 where id = $2", [managerScope, people.manager.id]);
+  // The manager's own area, which adds nobody new, so tests can add to the scope and see the difference.
+  await query(
+    "insert into public.scope_items (entity_id, scope_set_id, side, kind, target_id) values ($1, $2, 'include', 'area', $3)",
+    [id, managerScope, areas.sales],
+  );
+  await query("select app.write_audit($1, $2, 'Setting changed', 'entity', $1, null, null)", [id, people.owner.id]);
+  return { id, people, areas, locations, teams, managerScope };
+}
+
+export const createTwoCustomers = async (query: Query) => ({
+  a: await createCustomer(query, "Customer A", "7302948156"),
+  b: await createCustomer(query, "Customer B", "9180573624"),
+});
