@@ -5,8 +5,8 @@ type Values = Record<string, unknown>;
 /** What the database says when it refuses, and the answer the Windows program understands. */
 const REFUSALS: Record<string, number> = { forbidden: 401, expired: 401, invalid: 400, limit_reached: 429 };
 
-// A full batch of 500 events is about 60 KB.
-const LARGEST_MESSAGE = 256 * 1024;
+// A busy day's 1,440 minutes and 1,000 changes of app are about 700 KB.
+const LARGEST_MESSAGE = 1024 * 1024;
 
 /** The database would take a list or a number as text too, so anything else counts as left out. */
 export const text = (value: unknown) => (typeof value === "string" ? value : undefined);
