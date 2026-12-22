@@ -153,15 +153,15 @@ public sealed class StayingAliveTests
     [Fact]
     public async Task An_upload_that_failed_while_the_clock_was_years_ahead_is_tried_again_once_it_is_right()
     {
-        var rightTime = _time.GetUtcNow();
+        var time = new WrongableClock(_time) { WrongBy = TimeSpan.FromDays(5 * 365) };
         NewAgent().Started();
-        var agent = NewAgent();
+        NewAgent();
+        var agent = new AgentLoop(_server, _store, time, new PcFacts("DEMO-PC-01", "10.0.19045", "0.1.0"), StandInServer.GoodCode);
         agent.Started();
-        _time.AdjustTime(rightTime.AddYears(5));
         _server.UploadsBroken = true;
         await agent.RunOnceAsync(CancellationToken.None);
 
-        _time.AdjustTime(rightTime);
+        time.WrongBy = TimeSpan.Zero;
         _time.Advance(TimeSpan.FromMinutes(1));
         _server.UploadsBroken = false;
         await agent.RunOnceAsync(CancellationToken.None);
@@ -182,5 +182,17 @@ public sealed class StayingAliveTests
         Assert.Equal(1, agent.EventsRefused);
         Assert.Single(Sent);
         Assert.Empty(_store.WaitingEvents);
+    }
+
+    /// <summary>As in Windows: someone can change the clock, but not how long Windows has been running.</summary>
+    private sealed class WrongableClock(FakeTimeProvider real) : TimeProvider
+    {
+        public TimeSpan WrongBy { get; set; }
+
+        public override long TimestampFrequency => real.TimestampFrequency;
+
+        public override DateTimeOffset GetUtcNow() => real.GetUtcNow() + WrongBy;
+
+        public override long GetTimestamp() => real.GetTimestamp();
     }
 }
