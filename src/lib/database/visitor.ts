@@ -15,4 +15,14 @@ export const askedPage = async () => (await headers()).get(askedPageHeader) ?? u
 /** The visitor's network address. Only Vercel's own header is trusted, because anyone can send the others. */
 export const addressIn = (sent: Pick<Headers, "get">) => (process.env.VERCEL ? sent.get("x-real-ip") : null);
 
+/** The town that Vercel reads from the address, for the list of a person's own devices. */
+export const visitorPlace = async () => {
+  const town = process.env.VERCEL ? (await headers()).get("x-vercel-ip-city") : null;
+  try {
+    return town && decodeURIComponent(town);
+  } catch {
+    return null;
+  }
+};
+
 export const visitorAddress = async () => addressIn(await headers());

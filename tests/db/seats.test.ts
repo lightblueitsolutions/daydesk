@@ -178,9 +178,9 @@ describe("asking for seats", () => {
       // Pressing again adds nothing.
       await decide(query, admin, id, true);
       await decide(query, admin, id, false);
-      expect(await query("select state from public.seat_requests where sequence < 900 and entity_id = $1", [a.id])).toEqual([
-        { state: "approved" },
-      ]);
+      expect(
+        await query("select state from public.seat_requests where sequence < 900 and entity_id = $1", [a.id]),
+      ).toEqual([{ state: "approved" }]);
       expect(await query("select distinct pc_seats from public.subscriptions where entity_id = $1", [a.id])).toEqual([
         { pc_seats: 5 },
       ]);
@@ -215,9 +215,9 @@ describe("asking for seats", () => {
     await withBoth(async (query, admin, a) => {
       const { id } = await requestSeats(query, a.people.owner, 3, 0);
       await decide(query, admin, id, false);
-      expect(await query("select state from public.seat_requests where sequence < 900 and entity_id = $1", [a.id])).toEqual([
-        { state: "declined" },
-      ]);
+      expect(
+        await query("select state from public.seat_requests where sequence < 900 and entity_id = $1", [a.id]),
+      ).toEqual([{ state: "declined" }]);
       expect(await query("select pc_seats from public.subscriptions where entity_id = $1", [a.id])).toEqual([
         { pc_seats: 10 },
       ]);
@@ -424,6 +424,11 @@ describe("the email queue", () => {
       }
       expect(await ask<Row[]>(query, "emails_take()")).toHaveLength(1);
       await query("update app.emails set next_at = now()");
+      // A company always keeps one Super Admin.
+      await query("update public.users set role_id = (select role_id from public.users where id = $1) where id = $2", [
+        a.people.owner.id,
+        a.people.admin.id,
+      ]);
       await query("update public.users set status = 'deactivated' where id = $1", [a.people.owner.id]);
       expect(await ask<Row[]>(query, "emails_take()")).toHaveLength(0);
     });

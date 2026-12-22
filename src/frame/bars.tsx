@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { rememberOnDevice } from "@/lib/device-memory";
-import { Button } from "@/ui/button";
+import { Button, ButtonLink } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import type { FrameProps } from "./types";
 
@@ -37,6 +37,18 @@ export function UpdateBar() {
     </div>
   );
 }
+
+/** What the person still has to do. It stays until it is done. */
+export const Reminders = ({ reminders }: { reminders: NonNullable<FrameProps["reminders"]> }) =>
+  reminders.map((reminder) => (
+    <div className="ban topban" key={reminder.href} role="region" aria-label="Reminder">
+      <Icon name="key" />
+      <span className="sp">{reminder.text}</span>
+      <ButtonLink small href={reminder.href}>
+        {reminder.label}
+      </ButtonLink>
+    </div>
+  ));
 
 /** Messages from DayDesk, newest first. A closed one stays closed on this device, and the server then leaves it out. */
 export function Announcements({ messages, closed }: NonNullable<FrameProps["announcements"]>) {

@@ -7,10 +7,9 @@ import { signInFetch } from "@/lib/database/sign-in-fetch";
 import { addressIn, askedPageHeader, hostIn } from "@/lib/database/visitor";
 import { within } from "@/lib/within";
 import { isConsoleHost } from "@/modules/console/host";
-import { firstPage, isAppPage, landing, signInPage } from "@/modules/sign-in/addresses";
+import { firstPage, isAppPage, isStep, landing, signInPage, stepPage, steps } from "@/modules/sign-in/addresses";
 
 const signIn = "/sign-in";
-const newPassword = "/change-password";
 const lockedPage = "/locked";
 
 /** Stands before every page: it renews the sign-in, and sends a person where they have to go first. */
@@ -20,14 +19,16 @@ export async function proxy(request: NextRequest) {
   if (isConsoleHost(request.headers)) return toConsole(request);
   if (/^\/console(\/|$)/i.test(pathname)) return new NextResponse("Not found", { status: 404 });
 
-  const behindSignIn = ["/", newPassword, lockedPage].includes(pathname) || isAppPage(pathname);
+  const behindSignIn = ["/", lockedPage].includes(pathname) || isStep(pathname) || isAppPage(pathname);
   // Saving renews the sign-in and checks the session itself. Unknown addresses go on to "Page not found".
   if (request.method !== "GET" || !(behindSignIn || pathname === signIn)) return NextResponse.next();
 
   const go = (to: string) => NextResponse.redirect(new URL(to, request.nextUrl));
   const asked = isAppPage(pathname) ? pathname + search : "/";
+  // From one step to the next, the page a person wanted first goes with them.
+  const wanted = isStep(pathname) ? (searchParams.get("next") ?? "/") : asked;
   const ours = request.cookies.getAll().filter(({ name }) => name.startsWith(signInCookie));
-  if (!ours.length) return behindSignIn ? go(signInPage({ next: asked })) : NextResponse.next();
+  if (!ours.length) return behindSignIn ? go(signInPage({ next: wanted })) : NextResponse.next();
 
   const session = await checkSession(request);
   const goOn = () => {
@@ -36,15 +37,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next({ request: { headers } });
   };
   const answer = () => {
-    if (session.state === "ended") return behindSignIn ? go(signInPage({ next: asked, say: "ended" })) : goOn();
+    if (session.state === "ended") return behindSignIn ? go(signInPage({ next: wanted, say: "ended" })) : goOn();
     if (session.state === "unknown") return pathname === "/" ? go(firstPage) : goOn();
-    if (session.state === "new password")
-      return pathname === newPassword
-        ? goOn()
-        : go(asked === "/" ? newPassword : `${newPassword}?${new URLSearchParams({ next: asked })}`);
+    if (session.owes) return pathname === session.owes ? goOn() : go(stepPage(session.owes, { next: wanted }));
     if (session.state === "locked") return pathname === lockedPage ? goOn() : go(lockedPage);
     if (pathname === signIn || pathname === "/") return go(landing(searchParams.get("next")));
-    return pathname === newPassword || pathname === lockedPage ? go(firstPage) : goOn();
+    return pathname === steps.newPassword || pathname === lockedPage ? go(firstPage) : goOn();
   };
   const response = answer();
   const domain = cookieDomain(hostIn(request.headers));
@@ -63,11 +61,13 @@ function toConsole(request: NextRequest) {
   return NextResponse.rewrite(inside);
 }
 
-type State = "ended" | "new password" | "locked" | "signed in" | "unknown";
+type State = "ended" | "locked" | "signed in" | "unknown";
+type Step = (typeof steps)[keyof typeof steps];
+type Session = { state: State; owes?: Step };
 type Changed = { name: string; value: string; options: object }[];
 
 /** Asks the database on each full page load. Moving between pages only renews the sign-in: every read checks it anyway. */
-async function checkSession(request: NextRequest): Promise<{ state: State; changed: Changed }> {
+async function checkSession(request: NextRequest): Promise<Session & { changed: Changed }> {
   const jar = new Map(request.cookies.getAll().map(({ name, value }) => [name, value]));
   const changed: Changed = [];
   const person = createServerClient(databaseUrl(), publishableKey(), {
@@ -81,23 +81,25 @@ async function checkSession(request: NextRequest): Promise<{ state: State; chang
       },
     },
   });
-  const ask = async (): Promise<State | undefined> => {
+  const ask = async (): Promise<Session | undefined> => {
     const { data, error } = await person.auth.getSession();
     if (error && !(isAuthApiError(error) && error.status < 500 && error.status !== 429)) return undefined;
-    if (!data.session) return "ended";
+    if (!data.session) return { state: "ended" };
     // A person who was just turned away comes to the sign-in page. Only the check knows if the company was locked.
-    if (request.headers.get("sec-fetch-dest") === "empty" && request.nextUrl.pathname !== signIn) return "unknown";
+    const moving = request.headers.get("sec-fetch-dest") === "empty";
+    if (moving && request.nextUrl.pathname !== signIn) return { state: "unknown" };
     const check = await person.rpc("session_check");
-    if (check.error) return check.status === 401 ? "ended" : "unknown";
-    if (!check.data) return "ended";
-    if (check.data.must_change_password) return "new password";
-    return check.data.locked ? "locked" : "signed in";
+    if (check.error) return { state: check.status === 401 ? "ended" : "unknown" };
+    if (!check.data) return { state: "ended" };
+    const { must_change_password, second_step, locked } = check.data;
+    const step = second_step === "code" ? steps.code : second_step ? steps.setUp : undefined;
+    return { state: locked ? "locked" : "signed in", owes: must_change_password ? steps.newPassword : step };
   };
-  const state = await within(3000, ask());
+  const session = await within(3000, ask());
   // Nobody is signed out because the internet or the database had a bad moment. The cookies stay as they were.
-  if (!state) return { state: "unknown", changed: [] };
+  if (!session) return { state: "unknown", changed: [] };
   for (const { name, value } of changed) request.cookies.set(name, value);
-  return { state, changed };
+  return { ...session, changed };
 }
 
 export const config = {

@@ -44,7 +44,7 @@ export default defineConfig({
   // Needs a build made with `npm run build:test`, because browser settings are fixed when the site is built.
   webServer: [
     site(sitePort, { SUPABASE_SECRET_KEY: localDatabase().serverKey, TOTP_ENCRYPTION_KEY: testAuthenticatorKey }),
-    site(previewPort, { SUPABASE_SECRET_KEY: "" }),
+    site(previewPort, { SUPABASE_SECRET_KEY: "", TOTP_ENCRYPTION_KEY: "" }),
     { command: "node tests/e2e/email-stand-in.ts", url: `http://127.0.0.1:${emailPort}`, reuseExistingServer },
   ],
 });

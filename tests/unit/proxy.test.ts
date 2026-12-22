@@ -82,3 +82,28 @@ it("uses the server key for nothing but signing in and renewing", async () => {
   await ask("https://database.example/auth/v1/token?grant_type=password", { headers });
   for (const [, init] of called.mock.calls) expect(init!.headers).toEqual(headers);
 });
+
+it.each([
+  // [what is owed], [page asked for], [where it leads; null means that the page opens]
+  [{ second_step: "code" }, "/set-security?find=b", "/two-factor?next=%2Fset-security%3Ffind%3Db"],
+  [{ second_step: "set_up" }, "/me-profile", "/two-factor/set-up?next=%2Fme-profile"],
+  [{ second_step: "set_up", must_change_password: true }, "/me-profile", "/change-password?next=%2Fme-profile"],
+  [{ second_step: "code" }, "/two-factor/set-up?next=%2Fset-handover", "/two-factor?next=%2Fset-handover"],
+  [{ second_step: "code" }, "/two-factor", null],
+  [{ second_step: "code" }, "/sign-in", "/two-factor"],
+  // Nothing is owed: these pages ask someone who is in for a fresh code, or let them change how it is done.
+  [{}, "/two-factor", null],
+  [{}, "/two-factor/set-up", null],
+  [{}, "/set-security", null],
+])("with %o, %s leads to %s", async (owed, asked, leads) => {
+  const now = {
+    ...oldSignIn,
+    access_token: `${text({ alg: "HS256" })}.${text({ sub: "x", exp: 9_999_999_999 })}.x`,
+    expires_at: 9_999_999_999,
+  };
+  answers(async () => Response.json({ must_change_password: false, second_step: null, ...owed }));
+  const response = await proxy(
+    new NextRequest(`http://work.daydesk.in${asked}`, { headers: { cookie: `daydesk-sign-in=base64-${text(now)}` } }),
+  );
+  expect(response.headers.get("location")?.replace("http://work.daydesk.in", "") ?? null).toBe(leads);
+});
