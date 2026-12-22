@@ -268,14 +268,18 @@ end $$;
 create trigger paid_seats_changed after insert or delete or update of pc_seats, term_start, term_end, status
   on public.subscriptions for each row execute function app.paid_seats_changed();
 
+create function app.work_seats_used(customer uuid) returns int
+language sql stable set search_path = '' as $$
+  select count(*)::int from public.users u
+  where u.entity_id = customer and u.has_work_login and u.status in ('invited', 'active');
+$$;
+
 -- True while one more person can get a Work login.
 create function app.work_seat_free(customer uuid) returns boolean
 language plpgsql volatile set search_path = '' as $$
 begin
   perform app.hold_seats(customer);
-  return (select count(*) from public.users u
-      where u.entity_id = customer and u.has_work_login and u.status in ('invited', 'active'))
-    < coalesce((app.current_term(customer)).work_seats, 0);
+  return app.work_seats_used(customer) < coalesce((app.current_term(customer)).work_seats, 0);
 end $$;
 
 create function app.request_words(asked public.seat_requests) returns text
@@ -573,6 +577,38 @@ begin
       and (a.customers is null or customer = any (a.customers)));
 end $$;
 grant execute on function public.notices() to authenticated;
+
+-- What the Subscription page and the list of PCs show. Empty for a company without a plan.
+create function public.subscription() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  customer constant uuid := app.my_entity_id();
+  term public.subscriptions;
+begin
+  if customer is null or not app.can('subscription.view') then
+    raise exception 'forbidden';
+  end if;
+  term := app.current_term(customer);
+  if term.id is null then
+    return null;
+  end if;
+  return jsonb_build_object('plan', term.plan, 'currency', term.currency, 'discount_percent', term.discount_percent,
+    'pc_seats', term.pc_seats, 'pc_price', term.pc_price, 'work_seats', term.work_seats, 'work_price', term.work_price,
+    'monthly_total',
+      round((term.pc_seats * term.pc_price + term.work_seats * term.work_price) * (100 - term.discount_percent) / 100, 2),
+    'pcs_used', (select count(*) from public.pcs p where p.entity_id = customer and p.seat_state = 'ok'),
+    'pcs_waiting', (select count(*) from public.pcs p where p.entity_id = customer and p.seat_state = 'waiting'),
+    'work_used', app.work_seats_used(customer),
+    'paid_until', (select max(p.covers_until) from public.payments p where p.entity_id = customer and p.status = 'paid'),
+    'overdue', (app.late_invoice_of(customer)).id is not null,
+    'requests', (
+      select coalesce(jsonb_agg(jsonb_build_object('number', r.number, 'at', r.created_at,
+        'by', concat_ws(' ', u.first_name, u.last_name), 'pc_seats', r.pc_seats, 'work_seats', r.work_seats,
+        'state', r.state) order by r.sequence desc), '[]')
+      from (select * from public.seat_requests where entity_id = customer order by sequence desc limit 50) r
+      join public.users u on u.id = r.requested_by));
+end $$;
+grant execute on function public.subscription() to authenticated;
 
 -------------------------------------------------------------------------------------------------------- support access
 

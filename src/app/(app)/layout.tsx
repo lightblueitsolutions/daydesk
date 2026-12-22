@@ -5,16 +5,18 @@ import { AppFrame } from "@/frame/app-frame";
 import type { FrameProps } from "@/frame/types";
 import { dayOf } from "@/lib/dates";
 import { getMe } from "@/modules/me/data";
+import { getNotices } from "@/modules/notices/data";
 import { countPcsToSettle } from "@/modules/pcs/data";
 import { mayOpenPcs } from "@/modules/pcs/pc";
 import { signOut } from "@/modules/sign-in/actions";
 import { arrivedCookie, firstPage, siteAddress, stepPage, steps } from "@/modules/sign-in/addresses";
+import { maySeeSubscription } from "@/modules/subscription/data";
 
 // Every page behind the sign-in waits for the person it belongs to.
 export const instant = false;
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const [me, host, jar] = await Promise.all([getMe(), siteHost(), cookies()]);
+  const [me, host, jar, messages] = await Promise.all([getMe(), siteHost(), cookies(), getNotices()]);
   const mayMonitor = me.rights.includes("monitoring.view");
   const seesPcs = mayOpenPcs(me.rights);
   const modules: FrameProps["modules"] = [
@@ -75,6 +77,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       }}
       settings={me.rights.includes("company.view") ? "/set-security" : undefined}
       reminders={reminders}
+      announcements={{ messages, closed: (jar.get("closed-banners")?.value ?? "").split(",") }}
+      subscription={maySeeSubscription(me.rights)}
       username={me.username}
       userNumber={me.user_number}
       // Not waited for: the page must not hang on a number in the menu.

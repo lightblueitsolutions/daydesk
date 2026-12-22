@@ -41,6 +41,84 @@ const requestSeats = (query: Query, person: Person, pcs: number, work: number, i
 const decide = (query: Query, admin: ProductAdmin, id: string, approve: boolean) =>
   ask(query, "seats_decide($1, $2, $3)", [admin.session, id, approve]);
 
+describe("the Subscription page", () => {
+  type Shown = {
+    pcs_used: number;
+    pcs_waiting: number;
+    work_used: number;
+    monthly_total: number;
+    paid_until: string | null;
+    overdue: boolean;
+    requests: { number: string; state: string; by: string }[];
+  };
+  const shown = async (query: Query) =>
+    (await query<{ page: Shown | null }>("select public.subscription() as page"))[0]!.page;
+
+  it("counts what is used and what it costs, for the Super Admin's own company", async () => {
+    await withBoth(async (query, _admin, a) => {
+      await createCustomer(query, "Customer B", "7302948157");
+      await paidSeats(query, a, 3, 6);
+      await query(
+        "update public.subscriptions set pc_price = 450, work_price = 90.5, discount_percent = 10 where entity_id = $1",
+        [a.id],
+      );
+      await setUp(query, a, "TEST-04");
+      await setUp(query, a, "TEST-05");
+      const { number } = await requestSeats(query, a.people.owner, 2, 1);
+      await query("delete from public.payments where entity_id = $1", [a.id]);
+      await query(
+        `insert into public.payments (entity_id, subscription_id, invoice_number, amount, currency, due_on, covers_until,
+           paid_on, reference, status)
+         select entity_id, id, 'T-' || n, 100, 'INR', app.today() - 40 + n, app.today() + n, app.today(), 'UTR-1', 'paid'
+         from public.subscriptions, generate_series(1, 2) n where entity_id = $1`,
+        [a.id],
+      );
+      const [{ people, until }] = (await query<{ people: number; until: string }>(
+        `select count(*)::int as people, (app.today() + 2)::text as until from public.users
+         where entity_id = $1 and has_work_login and status in ('invited', 'active')`,
+        [a.id],
+      )) as [{ people: number; until: string }];
+      await as(query, a.people.owner.signIn, async () => {
+        expect(await shown(query)).toMatchObject({
+          pcs_used: 3,
+          pcs_waiting: 1,
+          work_used: people,
+          // (3 x 450 + 6 x 90.50) less 10%
+          monthly_total: 1703.7,
+          paid_until: until,
+          requests: [{ number: "SR-900" }, { number, state: "waiting", by: "owner Test", pc_seats: 2, work_seats: 1 }],
+        });
+      });
+    });
+  });
+
+  it("says when an invoice is late, and is empty without a plan", async () => {
+    await withBoth(async (query, _admin, a) => {
+      await query("delete from public.payments where entity_id = $1", [a.id]);
+      const ask = () => as(query, a.people.owner.signIn, () => shown(query));
+      expect(await ask()).toMatchObject({ overdue: false, paid_until: null });
+      await query(
+        `insert into public.payments (entity_id, subscription_id, invoice_number, amount, currency, due_on, covers_until)
+         select entity_id, id, 'LATE', 100, 'INR', app.today() - 1, app.today() + 30 from public.subscriptions
+         where entity_id = $1`,
+        [a.id],
+      );
+      expect(await ask()).toMatchObject({ overdue: true, paid_until: null });
+      await query("update public.subscriptions set status = 'cancelled' where entity_id = $1", [a.id]);
+      expect(await ask()).toBeNull();
+    });
+  });
+
+  it("is closed to everyone else", async () => {
+    await withBoth(async (query, _admin, a) => {
+      for (const person of [a.people.admin, a.people.manager, a.people.employee])
+        await as(query, person.signIn, async () => {
+          expect(await refusal(query, "select public.subscription()")).toBe("forbidden");
+        });
+    });
+  });
+});
+
 describe("PC seats", () => {
   it("a PC beyond the paid seats waits, records nothing, and the Super Admin is told once", async () => {
     await withBoth(async (query, _admin, a) => {

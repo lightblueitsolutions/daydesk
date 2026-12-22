@@ -14,15 +14,18 @@ const desktop = { width: 1280, height: 1800 };
 const phone = { width: 360, height: 740 };
 
 /**
- * The prototype without what later milestones add: seats and prices, the download, set-up, the offline store, and the
+ * The prototype without what later milestones add: the download, set-up, the offline store, and the
  * sample PCs' idle time and Windows accounts, and the promise to keep 7 days on the PC (M6). A PC that isn't set up has no use or owner yet.
  */
 async function openPrototypePage(browser: Browser, address: string, options: { theme: Theme; state?: string }) {
   const page = await openPrototype(browser, address, { ...options, viewport: desktop });
   await page.evaluate(() => {
     const line = document.querySelector(".page-head .muted");
-    if (location.hash === "#mon-pcs" && line) line.textContent = "Every PC, one panel per location.";
-    for (const button of document.querySelectorAll(".page-head .btn, .stack .ban .btn, .empty .btn")) button.remove();
+    // Without its data, the page can't say how many seats are used either.
+    const failed = document.querySelector(".ban.danger");
+    if (failed && line) line.textContent = "Every PC, one panel per location.";
+    for (const button of document.querySelectorAll(".page-head .btn, .stack .ban .btn, .empty .btn"))
+      if (failed ? button.closest(".page-head") : !button.textContent?.startsWith("Request")) button.remove();
     for (const name of document.querySelectorAll(".kv dt"))
       if (name.textContent === "Offline store") {
         name.nextElementSibling?.remove();

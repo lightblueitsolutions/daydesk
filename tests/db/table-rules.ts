@@ -59,6 +59,7 @@ const openToSignedIn = [
   "sessions_end_others(uuid[])",
   "sessions_list(boolean,text)",
   "support_access_close()",
+  "subscription()",
   "support_access_open()",
   // These three work for signed-in people of the demo company only. Everyone else needs the server.
   "two_factor_off()",

@@ -1,7 +1,14 @@
 export type Site = "monitor" | "work";
 
 /** Every page behind the sign-in. A test compares this list with the pages themselves. */
-export const appPages = ["/me-profile", "/mon-pcs", "/set-security", "/set-handover"] as const;
+export const appPages = [
+  "/me-profile",
+  "/mon-pcs",
+  "/set-subscription",
+  "/set-security",
+  "/set-support",
+  "/set-handover",
+] as const;
 
 /** Pages for one record. The prototype's address, such as /pc-PC-001, leads to a page in a folder of its own. */
 export const recordPages = { "/pc-": "/pc/" } as const;

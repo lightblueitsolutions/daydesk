@@ -13,6 +13,8 @@ type Place = { trail: string[]; title: string; menu: "me" | "mon" | "settings"; 
 const places: Record<(typeof appPages)[number], Place> = {
   "/me-profile": { trail: [], title: "My profile", menu: "me" },
   "/mon-pcs": { trail: [], title: "All PCs", menu: "mon" },
+  "/set-subscription": { trail: ["Settings", "Master Settings"], title: "Subscription", menu: "settings" },
+  "/set-support": { trail: ["Settings", "Rule Settings", "General"], title: "Support Access", menu: "settings" },
   "/set-security": { trail: ["Settings", "Rule Settings", "General"], title: "Security and Sign-in", menu: "settings" },
   "/set-handover": {
     trail: ["Settings", "Master Settings", "Organisation Profile"],
@@ -35,6 +37,8 @@ function placeOf(path: string): Place {
 type MenuFacts = Pick<FrameProps, "home" | "company" | "modules" | "module" | "settings"> & {
   username: string;
   userNumber: string;
+  /** The Super Admin's: what DayDesk costs, and what its support may see. */
+  subscription: boolean;
   /** Given to people who may open the PCs. */
   pcsToSettle?: Promise<number>;
 };
@@ -46,7 +50,7 @@ const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
     note: `${username} · ${userNumber}`,
     sections: [{ label: "Me", links: [{ href: "/me-profile", label: "My profile", icon: "user" }] }],
   }),
-  settings: ({ home, company, modules, module, settings }) => ({
+  settings: ({ home, company, modules, module, settings, subscription }) => ({
     key: "settings",
     title: "Settings",
     note: company,
@@ -61,12 +65,23 @@ const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
           },
         ],
       },
+      ...(subscription
+        ? [
+            {
+              label: "Master Settings",
+              links: [{ href: "/set-subscription", label: "Subscription", icon: "receipt" as const }],
+            },
+          ]
+        : []),
       // Someone who only takes over Super Admin sees none of the settings yet.
       ...(settings
         ? [
             {
               label: "Rule Settings · General",
-              links: [{ href: "/set-security", label: "Security and Sign-in", icon: "key" as const }],
+              links: [
+                { href: "/set-security", label: "Security and Sign-in", icon: "key" as const },
+                ...(subscription ? [{ href: "/set-support", label: "Support Access", icon: "shield" as const }] : []),
+              ],
             },
           ]
         : []),
@@ -87,6 +102,7 @@ const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
 export function AppFrame({
   username,
   userNumber,
+  subscription,
   pcsToSettle,
   arrived,
   children,
@@ -110,7 +126,7 @@ export function AppFrame({
       {...frame}
       reminders={frame.reminders?.filter((reminder) => reminder.href !== place.link)}
       place={place}
-      menu={menus[place.menu]({ username, userNumber, pcsToSettle, ...frame })}
+      menu={menus[place.menu]({ username, userNumber, subscription, pcsToSettle, ...frame })}
     >
       {children}
     </Frame>

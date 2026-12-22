@@ -13,6 +13,11 @@ import { demoNow, demoPc, demoPcs } from "../pcs";
 import { AllPcsHead } from "@/modules/pcs/head";
 import { PcList } from "@/modules/pcs/list";
 import { OnePc } from "@/modules/pcs/one";
+import { SubscriptionPage } from "@/modules/subscription/page";
+import { RequestSeats } from "@/modules/subscription/request-seats";
+import { SupportHead } from "@/modules/support/head";
+import { SupportAccess } from "@/modules/support/panel";
+import { demoSubscription } from "../subscription";
 
 async function createTeam(typed: FormData): Promise<SaveResult> {
   "use server";
@@ -47,13 +52,13 @@ const locationMaster = (state: ReactNode): Scene => ({
   ),
 });
 
-const allPcs = (state: ReactNode): Scene => ({
+const allPcs = (state: ReactNode, failed = false): Scene => ({
   module: "mon",
   menu: "mon",
   place: { trail: [], title: "All PCs", link: "/mon-pcs" },
   page: (
     <>
-      <AllPcsHead />
+      <AllPcsHead subscription={failed ? undefined : demoSubscription} />
       {state}
     </>
   ),
@@ -63,14 +68,41 @@ const onePc = (number: string, stopsToday = 0): Scene => ({
   module: "mon",
   menu: "mon",
   place: { trail: ["All PCs"], title: number, link: "/mon-pcs" },
-  page: <OnePc pc={demoPc(number)} stopsToday={stopsToday} when={demoNow} />,
+  page: (
+    <OnePc
+      pc={demoPc(number)}
+      stopsToday={stopsToday}
+      when={demoNow}
+      requestSeats={<RequestSeats inBanner subscription={demoSubscription} />}
+    />
+  ),
+});
+
+const support = (until?: string): Scene => ({
+  module: "mon",
+  menu: "settings",
+  place: { trail: ["Settings", "Rule Settings", "General"], title: "Support Access", link: "/set-support" },
+  page: (
+    <>
+      <SupportHead />
+      <SupportAccess until={until} />
+    </>
+  ),
 });
 
 const scenes: Record<string, Scene> = {
-  pcs: allPcs(<PcList mayInstall pcs={demoPcs} when={demoNow} />),
+  subscription: {
+    module: "mon",
+    menu: "settings",
+    place: { trail: ["Settings", "Master Settings"], title: "Subscription", link: "/set-subscription" },
+    page: <SubscriptionPage subscription={demoSubscription} {...demoNow} />,
+  },
+  support: support(),
+  "support-on": support("23 Dec 11:40"),
+  pcs: allPcs(<PcList mayInstall pcs={demoPcs} when={demoNow} subscription={demoSubscription} />),
   "pcs-loading": allPcs(<LoadingState />),
   "pcs-empty": allPcs(<PcList mayInstall pcs={[]} when={demoNow} />),
-  "pcs-error": allPcs(<FailedState text="Couldn't load PCs." />),
+  "pcs-error": allPcs(<FailedState text="Couldn't load PCs." />, true),
   "pc-clock": onePc("PC-010"),
   "pc-offline": onePc("PC-012"),
   "pc-stopped": onePc("PC-016", 3),

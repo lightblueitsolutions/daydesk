@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { waitingWords, type Subscription } from "@/modules/subscription/plan";
+import { RequestSeats } from "@/modules/subscription/request-seats";
 import { Chips } from "@/ui/chips";
 import { Icon } from "@/ui/icon";
 import { Badge, Tag } from "@/ui/marks";
@@ -22,7 +24,14 @@ import {
 } from "./pc";
 
 /** Every PC the person may see, in the order given, with one panel for each location. */
-export function PcList({ pcs, when, mayInstall }: { pcs: Pc[]; when: When; mayInstall: boolean }) {
+export function PcList(props: {
+  pcs: Pc[];
+  when: When;
+  mayInstall: boolean;
+  /** The Super Admin's. Everyone else has to ask them for seats. */
+  subscription?: Subscription | null;
+}) {
+  const { pcs, when, mayInstall, subscription } = props;
   const [filter, setFilter] = useState<Filter>("all");
   if (!pcs.length)
     return (
@@ -32,6 +41,7 @@ export function PcList({ pcs, when, mayInstall }: { pcs: Pc[]; when: When; mayIn
     );
 
   const waiting = pcs.filter((pc) => pc.seat === "waiting").length;
+  const [howMany, what] = waitingWords(waiting);
   const shown = pcs.filter((pc) => matches(pc, filter, when));
   const placeOf = (pc: Pc) => pc.location ?? "Unassigned";
   const panels = [...new Set(shown.map(placeOf))].map((place) => ({
@@ -44,9 +54,9 @@ export function PcList({ pcs, when, mayInstall }: { pcs: Pc[]; when: When; mayIn
         <div className="ban">
           <Icon name="warning" />
           <span className="sp">
-            <b>{waiting === 1 ? "1 PC is waiting for a seat." : `${waiting} PCs are waiting for a seat.`}</b>{" "}
-            {waiting === 1 ? "It captures" : "They capture"} nothing until a seat is free.
+            <b>{howMany}</b> {what} {!subscription && "Ask your Super Admin to request more seats."}
           </span>
+          {subscription && <RequestSeats inBanner subscription={subscription} />}
         </div>
       )}
       <Chips label="Show" options={filters} chosen={filter} choose={setFilter} />
