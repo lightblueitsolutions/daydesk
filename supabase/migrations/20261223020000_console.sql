@@ -425,6 +425,7 @@ declare
   admin constant uuid := coalesce(
     (select s.admin_id from public.platform_sign_ins s where s.token_hash = console_sign_in_failed.token_hash),
     (select s.admin_id from public.platform_sessions s where s.token_hash = console_sign_in_failed.token_hash),
+    (select a.id from public.platform_admins a where a.set_up_link_hash = console_sign_in_failed.token_hash),
     (app.product_admin_by_email(typed_email)).id);
 begin
   return app.console_failure(admin, app.console_name(admin, typed_email),

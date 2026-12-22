@@ -6,6 +6,7 @@ import { databaseUrl, publishableKey } from "@/lib/database/keys";
 import { signInFetch } from "@/lib/database/sign-in-fetch";
 import { addressIn, askedPageHeader, hostIn } from "@/lib/database/visitor";
 import { within } from "@/lib/within";
+import { isConsoleHost } from "@/modules/console/host";
 import { firstPage, isAppPage, landing, signInPage } from "@/modules/sign-in/addresses";
 
 const signIn = "/sign-in";
@@ -14,6 +15,10 @@ const newPassword = "/change-password";
 /** Stands before every page: it renews the sign-in, and sends a person where they have to go first. */
 export async function proxy(request: NextRequest) {
   const { pathname, search, searchParams } = request.nextUrl;
+  // DayDesk's own console has its own address, sign-in and pages. Neither side opens anything of the other.
+  if (isConsoleHost(request.headers)) return toConsole(request);
+  if (/^\/console(\/|$)/i.test(pathname)) return new NextResponse("Not found", { status: 404 });
+
   const behindSignIn = pathname === "/" || pathname === newPassword || isAppPage(pathname);
   // Saving renews the sign-in and checks the session itself. Unknown addresses go on to "Page not found".
   if (request.method !== "GET" || !(behindSignIn || pathname === signIn)) return NextResponse.next();
@@ -47,6 +52,13 @@ export async function proxy(request: NextRequest) {
     for (const { name, value, options } of session.changed) response.cookies.set(name, value, options);
   }
   return response;
+}
+
+function toConsole(request: NextRequest) {
+  if (request.nextUrl.pathname === "/robots.txt") return new NextResponse("User-agent: *\nDisallow: /\n");
+  const inside = new URL(request.nextUrl);
+  inside.pathname = `/console${inside.pathname === "/" ? "" : inside.pathname}`;
+  return NextResponse.rewrite(inside);
 }
 
 type State = "ended" | "new password" | "signed in" | "unknown";
@@ -85,5 +97,9 @@ async function checkSession(request: NextRequest): Promise<{ state: State; chang
 }
 
 export const config = {
-  matcher: ["/((?!api/|_next/|fixtures/|icon.svg).*)"],
+  matcher: [
+    "/((?!api/|_next/|fixtures/|icon.svg).*)",
+    // At the console's address nothing goes past the proxy, not even a file.
+    { source: "/:path*", has: [{ type: "host", value: "product\\.admin\\.console\\..+" }] },
+  ],
 };

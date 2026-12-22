@@ -6,6 +6,7 @@ import {
   errorCollectorDsn,
   previewPort,
   sitePort,
+  testAuthenticatorKey,
   testCronSecret,
 } from "./tests/e2e/stand-ins";
 
@@ -13,7 +14,8 @@ const reuseExistingServer = !process.env.CI;
 
 /** Starts the built site. The pages it was built with already hold the public settings. */
 const site = (port: number, env: Record<string, string>) => ({
-  command: `npx next start -H 127.0.0.1 -p ${port}`,
+  // Without a host name: with one, Next.js takes the console's rewrite for another site and asks itself for ever.
+  command: `npx next start -p ${port}`,
   url: `http://127.0.0.1:${port}/api/version`,
   reuseExistingServer,
   env: {
@@ -41,7 +43,7 @@ export default defineConfig({
   projects: [{ name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } }],
   // Needs a build made with `npm run build:test`, because browser settings are fixed when the site is built.
   webServer: [
-    site(sitePort, { SUPABASE_SECRET_KEY: localDatabase().serverKey }),
+    site(sitePort, { SUPABASE_SECRET_KEY: localDatabase().serverKey, TOTP_ENCRYPTION_KEY: testAuthenticatorKey }),
     site(previewPort, { SUPABASE_SECRET_KEY: "" }),
     { command: "node tests/e2e/email-stand-in.ts", url: `http://127.0.0.1:${emailPort}`, reuseExistingServer },
   ],
