@@ -209,6 +209,9 @@ button.li:last-child {
   .tabs button {
     min-width: 44px;
   }
+  label.row:has(> [type="checkbox"]) {
+    min-height: 44px;
+  }
   .sw {
     width: 44px;
     height: 44px;

@@ -203,8 +203,8 @@ describe("who sees whom inside one customer", () => {
   it("a person who is suspended or deactivated sees nothing at once", async () => {
     await seen(async (query, a, see) => {
       for (const status of ["suspended", "deactivated", "invited"]) {
-        await query("update public.users set status = $1 where id = $2", [status, a.people.owner.id]);
-        expect(await see("owner"), status).toEqual([]);
+        await query("update public.users set status = $1 where id = $2", [status, a.people.admin.id]);
+        expect(await see("admin"), status).toEqual([]);
       }
     });
   });

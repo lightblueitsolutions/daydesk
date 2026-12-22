@@ -3,11 +3,12 @@ import type { ReactNode } from "react";
 import { siteHost } from "@/lib/database/visitor";
 import { AppFrame } from "@/frame/app-frame";
 import type { FrameProps } from "@/frame/types";
+import { dayOf } from "@/lib/dates";
 import { getMe } from "@/modules/me/data";
 import { countPcsToSettle } from "@/modules/pcs/data";
 import { mayOpenPcs } from "@/modules/pcs/pc";
 import { signOut } from "@/modules/sign-in/actions";
-import { arrivedCookie, firstPage, siteAddress } from "@/modules/sign-in/addresses";
+import { arrivedCookie, firstPage, siteAddress, stepPage, steps } from "@/modules/sign-in/addresses";
 
 // Every page behind the sign-in waits for the person it belongs to.
 export const instant = false;
@@ -29,6 +30,35 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       : []),
     { key: "work", label: "Work", icon: "board", href: `${siteAddress("work", host)}${firstPage}` },
   ];
+  const reminders: FrameProps["reminders"] = [
+    ...(me.two_factor_by
+      ? [
+          {
+            text: `Two-factor becomes required for your role on ${dayOf(me.two_factor_by, me.time_zone)}.`,
+            href: stepPage(steps.setUp),
+            label: "Set it up",
+          },
+        ]
+      : []),
+    ...(me.no_backup_codes
+      ? [
+          {
+            text: "You have no backup codes left. Without one, losing your phone locks you out.",
+            href: "/me-profile",
+            label: "Make new codes",
+          },
+        ]
+      : []),
+    ...(me.handover
+      ? [
+          {
+            text: "Super Admin is being handed over. Your code is still missing.",
+            href: "/set-handover",
+            label: "Enter your code",
+          },
+        ]
+      : []),
+  ];
   const arrived = jar.get(arrivedCookie)?.value;
   return (
     <AppFrame
@@ -43,6 +73,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         role: me.role,
         profile: "/me-profile",
       }}
+      settings={me.rights.includes("company.view") ? "/set-security" : undefined}
+      reminders={reminders}
       username={me.username}
       userNumber={me.user_number}
       // Not waited for: the page must not hang on a number in the menu.

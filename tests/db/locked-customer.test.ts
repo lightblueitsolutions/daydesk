@@ -62,6 +62,15 @@ it("tells the Super Admin which invoice is open, and everyone else only that Day
   });
 });
 
+it("tells nothing about the invoice before the second step", async () => {
+  await trial(pool, async (query) => {
+    const { a } = await createTwoCustomers(query);
+    await lock(query, a);
+    await query("update public.sessions set second_step_at = null");
+    expect(await notice(query, a.people.owner.signIn)).toBeNull();
+  });
+});
+
 it("keeps its PCs checking in", async () => {
   await trial(pool, async (query) => {
     const { a } = await createTwoCustomers(query);

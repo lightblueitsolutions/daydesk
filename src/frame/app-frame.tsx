@@ -8,11 +8,17 @@ import { showToast } from "@/ui/toast";
 import { Frame } from "./frame";
 import type { FrameProps, Menu } from "./types";
 
-type Place = { trail: string[]; title: string; menu: "me" | "mon"; link?: string };
+type Place = { trail: string[]; title: string; menu: "me" | "mon" | "settings"; link?: string };
 
 const places: Record<(typeof appPages)[number], Place> = {
   "/me-profile": { trail: [], title: "My profile", menu: "me" },
   "/mon-pcs": { trail: [], title: "All PCs", menu: "mon" },
+  "/set-security": { trail: ["Settings", "Rule Settings", "General"], title: "Security and Sign-in", menu: "settings" },
+  "/set-handover": {
+    trail: ["Settings", "Master Settings", "Organisation Profile"],
+    title: "Hand over Super Admin",
+    menu: "settings",
+  },
 };
 
 const notFound: Place = { trail: [], title: "Not found", menu: "me" };
@@ -26,10 +32,11 @@ function placeOf(path: string): Place {
   return notFound;
 }
 
-type MenuFacts = {
+type MenuFacts = Pick<FrameProps, "home" | "company" | "modules" | "module" | "settings"> & {
   username: string;
   userNumber: string;
-  /** Given to people who may open the PCs. */ pcsToSettle?: Promise<number>;
+  /** Given to people who may open the PCs. */
+  pcsToSettle?: Promise<number>;
 };
 
 const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
@@ -38,6 +45,32 @@ const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
     title: "Me",
     note: `${username} · ${userNumber}`,
     sections: [{ label: "Me", links: [{ href: "/me-profile", label: "My profile", icon: "user" }] }],
+  }),
+  settings: ({ home, company, modules, module, settings }) => ({
+    key: "settings",
+    title: "Settings",
+    note: company,
+    sections: [
+      {
+        label: "Settings",
+        links: [
+          {
+            href: home,
+            label: `Back to ${modules.find((one) => one.key === module)?.label ?? "DayDesk"}`,
+            icon: "chevron-left",
+          },
+        ],
+      },
+      // Someone who only takes over Super Admin sees none of the settings yet.
+      ...(settings
+        ? [
+            {
+              label: "Rule Settings · General",
+              links: [{ href: "/set-security", label: "Security and Sign-in", icon: "key" as const }],
+            },
+          ]
+        : []),
+    ],
   }),
   mon: ({ pcsToSettle }) => ({
     key: "mon",
@@ -73,7 +106,12 @@ export function AppFrame({
     forgetArrival();
   }, [arrived]);
   return (
-    <Frame {...frame} place={place} menu={menus[place.menu]({ username, userNumber, pcsToSettle })}>
+    <Frame
+      {...frame}
+      reminders={frame.reminders?.filter((reminder) => reminder.href !== place.link)}
+      place={place}
+      menu={menus[place.menu]({ username, userNumber, pcsToSettle, ...frame })}
+    >
       {children}
     </Frame>
   );

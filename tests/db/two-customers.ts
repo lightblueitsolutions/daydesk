@@ -60,11 +60,12 @@ export async function createCustomer(query: Query, name: string, orgId: string):
       "insert into public.user_logins (entity_id, user_id, auth_user_id, username, email) values ($1, $2, $3, $4, $5)",
       [id, user, signIn, username, `${username}@example.com`],
     );
-    await query("insert into public.sessions (entity_id, user_id, auth_session_id) values ($1, $2, $3)", [
-      id,
-      user,
-      signIn,
-    ]);
+    // Signed in, with the second step done, so that a test about something else can start at once.
+    await query(
+      `insert into public.sessions (entity_id, user_id, auth_session_id, second_step_at, second_step_method)
+       values ($1, $2, $3, now(), 'app')`,
+      [id, user, signIn],
+    );
     return { id: user, signIn };
   };
   const people = {
@@ -153,6 +154,26 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     `insert into public.sign_in_codes (entity_id, user_id, purpose, code_hash, expires_at)
      values ($1, $2, 'sign_in', 'not a real one', now())`,
     [id, people.owner.id],
+  );
+  const { owner, admin } = people;
+  await query(
+    "insert into public.two_factor_methods (entity_id, user_id, kind, secret) values ($1, $2, 'app', 'not a real one')",
+    [id, owner.id],
+  );
+  await query("insert into public.backup_codes (entity_id, user_id, code_hash) values ($1, $2, $3)", [
+    id,
+    owner.id,
+    `backup code of ${orgId}`,
+  ]);
+  await query(
+    `insert into public.remembered_computers (entity_id, user_id, session_id, token_hash, expires_at)
+     select $1, $2, id, $3, now() from public.sessions where user_id = $2`,
+    [id, owner.id, `computer of ${orgId}`],
+  );
+  await query(
+    `insert into public.handovers (entity_id, from_user_id, to_user_id, next_role_id, from_code_hash, to_code_hash, cancelled_at)
+     select $1, $2, $3, role_id, 'not a real one', 'not a real one', now() from public.users where id = $3`,
+    [id, owner.id, admin.id],
   );
   await query("select app.write_audit($1, $2, 'Setting changed', 'entity', $1, null, null)", [id, people.owner.id]);
   return { id, people, areas, locations, teams, managerScope, pcs };

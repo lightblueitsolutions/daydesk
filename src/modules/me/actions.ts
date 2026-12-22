@@ -4,7 +4,7 @@ import * as Sentry from "@sentry/nextjs";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { asPerson, run, sessionEnded } from "@/lib/database/clients";
-import { signInPage } from "@/modules/sign-in/addresses";
+import { wayBack } from "@/modules/sign-in/server";
 import { usernameProblem } from "@/modules/sign-in/words";
 import type { FormAnswer } from "@/ui/form";
 
@@ -22,7 +22,7 @@ export async function changeUsername(_last: FormAnswer, form: FormData): Promise
     refresh();
     return { done: "Username changed" };
   } catch (error) {
-    if (sessionEnded(error)) redirect(signInPage({ say: "ended", next: "/me-profile" }));
+    if (sessionEnded(error)) redirect(await wayBack("/me-profile"));
     Sentry.captureException(error);
     return wrong("Couldn't save. Try again.");
   }

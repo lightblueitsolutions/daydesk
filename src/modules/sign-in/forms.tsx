@@ -31,16 +31,16 @@ const NameField = () => (
   />
 );
 
-const CodeField = () => (
+export const CodeField = ({ label = "Code", hint = "6 digits. It works for 10 minutes." }) => (
   <TextField
     name="code"
-    label="Code"
+    label={label}
     mono
     inputMode="numeric"
     autoComplete="one-time-code"
     maxLength={7}
     placeholder="000000"
-    hint="6 digits. It works for 10 minutes."
+    hint={hint}
   />
 );
 
@@ -48,7 +48,7 @@ const NewPassword = ({ label = "New password", name = "password" }: { label?: st
   <PasswordField name={name} label={label} autoComplete="new-password" placeholder={passwordRule} />
 );
 
-const Kept = ({ name, value }: { name: string; value?: string }) =>
+export const Kept = ({ name, value }: { name: string; value?: string }) =>
   value ? <input type="hidden" name={name} value={value} /> : null;
 
 export function SignInForm({ at, next, note }: { at: Site; next: string; note?: string }) {
@@ -183,7 +183,18 @@ export const SignInWithCodeForm = ({ next }: { next?: string }) => (
   />
 );
 
-export function ChangePasswordForm({ next }: { next?: string }) {
+/** Under a step that a person may not be able to finish today. */
+export const SignOutFoot = () => (
+  <CardFoot>
+    <form action={signOut}>
+      <Button type="submit" look="quiet" small>
+        Sign out
+      </Button>
+    </form>
+  </CardFoot>
+);
+
+export function ChangePasswordForm({ next, site }: { next?: string; site?: string }) {
   return (
     <>
       <CardHead title="Choose a new password" />
@@ -192,6 +203,7 @@ export function ChangePasswordForm({ next }: { next?: string }) {
           <>
             <p className="small">Choose your own password before you go on. Nothing else opens until then.</p>
             <Kept name="next" value={next} />
+            <Kept name="site" value={site} />
             <NewPassword />
             <NewPassword name="again" label="New password again" />
             <FormProblem>{answer.problem}</FormProblem>
@@ -199,13 +211,7 @@ export function ChangePasswordForm({ next }: { next?: string }) {
           </>
         )}
       </PageForm>
-      <CardFoot>
-        <form action={signOut}>
-          <Button type="submit" look="quiet" small>
-            Sign out
-          </Button>
-        </form>
-      </CardFoot>
+      <SignOutFoot />
     </>
   );
 }

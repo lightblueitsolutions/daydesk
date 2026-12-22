@@ -1,7 +1,7 @@
 export type Site = "monitor" | "work";
 
 /** Every page behind the sign-in. A test compares this list with the pages themselves. */
-export const appPages = ["/me-profile", "/mon-pcs"] as const;
+export const appPages = ["/me-profile", "/mon-pcs", "/set-security", "/set-handover"] as const;
 
 /** Pages for one record. The prototype's address, such as /pc-PC-001, leads to a page in a folder of its own. */
 export const recordPages = { "/pc-": "/pc/" } as const;
@@ -41,6 +41,22 @@ export function signInPage(from: { next?: string; say?: "ended" | "password-chan
   const next = safeNext(from.next);
   const details = new URLSearchParams({ ...(from.say && { say: from.say }), ...(next !== "/" && { next }) });
   return details.size ? `/sign-in?${details}` : "/sign-in";
+}
+
+/** The pages that a person may still owe after their password, in the order they come. */
+export const steps = { newPassword: "/change-password", code: "/two-factor", setUp: "/two-factor/set-up" } as const;
+export const isStep = (path: string) => Object.values<string>(steps).includes(path);
+
+/** One of those pages, or a page that asks for a fresh code first. It remembers where the person was going. */
+export function stepPage(step: string, going: { next?: string; site?: string; by?: string; then?: string } = {}) {
+  const next = safeNext(going.next);
+  const details = new URLSearchParams({
+    ...(going.by && { by: going.by }),
+    ...(going.then === "set-up" && { then: going.then }),
+    ...(going.site === "work" && { site: going.site }),
+    ...(next !== "/" && { next }),
+  });
+  return details.size ? `${step}?${details}` : step;
 }
 
 export const forgetArrival = () => {

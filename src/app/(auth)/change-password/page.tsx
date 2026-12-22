@@ -6,5 +6,6 @@ export const metadata: Metadata = { title: "Choose a new password" };
 export const instant = false;
 
 export default async function ChangePasswordPage({ searchParams }: PageProps<"/change-password">) {
-  return <ChangePasswordForm next={safeNext(String((await searchParams).next ?? ""))} />;
+  const { next, site } = await searchParams;
+  return <ChangePasswordForm next={safeNext(String(next ?? ""))} site={String(site ?? "")} />;
 }
