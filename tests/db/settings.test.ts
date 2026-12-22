@@ -208,6 +208,24 @@ describe("a team", () => {
   });
 });
 
+it("everyone in a company knows its name, its reporting chain and its words", async () => {
+  await start(async (query, a, b) => {
+    await query("delete from public.terminology");
+    await query("update public.entities set name = 'Alpha Traders', reporting_chain = 'direct' where id = $1", [a.id]);
+    await asked(query, a.people.admin, "public.terms_save($1)", [
+      JSON.stringify({ task: { singular: "Step", plural: "Steps" } }),
+    ]);
+    expect(await asked(query, a.people.employee, "public.my_company()")).toEqual({
+      name: "Alpha Traders",
+      reporting_chain: "direct",
+      words: [{ word: "task", singular: "Step", plural: "Steps" }],
+    });
+    expect(await asked(query, b.people.employee, "public.my_company()")).toMatchObject({ words: [] });
+    await query("update public.sessions set ended_at = now()");
+    expect(await asked(query, a.people.employee, "public.my_company()")).toBeNull();
+  });
+});
+
 describe("the customer's own words", () => {
   const save = "public.terms_save($1)";
   it("are saved with a plural, read by everyone in the company, and cleared by an empty box", async () => {

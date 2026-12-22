@@ -223,10 +223,10 @@ button.li:last-child {
     gap: 0;
     padding: 0 var(--space-1);
   }
-  .topbar .hsearch {
+  .hsearch {
     height: 44px;
   }
-  .topbar .hsearch input {
+  .hsearch input {
     height: 44px;
     margin-block: -1px;
   }
@@ -273,6 +273,31 @@ button.li:last-child {
     width: 100%;
     opacity: 1;
     cursor: text;
+  }
+
+  /* In a card with something to tap, each line grows with what is in it. */
+  table.t tr:has(.btn, .inp, .sw) td {
+    height: auto;
+    min-height: var(--row);
+  }
+  table.t td:has(.btn, .inp, .sw) {
+    align-items: center;
+  }
+
+  /* Boxes side by side go under what they are for. */
+  .setrow:has(> .row > .inp) {
+    flex-wrap: wrap;
+  }
+  .setrow:has(> .row > .inp) > .tx {
+    flex-basis: 100%;
+  }
+  .setrow > .row:has(> .inp) {
+    flex: 1;
+    flex-wrap: nowrap;
+  }
+  .setrow > .row > .inp {
+    flex: 1;
+    min-width: 0;
   }
 
   /* Pop-ups fill the screen. */

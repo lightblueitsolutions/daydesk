@@ -73,21 +73,7 @@ export function RoleMaster({ roles: saved, held, superAdmin, leaders }: Props) {
               Admin. Nobody changes their own monitoring settings.
             </p>
           </Panel>
-          <Panel
-            title={`${role.name} · settings`}
-            actions={
-              mayChangeThis && (
-                <>
-                  <Button small onClick={() => setOpen("rename")}>
-                    Rename
-                  </Button>
-                  <Button small look="danger" onClick={() => setOpen("delete")}>
-                    Delete
-                  </Button>
-                </>
-              )
-            }
-          >
+          <Panel title={`${role.name} · settings`}>
             <SettingRow
               title="Default monitoring mode"
               detail={`People get this unless it is changed for them. Never per ${team.one}.`}
@@ -155,6 +141,15 @@ export function RoleMaster({ roles: saved, held, superAdmin, leaders }: Props) {
             <SettingRow title="People with this role" detail={peopleWords(role)}>
               {null}
             </SettingRow>
+            {mayChangeThis && (
+              <div className="row" style={{ marginTop: 12 }}>
+                <span className="sp" />
+                <Button onClick={() => setOpen("rename")}>Rename</Button>
+                <Button look="danger" onClick={() => setOpen("delete")}>
+                  Delete
+                </Button>
+              </div>
+            )}
           </Panel>
         </div>
       </div>
@@ -222,7 +217,7 @@ function ApproverChoice(props: {
   return (
     <select
       className="inp"
-      style={{ width: "auto", maxWidth: 180 }}
+      style={{ width: "auto", maxWidth: 148 }}
       aria-label="Approver for this role"
       disabled={props.saving}
       value={approver ? (approver.person_id ?? approver.kind) : ""}

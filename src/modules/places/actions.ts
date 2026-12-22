@@ -3,7 +3,7 @@
 import { phoneFrom } from "@/lib/phone";
 import { change } from "@/modules/settings/server";
 import { words as typedWords } from "@/modules/sign-in/server";
-import { getWords } from "@/modules/words/data";
+import { getWords } from "@/modules/company/mine";
 import type { SaveResult } from "@/ui/form";
 import { stillInUse, type InUse } from "./in-use";
 
@@ -46,14 +46,14 @@ export async function deletePlace(id: string): Promise<SaveResult> {
 
 /** Renames an area, or adds one when `id` is empty. */
 export async function saveArea(id: string | null, place: string, typed: FormData): Promise<SaveResult> {
-  const { location, area } = await getWords();
+  const { area } = await getWords();
   return change(
     page,
     "area_save",
     { area_id: id, location_id: place, called: typedWords(typed, "name") },
     {
       "invalid: name": noName,
-      "duplicate: name": { fields: { name: `This ${location.one} already has another ${area.one} with this name.` } },
+      "duplicate: name": { fields: { name: `Another ${area.one} here already has this name.` } },
     },
   );
 }

@@ -38,11 +38,7 @@ export async function change<T = unknown>(
   } catch (error) {
     if (sessionEnded(error)) redirect(await wayBack(address));
     const refusal = error instanceof DatabaseRefusal && { not_found: gone, ...refusals }[error.code];
-    if (refusal) {
-      // The page can be older than what it shows.
-      refresh();
-      return { ok: false, ...refusal };
-    }
+    if (refusal) return { ok: false, ...refusal };
     return { ok: false, problem: failed(error, "Couldn't save. Try again.").problem };
   }
 }

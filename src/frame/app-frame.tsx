@@ -41,7 +41,9 @@ function placeOf(path: string): Place {
   return notFound;
 }
 
-type MenuFacts = Pick<FrameProps, "home" | "company" | "modules" | "module"> & {
+type MenuFacts = Pick<FrameProps, "home" | "modules" | "module"> & {
+  /** The company's legal name. The top bar has the short one. */
+  fullName: string;
   /** What the person's role may do. */
   rights: string[];
   username: string;
@@ -57,10 +59,10 @@ const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
     note: `${username} · ${userNumber}`,
     sections: [{ label: "Me", links: [{ href: "/me-profile", label: "My profile", icon: "user" }] }],
   }),
-  settings: ({ home, company, modules, module, rights }) => ({
+  settings: ({ home, fullName, modules, module, rights }) => ({
     key: "settings",
     title: "Settings",
-    note: company,
+    note: fullName,
     sections: [
       {
         label: "Settings",
@@ -94,6 +96,7 @@ export function AppFrame({
   userNumber,
   pcsToSettle,
   rights,
+  fullName,
   arrived,
   children,
   ...frame
@@ -117,7 +120,7 @@ export function AppFrame({
       settings={settingsFor(rights).length ? settingsHome : undefined}
       reminders={frame.reminders?.filter((reminder) => reminder.href !== place.link)}
       place={place}
-      menu={menus[place.menu]({ username, userNumber, pcsToSettle, rights, ...frame })}
+      menu={menus[place.menu]({ username, userNumber, pcsToSettle, rights, fullName, ...frame })}
     >
       {children}
     </Frame>

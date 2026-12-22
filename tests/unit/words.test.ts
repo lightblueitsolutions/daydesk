@@ -24,25 +24,26 @@ test("a plural is suggested", () => {
 // "words-ok:", on the line itself or the one before.
 test("no screen writes a word that a customer can rename", () => {
   const nouns = Object.values(productWords).flatMap(({ One, Many }) => [One, Many]);
-  const noun = `(?:${nouns.join("|")})`;
-  // Inside quotes, inside a template, or between tags, and never a name in the code such as `location.host`.
-  const written = [
-    new RegExp(`"[^"]*\\b${noun}\\b[^"]*"`, "i"),
-    new RegExp("`[^`]*\\b" + noun + "\\b(?![^{`]*\\})[^`]*`", "i"),
-    new RegExp(`>[^<>{}=;]*\\b${noun}\\b[^<>{}=;]*<`, "i"),
-    new RegExp(`^\\s*[A-Z][^<>{}=;()"\`]*\\b${noun}\\b[^<>{}=;"\`]*$`, "i"),
+  const noun = new RegExp(`\\b(?:${nouns.join("|")})\\b`, "i");
+  // Words stand inside quotes, between tags, or on a line of their own that starts with a capital.
+  const wordsOn = (line: string) => [
+    ...(line.match(/"[^"]*"|`[^`]*`/g) ?? [])
+      .map((text) => text.replace(/\$\{[^}]*\}/g, ""))
+      .filter((text) => !oneName.test(text)),
+    ...(line.match(/>[^<>{}=;()]*(?=<|$|\{)/g) ?? []),
+    ...(line.match(/^\s*[A-Z][^<>{}=;()"`]*(?=[<{.]|$)/) ?? []),
   ];
-  const names = /^\s*(?:import|export \* from)|from "|^\s*(?:\/\/|\*|\/\*)|^"use |^\s*\w+: [\w.?]+(?: \?\? null)?,$/;
-  // One word that is a name in the code or in the database, such as "location" or "location_save".
-  const oneName = /(["`])[a-z0-9_:.\-/[\]=]*\1/g;
+  // A name in the code or in the database, such as "location_save" or "./areas".
+  const oneName = /^["`][a-z0-9_:.\-/[\]=@]*["`]$/;
+  const comment = /^\s*(?:\/\/|\*|\/\*)/;
   const found = globSync("src/**/*.{ts,tsx}")
     .filter((file) => !file.startsWith("src/app/fixtures/") && !file.startsWith("src/modules/console/"))
     .flatMap((file) => {
       const lines = readFileSync(file, "utf8").split("\n");
       return lines
         .map((line, place) => ({ line, place }))
-        .filter(({ line, place }) => !/words-ok:/.test(line + (lines[place - 1] ?? "")) && !names.test(line))
-        .filter(({ line }) => written.some((form) => form.test(line.replace(oneName, ""))))
+        .filter(({ line, place }) => !/words-ok:/.test(line + (lines[place - 1] ?? "")) && !comment.test(line))
+        .filter(({ line }) => wordsOn(line).some((text) => noun.test(text)))
         .map(({ line, place }) => `${file}:${place + 1}: ${line.trim()}`);
     });
   expect(found).toEqual([]);

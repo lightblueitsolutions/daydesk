@@ -71,6 +71,10 @@ update public.locations l set code = upper(l.short_name) from public.entities e 
 update public.locations l set created_at = l.created_at + make_interval(secs => o.turn) from public.entities e,
     unnest(array['Head Office', 'Port Office', 'Warehouse', 'Mumbai Branch']) with ordinality o (name, turn)
   where e.id = l.entity_id and e.is_demo and l.name = o.name;
+-- The same for its roles, and the day it became a customer.
+update public.roles r set created_at = r.created_at + interval '1 second' from public.entities e
+  where e.id = r.entity_id and e.org_id = '4820193756' and r.name = 'Branch Manager';
+update public.entities set created_at = '2026-11-02 10:00+05:30' where org_id = '4820193756';
 alter table public.locations alter column code set not null;
 create unique index locations_code_key on public.locations (entity_id, code) where is_active;
 
@@ -237,6 +241,15 @@ begin
     jsonb_build_object('name', was.name, 'short_name', was.short_name, 'gstin', was.gstin),
     jsonb_build_object('name', now_is.name, 'short_name', now_is.short_name, 'gstin', now_is.gstin));
 end $$;
+
+-- What every page of everyone in the company needs. The rest of the company's row stays with those who may see it.
+create function public.my_company() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('name', e.name, 'reporting_chain', e.reporting_chain, 'words', coalesce((
+    select jsonb_agg(jsonb_build_object('word', t.word, 'singular', t.singular, 'plural', t.plural))
+    from public.terminology t where t.entity_id = e.id), '[]'))
+  from public.entities e where e.id = app.my_entity_id();
+$$;
 
 -------------------------------------------------------------------------------------------------------------- places
 
@@ -743,7 +756,7 @@ end $$;
 -------------------------------------------------------------------------------------------------------- who may run what
 
 grant execute on function
-  public.company_update(text, text, text), public.places_list(),
+  public.company_update(text, text, text), public.my_company(), public.places_list(),
   public.location_save(uuid, text, text, text, text, text, text, text), public.location_deactivate(uuid),
   public.area_save(uuid, uuid, text), public.teams_list(), public.leaders_list(),
   public.team_save(uuid, text, text, uuid), public.terms_save(jsonb), public.roles_list(),

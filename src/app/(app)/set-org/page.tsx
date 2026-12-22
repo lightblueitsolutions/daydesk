@@ -5,7 +5,7 @@ import { phoneText } from "@/lib/phone";
 import { getCompany } from "@/modules/company/data";
 import { EditCompany } from "@/modules/company/edit";
 import { openSettings } from "@/modules/settings/server";
-import { getWords } from "@/modules/words/data";
+import { getWords } from "@/modules/company/mine";
 import { ButtonLink } from "@/ui/button";
 import { SettingRow } from "@/ui/form";
 import { Badge } from "@/ui/marks";

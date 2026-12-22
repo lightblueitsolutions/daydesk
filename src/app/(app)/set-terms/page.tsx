@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
+import { getMyCompany } from "@/modules/company/mine";
 import { openSettings } from "@/modules/settings/server";
-import { getOwnWords } from "@/modules/words/data";
 import { OwnWords } from "@/modules/words/panel";
 import { PageHead } from "@/ui/page";
 
@@ -15,7 +15,7 @@ export default async function WordsPage() {
         title="Terminology Master"
         description="Rename product words. Saved words show on every screen. Empty box = the product word."
       />
-      <OwnWords own={await getOwnWords()} />
+      <OwnWords own={(await getMyCompany()).words} />
     </>
   );
 }

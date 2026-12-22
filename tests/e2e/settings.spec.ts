@@ -141,7 +141,7 @@ test.describe("Location Master", () => {
     await renamed.getByRole("button", { name: "Add area" }).click();
     await dialog(page).getByLabel("Name").fill("General");
     await save(page);
-    await expect(dialog(page).getByText("This location already has an area with this name.")).toBeVisible();
+    await expect(dialog(page).getByText("Another area here already has this name.")).toBeVisible();
     await dialog(page).getByLabel("Name").fill("Documentation");
     await save(page);
     await expect(toast(page)).toHaveText("Area added");
@@ -388,7 +388,7 @@ test.describe("Role Master", () => {
     await choose(page, "View Only");
     await expect(page.getByText("No approver is set for this role.")).toBeVisible();
 
-    await page.getByRole("switch", { name: "Two-factor for View Only" }).click();
+    await flip(page.getByRole("switch", { name: "Two-factor for View Only" }));
     await expect(page.getByRole("dialog", { name: "Two-factor: View Only" })).toBeVisible();
     await save(page, "Cancel");
 

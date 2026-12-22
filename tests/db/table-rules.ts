@@ -46,6 +46,7 @@ const openToSignedIn = [
   "location_save(uuid,text,text,text,text,text,text,text)",
   "lock_notice()",
   "me()",
+  "my_company()",
   "my_two_factor()",
   "pc_account_match(uuid,uuid)",
   "pc_assign(uuid,text,text,uuid,uuid,text[])",

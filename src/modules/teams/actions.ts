@@ -2,7 +2,7 @@
 
 import { change } from "@/modules/settings/server";
 import { words as typedWords } from "@/modules/sign-in/server";
-import { getWords } from "@/modules/words/data";
+import { getWords } from "@/modules/company/mine";
 import type { SaveResult } from "@/ui/form";
 
 /** Changes a team, or adds one when `id` is empty. */
