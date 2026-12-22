@@ -95,6 +95,8 @@ describe("where a person goes after signing in", () => {
         folder,
       ).toBe(true);
       expect(isAppPage(`${address}1`)).toBe(true);
+      // The rewrite in next.config.ts takes capitals too.
+      expect(isAppPage(`${address.toUpperCase()}1`)).toBe(true);
     }
     expect(isAppPage("/sign-in")).toBe(false);
   });

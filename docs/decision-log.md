@@ -80,4 +80,4 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M1 | Offline days are counted by the calendar, in the reader's time zone | It matches the date beside it | Blocks of 24 hours |
 | 2026-12-23 | M1 | Cancelling a PC's key and renewing the company's code have no button yet | The prototype has none. The functions are ready, and the installer pop-up will need the code | A new button in the design |
 | 2026-12-23 | M1 | A person who may not download the program reads "No PCs to show yet." when their list is empty | "Download the program" would send them to something they can't open, and other PCs may exist that they don't see | One sentence for all |
-| 2026-12-23 | M1 | A role needs both Monitor and PCs to open the PC pages | PCs are a part of Monitor in the menu | Either right alone |
+| 2026-12-23 | M1 | A role needs both Monitor and PCs to open the PC pages | PCs are a part of Monitor in the menu. The database itself asks only for PCs, so this places the pages and is not a protection | Either right alone |

@@ -16,7 +16,7 @@ export const isAppPage = (path: string) =>
   appPages.some((page) => path === page || path.startsWith(`${page}/`)) ||
   Object.entries(recordPages)
     .flat()
-    .some((start) => path.startsWith(start));
+    .some((start) => path.toLowerCase().startsWith(start));
 
 /** The page a person wanted before they were asked to sign in. Anything that isn't one of ours becomes the first page. */
 export function safeNext(asked: string | null | undefined) {

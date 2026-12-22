@@ -21,7 +21,7 @@ const notFound: Place = { trail: [], title: "Not found", menu: "me" };
 function placeOf(path: string): Place {
   const listed = places[path as keyof typeof places];
   if (listed) return { ...listed, link: path };
-  const pc = pcNumber(/^\/pc[-/](.+)$/.exec(path)?.[1] ?? "");
+  const pc = pcNumber(/^\/pc[-/](.+)$/i.exec(path)?.[1] ?? "");
   if (pc) return { trail: ["All PCs"], title: pc, menu: "mon", link: "/mon-pcs" };
   return notFound;
 }

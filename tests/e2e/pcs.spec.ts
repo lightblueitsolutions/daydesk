@@ -102,7 +102,7 @@ test("an Employee finds no such page, and nobody opens another customer's PC", a
 
   await signIn(page, (await ours.add("employee")).username);
   await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
-  for (const address of ["/mon-pcs", "/pc-PC-001"]) {
+  for (const address of ["/mon-pcs", "/pc-PC-001", "/PC-PC-001"]) {
     await page.goto(address);
     await expect(missing).toBeVisible();
     await expect(page.locator(".tree")).not.toContainText("PCs");
@@ -113,7 +113,7 @@ test("an Employee finds no such page, and nobody opens another customer's PC", a
   await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
   await page.goto("/pc-PC-001");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("PC-001 · OURS");
-  await page.goto("/pc-pc-001");
+  await page.goto("/PC-pc-001");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("PC-001 · OURS");
   for (const address of ["/pc-PC-002", "/pc-PC-1", `/pc-PC-${"1".repeat(5000)}`]) {
     await page.goto(address);
@@ -160,8 +160,10 @@ test("PCs that are set up stand under their location with their person, however 
   const row = page.getByRole("row", { name: /PC-001 / });
   await expect(row).toContainText(/Sales\s*Personal\s*Employee-owned BYOD\s*Meera Test\s*Online/);
   await page.goto("/pc-PC-001");
-  await expect(page.locator(".page-head")).toContainText("Head Office › Sales");
-  await expect(page.locator(".page-head")).toContainText("Personal PC · Employee-owned (BYOD: bring your own device)");
+  // While the page arrives, its heading waits hidden beside the loading one.
+  const head = page.locator(".page-head").filter({ visible: true });
+  await expect(head).toContainText("Head Office › Sales");
+  await expect(head).toContainText("Personal PC · Employee-owned (BYOD: bring your own device)");
   await expect(page.getByText("In sync")).toBeVisible();
 });
 
