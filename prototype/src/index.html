@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DayDesk prototype</title>
+<meta name="claude:search" content="A clickable front-end prototype of DayDesk, a Windows employee monitoring and task management web app, filled with made-up staff of Demo Exports Private Limited. Switch between roles and monitoring modes to click through the Monitoring site, the Work site, settings, reports and the product admin console. Dense, square console-style interface with a dark frame, light and dark views.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%2324211E'/%3E%3Crect x='12' y='12' width='17.5' height='17.5' rx='3.5' fill='%23F6F4F0'/%3E%3Crect x='12' y='34.5' width='17.5' height='17.5' rx='3.5' fill='%23F6F4F0'/%3E%3Crect x='34.5' y='34.5' width='17.5' height='17.5' rx='3.5' fill='%23F6F4F0'/%3E%3Cpath d='M34.5 29.5 V12 A17.5 17.5 0 0 1 52 29.5 Z' fill='%23B04F27'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="console.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app"><p style="padding:24px;font-family:sans-serif">Loading the DayDesk prototype…</p></div>
+<div class="ov" id="ov"></div>
+<div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Details"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="icons.js"></script>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script src="mon.js"></script>
+<script src="work.js"></script>
+<script src="org.js"></script><script src="rules.js"></script>
+<script src="tpl.js"></script>
+<script src="extra.js"></script>
+<script>render();</script>
+</body>
+</html>
