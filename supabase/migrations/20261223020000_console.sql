@@ -1212,6 +1212,59 @@ begin
     left join public.entities e on e.id = a.entity_id));
 end $$;
 
+--------------------------------------------------------------------------------------------- a customer that is locked
+
+create function app.is_locked_out(person uuid) returns boolean
+language sql stable set search_path = '' as $$
+  select exists (
+    select from public.users u join public.entities e on e.id = u.entity_id where u.id = person and e.status = 'locked');
+$$;
+
+-- Every read rule and every checked function asks this, so a locked customer is closed everywhere at once.
+create or replace function app.my_user_id() returns uuid
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  return (
+    select l.user_id from public.user_logins l
+    where l.user_id = app.signed_in_user_id() and not l.force_password_reset and not app.is_locked_out(l.user_id));
+end $$;
+
+create or replace function public.session_check() returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  person constant uuid := app.signed_in_user_id();
+begin
+  if person is null then
+    return null;
+  end if;
+  update public.sessions set last_active_at = now()
+    where auth_session_id = (auth.jwt() ->> 'session_id')::uuid and last_active_at < now() - interval '1 minute';
+  if found then
+    update public.users set last_active_at = now() where id = person;
+  end if;
+  return (
+    select jsonb_build_object('must_change_password', force_password_reset, 'locked', app.is_locked_out(person))
+    from public.user_logins where user_id = person);
+end $$;
+
+-- What the lock page says. Only the Super Admin sees the invoice. Empty when the customer isn't locked.
+create function public.lock_notice() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  return (
+    select jsonb_build_object('company', e.name) || case when r.base <> 'super_admin' then '{}' else jsonb_build_object(
+      'contact', (select support_email from public.platform_settings),
+      'records_until', (e.locked_at at time zone 'Asia/Kolkata')::date + 15,
+      'invoice', (
+        select jsonb_build_object('number', p.invoice_number, 'amount', p.amount, 'currency', p.currency, 'due_on', p.due_on)
+        from public.payments p where p.entity_id = e.id and p.status = 'due' order by p.due_on, p.created_at limit 1)) end
+    from public.users u
+    join public.entities e on e.id = u.entity_id
+    join public.roles r on r.id = u.role_id
+    where u.id = app.signed_in_user_id() and e.status = 'locked');
+end $$;
+grant execute on function public.lock_notice() to authenticated;
+
 grant execute on function
   public.console_sign_in_start(text, text, text, text, text), public.console_password_right(text, text),
   public.console_sign_in_failed(text, text, text, text, text), public.console_authenticator_start(text, text),

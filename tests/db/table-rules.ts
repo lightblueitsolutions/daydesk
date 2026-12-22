@@ -34,6 +34,7 @@ const openToSignedIn = [
   "app.my_user_id()",
   "app.sees_everyone()",
   "enrolment_code_renew()",
+  "lock_notice()",
   "me()",
   "pc_key_cancel(uuid)",
   "session_check()",

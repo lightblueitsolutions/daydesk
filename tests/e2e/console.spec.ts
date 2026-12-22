@@ -332,7 +332,7 @@ test.describe("customers", () => {
     await invoice.getByRole("button", { name: "Add invoice" }).click();
     await expect(page.getByRole("status")).toHaveText("Invoice added.");
     const row = page.getByRole("row").filter({ hasText: "DD-1" });
-    await expect(row).toContainText("₹4,950.00");
+    await expect(row).toContainText("₹4,950");
 
     const pay = part(page, "Record a payment");
     await pay.locator("summary").click();
@@ -350,7 +350,7 @@ test.describe("customers", () => {
     await plan.getByLabel("PC seats").fill("12");
     await plan.getByRole("button", { name: "Save plan" }).click();
     await expect(page.getByRole("status")).toHaveText("Plan changed.");
-    await expect(page.locator("dd").nth(2)).toContainText("12 PC seats at ₹450.00, 5 Work seats at ₹90.00");
+    await expect(page.locator("dd").nth(2)).toContainText("12 PC seats at ₹450, 5 Work seats at ₹90");
 
     const renew = part(page, "Renew");
     await renew.locator("summary").click();

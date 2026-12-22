@@ -11,6 +11,7 @@ import { firstPage, isAppPage, landing, signInPage } from "@/modules/sign-in/add
 
 const signIn = "/sign-in";
 const newPassword = "/change-password";
+const lockedPage = "/locked";
 
 /** Stands before every page: it renews the sign-in, and sends a person where they have to go first. */
 export async function proxy(request: NextRequest) {
@@ -19,7 +20,7 @@ export async function proxy(request: NextRequest) {
   if (isConsoleHost(request.headers)) return toConsole(request);
   if (/^\/console(\/|$)/i.test(pathname)) return new NextResponse("Not found", { status: 404 });
 
-  const behindSignIn = pathname === "/" || pathname === newPassword || isAppPage(pathname);
+  const behindSignIn = ["/", newPassword, lockedPage].includes(pathname) || isAppPage(pathname);
   // Saving renews the sign-in and checks the session itself. Unknown addresses go on to "Page not found".
   if (request.method !== "GET" || !(behindSignIn || pathname === signIn)) return NextResponse.next();
 
@@ -41,8 +42,9 @@ export async function proxy(request: NextRequest) {
       return pathname === newPassword
         ? goOn()
         : go(asked === "/" ? newPassword : `${newPassword}?${new URLSearchParams({ next: asked })}`);
+    if (session.state === "locked") return pathname === lockedPage ? goOn() : go(lockedPage);
     if (pathname === signIn || pathname === "/") return go(landing(searchParams.get("next")));
-    return pathname === newPassword ? go(firstPage) : goOn();
+    return pathname === newPassword || pathname === lockedPage ? go(firstPage) : goOn();
   };
   const response = answer();
   const domain = cookieDomain(hostIn(request.headers));
@@ -61,7 +63,7 @@ function toConsole(request: NextRequest) {
   return NextResponse.rewrite(inside);
 }
 
-type State = "ended" | "new password" | "signed in" | "unknown";
+type State = "ended" | "new password" | "locked" | "signed in" | "unknown";
 type Changed = { name: string; value: string; options: object }[];
 
 /** Asks the database on each full page load. Moving between pages only renews the sign-in: every read checks it anyway. */
@@ -87,7 +89,8 @@ async function checkSession(request: NextRequest): Promise<{ state: State; chang
     const check = await person.rpc("session_check");
     if (check.error) return check.status === 401 ? "ended" : "unknown";
     if (!check.data) return "ended";
-    return check.data.must_change_password ? "new password" : "signed in";
+    if (check.data.must_change_password) return "new password";
+    return check.data.locked ? "locked" : "signed in";
   };
   const state = await within(3000, ask());
   // Nobody is signed out because the internet or the database had a bad moment. The cookies stay as they were.

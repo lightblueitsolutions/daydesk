@@ -1,11 +1,7 @@
-const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export { money } from "@/lib/formats";
+import { day as written } from "@/lib/formats";
 
-/** 2027-12-31 as "31 Dec 2027". */
-export function day(date: string | null) {
-  if (!date) return "None";
-  const [year, month, number] = date.split("-").map(Number);
-  return `${number} ${months[month! - 1]} ${year}`;
-}
+export const day = (date: string | null) => (date ? written(date) : "None");
 
 const clock = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kolkata",
@@ -17,9 +13,6 @@ export const moment = (time: string) => clock.format(new Date(time));
 
 export const count = (number: number, one: string, many = `${one}s`) =>
   `${number.toLocaleString("en-IN")} ${number === 1 ? one : many}`;
-
-export const money = (amount: number, currency: string) =>
-  new Intl.NumberFormat("en-IN", { style: "currency", currency }).format(amount);
 
 /** How long a term is: "12 months", or in days when it doesn't end on a month's day. */
 export function length(first: string, last: string) {
