@@ -1,0 +1,22 @@
+node_modules/
+.next/
+out/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
+next-env.d.ts
+
+# Keys never enter the repository
+.env*
+!.env.example
+*.pem
+*.pfx
+*.p12
+*.key
+
+.vercel/
+.superpowers/
+.DS_Store
+supabase/.branches/
+supabase/.temp/
