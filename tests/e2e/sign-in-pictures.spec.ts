@@ -125,6 +125,7 @@ for (const theme of ["light", "dark"] as const)
         await page.emulateMedia({ colorScheme: theme });
         await signIn(page, person.username);
         await expect(page.getByRole("heading", { name: "Set up two-factor" })).toBeVisible();
+        await expect(page).toHaveTitle(/^Set up two-factor/);
         await expectEasyToUse(page, "setting it up");
         await box(page, "Code").fill(codeOf((await page.locator("main code").innerText()).replaceAll(" ", "")));
         await page.getByRole("button", { name: "Turn on" }).click();
@@ -133,6 +134,7 @@ for (const theme of ["light", "dark"] as const)
         await page.context().clearCookies();
         await signIn(page, person.username);
         await expect(page.getByRole("heading", { name: "Two-factor code" })).toBeVisible();
+        await expect(page).toHaveTitle(/^Two-factor code/);
         await expectEasyToUse(page, "the code");
       });
     });

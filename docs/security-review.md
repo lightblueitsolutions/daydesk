@@ -27,9 +27,9 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `session_start`, `session_check`, `session_end` | Starts, checks and ends the caller's own session. The first two also say whether a new password or a second step has to come first |
 | `me` | The caller's own details and rights |
 | `my_two_factor`, `two_factor_off` | How the caller's own second step works, and switching it off where the role allows it. Switching off needs a code from the last 5 minutes |
-| `two_factor_send`, `two_factor_code_use`, `two_factor_save` | The emailed second step. Signed-in people may run them for Demo Exports only, and only for their own session, because preview links have no server key. For every other customer they refuse anyone but the server |
+| `second_step_skip` | Lets the caller's own session go on without a second step, for Demo Exports only. Preview links use it, because they have no server key. It opens made-up data only, and never counts as a fresh code |
 | `sessions_list`, `sessions_end_mine`, `sessions_end_others` | The caller's own devices. Everyone's need the right to manage sessions |
-| `role_two_factor_save`, `role_two_factor_counts`, `auto_sign_out_save`, `wrong_password_email_save` | Security settings. Each checks its own right, and making two-factor weaker needs a code from the last 5 minutes |
+| `role_two_factor_save`, `role_two_factor_counts`, `auto_sign_out_save`, `wrong_password_email_save` | Security settings. Each checks its own right. Making two-factor weaker needs a code from the last 5 minutes, and only a Super Admin changes the Super Admin role |
 | `handover_now`, `handover_confirm`, `handover_cancel` | Only for the two people in the hand-over |
 | `username_free`, `username_change` | Says whether a username is free, 60 times a minute at most, and changes the caller's own |
 | `pc_key_cancel`, `enrolment_code_renew` | Cancels a PC's key, and makes a new company code for the installer. Both need the right to manage PCs. The new code shows once, to the person who made it |
