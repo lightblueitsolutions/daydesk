@@ -1,5 +1,9 @@
+"use client";
+
+import { useTerms } from "@/modules/words/context";
 import { PageHead } from "@/ui/page";
 
-export const AllPcsHead = () => <PageHead title="All PCs" description="Every PC, one panel per location." />;
-
-export const backToAllPcs = { href: "/mon-pcs", label: "All PCs" };
+export function AllPcsHead() {
+  const { location } = useTerms();
+  return <PageHead title="All PCs" description={`Every PC, one panel per ${location.one}.`} />;
+}

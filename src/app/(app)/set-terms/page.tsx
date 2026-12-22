@@ -1,0 +1,21 @@
+import type { Metadata } from "next";
+import { openSettings } from "@/modules/settings/server";
+import { getOwnWords } from "@/modules/words/data";
+import { OwnWords } from "@/modules/words/panel";
+import { PageHead } from "@/ui/page";
+
+export const metadata: Metadata = { title: "Terminology Master" };
+export const instant = false;
+
+export default async function WordsPage() {
+  await openSettings("/set-terms");
+  return (
+    <>
+      <PageHead
+        title="Terminology Master"
+        description="Rename product words. Saved words show on every screen. Empty box = the product word."
+      />
+      <OwnWords own={await getOwnWords()} />
+    </>
+  );
+}

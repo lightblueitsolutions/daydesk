@@ -40,7 +40,7 @@ export function TwoFactorByRole(props: { roles: RoleTwoFactor[]; mayChange: bool
           },
         ]}
       />
-      {open && <RolePopup role={open} onClose={() => setOpen(undefined)} />}
+      {open && <TwoFactorPopup role={open} page="/set-security" onClose={() => setOpen(undefined)} />}
     </Panel>
   );
 }
@@ -57,14 +57,15 @@ const starts = [
   { value: "14", label: "In 14 days" },
 ];
 
-function RolePopup({ role, onClose }: { role: RoleTwoFactor; onClose: () => void }) {
+/** How a role signs in. `page` is where the person comes back to after a fresh code. */
+export function TwoFactorPopup({ role, page, onClose }: { role: RoleTwoFactor; page: string; onClose: () => void }) {
   const [choice, setChoice] = useState<string>(role.two_factor);
   const always = role.base === "super_admin";
   return (
     <FormPopup
       title={`Two-factor: ${role.name}`}
       note={`${role.set_up} of ${role.people} ${role.people === 1 ? "user" : "users"} set up`}
-      save={(typed) => saveRoleTwoFactor(role.id, typed)}
+      save={(typed) => saveRoleTwoFactor(role.id, page, typed)}
       done="Two-factor saved"
       onClose={onClose}
     >
