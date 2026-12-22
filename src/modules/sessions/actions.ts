@@ -7,7 +7,8 @@ import { asPerson, run, sessionEnded } from "@/lib/database/clients";
 import { wayBack } from "@/modules/sign-in/server";
 import type { FormAnswer } from "@/ui/form";
 
-const devices = (number: number) => `${number} ${number === 1 ? "device" : "devices"} signed out`;
+const devices = (number: number) =>
+  number === 0 ? "No other device was signed in" : `${number} ${number === 1 ? "device" : "devices"} signed out`;
 
 async function end(page: string, work: () => Promise<number>): Promise<FormAnswer> {
   try {

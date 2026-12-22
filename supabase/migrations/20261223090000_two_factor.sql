@@ -20,16 +20,19 @@ alter table public.roles
   add column two_factor_may_turn_off boolean not null default false,
   add check (two_factor_app or two_factor_email);
 update public.roles set remember_days = 7 where base not in ('super_admin', 'admin');
+-- With emailed codes as the second step, a forgotten password can't be reset by email, and nobody stands above a Super
+-- Admin to help.
+update public.roles set two_factor_email = false where base = 'super_admin';
 
 create or replace function app.create_default_roles(customer uuid) returns void
 language plpgsql set search_path = '' as $$
 begin
-  insert into public.roles (entity_id, name, base, default_mode, two_factor, remember_days, is_locked) values
-    (customer, 'Super Admin', 'super_admin', 'background', 'mandatory', 0, true),
-    (customer, 'Admin', 'admin', 'interactive', 'mandatory', 0, false),
-    (customer, 'Manager', 'manager', 'interactive', 'mandatory', 7, false),
-    (customer, 'Employee', 'employee', 'interactive', 'off', 7, false),
-    (customer, 'View Only', 'view_only', 'background', 'off', 7, false);
+  insert into public.roles (entity_id, name, base, default_mode, two_factor, two_factor_email, remember_days, is_locked) values
+    (customer, 'Super Admin', 'super_admin', 'background', 'mandatory', false, 0, true),
+    (customer, 'Admin', 'admin', 'interactive', 'mandatory', true, 0, false),
+    (customer, 'Manager', 'manager', 'interactive', 'mandatory', true, 7, false),
+    (customer, 'Employee', 'employee', 'interactive', 'off', true, 7, false),
+    (customer, 'View Only', 'view_only', 'background', 'off', true, 7, false);
   insert into public.role_permissions (entity_id, role_id, permission)
     select customer, r.id, p.key from public.roles r join app.permissions p on r.base = any (p.starts_with)
     where r.entity_id = customer;
@@ -46,7 +49,7 @@ alter table public.sessions
   add column place text not null default '' check (char_length(place) <= 80),
   add column first_step text not null default 'password' check (first_step in ('password', 'email_code')),
   add column second_step_at timestamptz,
-  add column second_step_method text check (second_step_method in ('app', 'email', 'backup_code', 'remembered')),
+  add column second_step_method text check (second_step_method in ('app', 'email', 'backup_code', 'remembered', 'preview')),
   add unique (entity_id, id);
 
 alter table public.sign_in_codes
@@ -182,7 +185,14 @@ begin
   return found_one;
 end $$;
 
--- How the person does their second step: 'app' or 'email'. Empty when it isn't set up, or the role no longer allows it.
+-- How the person does their second step: 'app' or 'email'. Empty when it isn't set up.
+create function app.method_of(person uuid) returns text
+language plpgsql stable set search_path = '' as $$
+begin
+  return (select kind from public.two_factor_methods where user_id = person);
+end $$;
+
+-- The same, but empty when the role no longer allows it.
 create function app.usable_method(person uuid, role public.roles) returns text
 language plpgsql stable set search_path = '' as $$
 begin
@@ -200,24 +210,29 @@ begin
     or ((role).two_factor <> 'off' and (select two_factor_on from public.user_logins where user_id = person));
 end $$;
 
+-- A code in the last 5 minutes. A remembered computer and a preview link don't count.
+create function app.second_step_is_fresh(session public.sessions) returns boolean
+language plpgsql stable set search_path = '' as $$
+begin
+  return coalesce(session.second_step_at > now() - interval '5 minutes'
+    and session.second_step_method not in ('remembered', 'preview'), false);
+end $$;
+
 -- What a session still owes: 'code', 'set_up' or nothing.
 create function app.second_step(session public.sessions) returns text
 language plpgsql stable security definer set search_path = '' as $$
 declare
   role constant public.roles := app.role_of(session.user_id);
+  method constant text := app.method_of(session.user_id);
 begin
-  if session.second_step_at is not null or not app.two_factor_applies(session.user_id, role) then
+  if not app.two_factor_applies(session.user_id, role) or session.second_step_method = 'preview'
+    or (session.second_step_at is not null
+      and (method is null or app.usable_method(session.user_id, role) is not null))
+  then
     return null;
   end if;
-  return case when app.usable_method(session.user_id, role) is null then 'set_up' else 'code' end;
-end $$;
-
--- A code in the last 5 minutes. A remembered computer doesn't count.
-create function app.second_step_is_fresh(session public.sessions) returns boolean
-language plpgsql stable set search_path = '' as $$
-begin
-  return coalesce(session.second_step_at > now() - interval '5 minutes'
-    and session.second_step_method <> 'remembered', false);
+  -- When the role no longer allows a person's way, it still proves who they are, once, before they choose another.
+  return case when method is null or app.second_step_is_fresh(session) then 'set_up' else 'code' end;
 end $$;
 
 create or replace function app.my_user_id() returns uuid
@@ -231,23 +246,31 @@ begin
   return (select user_id from public.user_logins where user_id = mine.user_id and not force_password_reset);
 end $$;
 
--- The session that the server names. Preview links don't hold the server key, so there the demo company's people may
--- also name their own (architecture 9, rule 1). That opens made-up data only.
+-- The session that the server names, while it is open.
 create function app.step_session(named uuid) returns public.sessions
 language plpgsql stable set search_path = '' as $$
 declare
   one public.sessions;
 begin
-  if auth.role() is distinct from 'service_role' and ((app.my_session()).id is distinct from named or not exists (
-    select from public.sessions s join public.entities e on e.id = s.entity_id where s.id = named and e.is_demo))
-  then
-    raise exception 'forbidden';
-  end if;
   select s.* into one from public.sessions s where s.id = (select id from app.live_sessions where id = named);
   if one.id is null then
     raise exception 'expired';
   end if;
   return one;
+end $$;
+
+-- Preview links hold no server key and no key for authenticator secrets, and nobody can read the mailbox of a made-up
+-- person. So there the demo company's people skip the second step of their own sign-in. That opens made-up data only.
+create function public.second_step_skip() returns void
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  mine constant public.sessions := app.my_session();
+begin
+  if not exists (select from public.entities where id = mine.entity_id and is_demo) then
+    raise exception 'forbidden';
+  end if;
+  update public.sessions set second_step_at = now(), second_step_method = 'preview'
+    where id = mine.id and second_step_at is null;
 end $$;
 
 -- Counts one try, for the app, the email code and the backup codes together, on all devices together.
@@ -315,8 +338,8 @@ declare
   answer app.hit_answer;
 begin
   -- One mailbox can't be both steps.
-  if mine.first_step = 'email_code' or not role.two_factor_email
-    or (app.second_step(mine) = 'code' and app.usable_method(mine.user_id, role) <> 'email')
+  if mine.first_step = 'email_code' or not (
+    case app.second_step(mine) when 'code' then app.method_of(mine.user_id) = 'email' else role.two_factor_email end)
   then
     return null;
   end if;
@@ -340,7 +363,7 @@ declare
   answer constant app.hit_answer := app.count_second_step(mine.user_id);
 begin
   if answer.wait_seconds = 0 and mine.first_step = 'password'
-    and app.usable_method(mine.user_id, app.role_of(mine.user_id)) = 'email'
+    and app.method_of(mine.user_id) = 'email'
     and app.take_two_factor_code(mine, typed_code_hash)
   then
     perform app.second_step_done(mine, 'email', computer_hash);
@@ -360,7 +383,7 @@ declare
   answer constant app.hit_answer := app.count_second_step(mine.user_id);
 begin
   return jsonb_build_object('user_id', mine.user_id, 'tries_left', answer.tries_left, 'wait_seconds', answer.wait_seconds,
-    'secret', case when answer.wait_seconds = 0 and app.usable_method(mine.user_id, app.role_of(mine.user_id)) = 'app'
+    'secret', case when answer.wait_seconds = 0 and app.method_of(mine.user_id) = 'app'
       then (select secret from public.two_factor_methods where user_id = mine.user_id) end);
 end $$;
 
@@ -370,7 +393,7 @@ language plpgsql volatile security definer set search_path = '' as $$
 declare
   mine constant public.sessions := app.step_session(session);
 begin
-  if app.usable_method(mine.user_id, app.role_of(mine.user_id)) = 'app' then
+  if app.method_of(mine.user_id) = 'app' then
     update public.two_factor_methods set last_used_step = code_step
       where user_id = mine.user_id and last_used_step < code_step;
     if found then
@@ -397,13 +420,12 @@ begin
   if new_kind not in ('app', 'email') or (new_kind = 'app' and (new_secret is null or code_step is null)) then
     raise exception 'invalid';
   end if;
-  if (new_kind = 'app' and auth.role() is distinct from 'service_role')
-    or not (case new_kind when 'app' then role.two_factor_app else role.two_factor_email end)
+  if not (case new_kind when 'app' then role.two_factor_app else role.two_factor_email end)
     or not app.may_set_up(role)
   then
     raise exception 'forbidden';
   end if;
-  was := app.usable_method(mine.user_id, role);
+  was := app.method_of(mine.user_id);
   if was is not null and not app.second_step_is_fresh(mine) then
     raise exception 'second_step_needed';
   end if;
@@ -411,6 +433,9 @@ begin
     answer := app.count_second_step(mine.user_id);
     if answer.wait_seconds > 0 or mine.first_step = 'email_code' or not app.take_two_factor_code(mine, typed_code_hash)
     then
+      if answer.wait_seconds = 0 then
+        perform app.second_step_wrong(mine);
+      end if;
       return jsonb_build_object('ok', false, 'tries_left', answer.tries_left, 'wait_seconds', answer.wait_seconds);
     end if;
   end if;
@@ -476,7 +501,7 @@ begin
       'session', mine.id, 'user_id', mine.user_id, 'second_step', app.second_step(mine), 'first_step', mine.first_step,
       'may_set_up', app.may_set_up(role),
       'choice', role.two_factor, 'app', role.two_factor_app, 'email', role.two_factor_email,
-      'method', app.usable_method(mine.user_id, role), 'remember_days', role.remember_days,
+      'method', app.method_of(mine.user_id), 'remember_days', role.remember_days,
       'may_turn_off', role.two_factor = 'optional' and role.two_factor_may_turn_off and not l.two_factor_locked,
       'fresh', app.second_step_is_fresh(mine), 'username', l.username, 'address', l.email,
       'backup_codes', case when role.base = 'super_admin' then (
@@ -566,7 +591,7 @@ begin
   if mine.id is null then
     raise exception 'expired';
   end if;
-  if app.second_step(mine) = 'code' then
+  if app.second_step(mine) = 'code' and app.usable_method(mine.user_id, app.role_of(mine.user_id)) is not null then
     update public.remembered_computers set session_id = mine.id
       where user_id = mine.user_id and token_hash = app.scrambled(computer) and expires_at > now()
         and created_at > now() - make_interval(days => (app.role_of(mine.user_id)).remember_days);
@@ -628,6 +653,9 @@ begin
         select from app.open_handover(u.id) h
         where (case when u.id = h.from_user_id then h.from_confirmed_at else h.to_confirmed_at end) is null
           and h.id is not null),
+      -- Nobody stands above a Super Admin who loses their phone.
+      'no_backup_codes', r.base = 'super_admin' and app.method_of(u.id) is not null and not exists (
+        select from public.backup_codes where user_id = u.id and used_at is null),
       'rights', case when r.base = 'super_admin'
         then (select jsonb_agg(p.key order by p.key) from app.permissions p)
         else (select coalesce(jsonb_agg(p.permission order by p.permission), '[]') from public.role_permissions p
@@ -717,7 +745,7 @@ begin
   end if;
   -- When the second step is an emailed code, a mailbox alone would open everything.
   role := app.role_of(login.user_id);
-  if app.two_factor_applies(login.user_id, role) and (app.usable_method(login.user_id, role) = 'email'
+  if app.two_factor_applies(login.user_id, role) and (app.method_of(login.user_id) = 'email'
     or (code_purpose = 'sign_in' and not role.two_factor_app))
   then
     return null;
@@ -821,7 +849,9 @@ begin
           select id from app.live_sessions where id = any (ids) and entity_id = mine.entity_id)
         returning id, user_id),
     forgotten as (
-      delete from public.remembered_computers where session_id in (select id from gone))
+      -- Also those remembered at a sign-in that is over by now, which no list shows.
+      delete from public.remembered_computers
+        where user_id in (select user_id from gone) and session_id is distinct from mine.id)
     select user_id, count(*)::int as devices from gone group by user_id
   loop
     ended := ended + person.devices;
@@ -899,6 +929,9 @@ begin
   if was.id is null then
     raise exception 'not_found';
   end if;
+  if was.base = 'super_admin' and (app.role_of(me)).base <> 'super_admin' then
+    raise exception 'forbidden';
+  end if;
   if coalesce(array_position(strength, choice), 0) = 0 or not coalesce(app or email, false)
     or coalesce(days, -1) not between 0 and 30 or coalesce(grace, -1) not between 0 and 14 or may_turn_off is null
     or (was.base = 'super_admin' and choice <> 'mandatory')
@@ -914,13 +947,13 @@ begin
   if choice = 'mandatory' and was.two_factor <> 'mandatory' then
     now_is.two_factor_from := now() + make_interval(days => grace);
   end if;
-  -- A stolen sign-in alone can't lower the company's protection.
+  -- A stolen sign-in alone can't lower the company's protection. Taking a way out counts too: its people choose anew.
   if (array_position(strength, choice) < array_position(strength, was.two_factor)
-      or (was.two_factor_app and not app) or (email and not was.two_factor_email)
+      or was.two_factor_app <> app or was.two_factor_email <> email
       or days > was.remember_days or (may_turn_off and not was.two_factor_may_turn_off))
-    and not (app.second_step_is_fresh(mine) and exists (select from public.two_factor_methods m where m.user_id = me))
+    and not app.second_step_is_fresh(mine)
   then
-    return 'second_step_needed';
+    return case when app.method_of(me) is null then 'set_up_first' else 'second_step_needed' end;
   end if;
   if choice = 'mandatory' and (app.role_of(me)).id = was.id and app.usable_method(me, now_is) is null then
     return 'set_up_first';
@@ -957,6 +990,9 @@ end $$;
 create function app.keep_a_super_admin() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  -- One after the other, or two changes at once could each count on the other person.
+  perform from public.entities where id in (
+    select w.entity_id from was w join public.roles r on r.id = w.role_id and r.base = 'super_admin') for update;
   if exists (
     select from was w
     join public.roles r on r.id = w.role_id and r.base = 'super_admin'
@@ -1083,6 +1119,10 @@ begin
       select id from public.roles where entity_id = h.entity_id and base = 'super_admin') end
     where u.id in (h.from_user_id, h.to_user_id);
   delete from public.backup_codes where user_id = h.from_user_id;
+  -- A remembered computer isn't enough for a Super Admin.
+  delete from public.remembered_computers where user_id = h.to_user_id;
+  update public.sessions set second_step_at = null, second_step_method = null
+    where user_id = h.to_user_id and second_step_method = 'remembered';
   update public.handovers set finished_at = now() where id = h.id;
   perform app.write_audit(h.entity_id, h.from_user_id, 'Super Admin handed over', 'user', h.to_user_id, null, null);
   return jsonb_build_object('ok', true, 'finished', true,
@@ -1130,13 +1170,14 @@ grant select (id, entity_id, from_user_id, to_user_id, next_role_id, from_confir
   finished_at, cancelled_at, created_at) on public.handovers to authenticated;
 
 grant execute on function public.session_start(text, text, text, text, text), public.my_two_factor(),
+  public.second_step_skip(),
   public.two_factor_off(), public.sessions_list(boolean, text), public.sessions_end_mine(),
   public.sessions_end_others(uuid[]), public.auto_sign_out_save(int, time), public.wrong_password_email_save(boolean),
   public.role_two_factor_save(uuid, text, boolean, boolean, int, boolean, int), public.role_two_factor_counts(),
   public.handover_now(), public.handover_confirm(text), public.handover_cancel() to authenticated;
--- For signed-in people only of the demo company, and only for themselves. See app.step_session().
+-- Only the server runs the second step.
 grant execute on function public.two_factor_send(uuid, text), public.two_factor_code_use(uuid, text, text),
-  public.two_factor_save(uuid, text, text, bigint, text) to authenticated, service_role;
+  public.two_factor_save(uuid, text, text, bigint, text) to service_role;
 grant execute on function public.two_factor_app_start(uuid), public.two_factor_app_finish(uuid, bigint, text),
   public.backup_codes_save(uuid, text[]), public.backup_code_use(uuid, text),
   public.handover_start(uuid, uuid, uuid, text, text) to service_role;

@@ -26,7 +26,7 @@ export default async function SecurityPage({ searchParams }: PageProps<"/set-sec
       <PageHead title="Security and Sign-in" description="One sign-in for monitor.daydesk.in and work.daydesk.in." />
       <div className="stack">
         <div className="grid g2">
-          <TwoFactorByRole roles={roles} mayChange={may("roles.manage")} />
+          <TwoFactorByRole roles={roles} mayChange={may("roles.manage")} superAdmin={me.super_admin} />
           <Passwords rules={rules} mayChange={may("company.manage")} />
         </div>
         {sessions && (

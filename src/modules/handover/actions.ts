@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { asPerson, asServer, run, sessionEnded } from "@/lib/database/clients";
 import { serverKey } from "@/lib/database/keys";
 import { sendEmail } from "@/lib/email";
-import { codeEmail, handedOverEmail } from "@/modules/sign-in/emails";
+import { handedOverEmail, handoverEmail } from "@/modules/sign-in/emails";
 import { failed, fingerprint, later, newCode, wayBack, words } from "@/modules/sign-in/server";
 import { tooManyTries } from "@/modules/sign-in/words";
 import { getTwoFactor } from "@/modules/two-factor/data";
@@ -28,9 +28,10 @@ export async function startHandover(new_owner: string, next_role: string): Promi
       to_hash: fingerprint(codes.to),
     });
     if (started.wait_seconds > 0) return { ok: false, problem: tooManyTries(started.wait_seconds) };
+    const { from, to } = started;
     await Promise.all([
-      sendEmail(codeEmail(mailbox(started.from), "handover", codes.from)),
-      sendEmail(codeEmail(mailbox(started.to), "handover", codes.to)),
+      sendEmail(handoverEmail(mailbox(from), from.name, to.name, codes.from)),
+      sendEmail(handoverEmail(mailbox(to), from.name, to.name, codes.to)),
     ]);
     refresh();
     return { ok: true };

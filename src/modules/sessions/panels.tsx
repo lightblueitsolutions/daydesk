@@ -26,11 +26,7 @@ export function MySessions({ sessions, timeZone }: Rows) {
   return (
     <PageForm action={endMyOthers} first={{}}>
       {(answer) => (
-        <Panel
-          title="My sessions"
-          flush
-          actions={sessions.length > 1 && <SendButton small>Sign out other devices</SendButton>}
-        >
+        <Panel title="My sessions" flush actions={<SendButton small>Sign out other devices</SendButton>}>
           <Table
             rows={sessions}
             rowKey={(row) => row.id}

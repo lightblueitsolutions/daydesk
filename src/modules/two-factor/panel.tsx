@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
 import { stepPage, steps } from "@/modules/sign-in/addresses";
 import { Button, ButtonLink } from "@/ui/button";
@@ -67,7 +67,11 @@ function TwoFactorSwitch({ on }: { on: boolean }) {
     start(async () => {
       show(next);
       if (next) return router.push(setUpPage);
-      const problem = await switchTwoFactorOff().catch(() => "Couldn't switch it off. Try again.");
+      const problem = await switchTwoFactorOff().catch((error) => {
+        // Moving to the page for a fresh code also arrives here.
+        unstable_rethrow(error);
+        return "Couldn't switch it off. Try again.";
+      });
       showToast(problem ?? "Two-factor off");
     });
   return (
@@ -94,8 +98,12 @@ function NewCodesPopup({ onClose }: { onClose: () => void }) {
   const make = () =>
     start(async () => {
       setProblem(undefined);
-      const made = await renewBackupCodes();
-      setCodes(made);
+      try {
+        setCodes(await renewBackupCodes());
+      } catch (error) {
+        unstable_rethrow(error);
+        setProblem("Couldn't make new codes. Try again.");
+      }
     });
   // Closing by accident would lose the codes for good, so only Done closes the pop-up once they show.
   const close = () => (codes ? setProblem("Tick the box once you have saved them, then press Done.") : onClose());

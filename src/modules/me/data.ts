@@ -28,6 +28,7 @@ export type Me = {
   two_factor_by: string | null;
   /** They give or get Super Admin, and it isn't finished yet. */
   handover: boolean;
+  no_backup_codes: boolean;
 };
 
 /** Who is signed in, asked once for a whole page. */

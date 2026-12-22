@@ -189,6 +189,7 @@ test("Super Admin moves to someone else when both people have entered their own 
   await press(page, "Send codes");
   await expect(toast(page)).toHaveText("Codes sent to both people");
   const mine = codeIn(await newestEmailTo(owner.email));
+  expect((await newestEmailTo(next.email)).text).toContain("Omana Test is handing Super Admin over to Nila Test.");
   const theirs = codeIn(await newestEmailTo(next.email));
 
   await box(page, "Your code").fill(theirs);

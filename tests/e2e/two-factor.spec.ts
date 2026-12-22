@@ -174,6 +174,11 @@ test("new backup codes ask for a fresh code first, and cancel the old ones", asy
   await signIn(page, owner.username);
   await enter(page, await app.code());
   await expect(page).toHaveURL("/me-profile");
+  // Codes that are used up or were never made would lock them out with a lost phone, so every other page says so.
+  await page.goto("/set-security");
+  await expect(page.getByText("You have no backup codes left.")).toBeVisible();
+  await page.getByRole("link", { name: "Make new codes" }).click();
+  await expect(page).toHaveURL("/me-profile");
   await sql("update public.sessions set second_step_at = now() - interval '6 minutes' where user_id = $1", [owner.id]);
   await press(page, "New codes");
   await press(page, "Make new codes");
@@ -186,6 +191,8 @@ test("new backup codes ask for a fresh code first, and cancel the old ones", asy
   await page.getByRole("checkbox", { name: "I've saved them" }).check();
   await press(page, "Done");
   await expect(page.getByText("10 left")).toBeVisible();
+  await page.goto("/set-security");
+  await expect(page.getByText("You have no backup codes left.")).toHaveCount(0);
 });
 
 test("others are told to ask an Admin when they lose their phone", async ({ page }) => {
@@ -210,6 +217,13 @@ test("where two-factor is optional, a person switches it on and off themselves",
   await enter(page, codeOf(await typedKey(page)), "Turn on");
   await expect(page).toHaveURL("/me-profile");
   await expect(choice).toBeChecked();
+  // An old code isn't enough: the page asks for a fresh one, and nothing says that it failed.
+  await sql("update public.sessions set second_step_at = now() - interval '6 minutes' where user_id = $1", [person.id]);
+  await flip(choice);
+  await expect(heading(page, "Two-factor code")).toBeVisible();
+  await expect(page.locator(".toast.on").filter({ hasText: "Couldn't" })).toHaveCount(0);
+  await sql("update public.sessions set second_step_at = now() where user_id = $1", [person.id]);
+  await page.goto("/me-profile");
   await flip(choice);
   await expect(page.locator(".toast.on")).toHaveText("Two-factor off");
   await expect(choice).not.toBeChecked();

@@ -40,6 +40,15 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           },
         ]
       : []),
+    ...(me.no_backup_codes
+      ? [
+          {
+            text: "You have no backup codes left. Without one, losing your phone locks you out.",
+            href: "/me-profile",
+            label: "Make new codes",
+          },
+        ]
+      : []),
     ...(me.handover
       ? [
           {

@@ -1,5 +1,6 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
 import { FormPopup, FormProblem, PageForm, SelectField, SendButton, SettingRow, Switch, TextField } from "@/ui/form";
 import { Badge, Tag } from "@/ui/marks";
@@ -9,7 +10,8 @@ import { showToast } from "@/ui/toast";
 import { saveAutoSignOut, saveRoleTwoFactor, saveWrongPasswordEmail } from "./actions";
 import type { RoleTwoFactor, SignInRules } from "./data";
 
-export function TwoFactorByRole({ roles, mayChange }: { roles: RoleTwoFactor[]; mayChange: boolean }) {
+export function TwoFactorByRole(props: { roles: RoleTwoFactor[]; mayChange: boolean; superAdmin: boolean }) {
+  const { roles, mayChange, superAdmin } = props;
   const [open, setOpen] = useState<RoleTwoFactor>();
   return (
     <Panel title="Two-factor by role" flush>
@@ -25,7 +27,7 @@ export function TwoFactorByRole({ roles, mayChange }: { roles: RoleTwoFactor[]; 
               <Switch
                 label={`Two-factor for ${role.name}`}
                 checked={role.two_factor !== "off"}
-                disabled={!mayChange}
+                disabled={!mayChange || (role.base === "super_admin" && !superAdmin)}
                 aria-haspopup="dialog"
                 onChange={() => setOpen(role)}
               />
@@ -98,7 +100,14 @@ function RolePopup({ role, onClose }: { role: RoleTwoFactor; onClose: () => void
       <SettingRow title="Authenticator app" detail="A code from an app on their phone">
         <Switch label="Authenticator app" name="app" defaultChecked={role.two_factor_app} />
       </SettingRow>
-      <SettingRow title="Emailed code" detail="After a password only, because one mailbox can't be both steps">
+      <SettingRow
+        title="Emailed code"
+        detail={
+          always
+            ? "A Super Admin who uses it can't reset a forgotten password by email"
+            : "After a password only, because one mailbox can't be both steps"
+        }
+      >
         <Switch label="Emailed code" name="email" defaultChecked={role.two_factor_email} />
       </SettingRow>
       {choice === "optional" ? (
@@ -116,6 +125,12 @@ function RolePopup({ role, onClose }: { role: RoleTwoFactor; onClose: () => void
   );
 }
 
+const couldNotSave = (error: unknown) => {
+  // Moving to the sign-in page also arrives here.
+  unstable_rethrow(error);
+  return "Couldn't save. Try again.";
+};
+
 export function Passwords({ rules, mayChange }: { rules: SignInRules; mayChange: boolean }) {
   const [sends, show] = useOptimistic(rules.wrong_password_email);
   const [busy, start] = useTransition();
@@ -123,7 +138,7 @@ export function Passwords({ rules, mayChange }: { rules: SignInRules; mayChange:
   const change = (send: boolean) =>
     start(async () => {
       show(send);
-      showToast((await saveWrongPasswordEmail(send).catch(() => "Couldn't save. Try again.")) ?? "Saved");
+      showToast((await saveWrongPasswordEmail(send).catch(couldNotSave)) ?? "Saved");
     });
   return (
     <Panel title="Passwords">

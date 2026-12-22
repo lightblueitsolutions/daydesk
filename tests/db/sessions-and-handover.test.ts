@@ -74,7 +74,8 @@ describe("automatic sign-out", () => {
         await query("select sign_out_after_hours as h, sign_out_at as at from public.entities where id = $1", [a.id]),
       ).toEqual([{ h: 2, at: "23:00:00" }]);
       const [row] = await query(
-        "select before_after from public.audit_log where action = 'Automatic sign-out changed'",
+        "select before_after from public.audit_log where action = 'Automatic sign-out changed' and entity_id = $1",
+        [a.id],
       );
       expect(row).toMatchObject({
         before_after: { before: { after_hours: 8 }, after: { after_hours: 2, at: "23:00" } },
@@ -114,13 +115,29 @@ describe("signing out other devices", () => {
       expect(
         await as(query, a.people.admin.signIn, () => refusal(query, "select public.sessions_end_others($1)", [ids])),
       ).toBe("forbidden");
+      // Remembered at a sign-in that is over by now, so it isn't in the list.
+      const [over] = await query(
+        "insert into public.sessions (entity_id, user_id, auth_session_id, device, browser, ended_at) values ($1, $2, gen_random_uuid(), '', '', now()) returning id",
+        [a.id, a.people.lead.id],
+      );
+      await query(
+        `insert into public.remembered_computers (entity_id, user_id, session_id, token_hash, expires_at)
+         values ($1, $2, $3, 'x', now() + interval '1 day')`,
+        [a.id, a.people.lead.id, over!.id],
+      );
       expect(await own(query, a.people.owner, "sessions_end_others($1)", [ids])).toBe(2);
+      expect(await query("select id from public.remembered_computers where user_id = $1", [a.people.lead.id])).toEqual(
+        [],
+      );
       expect(await isIn(query, a.people.manager)).toBe(false);
       expect(await isIn(query, a.people.lead)).toBe(false);
       expect(await isIn(query, a.people.owner), "the one they are using").toBe(true);
       expect(await isIn(query, b.people.owner), "another company's").toBe(true);
       expect(
-        await query("select target_id from public.audit_log where action = 'Signed out by a Super Admin'"),
+        await query(
+          "select target_id from public.audit_log where action = 'Signed out by a Super Admin' and entity_id = $1",
+          [a.id],
+        ),
       ).toHaveLength(2);
     });
   });
@@ -231,7 +248,10 @@ describe("handing over Super Admin", () => {
         ),
       ).toEqual([{ id: manager.id }]);
       expect(
-        await query("select actor_id, target_id from public.audit_log where action = 'Super Admin handed over'"),
+        await query(
+          "select actor_id, target_id from public.audit_log where action = 'Super Admin handed over' and entity_id = $1",
+          [a.id],
+        ),
       ).toEqual([{ actor_id: owner.id, target_id: manager.id }]);
       expect(await query("select id from public.backup_codes where user_id = $1", [owner.id])).toEqual([]);
     });
@@ -277,6 +297,28 @@ describe("handing over Super Admin", () => {
       await query("update public.handovers set expires_at = now()");
       expect(await over()).toBe(true);
       expect(await confirm(query, owner, mine)).toMatchObject({ ok: false });
+    });
+  });
+
+  it("gives nothing to a computer that was only remembered: the new Super Admin enters a code first", async () => {
+    await withCustomer(async (query, a) => {
+      const { owner, manager } = a.people;
+      await query(
+        "insert into public.two_factor_methods (entity_id, user_id, kind, secret, last_used_step) values ($1, $2, 'app', 'x', 1)",
+        [a.id, manager.id],
+      );
+      await query("update public.sessions set second_step_method = 'remembered' where user_id = $1", [manager.id]);
+      const [session] = await query("select id from public.sessions where user_id = $1", [manager.id]);
+      await query(
+        `insert into public.remembered_computers (entity_id, user_id, session_id, token_hash, expires_at)
+         values ($1, $2, $3, 'x', now() + interval '1 day')`,
+        [a.id, manager.id, session!.id],
+      );
+      await start(query, a);
+      await confirm(query, owner, mine);
+      expect(await confirm(query, manager, theirs)).toMatchObject({ finished: true });
+      expect(await own(query, manager, "session_check()")).toMatchObject({ second_step: "code" });
+      expect(await query("select id from public.remembered_computers where user_id = $1", [manager.id])).toEqual([]);
     });
   });
 

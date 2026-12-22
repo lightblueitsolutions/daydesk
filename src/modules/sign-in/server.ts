@@ -58,10 +58,15 @@ export async function enter(person: Person, typed: FormData): Promise<never> {
     place: await visitorPlace(),
     computer: (await cookies()).get(computerCookie)?.value ?? null,
   });
+  if (owed.second_step && !serverKey()) {
+    // A preview link opens the demo company only, and holds nothing to check a second step with.
+    await run(person, "second_step_skip");
+    owed.second_step = null;
+  }
   if (!owed.must_change_password && owed.second_step === "code") {
     const mine = await run<{ session: string; method: string }>(person, "my_two_factor");
     if (mine.method === "email") {
-      later(() => sendSecondStep(person, mine.session));
+      later(() => sendSecondStep(mine.session));
       redirect(stepPage(steps.code, { ...going, by: "sent" }));
     }
   }
@@ -94,15 +99,9 @@ export async function endSession(person: Person) {
   await person.auth.signOut({ scope: "local" });
 }
 
-/**
- * Who asks the database about a second step. Preview links don't hold the server key. There the demo company's people ask
- * for themselves, which works for emailed codes only.
- */
-export const stepCaller = async (person?: Person) => (serverKey() ? asServer() : (person ?? (await asPerson())));
-
-export async function sendSecondStep(person: Person, session: string) {
+export async function sendSecondStep(session: string) {
   const code = newCode();
-  const to = await run<{ email: string; first_name: string } | null>(await stepCaller(person), "two_factor_send", {
+  const to = await run<{ email: string; first_name: string } | null>(asServer(), "two_factor_send", {
     session,
     new_code_hash: fingerprint(code),
   });

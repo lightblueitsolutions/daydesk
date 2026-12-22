@@ -631,6 +631,7 @@ describe("what the pages know about the person", () => {
         super_admin: false,
         two_factor_by: null,
         handover: false,
+        no_backup_codes: false,
         rights: ["work.view"],
       });
       const owner = (await me(a.people.owner)) as { rights: string[] };

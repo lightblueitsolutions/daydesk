@@ -2,15 +2,28 @@ import type { Email } from "@/lib/email";
 
 export type CodePurpose = "sign_in" | "reset";
 
-const codeNames = { sign_in: "sign-in", reset: "reset", two_factor: "two-factor", handover: "Super Admin hand-over" };
+const codeNames = { sign_in: "sign-in", reset: "reset", two_factor: "two-factor" };
 
 export const codeEmail = (to: Email["to"], purpose: keyof typeof codeNames, code: string): Email => ({
   to,
   subject: `DayDesk: your ${codeNames[purpose]} code is ${code}`,
   text: [
     `Hello ${to.name},`,
-    `Your code is ${code}. It works once, for ${purpose === "handover" ? "24 hours" : "10 minutes"}. Never give it to anyone.`,
+    `Your code is ${code}. It works once, for 10 minutes. Never give it to anyone.`,
     "If you didn't ask for it, you can ignore this email.",
+    "DayDesk",
+  ].join("\n\n"),
+});
+
+/** The same words for both people, because each may forget what they agreed to. */
+export const handoverEmail = (to: Email["to"], from: string, next: string, code: string): Email => ({
+  to,
+  subject: `DayDesk: your Super Admin hand-over code is ${code}`,
+  text: [
+    `Hello ${to.name},`,
+    `${from} is handing Super Admin over to ${next}. Your code is ${code}. It works for 24 hours. Never give it to anyone.`,
+    'Sign in to DayDesk and press "Enter your code" at the top of the page. Nothing changes until both of you have done it.',
+    'If this is a surprise, open the same page and press "Cancel the hand-over".',
     "DayDesk",
   ].join("\n\n"),
 });

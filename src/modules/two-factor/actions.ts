@@ -5,7 +5,7 @@ import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { asPerson, asServer, refusedWith, run } from "@/lib/database/clients";
 import { sendEmail } from "@/lib/email";
-import { appReady, decryptSecret, newBackupCodes, stepOfCode } from "@/lib/two-factor";
+import { decryptSecret, newBackupCodes, stepOfCode } from "@/lib/two-factor";
 import { landing, stepPage, steps } from "@/modules/sign-in/addresses";
 import { backupCodeEmail } from "@/modules/sign-in/emails";
 import {
@@ -15,7 +15,6 @@ import {
   later,
   newComputer,
   sendSecondStep,
-  stepCaller,
   words,
   type Person,
 } from "@/modules/sign-in/server";
@@ -43,7 +42,7 @@ export async function verifyStep(_last: StepAnswer, typed: FormData): Promise<St
     const person = await asPerson();
     const mine = await getTwoFactor(words(typed, "next"));
     if (words(typed, "step") === "send") {
-      later(() => sendSecondStep(person, mine.session));
+      later(() => sendSecondStep(mine.session));
       return { sent: true };
     }
     const computer = mine.remember_days > 0 && words(typed, "remember") ? newComputer(mine.remember_days) : undefined;
@@ -69,7 +68,6 @@ async function goOn(person: Person, mine: TwoFactor, typed: FormData): Promise<n
 
 async function checkAppCode(mine: TwoFactor, code: string | undefined, computer_hash: string | null = null) {
   if (!code) return needsSixDigits;
-  if (!appReady()) return { problem: "Authenticator apps don't work on preview links." };
   const server = asServer();
   const start = await run<Omit<Tried, "ok"> & { secret: string | null; user_id: string }>(
     server,
@@ -88,7 +86,7 @@ async function checkAppCode(mine: TwoFactor, code: string | undefined, computer_
 
 async function checkEmailedCode(mine: TwoFactor, code: string | undefined, computer_hash: string | null = null) {
   if (!code) return needsSixDigits;
-  const tried = await run<Tried>(await stepCaller(), "two_factor_code_use", {
+  const tried = await run<Tried>(asServer(), "two_factor_code_use", {
     session: mine.session,
     typed_code_hash: fingerprint(code),
     computer_hash,
@@ -122,7 +120,7 @@ export async function setUpStep(last: StepAnswer, typed: FormData): Promise<Step
     const mine = await getTwoFactor(next);
     const byEmail = words(typed, "by") === "email";
     if (byEmail && words(typed, "step") === "send") {
-      later(() => sendSecondStep(person, mine.session));
+      later(() => sendSecondStep(mine.session));
       return { sent: true };
     }
     const code = sixDigits(typed);
@@ -154,7 +152,7 @@ async function saveApp(mine: TwoFactor, code: string, locked: string): Promise<S
 }
 
 async function saveEmail(mine: TwoFactor, code: string): Promise<Saved | StepAnswer> {
-  const saved = await run<Saved | (Tried & { ok: false })>(await stepCaller(), "two_factor_save", {
+  const saved = await run<Saved | (Tried & { ok: false })>(asServer(), "two_factor_save", {
     session: mine.session,
     new_kind: "email",
     new_secret: null,

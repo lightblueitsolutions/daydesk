@@ -108,11 +108,42 @@ describe("a role with two-factor Mandatory", () => {
     });
   });
 
-  it("asks again to set up when the role no longer allows the person's way", async () => {
+  it("asks for the old way once, and then to set up, when the role no longer allows the person's way", async () => {
     await withCustomer(async (query, a) => {
-      await setUpApp(query, (await begin(query, a.people.manager)).id);
+      const { manager } = a.people;
+      const first = await begin(query, manager);
+      await setUpApp(query, first.id);
       await role(query, "manager", "two_factor_app = false");
-      expect((await begin(query, a.people.manager)).answer).toMatchObject({ second_step: "set_up" });
+      const owes = async (session: { signIn: string }) =>
+        (
+          await as(
+            query,
+            manager.signIn,
+            () => call<{ second_step: string | null }>(query, "public.session_check()"),
+            session.signIn,
+          )
+        ).second_step;
+      expect(await owes(first), "the code was just now").toBe("set_up");
+      await old(query, first.id);
+      expect(await owes(first)).toBe("code");
+
+      // A password alone must not be enough to choose a new second step.
+      const next = await begin(query, manager);
+      expect(next.answer).toMatchObject({ second_step: "code" });
+      await server(query, "two_factor_send($1, $2)", [next.id, hash("111222")]);
+      expect(
+        await asServer(query, () =>
+          refusal(query, `select public.two_factor_save('${next.id}', 'email', null, null, '${hash("111222")}')`),
+        ),
+      ).toBe("second_step_needed");
+      expect(await finish(query, next.id, 101)).toBe(true);
+      expect(await owes(next)).toBe("set_up");
+      await server(query, "two_factor_send($1, $2)", [next.id, hash("333444")]);
+      expect(await server(query, "two_factor_save($1, 'email', null, null, $2)", [next.id, hash("333444")])).toEqual({
+        ok: true,
+        backup_codes: false,
+      });
+      expect(await owes(next)).toBeNull();
     });
   });
 });
@@ -179,7 +210,11 @@ describe("a code from the authenticator app", () => {
       const fourth = (await start(query, second.id)) as { secret: string | null; wait_seconds: number };
       expect(fourth.secret).toBeNull();
       expect(fourth.wait_seconds).toBeGreaterThan(890);
-      expect(await query("select detail from public.audit_log where action = 'Two-factor code wrong'")).toHaveLength(1);
+      expect(
+        await query("select detail from public.audit_log where action = 'Two-factor code wrong' and entity_id = $1", [
+          a.id,
+        ]),
+      ).toHaveLength(1);
     });
   });
 
@@ -215,6 +250,9 @@ describe("a code by email", () => {
         first_name: "manager",
       });
       expect(await setUp(query, first.id, "999999")).toEqual({ ok: false, tries_left: 2, wait_seconds: 0 });
+      expect(await query("select hits from app.limits where key = 'wrong second steps:' || $1", [manager.id])).toEqual([
+        { hits: 1 },
+      ]);
       expect(await setUp(query, first.id, "111222")).toEqual({ ok: true, backup_codes: false });
       const second = await begin(query, manager);
       await send(query, second.id, "333444");
@@ -283,23 +321,20 @@ describe("a code by email", () => {
     });
   });
 
-  it("works without the server key for the demo company's people only, because preview links don't have it", async () => {
+  it("is skipped on preview links, which have no server key and open the demo company only", async () => {
     await withCustomer(async (query, a) => {
       const { manager } = a.people;
       const session = await begin(query, manager);
-      const own = (sql: string) => as(query, manager.signIn, () => refusal(query, sql), session.signIn);
-      for (const sql of [
-        `select public.two_factor_send('${session.id}', 'x')`,
-        `select public.two_factor_code_use('${session.id}', 'x', null)`,
-        `select public.two_factor_save('${session.id}', 'email', null, null, 'x')`,
-      ])
-        expect(await own(sql), sql).toBe("forbidden");
+      const skip = () =>
+        as(query, manager.signIn, () => refusal(query, "select public.second_step_skip()"), session.signIn);
+      expect(await skip()).toBe("forbidden");
       await query("alter table public.entities disable trigger guard");
       await query("update public.entities set is_demo = true where id = $1", [a.id]);
-      expect(await own(`select public.two_factor_send('${session.id}', 'x')`)).toBeUndefined();
-      expect(await own(`select public.two_factor_save('${session.id}', 'app', 'x', 1, null)`)).toBe("forbidden");
-      const other = await begin(query, a.people.admin);
-      expect(await own(`select public.two_factor_send('${other.id}', 'x')`), "another person's").toBe("forbidden");
+      expect(await skip()).toBeUndefined();
+      expect(await sees(query, manager, session.signIn)).toBe(3);
+      const mine = await as(query, manager.signIn, () => call(query, "public.my_two_factor()"), session.signIn);
+      expect(mine, "it isn't a real code").toMatchObject({ second_step: null, fresh: false, method: null });
+      expect(await sees(query, manager, (await begin(query, manager)).signIn), "another sign-in").toBe(0);
     });
   });
 });
@@ -356,7 +391,9 @@ describe("a backup code", () => {
       const third = await begin(query, owner);
       expect(await use(query, third.id, "code 3")).toEqual({ ok: false, tries_left: 2, wait_seconds: 0 });
       expect(await sees(query, owner, third.signIn)).toBe(0);
-      expect(await query("select action from public.audit_log where action = 'Backup code used'")).toHaveLength(1);
+      expect(
+        await query("select action from public.audit_log where action = 'Backup code used' and entity_id = $1", [a.id]),
+      ).toHaveLength(1);
     });
   });
 
@@ -506,6 +543,41 @@ describe("a remembered computer", () => {
   });
 });
 
+describe("a Super Admin", () => {
+  it("starts with the authenticator app only, so that a forgotten password can be reset by email", async () => {
+    await withCustomer(async (query, a) => {
+      expect(
+        await query("select two_factor_app as app, two_factor_email as email from public.roles where id = $1", [
+          (await query("select role_id from public.users where id = $1", [a.people.owner.id]))[0]!.role_id,
+        ]),
+      ).toEqual([{ app: true, email: false }]);
+      const [demo] = await query(
+        "select bool_or(r.two_factor_email) as email from public.roles r where r.base = 'super_admin'",
+      );
+      expect(demo, "the customers that were there before too").toEqual({ email: false });
+    });
+  });
+
+  it("is told while no backup code is left", async () => {
+    await withCustomer(async (query, a) => {
+      const { owner, admin } = a.people;
+      const session = await begin(query, owner);
+      const told = async (person: Person, signIn?: string) =>
+        (await as(query, person.signIn, () => call<{ no_backup_codes: boolean }>(query, "public.me()"), signIn))
+          .no_backup_codes;
+      expect(await setUpApp(query, session.id)).toEqual({ ok: true, backup_codes: true });
+      expect(await told(owner, session.signIn)).toBe(true);
+      const codes = Array.from({ length: 10 }, (_, i) => hash(`code ${i}`));
+      await server(query, "backup_codes_save($1, $2)", [session.id, codes]);
+      expect(await told(owner, session.signIn)).toBe(false);
+      await query("update public.backup_codes set used_at = now() where user_id = $1", [owner.id]);
+      expect(await told(owner, session.signIn)).toBe(true);
+      await setUpApp(query, (await begin(query, admin)).id);
+      expect(await told(admin)).toBe(false);
+    });
+  });
+});
+
 describe("the two-factor choices of a role", () => {
   const save = (
     query: Query,
@@ -551,7 +623,8 @@ describe("the two-factor choices of a role", () => {
       expect(await save(query, a.people.admin, "view_only", { grace: 0 })).toBeNull();
       expect(await twoFactor(query, a, "view_only")).toMatchObject({ later: false });
       const [row] = await query(
-        "select before_after from public.audit_log where action = 'Two-factor of a role changed'",
+        "select before_after from public.audit_log where action = 'Two-factor of a role changed' and entity_id = $1",
+        [a.id],
       );
       expect(row).toMatchObject({
         before_after: { before: { two_factor: "off" }, after: { two_factor: "mandatory" } },
@@ -564,7 +637,14 @@ describe("the two-factor choices of a role", () => {
       const { admin } = a.people;
       const session = await begin(query, admin);
       await setUpApp(query, session.id);
-      const weaker = [{ choice: "optional" }, { choice: "off" }, { app: false }, { days: 8 }, { may_turn_off: true }];
+      const weaker = [
+        { choice: "optional" },
+        { choice: "off" },
+        { app: false },
+        { email: false },
+        { days: 8 },
+        { may_turn_off: true },
+      ];
       await role(query, "manager", "remember_days = 7");
       await old(query, session.id);
       for (const choices of weaker)
@@ -582,10 +662,13 @@ describe("the two-factor choices of a role", () => {
     await withCustomer(async (query, a) => {
       await role(query, "admin", "two_factor = 'off'");
       expect(await save(query, a.people.admin, "admin")).toBe("set_up_first");
+      await query("update public.sessions set second_step_at = null where user_id = $1", [a.people.admin.id]);
+      // Without a second step of their own they couldn't enter the fresh code that this needs.
+      expect(await save(query, a.people.admin, "manager", { choice: "off" })).toBe("set_up_first");
     });
   });
 
-  it("are for those who may change roles, and never for the Super Admin role", async () => {
+  it("are for those who may change roles, and those of Super Admin for a Super Admin only", async () => {
     await withCustomer(async (query, a) => {
       expect(
         await as(query, a.people.manager.signIn, () =>
@@ -595,6 +678,16 @@ describe("the two-factor choices of a role", () => {
       const wrong = (choices: Partial<Record<string, unknown>>, base = "employee") =>
         save(query, a.people.owner, base, choices);
       await expect(wrong({ choice: "optional" }, "super_admin")).rejects.toThrow("invalid");
+    });
+    await withCustomer(async (query, a) => {
+      const session = await begin(query, a.people.admin);
+      await setUpApp(query, session.id);
+      await expect(save(query, a.people.admin, "super_admin", {}, session.signIn)).rejects.toThrow("forbidden");
+    });
+    await withCustomer(async (query, a) => {
+      const session = await begin(query, a.people.owner);
+      await setUpApp(query, session.id);
+      expect(await save(query, a.people.owner, "super_admin", { days: 1 }, session.signIn)).toBeNull();
     });
     for (const choices of [{ days: 31 }, { app: false, email: false }, { choice: "sometimes" }, { grace: 15 }])
       await withCustomer(async (query, a) => {
