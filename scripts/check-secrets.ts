@@ -122,7 +122,9 @@ const isKnown = (commit: string) => spawnSync("git", ["cat-file", "-e", `${commi
 
 /** Every version of every file since `base`, and every commit's message: a public repository shows its history too. */
 function scanHistory(base: string): Finding[] {
-  const commits = git("rev-list", isKnown(base) ? `${base}..HEAD` : "HEAD").split("\n").filter(Boolean);
+  const commits = git("rev-list", isKnown(base) ? `${base}..HEAD` : "HEAD")
+    .split("\n")
+    .filter(Boolean);
   return commits.flatMap((commit) => {
     const short = commit.slice(0, 7);
     const changed = ["diff-tree", "-r", "-m", "--root", "--no-commit-id", "--name-only", "--diff-filter=AMT", "-z"];
