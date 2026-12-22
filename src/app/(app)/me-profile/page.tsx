@@ -27,21 +27,23 @@ export default async function MyProfilePage() {
         title="My profile"
         description="Your User ID never changes. Your username is product-wide and you can change it. You can't change your own monitoring settings."
       />
-      <div className="grid g2">
-        <Panel title="Account">
-          <dl className="kv" style={{ marginBottom: 12 }}>
-            {facts.map(([name, value, mono]) => (
-              <div key={name} style={{ display: "contents" }}>
-                <dt>{name}</dt>
-                <dd className={mono ? "mono" : undefined}>{value ?? "—"}</dd>
-              </div>
-            ))}
-          </dl>
-          <UsernameForm username={me.username} />
-        </Panel>
-        <Panel title="Sign-in">
-          <TwoFactorRows mine={twoFactor} />
-        </Panel>
+      <div className="stack">
+        <div className="grid g2">
+          <Panel title="Account">
+            <dl className="kv" style={{ marginBottom: 12 }}>
+              {facts.map(([name, value, mono]) => (
+                <div key={name} style={{ display: "contents" }}>
+                  <dt>{name}</dt>
+                  <dd className={mono ? "mono" : undefined}>{value ?? "—"}</dd>
+                </div>
+              ))}
+            </dl>
+            <UsernameForm username={me.username} />
+          </Panel>
+          <Panel title="Sign-in">
+            <TwoFactorRows mine={twoFactor} />
+          </Panel>
+        </div>
         <MySessions sessions={sessions} timeZone={me.time_zone} />
       </div>
     </>

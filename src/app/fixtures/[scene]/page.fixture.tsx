@@ -9,6 +9,10 @@ import type { FrameProps } from "@/frame/types";
 import { DemoFrame } from "../demo-frame";
 import { FailedState } from "../failed-state";
 import { Teams } from "../teams";
+import { demoNow, demoPc, demoPcs } from "../pcs";
+import { AllPcsHead } from "@/modules/pcs/head";
+import { PcList } from "@/modules/pcs/list";
+import { OnePc } from "@/modules/pcs/one";
 
 async function createTeam(typed: FormData): Promise<SaveResult> {
   "use server";
@@ -43,7 +47,35 @@ const locationMaster = (state: ReactNode): Scene => ({
   ),
 });
 
+const allPcs = (state: ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "All PCs", link: "/mon-pcs" },
+  page: (
+    <>
+      <AllPcsHead />
+      {state}
+    </>
+  ),
+});
+
+const onePc = (number: string, stopsToday = 0): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: ["All PCs"], title: number, link: "/mon-pcs" },
+  page: <OnePc pc={demoPc(number)} stopsToday={stopsToday} when={demoNow} />,
+});
+
 const scenes: Record<string, Scene> = {
+  pcs: allPcs(<PcList mayInstall pcs={demoPcs} when={demoNow} />),
+  "pcs-loading": allPcs(<LoadingState />),
+  "pcs-empty": allPcs(<PcList mayInstall pcs={[]} when={demoNow} />),
+  "pcs-error": allPcs(<FailedState text="Couldn't load PCs." />),
+  "pc-clock": onePc("PC-010"),
+  "pc-offline": onePc("PC-012"),
+  "pc-stopped": onePc("PC-016", 3),
+  "pc-unassigned": onePc("PC-028"),
+  "pc-waiting": onePc("PC-029"),
   "not-found": {
     module: "mon",
     menu: "mon",

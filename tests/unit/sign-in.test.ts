@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readdirSync } from "node:fs";
 import { deviceFrom } from "@/modules/sign-in/device";
-import { appPages, isAppPage, safeNext, siteAddress } from "@/modules/sign-in/addresses";
+import { appPages, isAppPage, recordPages, safeNext, siteAddress } from "@/modules/sign-in/addresses";
 import { passwordProblem, tooManyTries, usernameProblem, wrongDetails } from "@/modules/sign-in/words";
 import { sendEmail } from "@/lib/email";
 
@@ -61,6 +61,19 @@ describe("where a person goes after signing in", () => {
       expect(safeNext(address), String(address)).toBe("/");
   });
 
+  it("is never another website, however the address is dressed up", () => {
+    for (const address of [
+      "/me-profile/..//example.com",
+      "/pc-/..//example.com",
+      "/pc/..//example.com",
+      "/pc-\\..\\\\example.com",
+      "/pc-/%2e%2e//example.com",
+      "/pc-/.\t.//example.com",
+    ])
+      expect(safeNext(address), address).toBe("/");
+    expect(safeNext("/pc-PC-001/../mon-pcs?a=1#b")).toBe("/mon-pcs?a=1#b");
+  });
+
   it("is the site they chose, on the live addresses only", () => {
     expect(siteAddress("monitor", "work.daydesk.in")).toBe("https://monitor.daydesk.in");
     expect(siteAddress("work", "www.daydesk.in")).toBe("https://work.daydesk.in");
@@ -76,6 +89,15 @@ describe("where a person goes after signing in", () => {
     expect(pages.length).toBeGreaterThan(0);
     for (const page of pages) expect(isAppPage(page), page).toBe(true);
     for (const page of appPages) expect(pages).toContain(page);
+    for (const [address, folder] of Object.entries(recordPages)) {
+      expect(
+        pages.some((page) => page.startsWith(`${folder}[`)),
+        folder,
+      ).toBe(true);
+      expect(isAppPage(`${address}1`)).toBe(true);
+      // The rewrite in next.config.ts takes capitals too.
+      expect(isAppPage(`${address.toUpperCase()}1`)).toBe(true);
+    }
     expect(isAppPage("/sign-in")).toBe(false);
   });
 });

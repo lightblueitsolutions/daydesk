@@ -1,7 +1,7 @@
 import type { IconName } from "@/ui/icon";
 import type { Mark } from "@/ui/marks";
 
-export type MenuLink = { href: string; label: string; icon: IconName; count?: number };
+export type MenuLink = { href: string; label: string; icon: IconName; count?: number | Promise<number> };
 
 /** A place or a project: its mark says how it is doing. */
 export type MenuRecord = { href: string; label: string } & ({ icon: IconName } | { mark: Mark });

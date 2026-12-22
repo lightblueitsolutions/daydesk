@@ -491,6 +491,40 @@ describe("a PC's own rules", () => {
   });
 });
 
+describe("a big customer", () => {
+  it("lists 2,000 PCs with their people and places inside a second, for an Admin and for a Manager", async () => {
+    await withCustomer(async (query, a) => {
+      await query(
+        `insert into public.users (entity_id, user_number, first_name, last_name, role_id, home_location_id, area_id, status)
+         select entity_id, app.new_user_number(), 'Person', n::text, role_id, home_location_id, area_id, 'active'
+         from public.users cross join generate_series(1, 500) n where id = $1`,
+        [a.people.employee.id],
+      );
+      await query(
+        `insert into public.areas (entity_id, location_id, name) select $1, $2, 'Area ' || n from generate_series(1, 300) n`,
+        [a.id, a.locations.head],
+      );
+      await query(
+        `insert into public.pcs (entity_id, sequence, windows_name, windows_version, program_version, seat_state, pc_use,
+           ownership, location_id, area_id)
+         select $1, 100 + n, 'BIG', '10.0', '0.1.0', 'ok', 'shared', 'company', $2, $3 from generate_series(1, 2000) n`,
+        [a.id, a.locations.head, a.areas.sales],
+      );
+      await query("set local statement_timeout = '1s'");
+      for (const person of [a.people.admin, a.people.manager]) {
+        const [seen] = await as(query, person.signIn, () =>
+          query(
+            `select count(*)::int as pcs, count(l.name)::int as placed from public.pcs p
+             left join public.areas ar on ar.id = p.area_id left join public.locations l on l.id = ar.location_id
+             left join public.users u on u.id = p.person_id where p.windows_name = 'BIG'`,
+          ),
+        );
+        expect(seen).toEqual({ pcs: 2000, placed: 2000 });
+      }
+    });
+  });
+});
+
 describe("Demo Exports", () => {
   it("has the prototype's 30 PCs, and the next one to join is PC-031", async () => {
     await trial(pool, async (query) => {

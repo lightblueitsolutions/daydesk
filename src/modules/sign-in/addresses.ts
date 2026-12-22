@@ -1,7 +1,10 @@
 export type Site = "monitor" | "work";
 
 /** Every page behind the sign-in. A test compares this list with the pages themselves. */
-export const appPages = ["/me-profile", "/set-security", "/set-handover"] as const;
+export const appPages = ["/me-profile", "/mon-pcs", "/set-security", "/set-handover"] as const;
+
+/** Pages for one record. The prototype's address, such as /pc-PC-001, leads to a page in a folder of its own. */
+export const recordPages = { "/pc-": "/pc/" } as const;
 
 /** Says how the sign-in went, until the next page has shown it. */
 export const arrivedCookie = "arrived";
@@ -9,12 +12,19 @@ export const arrivedCookie = "arrived";
 /** Where a person lands. */
 export const firstPage = "/me-profile";
 
-export const isAppPage = (path: string) => appPages.some((page) => path === page || path.startsWith(`${page}/`));
+export const isAppPage = (path: string) =>
+  appPages.some((page) => path === page || path.startsWith(`${page}/`)) ||
+  Object.entries(recordPages)
+    .flat()
+    .some((start) => path.toLowerCase().startsWith(start));
 
 /** The page a person wanted before they were asked to sign in. Anything that isn't one of ours becomes the first page. */
 export function safeNext(asked: string | null | undefined) {
-  if (!asked || !/^\/[\w-]/.test(asked)) return "/";
-  return isAppPage(asked.split(/[?#]/)[0]!) ? asked : "/";
+  const here = "https://daydesk.invalid";
+  if (!asked?.startsWith("/") || !URL.canParse(asked, here)) return "/";
+  // Checked as a browser reads it: ".." and "\\" can turn one of our pages into another website.
+  const { origin, pathname, search, hash } = new URL(asked, here);
+  return origin === here && isAppPage(pathname) ? pathname + search + hash : "/";
 }
 
 /** Where a sign-in leads. */

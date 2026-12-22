@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { Suspense, use, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { Icon } from "@/ui/icon";
 import { StatusMark } from "@/ui/marks";
 import type { Menu as MenuContents, MenuLink, MenuRecord } from "./types";
@@ -68,9 +68,19 @@ function MenuItem({ link, here }: { link: MenuLink | MenuRecord; here: boolean }
     <Link href={link.href} className={here ? "on" : undefined} aria-current={here ? "page" : undefined}>
       {"mark" in link ? <StatusMark kind={link.mark} /> : <Icon name={link.icon} size={14} />}
       <span>{link.label}</span>
-      {"count" in link && Boolean(link.count) && <span className="count">{link.count}</span>}
+      {"count" in link && link.count !== undefined && (
+        <Suspense>
+          <Count of={link.count} />
+        </Suspense>
+      )}
     </Link>
   );
+}
+
+/** A number that is still on its way holds nothing else up. */
+function Count({ of }: { of: number | Promise<number> }) {
+  const number = typeof of === "number" ? of : use(of);
+  return number > 0 && <span className="count">{number}</span>;
 }
 
 type GroupProps = { name: string; open: boolean; holdsPage: boolean; heading: ReactNode; children: ReactNode };
