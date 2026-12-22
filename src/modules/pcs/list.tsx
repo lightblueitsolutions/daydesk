@@ -1,0 +1,117 @@
+"use client";
+
+import { useState } from "react";
+import { Chips } from "@/ui/chips";
+import { Icon } from "@/ui/icon";
+import { Badge, Tag } from "@/ui/marks";
+import { Panel } from "@/ui/page";
+import { EmptyState } from "@/ui/states";
+import { Table } from "@/ui/table";
+import {
+  clockMinutesOff,
+  count,
+  filters,
+  lastSeen,
+  matches,
+  ownershipWords,
+  stateOf,
+  useWords,
+  type Filter,
+  type Pc,
+  type When,
+} from "./pc";
+
+/** Every PC the person may see, in the order given, with one panel for each location. */
+export function PcList({ pcs, when, mayInstall }: { pcs: Pc[]; when: When; mayInstall: boolean }) {
+  const [filter, setFilter] = useState<Filter>("all");
+  if (!pcs.length)
+    return (
+      <EmptyState
+        text={mayInstall ? "No PCs yet. Download the program and install it on a PC." : "No PCs to show yet."}
+      />
+    );
+
+  const waiting = pcs.filter((pc) => pc.seat === "waiting").length;
+  const shown = pcs.filter((pc) => matches(pc, filter, when));
+  const placeOf = (pc: Pc) => pc.location ?? "Unassigned";
+  const panels = [...new Set(shown.map(placeOf))].map((place) => ({
+    place,
+    there: shown.filter((pc) => placeOf(pc) === place),
+  }));
+  return (
+    <div className="stack">
+      {waiting > 0 && (
+        <div className="ban">
+          <Icon name="warning" />
+          <span className="sp">
+            <b>{waiting === 1 ? "1 PC is waiting for a seat." : `${waiting} PCs are waiting for a seat.`}</b>{" "}
+            {waiting === 1 ? "It captures" : "They capture"} nothing until a seat is free.
+          </span>
+        </div>
+      )}
+      <Chips label="Show" options={filters} chosen={filter} choose={setFilter} />
+      {panels.map(({ place, there }) => (
+        <Panel key={place} title={`${place} · ${count(there.length, "PC")}`} flush>
+          <Table
+            rows={there}
+            rowKey={(pc) => pc.number}
+            href={(pc) => `/pc-${pc.number}`}
+            empty="Nothing to show."
+            columns={[
+              { head: "PC", cell: (pc) => <span className="mono">{pc.number}</span> },
+              { head: "Name", cell: (pc) => <span className="mono">{pc.windowsName}</span> },
+              { head: "Area", cell: (pc) => pc.area ?? "—" },
+              { head: "Use", cell: (pc) => (pc.use ? useWords[pc.use] : "—") },
+              { head: "Ownership", cell: ownership },
+              { head: "Who", cell: who },
+              {
+                head: "Status",
+                cell: (pc) => {
+                  const [kind, words] = stateOf(pc, when);
+                  return <Badge kind={kind}>{words}</Badge>;
+                },
+              },
+              { head: "Last seen", cell: (pc) => <span className="mono">{lastSeen(pc, when)}</span> },
+              {
+                head: "Version",
+                cell: (pc) => (
+                  <>
+                    <span className="mono">{pc.programVersion}</span>
+                    {clockMinutesOff(pc) > 0 && (
+                      <>
+                        {" "}
+                        <Badge kind="warning">{`Clock ${clockMinutesOff(pc)} min off`}</Badge>
+                      </>
+                    )}
+                  </>
+                ),
+              },
+            ]}
+          />
+        </Panel>
+      ))}
+      {!shown.length && (
+        <div className="card">
+          <div className="empty">No PCs match this filter.</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ownership({ ownership }: Pc) {
+  if (!ownership) return "—";
+  return ownership === "employee" ? (
+    <>
+      {ownershipWords.employee} <Tag>BYOD</Tag>
+    </>
+  ) : (
+    ownershipWords.company
+  );
+}
+
+function who(pc: Pc) {
+  if (pc.seat === "unassigned") return <Badge kind="warning">Unassigned</Badge>;
+  if (pc.use === "shared") return <span className="subtle">Credited to the PC</span>;
+  return pc.person ?? "—";
+}

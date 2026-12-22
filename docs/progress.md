@@ -9,7 +9,7 @@ The order and the tests for each milestone are in 06-build-plan.md.
 | M0.2 Look and frame | Done | The rail, menu, top bar, banner, table, pop-up, notifications panel and the four states are within 2% of the prototype at 1,280 px, light and dark; the table also on a phone. |
 | M0.3 Customers kept apart | Done | Every table is tested with customer A against customer B. Demo Exports is in place with the prototype's made-up people. |
 | M0.4 Sign-in | Built, waiting for release | Sign in, forgot password, emailed codes, invitations, first-time password, session ended, and the Account part of My profile. The screens are within 2% of the prototype at 1,280 px, light and dark. |
-| M1 The program joins and stays alive | In progress | The Windows program, its tables, its checked functions and its addresses on the site are built. An install trial on Windows 10 passed, against a stand-in server. S13 and S14 come next, then the tests on a real PC below. |
+| M1 The program joins and stays alive | Built, waiting for the tests on a real PC | The Windows program, its tables, its checked functions and its addresses on the site are built. An install trial on Windows 10 passed, against a stand-in server. All PCs (S13) and One PC's health (S14) are within 2% of the prototype at 1,280 px, light and dark. What only a real PC can prove is listed below. |
 
 ## Stand-ins
 
