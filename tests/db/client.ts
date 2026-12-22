@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import pg from "pg";
 
 // The temporary database only. Tests wipe data, so they refuse any other address.
@@ -32,8 +33,19 @@ export async function trial<T>(pool: pg.Pool, work: (query: Query) => Promise<T>
  * Does the work as the API does it for a signed-in person, or for a visitor when there is no sign-in. The made-up people's
  * sessions carry the same number as their sign-in, unless a test names another one.
  */
-export const as = <T>(query: Query, signIn: string | null, work: () => Promise<T>, session = signIn) =>
-  withRole(query, signIn ? "authenticated" : "anon", { sub: signIn, session_id: session }, work);
+export const as = <T>(
+  query: Query,
+  signIn: string | null,
+  work: () => Promise<T>,
+  session = signIn,
+  firstStep = "password",
+) =>
+  withRole(
+    query,
+    signIn ? "authenticated" : "anon",
+    { sub: signIn, session_id: session, amr: [{ method: firstStep }] },
+    work,
+  );
 
 /** Does the work as DayDesk's own server does it, with the server key. */
 export const asServer = <T>(query: Query, work: () => Promise<T>) => withRole(query, "service_role", {}, work);
@@ -48,6 +60,20 @@ async function withRole<T>(query: Query, role: string, claims: Row, work: () => 
     await query("select set_config('request.jwt.claims', '', true)").catch(() => {});
   }
 }
+
+export const hash = (text: string) => createHash("sha256").update(text).digest("hex");
+
+/** What one function answers. */
+export const call = async <T = Row>(query: Query, sql: string, values: unknown[] = []) =>
+  (await query<{ answer: T }>(`select ${sql} as answer`, values))[0]!.answer;
+
+/** A fresh sign-in, as the sign-in service writes it down. */
+export const signedIn = async (query: Query, person: { signIn: string }) =>
+  (
+    await query<{ id: string }>("insert into auth.sessions (id, user_id) values (gen_random_uuid(), $1) returning id", [
+      person.signIn,
+    ])
+  )[0]!.id;
 
 /** The error a statement gives. The transaction can go on afterwards. */
 export async function refusal(query: Query, sql: string, values?: unknown[]) {

@@ -1,14 +1,10 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
-import { as, asServer, createPool, refusal, trial, type Query, type Row } from "./client";
+import { as, asServer, call, createPool, hash, refusal, signedIn, trial, type Query, type Row } from "./client";
 import { createCustomer, createTwoCustomers, type Customer, type Person } from "./two-customers";
 
 const pool = createPool();
 afterAll(() => pool.end());
-
-const hash = (text: string) => createHash("sha256").update(text).digest("hex");
-const call = async <T = Row>(query: Query, sql: string, values: unknown[]) =>
-  (await query<{ answer: T }>(`select ${sql} as answer`, values))[0]!.answer;
 
 type Start = {
   address: string | null;
@@ -121,14 +117,6 @@ describe("signing in", () => {
     });
   });
 });
-
-/** A fresh sign-in, as the sign-in service writes it down. */
-const signedIn = async (query: Query, person: Person) =>
-  (
-    await query<{ id: string }>("insert into auth.sessions (id, user_id) values (gen_random_uuid(), $1) returning id", [
-      person.signIn,
-    ])
-  )[0]!.id;
 
 describe("a session", () => {
   const begin = (query: Query, person: Person, session: string) =>
