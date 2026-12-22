@@ -1,0 +1,35 @@
+name: Live check
+
+# Opens the live site after each release and checks that it shows this version.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      send_test_error:
+        description: Send one test error to Sentry
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-check
+  cancel-in-progress: true
+
+jobs:
+  live:
+    name: Live site
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --config playwright.live.config.ts --trace off
+        env:
+          EXPECTED_VERSION: ${{ github.sha }}
+          SEND_TEST_ERROR: ${{ inputs.send_test_error }}

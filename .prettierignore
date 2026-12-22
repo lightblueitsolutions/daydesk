@@ -1,0 +1,5 @@
+# Approved files, kept exactly as they were given, and tables that are easier to read unpadded
+docs/
+prototype/
+package-lock.json
+.next/
