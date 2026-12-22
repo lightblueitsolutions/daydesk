@@ -2,4 +2,4 @@
 
 import { ErrorState } from "@/ui/states";
 
-export const FailedState = () => <ErrorState retry={() => location.reload()} />;
+export const FailedState = ({ text }: { text?: string }) => <ErrorState text={text} retry={() => location.reload()} />;
