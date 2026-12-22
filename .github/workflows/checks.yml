@@ -1,0 +1,114 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  DO_NOT_TRACK: "1"
+
+jobs:
+  style:
+    name: Format and code rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+
+  types:
+    name: Types
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - run: npm run types
+
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - run: npm test
+
+  database:
+    name: Database tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      # A temporary database with made-up data. It never touches production: Supabase applies
+      # supabase/migrations there by itself when a pull request merges.
+      - name: Start the temporary database
+        run: npx supabase start
+      - run: npm run test:db
+      - name: Delete the temporary database
+        if: always()
+        run: npx supabase stop --no-backup
+
+  browser:
+    name: Build and browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - run: npm run build:test
+      - run: npx playwright install --only-shell chromium
+      - run: npm run test:browser
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with: { name: browser-tests, path: test-results, retention-days: 7 }
+
+  secrets:
+    name: Secret check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v6
+        with: { node-version: 26 }
+      - name: Look for keys in every file and in every commit of this change
+        run: node scripts/check-secrets.ts "$BASE"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+
+  # The one check that the rule on main needs. A failed, cancelled or skipped check fails it.
+  all:
+    name: All checks passed
+    if: always()
+    needs: [style, types, unit, database, browser, secrets]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
