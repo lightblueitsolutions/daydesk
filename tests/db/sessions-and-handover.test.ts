@@ -216,6 +216,7 @@ describe("handing over Super Admin", () => {
     await withCustomer(async (query, a) => {
       const { owner, manager } = a.people;
       expect(await start(query, a)).toBeUndefined();
+      expect(await own(query, manager, "me()")).toMatchObject({ handover: true });
       expect(await confirm(query, owner, theirs), "the other person's code").toEqual({ ok: false, tries_left: 2 });
       expect(await confirm(query, owner, mine)).toMatchObject({ ok: true, finished: false });
       expect(await base(query, owner)).toBe("super_admin");

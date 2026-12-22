@@ -397,6 +397,8 @@ describe("the person's own two-factor page", () => {
       const session = await begin(query, manager);
       expect(await mine(query, manager, session.signIn)).toEqual({
         session: session.id,
+        user_id: manager.id,
+        may_set_up: true,
         second_step: "set_up",
         first_step: "password",
         choice: "mandatory",
@@ -419,6 +421,8 @@ describe("the person's own two-factor page", () => {
       await old(query, session.id);
       expect(await mine(query, manager, session.signIn)).toMatchObject({ fresh: false });
       expect(await mine(query, owner, (await begin(query, owner)).signIn)).toMatchObject({ backup_codes: 0 });
+      await role(query, "manager", "two_factor = 'off'");
+      expect(await mine(query, manager, session.signIn)).toMatchObject({ may_set_up: false });
     });
   });
 });

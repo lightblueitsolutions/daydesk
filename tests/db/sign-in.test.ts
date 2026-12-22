@@ -205,6 +205,18 @@ describe("a session", () => {
     });
   });
 
+  it("counts as used when the person moves between pages, which only asks who they are", async () => {
+    await withCustomer(async (query, a) => {
+      await query("update public.sessions set last_active_at = now() - interval '2 hours'");
+      await as(query, a.people.employee.signIn, () => query("select public.me()"));
+      expect(
+        await query("select id from public.sessions where last_active_at = now() and user_id = $1", [
+          a.people.employee.id,
+        ]),
+      ).toHaveLength(1);
+    });
+  });
+
   it("notes when it was last used, at most once a minute", async () => {
     await withCustomer(async (query, a) => {
       const { owner } = a.people;
@@ -617,6 +629,7 @@ describe("what the pages know about the person", () => {
         company: "Customer A",
         org_id: "7302948156",
         two_factor_by: null,
+        handover: false,
         rights: ["work.view"],
       });
       const owner = (await me(a.people.owner)) as { rights: string[] };

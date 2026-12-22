@@ -399,8 +399,7 @@ begin
   end if;
   if (new_kind = 'app' and auth.role() is distinct from 'service_role')
     or not (case new_kind when 'app' then role.two_factor_app else role.two_factor_email end)
-    -- Someone who may change roles sets it up before they ask it of their own role.
-    or (role.two_factor = 'off' and not app.role_may(role, 'roles.manage'))
+    or not app.may_set_up(role)
   then
     raise exception 'forbidden';
   end if;
@@ -436,6 +435,13 @@ begin
     select from public.role_permissions p where p.role_id = (role).id and p.permission = role_may.permission);
 end $$;
 
+-- Someone who may change roles sets it up before they ask it of their own role.
+create function app.may_set_up(role public.roles) returns boolean
+language plpgsql stable set search_path = '' as $$
+begin
+  return (role).two_factor <> 'off' or app.role_may(role, 'roles.manage');
+end $$;
+
 -- Answers why it stayed on, or nothing.
 create function public.two_factor_off() returns text
 language plpgsql volatile security definer set search_path = '' as $$
@@ -467,7 +473,8 @@ declare
 begin
   return (
     select jsonb_build_object(
-      'session', mine.id, 'second_step', app.second_step(mine), 'first_step', mine.first_step,
+      'session', mine.id, 'user_id', mine.user_id, 'second_step', app.second_step(mine), 'first_step', mine.first_step,
+      'may_set_up', app.may_set_up(role),
       'choice', role.two_factor, 'app', role.two_factor_app, 'email', role.two_factor_email,
       'method', app.usable_method(mine.user_id, role), 'remember_days', role.remember_days,
       'may_turn_off', role.two_factor = 'optional' and role.two_factor_may_turn_off and not l.two_factor_locked,
@@ -573,6 +580,16 @@ begin
   return jsonb_build_object('must_change_password', login.force_password_reset, 'second_step', app.second_step(mine));
 end $$;
 
+create function app.session_used(session public.sessions) returns void
+language plpgsql volatile set search_path = '' as $$
+begin
+  update public.sessions set last_active_at = now()
+    where id = session.id and last_active_at < now() - interval '1 minute';
+  if found then
+    update public.users set last_active_at = now() where id = session.user_id;
+  end if;
+end $$;
+
 create or replace function public.session_check() returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -581,19 +598,20 @@ begin
   if mine.id is null then
     return null;
   end if;
-  update public.sessions set last_active_at = now()
-    where id = mine.id and last_active_at < now() - interval '1 minute';
-  if found then
-    update public.users set last_active_at = now() where id = mine.user_id;
-  end if;
+  perform app.session_used(mine);
   return (
     select jsonb_build_object('must_change_password', force_password_reset, 'second_step', app.second_step(mine))
     from public.user_logins where user_id = mine.user_id);
 end $$;
 
 create or replace function public.me() returns jsonb
-language plpgsql stable security definer set search_path = '' as $$
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  me constant uuid := app.my_user_id();
 begin
+  if me is not null then
+    perform app.session_used(app.my_session());
+  end if;
   return (
     select jsonb_build_object(
       'id', u.id, 'user_number', u.user_number, 'name', trim(u.first_name || ' ' || u.last_name),
@@ -605,6 +623,7 @@ begin
       -- The day two-factor starts, for someone who still has to set it up.
       'two_factor_by', case when r.two_factor = 'mandatory' and r.two_factor_from > now()
         and app.usable_method(u.id, r) is null then r.two_factor_from end,
+      'handover', (app.open_handover(u.id)).id is not null,
       'rights', case when r.base = 'super_admin'
         then (select jsonb_agg(p.key order by p.key) from app.permissions p)
         else (select coalesce(jsonb_agg(p.permission order by p.permission), '[]') from public.role_permissions p
@@ -616,7 +635,7 @@ begin
     join public.locations place on place.id = u.home_location_id
     join public.areas a on a.id = u.area_id
     left join public.users m on m.id = u.reporting_manager_id
-    where u.id = app.my_user_id());
+    where u.id = me);
 end $$;
 
 -- As before, and the email to the account owner can be switched off.
