@@ -1,0 +1,53 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { RecordName } from "@/frame/record-name";
+import { getPersonDay } from "@/modules/activity/data";
+import { chosenDay, dateIn } from "@/modules/activity/day";
+import { backToPeople, userNumber } from "@/modules/activity/head";
+import { PersonDay } from "@/modules/activity/person";
+import { getMe } from "@/modules/me/data";
+import { whenOf } from "@/modules/pcs/pc";
+import { firstPage } from "@/modules/sign-in/addresses";
+import { NotFound } from "@/ui/not-found";
+import { PageHead } from "@/ui/page";
+import { LoadingState } from "@/ui/states";
+
+type Props = { params: Promise<{ number: string }>; searchParams: Promise<{ day?: string | string[] }> };
+
+// A name in the title would also stand in the browser's history, on a PC that others may use.
+export const metadata: Metadata = { title: "Person" };
+export const instant = false;
+
+/** Opened as /person-40128301 (next.config.ts). */
+export default async function PersonPage({ params, searchParams }: Props) {
+  const [me, typed, asked] = await Promise.all([getMe(), params, searchParams]);
+  if (!me.rights.includes("monitoring.view")) return <NotFound home={firstPage} />;
+  const number = userNumber(typed.number);
+  if (!number) return <NotFound home={backToPeople().href} />;
+  const today = dateIn(me.time_zone);
+  const day = chosenDay(asked.day, today);
+  return (
+    // Not keyed by day: the page stays while another day loads, and with it the picker that the keyboard is on.
+    <Suspense
+      fallback={
+        <>
+          <PageHead back={backToPeople(day)} title="Person" />
+          <LoadingState />
+        </>
+      }
+    >
+      <One number={number} day={day} today={today} timeZone={me.time_zone} />
+    </Suspense>
+  );
+}
+
+async function One({ number, timeZone, ...days }: { number: string; day: string; today: string; timeZone: string }) {
+  const person = await getPersonDay(number, days.day);
+  if (!person) return <NotFound home={backToPeople().href} />;
+  return (
+    <>
+      <RecordName name={person.name} />
+      <PersonDay person={person} {...days} when={whenOf(new Date().toISOString(), timeZone)} />
+    </>
+  );
+}

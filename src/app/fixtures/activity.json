@@ -1,0 +1,362 @@
+{
+  "hidden": 3,
+  "people": [
+    [
+      "40128338",
+      "Divya Nair",
+      "Office Admin",
+      "interactive",
+      false,
+      "Head Office",
+      "Front Desk",
+      "working",
+      ["09:36", "18:17", 380, 140, 40, 10, 200, 20, 47120, 36, 223, 10]
+    ],
+    [
+      "40128375",
+      "Rahul Varma",
+      "Sales Manager",
+      "interactive",
+      false,
+      "Head Office",
+      "Sales",
+      "working",
+      ["09:03", "18:10", 480, 70, 40, 0, 460, 0, 56544, 33, 375, 15]
+    ],
+    [
+      "40128412",
+      "Sneha Kurian",
+      "Purchase Manager",
+      "interactive",
+      false,
+      "Head Office",
+      "Purchase",
+      "working",
+      ["09:22", "18:44", 470, 70, 40, 30, 400, 20, 56823, 44, 321, 8]
+    ],
+    [
+      "40128449",
+      "Thomas Mathew",
+      "Accounts Manager",
+      "interactive",
+      false,
+      "Head Office",
+      "Accounts",
+      "idle",
+      ["09:14", "18:19", 430, 120, 40, 0, 360, 20, 42656, 33, 241, 9]
+    ],
+    [
+      "40128486",
+      "Faizal Rahman",
+      "Logistics Manager",
+      "interactive",
+      false,
+      "Port Office",
+      "Documentation",
+      "working",
+      ["09:19", "18:25", 420, 120, 40, 10, 300, 40, 41664, 30, 296, 8]
+    ],
+    [
+      "40128523",
+      "Priya Deshpande",
+      "Branch Manager, Mumbai",
+      "interactive",
+      false,
+      "Mumbai Branch",
+      "Sales",
+      "working",
+      ["09:20", "18:47", 470, 80, 40, 20, 320, 70, 43710, 26, 273, 7]
+    ],
+    [
+      "40128597",
+      "Meera Pillai",
+      "Senior Sales Executive",
+      "interactive",
+      false,
+      "Head Office",
+      "Sales",
+      "working",
+      ["09:18", "19:22", 480, 120, 40, 10, 410, 30, 46128, 31, 330, 7]
+    ],
+    [
+      "40128634",
+      "Karthik Iyer",
+      "Sales Executive",
+      "interactive",
+      false,
+      "Head Office",
+      "Sales",
+      "idle",
+      ["09:49", "18:53", 430, 120, 40, 0, 140, 110, 49321, 35, 341, 7]
+    ],
+    [
+      "40128671",
+      "Nikhil Das",
+      "Sales Executive",
+      "background",
+      true,
+      "Head Office",
+      "Sales",
+      "working",
+      ["09:09", "18:13", 460, 90, 40, 0, 310, 20, 75578, 59, 359, 11]
+    ],
+    [
+      "40128708",
+      "Fathima Noor",
+      "Sales Executive",
+      "interactive",
+      false,
+      "Head Office",
+      "Sales",
+      "working",
+      ["09:56", "19:28", 460, 100, 60, 20, 300, 50, 72726, 55, 283, 14]
+    ],
+    [
+      "40128745",
+      "Ayesha Siddiqui",
+      "Sales Executive",
+      "interactive",
+      false,
+      "Mumbai Branch",
+      "Sales",
+      "working",
+      ["09:26", "18:25", 420, 100, 40, 20, 330, 20, 46872, 41, 262, 8]
+    ],
+    ["40128782", "Rohan Kulkarni", "Sales Executive", "background", true, "Mumbai Branch", "Sales", "offline", null],
+    [
+      "40128819",
+      "Vishnu Prasad",
+      "Purchase Executive",
+      "interactive",
+      false,
+      "Head Office",
+      "Purchase",
+      "working",
+      ["09:29", "18:21", 420, 90, 40, 30, 320, 30, 42966, 30, 275, 11]
+    ],
+    [
+      "40128856",
+      "Lakshmi Menon",
+      "Purchase Executive",
+      "background",
+      true,
+      "Head Office",
+      "Purchase",
+      "working",
+      ["09:38", "18:34", 430, 110, 40, 0, 360, 30, 54653, 38, 255, 15]
+    ],
+    [
+      "40128893",
+      "Sameer Khan",
+      "Purchase Executive",
+      "interactive",
+      false,
+      "Warehouse",
+      "Stores",
+      "idle",
+      ["09:35", "19:21", 440, 120, 40, 30, 310, 30, 36828, 24, 325, 9]
+    ],
+    [
+      "40128930",
+      "Joseph Antony",
+      "Accounts Executive",
+      "background",
+      true,
+      "Head Office",
+      "Accounts",
+      "working",
+      ["09:27", "18:52", 480, 90, 40, 0, 230, 130, 43152, 30, 355, 10]
+    ],
+    [
+      "40128967",
+      "Reshma Krishnan",
+      "Accounts Executive",
+      "interactive",
+      false,
+      "Head Office",
+      "Accounts",
+      "working",
+      ["09:21", "18:15", 380, 150, 40, 10, 300, 40, 36518, 33, 231, 7]
+    ],
+    [
+      "40129004",
+      "Sanjay Patil",
+      "Accounts Executive",
+      "interactive",
+      false,
+      "Mumbai Branch",
+      "Accounts",
+      "working",
+      ["09:26", "18:39", 470, 80, 40, 10, 330, 50, 34968, 24, 375, 6]
+    ],
+    [
+      "40129041",
+      "Anjali Thomas",
+      "Documentation Executive",
+      "interactive",
+      false,
+      "Port Office",
+      "Documentation",
+      "working",
+      ["09:16", "18:49", 500, 70, 40, 10, 250, 60, 48050, 31, 375, 7]
+    ],
+    [
+      "40129078",
+      "Ravi Shankar",
+      "Documentation Executive",
+      "background",
+      true,
+      "Port Office",
+      "Documentation",
+      "working",
+      ["09:43", "18:15", 450, 70, 40, 0, 300, 40, 50220, 34, 317, 8]
+    ],
+    [
+      "40129115",
+      "Suresh Babu",
+      "Dispatch Supervisor",
+      "background",
+      true,
+      "Warehouse",
+      "Dispatch",
+      "working",
+      ["08:08", "17:14", 470, 80, 40, 0, 410, 40, 56823, 40, 311, 10]
+    ],
+    [
+      "40129152",
+      "Manoj Kumar",
+      "Stores Assistant",
+      "background",
+      true,
+      "Warehouse",
+      "Stores",
+      "working",
+      ["14:06", "22:57", 400, 140, 40, 0, 320, 30, 53320, 37, 284, 13]
+    ],
+    [
+      "40129189",
+      "Biju George",
+      "Quality Inspector",
+      "background",
+      true,
+      "Warehouse",
+      "Quality",
+      "working",
+      ["09:14", "18:11", 460, 80, 40, 0, 400, 20, 65596, 51, 269, 13]
+    ],
+    [
+      "40129226",
+      "Shalini Raj",
+      "Front Desk Executive",
+      "interactive",
+      false,
+      "Head Office",
+      "Front Desk",
+      "working",
+      ["09:19", "18:54", 510, 60, 40, 10, 270, 60, 42687, 30, 377, 14]
+    ],
+    [
+      "40129263",
+      "Aditya Rao",
+      "Graphic Designer",
+      "interactive",
+      false,
+      "Head Office",
+      "Marketing",
+      "working",
+      ["09:44", "18:47", 440, 80, 40, 30, 310, 70, 36828, 24, 348, 8]
+    ],
+    [
+      "40129300",
+      "Neha Bhat",
+      "Content Executive",
+      "interactive",
+      false,
+      "Head Office",
+      "Marketing",
+      "not_in_account",
+      ["09:44", "18:04", 430, 60, 40, 10, 360, 30, 43989, 29, 316, 14]
+    ],
+    [
+      "40129337",
+      "Pooja Shetty",
+      "Front Desk Executive",
+      "background",
+      true,
+      "Mumbai Branch",
+      "Front Desk",
+      "working",
+      ["09:10", "18:57", 510, 80, 40, 0, 350, 70, 55335, 36, 385, 7]
+    ],
+    [
+      "40129374",
+      "Deepak Nambiar",
+      "Dispatch Executive",
+      "interactive",
+      false,
+      "Port Office",
+      "Dispatch",
+      "idle",
+      ["09:28", "19:20", 490, 110, 40, 0, 300, 40, 36456, 24, 386, 7]
+    ]
+  ],
+  "days": [
+    {
+      "number": "40128634",
+      "teams": ["Sales"],
+      "from": 590,
+      "slots": "pnnippiunpuppnnpppiubbbbupnninnnnippnuinpnunuiuunpnuinu",
+      "hours": [
+        [9, 1575, 70],
+        [10, 3150, 140],
+        [11, 4725, 210],
+        [12, 3938, 175],
+        [13, 1575, 70],
+        [14, 3938, 175],
+        [15, 3938, 175],
+        [16, 3938, 175],
+        [17, 3938, 175],
+        [18, 3150, 140]
+      ],
+      "apps": [
+        ["Microsoft Excel", false, "productive", "Price list Jan 2027.xlsx", 101],
+        ["Microsoft Outlook", false, "productive", "Inbox · Enquiry from Gulf Harbour Foods", 86],
+        ["web.whatsapp.com", true, "neutral", "https://web.whatsapp.com/…", 61],
+        ["Microsoft Word", false, "productive", "Proforma invoice PI-2291.docx", 48],
+        ["mail.demoexports.example", true, "productive", "https://mail.demoexports.example/…", 31],
+        ["Microsoft Teams", false, "neutral", "Call · Rotterdam buyer", 30],
+        ["linkedin.com", true, "neutral", "https://linkedin.com/…", 18],
+        ["youtube.com", true, "unproductive", "https://youtube.com/…", 15],
+        ["cricscore.example", true, "unproductive", "https://cricscore.example/…", 10]
+      ],
+      "pc": ["PC-008", "DEX-HO-SAL-03", "2026-12-22T11:39:00+05:30"],
+      "week": [
+        ["2026-12-15", 430, 220],
+        ["2026-12-16", 520, 220],
+        ["2026-12-17", 470, 190],
+        ["2026-12-18", 490, 200],
+        ["2026-12-19", 200, 80],
+        ["2026-12-20", null, null],
+        ["2026-12-21", 430, 140]
+      ]
+    },
+    {
+      "number": "40128782",
+      "teams": ["Mumbai"],
+      "from": 0,
+      "slots": "",
+      "hours": [],
+      "apps": [],
+      "pc": ["PC-012", "DEX-MU-SAL-02", "2026-12-19T18:52:00+05:30"],
+      "week": [
+        ["2026-12-15", 510, 340],
+        ["2026-12-16", 460, 310],
+        ["2026-12-17", 490, 370],
+        ["2026-12-18", 490, 370],
+        ["2026-12-19", 220, 150],
+        ["2026-12-20", null, null],
+        ["2026-12-21", null, null]
+      ]
+    }
+  ]
+}

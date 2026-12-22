@@ -32,6 +32,7 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `role_two_factor_save`, `role_two_factor_counts`, `auto_sign_out_save`, `wrong_password_email_save` | Security settings. Each checks its own right. Making two-factor weaker needs a code from the last 5 minutes, and only a Super Admin changes the Super Admin role |
 | `handover_now`, `handover_confirm`, `handover_cancel` | Only for the two people in the hand-over |
 | `username_free`, `username_change` | Says whether a username is free, 60 times a minute at most, and changes the caller's own |
+| `people_day`, `person_day` | One day of the people whom the caller sees: the figures, what they are doing now, and for one person the timeline and the apps. Both need the right to monitoring. Someone out of the caller's view gives nothing, as if they didn't exist |
 | `pc_assign`, `pc_account_match` | Sets up a PC (its use, owner, person or Area), and ties one Windows account of a Multi-user PC to a person. Both need the right to manage PCs, and both the PC and the person must be in the caller's own view |
 | `pc_key_cancel`, `enrolment_code_renew` | Cancels a PC's key, and makes a new company code for the installer. Both need the right to manage PCs. The new code shows once, to the person who made it |
 | `lock_notice` | Only when the caller's company is locked: the company's name, and for a Super Admin also the unpaid invoice, whom to write to and the day recording stops. Nothing else of a locked company opens |

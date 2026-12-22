@@ -19,7 +19,8 @@ export function Table<Row>(props: {
 }) {
   if (props.rows.length === 0) return <div className="empty">{props.empty}</div>;
   return (
-    <div className="scroll">
+    // A table without links is wider than its place on some screens, and then the keyboard must reach it too.
+    <div className="scroll" tabIndex={props.href ? undefined : 0}>
       <table className="t">
         <thead>
           <tr>

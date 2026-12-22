@@ -44,6 +44,8 @@ const openToSignedIn = [
   "pc_account_match(uuid,uuid)",
   "pc_assign(uuid,text,text,uuid,uuid,text[])",
   "pc_key_cancel(uuid)",
+  "people_day(date,text,integer)",
+  "person_day(text,date)",
   "role_two_factor_counts()",
   "role_two_factor_save(uuid,text,boolean,boolean,integer,boolean,integer)",
   "session_check()",

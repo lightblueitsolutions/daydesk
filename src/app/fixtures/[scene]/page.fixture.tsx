@@ -10,6 +10,11 @@ import { DemoFrame } from "../demo-frame";
 import { FailedState } from "../failed-state";
 import { Teams } from "../teams";
 import { demoNow, demoPc, demoPcs } from "../pcs";
+import { demoDay, demoPeople, demoPersonDay } from "../activity";
+import { DayPicker } from "@/modules/activity/day-picker";
+import { backToPeople, PeopleHead } from "@/modules/activity/head";
+import { PeopleList } from "@/modules/activity/people";
+import { PersonDay } from "@/modules/activity/person";
 import { AllPcsHead } from "@/modules/pcs/head";
 import { PcList } from "@/modules/pcs/list";
 import { OnePc } from "@/modules/pcs/one";
@@ -66,6 +71,29 @@ const onePc = (number: string, stopsToday = 0): Scene => ({
   page: <OnePc pc={demoPc(number)} stopsToday={stopsToday} when={demoNow} />,
 });
 
+const people = (state: ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "People", link: "/mon-people" },
+  page: (
+    <>
+      <PeopleHead actions={<DayPicker {...demoDay} />} />
+      {state}
+    </>
+  ),
+});
+
+const onePerson = (title: string, page: ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: ["People"], title, link: "/mon-people" },
+  page,
+});
+const personDay = (number: string) => {
+  const person = demoPersonDay(number);
+  return onePerson(person.name, <PersonDay person={person} when={demoNow} {...demoDay} />);
+};
+
 const scenes: Record<string, Scene> = {
   pcs: allPcs(<PcList mayInstall pcs={demoPcs} when={demoNow} />),
   "pcs-loading": allPcs(<LoadingState />),
@@ -76,6 +104,19 @@ const scenes: Record<string, Scene> = {
   "pc-stopped": onePc("PC-016", 3),
   "pc-unassigned": onePc("PC-028"),
   "pc-waiting": onePc("PC-029"),
+  people: people(<PeopleList {...demoPeople} {...demoDay} find="" page={1} />),
+  "people-loading": people(<LoadingState />),
+  "people-empty": people(<PeopleList hidden={0} monitored={0} found={0} people={[]} {...demoDay} find="" page={1} />),
+  "people-error": people(<FailedState text="Couldn't load people." />),
+  person: personDay("40128634"),
+  "person-offline": personDay("40128782"),
+  "person-error": onePerson(
+    "Person",
+    <>
+      <PageHead back={backToPeople()} title="Person" />
+      <FailedState text="Couldn't load this person's day." />
+    </>,
+  ),
   "not-found": {
     module: "mon",
     menu: "mon",

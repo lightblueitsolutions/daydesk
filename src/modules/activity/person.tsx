@@ -1,0 +1,270 @@
+"use client";
+
+import Link from "next/link";
+import { duration } from "@/lib/formats";
+import { ownershipWords, stateOf, useWords, type When } from "@/modules/pcs/pc";
+import { Figures } from "@/ui/figures";
+import { Icon } from "@/ui/icon";
+import { Badge, Neutral, type Mark } from "@/ui/marks";
+import { PageHead, Panel } from "@/ui/page";
+import { Table } from "@/ui/table";
+import { Tabs } from "@/ui/tabs";
+import {
+  clickRate,
+  clockIn,
+  dateIn,
+  dayLabel,
+  hoursShown,
+  known,
+  modeWords,
+  productiveShare,
+  typingSpeed,
+  verdictWords,
+  type PersonDay as Day,
+} from "./day";
+import { DayPicker } from "./day-picker";
+import { backToPeople } from "./head";
+import { Axis, DayBar, HourColumns, Legend, PcBar } from "./timeline";
+
+const looks: Partial<Record<Day["apps"][number]["verdict"], Mark>> = { productive: "success", unproductive: "danger" };
+
+/** One person's day. `today` is the reader's own date, and the times are those of the person's location. */
+export function PersonDay({ person, day, today, when }: { person: Day; day: string; today: string; when: When }) {
+  const figures = known(person.day);
+  const theirToday = dateIn(person.time_zone, new Date(when.now));
+  // Their day can still be going on when the reader's has ended, or the other way round.
+  const label = dayLabel(day, theirToday);
+  const missing =
+    person.day?.state === "no_data"
+      ? "No data: PC offline"
+      : person.slots.length
+        ? "being worked out, ready in a minute"
+        : "no data";
+  const [hour, minute] = clockIn(when.now, person.time_zone).split(":").map(Number);
+  const usedPcs = [...new Set(person.slots.flatMap((slot) => slot.pc ?? []))].sort();
+  return (
+    <>
+      <PageHead
+        back={backToPeople(day)}
+        over={
+          <>
+            {person.title && `${person.title} · `}User ID <span className="mono">{person.number}</span>
+          </>
+        }
+        title={person.name}
+        description={`${person.location} › ${person.area} · Teams: ${person.teams.join(", ") || "—"} · ${
+          modeWords[person.mode]
+        } mode${person.own_mode ? " (changed for this person)" : " (from role)"}`}
+        actions={<DayPicker day={day} today={today} />}
+      />
+      <div className="stack">
+        <Figures
+          figures={[
+            {
+              label: "Worked",
+              mark: "success",
+              value: figures ? duration(figures.worked) : "—",
+              note:
+                figures?.first_at && figures.last_at
+                  ? `${clockIn(figures.first_at, person.time_zone)} to ${clockIn(figures.last_at, person.time_zone)}`
+                  : figures
+                    ? ""
+                    : missing,
+            },
+            {
+              label: "Idle",
+              mark: "warning",
+              value: figures ? duration(figures.idle) : "—",
+              note: figures && figures.break > 0 ? `incl. ${duration(figures.break)} break` : "",
+            },
+            {
+              label: "Productive",
+              icon: "chart",
+              value: (figures && productiveShare(figures)) ?? "—",
+              note: figures
+                ? `${duration(figures.productive)} productive · ${duration(figures.unproductive)} unproductive`
+                : "",
+            },
+            {
+              label: "Private time",
+              mark: "offline",
+              value: figures && (figures.private || person.mode === "interactive") ? duration(figures.private) : "—",
+              note: person.mode === "interactive" ? "" : "Interactive mode only",
+            },
+          ]}
+        />
+        <Panel title={`Timeline · ${label}`}>
+          <Tabs
+            label="Timeline"
+            tabs={[
+              [
+                "screen",
+                "Screen",
+                <div key="screen">
+                  <Axis labels={hoursShown(person.slots).axis} />
+                  <DayBar
+                    slots={person.slots}
+                    label={figures ? `Worked ${duration(figures.worked)} on ${label}` : `${missing} for ${label}`}
+                    large
+                    now={day === theirToday && person.slots.length ? hour! * 60 + minute! : undefined}
+                  />
+                  {usedPcs.length > 1 && (
+                    <>
+                      <div style={{ marginTop: 6 }}>
+                        <PcBar slots={person.slots} first={usedPcs[0]!} />
+                      </div>
+                      <p className="note" style={{ marginTop: 4 }}>
+                        Second bar: which PC (grey = {usedPcs[0]}, dark = {usedPcs.slice(1).join(", ")}). One timeline
+                        across all of this person&apos;s PCs.
+                      </p>
+                    </>
+                  )}
+                  <div style={{ marginTop: 10 }}>
+                    <Legend />
+                  </div>
+                </div>,
+              ],
+              [
+                "keys",
+                "Keyboard",
+                <div key="keys">
+                  <p className="small muted" style={{ marginBottom: 6 }}>
+                    Key presses per hour (counts only, never the keys themselves).
+                  </p>
+                  <HourColumns day={person} count="keys" />
+                </div>,
+              ],
+              [
+                "mouse",
+                "Mouse",
+                <div key="mouse">
+                  <p className="small muted" style={{ marginBottom: 6 }}>
+                    Clicks per hour; mouse-active minutes {figures ? duration(figures.mouse) : "—"}.
+                  </p>
+                  <HourColumns day={person} count="clicks" />
+                </div>,
+              ],
+            ]}
+          />
+        </Panel>
+        <div className="split">
+          <Panel title="Apps and websites" flush>
+            <Table
+              rows={person.apps}
+              rowKey={(app) => `${app.site} ${app.name}`}
+              empty="No activity for this day."
+              columns={[
+                {
+                  head: "App or website",
+                  cell: (app) => (
+                    <>
+                      <Icon name={app.site ? "globe" : "window"} size={14} /> {app.name}
+                    </>
+                  ),
+                },
+                {
+                  head: "Group",
+                  cell: ({ verdict }) => {
+                    const look = looks[verdict];
+                    const words = verdictWords[verdict];
+                    return look ? <Badge kind={look}>{words}</Badge> : <Neutral>{words}</Neutral>;
+                  },
+                },
+                {
+                  head: "Window / address",
+                  wrap: true,
+                  cell: (app) => <span className="ts">{app.detail ?? "—"}</span>,
+                },
+                { head: "Time", number: true, cell: (app) => time(app.seconds) },
+              ]}
+            />
+            {person.more_apps && (
+              <p className="note" style={{ padding: "8px 12px" }}>
+                {`And ${person.more_apps.count} more with ${time(person.more_apps.seconds)} together.`}
+              </p>
+            )}
+          </Panel>
+          <div className="stack">
+            <Panel title="Typing and mouse">{figures ? <Input figures={figures} /> : <NotEnough />}</Panel>
+            {person.pcs && (
+              <Panel title="PCs" flush>
+                {person.pcs.map((pc) => {
+                  const [kind, words] = stateOf({ seat: pc.seat_state, lastSeenAt: pc.last_seen_at }, when);
+                  return (
+                    <Link className="li" href={`/pc-${pc.number}`} key={pc.number}>
+                      <span className="ic">
+                        <Icon name="screen" size={14} />
+                      </span>
+                      <div className="bd">
+                        <b>
+                          {pc.number} · {pc.windows_name}
+                        </b>
+                        <p>
+                          {pc.pc_use && useWords[pc.pc_use]} · {pc.ownership && ownershipWords[pc.ownership]}
+                        </p>
+                      </div>
+                      <Badge kind={kind}>{words}</Badge>
+                    </Link>
+                  );
+                })}
+                {!person.pcs.length && <div className="empty">No PC assigned.</div>}
+              </Panel>
+            )}
+            <Panel title="Last 7 days" flush>
+              <Table
+                rows={person.week}
+                rowKey={(row) => row.day}
+                empty="Nothing to show."
+                columns={[
+                  { head: "Day", cell: (row) => dayLabel(row.day, theirToday) },
+                  {
+                    head: "Worked",
+                    number: true,
+                    cell: ({ worked }) => (worked === null ? "—" : duration(worked)),
+                  },
+                  {
+                    head: "Prod.",
+                    number: true,
+                    cell: ({ worked, productive }) =>
+                      (worked !== null && productive !== null && productiveShare({ worked, productive })) || "—",
+                  },
+                ]}
+              />
+            </Panel>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+const time = (seconds: number) => (seconds < 60 ? "under 1m" : duration(seconds / 60));
+
+const NotEnough = () => <div className="empty">Not enough typing in this period to show a speed.</div>;
+
+function Input({ figures }: { figures: NonNullable<Day["day"]> }) {
+  const [speed, rate] = [typingSpeed(figures), clickRate(figures)];
+  const facts = [
+    ["Typing speed", speed === null ? "—" : `${speed} WPM`],
+    ["Click rate", rate === null ? "—" : `${rate} / min`],
+    ["Mouse active", duration(figures.mouse)],
+    ["Key presses", figures.keys.toLocaleString("en-IN")],
+  ];
+  return (
+    <>
+      <dl className="kv">
+        {facts.map(([name, value]) => (
+          <div key={name} style={{ display: "contents" }}>
+            <dt>{name}</dt>
+            <dd className="mono">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="note" style={{ marginTop: 8 }}>
+        {speed === null
+          ? "Not enough typing in this period to show a speed."
+          : "WPM: 5 key presses = 1 word, over typing minutes only."}
+      </p>
+    </>
+  );
+}

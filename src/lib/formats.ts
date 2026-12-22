@@ -9,3 +9,10 @@ export function day(date: string) {
 /** An amount in the way India writes it: ₹16,500, and ₹16,500.50 when there are paise. */
 export const money = (amount: number, currency: string) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency, trailingZeroDisplay: "stripIfInteger" }).format(amount);
+
+/** 470 minutes as "7h 50m". */
+export function duration(minutes: number) {
+  const whole = Math.round(minutes);
+  const hours = Math.floor(whole / 60);
+  return hours ? `${hours}h ${String(whole % 60).padStart(2, "0")}m` : `${whole}m`;
+}
