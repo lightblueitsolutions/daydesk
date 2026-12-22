@@ -520,11 +520,11 @@ describe("the two-factor choices of a role", () => {
       session,
     );
   const a_role_nobody_has = "00000000-0000-4000-8000-000000000000";
-  const twoFactor = async (query: Query, base: string) =>
+  const twoFactor = async (query: Query, a: Customer, base: string) =>
     (
       await query(
-        "select two_factor, two_factor_from > now() as later, remember_days from public.roles where base = $1",
-        [base],
+        "select two_factor, two_factor_from > now() as later, remember_days from public.roles where base = $1 and entity_id = $2",
+        [base, a.id],
       )
     )[0];
 
@@ -535,9 +535,13 @@ describe("the two-factor choices of a role", () => {
         (await query<{ id: string }>("select id from public.sessions where user_id = $1", [a.people.admin.id]))[0]!.id,
       );
       expect(await save(query, a.people.admin, "employee", { days: 14 })).toBeNull();
-      expect(await twoFactor(query, "employee")).toEqual({ two_factor: "mandatory", later: true, remember_days: 14 });
+      expect(await twoFactor(query, a, "employee")).toEqual({
+        two_factor: "mandatory",
+        later: true,
+        remember_days: 14,
+      });
       expect(await save(query, a.people.admin, "view_only", { grace: 0 })).toBeNull();
-      expect(await twoFactor(query, "view_only")).toMatchObject({ later: false });
+      expect(await twoFactor(query, a, "view_only")).toMatchObject({ later: false });
       const [row] = await query(
         "select before_after from public.audit_log where action = 'Two-factor of a role changed'",
       );
@@ -605,7 +609,8 @@ describe("the two-factor choices of a role", () => {
     await withCustomer(async (query, a) => {
       await setUpApp(query, (await begin(query, a.people.manager)).id);
       await query(
-        "insert into public.role_permissions (entity_id, role_id, permission) select entity_id, id, 'screenshots.view' from public.roles where base = 'manager'",
+        "insert into public.role_permissions (entity_id, role_id, permission) select entity_id, id, 'screenshots.view' from public.roles where base = 'manager' and entity_id = $1",
+        [a.id],
       );
       const counts = (person: Person) =>
         as(query, person.signIn, () =>

@@ -131,7 +131,9 @@ describe("a session", () => {
     await withCustomer(async (query, a) => {
       const session = await signedIn(query, a.people.owner);
       expect(await sees(query, a.people.owner, session)).toBe(0);
-      expect(await begin(query, a.people.owner, session)).toEqual({ must_change_password: false });
+      expect(await begin(query, a.people.owner, session)).toEqual({ must_change_password: false, second_step: "code" });
+      expect(await sees(query, a.people.owner, session)).toBe(0);
+      await query("update public.sessions set second_step_at = now() where auth_session_id = $1", [session]);
       expect(await sees(query, a.people.owner, session)).toBe(7);
       const [row] = await query(
         "select device, browser, host(ip) as ip from public.sessions where auth_session_id = $1",
@@ -215,7 +217,7 @@ describe("a session", () => {
           )
         )[0]!.old;
       await query("update public.sessions set last_active_at = now() - interval '40 seconds'");
-      expect(await check()).toEqual({ must_change_password: false });
+      expect(await check()).toEqual({ must_change_password: false, second_step: null });
       expect(await last()).toBe(true);
       await query("update public.sessions set last_active_at = now() - interval '61 seconds'");
       await check();
@@ -244,11 +246,13 @@ describe("a password", () => {
       expect(await sees(query, owner)).toBe(0);
       expect(await as(query, owner.signIn, () => call(query, "public.session_check()", []))).toEqual({
         must_change_password: true,
+        second_step: null,
       });
       // What the sign-in service does when the person saves a new password.
       await query("update auth.users set encrypted_password = 'new' where id = $1", [owner.signIn]);
       const session = await signedIn(query, owner);
       await as(query, owner.signIn, () => query("select public.session_start('', '', null)"), session);
+      await query("update public.sessions set second_step_at = now() where auth_session_id = $1", [session]);
       expect(await sees(query, owner, session)).toBe(7);
     });
   });
@@ -612,6 +616,7 @@ describe("what the pages know about the person", () => {
         time_zone: "Asia/Kolkata",
         company: "Customer A",
         org_id: "7302948156",
+        two_factor_by: null,
         rights: ["work.view"],
       });
       const owner = (await me(a.people.owner)) as { rights: string[] };

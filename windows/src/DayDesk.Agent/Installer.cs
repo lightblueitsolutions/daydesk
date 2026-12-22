@@ -1,0 +1,240 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.ServiceProcess;
+using DayDesk.Agent.Core;
+using Microsoft.Win32;
+
+namespace DayDesk.Agent;
+
+/// <summary>Installs and removes the program. The same file is the installer and the program.</summary>
+internal static partial class Installer
+{
+    private static string InstalledProgram => Path.Combine(Folders.Program, "DayDeskDeviceManager.exe");
+
+    /// <summary>The company's code travels in the installer's file name: DayDeskSetup-CODE.exe.</summary>
+    public static string? CodeFromFileName(string? path)
+    {
+        const string start = "DayDeskSetup-";
+        var name = Path.GetFileNameWithoutExtension(path) ?? string.Empty;
+        if (!name.StartsWith(start, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        // Browsers add " (1)" or "(1)" to a second download.
+        var code = new string([.. name[start.Length..].TakeWhile(c => char.IsAsciiLetterOrDigit(c) || c == '-')]);
+        return code.Length > 0 ? code : null;
+    }
+
+    /// <summary>True when someone opens the program from its installed folder.</summary>
+    public static bool IsInstalledCopy =>
+        string.Equals(Environment.ProcessPath, InstalledProgram, StringComparison.OrdinalIgnoreCase);
+
+    public static void Install(string? code, string? server)
+    {
+        var alreadyThere = ServiceExists();
+        if (!alreadyThere && code is null)
+        {
+            throw new InvalidOperationException("This installer has no company code. Download it again from DayDesk.");
+        }
+
+        // Refuses a bad address now, instead of installing a program that can't start.
+        new HttpServerConnection(new Uri(server ?? Folders.DefaultServer)).Dispose();
+
+        if (!alreadyThere)
+        {
+            InstallNew(code, server);
+            return;
+        }
+
+        StopService(StopReason.Update);
+        try
+        {
+            CopyProgramAndSettings(code, server);
+            SetServiceRules();
+        }
+        finally
+        {
+            // Whatever went wrong above, a PC that was monitored must not be left without the program.
+            Sc("start", ServiceIdentity.ServiceName);
+        }
+    }
+
+    /// <summary>Removes everything. From M7 an approver's code is needed before this runs.</summary>
+    public static void Uninstall()
+    {
+        if (ServiceExists())
+        {
+            StopService(StopReason.ApprovedRemoval);
+            Sc("delete", ServiceIdentity.ServiceName);
+        }
+
+        DeleteFolder(Folders.Data);
+        if (!IsInstalledCopy)
+        {
+            DeleteProgramAndListEntry();
+            return;
+        }
+
+        // A running program can't delete its own file, so a copy finishes the job. It sits in
+        // Program Files, where only administrators can write.
+        var helperFolder = Folders.Program + "-uninstall-" + Guid.NewGuid().ToString("N");
+        PrivateFolder.Create(helperFolder);
+        var helper = Path.Combine(helperFolder, "DayDeskUninstall.exe");
+        File.Copy(InstalledProgram, helper);
+        Process.Start(new ProcessStartInfo(helper)
+        {
+            ArgumentList = { "uninstall-finish", Environment.ProcessId.ToString(CultureInfo.InvariantCulture), "--quiet" },
+            UseShellExecute = false,
+            WorkingDirectory = helperFolder,
+        });
+    }
+
+    public static void FinishUninstall(int firstProcess)
+    {
+        try
+        {
+            using var first = Process.GetProcessById(firstProcess);
+            first.WaitForExit();
+        }
+        catch (ArgumentException)
+        {
+            // Already closed.
+        }
+
+        DeleteProgramAndListEntry();
+
+        // This copy removes itself at the next Windows start.
+        const int atNextStart = 4;
+        MoveFileEx(Environment.ProcessPath!, null, atNextStart);
+        MoveFileEx(Path.GetDirectoryName(Environment.ProcessPath)!, null, atNextStart);
+    }
+
+    private static void InstallNew(string? code, string? server)
+    {
+        // Any person can make a folder here before the first install, so never trust one found.
+        DeleteFolder(Folders.Data);
+        PrivateFolder.Create(Folders.Data);
+        CopyProgramAndSettings(code, server);
+        Sc("create", ServiceIdentity.ServiceName, "binPath=", $"\"{InstalledProgram}\" service", "start=", "auto", "DisplayName=", ServiceIdentity.DisplayName);
+        SetServiceRules();
+        Sc("start", ServiceIdentity.ServiceName);
+    }
+
+    private static void CopyProgramAndSettings(string? code, string? server)
+    {
+        Directory.CreateDirectory(Folders.Program);
+        WithRetries(() => File.Copy(Environment.ProcessPath!, InstalledProgram, overwrite: true));
+
+        var store = FileStore.Open(Folders.Data);
+        store.Server = server ?? store.Server ?? Folders.DefaultServer;
+        if (code is not null && (store.DeviceKey is null || store.KeyRefused))
+        {
+            // A PC whose key was cancelled joins again with the new code.
+            AgentLoop.PrepareToJoinAgain(store);
+            store.EnrolmentCode = code;
+        }
+
+        store.Save();
+        AddToInstalledProgramsList();
+    }
+
+    private static void SetServiceRules()
+    {
+        Sc("config", ServiceIdentity.ServiceName, "start=", "auto");
+        Sc("description", ServiceIdentity.ServiceName, ServiceIdentity.Description);
+        Sc("failure", ServiceIdentity.ServiceName, "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/5000");
+        Sc("failureflag", ServiceIdentity.ServiceName, "1");
+    }
+
+    /// <summary>The list entry goes last, so a removal that fails halfway can be tried again.</summary>
+    private static void DeleteProgramAndListEntry()
+    {
+        DeleteFolder(Folders.Program);
+        using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        machine.DeleteSubKeyTree(
+            @"SYSTEM\CurrentControlSet\Services\EventLog\Application\" + ServiceIdentity.ServiceName,
+            throwOnMissingSubKey: false);
+        machine.DeleteSubKeyTree(InstalledProgramEntry.KeyPath, throwOnMissingSubKey: false);
+    }
+    private static void AddToInstalledProgramsList()
+    {
+        using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        using var entry = machine.CreateSubKey(InstalledProgramEntry.KeyPath);
+        var version = typeof(Installer).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+        foreach (var (name, value) in InstalledProgramEntry.Build(version, Folders.Program))
+        {
+            entry.SetValue(name, value);
+        }
+
+        entry.SetValue("EstimatedSize", (int)(new FileInfo(InstalledProgram).Length / 1024));
+    }
+
+    private static bool ServiceExists() =>
+        Array.Exists(ServiceController.GetServices(), s => s.ServiceName == ServiceIdentity.ServiceName);
+
+    private static void StopService(StopReason reason)
+    {
+        using var service = new ServiceController(ServiceIdentity.ServiceName);
+        if (service.Status == ServiceControllerStatus.Stopped)
+        {
+            return;
+        }
+
+        StopNote.Leave(reason);
+        service.Stop();
+        service.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(30));
+    }
+
+    private static void DeleteFolder(string folder)
+    {
+        if (File.Exists(folder))
+        {
+            File.Delete(folder);
+        }
+
+        WithRetries(() =>
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        });
+    }
+
+    /// <summary>Windows can hold a just-closed program's file for a moment.</summary>
+    private static void WithRetries(Action work)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                work();
+                return;
+            }
+            catch (Exception problem) when (attempt < 20 && problem is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(500);
+            }
+        }
+    }
+    private static void Sc(params string[] arguments)
+    {
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "sc.exe"), arguments)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        using var process = Process.Start(start)!;
+        process.WaitForExit();
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Windows refused the service step \"{arguments[0]}\" (code {process.ExitCode}).");
+        }
+    }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "MoveFileExW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool MoveFileEx(string from, string? to, int flags);
+}

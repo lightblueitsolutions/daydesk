@@ -8,7 +8,13 @@ export type Customer = {
   locations: Record<"head" | "branch", string>;
   teams: Record<"sales" | "desk", string>;
   managerScope: string;
+  /** One belongs to the employee, one is shared and stands in Stores, one has just joined. */
+  pcs: Record<"employee" | "stores" | "unassigned", string>;
 };
+
+/** Made-up secrets for the tests, one for each customer and PC. */
+export const codeOf = (orgId: string) => `code-of-${orgId}`;
+export const keyOf = (orgId: string, pc: string) => `key-of-${pc}-${orgId}`;
 
 /**
  * One customer with a row in every customer table. The manager runs the Sales team, where the lead is a member; the lead
@@ -97,6 +103,39 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     "insert into public.scope_items (entity_id, scope_set_id, side, kind, target_id) values ($1, $2, 'include', 'area', $3)",
     [id, managerScope, areas.sales],
   );
+
+  const pc = (called: string, seat: string, person: string | null, at: string | null, inside: string | null) =>
+    one(
+      `insert into public.pcs (entity_id, sequence, windows_name, windows_version, program_version, seat_state, pc_use,
+         ownership, person_id, location_id, area_id)
+       values ($1, app.next_number($1, 'pc'), $2, '10.0.19045', '0.1.0', $3, $4, 'company', $5, $6, $7) returning id`,
+      [id, called, seat, seat === "ok" ? (person ? "personal" : "shared") : null, person, at, inside],
+    );
+  const pcs = {
+    employee: await pc("TEST-01", "ok", people.employee.id, locations.head, areas.stores),
+    stores: await pc("TEST-02", "ok", null, locations.head, areas.stores),
+    unassigned: await pc("TEST-03", "unassigned", null, null, null),
+  };
+  await query(
+    "insert into public.enrolment_codes (entity_id, code_hash, issued_by) values ($1, app.fingerprint($2), $3)",
+    [id, codeOf(orgId), people.owner.id],
+  );
+  for (const [name, made] of Object.entries(pcs)) {
+    await query("insert into public.device_keys (entity_id, pc_id, key_hash) values ($1, $2, app.fingerprint($3))", [
+      id,
+      made,
+      keyOf(orgId, name),
+    ]);
+    await query(
+      "insert into public.pc_events (entity_id, pc_id, id, kind, happened_at) values ($1, $2, gen_random_uuid(), 'tamper', now() - interval '1 day')",
+      [id, made],
+    );
+    await query(
+      `insert into public.alerts (entity_id, pc_id, person_id, type, fired_at)
+       select entity_id, id, person_id, 'tamper', now() - interval '1 day' from public.pcs where id = $1`,
+      [made],
+    );
+  }
   await query("select app.create_invitation($1, $2, null)", [people.owner.id, `invitation of ${orgId}`]);
   await query(
     `insert into public.sign_in_codes (entity_id, user_id, purpose, code_hash, expires_at)
@@ -124,7 +163,7 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     [id, owner.id, admin.id],
   );
   await query("select app.write_audit($1, $2, 'Setting changed', 'entity', $1, null, null)", [id, people.owner.id]);
-  return { id, people, areas, locations, teams, managerScope };
+  return { id, people, areas, locations, teams, managerScope, pcs };
 }
 
 export const createTwoCustomers = async (query: Query) => ({
