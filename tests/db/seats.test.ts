@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { as, createPool, refusal, trial, type Query, type Row } from "./client";
 import { ask, createProductAdmin, type ProductAdmin } from "./product-admin";
-import { createCustomer, type Customer, type Person } from "./two-customers";
+import { createCustomer, printOf, type Customer, type Person } from "./two-customers";
 
 const pool = createPool();
 afterAll(() => pool.end());
@@ -357,6 +357,71 @@ describe("an unpaid invoice", () => {
       expect(await record()).toBe(false);
       await query("update public.entities set status = 'active', locked_at = null where id = $1", [a.id]);
       expect(await record()).toBe(true);
+    });
+  });
+});
+
+describe("what was recorded around a lock", () => {
+  it("is kept up to 15 days after the lock, whenever it arrives, and not after that", async () => {
+    await withBoth(async (query, _admin, a) => {
+      await query(
+        "update public.entities set status = 'locked', locked_at = now() - interval '16 days' where id = $1",
+        [a.id],
+      );
+      const credited = async (ago: string) =>
+        (
+          await query("select from app.credit($1, $2, now() - $3::interval)", [
+            a.pcs.employee,
+            printOf("employee"),
+            ago,
+          ])
+        ).length;
+      expect(await credited("1 day 1 minute")).toBe(1);
+      expect(await credited("23 hours")).toBe(0);
+    });
+  });
+});
+
+describe("the scheduled jobs", () => {
+  /** Whether the scheduler would start a job, when it last finished at one time and it is another time now, in India. */
+  const starts = async (query: Query, job: string, last: string, now: string) =>
+    (
+      await query<{ due: boolean }>(
+        "select app.job_is_due($1, $2::timestamp at time zone 'Asia/Kolkata', $3::timestamp at time zone 'Asia/Kolkata') as due",
+        [job, last, now],
+      )
+    )[0]!.due;
+
+  it.each([
+    ["subscription", "2026-12-22 06:00:30", "2026-12-23 05:59", false],
+    ["subscription", "2026-12-22 06:00:30", "2026-12-23 06:00", true],
+    ["subscription", "2026-12-23 06:00:10", "2026-12-23 23:00", false],
+    ["subscription", "2026-12-20 06:00:10", "2026-12-23 02:00", true],
+    ["usage", "2026-12-22 03:00:30", "2026-12-23 02:59", false],
+    ["usage", "2026-12-22 03:00:30", "2026-12-23 03:00", true],
+    ["rollout", "2026-12-23 10:00", "2026-12-23 10:14", false],
+    ["rollout", "2026-12-23 10:00", "2026-12-23 10:15", true],
+    ["summaries", "2026-12-23 10:00", "2026-12-23 10:01", true],
+    ["day_close", "2026-12-23 10:00", "2026-12-23 10:04", false],
+    ["day_close", "2026-12-23 10:00", "2026-12-23 10:05", true],
+    ["slices", "2026-12-23 10:00", "2026-12-24 09:59", false],
+    ["slices", "2026-12-23 10:00", "2026-12-24 10:00", true],
+  ])("%s, last done at %s, at %s: %s", async (job, last, now, due) => {
+    await trial(pool, async (query) => expect(await starts(query, job, last, now)).toBe(due));
+  });
+
+  it("run with the others, and none of them reports a problem", async () => {
+    await withBoth(async (query) => {
+      expect(await ask(query, "jobs_run()")).toEqual([]);
+      const jobs = await query("select name from app.jobs where last_done_at = now() order by name");
+      expect(jobs.map((job) => job.name)).toEqual([
+        "day_close",
+        "rollout",
+        "slices",
+        "subscription",
+        "summaries",
+        "usage",
+      ]);
     });
   });
 });

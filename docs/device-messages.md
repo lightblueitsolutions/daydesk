@@ -1,0 +1,108 @@
+# What the Windows program and the site say to each other
+
+The program calls three addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a PC that is set up (M2 and M3).
+
+Every call but the first carries the PC's own key: `Authorization: Bearer <device key>`.
+
+## Answers
+
+| Answer | Meaning | What the program does |
+|---|---|---|
+| 200 | Taken | Goes on. What the reply names as refused is never sent again |
+| 400 | The message isn't right | Drops that message and writes it to its own log |
+| 401 | The key is unknown or cancelled | Stops recording |
+| 413 | Over 1 MB | Sends it again in smaller batches |
+| 429 | Too much at once | Keeps everything and tries again after 10 minutes |
+| Anything else, or no answer | A fault on the way | Keeps everything and tries again later |
+
+## `check-in`, each minute
+
+| Part | What it is |
+|---|---|
+| `settingsVersion` | The number of the settings that the program holds, 0 for none |
+| `programVersion` | Its own version |
+| `pcClock` | The PC's clock, not corrected |
+| `account` | The Windows account that is in use now, or left out when nobody is signed in: `name` as Windows writes it (`DOMAIN\name` or `PC\name`), and `fingerprint` |
+
+**Fingerprint of an account:** SHA-256 of the account's Windows security number (the SID, as text, UTF-8), 64 small letters and digits. The SID itself is never sent. It stays the same when the account is renamed.
+
+On an employee's own PC the site forgets every account that isn't a chosen work account. A work account is recognised by its name (the part after `\`, in any capitals) the first time it checks in, and by its fingerprint from then on.
+
+### Settings in the reply
+
+`settings` is empty when nothing changed. While a PC is Unassigned or waits for a seat it holds only `version` and `"record": false`: capture nothing.
+
+| Part | What it is |
+|---|---|
+| `record` | False: capture nothing on this PC |
+| `idleAfterMinutes` | For the program's own prompts. The site itself works out which minutes are idle |
+| `company` | The customer's own name, for the monitoring notice. The program never has a company name built in |
+| `noticeVersion` | The number of the notice's text. An account that has not confirmed this number sees the notice before anything is captured |
+| `wholePcSignals` | False on an employee's own PC: capture nothing that isn't tied to one Windows account, such as printing, USB or network |
+| `accounts` | What to do in each account that is named here. A `fingerprint` that is empty belongs to a work account that hasn't checked in yet; compare its name |
+| `otherAccounts` | What to do in every other account |
+
+For an account: `record` (false: capture nothing there), `mode` (`interactive` shows prompts; `background` shows none, but the program stays listed in Windows and the notice is still shown once) and `privateTime` (whether to offer the Private time button).
+
+### Commands in the reply
+
+`commands` is a list of what to do now besides the settings. It is left out when there is nothing. The site says it again at each check-in until it is done, so the program does each one once.
+
+| Command | Parts | What the program does |
+|---|---|---|
+| `update` | `version`, `sha256` | Gets that version of the program and installs it, only when the file's SHA-256 is the same. It is done when a check-in carries that `programVersion` |
+
+A PC hears of an update only when it is that PC's turn: 5% of the PCs first, all of them after a clean day. If it doesn't check in within 10 minutes of being told, it counts as silent, and too many of those stop the update for everyone. So the program checks in as soon as it runs again. It leaves a command that it doesn't know alone.
+
+## `upload-batch`, every 5 minutes, and earlier for an event
+
+All parts but `batchId` and `events` may be left out. At most 120 batches an hour are taken from one PC.
+
+| Part | At most | What it is |
+|---|---|---|
+| `batchId` | | An id of its own for the batch |
+| `events` | 500 | `id`, `kind` (only `tamper` today), `at` |
+| `minutes` | 1,500 | One for each minute that is over |
+| `apps` | 1,000 | What was in front, and when |
+| `hardware` | | At the first upload after a start, when it changes, and when a check-in says `record: true` for the first time. Before the PC is set up it isn't kept |
+| `notices` | 50 | Each monitoring notice that was confirmed |
+
+**Times** are server time: the program corrects its own clock with the `serverTime` of the last check-in. A minute or an app older than 10 days, or in the future, is refused. So is what comes after 10,000 apps from one PC in a day.
+
+**Sending again is safe.** Something that arrives twice is saved once, as it was the first time. So send a minute only when it is over.
+
+**The reply** names what can't be saved: `refused` has ids (of events, apps and notices), and `refusedMinutes` has the `at` of minutes, as it was sent. It is left out when it is empty. The site refuses what happened while the PC wasn't set up, in a private account of an employee's own PC, or for a person who isn't monitored.
+
+### A minute
+
+| Part | What it is |
+|---|---|
+| `at` | Its start |
+| `account` | The fingerprint of the account in use |
+| `state` | `active`: signed in and unlocked, with or without input. `locked`: the screen was locked for most of it. `private`: Private time was on for any part of it |
+| `keys`, `clicks` | How many. Never which keys |
+| `mouse` | Whether the mouse moved or was clicked |
+
+No row for a minute in which nobody was signed in, or in which the PC was off or asleep. The program doesn't say `idle`: the site counts minutes in a row without input.
+
+### An app
+
+| Part | What it is |
+|---|---|
+| `id` | An id of its own, the same each time it is sent |
+| `account` | As above |
+| `from`, `to` | An hour at most. What is still in front is cut at each upload, and goes on as a new piece |
+| `app` | The program's name as people know it, such as `Microsoft Excel` (its file description; the file's name without `.exe` if it has none) |
+| `title` | The window's title. Left out for a private or incognito window |
+| `address` | For a browser: the address, as whole as Windows gives it. In a private window too, when Windows gives it |
+| `privateWindow` | True for a private or incognito window |
+
+Nothing is noted while the screen is locked or during Private time. The site drops a name and password written into an address, and keeps no address that isn't a website.
+
+### Hardware
+
+`windows` (such as `Windows 11 Pro 23H2`), `make`, `model`, `processor`, `memoryMb`, `disks` (`gb`, `kind`), `graphics`, `displays` (`inches`, `width`, `height`). On an employee's own PC send only `windows`; the site keeps nothing else.
+
+### A notice
+
+`id`, `account`, `version` (the `noticeVersion` that was shown) and `at` (when the person confirmed it).

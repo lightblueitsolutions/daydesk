@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { asServer, createPool, refusal, trial, type Query, type Row } from "./client";
 import { ask, createProductAdmin, type ProductAdmin } from "./product-admin";
-import { createCustomer, type Customer } from "./two-customers";
+import { createCustomer, keyOf, type Customer } from "./two-customers";
 
 const pool = createPool();
 afterAll(() => pool.end());
@@ -84,6 +84,26 @@ describe("a new version of the program", () => {
       await watch(query);
       expect(await page(query, admin)).toMatchObject({ share: 100, state: "running" });
       expect(await everyPcAsks(query)).toHaveLength(38);
+    });
+  });
+
+  it("reaches a PC in the answer to its check-in, until the PC has it", async () => {
+    await withFleet(async (query, admin, a) => {
+      await query("update public.pcs set last_seen_at = null");
+      const checkIn = async (version: string) => {
+        const [row] = await query<{ answer: Row }>("select public.device_check_in($1, 0, $2, now()) as answer", [
+          keyOf("7302948156", "employee"),
+          version,
+        ]);
+        return row!.answer;
+      };
+      expect(await checkIn("0.1.0")).not.toHaveProperty("commands");
+      await start(query, admin);
+      expect((await checkIn("0.1.0")).commands).toEqual([update]);
+      expect((await checkIn("0.1.0")).commands).toEqual([update]);
+      expect(await checkIn("0.2.0")).not.toHaveProperty("commands");
+      expect(await page(query, admin)).toMatchObject({ given: 1, arrived: 1 });
+      expect(a.id).toBeTruthy();
     });
   });
 

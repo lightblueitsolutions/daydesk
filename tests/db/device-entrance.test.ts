@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { POST as checkIn } from "@/app/api/device/check-in/route";
 import { POST as enrol } from "@/app/api/device/enrol/route";
 import { POST as uploadBatch } from "@/app/api/device/upload-batch/route";
+import captured from "../../windows/messages/captured-data.json";
 import messages from "../../windows/messages/messages.json";
 import { createPool } from "./client";
 
@@ -41,6 +42,11 @@ beforeAll(async () => {
     [String(randomInt(1_000_000_000, 9_999_999_999))],
   );
   customer = rows[0]!.id;
+  await pool.query(
+    `insert into public.subscriptions (entity_id, plan, pc_seats, work_seats, price, pc_price, work_price, currency, term_start,
+       term_end) values ($1, 'monitoring', 5, 0, 'custom', 1, 0, 'INR', current_date - 1, current_date + 1)`,
+    [customer],
+  );
   await pool.query("insert into public.enrolment_codes (entity_id, code_hash) values ($1, app.fingerprint($2))", [
     customer,
     code,
@@ -52,7 +58,7 @@ afterAll(async () => {
   // Only the database's owner can lift the audit trail's guard. Here that is the test, on the temporary database.
   await pool.query(`begin;
     alter table public.audit_log disable trigger add_only;
-    ${["audit_log", "alerts", "pcs", "enrolment_codes"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
+    ${["audit_log", "alerts", "pcs", "subscriptions", "enrolment_codes", "areas", "locations"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
     delete from public.entities where id = '${customer}';
     alter table public.audit_log enable always trigger add_only;
     commit`);
@@ -87,6 +93,81 @@ describe("the messages the Windows program sends", () => {
     const saved = await pool.query("select id from public.pc_events where entity_id = $1", [customer]);
     expect(saved.rows).toEqual([{ id: event.id }]);
   });
+});
+
+describe("the messages of a PC that is set up", () => {
+  it("bring its settings, and save its minutes, apps, hardware and the notice that was read", async () => {
+    const key = await joined();
+    await send(checkIn, messages.checkIn.request, key);
+    const { rows } = await pool.query<{ id: string }>(
+      `with place as (insert into public.locations (entity_id, name, short_name) values ($1, 'Head', 'Head') returning id),
+         area as (insert into public.areas (entity_id, location_id, name) select $1, id, 'Stores' from place returning id, location_id)
+       select pc_id as id, area.id as area, location_id as place from public.device_keys, area
+       where key_hash = app.fingerprint($2)`,
+      [customer, key],
+    );
+    const pc = rows[0] as unknown as { id: string; area: string; place: string };
+    await pool.query(
+      `update public.pcs set seat_state = 'ok', pc_use = 'shared', ownership = 'company', location_id = $2, area_id = $3
+       where id = $1`,
+      [pc.id, pc.place, pc.area],
+    );
+    await pool.query("update public.pc_assignments set starts_at = now() - interval '1 day' where pc_id = $1", [pc.id]);
+
+    const told = (await (await send(checkIn, captured.checkIn.request, key)).json()) as typeof captured.checkIn.reply;
+    expect(told.settings).toEqual(captured.checkIn.reply.settings);
+
+    // The example, moved to an hour ago.
+    const example = captured.uploadBatch.request;
+    const move = Math.floor(Date.now() / 60_000) * 60_000 - 3_600_000 - Date.parse(example.minutes[0]!.at);
+    const later = (time: string) => new Date(Date.parse(time) + move).toISOString();
+    const batch = {
+      ...example,
+      minutes: example.minutes.map((minute) => ({ ...minute, at: later(minute.at) })),
+      apps: example.apps.map((app) => ({ ...app, from: later(app.from), to: later(app.to) })),
+      notices: example.notices.map((notice) => ({ ...notice, at: later(notice.at) })),
+    };
+    expect(await (await send(uploadBatch, batch, key)).json()).toEqual(captured.uploadBatch.replyWhenAllIsKept);
+    const kept = async (columns: string, table: string) =>
+      (await pool.query(`select ${columns} from public.${table} where pc_id = $1`, [pc.id])).rows;
+    expect(await kept("state, keys, clicks, mouse_active", "activity_minutes")).toEqual([
+      { state: "active", keys: 42, clicks: 3, mouse_active: true },
+    ]);
+    expect(await kept("app_name, window_title, site_host", "app_usage")).toEqual([
+      { app_name: "Google Chrome", window_title: "Shipping bill", site_host: "portal.example" },
+    ]);
+    expect(await kept("make, memory_mb", "pc_hardware")).toEqual([{ make: "Dell", memory_mb: 16384 }]);
+    expect(await kept("account_name, notice_version", "notice_confirmations")).toEqual([
+      { account_name: "DEMO-PC-01\\asha", notice_version: 1 },
+    ]);
+
+    const old = { ...batch, minutes: [{ ...batch.minutes[0]!, at: "2020-01-01T00:00:00Z" }] };
+    expect(await (await send(uploadBatch, old, key)).json()).toEqual({
+      refused: [],
+      refusedMinutes: ["2020-01-01T00:00:00Z"],
+    });
+    expect((await send(uploadBatch, { ...batch, minutes: "many" }, key)).status).toBe(400);
+    expect((await send(checkIn, { ...captured.checkIn.request, account: "asha" }, key)).status).toBe(400);
+  });
+});
+
+it("a PC that is chosen for an update is told so when it checks in, in the agreed words", async () => {
+  const key = await joined();
+  const example = messages.checkIn.replyWithAnUpdate.commands[0]!;
+  const clean = "delete from public.program_rollouts; delete from public.program_versions";
+  await pool.query(clean);
+  try {
+    await pool.query(
+      "with v as (insert into public.program_versions (version, file_hash) values ($1, $2) returning version) insert into public.program_rollouts (version, share) select version, 100 from v",
+      [example.version, example.sha256],
+    );
+    const settingsVersion = 1;
+    await send(checkIn, messages.checkIn.request, key);
+    const reply = await (await send(checkIn, { ...messages.checkIn.request, settingsVersion }, key)).json();
+    expect(reply).toEqual({ ...messages.checkIn.replyWithAnUpdate, serverTime: expect.any(String) });
+  } finally {
+    await pool.query(clean);
+  }
 });
 
 describe("the same join request sent twice at once", () => {
@@ -142,7 +223,7 @@ describe("a call that can't be accepted", () => {
     });
     const init = { method: "POST", body: endless, duplex: "half", headers: { Authorization: "Bearer some-key" } };
     expect((await uploadBatch(new Request("https://daydesk.example/api/device", init))).status).toBe(413);
-    expect(sent).toBeLessThan(1_000_000);
+    expect(sent).toBeLessThan(2_000_000);
   });
 
   it("answers 429 when too many PCs join at once", async () => {

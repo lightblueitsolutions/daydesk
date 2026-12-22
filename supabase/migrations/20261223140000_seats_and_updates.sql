@@ -111,7 +111,7 @@ comment on column public.entities.grace_from is 'The 7 days for an unpaid invoic
 alter table public.payments add column reminded_on date;
 
 alter table public.alerts drop constraint alerts_type_check;
-alter table public.alerts add constraint alerts_type_check check (type in ('tamper', 'seat_waiting'));
+alter table public.alerts add constraint alerts_type_check check (type in ('tamper', 'unmatched_account', 'seat_waiting'));
 
 alter table public.seat_requests enable row level security;
 alter table public.support_access enable row level security;
@@ -191,7 +191,7 @@ language sql volatile set search_path = '' as $$
 $$;
 
 -- The seat a PC gets when it is set up. It keeps the one it has.
-create function app.seat_for(pc public.pcs) returns text
+create or replace function app.seat_for(pc public.pcs) returns text
 language plpgsql volatile set search_path = '' as $$
 begin
   if pc.seat_state = 'ok' then
@@ -383,7 +383,7 @@ language sql immutable set search_path = '' as $$
 $$;
 
 -- Every morning: 7 days of grace with an email on days 1, 4 and 7, then the lock. Seats of a term that begins today count.
-create function app.job_subscription() returns void
+create function app.job_subscription() returns text
 language plpgsql volatile set search_path = '' as $$
 declare
   company public.entities;
@@ -403,6 +403,7 @@ begin
       end if;
     end if;
   end loop;
+  return null;
 end $$;
 
 create or replace function public.customer_unlock(session_hash text, customer uuid) returns void
@@ -426,17 +427,52 @@ $$;
 
 create or replace function app.pc_settings(pc public.pcs) returns jsonb
 language sql stable set search_path = '' as $$
-  select jsonb_build_object('record', app.may_record(pc));
+  select case when not app.may_record(pc) then jsonb_build_object('record', false)
+    else jsonb_build_object(
+      'record', true,
+      'idleAfterMinutes', e.idle_after_minutes,
+      'company', e.name,
+      'noticeVersion', 1,
+      'wholePcSignals', pc.ownership = 'company',
+      'accounts', coalesce((
+        select jsonb_agg(jsonb_build_object('name', a.name, 'fingerprint', a.fingerprint)
+            || case when pc.pc_use = 'multi_user' and a.person_id is null then '{"record": false}'
+              else app.account_settings(coalesce(pc.person_id, a.person_id)) end
+          order by app.account_name(a.name), a.id)
+        from public.pc_accounts a
+        where a.pc_id = pc.id and (a.is_work_account or (pc.pc_use = 'multi_user' and a.person_id is not null))), '[]'),
+      'otherAccounts', case when pc.ownership = 'employee' then jsonb_build_object('record', false)
+        else app.account_settings(pc.person_id) end) end
+  from public.entities e where e.id = pc.entity_id;
+$$;
+
+-- As before, and nothing after the 15 days is kept, whatever a PC sends.
+create or replace function app.credit(pc uuid, print text, at timestamptz)
+returns table (person_id uuid, location_id uuid, area_id uuid)
+language sql stable set search_path = '' as $$
+  select who.person_id, w.location_id, w.area_id
+  from public.pc_assignments w
+  left join public.pc_accounts a on a.pc_id = pc and a.fingerprint = print
+  left join public.pc_assignments m on m.pc_id = pc and m.account_id = a.id and w.pc_use = 'multi_user'
+    and m.starts_at <= at and coalesce(m.ends_at > at, true)
+  cross join lateral (select coalesce(w.person_id, m.person_id) as person_id) who
+  left join public.users u on u.id = who.person_id
+  where w.pc_id = pc and w.account_id is null and w.starts_at <= at and coalesce(w.ends_at > at, true)
+    and (w.ownership = 'company'
+      or (coalesce(a.is_work_account, false) and (w.pc_use <> 'multi_user' or m.person_id is not null)))
+    and coalesce(u.is_monitored, true)
+    and not exists (select from public.entities e where e.id = w.entity_id and e.locked_at + interval '15 days' <= at);
 $$;
 
 -- Every night: how many PCs reported in the day before.
-create function app.job_usage() returns void
+create function app.job_usage() returns text
 language sql volatile set search_path = '' as $$
   insert into public.usage_events (entity_id, day, pcs_reporting)
   select e.id, app.today() - 1, (
     select count(*) from public.pcs p where p.entity_id = e.id and p.last_seen_at > now() - interval '1 day')
   from public.entities e where e.status <> 'cancelled'
   on conflict (entity_id, day) do update set pcs_reporting = excluded.pcs_reporting;
+  select null::text;
 $$;
 
 --------------------------------------------------------------------------------------------------------------- banners
@@ -665,6 +701,43 @@ begin
     from public.program_versions v where v.version = rollout.version);
 end $$;
 
+-- As before, with what the PC should do besides its settings.
+create or replace function public.device_check_in(
+  device_key text, settings_version int, program_version text, pc_clock timestamptz, account jsonb default null
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  pc public.pcs := app.pc_of_key(device_key);
+  account_now uuid;
+  settings_now jsonb;
+  commands jsonb;
+begin
+  if pc_clock is null or coalesce(char_length(trim(program_version)), 0) not between 1 and 40 then
+    raise exception 'invalid';
+  end if;
+  account_now := app.account_in_use(pc, account);
+  settings_now := app.pc_settings(pc);
+  update public.pcs p set
+    last_seen_at = now(),
+    program_version = trim(device_check_in.program_version),
+    -- A clock can be thousands of years wrong. Ten years either way says enough.
+    clock_offset_seconds = greatest(-315360000, least(315360000, extract(epoch from pc_clock - clock_timestamp())))::int,
+    signed_in_account_id = account_now,
+    settings = settings_now,
+    settings_version = p.settings_version + (settings_now is distinct from p.settings)::int
+    where p.id = pc.id
+    returning * into pc;
+  -- Once an hour is enough to tell which keys are in use.
+  update public.device_keys k set last_used_at = now()
+    where k.pc_id = pc.id and k.cancelled_at is null and coalesce(k.last_used_at < now() - interval '1 hour', true);
+  commands := app.commands_for(pc);
+  return jsonb_build_object(
+    'server_time', clock_timestamp(),
+    'settings', case when device_check_in.settings_version is distinct from pc.settings_version then
+      jsonb_build_object('version', pc.settings_version) || settings_now end)
+    || case when commands = '[]' then '{}' else jsonb_build_object('commands', commands) end;
+end $$;
+
 -- A PC is silent when it hasn't reported since 10 minutes after it was told, and an hour has passed.
 create function app.went_silent(told_at timestamptz, seen_at timestamptz) returns boolean
 language sql stable set search_path = '' as $$
@@ -682,7 +755,7 @@ language sql stable set search_path = '' as $$
 $$;
 
 -- Every 15 minutes. More than 2% of the updated PCs that stop or go silent end the rollout. A clean day opens it to all.
-create function app.job_rollout() returns void
+create function app.job_rollout() returns text
 language plpgsql volatile set search_path = '' as $$
 declare
   rollout public.program_rollouts;
@@ -690,7 +763,7 @@ declare
 begin
   select * into rollout from public.program_rollouts where state = 'running' for update;
   if rollout.id is null then
-    return;
+    return null;
   end if;
   counted := app.count_rollout(rollout);
   if counted.bad > counted.given * 0.02 then
@@ -705,6 +778,7 @@ begin
   elsif rollout.share = 5 then
     perform app.choose_first_pcs(rollout);
   end if;
+  return null;
 end $$;
 
 create function public.rollout_start(session_hash text, request_id uuid, typed jsonb) returns void
@@ -798,6 +872,61 @@ begin
       select coalesce(jsonb_agg(to_jsonb(v) order by v.pcs desc, v.version), '[]') from (
         select p.program_version as version, count(*) as pcs from public.pcs p join public.entities e on e.id = p.entity_id
         where e.status <> 'cancelled' group by 1) v));
+end $$;
+
+----------------------------------------------------------------------------------------------------- when each job runs
+
+insert into app.jobs (name) values ('subscription'), ('usage'), ('rollout');
+
+-- The last time that a clock in India showed this time of day.
+create function app.last_time(clock time, at timestamptz) returns timestamptz
+language sql stable set search_path = '' as $$
+  select (((at at time zone 'Asia/Kolkata') - clock)::date + clock) at time zone 'Asia/Kolkata';
+$$;
+
+create function app.job_is_due(job text, last_done timestamptz, at timestamptz) returns boolean
+language sql stable set search_path = '' as $$
+  select case job
+    when 'subscription' then last_done < app.last_time('06:00', at)
+    when 'usage' then last_done < app.last_time('03:00', at)
+    when 'slices' then last_done <= at - interval '1 day'
+    when 'rollout' then last_done <= at - interval '15 minutes'
+    when 'day_close' then last_done <= at - interval '5 minutes'
+    else last_done <= at end;
+$$;
+
+-- As before, with the times in one place.
+create or replace function public.jobs_run() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  job record;
+  problem text;
+  failing jsonb := '[]';
+begin
+  if not pg_try_advisory_xact_lock(hashtextextended('jobs_run', 0)) then
+    return failing;
+  end if;
+  for job in
+    select j.name, j.failed_times from app.jobs j
+    where j.last_done_at is null or j.failed_times > 0 or app.job_is_due(j.name, j.last_done_at, now())
+    order by j.name
+  loop
+    begin
+      execute format('select app.%I()', 'job_' || job.name) into problem;
+      if problem is not null then
+        failing := failing || jsonb_build_object('job', job.name, 'problem', problem);
+      end if;
+      update app.jobs j set last_done_at = now(), failed_times = 0, last_problem = null where j.name = job.name;
+    exception when query_canceled or others then
+      update app.jobs j set failed_times = j.failed_times + 1, last_problem = sqlstate || ' ' || left(sqlerrm, 200)
+        where j.name = job.name;
+      if job.failed_times = 2 then
+        failing := failing || jsonb_build_object('job', job.name, 'problem', sqlstate);
+      end if;
+      exit when sqlstate = '57014';
+    end;
+  end loop;
+  return failing;
 end $$;
 
 grant execute on function
