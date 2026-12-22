@@ -28,18 +28,32 @@ function Get-Seen([string] $Text) {
     if (-not (Test-Path $log)) { return 0 }
     return @(Get-Content $log | Where-Object { $_ -match $Text -and $_ -match '"allowed":true' }).Count
 }
+function Test-StandIn {
+    $client = New-Object Net.Sockets.TcpClient
+    try { $client.Connect('localhost', 5080); return $true } catch { return $false } finally { $client.Dispose() }
+}
+function Remove-UninstallHelper {
+    # Windows holds the helper's file for a moment after it closes, so this tries for a while.
+    Wait-For {
+        $found = @(Get-ChildItem $env:ProgramFiles -Filter 'DayDesk-uninstall-*' -Directory)
+        $found | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        @($found | Where-Object { Test-Path $_.FullName }).Count -eq 0
+    } 30 | Out-Null
+}
 function Get-ServicePid { (Get-CimInstance Win32_Service -Filter "Name='$service'").ProcessId }
 
 try {
     if ((Get-Service $service -ErrorAction SilentlyContinue) -or (Test-Path $programFolder) -or (Test-Path $listKey) -or (Test-Path $dataFolder)) {
         throw 'DayDesk is already on this PC. The trial did not start.'
     }
-    $started = $true
+    Remove-UninstallHelper
     New-Item -ItemType Directory -Force $OutFolder | Out-Null
     Remove-Item $log -ErrorAction SilentlyContinue
     $results.defenderOn = (Get-MpComputerStatus).RealTimeProtectionEnabled
     $trialStart = Get-Date
     $server = Start-Process $StandIn -ArgumentList '5080', "`"$log`"", '12' -PassThru -WindowStyle Hidden
+    if ($null -eq (Wait-For { Test-StandIn } 20)) { throw 'The stand-in server did not start. Nothing was installed.' }
+    $started = $true
 
     # A folder made beforehand by someone else must not be trusted.
     New-Item -ItemType Directory $dataFolder | Out-Null
@@ -87,6 +101,8 @@ catch {
     $results.problem = "$_"
 }
 finally {
+    # A problem while removing must still end in a written result.
+    $ErrorActionPreference = 'Continue'
     # Remove it the way a person would: with the command from the installed-programs list.
     if (-not $started) { }
     elseif (Test-Path $listKey) {
@@ -99,8 +115,7 @@ finally {
     if ($started) {
         $results.secondsUntilRemoved = Wait-For { -not (Test-Path $listKey) -and -not (Test-Path $programFolder) } 30
         # The uninstall helper goes at the next Windows start. The trial removes it now.
-        Wait-For { -not (Get-Process DayDeskUninstall -ErrorAction SilentlyContinue) } 10 | Out-Null
-        Get-ChildItem $env:ProgramFiles -Filter 'DayDesk-uninstall-*' -Directory | Remove-Item -Recurse -Force
+        Remove-UninstallHelper
     }
     $results.leftBehind = @(
         if (Get-Service $service -ErrorAction SilentlyContinue) { 'service' }

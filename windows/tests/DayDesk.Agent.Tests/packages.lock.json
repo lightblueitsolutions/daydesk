@@ -163,6 +163,9 @@
           "System.Security.Cryptography.ProtectedData": "[10.0.16, )",
           "System.ServiceProcess.ServiceController": "[10.0.16, )"
         }
+      },
+      "standinserver": {
+        "type": "Project"
       }
     },
     "net10.0-windows7.0/win-x64": {
