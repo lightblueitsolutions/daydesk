@@ -187,7 +187,8 @@ describe("a check-in", () => {
       );
       expect((await checkIn(query, key, 1)).settings).toEqual({ version: 2, record: true });
       expect((await checkIn(query, key, 2)).settings).toBeNull();
-      await query("update public.pcs set seat_state = 'waiting' where id = $1", [a.pcs.unassigned]);
+      // The company now pays for 2 PCs, so the newest of the 3 waits.
+      await query("update public.subscriptions set pc_seats = 2 where entity_id = $1", [a.id]);
       expect((await checkIn(query, key, 2)).settings).toEqual({ version: 3, record: false });
       // A PC that lost its settings gets them again.
       expect((await checkIn(query, key, 0)).settings).toEqual({ version: 3, record: false });

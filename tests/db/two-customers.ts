@@ -103,6 +103,13 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     [id, managerScope, areas.sales],
   );
 
+  const subscription = await one(
+    `insert into public.subscriptions
+       (entity_id, plan, pc_seats, work_seats, pc_price, work_price, price, currency, term_start, term_end)
+     values ($1, 'both', 10, 5, 500, 100, 'custom', 'INR', current_date - 40, current_date + 324) returning id`,
+    [id],
+  );
+
   const pc = (called: string, seat: string, person: string | null, at: string | null, inside: string | null) =>
     one(
       `insert into public.pcs (entity_id, sequence, windows_name, windows_version, program_version, seat_state, pc_use,
@@ -135,12 +142,6 @@ export async function createCustomer(query: Query, name: string, orgId: string):
       [made],
     );
   }
-  const subscription = await one(
-    `insert into public.subscriptions
-       (entity_id, plan, pc_seats, work_seats, pc_price, work_price, price, currency, term_start, term_end)
-     values ($1, 'both', 10, 5, 500, 100, 'custom', 'INR', current_date - 40, current_date + 324) returning id`,
-    [id],
-  );
   await query(
     `insert into public.payments
        (entity_id, subscription_id, invoice_number, amount, currency, due_on, covers_until, status, paid_on, reference)
@@ -148,6 +149,16 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     [id, subscription],
   );
   await query("insert into public.usage_events (entity_id, day, pcs_reporting) values ($1, current_date - 1, 2)", [id]);
+  await query(
+    `insert into public.seat_requests (id, entity_id, sequence, requested_by, pc_seats, work_seats, state, decided_at)
+     values (gen_random_uuid(), $1, 900, $2, 1, 0, 'declined', now())`,
+    [id, people.owner.id],
+  );
+  await query(
+    `insert into public.support_access (entity_id, opened_by, opened_at, ends_at)
+     values ($1, $2, now() - interval '3 days', now() - interval '2 days')`,
+    [id, people.owner.id],
+  );
   await query("select app.create_invitation($1, $2, null)", [people.owner.id, `invitation of ${orgId}`]);
   await query(
     `insert into public.sign_in_codes (entity_id, user_id, purpose, code_hash, expires_at)

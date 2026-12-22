@@ -2,6 +2,7 @@ import type { Query } from "./client";
 
 /** Product-wide tables (04-architecture.md section 4, marked P). They have no customer, and nobody reads them. */
 const productWide = [
+  "announcements",
   "platform_admins",
   "platform_audit",
   "platform_backup_codes",
@@ -9,6 +10,8 @@ const productWide = [
   "platform_settings",
   "platform_sign_ins",
   "product_identity",
+  "program_rollouts",
+  "program_versions",
   "retired_org_ids",
   "retired_user_numbers",
 ];
@@ -36,10 +39,14 @@ const openToSignedIn = [
   "enrolment_code_renew()",
   "lock_notice()",
   "me()",
+  "notices()",
   "pc_key_cancel(uuid)",
+  "seats_request(uuid,integer,integer)",
   "session_check()",
   "session_end()",
   "session_start(text,text,text)",
+  "support_access_close()",
+  "support_access_open()",
   "username_change(text)",
   "username_free(text,text)",
 ];
