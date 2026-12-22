@@ -13,3 +13,9 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M0.1 | A "Live check" opens the live site after each release and fails if the new version isn't there | The build machine can't open the live site itself | Checking Vercel's status only |
 | 2026-12-23 | M0.1 | TypeScript 6 and ESLint 9 | Next.js's code rules don't support newer ones yet | TypeScript 7, ESLint 10 |
 | 2026-12-23 | Public edition | Amounts of money in the prototype are samples. Prices are set in the console | Prices are never in code (00-brief.md section 6) | Fixed amounts in the code |
+| 2026-12-23 | M1 | The Windows program is .NET 10, one self-contained file that is both installer and program | Long-term support; nothing else has to be installed on the PC | .NET 11 (shorter support); a separate installer tool |
+| 2026-12-23 | M1 | The company's enrolment code travels in the installer's file name | The file itself stays the same for everyone, so signing it later isn't broken | Writing the code into each company's file |
+| 2026-12-23 | M1 | A power cut or a Windows restart is not reported as tampering; a kill or a stop by a person is, with server time | Power cuts are common and nobody stopped the program | Reporting every start after an unclean end |
+| 2026-12-23 | M1 | A join request carries its own number, kept until the join succeeds | A lost reply must not create a second PC (04-architecture.md section 18) | Enrolling again as a new PC |
+| 2026-12-23 | M1 | Uploads have their own retry timing, apart from the one-minute check-in | A broken upload must not make a healthy PC look offline | One retry timing for both |
+| 2026-12-23 | M1 | Commands and the status field of the check-in come with M5 to M7, when something uses them | Nothing in M1 sends or reads them | Adding fields nobody uses |

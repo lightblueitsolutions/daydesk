@@ -2,4 +2,5 @@
 docs/
 prototype/
 package-lock.json
+windows/**/packages.lock.json
 .next/

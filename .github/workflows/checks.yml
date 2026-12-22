@@ -85,6 +85,19 @@ jobs:
         if: failure()
         with: { name: browser-tests, path: test-results, retention-days: 7 }
 
+  windows:
+    name: Windows program
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with: { global-json-file: windows/global.json }
+      - run: dotnet restore DayDesk.Windows.slnx --locked-mode
+        working-directory: windows
+      - run: dotnet test --project tests/DayDesk.Agent.Tests
+        working-directory: windows
+
   secrets:
     name: Secret check
     runs-on: ubuntu-latest
@@ -103,7 +116,7 @@ jobs:
   all:
     name: All checks passed
     if: always()
-    needs: [style, types, unit, database, browser, secrets]
+    needs: [style, types, unit, database, browser, windows, secrets]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
