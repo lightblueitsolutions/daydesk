@@ -4,7 +4,11 @@ import type { Query } from "./client";
 const productWide = ["retired_org_ids", "retired_user_numbers"];
 
 /** Functions a visitor who hasn't signed in may run. Each one is explained in docs/security-review.md. */
-const openToVisitors: string[] = [];
+const openToVisitors: string[] = [
+  "device_check_in(text,integer,text,timestamp with time zone)",
+  "device_enrol(uuid,text,text,text,text)",
+  "device_upload_batch(text,uuid,jsonb)",
+];
 
 /** Functions a signed-in person may run. Each one checks who is asking, or only tells people about themselves. */
 const openToSignedIn = [
@@ -12,11 +16,14 @@ const openToSignedIn = [
   "app.my_area_ids()",
   "app.my_entity_id()",
   "app.my_location_ids()",
+  "app.my_pc_ids()",
   "app.my_person_ids()",
   "app.my_scope_area_ids()",
   "app.my_team_ids()",
   "app.my_user_id()",
   "app.sees_everyone()",
+  "enrolment_code_renew()",
+  "pc_key_cancel(uuid)",
 ];
 
 /** Tables that everyone in the company may read, whatever their role and scope. Each one needs a reason here. */
