@@ -1,0 +1,40 @@
+import { expect, test } from "@playwright/test";
+
+test.describe.configure({ mode: "serial" });
+
+test("the live site shows this version", async ({ request }) => {
+  await expect
+    .poll(
+      async () => {
+        const response = await request.get("/api/version");
+        return response.ok() ? (await response.json()).version : response.status();
+      },
+      { timeout: 10 * 60_000, intervals: [10_000] },
+    )
+    .toBe(process.env.EXPECTED_VERSION);
+});
+
+test("the front page opens without an error", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
+  const response = await page.goto("/");
+  expect(response?.status()).toBe(200);
+  await expect(page).toHaveTitle(/DayDesk/);
+  expect(problems).toEqual([]);
+});
+
+test("a live error reaches Sentry", async ({ page }) => {
+  test.skip(process.env.SEND_TEST_ERROR !== "true", "Only when asked for");
+  await page.goto("/");
+  const accepted = page.waitForResponse(
+    (response) =>
+      response.url().includes("/envelope/") && Boolean(response.request().postData()?.includes('"type":"event"')),
+  );
+  await page.evaluate(() => {
+    setTimeout(() => {
+      throw new Error("Live check for asha@example.com on +91 98470 12345");
+    }, 0);
+  });
+  expect((await accepted).status()).toBe(200);
+});

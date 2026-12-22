@@ -1,7 +1,53 @@
+import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
+
+const origin = (address: string | undefined) => (address ? new URL(address).origin : undefined);
+const database = origin(process.env.NEXT_PUBLIC_SUPABASE_URL);
+
+const contentSecurityPolicy = Object.entries({
+  "default-src": ["'self'"],
+  // Next.js writes small start-up scripts into the page. The development server also needs eval.
+  "script-src": ["'self'", "'unsafe-inline'", process.env.NODE_ENV === "development" && "'unsafe-eval'"],
+  "style-src": ["'self'", "'unsafe-inline'"],
+  "img-src": ["'self'", "data:", "blob:"],
+  "connect-src": ["'self'", database, database?.replace(/^http/, "ws"), origin(process.env.NEXT_PUBLIC_SENTRY_DSN)],
+  "object-src": ["'none'"],
+  "base-uri": ["'self'"],
+  "form-action": ["'self'"],
+  "frame-ancestors": ["'none'"],
+})
+  .map(([name, sources]) => `${name} ${sources.filter(Boolean).join(" ")}`)
+  .join("; ");
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  cacheComponents: true,
+  partialPrefetching: true,
+  env: {
+    NEXT_PUBLIC_APP_VERSION: process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.APP_VERSION ?? "local",
+    NEXT_PUBLIC_APP_ENVIRONMENT: process.env.VERCEL_ENV ?? "local",
+  },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+          { key: "Content-Security-Policy", value: contentSecurityPolicy },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
+    ];
+  },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  // The token names the organisation, so it isn't written here.
+  project: "daydesk",
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: true,
+  telemetry: false,
+  sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN, deleteSourcemapsAfterUpload: true },
+});
