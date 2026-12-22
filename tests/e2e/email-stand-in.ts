@@ -1,0 +1,17 @@
+/** Stands in for the email service: keeps each email instead of sending it. Run by Playwright. */
+import { createServer } from "node:http";
+import { emailPort } from "./stand-ins.ts";
+
+type Sent = { to: string; subject: string; text: string };
+const sent: Sent[] = [];
+
+createServer(async (request, response) => {
+  if (request.method === "POST") {
+    let body = "";
+    for await (const piece of request) body += piece;
+    const email = JSON.parse(body);
+    sent.push({ to: email.to[0].email_address.address, subject: email.subject, text: email.textbody });
+  }
+  response.setHeader("content-type", "application/json");
+  response.end(JSON.stringify(sent));
+}).listen(emailPort, "127.0.0.1");

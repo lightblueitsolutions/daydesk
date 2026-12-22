@@ -28,15 +28,24 @@ export async function trial<T>(pool: pg.Pool, work: (query: Query) => Promise<T>
   }
 }
 
-/** Does the work as the API does it for a signed-in person, or for a visitor when there is no sign-in. */
-export async function as<T>(query: Query, signIn: string | null, work: () => Promise<T>) {
-  const role = signIn ? "authenticated" : "anon";
-  await query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: signIn, role })]);
+/**
+ * Does the work as the API does it for a signed-in person, or for a visitor when there is no sign-in. The made-up people's
+ * sessions carry the same number as their sign-in, unless a test names another one.
+ */
+export const as = <T>(query: Query, signIn: string | null, work: () => Promise<T>, session = signIn) =>
+  withRole(query, signIn ? "authenticated" : "anon", { sub: signIn, session_id: session }, work);
+
+/** Does the work as DayDesk's own server does it, with the server key. */
+export const asServer = <T>(query: Query, work: () => Promise<T>) => withRole(query, "service_role", {}, work);
+
+async function withRole<T>(query: Query, role: string, claims: Row, work: () => Promise<T>) {
+  await query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ ...claims, role })]);
   await query(`set local role ${role}`);
   try {
     return await work();
   } finally {
     await query("reset role").catch(() => {});
+    await query("select set_config('request.jwt.claims', '', true)").catch(() => {});
   }
 }
 

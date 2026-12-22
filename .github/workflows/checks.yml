@@ -78,12 +78,17 @@ jobs:
       - uses: actions/setup-node@v6
         with: { node-version: 26, cache: npm }
       - run: npm ci
+      - name: Start the temporary database
+        run: npx supabase start
       - run: npm run build:test
       - run: npx playwright install --only-shell chromium
       - run: npm run test:browser
       - uses: actions/upload-artifact@v6
         if: failure()
         with: { name: browser-tests, path: test-results, retention-days: 7 }
+      - name: Delete the temporary database
+        if: always()
+        run: npx supabase stop --no-backup
 
   windows:
     name: Windows program

@@ -13,7 +13,8 @@ const contentSecurityPolicy = Object.entries({
   "connect-src": ["'self'", database, database?.replace(/^http/, "ws"), origin(process.env.NEXT_PUBLIC_SENTRY_DSN)],
   "object-src": ["'none'"],
   "base-uri": ["'self'"],
-  "form-action": ["'self'"],
+  // Signing in can lead from one of DayDesk's addresses to another.
+  "form-action": ["'self'", "https://monitor.daydesk.in", "https://work.daydesk.in"],
   "frame-ancestors": ["'none'"],
 })
   .map(([name, sources]) => `${name} ${sources.filter(Boolean).join(" ")}`)
