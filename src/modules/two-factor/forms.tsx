@@ -185,9 +185,10 @@ export function SetUpAppForm(
             height={176}
             shapeRendering="crispEdges"
             // A phone reads it only as dark on light, also when the page is dark.
-            style={{ alignSelf: "center", background: "#fff" }}
+            data-theme="light"
+            style={{ alignSelf: "center", background: "var(--surface)" }}
           >
-            <path d={qr.path} fill="#000" />
+            <path d={qr.path} fill="var(--ink)" />
           </svg>
           <p className="small">
             No camera? Type this key into the app: <code className="mono">{typedKey}</code>

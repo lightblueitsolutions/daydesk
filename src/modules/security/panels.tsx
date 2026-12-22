@@ -33,7 +33,6 @@ export function TwoFactorByRole({ roles, mayChange }: { roles: RoleTwoFactor[]; 
           },
           {
             head: "Why",
-            wrap: true,
             cell: (role) =>
               role.sensitive ? <span className="small muted">On by default: has sensitive rights</span> : "—",
           },
@@ -57,7 +56,6 @@ const starts = [
 ];
 
 function RolePopup({ role, onClose }: { role: RoleTwoFactor; onClose: () => void }) {
-  // The switch asks for the other choice. The person still picks and saves.
   const [choice, setChoice] = useState<string>(role.two_factor);
   const always = role.base === "super_admin";
   return (
@@ -89,12 +87,6 @@ function RolePopup({ role, onClose }: { role: RoleTwoFactor; onClose: () => void
       ) : (
         <input type="hidden" name="grace" value="0" />
       )}
-      <SettingRow title="Authenticator app" detail="A code from an app on their phone">
-        <Switch label="Authenticator app" name="app" defaultChecked={role.two_factor_app} />
-      </SettingRow>
-      <SettingRow title="Emailed code" detail="After a password only, because one mailbox can't be both steps">
-        <Switch label="Emailed code" name="email" defaultChecked={role.two_factor_email} />
-      </SettingRow>
       <TextField
         name="days"
         label="Remember a computer for"
@@ -103,6 +95,12 @@ function RolePopup({ role, onClose }: { role: RoleTwoFactor; onClose: () => void
         defaultValue={String(role.remember_days)}
         hint="Days. 0 asks for a code at every sign-in."
       />
+      <SettingRow title="Authenticator app" detail="A code from an app on their phone">
+        <Switch label="Authenticator app" name="app" defaultChecked={role.two_factor_app} />
+      </SettingRow>
+      <SettingRow title="Emailed code" detail="After a password only, because one mailbox can't be both steps">
+        <Switch label="Emailed code" name="email" defaultChecked={role.two_factor_email} />
+      </SettingRow>
       {choice === "optional" ? (
         <SettingRow title="People may switch it off again" detail="They need a fresh code to do it">
           <Switch

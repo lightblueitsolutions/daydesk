@@ -24,14 +24,19 @@ They run as a visitor because the Windows program has no sign-in and the server 
 
 | Function | What it does |
 |---|---|
-| `session_start`, `session_check`, `session_end` | Starts, checks and ends the caller's own session. The first two also say whether a new password has to come first |
+| `session_start`, `session_check`, `session_end` | Starts, checks and ends the caller's own session. The first two also say whether a new password or a second step has to come first |
 | `me` | The caller's own details and rights |
+| `my_two_factor`, `two_factor_off` | How the caller's own second step works, and switching it off where the role allows it. Switching off needs a code from the last 5 minutes |
+| `two_factor_send`, `two_factor_code_use`, `two_factor_save` | The emailed second step. Signed-in people may run them for Demo Exports only, and only for their own session, because preview links have no server key. For every other customer they refuse anyone but the server |
+| `sessions_list`, `sessions_end_mine`, `sessions_end_others` | The caller's own devices. Everyone's need the right to manage sessions |
+| `role_two_factor_save`, `role_two_factor_counts`, `auto_sign_out_save`, `wrong_password_email_save` | Security settings. Each checks its own right, and making two-factor weaker needs a code from the last 5 minutes |
+| `handover_now`, `handover_confirm`, `handover_cancel` | Only for the two people in the hand-over |
 | `username_free`, `username_change` | Says whether a username is free, 60 times a minute at most, and changes the caller's own |
 | `pc_key_cancel`, `enrolment_code_renew` | Cancels a PC's key, and makes a new company code for the installer. Both need the right to manage PCs. The new code shows once, to the person who made it |
 
 Supabase itself is open to anyone who has the public key. It knows people by random addresses only, so it can't be asked whether someone has an account or to try a password. A trigger on `auth.users` refuses a new password unless DayDesk allowed it in the last minute or asked for it.
 
-A sign-in token alone opens nothing: `app.my_user_id()` also wants a live row in `sessions` and no waiting password change.
+A sign-in token alone opens nothing: `app.my_user_id()` also wants a live row in `sessions`, no waiting password change and no second step that is still owed. `app.live_sessions` is the one place that decides whether a session is over.
 
 The helpers in the table below that start with `my_`, `app.can` and `app.sees_everyone`. They only answer about the person who asks. A new function that people may run is added to `openToSignedIn` in `tests/db/table-rules.ts`. It checks who is asking, their right and their scope before anything else.
 
@@ -40,6 +45,8 @@ A person's mobile number isn't readable from `users`. A checked function gives i
 ## Open to the server key
 
 `sign_in_start`, `code_request`, `code_use`, `invite_open`, `invite_claim`, `invite_finish` and `username_free`. Codes and links are stored as fingerprints only. A code works once, for 10 minutes, with 3 tries, and 3 can be asked for in 5 minutes. 10 wrong codes in a day stop them for a day.
+
+For the second step it also runs `two_factor_send`, `two_factor_code_use`, `two_factor_save`, `two_factor_app_start`, `two_factor_app_finish`, `backup_codes_save`, `backup_code_use` and `handover_start`. The server names the session, and the database takes the person from it. An authenticator secret is encrypted with `TOTP_ENCRYPTION_KEY`, tied to its person, before the database sees it, so a copy of the database opens no account. A code from the app works once.
 
 The website sends the server key itself with two requests more: signing in and renewing a sign-in at Supabase, so that Supabase limits each visitor by their own network address (`src/lib/database/sign-in-fetch.ts`).
 
@@ -59,7 +66,7 @@ The database tests check points 1, 2, 3 and 5, and that nobody can write directl
 
 | Helper | Answers |
 |---|---|
-| `app.my_user_id()` | Who is asking. Empty when the person isn't active, their session has ended or a new password has to come first, which closes every table |
+| `app.my_user_id()` | Who is asking. Empty when the person isn't active, their session has ended, or a new password or a second step has to come first, which closes every table |
 | `app.my_entity_id()` | Their customer |
 | `app.can('alerts.view')` | Whether their role has this right. The rights are in `app.permissions` |
 | `app.my_person_ids()` | The people they see: themselves, their teams and their viewing scope, minus exceptions. A reporting manager sees nobody extra |
