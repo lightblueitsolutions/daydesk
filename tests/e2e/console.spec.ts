@@ -404,7 +404,7 @@ test("usage, prices, activity and backup codes open, and show no person's name",
   await (await newCustomer(name)).add("employee", { firstName: "Bindu" });
   await page.goto(`${consoleSite}/usage`);
   await expect(page.getByText(/customers? in all/)).toBeVisible();
-  expect(await page.content()).not.toMatch(/Bindu|Demo Exports/);
+  expect(await page.content()).not.toContain("Bindu");
   await expectReadable(page, "usage");
 
   await page.goto(`${consoleSite}/prices`);

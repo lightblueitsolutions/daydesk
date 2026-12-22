@@ -36,6 +36,25 @@ These keys need more than this, so ask Claude first:
 | `SEND_EMAIL_HOOK_SECRET` | Supabase holds it too. Changing one side only stops sign-in emails |
 | `VAPID_PRIVATE_KEY` and `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | They are a pair, and everyone must allow browser messages again |
 
+## Set up a Product Admin
+
+For the first one, a new one, or one who lost both the phone and the backup codes.
+
+1. Claude merges a change that calls `app.invite_product_admin` with the fingerprint of a new private link, and gives the link to the owner privately. Resetting someone ends all they had: sessions, authenticator and backup codes.
+2. Find the Product ID: Supabase, project `daydesk`, **Table Editor**, `product_identity`. Keep it in a password manager. Never put it in a message, an email or a screenshot.
+3. Open the link within 7 days. Type the Product ID, a name, an email address and a new password.
+4. Scan the picture with an authenticator app and type its code.
+5. Save the 10 backup codes in the password manager. They show once.
+
+## Unlock the console
+
+After five failed tries, sign-in stops for 30 minutes and every Product Admin gets an email. Wait, and try again. If nobody of yours was trying, tell Claude the time of the email.
+
+## Lock or unlock a customer
+
+1. Console, **Customers**, the customer's name, **Lock** or **Unlock**. Recording a payment also unlocks, once no invoice is overdue.
+2. Everyone in a locked company sees only the locked page. Nothing is deleted.
+
 ## Check that error reports work
 
 1. On GitHub, open **Actions**, **Live check**, **Run workflow**, tick **Send one test error to Sentry**, and run it.

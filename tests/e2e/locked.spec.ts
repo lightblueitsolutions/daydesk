@@ -71,6 +71,7 @@ for (const theme of ["light", "dark"] as const)
         await page.emulateMedia({ colorScheme: theme });
         await signIn(page, person.username);
         await expect(page).toHaveURL("/locked");
+        await expect(page).toHaveTitle("Account locked · DayDesk");
         await holdStill(page);
         await expectEasyToUse(page, "the page");
         if (size === "desktop")

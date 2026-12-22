@@ -81,3 +81,17 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M1 | Cancelling a PC's key and renewing the company's code have no button yet | The prototype has none. The functions are ready, and the installer pop-up will need the code | A new button in the design |
 | 2026-12-23 | M1 | A person who may not download the program reads "No PCs to show yet." when their list is empty | "Download the program" would send them to something they can't open, and other PCs may exist that they don't see | One sentence for all |
 | 2026-12-23 | M1 | A role needs both Monitor and PCs to open the PC pages | PCs are a part of Monitor in the menu. The database itself asks only for PCs, so this places the pages and is not a protection | Either right alone |
+| 2026-12-23 | M8 | The console is plain HTML from one route handler, with one small script | 04-architecture.md section 7 asks for a plain look, strict headers and no outside code. Nothing of the product's own pages then reaches it | React pages with the product's components |
+| 2026-12-23 | M8 | A change in the console is accepted by the browser's "sent from this same site" mark | The console sends no referrer, so the browser leaves the Origin out | A hidden token in every form |
+| 2026-12-23 | M8 | The Product ID is made inside the database and read there once by the owner | Nobody, Claude included, then ever sees it, and it is in no file | Making it by hand; a key on Vercel |
+| 2026-12-23 | M8 | A Product Admin is set up from a private link plus the Product ID | A leaked link alone opens nothing | A first password in a message |
+| 2026-12-23 | M8 | Console passwords have at least 12 characters | One account sees every customer | The 8 characters of customers |
+| 2026-12-23 | M8 | An invoice says the last day it pays for. Recording a payment unlocks the customer when nothing else is overdue. It doesn't renew the plan, which has its own button | An invoice can pay for a part of a term, and renewing is a decision | Moving the plan's end with each payment |
+| 2026-12-23 | M8 | "PCs reporting" in the console counts PCs heard from in the last day | A PC that is off at night still counts | Online now only |
+| 2026-12-23 | M8 | The form for a new customer has the first location and area filled in, and both can be changed | People and PCs need a place from the first minute | Creating a customer with no place |
+| 2026-12-23 | M8 | The customer's main contact is its Super Admin | They are the person invited, and the only one the console needs | A second set of contact details to keep right |
+| 2026-12-23 | M8 | The prices kept in the console are list prices. A plan uses them, or a custom price typed for that customer | Agreed prices differ between customers | List prices only |
+| 2026-12-23 | M8 | The console has no export button yet | Exports are built later, and a button that does nothing would mislead | A button that is off |
+| 2026-12-23 | M8 | Locking is one date on the customer, checked where the database asks who is signed in | One check closes every table and function at once, also for people already signed in | A check on each page |
+| 2026-12-23 | M8 | The locked page also has Sign out and the light and dark switch | A person with two accounts could otherwise not leave it | The page without a way out |
+| 2026-12-23 | M8 | Demo Exports has a yearly plan with paid sample invoices | The console and the later Subscription page need something to show | An empty console |
