@@ -2,9 +2,9 @@ import "server-only";
 
 import { headers } from "next/headers";
 
-/** The address the person typed, such as work.daydesk.in. */
+/** The address the person typed, such as work.daydesk.in. Capitals and a last dot are allowed there and change nothing. */
 export const hostIn = (sent: Pick<Headers, "get">) =>
-  (sent.get("x-forwarded-host") ?? sent.get("host") ?? "").split(":")[0]!;
+  (sent.get("x-forwarded-host") ?? sent.get("host") ?? "").split(":")[0]!.toLowerCase().replace(/\.$/, "");
 
 export const siteHost = async () => hostIn(await headers());
 

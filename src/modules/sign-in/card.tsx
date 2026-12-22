@@ -6,8 +6,10 @@ import { Logo } from "@/ui/logo";
 
 const isPreview = process.env.NEXT_PUBLIC_APP_ENVIRONMENT === "preview";
 
-/** The brand beside every page before the sign-in. */
-export function BesideBrand({ children }: { children: ReactNode }) {
+type Beside = { title?: ReactNode; words?: ReactNode; foot?: ReactNode; children: ReactNode };
+
+/** The brand beside a page that stands outside the frame. It says what DayDesk is, unless the page has its own words. */
+export function BesideBrand({ title, words, foot, children }: Beside) {
   return (
     <main className="auth" id="main">
       <div className="brandside">
@@ -16,14 +18,18 @@ export function BesideBrand({ children }: { children: ReactNode }) {
           <b style={{ fontSize: 18 }}>DayDesk</b>
         </div>
         <div>
-          <div className="title">Know how the workday went.</div>
+          {title ?? <div className="title">Know how the workday went.</div>}
           <p>
-            One sign-in for both DayDesk sites: Monitoring at <span className="mono">monitor.daydesk.in</span> and Work
-            at <span className="mono">work.daydesk.in</span>.
+            {words ?? (
+              <>
+                One sign-in for both DayDesk sites: Monitoring at <span className="mono">monitor.daydesk.in</span> and
+                Work at <span className="mono">work.daydesk.in</span>.
+              </>
+            )}
           </p>
         </div>
         {/* The space holds the line, so that the words above stay in the middle. */}
-        <span className="small">{isPreview ? "Preview · demo data only" : "\u00a0"}</span>
+        {foot ?? <span className="small">{isPreview ? "Preview · demo data only" : "\u00a0"}</span>}
       </div>
       <div className="formside">
         <div className="card">{children}</div>

@@ -88,7 +88,9 @@ async function enter(person: Person, typed: FormData): Promise<never> {
   });
   if (must_change_password)
     redirect(next === "/" ? "/change-password" : `/change-password?${new URLSearchParams({ next })}`);
-  const me = await run<Me>(person, "me");
+  const me = await run<Me | null>(person, "me");
+  // Someone who has just signed in and sees nothing belongs to a locked company.
+  if (!me) redirect("/locked");
   const wanted = words(typed, "site") === "work" ? "work" : "monitor";
   const site = me.rights.includes("monitoring.view") ? wanted : "work";
   // Read once by the next page, which shows it as a short message.

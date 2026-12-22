@@ -6,15 +6,21 @@ import { databaseUrl, publishableKey } from "@/lib/database/keys";
 import { signInFetch } from "@/lib/database/sign-in-fetch";
 import { addressIn, askedPageHeader, hostIn } from "@/lib/database/visitor";
 import { within } from "@/lib/within";
+import { isConsoleHost } from "@/modules/console/host";
 import { firstPage, isAppPage, landing, signInPage } from "@/modules/sign-in/addresses";
 
 const signIn = "/sign-in";
 const newPassword = "/change-password";
+const lockedPage = "/locked";
 
 /** Stands before every page: it renews the sign-in, and sends a person where they have to go first. */
 export async function proxy(request: NextRequest) {
   const { pathname, search, searchParams } = request.nextUrl;
-  const behindSignIn = pathname === "/" || pathname === newPassword || isAppPage(pathname);
+  // DayDesk's own console has its own address, sign-in and pages. Neither side opens anything of the other.
+  if (isConsoleHost(request.headers)) return toConsole(request);
+  if (/^\/console(\/|$)/i.test(pathname)) return new NextResponse("Not found", { status: 404 });
+
+  const behindSignIn = ["/", newPassword, lockedPage].includes(pathname) || isAppPage(pathname);
   // Saving renews the sign-in and checks the session itself. Unknown addresses go on to "Page not found".
   if (request.method !== "GET" || !(behindSignIn || pathname === signIn)) return NextResponse.next();
 
@@ -36,8 +42,9 @@ export async function proxy(request: NextRequest) {
       return pathname === newPassword
         ? goOn()
         : go(asked === "/" ? newPassword : `${newPassword}?${new URLSearchParams({ next: asked })}`);
+    if (session.state === "locked") return pathname === lockedPage ? goOn() : go(lockedPage);
     if (pathname === signIn || pathname === "/") return go(landing(searchParams.get("next")));
-    return pathname === newPassword ? go(firstPage) : goOn();
+    return pathname === newPassword || pathname === lockedPage ? go(firstPage) : goOn();
   };
   const response = answer();
   const domain = cookieDomain(hostIn(request.headers));
@@ -49,7 +56,14 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-type State = "ended" | "new password" | "signed in" | "unknown";
+function toConsole(request: NextRequest) {
+  if (request.nextUrl.pathname === "/robots.txt") return new NextResponse("User-agent: *\nDisallow: /\n");
+  const inside = new URL(request.nextUrl);
+  inside.pathname = `/console${inside.pathname === "/" ? "" : inside.pathname}`;
+  return NextResponse.rewrite(inside);
+}
+
+type State = "ended" | "new password" | "locked" | "signed in" | "unknown";
 type Changed = { name: string; value: string; options: object }[];
 
 /** Asks the database on each full page load. Moving between pages only renews the sign-in: every read checks it anyway. */
@@ -71,11 +85,13 @@ async function checkSession(request: NextRequest): Promise<{ state: State; chang
     const { data, error } = await person.auth.getSession();
     if (error && !(isAuthApiError(error) && error.status < 500 && error.status !== 429)) return undefined;
     if (!data.session) return "ended";
-    if (request.headers.get("sec-fetch-dest") === "empty") return "unknown";
+    // A person who was just turned away comes to the sign-in page. Only the check knows if the company was locked.
+    if (request.headers.get("sec-fetch-dest") === "empty" && request.nextUrl.pathname !== signIn) return "unknown";
     const check = await person.rpc("session_check");
     if (check.error) return check.status === 401 ? "ended" : "unknown";
     if (!check.data) return "ended";
-    return check.data.must_change_password ? "new password" : "signed in";
+    if (check.data.must_change_password) return "new password";
+    return check.data.locked ? "locked" : "signed in";
   };
   const state = await within(3000, ask());
   // Nobody is signed out because the internet or the database had a bad moment. The cookies stay as they were.
@@ -85,5 +101,9 @@ async function checkSession(request: NextRequest): Promise<{ state: State; chang
 }
 
 export const config = {
-  matcher: ["/((?!api/|_next/|fixtures/|icon.svg).*)"],
+  matcher: [
+    "/((?!api/|_next/|fixtures/|icon.svg).*)",
+    // At the console's address nothing goes past the proxy, not even a file.
+    { source: "/:path*", has: [{ type: "host", value: "product\\.admin\\.console\\..+" }] },
+  ],
 };

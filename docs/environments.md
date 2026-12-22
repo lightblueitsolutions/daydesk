@@ -12,4 +12,4 @@ One database, by the owner's decision (04-architecture.md section 9). Keys are n
 1. The names of all keys, and where each one lives, are in 04-architecture.md section 8.
 2. A preview holds no master key and no file key. Screens that need one use a stand-in there.
 3. Error reports go to the Sentry project `daydesk`, marked `production` or `preview`.
-4. The console opens only on its own address, and never on a preview.
+4. The console opens only on its own address, and never on a preview. On a developer's computer that address is `http://product.admin.console.localhost:3000`.

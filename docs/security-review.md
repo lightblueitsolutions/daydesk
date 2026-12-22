@@ -29,9 +29,11 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `username_free`, `username_change` | Says whether a username is free, 60 times a minute at most, and changes the caller's own |
 | `pc_key_cancel`, `enrolment_code_renew` | Cancels a PC's key, and makes a new company code for the installer. Both need the right to manage PCs. The new code shows once, to the person who made it |
 
+| `lock_notice` | Only when the caller's company is locked: the company's name, and for a Super Admin also the unpaid invoice, whom to write to and the day recording stops. Nothing else of a locked company opens |
+
 Supabase itself is open to anyone who has the public key. It knows people by random addresses only, so it can't be asked whether someone has an account or to try a password. A trigger on `auth.users` refuses a new password unless DayDesk allowed it in the last minute or asked for it.
 
-A sign-in token alone opens nothing: `app.my_user_id()` also wants a live row in `sessions` and no waiting password change.
+A sign-in token alone opens nothing: `app.my_user_id()` also wants a live row in `sessions`, no waiting password change and a company that isn't locked.
 
 The helpers in the table below that start with `my_`, `app.can` and `app.sees_everyone`. They only answer about the person who asks. A new function that people may run is added to `openToSignedIn` in `tests/db/table-rules.ts`. It checks who is asking, their right and their scope before anything else.
 
@@ -41,9 +43,24 @@ A person's mobile number isn't readable from `users`. A checked function gives i
 
 `sign_in_start`, `code_request`, `code_use`, `invite_open`, `invite_claim`, `invite_finish` and `username_free`. Codes and links are stored as fingerprints only. A code works once, for 10 minutes, with 3 tries, and 3 can be asked for in 5 minutes. 10 wrong codes in a day stop them for a day.
 
+The console's functions are here too: `console_...`, `customer_...`, `invoice_add`, `payment_record` and `prices_save`. The next section says what they check.
+
 The website sends the server key itself with two requests more: signing in and renewing a sign-in at Supabase, so that Supabase limits each visitor by their own network address (`src/lib/database/sign-in-fetch.ts`).
 
 The server key skips row security, so a function it needs is granted to `service_role` by name, and tables never are.
+
+## The console
+
+DayDesk's own people sign in at `product.admin.console.daydesk.in`, apart from customers. Any other address answers 404 for its pages, that address answers 404 for the product's, and previews have no console.
+
+1. **Product-wide tables.** `product_identity`, `platform_admins`, `platform_backup_codes`, `platform_sign_ins`, `platform_sessions`, `platform_audit` and `platform_settings` belong to no customer. They have row security on and no rule, so nobody signed in can read them. They are named in `productWide` in `tests/db/table-rules.ts`.
+2. **Signing in.** Email, Product ID and password, then the authenticator app or a backup code, then an emailed code. Each step works only for the browser that passed the one before. Every failure has the same answer, for an unknown email too. Five failures in 10 minutes, for one account or one network address, stop sign-in for 30 minutes and email every Product Admin. Someone who doesn't have the Product ID is counted apart, so they can't keep a Product Admin out, and a session that is already open has a count of its own. Such strangers cause at most one email in 30 minutes and 60 lines an hour in the log. A home or office network counts as one address.
+3. **The Product ID** is made inside the database and never leaves it, except on the console's own pages for someone signed in. It isn't in the repository, a log, an address, an email or an error report. The owner reads it once in Supabase.
+4. **Sessions** end after 30 minutes without use, and after 8 hours. The cookie belongs to this address only and is never sent from another site. A console session opens no customer table, because the database knows no such person there.
+5. **Every console function** starts by checking the session. One that changes something also wants the second step within the last 5 minutes, and writes to `platform_audit`. A repeated request gets the first answer and changes nothing twice.
+6. **What the console shows** about a customer: its name, plan, payments, main contact and daily totals. Never its people, PCs, activity or screenshots.
+7. **The pages** are plain HTML with no outside script. The browser is told to run only the script whose fingerprint is in the page's headers, and a change is accepted only from the console's own pages.
+8. **A new Product Admin**, or one who lost everything, gets a link by a reviewed change. The link works once, for 7 days, and needs the Product ID too.
 
 ## Adding a customer table
 

@@ -15,7 +15,7 @@ const local = localDatabase();
 const signIns = createClient(local.url, local.serverKey, { auth: { persistSession: false } }).auth.admin;
 
 /** A sign-in as DayDesk makes it: under a random address, so that nobody can go to the sign-in service directly. */
-async function makeSignIn() {
+export async function makeSignIn() {
   const made = await signIns.createUser({ email: `${randomUUID()}@sign-in.example`, password, email_confirm: true });
   if (made.error) throw made.error;
   return made.data.user.id;
