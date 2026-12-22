@@ -27,7 +27,10 @@ async function openPrototypePage(browser: Browser, address: string, theme: Theme
   return page;
 }
 
-/** A phone's top bar and pop-ups are the product's own (frame.spec.ts), so there each part is compared by itself. */
+/**
+ * A phone's top bar, pop-ups and taller buttons are the product's own (frame.spec.ts), so there only the parts without
+ * them are compared, each by itself.
+ */
 async function expectSame(page: Page, prototype: Page, size: Size, parts: string[]) {
   expect(await words(page, "main.content")).toEqual(await words(prototype, "main.content"));
   if (size === "desktop")
@@ -45,7 +48,7 @@ for (const theme of ["light", "dark"] as const)
       test("Subscription matches the prototype", async ({ page, browser }) => {
         const prototype = await openPrototypePage(browser, "set-subscription", theme, size);
         await openProduct(page, "subscription", theme, size);
-        await expectSame(page, prototype, size, [".page-head", ".stack"]);
+        await expectSame(page, prototype, size, [".stack"]);
         await expectEasyToUse(page, "Subscription");
       });
 

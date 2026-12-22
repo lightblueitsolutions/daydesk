@@ -52,7 +52,7 @@ For an account: `record` (false: capture nothing there), `mode` (`interactive` s
 |---|---|---|
 | `update` | `version`, `sha256` | Gets that version of the program and installs it, only when the file's SHA-256 is the same. It is done when a check-in carries that `programVersion` |
 
-A PC hears of an update only when it is that PC's turn: 5% of the PCs first, all of them after a clean day. If it doesn't check in within 10 minutes of being told, it counts as silent, and too many of those stop the update for everyone. So the program checks in as soon as it runs again. It leaves a command that it doesn't know alone.
+A PC hears of an update only when it is that PC's turn: 5% of the PCs first, all of them after a clean day. A PC that was told an hour ago and hasn't checked in since the first 10 minutes counts as silent, and too many of those stop the update for everyone. So the program checks in as soon as it runs again. It leaves a command that it doesn't know alone.
 
 ## `upload-batch`, every 5 minutes, and earlier for an event
 

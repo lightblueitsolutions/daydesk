@@ -34,6 +34,9 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `username_free`, `username_change` | Says whether a username is free, 60 times a minute at most, and changes the caller's own |
 | `pc_assign`, `pc_account_match` | Sets up a PC (its use, owner, person or Area), and ties one Windows account of a Multi-user PC to a person. Both need the right to manage PCs, and both the PC and the person must be in the caller's own view |
 | `pc_key_cancel`, `enrolment_code_renew` | Cancels a PC's key, and makes a new company code for the installer. Both need the right to manage PCs. The new code shows once, to the person who made it |
+| `subscription`, `seats_request` | The plan, prices, seats and seat requests of the caller's own company, and asking for more. Super Admin only. At most 5 requests wait at once, and a repeated one counts once |
+| `support_access_open`, `support_access_close` | Super Admin only. Lets DayDesk's support open the company's screenshots and recordings for 24 hours at most, or ends it at once. Both are written to the audit trail |
+| `notices` | The banners meant for the caller's own company, and for its Super Admin a late invoice |
 | `lock_notice` | Only when the caller's company is locked: the company's name, and for a Super Admin also the unpaid invoice, whom to write to and the day recording stops. Nothing else of a locked company opens |
 
 Supabase itself is open to anyone who has the public key. It knows people by random addresses only, so it can't be asked whether someone has an account or to try a password. A trigger on `auth.users` refuses a new password unless DayDesk allowed it in the last minute or asked for it.
@@ -49,7 +52,9 @@ A person's mobile number isn't readable from `users`. A checked function gives i
 `jobs_run`, which the scheduler starts each minute and which answers only with the names of failing jobs, and `sign_in_start`, `code_request`, `code_use`, `invite_open`, `invite_claim`, `invite_finish` and `username_free`. Codes and links are stored as fingerprints only. A code works once, for 10 minutes, with 3 tries, and 3 can be asked for in 5 minutes. 10 wrong codes in a day stop them for a day.
 
 For the second step it also runs `two_factor_send`, `two_factor_code_use`, `two_factor_save`, `two_factor_app_start`, `two_factor_app_finish`, `backup_codes_save`, `backup_code_use` and `handover_start`. The server names the session, and the database takes the person from it. An authenticator secret is encrypted with `TOTP_ENCRYPTION_KEY`, tied to its person, before the database sees it, so a copy of the database opens no account. A code from the app works once.
-The console's functions are here too: `console_...`, `customer_...`, `invoice_add`, `payment_record` and `prices_save`. The next section says what they check.
+The console's functions are here too: `console_...`, `customer_...`, `invoice_add`, `payment_record`, `prices_save`, `seats_decide`, `banner_...` and `rollout_...`. The next section says what they check.
+
+`emails_take` hands the waiting emails to the scheduler's tick, each with today's address, and `email_sent` takes one off the list. Only someone who is still active gets one.
 
 The website sends the server key itself with two requests more: signing in and renewing a sign-in at Supabase, so that Supabase limits each visitor by their own network address (`src/lib/database/sign-in-fetch.ts`).
 
@@ -59,14 +64,16 @@ The server key skips row security, so a function it needs is granted to `service
 
 DayDesk's own people sign in at `product.admin.console.daydesk.in`, apart from customers. Any other address answers 404 for its pages, that address answers 404 for the product's, and previews have no console.
 
-1. **Product-wide tables.** `product_identity`, `platform_admins`, `platform_backup_codes`, `platform_sign_ins`, `platform_sessions`, `platform_audit` and `platform_settings` belong to no customer. They have row security on and no rule, so nobody signed in can read them. They are named in `productWide` in `tests/db/table-rules.ts`.
+1. **Product-wide tables.** `product_identity`, `platform_admins`, `platform_backup_codes`, `platform_sign_ins`, `platform_sessions`, `platform_audit`, `platform_settings`, `announcements`, `program_versions` and `program_rollouts` belong to no customer. They have row security on and no rule, so nobody signed in can read them. They are named in `productWide` in `tests/db/table-rules.ts`.
 2. **Signing in.** Email, Product ID and password, then the authenticator app or a backup code, then an emailed code. Each step works only for the browser that passed the one before. Every failure has the same answer, for an unknown email too. Five failures in 10 minutes, for one account or one network address, stop sign-in for 30 minutes and email every Product Admin. Someone who doesn't have the Product ID is counted apart, so they can't keep a Product Admin out, and a session that is already open has a count of its own. Such strangers cause at most one email in 30 minutes and 60 lines an hour in the log. A home or office network counts as one address.
 3. **The Product ID** is made inside the database and never leaves it, except on the console's own pages for someone signed in. It isn't in the repository, a log, an address, an email or an error report. The owner reads it once in Supabase.
 4. **Sessions** end after 30 minutes without use, and after 8 hours. The cookie belongs to this address only and is never sent from another site. A console session opens no customer table, because the database knows no such person there.
 5. **Every console function** starts by checking the session. One that changes something also wants the second step within the last 5 minutes, and writes to `platform_audit`. A repeated request gets the first answer and changes nothing twice.
 6. **What the console shows** about a customer: its name, plan, payments, main contact and daily totals. Never its people, PCs, activity or screenshots.
-7. **The pages** are plain HTML with no outside script. The browser is told to run only the script whose fingerprint is in the page's headers, and a change is accepted only from the console's own pages.
-8. **A new Product Admin**, or one who lost everything, gets a link by a reviewed change. The link works once, for 7 days, and needs the Product ID too.
+7. **Screenshots and recordings** open through `console_media` only. It refuses unless that customer's Super Admin has support access on at that moment, and writes to both the customer's audit trail and the console's. Live view has no such door.
+8. **Updates.** A Product Admin gives the version and the file's SHA-256. The database chooses the PCs and stops by itself when too many go silent. The program must install only a file with that fingerprint.
+9. **The pages** are plain HTML with no outside script. The browser is told to run only the script whose fingerprint is in the page's headers, and a change is accepted only from the console's own pages.
+10. **A new Product Admin**, or one who lost everything, gets a link by a reviewed change. The link works once, for 7 days, and needs the Product ID too.
 
 ## What a PC sends
 
@@ -98,6 +105,7 @@ The database tests check points 1, 2, 3 and 5, and that nobody can write directl
 | `app.my_area_ids()`, `app.my_location_ids()`, `app.my_team_ids()` | The names they may read |
 | `app.scope_person_ids(customer, scope)`, `app.scope_area_ids(customer, scope)` | What any scope covers, for rules |
 | `app.my_pc_ids()` | The PCs they see, by the rule above, and Multi-user PCs on which someone they see has a Windows account. A PC that has no Area yet shows to Super Admins and Admins only |
+| `app.work_seat_free(customer)` | Whether one more Work login may be added. It holds the company's seats until the change is saved. Not open to anyone |
 | `app.next_number(customer, 'pc')` | The customer's next number. Not open to anyone |
 | `app.fingerprint(secret)` | What is kept of a key or a code. Not open to anyone |
 | `app.write_audit(...)` | Adds an audit row. A contact detail that changed becomes "changed", and one typed into the note is hidden |
