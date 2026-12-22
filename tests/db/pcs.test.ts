@@ -185,7 +185,16 @@ describe("a check-in", () => {
         "update public.pcs set seat_state = 'ok', pc_use = 'shared', ownership = 'company', location_id = $2, area_id = $3 where id = $1",
         [a.pcs.unassigned, a.locations.head, a.areas.stores],
       );
-      expect((await checkIn(query, key, 1)).settings).toEqual({ version: 2, record: true });
+      expect((await checkIn(query, key, 1)).settings).toEqual({
+        version: 2,
+        record: true,
+        idleAfterMinutes: 5,
+        company: "Customer A",
+        noticeVersion: 1,
+        wholePcSignals: true,
+        accounts: [],
+        otherAccounts: { record: true, mode: "background", privateTime: false },
+      });
       expect((await checkIn(query, key, 2)).settings).toBeNull();
       await query("update public.pcs set seat_state = 'waiting' where id = $1", [a.pcs.unassigned]);
       expect((await checkIn(query, key, 2)).settings).toEqual({ version: 3, record: false });
@@ -236,8 +245,8 @@ describe("a stopped program", () => {
   it("the same batch sent twice is saved once", async () => {
     await withCustomer(async (query, a) => {
       const batch = [keyOf(orgA, "stores"), randomUUID(), JSON.stringify([stopped(5)])];
-      expect(await device(query, uploadCall, batch)).toEqual({ refused: [] });
-      expect(await device(query, uploadCall, batch)).toEqual({ refused: [] });
+      expect(await device(query, uploadCall, batch)).toEqual({ refused: [], refused_minutes: [] });
+      expect(await device(query, uploadCall, batch)).toEqual({ refused: [], refused_minutes: [] });
       expect(await alerts(query, a.pcs.stores)).toEqual([{ type: "tamper", count: 1, person_id: null }]);
     });
   });
@@ -266,7 +275,10 @@ describe("a stopped program", () => {
 
   it("a stop dated over 30 days ago is kept with the time it arrived, so a changed clock can't hide it", async () => {
     await withCustomer(async (query, a) => {
-      expect(await upload(query, keyOf(orgA, "stores"), [stopped(60 * 24 * 40)])).toEqual({ refused: [] });
+      expect(await upload(query, keyOf(orgA, "stores"), [stopped(60 * 24 * 40)])).toEqual({
+        refused: [],
+        refused_minutes: [],
+      });
       expect(
         await query("select from public.pc_events where pc_id = $1 and happened_at = now()", [a.pcs.stores]),
       ).toHaveLength(1);
