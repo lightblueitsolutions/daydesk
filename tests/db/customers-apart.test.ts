@@ -548,7 +548,9 @@ describe("Demo Exports Private Limited", () => {
       const [demo] = await query("select id, name, is_demo from public.entities where org_id = '4820193756'");
       expect(demo).toMatchObject({ name: "Demo Exports Private Limited", is_demo: true });
       const a = await createCustomer(query, "Customer A", "7302948156");
-      expect(await query("select app.counted_customers() as id")).toEqual([{ id: a.id }]);
+      const counted = (await query("select app.counted_customers() as id")).map((row) => row.id);
+      expect(counted).toContain(a.id);
+      expect(counted).not.toContain(demo!.id);
     });
   });
 

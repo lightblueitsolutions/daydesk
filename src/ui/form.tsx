@@ -1,6 +1,17 @@
 "use client";
 
-import { createContext, useContext, useEffect, useId, useRef, useState, useTransition } from "react";
+import {
+  createContext,
+  useActionState,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
 import { unstable_rethrow } from "next/navigation";
 import type { ComponentProps, FormEvent, ReactNode } from "react";
 import { Button } from "./button";
@@ -11,38 +22,131 @@ import { showToast } from "./toast";
 /** What saving answers: done, or what to fix, field by field in words that say how. */
 export type SaveResult = { ok: true } | { ok: false; problem?: string; fields?: Record<string, string> };
 
-const FieldMistakes = createContext<Record<string, string>>({});
+/** What a form's own action answers. `typed` goes back into the boxes; a password never does. */
+export type FormAnswer = {
+  problem?: string;
+  fields?: Record<string, string | undefined>;
+  typed?: Record<string, string>;
+  /** The short message after saving. */
+  done?: string;
+};
 
-type FieldProps = { name: string; label: string; hint?: string };
+const Answer = createContext<Pick<FormAnswer, "fields" | "typed"> & { sending?: boolean }>({});
 
-function useField({ name, hint = "" }: FieldProps) {
+type FieldProps = {
+  name: string;
+  label: string;
+  hint?: string;
+  /** Found while the person types. It stands in for the form's own answer; `null` says that all is well. */
+  mistake?: string | null;
+};
+
+type Control = {
+  id: string;
+  name: string;
+  className: string;
+  readOnly?: boolean;
+  "aria-invalid"?: true;
+  "aria-describedby": string;
+};
+
+function Field({
+  name,
+  label,
+  hint = "",
+  mistake,
+  children,
+}: FieldProps & { children: (control: Control, typed: string | undefined) => ReactNode }) {
   const id = useId();
-  const mistake = useContext(FieldMistakes)[name];
-  return {
+  const { fields, typed, sending } = useContext(Answer);
+  const wrong = mistake === undefined ? fields?.[name] : mistake;
+  const control: Control = {
     id,
-    control: {
-      id,
-      name,
-      className: "inp",
-      "aria-invalid": mistake ? true : undefined,
-      "aria-describedby": `${id}-hint`,
-    },
-    hint: (
-      <span className={mistake ? "hint bad" : "hint"} id={`${id}-hint`}>
-        {mistake ?? hint}
-      </span>
-    ),
+    name,
+    className: "inp",
+    // The answer fills the boxes again, so anything typed meanwhile would be lost.
+    readOnly: sending,
+    "aria-invalid": wrong ? true : undefined,
+    "aria-describedby": `${id}-hint`,
   };
-}
-
-export function TextField({ name, label, hint, ...rest }: FieldProps & ComponentProps<"input">) {
-  const field = useField({ name, label, hint });
   return (
     <div className="fld">
-      <label htmlFor={field.id}>{label}</label>
-      <input type="text" {...rest} {...field.control} />
-      {field.hint}
+      <label htmlFor={id}>{label}</label>
+      {children(control, typed?.[name])}
+      <span className={wrong ? "hint bad" : "hint"} id={`${id}-hint`} aria-live="polite">
+        {wrong || hint}
+      </span>
     </div>
+  );
+}
+
+type InputProps = Omit<ComponentProps<"input">, "name">;
+
+export function TextField({
+  name,
+  label,
+  hint,
+  mistake,
+  beside,
+  mono,
+  defaultValue,
+  ...rest
+}: FieldProps & InputProps & { beside?: ReactNode; mono?: boolean }) {
+  return (
+    <Field {...{ name, label, hint, mistake }}>
+      {(control, typed) => {
+        const className = mono ? "inp mono" : "inp";
+        const input = (
+          <input type="text" defaultValue={typed ?? defaultValue} {...rest} {...control} className={className} />
+        );
+        return beside ? (
+          <div className="inline-edit">
+            {input}
+            {beside}
+          </div>
+        ) : (
+          input
+        );
+      }}
+    </Field>
+  );
+}
+
+export function PasswordField({ name, label, hint, ...rest }: FieldProps & Omit<InputProps, "type">) {
+  const [shown, setShown] = useState(false);
+  const box = useRef<HTMLInputElement>(null);
+  // Next.js keeps the page a person came from, out of sight. A password must not stay in it.
+  useLayoutEffect(() => {
+    const input = box.current!;
+    return () => {
+      input.value = "";
+      setShown(false);
+    };
+  }, []);
+  return (
+    <Field {...{ name, label, hint }}>
+      {(control) => (
+        <div className="secret">
+          <input
+            ref={box}
+            type={shown ? "text" : "password"}
+            autoCapitalize="none"
+            spellCheck={false}
+            {...rest}
+            {...control}
+          />
+          <Button
+            look="quiet"
+            small
+            icon="eye-off"
+            aria-label="Show password"
+            title={shown ? "Hide password" : "Show password"}
+            aria-pressed={shown}
+            onClick={() => setShown(!shown)}
+          />
+        </div>
+      )}
+    </Field>
   );
 }
 
@@ -52,21 +156,79 @@ export function SelectField({
   hint,
   options,
   ...rest
-}: FieldProps & { options: { value: string; label: string }[] } & Omit<ComponentProps<"select">, "children">) {
-  const field = useField({ name, label, hint });
+}: FieldProps & { options: { value: string; label: string }[] } & Omit<ComponentProps<"select">, "children" | "name">) {
   return (
-    <div className="fld">
-      <label htmlFor={field.id}>{label}</label>
-      <select {...rest} {...field.control}>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      {field.hint}
-    </div>
+    <Field {...{ name, label, hint }}>
+      {({ readOnly: _, ...control }) => (
+        <select {...rest} {...control}>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      )}
+    </Field>
   );
+}
+
+const noConnection = "Couldn't reach DayDesk. Check your connection and try again.";
+const withoutSecrets = (typed: FormData) =>
+  Object.fromEntries(
+    [...typed].filter(
+      (box): box is [string, string] => typeof box[1] === "string" && !/^(password|again)$/.test(box[0]),
+    ),
+  );
+
+/** A form that stands on a page. It works before the page's scripts have loaded, and keeps what was typed. */
+export function PageForm<A extends FormAnswer>(props: {
+  action: (last: A, typed: FormData) => Promise<A>;
+  first: A;
+  className?: string;
+  children: (answer: A) => ReactNode;
+}) {
+  // Without scripts the browser sends the form itself, which only works with the server's own action. With them, a lost
+  // connection must not take the form away.
+  const scripts = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+  const [answer, send, sending] = useActionState(
+    scripts
+      ? (last: Awaited<A>, typed: FormData) =>
+          props.action(last, typed).catch((error) => {
+            unstable_rethrow(error);
+            return { ...last, fields: undefined, done: undefined, problem: noConnection, typed: withoutSecrets(typed) };
+          })
+      : props.action,
+    props.first as Awaited<A>,
+  );
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (answer.done) showToast(answer.done);
+    form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+  }, [answer]);
+  return (
+    <form ref={form} action={send} noValidate className={props.className}>
+      <Answer value={{ ...answer, sending }}>{props.children(answer)}</Answer>
+    </form>
+  );
+}
+
+/** The line that says what went wrong with the form as a whole. */
+export function FormProblem({ children }: { children?: string }) {
+  return (
+    <p className="small problem" role="alert">
+      {children}
+    </p>
+  );
+}
+
+/** Sends the form. It rests while the form is on its way, so that nothing is sent twice. */
+export function SendButton(props: Omit<ComponentProps<typeof Button>, "type">) {
+  const { sending } = useContext(Answer);
+  return <Button {...props} type="submit" disabled={sending} />;
 }
 
 /** A form in a pop-up. It stays open with everything typed until saving works. */
@@ -138,7 +300,7 @@ export function FormPopup(props: {
               <span className="sp">{failure.problem}</span>
             </div>
           )}
-          <FieldMistakes value={failure.fields ?? {}}>{props.children}</FieldMistakes>
+          <Answer value={failure}>{props.children}</Answer>
         </div>
         {leaving ? (
           <div key="leaving" className="bf" role="alert">

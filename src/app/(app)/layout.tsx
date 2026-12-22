@@ -1,0 +1,47 @@
+import { cookies } from "next/headers";
+import type { ReactNode } from "react";
+import { siteHost } from "@/lib/database/visitor";
+import { AppFrame } from "@/frame/app-frame";
+import type { FrameProps } from "@/frame/types";
+import { getMe } from "@/modules/me/data";
+import { signOut } from "@/modules/sign-in/actions";
+import { arrivedCookie, firstPage, siteAddress } from "@/modules/sign-in/addresses";
+
+// Every page behind the sign-in waits for the person it belongs to.
+export const instant = false;
+
+export default async function AppLayout({ children }: { children: ReactNode }) {
+  const [me, host, jar] = await Promise.all([getMe(), siteHost(), cookies()]);
+  const mayMonitor = me.rights.includes("monitoring.view");
+  const modules: FrameProps["modules"] = [
+    ...(mayMonitor
+      ? [{ key: "mon", label: "Monitor", icon: "screen" as const, href: `${siteAddress("monitor", host)}${firstPage}` }]
+      : []),
+    { key: "work", label: "Work", icon: "board", href: `${siteAddress("work", host)}${firstPage}` },
+  ];
+  const arrived = jar.get(arrivedCookie)?.value;
+  return (
+    <AppFrame
+      home={firstPage}
+      company={me.company}
+      modules={modules}
+      module={mayMonitor && !host.startsWith("work.") ? "mon" : "work"}
+      timeZone={me.time_zone}
+      person={{
+        name: me.name,
+        shownAs: [me.shown_as, me.employee_id].filter(Boolean).join(" · "),
+        role: me.role,
+        profile: "/me-profile",
+      }}
+      username={me.username}
+      userNumber={me.user_number}
+      arrived={
+        arrived &&
+        `Signed in as ${me.name}${arrived === "work-instead" ? " · Monitoring is not part of this role, so Work opened" : ""}`
+      }
+      signOut={signOut}
+    >
+      {children}
+    </AppFrame>
+  );
+}

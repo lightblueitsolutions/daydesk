@@ -49,6 +49,8 @@ password_requirements = "letters_digits"
 
 [auth.email]
 enabled = true
+# Without this, nobody can sign in with an email address. Signing up stays off for everyone, above.
+enable_signup = true
 double_confirm_changes = true
 enable_confirmations = true
 secure_password_change = true
