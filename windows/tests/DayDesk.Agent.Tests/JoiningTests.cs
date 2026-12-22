@@ -1,0 +1,122 @@
+using DayDesk.Agent.Core;
+using Microsoft.Extensions.Time.Testing;
+using Xunit;
+
+namespace DayDesk.Agent.Tests;
+
+/// <summary>M1 tests 1 and 4, stories B1 and B10, and section 19 points 3 to 5.</summary>
+public sealed class JoiningTests
+{
+    private readonly StandInServer _server = new();
+    private readonly MemoryStore _store = new();
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2027, 1, 4, 4, 0, 0, TimeSpan.Zero));
+
+    private AgentLoop NewAgent(string code = StandInServer.GoodCode) =>
+        new(_server, _store, _time, new PcFacts("DEMO-PC-01", "10.0.19045", "0.1.0"), code);
+
+    [Fact]
+    public async Task First_run_enrols_and_checks_in_well_inside_two_minutes()
+    {
+        var wait = await NewAgent().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal("DEMO-PC-01", Assert.Single(_server.Enrolments).PcName);
+        Assert.Single(_server.CheckIns);
+        Assert.Equal(StandInServer.IssuedKey, _store.DeviceKey);
+        Assert.Equal(TimeSpan.FromMinutes(1), wait);
+    }
+
+    [Fact]
+    public async Task Restarting_does_not_enrol_the_same_pc_twice()
+    {
+        await NewAgent().RunOnceAsync(CancellationToken.None);
+        await NewAgent().RunOnceAsync(CancellationToken.None);
+
+        Assert.Single(_server.Enrolments);
+        Assert.Equal(2, _server.CheckIns.Count);
+    }
+
+    [Fact]
+    public async Task Installed_without_internet_joins_once_online()
+    {
+        _server.IsOnline = false;
+        var agent = NewAgent();
+        Assert.Equal(TimeSpan.FromSeconds(10), await agent.RunOnceAsync(CancellationToken.None));
+        Assert.Null(_store.DeviceKey);
+
+        _server.IsOnline = true;
+        await agent.RunOnceAsync(CancellationToken.None);
+
+        Assert.Single(_server.Enrolments);
+    }
+
+    [Fact]
+    public async Task Retries_double_from_ten_seconds_and_stop_growing_at_fifteen_minutes()
+    {
+        _server.IsOnline = false;
+        var agent = NewAgent();
+        var waits = new List<double>();
+        for (var i = 0; i < 9; i++)
+        {
+            waits.Add((await agent.RunOnceAsync(CancellationToken.None)).TotalSeconds);
+        }
+
+        Assert.Equal([10, 20, 40, 80, 160, 320, 640, 900, 900], waits);
+    }
+
+    [Fact]
+    public async Task An_unassigned_pc_records_nothing()
+    {
+        var agent = NewAgent();
+        await agent.RunOnceAsync(CancellationToken.None);
+
+        Assert.False(agent.MayRecord);
+    }
+
+    [Fact]
+    public async Task A_cancelled_key_stops_recording_and_tries_again_hourly()
+    {
+        _server.Settings = new AgentSettings(Version: 2, Record: true);
+        var agent = NewAgent();
+        await agent.RunOnceAsync(CancellationToken.None);
+        Assert.True(agent.MayRecord);
+
+        _server.KeyCancelled = true;
+        var wait = await agent.RunOnceAsync(CancellationToken.None);
+
+        Assert.False(agent.MayRecord);
+        Assert.Equal(TimeSpan.FromHours(1), wait);
+        Assert.Single(_server.Enrolments);
+    }
+
+    [Theory]
+    [InlineData(12, true)]
+    [InlineData(-12, true)]
+    [InlineData(5, false)]
+    [InlineData(0, false)]
+    public async Task A_clock_more_than_five_minutes_wrong_is_flagged_and_server_time_is_used(int minutesOff, bool flagged)
+    {
+        _server.ServerTime = _time.GetUtcNow().AddMinutes(-minutesOff);
+        var agent = NewAgent();
+        await agent.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(TimeSpan.FromMinutes(minutesOff), agent.Clock.Offset);
+        Assert.Equal(flagged, agent.Clock.IsFlagged);
+        Assert.Equal(_server.ServerTime, agent.Clock.ServerNow());
+    }
+
+    [Fact]
+    public async Task A_cancelled_enrolment_code_joins_nothing_and_tries_again_hourly()
+    {
+        var wait = await NewAgent(code: "DEMO-CANCELLED-CODE").RunOnceAsync(CancellationToken.None);
+
+        Assert.Empty(_server.Enrolments);
+        Assert.Null(_store.DeviceKey);
+        Assert.Equal(TimeSpan.FromHours(1), wait);
+    }
+
+    [Fact]
+    public void The_device_key_never_appears_when_a_reply_is_written_out()
+    {
+        Assert.DoesNotContain(StandInServer.IssuedKey, new EnrolReply(StandInServer.IssuedKey).ToString());
+    }
+}
