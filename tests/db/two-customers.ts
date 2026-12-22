@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Query } from "./client";
 
 export type Person = { id: string; signIn: string };
@@ -15,6 +16,8 @@ export type Customer = {
 /** Made-up secrets for the tests, one for each customer and PC. */
 export const codeOf = (orgId: string) => `code-of-${orgId}`;
 export const keyOf = (orgId: string, pc: string) => `key-of-${pc}-${orgId}`;
+/** What the Windows program calls a Windows account. */
+export const printOf = (account: string) => createHash("sha256").update(account).digest("hex");
 
 /**
  * One customer with a row in every customer table. The manager runs the Sales team, where the lead is a member; the lead
@@ -148,6 +151,47 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     [id, subscription],
   );
   await query("insert into public.usage_events (entity_id, day, pcs_reporting) values ($1, current_date - 1, 2)", [id]);
+  // What the employee's PC sent nine days ago, and what was worked out from it.
+  const [ofEmployee, inStores] = [
+    [id, pcs.employee, people.employee.id],
+    [locations.head, areas.stores],
+  ];
+  await query("update public.pc_assignments set starts_at = now() - interval '30 days' where entity_id = $1", [id]);
+  await query(
+    `insert into public.pc_accounts (entity_id, pc_id, name, fingerprint) values ($1, $2, 'TEST-01\\employee', $3)`,
+    [id, pcs.employee, printOf("employee")],
+  );
+  await query("insert into public.pc_hardware (entity_id, pc_id, windows) values ($1, $2, '10.0.19045')", [
+    id,
+    pcs.employee,
+  ]);
+  await query(
+    `insert into public.notice_confirmations (entity_id, pc_id, person_id, id, account_name, notice_version, confirmed_at)
+     values ($1, $2, $3, gen_random_uuid(), 'employee', 1, now() - interval '9 days')`,
+    ofEmployee,
+  );
+  await query(
+    `insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state)
+     values ($1, $2, $3, $4, $5, date_trunc('minute', now()) - interval '9 days', 'locked')`,
+    [...ofEmployee, ...inStores],
+  );
+  await query(
+    `insert into public.app_usage (entity_id, pc_id, person_id, location_id, area_id, id, started_at, ended_at, app_name)
+     values ($1, $2, $3, $4, $5, gen_random_uuid(), now() - interval '9 days', now() - interval '215 hours', 'Notepad')`,
+    [...ofEmployee, ...inStores],
+  );
+  await query(
+    `insert into public.daily_summaries (entity_id, person_id, day, state) values ($1, $2, current_date - 9, 'complete')`,
+    [id, people.employee.id],
+  );
+  const group = await one(
+    "insert into public.productivity_groups (entity_id, verdict) values ($1, 'productive') returning id",
+    [id],
+  );
+  await query(
+    "insert into public.productivity_items (entity_id, group_id, kind, name) values ($1, $2, 'app', 'Tally')",
+    [id, group],
+  );
   await query("select app.create_invitation($1, $2, null)", [people.owner.id, `invitation of ${orgId}`]);
   await query(
     `insert into public.sign_in_codes (entity_id, user_id, purpose, code_hash, expires_at)

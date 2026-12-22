@@ -15,8 +15,8 @@ The Windows program calls these three:
 | Function | Who calls it | What it checks first | What a stranger could do |
 |---|---|---|---|
 | `device_enrol` | The Windows program, once | The company's enrolment code. Only its fingerprint is kept | Nothing without the code. With a leaked one: add Unassigned PCs, at most 500 an hour, which record nothing. An Admin renews the code and the old one stops |
-| `device_check_in` | The Windows program, each minute | The PC's own key. Only its fingerprint is kept | Nothing without the key. With a copied one: report for that one PC and read its settings. An Admin cancels the key |
-| `device_upload_batch` | The Windows program | The PC's own key | The same: add events for that one PC, at most about 1,000 an hour. It reads nothing back |
+| `device_check_in` | The Windows program, each minute | The PC's own key. Only its fingerprint is kept | Nothing without the key. With a copied one: report for that one PC and read its settings, which name the company and the PC's matched or chosen Windows accounts. An Admin cancels the key |
+| `device_upload_batch` | The Windows program | The PC's own key | The same: add events, minutes, apps, hardware and notices for that one PC, in at most 120 batches an hour. It reads nothing back, and can't change what was saved before |
 
 They run as a visitor because the Windows program has no sign-in and the server key must not be used for it (04-architecture.md AD-11). The customer and the PC come from the code or the key, never from the message. A cancelled customer is refused by all three. The program calls `/api/device/...` on the site, which only translates the message and is closed on previews.
 
@@ -27,6 +27,7 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `session_start`, `session_check`, `session_end` | Starts, checks and ends the caller's own session. The first two also say whether a new password has to come first |
 | `me` | The caller's own details and rights |
 | `username_free`, `username_change` | Says whether a username is free, 60 times a minute at most, and changes the caller's own |
+| `pc_assign`, `pc_account_match` | Sets up a PC (its use, owner, person or Area), and ties one Windows account of a Multi-user PC to a person. Both need the right to manage PCs, and both the PC and the person must be in the caller's own view |
 | `pc_key_cancel`, `enrolment_code_renew` | Cancels a PC's key, and makes a new company code for the installer. Both need the right to manage PCs. The new code shows once, to the person who made it |
 
 | `lock_notice` | Only when the caller's company is locked: the company's name, and for a Super Admin also the unpaid invoice, whom to write to and the day recording stops. Nothing else of a locked company opens |
@@ -41,7 +42,7 @@ A person's mobile number isn't readable from `users`. A checked function gives i
 
 ## Open to the server key
 
-`sign_in_start`, `code_request`, `code_use`, `invite_open`, `invite_claim`, `invite_finish` and `username_free`. Codes and links are stored as fingerprints only. A code works once, for 10 minutes, with 3 tries, and 3 can be asked for in 5 minutes. 10 wrong codes in a day stop them for a day.
+`jobs_run`, which the scheduler starts each minute and which answers only with the names of failing jobs, and `sign_in_start`, `code_request`, `code_use`, `invite_open`, `invite_claim`, `invite_finish` and `username_free`. Codes and links are stored as fingerprints only. A code works once, for 10 minutes, with 3 tries, and 3 can be asked for in 5 minutes. 10 wrong codes in a day stop them for a day.
 
 The console's functions are here too: `console_...`, `customer_...`, `invoice_add`, `payment_record` and `prices_save`. The next section says what they check.
 
@@ -61,6 +62,14 @@ DayDesk's own people sign in at `product.admin.console.daydesk.in`, apart from c
 6. **What the console shows** about a customer: its name, plan, payments, main contact and daily totals. Never its people, PCs, activity or screenshots.
 7. **The pages** are plain HTML with no outside script. The browser is told to run only the script whose fingerprint is in the page's headers, and a change is accepted only from the console's own pages.
 8. **A new Product Admin**, or one who lost everything, gets a link by a reviewed change. The link works once, for 7 days, and needs the Product ID too.
+
+## What a PC sends
+
+The program names a Windows account, never a person. The database works out who gets the credit from the history of that PC at that moment (`app.credit`), and refuses what must not be kept: a PC that isn't set up, a private account on an employee's own PC, or a person who isn't monitored. On an employee's own PC a private account's name is never stored, and earlier ones are deleted when the PC becomes employee-owned. That a notice was confirmed there stays on record, without the name.
+
+What a PC is told (`pcs.settings`) names its Windows accounts, so signed-in people can't read that column. What belongs to nobody, such as a Shared PC's minutes, shows to those who see the Area where it happened, whatever became of the PC since.
+
+`activity_minutes` and `app_usage` are cut into one table a month. Those stand in the `app` schema, which nobody can reach, so the read rules can't be walked around.
 
 ## Adding a customer table
 
@@ -83,7 +92,7 @@ The database tests check points 1, 2, 3 and 5, and that nobody can write directl
 | `app.my_scope_area_ids()` | The Areas in their viewing scope. A PC with a person shows only when that person is in `my_person_ids()`. A PC without one shows when its Area is here. On a shared PC, each session, screenshot and alert follows its own person |
 | `app.my_area_ids()`, `app.my_location_ids()`, `app.my_team_ids()` | The names they may read |
 | `app.scope_person_ids(customer, scope)`, `app.scope_area_ids(customer, scope)` | What any scope covers, for rules |
-| `app.my_pc_ids()` | The PCs they see, by the rule above. A PC that has no Area yet shows to Super Admins and Admins only |
+| `app.my_pc_ids()` | The PCs they see, by the rule above, and Multi-user PCs on which someone they see has a Windows account. A PC that has no Area yet shows to Super Admins and Admins only |
 | `app.next_number(customer, 'pc')` | The customer's next number. Not open to anyone |
 | `app.fingerprint(secret)` | What is kept of a key or a code. Not open to anyone |
 | `app.write_audit(...)` | Adds an audit row. A contact detail that changed becomes "changed", and one typed into the note is hidden |

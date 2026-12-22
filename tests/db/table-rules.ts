@@ -15,9 +15,9 @@ const productWide = [
 
 /** Functions a visitor who hasn't signed in may run. Each one is explained in docs/security-review.md. */
 const openToVisitors = [
-  "device_check_in(text,integer,text,timestamp with time zone)",
+  "device_check_in(text,integer,text,timestamp with time zone,jsonb)",
   "device_enrol(uuid,text,text,text,text)",
-  "device_upload_batch(text,uuid,jsonb)",
+  "device_upload_batch(text,uuid,jsonb,jsonb,jsonb,jsonb,jsonb)",
   "sign_in_start(text,text)",
 ];
 
@@ -36,6 +36,8 @@ const openToSignedIn = [
   "enrolment_code_renew()",
   "lock_notice()",
   "me()",
+  "pc_account_match(uuid,uuid)",
+  "pc_assign(uuid,text,text,uuid,uuid,text[])",
   "pc_key_cancel(uuid)",
   "session_check()",
   "session_end()",

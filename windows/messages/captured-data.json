@@ -1,0 +1,75 @@
+{
+  "about": "What the Windows program sends and is told once a PC is set up (M2 and M3). The site's tests send these messages to the real addresses. docs/device-messages.md explains each part. All values are made up.",
+  "checkIn": {
+    "request": {
+      "settingsVersion": 1,
+      "programVersion": "0.2.0",
+      "pcClock": "2026-12-22T11:52:00.1234567+05:30",
+      "account": {
+        "name": "DEMO-PC-01\\asha",
+        "fingerprint": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0"
+      }
+    },
+    "reply": {
+      "serverTime": "2026-12-22T06:22:00.123456+00:00",
+      "settings": {
+        "version": 2,
+        "record": true,
+        "idleAfterMinutes": 5,
+        "company": "Entrance Test",
+        "noticeVersion": 1,
+        "wholePcSignals": true,
+        "accounts": [],
+        "otherAccounts": { "record": true, "mode": "background", "privateTime": false }
+      }
+    }
+  },
+  "uploadBatch": {
+    "request": {
+      "batchId": "5f0c7c1e-6a4b-4a52-8b9e-0f8f6f1f2c12",
+      "events": [],
+      "minutes": [
+        {
+          "at": "2026-12-22T06:10:00+00:00",
+          "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+          "state": "active",
+          "keys": 42,
+          "clicks": 3,
+          "mouse": true
+        }
+      ],
+      "apps": [
+        {
+          "id": "0d5a3f0e-9f55-4d0e-9a29-0a8b1f1f3a01",
+          "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+          "from": "2026-12-22T06:10:04.5+00:00",
+          "to": "2026-12-22T06:10:51.25+00:00",
+          "app": "Google Chrome",
+          "title": "Shipping bill",
+          "address": "https://portal.example/bills/77120",
+          "privateWindow": false
+        }
+      ],
+      "hardware": {
+        "windows": "Windows 11 Pro 23H2",
+        "make": "Dell",
+        "model": "OptiPlex 7010",
+        "processor": "Intel Core i5-13500",
+        "memoryMb": 16384,
+        "disks": [{ "gb": 512, "kind": "SSD" }],
+        "graphics": "Intel UHD 770",
+        "displays": [{ "inches": 24, "width": 1920, "height": 1080 }]
+      },
+      "notices": [
+        {
+          "id": "7f1b6a86-5b5a-4a8c-8f86-8a4c0a4e2b01",
+          "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+          "version": 1,
+          "at": "2026-12-22T06:09:30+00:00"
+        }
+      ]
+    },
+    "replyWhenAllIsKept": { "refused": [] },
+    "replyWhenMinutesAreRefused": { "refused": [], "refusedMinutes": ["2026-12-01T06:10:00+00:00"] }
+  }
+}
