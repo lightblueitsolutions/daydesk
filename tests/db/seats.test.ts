@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
-import { as, createPool, refusal, trial, type Query, type Row } from "./client";
+import { as, asServer, createPool, refusal, trial, type Query, type Row } from "./client";
 import { ask, createProductAdmin, type ProductAdmin } from "./product-admin";
-import { createCustomer, printOf, type Customer, type Person } from "./two-customers";
+import { createCustomer, keyOf, printOf, type Customer, type Person } from "./two-customers";
 
 const pool = createPool();
 afterAll(() => pool.end());
@@ -253,9 +253,11 @@ describe("asking for seats", () => {
         user_id: a.people.owner.id,
         facts: { number: "SR-01", pc_seats: 3, work_seats: 4 },
       });
-      // Pressing again adds nothing.
+      // Pressing again adds nothing, and the other answer comes too late.
       await decide(query, admin, id, true);
-      await decide(query, admin, id, false);
+      expect(
+        await asServer(query, () => refusal(query, "select public.seats_decide($1, $2, false)", [admin.session, id])),
+      ).toBe("in_use");
       expect(
         await query("select state from public.seat_requests where sequence < 900 and entity_id = $1", [a.id]),
       ).toEqual([{ state: "approved" }]);
@@ -318,16 +320,19 @@ describe("asking for seats", () => {
 });
 
 describe("an unpaid invoice", () => {
-  /** An open invoice that was due so many days ago. */
-  const owe = async (query: Query, a: Customer, daysAgo: number) =>
-    (
-      await query<{ id: string }>(
-        `insert into public.payments (entity_id, subscription_id, invoice_number, amount, currency, due_on, covers_until)
-         select $1, id, 'DD-9', 5500, 'INR', app.today() - $2::int, app.today() + 20 from public.subscriptions
-         where entity_id = $1 returning id`,
-        [a.id, daysAgo],
-      )
-    )[0]!.id;
+  /** An open invoice that was due so many days ago, with the reminders sent that belong to the days before today. */
+  const owe = async (query: Query, a: Customer, daysAgo: number, { reminded = true, enteredToday = false } = {}) => {
+    const lastReminder = [7, 4, 1].find((day) => day < daysAgo);
+    const [made] = await query<{ id: string }>(
+      `insert into public.payments (entity_id, subscription_id, invoice_number, amount, currency, due_on, covers_until,
+         created_at, reminded_on)
+       select $1, id, 'DD-9', 5500, 'INR', app.today() - $2::int, app.today() + 20,
+         case when $3 then now() else now() - make_interval(days => $2 + 10) end, app.today() - $2::int + $4::int
+       from public.subscriptions where entity_id = $1 returning id`,
+      [a.id, daysAgo, enteredToday, reminded ? lastReminder : null],
+    );
+    return made!.id;
+  };
   const morning = (query: Query) => query("select app.job_subscription()");
   const status = async (query: Query, a: Customer) =>
     (await query<{ status: string }>("select status from public.entities where id = $1", [a.id]))[0]!.status;
@@ -374,6 +379,34 @@ describe("an unpaid invoice", () => {
     });
   });
 
+  it("one that is entered after its due day still gives 7 days", async () => {
+    await withBoth(async (query, _admin, a) => {
+      await owe(query, a, 9, { reminded: false, enteredToday: true });
+      await morning(query);
+      expect(await status(query, a)).toBe("active");
+      expect(await notices(query, a.people.owner)).toEqual([
+        "Your DayDesk invoice is 9 days overdue. Pay within 7 days to avoid a lock. Everything works until then.",
+      ]);
+    });
+  });
+
+  it("a reminder that was missed goes out the next morning, and nobody is locked without one", async () => {
+    await withBoth(async (query, _admin, a) => {
+      const invoice = await owe(query, a, 5, { reminded: false });
+      await morning(query);
+      await morning(query);
+      expect(await emails(query, "invoice_reminder")).toHaveLength(1);
+      await query("update public.payments set due_on = app.today() - 12, reminded_on = null where id = $1", [invoice]);
+      await morning(query);
+      await morning(query);
+      expect(await status(query, a)).toBe("active");
+      expect((await emails(query, "invoice_reminder")).at(-1)!.facts).toMatchObject({ days_left: 0 });
+      await query("update public.payments set reminded_on = app.today() - 1 where id = $1", [invoice]);
+      await morning(query);
+      expect(await status(query, a)).toBe("locked");
+    });
+  });
+
   it("locks in both activity logs, and paying opens the company again at once", async () => {
     await withBoth(async (query, admin, a) => {
       const invoice = await owe(query, a, 8);
@@ -409,7 +442,10 @@ describe("an unpaid invoice", () => {
       expect(await notices(query, a.people.owner)).toEqual([
         "Your DayDesk invoice is 20 days overdue. Pay within 7 days to avoid a lock. Everything works until then.",
       ]);
-      await query("update public.entities set grace_from = grace_from - 8 where id = $1", [a.id]);
+      await query(
+        "update public.payments set grace_from = grace_from - 8, reminded_on = app.today() - 1 where entity_id = $1",
+        [a.id],
+      );
       await morning(query);
       expect(await status(query, a)).toBe("locked");
     });
@@ -440,6 +476,63 @@ describe("an unpaid invoice", () => {
 });
 
 describe("what was recorded around a lock", () => {
+  it("a PC says only that it is there once the 15 days are over", async () => {
+    await withBoth(async (query, _admin, a) => {
+      await query("update public.pcs set pc_use = 'multi_user' where id = $1", [a.pcs.stores]);
+      const send = (account: string) =>
+        as(query, null, async () => {
+          const key = keyOf("7302948156", "stores");
+          await query("select public.device_check_in($1, 0, '0.2.0', now(), $2)", [
+            key,
+            JSON.stringify({ name: account, fingerprint: printOf(account) }),
+          ]);
+          await query(
+            "select public.device_upload_batch(device_key => $1, batch_id => gen_random_uuid(), events => '[]', hardware => $2)",
+            [key, JSON.stringify({ windows: `Windows of ${account}` })],
+          );
+        });
+      const kept = () =>
+        query(
+          `select (select count(*)::int from public.pc_accounts where pc_id = $1) as accounts,
+             (select count(*)::int from public.pc_hardware where pc_id = $1) as hardware,
+             (select count(*)::int from public.alerts where pc_id = $1) as alerts`,
+          [a.pcs.stores],
+        );
+      const lock = (days: number) =>
+        query(
+          "update public.entities set status = 'locked', locked_at = now() - make_interval(days => $2) where id = $1",
+          [a.id, days],
+        );
+      const before = await kept();
+      await lock(20);
+      await send("PC\\someone");
+      expect(await kept()).toEqual(before);
+      expect(
+        await query("select signed_in_account_id, last_seen_at = now() as seen from public.pcs where id = $1", [
+          a.pcs.stores,
+        ]),
+      ).toEqual([{ signed_in_account_id: null, seen: true }]);
+      await lock(10);
+      await send("PC\\someone");
+      expect(await kept()).not.toEqual(before);
+    });
+  });
+
+  it("seats that were paid for meanwhile count as soon as the company opens again", async () => {
+    await withBoth(async (query, admin, a) => {
+      await paidSeats(query, a, 2);
+      const waiting = await setUp(query, a, "TEST-04");
+      await query("update public.entities set status = 'locked', locked_at = now() where id = $1", [a.id]);
+      // As when a new term begins: the day comes, and no row changes.
+      await query("alter table public.subscriptions disable trigger paid_seats_changed");
+      await paidSeats(query, a, 3);
+      await query("alter table public.subscriptions enable trigger paid_seats_changed");
+      expect(await seatOf(query, waiting)).toBe("waiting");
+      await ask(query, "customer_unlock($1, $2)", [admin.session, a.id]);
+      expect(await seatOf(query, waiting)).toBe("ok");
+    });
+  });
+
   it("is kept up to 15 days after the lock, whenever it arrives, and not after that", async () => {
     await withBoth(async (query, _admin, a) => {
       await query(

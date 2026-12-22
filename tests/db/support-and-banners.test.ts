@@ -40,6 +40,19 @@ describe("support access", () => {
     });
   });
 
+  it("is off while the customer is locked, because nobody there could end it", async () => {
+    await withAll(async (query, admin, a) => {
+      await turn(query, a.people.owner, "open");
+      for (const status of ["locked", "cancelled"]) {
+        await query(
+          "update public.entities set status = $2, locked_at = case when $2 = 'locked' then now() end where id = $1",
+          [a.id, status],
+        );
+        expect(await media(query, admin, a), status).toBe("media_locked");
+      }
+    });
+  });
+
   it("ends at once when it is switched off early", async () => {
     await withAll(async (query, admin, a) => {
       await turn(query, a.people.owner, "open");

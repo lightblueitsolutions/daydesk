@@ -62,6 +62,19 @@ test("seat requests are approved and declined", async ({ page, context }) => {
   await row("SR-01").locator("details[open]").getByRole("button", { name: "Approve" }).click();
   await expect(said(page)).toHaveText("Approved. The seats count from now. Make the invoice.");
   await expect(row("SR-01")).toContainText("Approved");
+  // Someone else has answered it since this page was opened.
+  await sql("update public.seat_requests set state = 'approved', decided_at = now() where entity_id = $1", [
+    customer.id,
+  ]);
+  await decide("SR-02", "Decline");
+  await expect(alert(page)).toHaveText(
+    "This was already done, perhaps in another window. The page now shows how it is.",
+  );
+  await sql(
+    "update public.seat_requests set state = 'waiting', decided_at = null where entity_id = $1 and number = 'SR-02'",
+    [customer.id],
+  );
+  await page.goto(`${consoleSite}/seat-requests`);
   await decide("SR-02", "Decline");
   await expect(said(page)).toHaveText("Declined. The customer's Super Admin gets an email.");
   expect(
@@ -151,7 +164,7 @@ test("a new version goes out in steps, and can be paused", async ({ page, contex
   await start.getByRole("button", { name: "Send to 5% of the PCs" }).click();
   await expect(said(page)).toHaveText("Started. The first 5% of the PCs get it when they next check in.");
   await expect(page.locator("dl")).toContainText(version);
-  await expect(page.locator("dl")).toContainText("5%");
+  await expect(page.locator("dl")).toContainText(/5%.*Clean day ends\s*24 hours after the first PC has it/s);
   await expectReadable(page, "program updates");
 
   const press = async (words: string, button: string) => {
@@ -170,6 +183,7 @@ test("a new version goes out in steps, and can be paused", async ({ page, contex
   await page.reload();
   await expect(alert(page)).toHaveText("Rollout paused: crash rate above limit.");
   await sql("delete from public.program_rollouts");
+  await sql("delete from public.program_versions");
   await page.reload();
   await expect(page.getByText("No version has been sent yet.")).toBeVisible();
 });

@@ -72,7 +72,7 @@ create table public.program_rollouts (
   version text not null unique references public.program_versions (version),
   share int not null default 5 check (share in (5, 100)),
   state text not null default 'running' check (state in ('running', 'paused', 'stopped', 'replaced')),
-  -- The clean day counts from here.
+  -- The last start. The clean day counts from here at the earliest.
   clean_from timestamptz not null default clock_timestamp(),
   created_at timestamptz not null default now()
 );
@@ -106,9 +106,8 @@ create index emails_next on app.emails (next_at);
 alter table app.counters drop constraint counters_kind_check;
 alter table app.counters add constraint counters_kind_check check (kind in ('pc', 'seat_request'));
 
-alter table public.entities add column grace_from date;
-comment on column public.entities.grace_from is 'The 7 days for an unpaid invoice start again here, when a Product Admin unlocked by hand.';
-alter table public.payments add column reminded_on date;
+alter table public.payments add column grace_from date, add column reminded_on date;
+comment on column public.payments.grace_from is 'The 7 days start again here, when a Product Admin unlocked the customer by hand.';
 
 alter table public.alerts drop constraint alerts_type_check;
 alter table public.alerts add constraint alerts_type_check check (type in ('tamper', 'unmatched_account', 'seat_waiting'));
@@ -184,11 +183,53 @@ end $$;
 
 ----------------------------------------------------------------------------------------------------------------- seats
 
--- Two PCs that ask at the same moment can't both get the last seat.
+-- Two PCs that ask at the same moment can't both get the last seat. Whoever also locks PCs holds the seats first, so that
+-- two of them never wait for each other.
 create function app.hold_seats(customer uuid) returns void
 language sql volatile set search_path = '' as $$
   select pg_advisory_xact_lock(hashtextextended('seats ' || customer, 0));
 $$;
+
+-- As before, with the seats held first.
+create or replace function app.pc_to_manage(pc uuid) returns public.pcs
+language plpgsql set search_path = '' as $$
+declare
+  mine constant uuid[] := app.my_pc_ids();
+  found_pc public.pcs;
+begin
+  if not app.can('pcs.manage') then
+    raise exception 'forbidden';
+  end if;
+  perform app.hold_seats(app.my_entity_id());
+  select * into found_pc from public.pcs p
+    where p.id = pc_to_manage.pc and p.entity_id = app.my_entity_id() and p.id = any (mine) for update;
+  if found_pc.id is null then
+    raise exception 'not_found';
+  end if;
+  return found_pc;
+end $$;
+
+create or replace function app.pcs_follow_person() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  pc record;
+begin
+  if new.status = 'deactivated' and old.status <> 'deactivated' then
+    perform app.hold_seats(new.entity_id);
+    update public.pc_accounts a set person_id = null where a.entity_id = new.entity_id and a.person_id = new.id;
+    for pc in
+      update public.pcs p set seat_state = 'unassigned', pc_use = null, ownership = null, person_id = null
+        where p.entity_id = new.entity_id and p.person_id = new.id returning p.id, p.number
+    loop
+      perform app.write_audit(new.entity_id, app.my_user_id(), 'PC unassigned', 'pc', pc.id, null, null,
+        pc.number || ': its person left', 'system');
+    end loop;
+  elsif new.area_id is distinct from old.area_id then
+    update public.pcs p set location_id = new.home_location_id, area_id = new.area_id
+      where p.entity_id = new.entity_id and p.person_id = new.id;
+  end if;
+  return null;
+end $$;
 
 -- The seat a PC gets when it is set up. It keeps the one it has.
 create or replace function app.seat_for(pc public.pcs) returns text
@@ -268,6 +309,16 @@ end $$;
 create trigger paid_seats_changed after insert or delete or update of pc_seats, term_start, term_end, status
   on public.subscriptions for each row execute function app.paid_seats_changed();
 
+-- A term can begin while a customer is locked, and the morning's job leaves locked customers alone.
+create function app.customer_opened() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform app.settle_seats(new.id);
+  return null;
+end $$;
+create trigger customer_opened after update of status on public.entities
+  for each row when (new.status = 'active' and old.status <> 'active') execute function app.customer_opened();
+
 create function app.work_seats_used(customer uuid) returns int
 language sql stable set search_path = '' as $$
   select count(*)::int from public.users u
@@ -335,7 +386,10 @@ begin
   update public.seat_requests set state = case when approve then 'approved' else 'declined' end, decided_at = now()
     where id = request and state = 'waiting' returning * into asked;
   if asked.id is null then
-    return;
+    if (select r.state = case when approve then 'approved' else 'declined' end from public.seat_requests r where r.id = request) then
+      return;
+    end if;
+    raise exception 'in_use';
   end if;
   if approve then
     -- A plan that lost a part since the request gets no seats for it.
@@ -369,13 +423,15 @@ end $$;
 
 ------------------------------------------------------------------------------------------------------ an unpaid invoice
 
--- The invoice that has waited longest after its day, and how many of the 7 days are used. Empty when nothing is late.
-create type app.late_invoice as (id uuid, number text, amount numeric, currency text, overdue_days int, late_days int);
+-- The invoice that has waited longest after its day, and how many of the 7 days are used. They begin on the due day, or
+-- later: when the invoice was entered, or when the customer was unlocked by hand. Empty when nothing is late.
+create type app.late_invoice as (
+  id uuid, number text, amount numeric, currency text, overdue_days int, late_days int, reminded_on date);
 create function app.late_invoice_of(customer uuid) returns app.late_invoice
 language sql stable set search_path = '' as $$
   select (p.id, p.invoice_number, p.amount, p.currency, app.today() - p.due_on,
-    app.today() - greatest(p.due_on, e.grace_from))::app.late_invoice
-  from public.payments p join public.entities e on e.id = p.entity_id
+    app.today() - greatest(p.due_on, p.grace_from, (p.created_at at time zone 'Asia/Kolkata')::date), p.reminded_on)::app.late_invoice
+  from public.payments p
   where p.entity_id = customer and p.status = 'due' and p.due_on < app.today()
   order by p.due_on, p.created_at limit 1;
 $$;
@@ -386,25 +442,27 @@ language sql immutable set search_path = '' as $$
     'overdue_days', late.overdue_days, 'days_left', greatest(7 - late.late_days, 0));
 $$;
 
--- Every morning: 7 days of grace with an email on days 1, 4 and 7, then the lock. Seats of a term that begins today count.
+-- Every morning: 7 days of grace with an email on days 1, 4 and 7, then the lock. An email that was missed goes out the
+-- next time, and without one nobody is locked. Seats of a term that begins today count.
 create function app.job_subscription() returns text
 language plpgsql volatile set search_path = '' as $$
 declare
   company public.entities;
   late app.late_invoice;
+  reminded_after int;
 begin
   for company in select * from public.entities where status = 'active' order by id for no key update loop
     perform app.settle_seats(company.id);
     late := app.late_invoice_of(company.id);
-    if late.late_days > 7 then
+    -- On which of the 7 days the last email went out. Below 1 for none.
+    reminded_after := coalesce(late.late_days - (app.today() - late.reminded_on), 0);
+    if late.late_days > 7 and reminded_after between 1 and late.late_days - 1 then
       update public.entities set status = 'locked', locked_at = now() where id = company.id;
       perform app.write_system_audits('Customer locked', format('Invoice %s is unpaid', late.number), company.id);
       perform app.email_super_admins(company.id, 'account_locked', app.late_invoice_facts(late));
-    elsif late.late_days in (1, 4, 7) then
-      update public.payments set reminded_on = app.today() where id = late.id and reminded_on is distinct from app.today();
-      if found then
-        perform app.email_super_admins(company.id, 'invoice_reminder', app.late_invoice_facts(late));
-      end if;
+    elsif reminded_after < (select max(d) from unnest('{1,4,7}'::int[]) d where d <= late.late_days) then
+      update public.payments set reminded_on = app.today() where id = late.id;
+      perform app.email_super_admins(company.id, 'invoice_reminder', app.late_invoice_facts(late));
     end if;
   end loop;
   return null;
@@ -417,7 +475,8 @@ declare
   company constant public.entities := app.held_customer(customer);
 begin
   if company.status = 'locked' then
-    update public.entities set status = 'active', locked_at = null, grace_from = app.today() where id = company.id;
+    update public.entities set status = 'active', locked_at = null where id = company.id;
+    update public.payments set grace_from = app.today() where entity_id = company.id and status = 'due' and due_on < app.today();
     perform app.write_both_audits(session, company.id, 'Customer unlocked');
   end if;
 end $$;
@@ -451,6 +510,44 @@ language sql stable set search_path = '' as $$
 $$;
 
 -- As before, and nothing after the 15 days is kept, whatever a PC sends.
+create or replace function public.device_upload_batch(
+  device_key text, batch_id uuid, events jsonb, minutes jsonb default '[]', apps jsonb default '[]',
+  hardware jsonb default null, notices jsonb default '[]'
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  pc constant public.pcs := app.pc_of_key(device_key);
+  refused uuid[];
+  refused_minutes jsonb := '[]';
+begin
+  if batch_id is null then
+    raise exception 'invalid';
+  end if;
+  perform app.check_list(events, 500, true);
+  perform app.check_list(coalesce(minutes, '[]'), 1500, false);
+  perform app.check_list(coalesce(apps, '[]'), 1000, true);
+  perform app.check_list(coalesce(notices, '[]'), 50, true);
+  -- One batch every 5 minutes is usual. After a week offline about 20 come at once.
+  if (app.hit('upload ' || pc.id, 120, interval '1 hour', interval '10 minutes')).wait_seconds > 0 then
+    raise exception 'limit_reached';
+  end if;
+
+  refused := app.save_events(pc, events);
+  if jsonb_typeof(hardware) = 'object' and app.may_record(pc) then
+    perform app.save_hardware(pc, hardware);
+  end if;
+  if jsonb_array_length(coalesce(notices, '[]')) > 0 then
+    refused := refused || app.save_notices(pc, notices);
+  end if;
+  if jsonb_array_length(coalesce(minutes, '[]')) > 0 then
+    refused_minutes := app.save_minutes(pc, minutes);
+  end if;
+  if jsonb_array_length(coalesce(apps, '[]')) > 0 then
+    refused := refused || app.save_apps(pc, apps);
+  end if;
+  return jsonb_build_object('refused', refused, 'refused_minutes', refused_minutes);
+end $$;
+
 create or replace function app.credit(pc uuid, print text, at timestamptz)
 returns table (person_id uuid, location_id uuid, area_id uuid)
 language sql stable set search_path = '' as $$
@@ -614,7 +711,10 @@ grant execute on function public.subscription() to authenticated;
 
 create function app.open_support_access(customer uuid) returns public.support_access
 language sql stable set search_path = '' as $$
-  select a from public.support_access a where a.entity_id = customer and a.closed_at is null and a.ends_at > now()
+  select a from public.support_access a join public.entities e on e.id = a.entity_id
+  where a.entity_id = customer and a.closed_at is null and a.ends_at > now()
+    -- Nobody in a locked company could end it.
+    and e.status = 'active'
   order by a.ends_at desc limit 1;
 $$;
 
@@ -751,7 +851,7 @@ begin
   if pc_clock is null or coalesce(char_length(trim(program_version)), 0) not between 1 and 40 then
     raise exception 'invalid';
   end if;
-  account_now := app.account_in_use(pc, account);
+  account_now := app.account_in_use(pc, case when app.may_record(pc) then account end);
   settings_now := app.pc_settings(pc);
   update public.pcs p set
     last_seen_at = now(),
@@ -790,14 +890,21 @@ language sql stable set search_path = '' as $$
   where c.rollout_id = rollout.id and c.given_at is not null;
 $$;
 
--- Every 15 minutes. More than 2% of the updated PCs that stop or go silent end the rollout. A clean day opens it to all.
+-- The clean day counts from the first PC that has the version, or from the last start. Empty while no PC has it.
+create function app.clean_since(rollout public.program_rollouts) returns timestamptz
+language sql stable set search_path = '' as $$
+  select case when min(c.arrived_at) is not null then greatest(min(c.arrived_at), rollout.clean_from) end
+  from app.rollout_pcs c where c.rollout_id = rollout.id;
+$$;
+
+-- Every 15 minutes. While it looks, PCs can still be told, so it doesn't lock the rollout whole. More than 2% of the updated PCs that stop or go silent end the rollout. A clean day opens it to all.
 create function app.job_rollout() returns text
 language plpgsql volatile set search_path = '' as $$
 declare
   rollout public.program_rollouts;
   counted app.rollout_count;
 begin
-  select * into rollout from public.program_rollouts where state = 'running' for update;
+  select * into rollout from public.program_rollouts where state = 'running' for no key update;
   if rollout.id is null then
     return null;
   end if;
@@ -808,7 +915,7 @@ begin
       format('%s: %s of %s PCs stopped or went silent', rollout.version, counted.bad, counted.given));
     perform app.email_product_admins('rollout_stopped',
       jsonb_build_object('version', rollout.version, 'bad', counted.bad, 'given', counted.given));
-  elsif rollout.share = 5 and counted.arrived > 0 and rollout.clean_from <= clock_timestamp() - interval '24 hours' then
+  elsif rollout.share = 5 and app.clean_since(rollout) <= clock_timestamp() - interval '24 hours' then
     update public.program_rollouts set share = 100 where id = rollout.id;
     perform app.write_system_audits('Update sent to all PCs', rollout.version);
   elsif rollout.share = 5 then
@@ -850,7 +957,7 @@ language plpgsql volatile set search_path = '' as $$
 declare
   rollout public.program_rollouts;
 begin
-  select * into rollout from public.program_rollouts where state <> 'replaced' for update;
+  select * into rollout from public.program_rollouts where state <> 'replaced' for no key update;
   if rollout.id is null or rollout.state <> all (states) then
     raise exception 'in_use';
   end if;
@@ -903,6 +1010,7 @@ begin
     return null;
   end if;
   return to_jsonb(rollout) || to_jsonb(app.count_rollout(rollout)) || jsonb_build_object(
+    'clean_since', app.clean_since(rollout),
     'chosen', (select count(*) from app.rollout_pcs c where c.rollout_id = rollout.id),
     'versions', (
       select coalesce(jsonb_agg(to_jsonb(v) order by v.pcs desc, v.version), '[]') from (

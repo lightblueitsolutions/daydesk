@@ -87,6 +87,21 @@ describe("a new version of the program", () => {
     });
   });
 
+  it("counts the clean day from the first PC that has it, not from the start", async () => {
+    await withFleet(async (query, admin) => {
+      await start(query, admin);
+      expect(await page(query, admin)).toMatchObject({ clean_since: null });
+      // Chosen on Saturday, switched on again on Monday.
+      await hoursLater(query, 40);
+      await arrive(query, await everyPcAsks(query));
+      await watch(query);
+      expect(await page(query, admin)).toMatchObject({ share: 5, arrived: 2 });
+      await hoursLater(query, 24);
+      await watch(query);
+      expect(await page(query, admin)).toMatchObject({ share: 100 });
+    });
+  });
+
   it("reaches a PC in the answer to its check-in, until the PC has it", async () => {
     await withFleet(async (query, admin, a) => {
       await query("update public.pcs set last_seen_at = null");

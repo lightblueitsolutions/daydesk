@@ -4,7 +4,7 @@ import type { Answers } from "./boxes";
 import { html } from "./html";
 import { go, notFound } from "./page";
 import { change, folded, inside, otherPages, pageNumber, read, table, type SignedIn } from "./pages";
-import { moment } from "./words";
+import { alreadyDone, moment } from "./words";
 
 type Row = {
   id: string;
@@ -74,5 +74,6 @@ export function decideSeats(visit: SignedIn) {
       return go(`${address}?done=${does}`);
     },
     (answers) => seatRequestsPage(visit, answers),
+    { refusals: { in_use: alreadyDone } },
   );
 }

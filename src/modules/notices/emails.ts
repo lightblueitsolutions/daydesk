@@ -71,7 +71,7 @@ const words: { [Event in keyof Facts]: (facts: Facts[Event], company: string) =>
   rollout_stopped: ({ version, bad, given }) => [
     `Update ${version} was stopped`,
     `${bad} of the ${given} PCs that were given version ${version} stopped or went silent. No other PC gets it.`,
-    "Open Updates in the console.",
+    "Open Program updates in the console.",
   ],
 };
 

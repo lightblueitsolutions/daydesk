@@ -4,13 +4,13 @@ import { box, type Answers } from "./boxes";
 import { html } from "./html";
 import { go, notFound } from "./page";
 import { change, folded, inside, read, table, type SignedIn } from "./pages";
-import { moment } from "./words";
+import { alreadyDone, moment } from "./words";
 
 type Rollout = {
   version: string;
   share: 5 | 100;
   state: "running" | "paused" | "stopped";
-  clean_from: string;
+  clean_since: string | null;
   chosen: number;
   given: number;
   arrived: number;
@@ -75,7 +75,9 @@ export async function updatesPage(visit: SignedIn, answers: Answers = {}) {
                   rollout.state === "running" &&
                   rollout.share < 100 &&
                   html`<dt>Clean day ends</dt>
-                    <dd>${moment(dayAfter(rollout.clean_from))}</dd>`
+                    <dd>
+                      ${rollout.clean_since ? moment(dayAfter(rollout.clean_since)) : "24 hours after the first PC has it"}
+                    </dd>`
                 }
               </dl>
               ${rollout.state === "running" && rollout.share < 100 && part("all", "Send to all PCs now", "Send to all PCs", "This skips the rest of the clean day.")}
@@ -119,7 +121,7 @@ export function changeUpdate(visit: SignedIn) {
       },
       refusals: {
         "duplicate: version": "That version isn't newer than the last one. Nothing was changed.",
-        in_use: "This was already done, perhaps in another window. The page now shows how it is.",
+        in_use: alreadyDone,
       },
     },
   );

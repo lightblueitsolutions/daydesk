@@ -11,7 +11,19 @@ import { go, notFound } from "./page";
 import { change, folded, inside, otherPages, pageNumber, read, table, whenNeeded, type SignedIn } from "./pages";
 import { openMedia } from "./support";
 import { fingerprint, newToken, report } from "./visit";
-import { count, day, daysLeft, length, money, planNames, statusNames, today, type Plan, type Status } from "./words";
+import {
+  alreadyDone,
+  count,
+  day,
+  daysLeft,
+  length,
+  money,
+  planNames,
+  statusNames,
+  today,
+  type Plan,
+  type Status,
+} from "./words";
 
 const listed = <K extends string>(names: Record<K, string>) => Object.entries(names) as [K, string][];
 const known = <K extends string>(names: Record<K, string>, asked: string | null) =>
@@ -509,7 +521,7 @@ export function changeCustomer(visit: SignedIn) {
     refusals: {
       no_list_price: noListPrice,
       "duplicate: number": "This customer already has an invoice with that number.",
-      in_use: "This was already done, perhaps in another window. The page now shows how it is.",
+      in_use: alreadyDone,
       not_found: "It is no longer there. The page now shows how it is.",
     },
   });

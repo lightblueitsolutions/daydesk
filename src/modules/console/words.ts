@@ -44,3 +44,5 @@ export const planNames = { monitoring: "Monitoring", work: "Work", both: "Monito
 export const statusNames = { active: "Active", locked: "Locked", cancelled: "Cancelled" };
 export type Plan = keyof typeof planNames;
 export type Status = keyof typeof statusNames;
+
+export const alreadyDone = "This was already done, perhaps in another window. The page now shows how it is.";

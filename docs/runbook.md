@@ -67,7 +67,7 @@ After five failed tries, sign-in stops for 30 minutes and every Product Admin ge
 
 ## Send out a new version of the Windows program
 
-1. Console, **Updates**. Type the version and the SHA-256 of its installer, and start it. 5% of the PCs get it first.
+1. Console, **Program updates**. Type the version and the SHA-256 of its installer, and start it. 5% of the PCs get it first.
 2. After a day without problems it goes to all PCs by itself. If more than 2% of the updated PCs stop or go silent, it stops by itself and every Product Admin gets an email.
 3. **Pause** holds it at any time. **Resume on 5%** starts the day without problems again. After a real fault, send out a new version instead.
 
