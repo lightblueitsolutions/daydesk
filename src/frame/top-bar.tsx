@@ -2,22 +2,29 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useRef, useState, useTransition } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { rememberOnDevice } from "@/lib/device-memory";
 import { Button, ButtonLink } from "@/ui/button";
 import { SidePanel } from "@/ui/dialog";
 import { Icon } from "@/ui/icon";
 import { Avatar } from "@/ui/people";
-import { showToast } from "@/ui/toast";
+import { useRefresh, useSignOut } from "./actions";
 import { Clock } from "./clock";
 import type { FrameProps, Notice } from "./types";
 
-export function TopBar(props: FrameProps & { zone: string; onMenu: () => void }) {
-  const router = useRouter();
+export function TopBar(props: FrameProps & { zone: string; menuOpen: boolean; onMenu: () => void }) {
+  const [, refresh] = useRefresh();
   const { place } = props;
   return (
     <header className="topbar">
-      <button type="button" className="btn ghost icon menu-btn" aria-label="Open menu" onClick={props.onMenu}>
+      <button
+        type="button"
+        className="btn ghost icon menu-btn"
+        aria-label="Open menu"
+        aria-expanded={props.menuOpen}
+        aria-controls="menu"
+        onClick={props.onMenu}
+      >
         <Icon name="menu" />
       </button>
       <div className="crumb">
@@ -35,16 +42,7 @@ export function TopBar(props: FrameProps & { zone: string; onMenu: () => void })
       {props.search && <Search hint={props.search.hint} />}
       {props.locations && <LocationChoice locations={props.locations} className="hide-sm" />}
       <Clock timeZone={props.zone} />
-      <Button
-        look="quiet"
-        icon="refresh"
-        title="Refresh"
-        aria-label="Refresh"
-        onClick={() => {
-          router.refresh();
-          showToast("Refreshed");
-        }}
-      />
+      <Button look="quiet" icon="refresh" title="Refresh" aria-label="Refresh" onClick={() => refresh("Refreshed")} />
       {props.settings && (
         <ButtonLink look="quiet" icon="settings" title="Settings" aria-label="Settings" href={props.settings} />
       )}
@@ -90,17 +88,23 @@ export function LocationChoice({
   locations: NonNullable<FrameProps["locations"]>;
   className: string;
 }) {
-  const router = useRouter();
+  const [refreshing, refresh] = useRefresh();
+  const [picked, setPicked] = useState(locations.chosen);
   const choose = (id: string) => {
-    rememberOnDevice("location", id);
-    router.refresh();
     const chosen = locations.options.find((option) => option.id === id);
-    showToast(chosen ? `Showing ${chosen.name} only` : `Showing ${locations.all.toLowerCase()}`);
+    setPicked(id);
+    refresh(chosen ? `Showing ${chosen.name} only` : `Showing ${locations.all.toLowerCase()}`, () =>
+      rememberOnDevice("location", id),
+    );
   };
   return (
     <label className={`locsel ${className}`} title={locations.word}>
       <span className="sr">{locations.word}</span>
-      <select value={locations.chosen} onChange={(event) => choose(event.target.value)} aria-label={locations.word}>
+      <select
+        value={refreshing ? picked : locations.chosen}
+        onChange={(event) => choose(event.target.value)}
+        aria-label={locations.word}
+      >
         <option value="">{locations.all}</option>
         {locations.options.map((option) => (
           <option key={option.id} value={option.id}>
@@ -114,19 +118,18 @@ export function LocationChoice({
 
 function Bell({ notices }: { notices: Notice[] }) {
   const [open, setOpen] = useState(false);
-  const [seen, setSeen] = useState(0);
-  const waiting = notices.length - seen;
+  const [seen, setSeen] = useState<string[]>([]);
+  const waiting = notices.filter((notice) => !seen.includes(notice.id)).length;
   return (
     <>
       <button
         type="button"
         className="btn ghost icon"
-        aria-label="Notifications"
-        aria-description={waiting > 0 ? `${waiting} new` : undefined}
+        aria-label={waiting > 0 ? `Notifications, ${waiting} new` : "Notifications"}
         style={{ position: "relative" }}
         onClick={() => {
           setOpen(true);
-          setSeen(notices.length);
+          setSeen(notices.map((notice) => notice.id));
         }}
       >
         <Icon name="bell" />
@@ -159,7 +162,7 @@ function Bell({ notices }: { notices: Notice[] }) {
 
 function Profile({ person, signOut }: Pick<FrameProps, "person" | "signOut">) {
   const [open, setOpen] = useState(false);
-  const [leaving, startLeaving] = useTransition();
+  const [leaving, leave] = useSignOut(signOut);
   return (
     <>
       <button type="button" className="viewas" title="Profile menu" onClick={() => setOpen(true)}>
@@ -189,7 +192,7 @@ function Profile({ person, signOut }: Pick<FrameProps, "person" | "signOut">) {
                   <span className="sp">My profile</span>
                 </Link>
               )}
-              <button type="button" className="li" disabled={leaving} onClick={() => startLeaving(signOut)}>
+              <button type="button" className="li" disabled={leaving} onClick={leave}>
                 <Icon name="sign-out" />
                 <span className="sp">Sign Out</span>
               </button>

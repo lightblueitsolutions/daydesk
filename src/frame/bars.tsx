@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { rememberOnDevice, recallFromDevice } from "@/lib/device-memory";
+import { useEffect, useState } from "react";
+import { rememberOnDevice } from "@/lib/device-memory";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
+import type { FrameProps } from "./types";
 
 const everyFiveMinutes = 5 * 60_000;
 
@@ -37,26 +38,18 @@ export function UpdateBar() {
   );
 }
 
-const memoryName = "closed-banners";
-const subscribeToNothing = () => () => {};
-
-/** Messages from DayDesk, newest first. A closed one stays closed on this device. */
-export function Announcements({ messages }: { messages: { id: string; text: string }[] }) {
-  const remembered = useSyncExternalStore(
-    subscribeToNothing,
-    () => recallFromDevice(memoryName) ?? "",
-    () => "",
-  );
+/** Messages from DayDesk, newest first. A closed one stays closed on this device, and the server then leaves it out. */
+export function Announcements({ messages, closed }: NonNullable<FrameProps["announcements"]>) {
   const [closedNow, setClosedNow] = useState<string[]>([]);
-  const closed = [...remembered.split(","), ...closedNow];
+  const gone = [...closed, ...closedNow];
   const close = (id: string) => {
     setClosedNow([...closedNow, id]);
-    rememberOnDevice(memoryName, [...closed, id].filter(Boolean).slice(-20).join(","));
+    rememberOnDevice("closed-banners", [...gone, id].slice(-20).join(","));
   };
   return messages
-    .filter((message) => !closed.includes(message.id))
+    .filter((message) => !gone.includes(message.id))
     .map((message) => (
-      <div className="ban info topban" key={message.id}>
+      <div className="ban info topban" key={message.id} role="region" aria-label="Message from DayDesk">
         <Icon name="bell" />
         <span className="sp">{message.text}</span>
         <Button look="quiet" small icon="close" aria-label="Close banner" onClick={() => close(message.id)} />

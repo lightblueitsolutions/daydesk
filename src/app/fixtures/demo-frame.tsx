@@ -23,7 +23,10 @@ const demo = {
   timeZone: "Asia/Kolkata",
   settings: "/set-home",
   person: { name: "Arjun Menon", shownAs: "Arjun · DEX-0101", role: "Super Admin", profile: "/me-profile" },
-  announcements: [{ id: "BN-3", text: "Scheduled maintenance on Sun 27 Dec, 01:00–02:00 IST. DayDesk may be slow." }],
+  announcements: {
+    messages: [{ id: "BN-3", text: "Scheduled maintenance on Sun 27 Dec, 01:00–02:00 IST. DayDesk may be slow." }],
+    closed: [],
+  },
   notices: [
     {
       id: "1",
@@ -100,10 +103,13 @@ const locations = {
 export async function DemoFrame(
   props: Pick<FrameProps, "module" | "place"> & { menu: keyof typeof menus; children: ReactNode },
 ) {
-  const chosen = (await cookies()).get("location")?.value ?? "";
+  const device = await cookies();
+  const chosen = device.get("location")?.value ?? "";
+  const closed = (device.get("closed-banners")?.value ?? "").split(",");
   return (
     <Frame
       {...demo}
+      announcements={{ ...demo.announcements, closed }}
       locations={{ ...locations, chosen }}
       module={props.module}
       menu={menus[props.menu]}

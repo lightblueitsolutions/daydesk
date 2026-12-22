@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/ui/icon";
 import { Logo } from "@/ui/logo";
+import { useSignOut } from "./actions";
 import { Announcements, UpdateBar } from "./bars";
 import { Clock } from "./clock";
 import { Menu } from "./menu";
@@ -13,13 +14,21 @@ import type { FrameProps } from "./types";
 
 /** The rail, sidebar and top bar around every screen (03-screens.md section 3). */
 export function Frame({ children, ...props }: FrameProps & { children: ReactNode }) {
-  const phoneMenu = usePhoneMenu();
-  const [leaving, startLeaving] = useTransition();
+  const [side, menuOpen, setMenuOpen] = usePhoneMenu();
+  const [leaving, leave] = useSignOut(props.signOut);
   const { locations } = props;
   const zone = locations?.options.find((option) => option.id === locations.chosen)?.timeZone ?? props.timeZone;
   return (
     <div className="shell">
-      <div className="side" onClick={(event) => (event.target as Element).closest("a") && phoneMenu.close()}>
+      <a className="btn pri skip" href="#main">
+        Skip to the page
+      </a>
+      <div
+        className="side"
+        id="menu"
+        ref={side}
+        onClick={(event) => (event.target as Element).closest("a") && setMenuOpen(false)}
+      >
         <nav className="rail" aria-label="Areas">
           <Link className="brand" href={props.home} aria-label="DayDesk home">
             <Logo />
@@ -38,13 +47,7 @@ export function Frame({ children, ...props }: FrameProps & { children: ReactNode
           ))}
           <span className="end" />
           <ThemeButton />
-          <button
-            type="button"
-            title="Sign out"
-            aria-label="Sign out"
-            disabled={leaving}
-            onClick={() => startLeaving(props.signOut)}
-          >
+          <button type="button" title="Sign out" aria-label="Sign out" disabled={leaving} onClick={leave}>
             <Icon name="sign-out" size={19} />
           </button>
         </nav>
@@ -56,11 +59,11 @@ export function Frame({ children, ...props }: FrameProps & { children: ReactNode
           <Menu menu={props.menu} current={props.place.link} />
         </aside>
       </div>
-      <div className="mainc">
-        <TopBar {...props} zone={zone} onMenu={phoneMenu.toggle} />
+      <div className="mainc" inert={menuOpen}>
+        <TopBar {...props} zone={zone} menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />
         <UpdateBar />
-        <Announcements messages={props.announcements ?? []} />
-        <main className="content" id="main">
+        {props.announcements && <Announcements {...props.announcements} />}
+        <main className="content" id="main" tabIndex={-1}>
           {children}
         </main>
       </div>
@@ -68,24 +71,29 @@ export function Frame({ children, ...props }: FrameProps & { children: ReactNode
   );
 }
 
-/** Under 900 px the menu slides in over the page. Escape or a tap outside closes it. */
+/** Under 900 px the menu slides in over the page and holds the keyboard. Escape or a tap outside closes it. */
 function usePhoneMenu() {
   const [open, setOpen] = useState(false);
+  const side = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
+    const opener = document.activeElement;
+    const wide = matchMedia("(min-width: 901px)");
+    const shut = () => setOpen(false);
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && shut();
+    const onTap = (event: MouseEvent) => !(event.target as Element).closest(".side") && shut();
     document.body.classList.add("navopen");
-    const close = (event: Event) => {
-      const outside =
-        event instanceof KeyboardEvent ? event.key === "Escape" : !(event.target as Element).closest(".side");
-      if (outside) setOpen(false);
-    };
-    document.addEventListener("keydown", close);
-    document.addEventListener("click", close);
+    side.current?.querySelector<HTMLElement>("a")?.focus();
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("click", onTap);
+    wide.addEventListener("change", shut);
     return () => {
       document.body.classList.remove("navopen");
-      document.removeEventListener("keydown", close);
-      document.removeEventListener("click", close);
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("click", onTap);
+      wide.removeEventListener("change", shut);
+      if (opener instanceof HTMLElement) opener.focus();
     };
   }, [open]);
-  return { close: () => setOpen(false), toggle: () => setOpen((now) => !now) };
+  return [side, open, setOpen] as const;
 }

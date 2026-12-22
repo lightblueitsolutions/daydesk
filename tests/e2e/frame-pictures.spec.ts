@@ -8,6 +8,8 @@ import {
   type Theme,
 } from "../pictures/compare";
 
+// Tall enough to show the whole menu.
+const tall = { width: 1280, height: 1700 };
 const frame = { rail: ".rail", sidebar: ".tree", "top bar": "header.topbar", page: "main.content" };
 
 async function openProduct(page: Page, address: string, theme: Theme) {
@@ -20,7 +22,8 @@ async function openProduct(page: Page, address: string, theme: Theme) {
 for (const theme of ["light", "dark"] as const) {
   test.describe(`${theme} view matches the prototype`, () => {
     test("Monitor, and Page not found inside it", async ({ page, browser }) => {
-      const prototype = await openPrototype(browser, "no-such-page", { theme });
+      const prototype = await openPrototype(browser, "no-such-page", { theme, viewport: tall });
+      await page.setViewportSize(tall);
       await openProduct(page, "/fixtures/not-found", theme);
       await expectSamePicture(page, prototype, { ...frame, banner: ".ban.topban" });
     });
@@ -32,7 +35,8 @@ for (const theme of ["light", "dark"] as const) {
     });
 
     test("Work, with every group open", async ({ page, browser }) => {
-      const prototype = await openPrototype(browser, "work-home", { theme });
+      const prototype = await openPrototype(browser, "work-home", { theme, viewport: tall });
+      await page.setViewportSize(tall);
       await openProduct(page, "/fixtures/work", theme);
       for (const side of [page, prototype]) await side.locator(".tree .sub summary").first().click();
       await expectSamePicture(page, prototype, { rail: ".rail", sidebar: ".tree", "top bar": "header.topbar" });

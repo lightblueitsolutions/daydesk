@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import type axe from "axe-core";
+import { holdStill } from "../pictures/compare";
 
 const phone = { width: 360, height: 740 };
 const toast = (page: Page) => page.locator(".toast.on");
@@ -107,6 +109,53 @@ test("Refresh asks for fresh data and keeps the page as it was", async ({ page }
   await expect(page.locator(".tree details").filter({ hasText: "Screens" }).first()).not.toHaveAttribute("open", "");
 });
 
+for (const [what, act] of [
+  ["Refresh", (page: Page) => page.getByRole("button", { name: "Refresh" }).click()],
+  [
+    "another location",
+    (page: Page) => page.getByRole("combobox", { name: "Location" }).first().selectOption({ label: "Dubai" }),
+  ],
+] as const) {
+  test(`${what} without internet says so and keeps the page`, async ({ page, context }) => {
+    await page.goto("/fixtures/teams");
+    await page.getByRole("button", { name: "New team" }).click();
+    await page.keyboard.press("Escape");
+    await context.setOffline(true);
+    await act(page);
+    await expect(toast(page)).toHaveText("No internet. Check the connection and try again.");
+    await expect(page.getByRole("heading", { name: "Teams" }).first()).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Location" }).first()).toHaveValue("");
+  });
+}
+
+test("a Sign Out that fails says so, and the person stays where they are", async ({ page }) => {
+  await page.goto("/fixtures/not-found");
+  await page.route("**/fixtures/not-found", (route) => route.abort());
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(toast(page)).toHaveText("Couldn't sign out. Try again.");
+  await page.getByRole("button", { name: /Arjun · DEX-0101/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Sign Out" }).click();
+  await expect(toast(page)).toHaveText("Couldn't sign out. Try again.");
+  // Above the open panel, not hidden under it.
+  expect(await page.evaluate(() => document.querySelector(".toast")!.matches(":popover-open"))).toBe(true);
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+});
+
+test("the first Tab offers to skip the menu", async ({ page }) => {
+  await page.goto("/fixtures/teams");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to the page" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "New team" })).toBeFocused();
+});
+
+test("the search box shows when the keyboard is in it", async ({ page }) => {
+  await page.goto("/fixtures/teams");
+  await page.getByRole("searchbox").focus();
+  expect(await page.locator(".hsearch").evaluate((box) => getComputedStyle(box).outlineStyle)).toBe("solid");
+});
+
 test("a new version shows the update bar, and Update loads it", async ({ page }) => {
   await page.clock.install();
   await page.goto("/fixtures/not-found");
@@ -123,10 +172,48 @@ test("a closed banner stays closed", async ({ page }) => {
   await page.goto("/fixtures/not-found");
   await page.getByRole("button", { name: "Close banner" }).click();
   await expect(page.locator(".topban")).toHaveCount(0);
+  // Not even for a moment: the server already leaves it out.
+  await page.addInitScript(() =>
+    new MutationObserver(() => {
+      if (document.querySelector(".topban")) document.documentElement.dataset.flashed = "yes";
+    }).observe(document, { childList: true, subtree: true }),
+  );
   await page.reload();
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await expect(page.locator(".topban")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.dataset.flashed)).toBeUndefined();
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`${theme} view: every screen and panel can be read, and every control has a name`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    const check = async (where: string) => {
+      await holdStill(page);
+      if (!(await page.evaluate(() => "axe" in window)))
+        await page.addScriptTag({ path: "node_modules/axe-core/axe.min.js" });
+      const problems = await page.evaluate(async () => {
+        const { violations } = await (window as unknown as { axe: typeof axe }).axe.run();
+        return violations.flatMap(({ id, nodes }) => nodes.map((node) => `${id}: ${node.html.slice(0, 120)}`));
+      });
+      expect.soft(problems, where).toEqual([]);
+    };
+    for (const scene of ["not-found", "teams", "loading", "empty", "error"]) {
+      await page.goto(`/fixtures/${scene}`);
+      await check(scene);
+    }
+    await page.goto("/fixtures/teams");
+    for (const [panel, name] of [
+      ["Notifications", /^Notifications/],
+      ["Profile", /Arjun · DEX-0101/],
+      ["New team", "New team"],
+    ] as const) {
+      await page.getByRole("button", { name }).click();
+      await expect(page.getByRole("dialog", { name: panel })).toBeVisible();
+      await check(panel);
+      await page.keyboard.press("Escape");
+    }
+  });
+}
 
 test("the bell shows what is waiting and stops counting it", async ({ page }) => {
   await page.goto("/fixtures/not-found");
@@ -232,6 +319,61 @@ test.describe("a pop-up form", () => {
     await expect(form).toBeHidden();
   });
 
+  test("asking to leave can't be answered by accident", async ({ page }) => {
+    const form = await open(page);
+    const question = form.getByText("You haven't saved what you typed.");
+    await form.getByLabel("Name").fill("Night desk");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(question).toBeVisible();
+    await expect(form.getByRole("button", { name: "Keep editing" })).toBeFocused();
+    for (const again of [
+      () => form.getByRole("button", { name: "Close" }).dblclick(),
+      () => page.mouse.dblclick(5, 5),
+      () => form.getByRole("button", { name: "Cancel" }).dblclick(),
+    ]) {
+      if (await form.getByRole("button", { name: "Keep editing" }).isVisible())
+        await form.getByRole("button", { name: "Keep editing" }).click();
+      await again();
+      await page.waitForTimeout(100);
+      await expect(form.getByLabel("Name")).toHaveValue("Night desk");
+    }
+  });
+
+  test("nothing can be typed while it is saving", async ({ page }) => {
+    const form = await open(page);
+    await form.getByLabel("Name").fill("Night desk");
+    await page.keyboard.press("Enter");
+    await expect(form.getByRole("button", { name: "Saving…" })).toBeVisible();
+    await page.keyboard.type(" lost words");
+    expect(await form.locator("input").inputValue()).toBe("Night desk");
+  });
+
+  test("a save that leads to another page isn't called a failure", async ({ page }) => {
+    const form = await open(page);
+    let failed = false;
+    await page.exposeFunction("sawFailure", () => (failed = true));
+    await page.evaluate(() =>
+      new MutationObserver(() => {
+        if (document.body.innerText.includes("Couldn't save"))
+          (window as unknown as { sawFailure(): void }).sawFailure();
+      }).observe(document.body, { childList: true, subtree: true, characterData: true }),
+    );
+    await form.getByLabel("Name").fill("Signed out meanwhile");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL("/fixtures/not-found");
+    await expect(form).toBeHidden();
+    expect(failed).toBe(false);
+  });
+
+  test("after a failed save the keyboard is on the problem", async ({ page }) => {
+    const form = await open(page);
+    await form.getByLabel("Name").fill("Night desk");
+    await page.route("**/fixtures/teams", (route) => route.abort());
+    await page.keyboard.press("Enter");
+    await expect(form.getByRole("alert")).toBeFocused();
+  });
+
   test("the keyboard stays inside while it is open", async ({ page }) => {
     const form = await open(page);
     for (let presses = 0; presses < 12; presses++) {
@@ -289,6 +431,23 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Open menu" }).click();
     await menu.getByRole("link", { name: "Settings" }).click();
     await expect(link).toBeHidden();
+  });
+
+  test("the menu works with a keyboard", async ({ page }) => {
+    await page.goto("/fixtures/not-found");
+    const button = page.getByRole("button", { name: "Open menu" });
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    const inside = () => page.evaluate(() => Boolean(document.activeElement?.closest(".side")));
+    await expect.poll(inside).toBe(true);
+    for (let presses = 0; presses < 5; presses++) {
+      await page.keyboard.press("Tab");
+      expect(await inside()).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(button).toBeFocused();
   });
 
   test("search opens over the bar and works", async ({ page }) => {

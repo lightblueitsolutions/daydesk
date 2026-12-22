@@ -15,7 +15,7 @@ dialog.ov {
   max-height: none;
   margin: 0;
   border: 0;
-  color: inherit;
+  color: var(--ink);
 }
 dialog.drawer {
   height: 100%;
@@ -24,7 +24,7 @@ dialog.drawer {
   margin: 0 0 0 auto;
   border-width: 0 0 0 1px;
   padding: 0;
-  color: inherit;
+  color: var(--ink);
 }
 dialog::backdrop {
   background: transparent;
@@ -47,6 +47,33 @@ dialog::backdrop {
 }
 .ov .bf .sp {
   align-self: center;
+}
+
+/* The browser places a pop-over in the middle; the design system places this one at the bottom. */
+.toast[popover] {
+  inset: auto auto 24px 50%;
+  margin: 0;
+  border: 0;
+}
+
+/* The first Tab on a page. Hidden until then. */
+.skip {
+  position: fixed;
+  top: var(--space-1);
+  left: var(--space-1);
+  z-index: 60;
+}
+.skip:not(:focus) {
+  opacity: 0;
+  pointer-events: none;
+}
+main:focus {
+  outline: 0;
+}
+
+.hsearch:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
 }
 
 /* A row that opens a record: its first link covers the whole row. */
@@ -119,6 +146,7 @@ button.li:last-child {
   }
   body.navopen .side {
     visibility: visible;
+    transition: transform 0.2s;
   }
   .topbar .tclock {
     display: none;

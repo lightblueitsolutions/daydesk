@@ -1,5 +1,5 @@
 import { Suspense, type ReactNode } from "react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { SaveResult } from "@/ui/form";
 import { Button } from "@/ui/button";
 import { NotFound } from "@/ui/not-found";
@@ -13,6 +13,7 @@ import { Teams } from "../teams";
 async function createTeam(typed: FormData): Promise<SaveResult> {
   "use server";
   await new Promise((done) => setTimeout(done, 300));
+  if (typed.get("name") === "Signed out meanwhile") redirect("/fixtures/not-found");
   return typed.get("name") ? { ok: true } : { ok: false, fields: { name: "Enter a name." } };
 }
 

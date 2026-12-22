@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useId, useRef, useState, useTransition } from "react";
+import { unstable_rethrow } from "next/navigation";
 import type { ComponentProps, FormEvent, ReactNode } from "react";
 import { Button } from "./button";
 import { Popup } from "./dialog";
@@ -88,12 +89,12 @@ export function FormPopup(props: {
   const lastField = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
-  }, [failure]);
+    if (!saving) form.current?.querySelector<HTMLElement>("[aria-invalid=true], .ban[role=alert]")?.focus();
+  }, [failure, saving]);
 
   const close = () => {
-    if (saving) return;
-    if (typed && !leaving) setLeaving(true);
+    if (saving || leaving) return;
+    if (typed) setLeaving(true);
     else props.onClose();
   };
 
@@ -106,10 +107,13 @@ export function FormPopup(props: {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     setLeaving(false);
+    setFailure({ ok: false });
     startSaving(async () => {
-      const result = await props
-        .save(data)
-        .catch((): SaveResult => ({ ok: false, problem: "Couldn't save. Try again." }));
+      const result = await props.save(data).catch((error): SaveResult => {
+        // Moving to another page, such as Sign in, also arrives here. It isn't a failure.
+        unstable_rethrow(error);
+        return { ok: false, problem: "Couldn't save. Try again." };
+      });
       if (!result.ok) return setFailure(result);
       props.onClose();
       showToast(props.done);
@@ -127,9 +131,9 @@ export function FormPopup(props: {
           lastField.current = event.target as HTMLElement;
         }}
       >
-        <div className="bb">
+        <div className="bb" inert={saving}>
           {failure.problem && (
-            <div className="ban danger" role="alert" style={{ marginBottom: 16 }}>
+            <div className="ban danger" role="alert" tabIndex={-1} style={{ marginBottom: 16 }}>
               <StatusMark kind="danger" />
               <span className="sp">{failure.problem}</span>
             </div>
@@ -139,8 +143,11 @@ export function FormPopup(props: {
         {leaving ? (
           <div key="leaving" className="bf" role="alert">
             <span className="sp">You haven&apos;t saved what you typed.</span>
-            <Button onClick={keepEditing}>Keep editing</Button>
-            <Button look="danger" onClick={props.onClose}>
+            <Button autoFocus onClick={keepEditing}>
+              Keep editing
+            </Button>
+            {/* The second half of a double-click on Cancel can land here, so it doesn't count. */}
+            <Button look="danger" onClick={(event) => event.detail < 2 && props.onClose()}>
               Leave without saving
             </Button>
           </div>

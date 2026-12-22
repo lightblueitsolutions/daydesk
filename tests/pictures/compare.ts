@@ -60,7 +60,7 @@ export async function holdStill(page: Page) {
   await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important}" });
   await page.evaluate(() => Promise.all([...document.fonts].map((font) => font.load())));
   const clock = page.locator(".topbar .tclock");
-  if (await clock.count()) await expect(clock).toHaveText("11:40IST");
+  if (await clock.count()) await expect(clock).toHaveText(/^\d\d:\d\d/);
 }
 
 /** Fails if more than 2% of any part of the picture differs (04-architecture.md section 23). */

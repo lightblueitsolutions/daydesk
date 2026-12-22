@@ -6,7 +6,7 @@ The order and the tests for each milestone are in 06-build-plan.md.
 |---|---|---|
 | Import of documents and prototype | Done | |
 | M0.1 Project set-up and first release | Done | A planted failing test and a made-up key turned the checks red. |
-| M0.2 Look and frame | Built, waiting for release | Every part is within 2% of the prototype, light and dark. |
+| M0.2 Look and frame | Built, waiting for release | The rail, menu, top bar, banner, table, pop-up, notifications panel and the four states are within 2% of the prototype at 1,280 px, light and dark; the table also on a phone. |
 
 ## Stand-ins
 

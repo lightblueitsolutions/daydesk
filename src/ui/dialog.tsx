@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "./button";
 
 type DialogProps = { title: string; note?: string; onClose: () => void; children: ReactNode };
 
 /**
  * The browser's own dialog keeps the keyboard inside, closes with Escape and gives the focus back.
- * Draw it only while it is open.
+ * Draw it only while it is open. It is drawn at the end of the page, so it never takes on the look of the place that
+ * opened it, such as the dark top bar.
  */
 function useOpenDialog(onClose: () => void) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -59,7 +61,7 @@ const CloseButton = ({ onClose }: { onClose: () => void }) => (
 );
 
 export function Popup({ title, note, onClose, children }: DialogProps) {
-  return (
+  return createPortal(
     <dialog className="ov on" aria-label={title} {...useOpenDialog(onClose)}>
       <div className="box sm">
         <div className="bh">
@@ -70,12 +72,13 @@ export function Popup({ title, note, onClose, children }: DialogProps) {
         </div>
         {children}
       </div>
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }
 
 export function SidePanel({ title, onClose, children }: DialogProps) {
-  return (
+  return createPortal(
     <dialog className="drawer on" aria-label={title} {...useOpenDialog(onClose)}>
       <div className="dh">
         <b>{title}</b>
@@ -83,6 +86,7 @@ export function SidePanel({ title, onClose, children }: DialogProps) {
         <CloseButton onClose={onClose} />
       </div>
       <div className="db">{children}</div>
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }

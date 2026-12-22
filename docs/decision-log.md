@@ -22,3 +22,7 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M0.2 | The profile button opens a side panel with My profile and Sign Out | The prototype's "View as" is a demonstration tool (03-screens.md section 17) | Keeping "View as" |
 | 2026-12-23 | M0.2 | Closing a form with unsaved typing asks once, inside the same pop-up | Typing is never lost by accident, without a second pop-up | The browser's own question |
 | 2026-12-23 | M0.2 | Pop-ups and side panels use the browser's own dialog | It keeps the keyboard inside and gives it back | A library |
+| 2026-12-23 | M0.2 | The running-task time and bar join the frame with the task timer (M23), and the bell remembers what was seen with the notifications table (M15) | There is nothing to show or store before then | Buttons that do nothing |
+| 2026-12-23 | M0.2 | Refresh and a change of location try the connection first | Without internet the browser would replace the page and lose what was typed | Refreshing blindly |
+| 2026-12-23 | M0.2 | A hidden "Skip to the page" link shows on the first Tab, and the search box shows a ring when the keyboard is in it | Everything works by keyboard (03-screens.md section 4) | 44 presses to reach the page |
+| 2026-12-23 | M0.2 | An automatic accessibility check (axe) reads every sample screen and panel in both views | It found pale text that the picture test let through | Pictures only |
