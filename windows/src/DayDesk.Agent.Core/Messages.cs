@@ -3,7 +3,8 @@ namespace DayDesk.Agent.Core;
 /// <summary>What the PC says about itself. BootId changes each time Windows starts.</summary>
 public sealed record PcFacts(string PcName, string WindowsVersion, string ProgramVersion, string BootId = "boot-1");
 
-public sealed record EnrolRequest(string EnrolmentCode, string PcName, string WindowsVersion, string ProgramVersion);
+/// <summary>RequestId stays the same when a lost reply is asked for again, so one PC is made.</summary>
+public sealed record EnrolRequest(Guid RequestId, string EnrolmentCode, string PcName, string WindowsVersion, string ProgramVersion);
 
 /// <summary>The device key is a secret: ToString never shows it, so it can't reach a log.</summary>
 public sealed record EnrolReply(string DeviceKey)
@@ -31,6 +32,9 @@ public sealed record AgentEvent(Guid Id, AgentEventKind Kind, DateTimeOffset At)
 
 public sealed record EventBatch(Guid BatchId, IReadOnlyList<AgentEvent> Events);
 
+/// <summary>Refused lists events the server would not accept. Null means all were accepted.</summary>
+public sealed record UploadReply(IReadOnlyList<Guid>? Refused);
+
 public enum StopReason
 {
     WindowsShutdown,
@@ -45,13 +49,18 @@ public interface IServerConnection
 
     Task<CheckInReply> CheckInAsync(string deviceKey, CheckInRequest request, CancellationToken cancel);
 
-    Task SendEventsAsync(string deviceKey, EventBatch batch, CancellationToken cancel);
+    Task<UploadReply> SendEventsAsync(string deviceKey, EventBatch batch, CancellationToken cancel);
 }
 
 /// <summary>What must survive a restart. Save() is called after every change.</summary>
 public interface IAgentStore
 {
     string? DeviceKey { get; set; }
+
+    Guid? EnrolRequestId { get; set; }
+
+    /// <summary>Kept across restarts, so a cancelled PC records nothing even while offline.</summary>
+    bool KeyRefused { get; set; }
 
     AgentSettings? Settings { get; set; }
 
@@ -79,6 +88,9 @@ public sealed class ServerUnreachableException : Exception
 }
 
 public sealed class DeviceKeyRefusedException : Exception;
+
+/// <summary>The server will never accept this batch as it is.</summary>
+public sealed class BatchRefusedException : Exception;
 
 public sealed class ServerRefusedException(string code) : Exception(code)
 {

@@ -36,11 +36,42 @@ public sealed class ProgramPartsTests : IDisposable
     [Theory]
     [InlineData(@"C:\Downloads\DayDeskSetup-DEMO123.exe", "DEMO123")]
     [InlineData(@"C:\Downloads\DayDeskSetup-DEMO123 (1).exe", "DEMO123")]
+    [InlineData(@"C:\Downloads\DayDeskSetup-DEMO-123(1).exe", "DEMO-123")]
     [InlineData(@"C:\Downloads\DayDeskSetup-.exe", null)]
     [InlineData(@"C:\Program Files\DayDesk\DayDeskDeviceManager.exe", null)]
     public void The_company_code_is_read_from_the_installer_name(string path, string? code)
     {
         Assert.Equal(code, Installer.CodeFromFileName(path));
+    }
+
+    [Fact]
+    public void A_damaged_store_falls_back_to_the_copy_before_it()
+    {
+        var store = FileStore.Open(_folder);
+        store.DeviceKey = StandInServer.IssuedKey;
+        store.Save();
+        store.Save();
+        File.WriteAllText(Path.Combine(_folder, "state.dat"), "damaged");
+
+        Assert.Equal(StandInServer.IssuedKey, FileStore.Open(_folder).DeviceKey);
+    }
+
+    [Fact]
+    public void A_store_damaged_beyond_repair_starts_empty_instead_of_failing()
+    {
+        File.WriteAllText(Path.Combine(_folder, "state.dat"), "damaged");
+        File.WriteAllText(Path.Combine(_folder, "state.dat.previous"), "damaged");
+
+        var store = FileStore.Open(_folder);
+        Assert.Null(store.DeviceKey);
+        store.Save();
+        Assert.Null(FileStore.Open(_folder).DeviceKey);
+    }
+
+    [Fact]
+    public void A_folder_someone_else_made_is_never_accepted_as_private()
+    {
+        Assert.ThrowsAny<IOException>(() => PrivateFolder.Create(_folder));
     }
 
     [Fact]
@@ -57,7 +88,7 @@ public sealed class ProgramPartsTests : IDisposable
 
         await Assert.ThrowsAsync<DeviceKeyRefusedException>(() => server.CheckInAsync("k", CheckIn, CancellationToken.None));
         await Assert.ThrowsAsync<ServerRefusedException>(
-            () => server.EnrolAsync(new EnrolRequest("c", "p", "w", "v"), CancellationToken.None));
+            () => server.EnrolAsync(new EnrolRequest(Guid.NewGuid(), "c", "p", "w", "v"), CancellationToken.None));
     }
 
     [Theory]

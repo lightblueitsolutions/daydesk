@@ -14,15 +14,21 @@ public sealed class AgentLoop(
     private static readonly TimeSpan CheckInEvery = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan FirstRetry = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan LongestRetry = TimeSpan.FromMinutes(15);
+    private const int MostInOneBatch = 500;
     private static readonly TimeSpan RefusedRetry = TimeSpan.FromHours(1);
 
     private TimeSpan _nextRetry = FirstRetry;
-    private bool _keyRefused;
+    private TimeSpan _nextUploadRetry = FirstRetry;
+    private DateTimeOffset _uploadNotBefore = DateTimeOffset.MinValue;
+    private bool _sendOneByOne;
 
     public ServerClock Clock { get; } = new(time);
 
     /// <summary>False until the server's settings say otherwise: an Unassigned PC records nothing.</summary>
-    public bool MayRecord => !_keyRefused && store.Settings is { Record: true };
+    public bool MayRecord => !store.KeyRefused && store.Settings is { Record: true };
+
+    /// <summary>Events the server would never accept, for the program's own log.</summary>
+    public int EventsRefused { get; private set; }
 
     /// <summary>
     /// Call once when the program starts. If it was running and never stopped properly while
@@ -33,19 +39,19 @@ public sealed class AgentLoop(
     {
         if (store.RunningInBoot == facts.BootId)
         {
-            store.WaitingEvents.Add(new AgentEvent(Guid.NewGuid(), AgentEventKind.Tamper, Clock.ServerNow()));
+            AddTamperEvent();
         }
 
         store.RunningInBoot = facts.BootId;
         store.Save();
     }
 
-    /// <summary>A stop by a person leaves the mark in place, so the next start reports it.</summary>
+    /// <summary>A stop by a person is written down at once, so a Windows restart can't lose it.</summary>
     public void Stopped(StopReason reason)
     {
         if (reason == StopReason.ServiceStoppedByPerson)
         {
-            return;
+            AddTamperEvent();
         }
 
         store.RunningInBoot = null;
@@ -59,20 +65,20 @@ public sealed class AgentLoop(
         {
             var key = store.DeviceKey ?? await EnrolAsync(cancel).ConfigureAwait(false);
             await CheckInAsync(key, cancel).ConfigureAwait(false);
-            await SendWaitingEventsAsync(key, cancel).ConfigureAwait(false);
-            _keyRefused = false;
             _nextRetry = FirstRetry;
+            await UploadAsync(key, cancel).ConfigureAwait(false);
             return CheckInEvery;
         }
         catch (ServerUnreachableException)
         {
             var wait = _nextRetry;
-            _nextRetry = wait * 2 < LongestRetry ? wait * 2 : LongestRetry;
+            _nextRetry = Longer(wait);
             return wait;
         }
         catch (DeviceKeyRefusedException)
         {
-            _keyRefused = true;
+            store.KeyRefused = true;
+            store.Save();
             return RefusedRetry;
         }
         catch (ServerRefusedException)
@@ -83,7 +89,13 @@ public sealed class AgentLoop(
 
     private async Task<string> EnrolAsync(CancellationToken cancel)
     {
-        var request = new EnrolRequest(enrolmentCode, facts.PcName, facts.WindowsVersion, facts.ProgramVersion);
+        if (store.EnrolRequestId is not { } requestId)
+        {
+            store.EnrolRequestId = requestId = Guid.NewGuid();
+            store.Save();
+        }
+
+        var request = new EnrolRequest(requestId, enrolmentCode, facts.PcName, facts.WindowsVersion, facts.ProgramVersion);
         var reply = await server.EnrolAsync(request, cancel).ConfigureAwait(false);
         store.DeviceKey = reply.DeviceKey;
         store.Save();
@@ -95,10 +107,37 @@ public sealed class AgentLoop(
         var request = new CheckInRequest(store.Settings?.Version ?? 0, facts.ProgramVersion, time.GetUtcNow());
         var reply = await server.CheckInAsync(key, request, cancel).ConfigureAwait(false);
         Clock.Learn(reply.ServerTime);
-        if (reply.Settings is not null)
+        if (reply.Settings is not null || store.KeyRefused)
         {
-            store.Settings = reply.Settings;
+            store.KeyRefused = false;
+            store.Settings = reply.Settings ?? store.Settings;
             store.Save();
+        }
+    }
+
+    private static TimeSpan Longer(TimeSpan wait) => wait * 2 < LongestRetry ? wait * 2 : LongestRetry;
+
+    /// <summary>The PC's own time is kept until the batch is made, when server time is known.</summary>
+    private void AddTamperEvent() =>
+        store.WaitingEvents.Add(new AgentEvent(Guid.NewGuid(), AgentEventKind.Tamper, time.GetUtcNow()));
+
+    /// <summary>Has its own retry timing: a broken upload must not make a healthy PC look offline.</summary>
+    private async Task UploadAsync(string key, CancellationToken cancel)
+    {
+        if (time.GetUtcNow() < _uploadNotBefore)
+        {
+            return;
+        }
+
+        try
+        {
+            await SendWaitingEventsAsync(key, cancel).ConfigureAwait(false);
+            _nextUploadRetry = FirstRetry;
+        }
+        catch (ServerUnreachableException)
+        {
+            _uploadNotBefore = time.GetUtcNow() + _nextUploadRetry;
+            _nextUploadRetry = Longer(_nextUploadRetry);
         }
     }
 
@@ -109,17 +148,37 @@ public sealed class AgentLoop(
         {
             if (store.BatchInFlight is null)
             {
-                store.BatchInFlight = new EventBatch(Guid.NewGuid(), [.. store.WaitingEvents]);
+                var next = store.WaitingEvents.Take(_sendOneByOne ? 1 : MostInOneBatch);
+                store.BatchInFlight = new EventBatch(Guid.NewGuid(), [.. next.Select(e => e with { At = Clock.ToServerTime(e.At) })]);
                 store.Save();
             }
 
             var batch = store.BatchInFlight;
-            await server.SendEventsAsync(key, batch, cancel).ConfigureAwait(false);
+            try
+            {
+                var reply = await server.SendEventsAsync(key, batch, cancel).ConfigureAwait(false);
+                EventsRefused += reply.Refused?.Count ?? 0;
+            }
+            catch (BatchRefusedException) when (batch.Events.Count > 1)
+            {
+                // One bad event must not block the rest: send them singly to find it.
+                _sendOneByOne = true;
+                store.BatchInFlight = null;
+                store.Save();
+                continue;
+            }
+            catch (BatchRefusedException)
+            {
+                EventsRefused++;
+            }
+
             var sent = batch.Events.Select(e => e.Id).ToHashSet();
             store.WaitingEvents.RemoveAll(e => sent.Contains(e.Id));
             store.BatchInFlight = null;
             store.Save();
         }
+
+        _sendOneByOne = false;
     }
 }
 
@@ -133,7 +192,9 @@ public sealed class ServerClock(TimeProvider time)
 
     public bool IsFlagged => Offset.Duration() > FlagAbove;
 
-    public DateTimeOffset ServerNow() => time.GetUtcNow() - Offset;
+    public DateTimeOffset ServerNow() => ToServerTime(time.GetUtcNow());
+
+    public DateTimeOffset ToServerTime(DateTimeOffset pcTime) => pcTime - Offset;
 
     internal void Learn(DateTimeOffset serverTime) => Offset = time.GetUtcNow() - serverTime;
 }

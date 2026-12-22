@@ -22,10 +22,14 @@ internal static partial class Installer
             return null;
         }
 
-        // Browsers add " (1)" to a second download.
-        var code = name[start.Length..].Split(' ')[0];
+        // Browsers add " (1)" or "(1)" to a second download.
+        var code = new string([.. name[start.Length..].TakeWhile(c => char.IsAsciiLetterOrDigit(c) || c == '-')]);
         return code.Length > 0 ? code : null;
     }
+
+    /// <summary>True when someone opens the program from its installed folder.</summary>
+    public static bool IsInstalledCopy =>
+        string.Equals(Environment.ProcessPath, InstalledProgram, StringComparison.OrdinalIgnoreCase);
 
     public static void Install(string? code, string? server)
     {
@@ -35,39 +39,26 @@ internal static partial class Installer
             throw new InvalidOperationException("This installer has no company code. Download it again from DayDesk.");
         }
 
-        if (alreadyThere)
-        {
-            StopService(StopReason.Update);
-        }
-        else
-        {
-            // Any person can make a folder here before the first install, so never trust one found.
-            DeleteFolder(Folders.Data);
-            FileStore.CreatePrivateFolder(Folders.Data);
-        }
-
-        Directory.CreateDirectory(Folders.Program);
-        File.Copy(Environment.ProcessPath!, InstalledProgram, overwrite: true);
-
-        var store = FileStore.Open(Folders.Data);
-        store.Server = server ?? store.Server ?? Folders.DefaultServer;
-        if (store.DeviceKey is null)
-        {
-            store.EnrolmentCode = code ?? store.EnrolmentCode;
-        }
-
-        store.Save();
-        AddToInstalledProgramsList();
+        // Refuses a bad address now, instead of installing a program that can't start.
+        new HttpServerConnection(new Uri(server ?? Folders.DefaultServer)).Dispose();
 
         if (!alreadyThere)
         {
-            Sc("create", ServiceIdentity.ServiceName, "binPath=", $"\"{InstalledProgram}\" service", "start=", "auto", "DisplayName=", ServiceIdentity.DisplayName);
+            InstallNew(code, server);
+            return;
         }
 
-        Sc("description", ServiceIdentity.ServiceName, ServiceIdentity.Description);
-        Sc("failure", ServiceIdentity.ServiceName, "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/5000");
-        Sc("failureflag", ServiceIdentity.ServiceName, "1");
-        Sc("start", ServiceIdentity.ServiceName);
+        StopService(StopReason.Update);
+        try
+        {
+            CopyProgramAndSettings(code, server);
+            SetServiceRules();
+        }
+        finally
+        {
+            // Whatever went wrong above, a PC that was monitored must not be left without the program.
+            Sc("start", ServiceIdentity.ServiceName);
+        }
     }
 
     /// <summary>Removes everything. From M7 an approver's code is needed before this runs.</summary>
@@ -79,28 +70,24 @@ internal static partial class Installer
             Sc("delete", ServiceIdentity.ServiceName);
         }
 
-        using (var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
-        {
-            machine.DeleteSubKeyTree(InstalledProgramEntry.KeyPath, throwOnMissingSubKey: false);
-        }
-
         DeleteFolder(Folders.Data);
-        if (!string.Equals(Environment.ProcessPath, InstalledProgram, StringComparison.OrdinalIgnoreCase))
+        if (!IsInstalledCopy)
         {
-            DeleteFolder(Folders.Program);
+            DeleteProgramAndListEntry();
             return;
         }
 
-        // A running program can't delete its own file, so a copy finishes the job.
-        var helperFolder = Path.Combine(Path.GetTempPath(), "DayDesk-uninstall-" + Guid.NewGuid().ToString("N"));
-        FileStore.CreatePrivateFolder(helperFolder);
+        // A running program can't delete its own file, so a copy finishes the job. It sits in
+        // Program Files, where only administrators can write.
+        var helperFolder = Folders.Program + "-uninstall-" + Guid.NewGuid().ToString("N");
+        PrivateFolder.Create(helperFolder);
         var helper = Path.Combine(helperFolder, "DayDeskUninstall.exe");
         File.Copy(InstalledProgram, helper);
         Process.Start(new ProcessStartInfo(helper)
         {
             ArgumentList = { "uninstall-finish", Environment.ProcessId.ToString(CultureInfo.InvariantCulture), "--quiet" },
             UseShellExecute = false,
-            WorkingDirectory = Path.GetTempPath(),
+            WorkingDirectory = helperFolder,
         });
     }
 
@@ -109,14 +96,14 @@ internal static partial class Installer
         try
         {
             using var first = Process.GetProcessById(firstProcess);
-            first.WaitForExit(TimeSpan.FromMinutes(5));
+            first.WaitForExit();
         }
         catch (ArgumentException)
         {
             // Already closed.
         }
 
-        DeleteFolder(Folders.Program);
+        DeleteProgramAndListEntry();
 
         // This copy removes itself at the next Windows start.
         const int atNextStart = 4;
@@ -124,6 +111,55 @@ internal static partial class Installer
         MoveFileEx(Path.GetDirectoryName(Environment.ProcessPath)!, null, atNextStart);
     }
 
+    private static void InstallNew(string? code, string? server)
+    {
+        // Any person can make a folder here before the first install, so never trust one found.
+        DeleteFolder(Folders.Data);
+        PrivateFolder.Create(Folders.Data);
+        CopyProgramAndSettings(code, server);
+        Sc("create", ServiceIdentity.ServiceName, "binPath=", $"\"{InstalledProgram}\" service", "start=", "auto", "DisplayName=", ServiceIdentity.DisplayName);
+        SetServiceRules();
+        Sc("start", ServiceIdentity.ServiceName);
+    }
+
+    private static void CopyProgramAndSettings(string? code, string? server)
+    {
+        Directory.CreateDirectory(Folders.Program);
+        WithRetries(() => File.Copy(Environment.ProcessPath!, InstalledProgram, overwrite: true));
+
+        var store = FileStore.Open(Folders.Data);
+        store.Server = server ?? store.Server ?? Folders.DefaultServer;
+        if (code is not null && (store.DeviceKey is null || store.KeyRefused))
+        {
+            // A PC whose key was cancelled joins again with the new code.
+            store.DeviceKey = null;
+            store.EnrolRequestId = null;
+            store.KeyRefused = false;
+            store.EnrolmentCode = code;
+        }
+
+        store.Save();
+        AddToInstalledProgramsList();
+    }
+
+    private static void SetServiceRules()
+    {
+        Sc("config", ServiceIdentity.ServiceName, "start=", "auto");
+        Sc("description", ServiceIdentity.ServiceName, ServiceIdentity.Description);
+        Sc("failure", ServiceIdentity.ServiceName, "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/5000");
+        Sc("failureflag", ServiceIdentity.ServiceName, "1");
+    }
+
+    /// <summary>The list entry goes last, so a removal that fails halfway can be tried again.</summary>
+    private static void DeleteProgramAndListEntry()
+    {
+        DeleteFolder(Folders.Program);
+        using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        machine.DeleteSubKeyTree(
+            @"SYSTEM\CurrentControlSet\Services\EventLog\Application\" + ServiceIdentity.ServiceName,
+            throwOnMissingSubKey: false);
+        machine.DeleteSubKeyTree(InstalledProgramEntry.KeyPath, throwOnMissingSubKey: false);
+    }
     private static void AddToInstalledProgramsList()
     {
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
@@ -155,12 +191,29 @@ internal static partial class Installer
 
     private static void DeleteFolder(string folder)
     {
-        // Windows can hold a just-closed program's file for a moment.
-        for (var attempt = 1; Directory.Exists(folder); attempt++)
+        if (File.Exists(folder))
+        {
+            File.Delete(folder);
+        }
+
+        WithRetries(() =>
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        });
+    }
+
+    /// <summary>Windows can hold a just-closed program's file for a moment.</summary>
+    private static void WithRetries(Action work)
+    {
+        for (var attempt = 1; ; attempt++)
         {
             try
             {
-                Directory.Delete(folder, recursive: true);
+                work();
+                return;
             }
             catch (Exception problem) when (attempt < 20 && problem is IOException or UnauthorizedAccessException)
             {
@@ -168,7 +221,6 @@ internal static partial class Installer
             }
         }
     }
-
     private static void Sc(params string[] arguments)
     {
         var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "sc.exe"), arguments)

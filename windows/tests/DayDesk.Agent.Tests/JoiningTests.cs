@@ -8,11 +8,12 @@ namespace DayDesk.Agent.Tests;
 public sealed class JoiningTests
 {
     private readonly StandInServer _server = new();
-    private readonly MemoryStore _store = new();
+    private MemoryStore _store = new();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2027, 1, 4, 4, 0, 0, TimeSpan.Zero));
 
+    /// <summary>Starts the program afresh: it knows only what was saved.</summary>
     private AgentLoop NewAgent(string code = StandInServer.GoodCode) =>
-        new(_server, _store, _time, new PcFacts("DEMO-PC-01", "10.0.19045", "0.1.0"), code);
+        new(_server, _store = _store.Reopen(), _time, new PcFacts("DEMO-PC-01", "10.0.19045", "0.1.0"), code);
 
     [Fact]
     public async Task First_run_enrols_and_checks_in_well_inside_two_minutes()
@@ -112,6 +113,32 @@ public sealed class JoiningTests
         Assert.Empty(_server.Enrolments);
         Assert.Null(_store.DeviceKey);
         Assert.Equal(TimeSpan.FromHours(1), wait);
+    }
+
+    [Fact]
+    public async Task A_lost_join_reply_does_not_make_a_second_pc()
+    {
+        _server.LoseNextEnrolReply = true;
+        await NewAgent().RunOnceAsync(CancellationToken.None);
+        await NewAgent().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(2, _server.Enrolments.Count);
+        Assert.Single(_server.Pcs);
+    }
+
+    [Fact]
+    public async Task A_cancelled_key_still_stops_recording_after_a_restart_without_internet()
+    {
+        _server.Settings = new AgentSettings(Version: 2, Record: true);
+        await NewAgent().RunOnceAsync(CancellationToken.None);
+        _server.KeyCancelled = true;
+        await NewAgent().RunOnceAsync(CancellationToken.None);
+
+        _server.IsOnline = false;
+        var restarted = NewAgent();
+        await restarted.RunOnceAsync(CancellationToken.None);
+
+        Assert.False(restarted.MayRecord);
     }
 
     [Fact]

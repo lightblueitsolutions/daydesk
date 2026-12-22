@@ -21,6 +21,9 @@ try
         case "uninstall-finish":
             Installer.FinishUninstall(int.Parse(args[1], CultureInfo.InvariantCulture));
             break;
+        case "install" when Installer.IsInstalledCopy:
+            Tell("DayDesk Device Manager is already installed. This PC is monitored for your employer.");
+            break;
         case "install":
             Installer.Install(Option("--code") ?? Installer.CodeFromFileName(Environment.ProcessPath), Option("--server"));
             Tell("DayDesk Device Manager is installed. This PC is monitored for your employer. "

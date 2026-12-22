@@ -13,6 +13,8 @@ $dataFolder = "$env:ProgramData\DayDesk"
 $log = Join-Path $OutFolder 'server.jsonl'
 $results = [ordered]@{}
 $server = $null
+$started = $false
+$eventSource = "HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\Application\$service"
 
 function Wait-For([scriptblock] $Test, [int] $Seconds) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -24,19 +26,24 @@ function Wait-For([scriptblock] $Test, [int] $Seconds) {
 }
 function Get-Seen([string] $Text) {
     if (-not (Test-Path $log)) { return 0 }
-    return @(Get-Content $log | Where-Object { $_ -match $Text }).Count
+    return @(Get-Content $log | Where-Object { $_ -match $Text -and $_ -match '"allowed":true' }).Count
 }
 function Get-ServicePid { (Get-CimInstance Win32_Service -Filter "Name='$service'").ProcessId }
 
 try {
-    if ((Get-Service $service -ErrorAction SilentlyContinue) -or (Test-Path $programFolder)) {
+    if ((Get-Service $service -ErrorAction SilentlyContinue) -or (Test-Path $programFolder) -or (Test-Path $listKey) -or (Test-Path $dataFolder)) {
         throw 'DayDesk is already on this PC. The trial did not start.'
     }
+    $started = $true
     New-Item -ItemType Directory -Force $OutFolder | Out-Null
     Remove-Item $log -ErrorAction SilentlyContinue
     $results.defenderOn = (Get-MpComputerStatus).RealTimeProtectionEnabled
     $trialStart = Get-Date
     $server = Start-Process $StandIn -ArgumentList '5080', "`"$log`"", '12' -PassThru -WindowStyle Hidden
+
+    # A folder made beforehand by someone else must not be trusted.
+    New-Item -ItemType Directory $dataFolder | Out-Null
+    & icacls.exe $dataFolder /grant '*S-1-5-32-545:(OI)(CI)F' | Out-Null
 
     $install = Start-Process $Setup -ArgumentList '--quiet', '--code', 'DEMO-ENROL-CODE', '--server', 'http://localhost:5080' -PassThru -Wait
     $results.installExitCode = $install.ExitCode
@@ -57,6 +64,22 @@ try {
     $results.secondsToRestartAfterStop = Wait-For { $now = Get-ServicePid; $now -and $now -ne $second } 30
     $results.tamperSentAfterStop = $null -ne (Wait-For { (Get-Seen '"kind":"tamper"') -eq 2 } 20)
 
+    # Server time is 12 minutes behind this PC in the trial; the events must follow the server.
+    $tampers = @(Get-Content $log | ConvertFrom-Json | Where-Object { $_.path -like '*upload-batch' })
+    $results.minutesEventsAreBehindPc = @($tampers | ForEach-Object { [math]::Round((([datetimeoffset] $_.at) - ([datetimeoffset] $_.body.events[0].at)).TotalMinutes) })
+
+    $third = Get-ServicePid
+    Start-Process "$programFolder\DayDeskDeviceManager.exe" -ArgumentList '--quiet' -Wait
+    $results.keepsRunningWhenOpened = (Get-ServicePid) -eq $third
+
+    $over = Start-Process $Setup -ArgumentList '--quiet', '--server', 'http://localhost:5080' -PassThru -Wait
+    $results.installOverExitCode = $over.ExitCode
+    $checkInsBefore = Get-Seen 'check-in'
+    $results.runsAfterInstallOver = $null -ne (Wait-For { (Get-Seen 'check-in') -gt $checkInsBefore -or (Get-Service $service).Status -eq 'Running' } 20)
+    Start-Sleep -Seconds 3
+    $results.joinedOnce = (Get-Seen '/enrol') -eq 1
+    $results.tamperAfterInstallOver = Get-Seen '"kind":"tamper"'
+
     $results.defenderDetections = @(Get-MpThreatDetection | Where-Object { $_.InitialDetectionTime -gt $trialStart } |
         ForEach-Object { "$($_.ThreatID): $($_.Resources -join ', ')" })
 }
@@ -65,22 +88,46 @@ catch {
 }
 finally {
     # Remove it the way a person would: with the command from the installed-programs list.
-    if (Test-Path $listKey) {
+    if (-not $started) { }
+    elseif (Test-Path $listKey) {
         $remove = Start-Process "$programFolder\DayDeskDeviceManager.exe" -ArgumentList 'uninstall', '--quiet' -PassThru -Wait
         $results.uninstallExitCode = $remove.ExitCode
     }
     elseif (Test-Path $dataFolder) {
         Start-Process $Setup -ArgumentList 'uninstall', '--quiet' -Wait
     }
-    $results.secondsUntilFolderGone = Wait-For { -not (Test-Path $programFolder) } 30
+    if ($started) {
+        $results.secondsUntilRemoved = Wait-For { -not (Test-Path $listKey) -and -not (Test-Path $programFolder) } 30
+        # The uninstall helper goes at the next Windows start. The trial removes it now.
+        Wait-For { -not (Get-Process DayDeskUninstall -ErrorAction SilentlyContinue) } 10 | Out-Null
+        Get-ChildItem $env:ProgramFiles -Filter 'DayDesk-uninstall-*' -Directory | Remove-Item -Recurse -Force
+    }
     $results.leftBehind = @(
         if (Get-Service $service -ErrorAction SilentlyContinue) { 'service' }
         if (Test-Path $listKey) { 'installed-programs entry' }
         if (Test-Path $programFolder) { $programFolder }
         if (Test-Path $dataFolder) { $dataFolder }
+        if (Test-Path $eventSource) { 'event log source' }
         Get-Process DayDeskDeviceManager -ErrorAction SilentlyContinue | ForEach-Object { "process $($_.Id)" }
-        Get-ChildItem $env:TEMP -Filter 'DayDesk-uninstall-*' -Directory | ForEach-Object { "$($_.FullName) (goes at the next Windows start)" }
+        Get-ChildItem $env:ProgramFiles -Filter 'DayDesk-uninstall-*' -Directory | ForEach-Object FullName
     )
     if ($server) { Stop-Process -Id $server.Id -ErrorAction SilentlyContinue }
+    $failed = @(
+        if ($results.problem) { "stopped early: $($results.problem)" }
+        if ($results.installExitCode -ne 0) { 'install' }
+        if ($null -eq $results.secondsToFirstCheckIn) { 'join within 2 minutes' }
+        if ($results.listedAs -ne 'DayDesk Device Manager' -or $results.hiddenFromList) { 'listed under its real name' }
+        if (($results.dataFolderOpenTo -join '|') -ne 'BUILTIN\Administrators|NT AUTHORITY\SYSTEM') { 'private data folder' }
+        if ($results.tamperAfterInstall -ne 0) { 'no false tamper event' }
+        if ($null -eq $results.secondsToRestartAfterKill -or -not $results.tamperSentAfterKill) { 'restart and event after a kill' }
+        if ($null -eq $results.secondsToRestartAfterStop -or -not $results.tamperSentAfterStop) { 'restart and event after a stop' }
+        if (@($results.minutesEventsAreBehindPc | Where-Object { $_ -ne 12 }).Count -or -not $results.minutesEventsAreBehindPc) { 'server time on events' }
+        if (-not $results.keepsRunningWhenOpened) { 'keeps running when opened' }
+        if ($results.installOverExitCode -ne 0 -or -not $results.runsAfterInstallOver -or -not $results.joinedOnce -or $results.tamperAfterInstallOver -ne 2) { 'install over an existing version' }
+        if ($results.uninstallExitCode -ne 0 -or $results.leftBehind.Count) { 'clean removal' }
+    )
+    $results.failed = $failed
+    $results.verdict = if ($failed.Count) { 'FAIL' } else { 'PASS' }
+    New-Item -ItemType Directory -Force $OutFolder | Out-Null
     $results | ConvertTo-Json -Depth 4 | Out-File (Join-Path $OutFolder 'result.json') -Encoding utf8
 }

@@ -38,8 +38,8 @@ internal sealed class HttpServerConnection : IServerConnection, IDisposable
     public async Task<CheckInReply> CheckInAsync(string deviceKey, CheckInRequest request, CancellationToken cancel) =>
         await PostAsync<CheckInReply>("api/device/check-in", deviceKey, request, cancel).ConfigureAwait(false);
 
-    public async Task SendEventsAsync(string deviceKey, EventBatch batch, CancellationToken cancel) =>
-        await PostAsync<JsonElement>("api/device/upload-batch", deviceKey, batch, cancel).ConfigureAwait(false);
+    public async Task<UploadReply> SendEventsAsync(string deviceKey, EventBatch batch, CancellationToken cancel) =>
+        await PostAsync<UploadReply>("api/device/upload-batch", deviceKey, batch, cancel).ConfigureAwait(false);
 
     public void Dispose() => _http.Dispose();
 
@@ -60,6 +60,12 @@ internal sealed class HttpServerConnection : IServerConnection, IDisposable
             if (reply.StatusCode is HttpStatusCode.Unauthorized)
             {
                 throw key is null ? new ServerRefusedException("expired") : new DeviceKeyRefusedException();
+            }
+
+            if (body is EventBatch && reply.StatusCode is HttpStatusCode.BadRequest
+                or HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.UnprocessableEntity)
+            {
+                throw new BatchRefusedException();
             }
 
             reply.EnsureSuccessStatusCode();

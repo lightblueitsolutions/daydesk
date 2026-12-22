@@ -26,7 +26,15 @@ internal sealed class AgentService : ServiceBase
         var facts = new PcFacts(Environment.MachineName, Environment.OSVersion.Version.ToString(), version, BootId());
         _server = new HttpServerConnection(new Uri(store.Server ?? Folders.DefaultServer));
         _loop = new AgentLoop(_server, store, TimeProvider.System, facts, store.EnrolmentCode ?? string.Empty);
-        _loop.Started();
+        try
+        {
+            _loop.Started();
+        }
+        catch (IOException)
+        {
+            // A full disk must not stop the program. The next save tries again.
+        }
+
         _work = Task.Run(() => WorkAsync(_loop, _stop.Token));
     }
 

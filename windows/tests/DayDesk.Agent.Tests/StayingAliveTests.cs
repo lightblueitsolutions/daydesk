@@ -11,11 +11,11 @@ namespace DayDesk.Agent.Tests;
 public sealed class StayingAliveTests
 {
     private readonly StandInServer _server = new();
-    private readonly MemoryStore _store = new();
+    private MemoryStore _store = new();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2027, 1, 4, 4, 0, 0, TimeSpan.Zero));
 
     private AgentLoop NewAgent(string boot = "boot-1") =>
-        new(_server, _store, _time, new PcFacts("DEMO-PC-01", "10.0.19045", "0.1.0", boot), StandInServer.GoodCode);
+        new(_server, _store = _store.Reopen(), _time, new PcFacts("DEMO-PC-01", "10.0.19045", "0.1.0", boot), StandInServer.GoodCode);
 
     private IEnumerable<AgentEvent> Sent => _server.Batches.Values.SelectMany(b => b.Events);
 
@@ -100,9 +100,68 @@ public sealed class StayingAliveTests
         await agent.RunOnceAsync(CancellationToken.None);
         Assert.Single(_store.WaitingEvents);
 
-        await agent.RunOnceAsync(CancellationToken.None);
+        // Restarted in between: the number must have been saved.
+        await NewAgent("boot-2").RunOnceAsync(CancellationToken.None);
 
         Assert.Single(_server.Batches);
+        Assert.Empty(_store.WaitingEvents);
+    }
+
+    [Fact]
+    public async Task A_stop_by_a_person_is_reported_even_if_windows_restarts_first()
+    {
+        var first = NewAgent("boot-1");
+        first.Started();
+        first.Stopped(StopReason.ServiceStoppedByPerson);
+
+        var second = NewAgent("boot-2");
+        second.Started();
+        await second.RunOnceAsync(CancellationToken.None);
+
+        Assert.Single(Sent);
+    }
+
+    [Fact]
+    public async Task Events_carry_server_time_even_when_the_pc_clock_is_wrong()
+    {
+        _server.ServerTime = _time.GetUtcNow().AddMinutes(-12);
+        NewAgent().Started();
+        var agent = NewAgent();
+        agent.Started();
+        await agent.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(_server.ServerTime, Assert.Single(Sent).At);
+    }
+
+    [Fact]
+    public async Task A_broken_upload_does_not_slow_the_check_in()
+    {
+        NewAgent().Started();
+        var agent = NewAgent();
+        agent.Started();
+        _server.UploadsBroken = true;
+        for (var minute = 0; minute < 6; minute++)
+        {
+            Assert.Equal(TimeSpan.FromMinutes(1), await agent.RunOnceAsync(CancellationToken.None));
+            _time.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        Assert.Equal(6, _server.CheckIns.Count);
+        Assert.Single(_store.WaitingEvents);
+    }
+
+    [Fact]
+    public async Task One_event_the_server_refuses_does_not_block_the_others()
+    {
+        NewAgent().Started();
+        NewAgent().Started();
+        var agent = NewAgent();
+        agent.Started();
+        _server.BadEvent = _store.WaitingEvents[0].Id;
+        await agent.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(1, agent.EventsRefused);
+        Assert.Single(Sent);
         Assert.Empty(_store.WaitingEvents);
     }
 }

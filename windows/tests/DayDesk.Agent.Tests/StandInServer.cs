@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DayDesk.Agent.Core;
 
 namespace DayDesk.Agent.Tests;
@@ -14,6 +15,10 @@ internal sealed class StandInServer : IServerConnection
     public bool IsOnline { get; set; } = true;
     public bool KeyCancelled { get; set; }
     public bool LoseNextReply { get; set; }
+    public bool LoseNextEnrolReply { get; set; }
+    public bool UploadsBroken { get; set; }
+    public Guid? BadEvent { get; set; }
+    public Dictionary<Guid, string> Pcs { get; } = [];
     public DateTimeOffset ServerTime { get; set; } = new(2027, 1, 4, 4, 0, 0, TimeSpan.Zero);
     public AgentSettings Settings { get; set; } = AgentSettings.RecordNothing(version: 1);
 
@@ -30,6 +35,13 @@ internal sealed class StandInServer : IServerConnection
         }
 
         Enrolments.Add(request);
+        Pcs.TryAdd(request.RequestId, request.PcName); // The same request twice is one PC.
+        if (LoseNextEnrolReply)
+        {
+            LoseNextEnrolReply = false;
+            throw new ServerUnreachableException();
+        }
+
         return Task.FromResult(new EnrolReply(IssuedKey));
     }
 
@@ -42,10 +54,20 @@ internal sealed class StandInServer : IServerConnection
         return Task.FromResult(new CheckInReply(ServerTime, changed));
     }
 
-    public Task SendEventsAsync(string deviceKey, EventBatch batch, CancellationToken cancel)
+    public Task<UploadReply> SendEventsAsync(string deviceKey, EventBatch batch, CancellationToken cancel)
     {
         ThrowIfOffline();
         ThrowIfKeyRefused(deviceKey);
+
+        if (UploadsBroken)
+        {
+            throw new ServerUnreachableException();
+        }
+
+        if (batch.Events.Any(e => e.Id == BadEvent))
+        {
+            throw new BatchRefusedException();
+        }
 
         // The same batch sent twice is saved once (section 3.3 point 4).
         Batches.TryAdd(batch.BatchId, batch);
@@ -55,7 +77,7 @@ internal sealed class StandInServer : IServerConnection
             throw new ServerUnreachableException();
         }
 
-        return Task.CompletedTask;
+        return Task.FromResult(new UploadReply(null));
     }
 
     private void ThrowIfOffline()
@@ -75,14 +97,25 @@ internal sealed class StandInServer : IServerConnection
     }
 }
 
+/// <summary>Keeps only what was saved, so a missing Save() shows up as lost data after a restart.</summary>
 internal sealed class MemoryStore : IAgentStore
 {
+    private string _saved = "{}";
+
     public string? DeviceKey { get; set; }
+    public Guid? EnrolRequestId { get; set; }
+    public bool KeyRefused { get; set; }
     public AgentSettings? Settings { get; set; }
     public string? RunningInBoot { get; set; }
-    public List<AgentEvent> WaitingEvents { get; } = [];
+    public List<AgentEvent> WaitingEvents { get; init; } = [];
     public EventBatch? BatchInFlight { get; set; }
-    public void Save()
+
+    public void Save() => _saved = JsonSerializer.Serialize(this);
+
+    public MemoryStore Reopen()
     {
+        var again = JsonSerializer.Deserialize<MemoryStore>(_saved)!;
+        again._saved = _saved;
+        return again;
     }
 }

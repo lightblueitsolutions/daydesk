@@ -1,6 +1,4 @@
-using System.Security.AccessControl;
 using System.Security.Cryptography;
-using System.Security.Principal;
 using System.Text.Json;
 using DayDesk.Agent.Core;
 
@@ -38,6 +36,10 @@ internal sealed class FileStore : IAgentStore
         }
     }
 
+    public Guid? EnrolRequestId { get => _contents.EnrolRequestId; set => _contents.EnrolRequestId = value; }
+
+    public bool KeyRefused { get => _contents.KeyRefused; set => _contents.KeyRefused = value; }
+
     public AgentSettings? Settings { get => _contents.Settings; set => _contents.Settings = value; }
 
     public string? RunningInBoot { get => _contents.RunningInBoot; set => _contents.RunningInBoot = value; }
@@ -46,16 +48,14 @@ internal sealed class FileStore : IAgentStore
 
     public EventBatch? BatchInFlight { get => _contents.BatchInFlight; set => _contents.BatchInFlight = value; }
 
+    /// <summary>
+    /// Opens the saved file, or the copy before it if that one is damaged. With neither, it
+    /// starts empty, so the program still runs and a new install can join the PC again.
+    /// </summary>
     public static FileStore Open(string folder)
     {
         var path = Path.Combine(folder, "state.dat");
-        if (!File.Exists(path))
-        {
-            return new FileStore(path, new Contents());
-        }
-
-        var plain = ProtectedData.Unprotect(File.ReadAllBytes(path), null, DataProtectionScope.LocalMachine);
-        return new FileStore(path, JsonSerializer.Deserialize<Contents>(plain, HttpServerConnection.Json) ?? new Contents());
+        return new FileStore(path, Read(path) ?? Read(path + ".previous") ?? new Contents());
     }
 
     public void Save()
@@ -70,27 +70,27 @@ internal sealed class FileStore : IAgentStore
             file.Write(secret);
         }
 
+        if (Read(_path) is not null)
+        {
+            File.Move(_path, _path + ".previous", overwrite: true);
+        }
+
         File.Move(fresh, _path, overwrite: true);
     }
 
-    /// <summary>Makes a new folder that only Windows and administrators can open.</summary>
-    public static void CreatePrivateFolder(string folder)
+    private static Contents? Read(string path)
     {
-        var rules = new DirectorySecurity();
-        rules.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        foreach (var who in new[] { WellKnownSidType.LocalSystemSid, WellKnownSidType.BuiltinAdministratorsSid })
+        try
         {
-            rules.AddAccessRule(new FileSystemAccessRule(
-                new SecurityIdentifier(who, null),
-                FileSystemRights.FullControl,
-                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
-                PropagationFlags.None,
-                AccessControlType.Allow));
+            var plain = ProtectedData.Unprotect(File.ReadAllBytes(path), null, DataProtectionScope.LocalMachine);
+            return JsonSerializer.Deserialize<Contents>(plain, HttpServerConnection.Json);
         }
-
-        new DirectoryInfo(folder).Create(rules);
+        catch (Exception problem) when (problem is FileNotFoundException or DirectoryNotFoundException
+            or CryptographicException or JsonException)
+        {
+            return null;
+        }
     }
-
     private sealed class Contents
     {
         public string? EnrolmentCode { get; set; }
@@ -98,6 +98,10 @@ internal sealed class FileStore : IAgentStore
         public string? Server { get; set; }
 
         public string? DeviceKey { get; set; }
+
+        public Guid? EnrolRequestId { get; set; }
+
+        public bool KeyRefused { get; set; }
 
         public AgentSettings? Settings { get; set; }
 
