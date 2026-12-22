@@ -4,9 +4,21 @@ What the database lets people reach, and how a new table joins safely. The desig
 
 ## Open to visitors who haven't signed in
 
-Nothing. A function that must be open, such as one that reads an invitation, is added to `openToVisitors` in `tests/db/table-rules.ts` and explained here.
+| Function | Why, and what it gives away |
+|---|---|
+| `sign_in_start(name, address)` | A preview link has no server key, so it asks this way. For a visitor it knows Demo Exports' people only, and answers with their made-up address and the tries left. Everyone else looks like an unknown name |
+
+A function that must be open is added to `openToVisitors` in `tests/db/table-rules.ts` and explained here.
 
 ## Open to signed-in people
+
+| Function | What it does |
+|---|---|
+| `session_start`, `session_check`, `session_end` | Starts, checks and ends the caller's own session. The first two also say whether a new password has to come first |
+| `me` | The caller's own details and rights |
+| `username_free`, `username_change` | Says whether a username is free, 60 times a minute at most, and changes the caller's own |
+
+A sign-in token alone opens nothing: `app.my_user_id()` also wants a live row in `sessions` and no waiting password change.
 
 The helpers in the table below that start with `my_`, `app.can` and `app.sees_everyone`. They only answer about the person who asks. A new function that people may run is added to `openToSignedIn` in `tests/db/table-rules.ts`. It checks who is asking, their right and their scope before anything else.
 
@@ -14,7 +26,9 @@ A person's mobile number isn't readable from `users`. A checked function gives i
 
 ## Open to the server key
 
-Nothing. The server key skips row security, so a function it needs is granted to `service_role` by name, and tables never are.
+`sign_in_start`, `code_request`, `code_use`, `invite_open`, `invite_claim`, `invite_finish` and `username_free`. Codes and links are stored as fingerprints only. A code works once, for 10 minutes, with 3 tries, and 3 can be asked for in 5 minutes.
+
+The server key skips row security, so a function it needs is granted to `service_role` by name, and tables never are.
 
 ## Adding a customer table
 
@@ -30,7 +44,7 @@ The database tests check points 1, 2, 3 and 5, and that nobody can write directl
 
 | Helper | Answers |
 |---|---|
-| `app.my_user_id()` | Who is asking. Empty when the person isn't active, which closes every table |
+| `app.my_user_id()` | Who is asking. Empty when the person isn't active, their session has ended or a new password has to come first, which closes every table |
 | `app.my_entity_id()` | Their customer |
 | `app.can('alerts.view')` | Whether their role has this right. The rights are in `app.permissions` |
 | `app.my_person_ids()` | The people they see: themselves, their teams and their viewing scope, minus exceptions. A reporting manager sees nobody extra |

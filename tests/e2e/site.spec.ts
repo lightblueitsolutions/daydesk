@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-test("the front page opens without an error", async ({ page }) => {
+test("the front page leads to the sign-in, without an error", async ({ page }) => {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
   await page.goto("/");
-  await expect(page).toHaveTitle("DayDesk");
-  await expect(page.getByRole("heading", { name: "DayDesk" })).toBeVisible();
+  await expect(page).toHaveURL("/sign-in");
+  await expect(page).toHaveTitle("Sign in · DayDesk");
+  await expect(page.getByRole("heading", { name: "Sign in to DayDesk" })).toBeVisible();
   expect(problems).toEqual([]);
 });
 

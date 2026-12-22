@@ -24,6 +24,14 @@ test("the front page opens without an error", async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test("the site and its database work together", async ({ page }) => {
+  // The database change and the site go live side by side, so the first tries can come too early.
+  await expect(async () => {
+    await page.goto("/invite/not-a-real-link");
+    await expect(page.getByRole("heading", { name: "This invitation has expired" })).toBeVisible();
+  }).toPass({ timeout: 5 * 60_000, intervals: [10_000] });
+});
+
 test("an unknown address shows Page not found, and the test screens aren't there", async ({ page }) => {
   for (const address of ["/no-such-page", "/fixtures/teams", "/fixtures/crash"]) {
     const response = await page.goto(address);

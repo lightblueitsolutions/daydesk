@@ -1,7 +1,30 @@
 import { defineConfig, devices } from "@playwright/test";
-import { errorCollectorDsn, testCronSecret } from "./tests/e2e/stand-ins";
+import { localDatabase } from "./tests/e2e/local-database";
+import {
+  emailAddress,
+  emailPort,
+  errorCollectorDsn,
+  previewPort,
+  sitePort,
+  testCronSecret,
+} from "./tests/e2e/stand-ins";
 
-const port = 3100;
+const reuseExistingServer = !process.env.CI;
+
+/** Starts the built site. The pages it was built with already hold the public settings. */
+const site = (port: number, env: Record<string, string>) => ({
+  command: `npx next start -H 127.0.0.1 -p ${port}`,
+  url: `http://127.0.0.1:${port}/api/version`,
+  reuseExistingServer,
+  env: {
+    SENTRY_DSN: errorCollectorDsn,
+    CRON_SECRET: testCronSecret,
+    EMAIL_API_URL: emailAddress,
+    EMAIL_FROM: "DayDesk <hello@daydesk.test>",
+    ZOHO_CPAAS_EMAIL_KEY: "stand-in",
+    ...env,
+  },
+});
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -9,13 +32,17 @@ export default defineConfig({
   retries: 0,
   workers: process.env.CI ? 2 : 3,
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
-  use: { baseURL: `http://127.0.0.1:${port}`, trace: "retain-on-failure", timezoneId: "Asia/Kolkata", locale: "en-IN" },
+  use: {
+    baseURL: `http://127.0.0.1:${sitePort}`,
+    trace: "retain-on-failure",
+    timezoneId: "Asia/Kolkata",
+    locale: "en-IN",
+  },
   projects: [{ name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } }],
   // Needs a build made with `npm run build:test`, because browser settings are fixed when the site is built.
-  webServer: {
-    command: `npx next start -H 127.0.0.1 -p ${port}`,
-    url: `http://127.0.0.1:${port}/api/version`,
-    reuseExistingServer: !process.env.CI,
-    env: { SENTRY_DSN: errorCollectorDsn, CRON_SECRET: testCronSecret },
-  },
+  webServer: [
+    site(sitePort, { SUPABASE_SECRET_KEY: localDatabase().serverKey }),
+    site(previewPort, { SUPABASE_SECRET_KEY: "" }),
+    { command: "node tests/e2e/email-stand-in.ts", url: `http://127.0.0.1:${emailPort}`, reuseExistingServer },
+  ],
 });

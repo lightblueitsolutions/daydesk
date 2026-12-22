@@ -4,7 +4,7 @@ import type { Query } from "./client";
 const productWide = ["retired_org_ids", "retired_user_numbers"];
 
 /** Functions a visitor who hasn't signed in may run. Each one is explained in docs/security-review.md. */
-const openToVisitors: string[] = [];
+const openToVisitors = ["sign_in_start(text,text)"];
 
 /** Functions a signed-in person may run. Each one checks who is asking, or only tells people about themselves. */
 const openToSignedIn = [
@@ -17,6 +17,12 @@ const openToSignedIn = [
   "app.my_team_ids()",
   "app.my_user_id()",
   "app.sees_everyone()",
+  "me()",
+  "session_check()",
+  "session_end()",
+  "session_start(text,text,text)",
+  "username_change(text)",
+  "username_free(text,text)",
 ];
 
 /** Tables that everyone in the company may read, whatever their role and scope. Each one needs a reason here. */

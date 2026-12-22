@@ -52,6 +52,11 @@ export async function createCustomer(query: Query, name: string, orgId: string):
       "insert into public.user_logins (entity_id, user_id, auth_user_id, username, email) values ($1, $2, $3, $4, $5)",
       [id, user, signIn, username, `${username}@example.com`],
     );
+    await query("insert into public.sessions (entity_id, user_id, auth_session_id) values ($1, $2, $3)", [
+      id,
+      user,
+      signIn,
+    ]);
     return { id: user, signIn };
   };
   const people = {
@@ -88,6 +93,12 @@ export async function createCustomer(query: Query, name: string, orgId: string):
   await query(
     "insert into public.scope_items (entity_id, scope_set_id, side, kind, target_id) values ($1, $2, 'include', 'area', $3)",
     [id, managerScope, areas.sales],
+  );
+  await query("select app.create_invitation($1, $2, null)", [people.owner.id, `invitation of ${orgId}`]);
+  await query(
+    `insert into public.sign_in_codes (entity_id, user_id, purpose, code_hash, expires_at)
+     values ($1, $2, 'sign_in', 'not a real one', now())`,
+    [id, people.owner.id],
   );
   await query("select app.write_audit($1, $2, 'Setting changed', 'entity', $1, null, null)", [id, people.owner.id]);
   return { id, people, areas, locations, teams, managerScope };

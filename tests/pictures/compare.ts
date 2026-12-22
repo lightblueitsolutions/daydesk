@@ -27,7 +27,13 @@ const prototypeFonts = [
 export async function openPrototype(
   browser: Browser,
   address: string,
-  options: { theme: Theme; viewport?: { width: number; height: number }; state?: string; person?: string },
+  options: {
+    theme: Theme;
+    viewport?: { width: number; height: number };
+    state?: string;
+    person?: string;
+    signedOut?: boolean;
+  },
 ) {
   const context = await browser.newContext({
     viewport: options.viewport ?? { width: 1280, height: 800 },
@@ -41,10 +47,12 @@ export async function openPrototype(
   );
   await page.route(/fonts\.gstatic\.com/, (route) => route.abort());
   await page.clock.setFixedTime(prototypeNow);
-  await page.addInitScript(
-    ([user, theme, screen]) => localStorage.setItem("daydesk-proto-v1", JSON.stringify({ user, theme, screen })),
-    [options.person ?? "40128301", options.theme, options.state ?? "normal"],
-  );
+  await page.addInitScript((chosen) => localStorage.setItem("daydesk-proto-v1", JSON.stringify(chosen)), {
+    user: options.person ?? "40128301",
+    theme: options.theme,
+    screen: options.state ?? "normal",
+    signedIn: options.signedOut ? 0 : 1,
+  });
   await page.goto(`${pathToFileURL("prototype/src/index.html")}#${address}`);
   await page.addStyleTag({
     content:

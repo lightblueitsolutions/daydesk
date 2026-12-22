@@ -45,6 +45,26 @@ dialog::backdrop {
 .fld .hint.bad {
   color: var(--danger);
 }
+.problem {
+  color: var(--danger);
+}
+
+/* The eye button lies inside the password box. */
+.secret {
+  position: relative;
+}
+.secret .inp {
+  padding-right: 40px;
+}
+.secret .btn {
+  position: absolute;
+  inset: 0 2px 0 auto;
+  margin-block: auto;
+}
+.secret .btn[aria-pressed="true"] {
+  color: var(--accent);
+}
+
 .ov .bf .sp {
   align-self: center;
 }

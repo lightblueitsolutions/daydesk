@@ -1,0 +1,356 @@
+import { expect, test } from "@playwright/test";
+import {
+  box,
+  codeIn,
+  emailsTo,
+  invitationFor,
+  makeSignInWithoutInvitation,
+  newCustomer,
+  newestEmailTo,
+  openDemoPerson,
+  password,
+  signIn,
+  sql,
+} from "./people";
+import { previewPort } from "./stand-ins";
+
+const neutral = "If this account can reset its password, a code has been sent.";
+
+test.describe("signing in", () => {
+  test("with a username or an email address opens the person's own page, and signing out ends the session", async ({
+    page,
+    context,
+  }) => {
+    const person = await (await newCustomer()).add("employee");
+    await signIn(page, person.username.toUpperCase());
+    await expect(page).toHaveURL("/me-profile");
+    await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+    await expect(page.getByText(person.email)).toBeVisible();
+    const cookies = await context.cookies();
+    const ours = cookies.filter((cookie) => cookie.name.startsWith("daydesk-sign-in"));
+    expect(ours.length).toBeGreaterThan(0);
+    expect(ours.every((cookie) => cookie.httpOnly && cookie.sameSite === "Lax")).toBe(true);
+
+    await page.locator(".rail").getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL("/sign-in");
+    expect(
+      await sql("select ended_at is not null as ended from public.sessions where user_id = $1", [person.id]),
+    ).toEqual([{ ended: true }]);
+    // A copy of the old cookies opens nothing: the session ended on the server too.
+    await context.addCookies(cookies);
+    await page.goto("/me-profile");
+    await expect(page).toHaveURL(/\/sign-in\?/);
+
+    await signIn(page, person.email);
+    await expect(page).toHaveURL("/me-profile");
+  });
+
+  test("three wrong passwords mean a 15-minute wait and an email to the owner", async ({ page }) => {
+    const customer = await newCustomer();
+    const owner = await customer.add("super_admin", { firstName: "Omana" });
+    const person = await customer.add("employee", { firstName: "Bindu" });
+    await signIn(page, person.username, "wrong-1");
+    const problem = page.getByRole("alert").filter({ hasText: /\w/ });
+    await expect(problem).toHaveText("Sign-in details incorrect. 2 tries left before a 15-minute wait.");
+    await expect(box(page, "Username or email")).toHaveValue(person.username);
+    await expect(box(page, "Password")).toHaveValue("");
+    await signIn(page, person.email, "wrong-2");
+    await expect(problem).toHaveText("Sign-in details incorrect. 1 try left before a 15-minute wait.");
+    expect(await emailsTo(owner.email)).toEqual([]);
+    await signIn(page, person.username, "wrong-3");
+    await expect(problem).toHaveText("Too many tries. Try again in 15 minutes.");
+    const email = await newestEmailTo(owner.email);
+    expect(email.subject).toBe("Wrong password 3 times: Bindu Test");
+    expect(email.text).toContain("Hello Omana,");
+    await signIn(page, person.username);
+    await expect(problem).toHaveText("Too many tries. Try again in 15 minutes.");
+    expect(await emailsTo(owner.email)).toHaveLength(1);
+  });
+
+  test("an unknown name gets the same words as a known one", async ({ page }) => {
+    const unknown = `nobody.${Date.now()}`;
+    const problem = page.getByRole("alert").filter({ hasText: /\w/ });
+    await signIn(page, unknown, "wrong-1");
+    await expect(problem).toHaveText("Sign-in details incorrect. 2 tries left before a 15-minute wait.");
+    await signIn(page, unknown, "wrong-1");
+    await signIn(page, unknown, "wrong-1");
+    await expect(problem).toHaveText("Too many tries. Try again in 15 minutes.");
+  });
+
+  test("empty boxes say what is missing and don't count as a try", async ({ page }) => {
+    await page.goto("/sign-in");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByText("Enter your username or email.")).toBeVisible();
+    await expect(page.getByText("Enter your password.")).toBeVisible();
+    await expect(box(page, "Username or email")).toBeFocused();
+  });
+
+  test("the eye button shows and hides the password", async ({ page }) => {
+    await page.goto("/sign-in");
+    const secret = box(page, "Password");
+    const eye = page.getByRole("button", { name: "Show password" });
+    await expect(secret).toHaveAttribute("type", "password");
+    await eye.click();
+    await expect(secret).toHaveAttribute("type", "text");
+    await eye.click();
+    await expect(secret).toHaveAttribute("type", "password");
+  });
+
+  test("a person who opened a page first goes back to it", async ({ page }) => {
+    const person = await (await newCustomer()).add("employee");
+    await page.goto("/me-profile?from=an-email");
+    await expect(page).toHaveURL("/sign-in?next=%2Fme-profile%3Ffrom%3Dan-email");
+    await box(page, "Username or email").fill(person.username);
+    await box(page, "Password").fill(password);
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL("/me-profile?from=an-email");
+  });
+
+  test("when the session has ended the page says so, and signing in returns to it", async ({ page }) => {
+    const person = await (await newCustomer()).add("employee");
+    await signIn(page, person.username);
+    await expect(page).toHaveURL("/me-profile");
+    await sql("update public.sessions set ended_at = now() where user_id = $1", [person.id]);
+    await page.reload();
+    await expect(page.getByText("You've been signed out. Sign in again.")).toBeVisible();
+    await box(page, "Username or email").fill(person.username);
+    await box(page, "Password").fill(password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL("/me-profile");
+  });
+
+  test("works before the page's scripts have loaded, and the password never goes into the address", async ({
+    browser,
+  }) => {
+    const person = await (await newCustomer()).add("employee");
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    const addresses: string[] = [];
+    page.on("request", (request) => addresses.push(request.url()));
+    await signIn(page, person.username);
+    await expect(page).toHaveURL("/me-profile");
+    expect(addresses.join()).not.toContain(password);
+    await context.close();
+  });
+
+  test("someone who is signed in already skips the form", async ({ page }) => {
+    const person = await (await newCustomer()).add("employee");
+    await signIn(page, person.username);
+    await expect(page).toHaveURL("/me-profile");
+    await page.goto("/sign-in");
+    await expect(page).toHaveURL("/me-profile");
+  });
+});
+
+test.describe("both sites", () => {
+  test("show the Monitoring link only to people whose role has it", async ({ page }) => {
+    const customer = await newCustomer();
+    const areas = page.getByRole("navigation", { name: "Areas" });
+    await signIn(page, (await customer.add("employee")).username);
+    await expect(areas.getByRole("link", { name: "Work" })).toBeVisible();
+    await expect(areas.getByRole("link", { name: "Monitor" })).toHaveCount(0);
+    await page.context().clearCookies();
+    await signIn(page, (await customer.add("manager")).username);
+    await expect(areas.getByRole("link", { name: "Work" })).toBeVisible();
+    await expect(areas.getByRole("link", { name: "Monitor" })).toBeVisible();
+  });
+
+  test("someone without Monitoring who chooses it lands in Work and is told", async ({ page }) => {
+    const customer = await newCustomer();
+    await page.goto("/sign-in");
+    await expect(page.getByRole("button", { name: "Monitoring" })).toHaveAttribute("aria-pressed", "true");
+    await signIn(page, (await customer.add("employee", { firstName: "Bindu" })).username);
+    await expect(page.locator(".toast.on")).toHaveText(
+      "Signed in as Bindu Test · Monitoring is not part of this role, so Work opened",
+    );
+    await page.context().clearCookies();
+    await page.goto("/sign-in");
+    await page.getByRole("button", { name: "Work" }).click();
+    const manager = await customer.add("manager", { firstName: "Manoj" });
+    await box(page, "Username or email").fill(manager.username);
+    await box(page, "Password").fill(password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.locator(".toast.on")).toHaveText("Signed in as Manoj Test");
+  });
+});
+
+test.describe("a forgotten password", () => {
+  test("is replaced with an emailed code, which works once", async ({ page }) => {
+    const person = await (await newCustomer()).add("employee");
+    await page.goto("/sign-in");
+    await page.getByRole("link", { name: "Forgot password?" }).click();
+    await expect(page.getByRole("heading", { name: "Forgot password" })).toBeVisible();
+    await box(page, "Username or email").fill(person.username);
+    await page.getByRole("button", { name: "Send code" }).click();
+    await expect(page.getByText(neutral)).toBeVisible();
+    const code = codeIn(await newestEmailTo(person.email));
+
+    await box(page, "Code").fill("000000");
+    await box(page, "New password").fill("Another-2");
+    await page.getByRole("button", { name: "Save password" }).click();
+    await expect(page.getByText("Code incorrect. 2 tries left.")).toBeVisible();
+    // A password that isn't good enough doesn't use up the code.
+    await box(page, "Code").fill(code);
+    await box(page, "New password").fill("short");
+    await page.getByRole("button", { name: "Save password" }).click();
+    await expect(page.getByText("Use at least 8 characters.")).toBeVisible();
+    await box(page, "Code").fill(code);
+    await box(page, "New password").fill("Another-2");
+    await page.getByRole("button", { name: "Save password" }).click();
+    await expect(page).toHaveURL(/\/sign-in/);
+    await expect(page.getByText("Password changed. Sign in with the new one.")).toBeVisible();
+    await signIn(page, person.username, "Another-2");
+    await expect(page).toHaveURL("/me-profile");
+
+    await page.context().clearCookies();
+    await page.goto("/forgot-password");
+    await box(page, "Username or email").fill(person.username);
+    // The page asks for a new code, but the person types the old one.
+    await page.getByRole("button", { name: "Send code" }).click();
+    await newestEmailTo(person.email, 2);
+    await box(page, "Code").fill(code);
+    await box(page, "New password").fill("Another-3");
+    await page.getByRole("button", { name: "Save password" }).click();
+    await expect(page.getByText("Code incorrect. 2 tries left.")).toBeVisible();
+  });
+
+  test("says the same for an unknown name", async ({ page }) => {
+    await page.goto("/forgot-password");
+    await box(page, "Username or email").fill(`nobody.${Date.now()}`);
+    await page.getByRole("button", { name: "Send code" }).click();
+    await expect(page.getByText(neutral)).toBeVisible();
+    await box(page, "Code").fill("123456");
+    await box(page, "New password").fill("Another-2");
+    await page.getByRole("button", { name: "Save password" }).click();
+    await expect(page.getByText("Code incorrect. 2 tries left.")).toBeVisible();
+  });
+});
+
+test("an emailed code signs the person in without a password", async ({ page }) => {
+  const person = await (await newCustomer()).add("employee");
+  await page.goto("/sign-in");
+  await page.getByRole("link", { name: "Sign in another way" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in another way" })).toBeVisible();
+  await box(page, "Username or email").fill(person.email);
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  const email = await newestEmailTo(person.email);
+  expect(email.subject).toMatch(/^DayDesk: your sign-in code is \d{6}$/);
+  expect(email.text).not.toMatch(/password/i);
+  await box(page, "Code").fill(codeIn(email));
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL("/me-profile");
+});
+
+test("a password that must be changed comes first, before anything else opens", async ({ page }) => {
+  const person = await (await newCustomer()).add("employee", { mustChange: true });
+  await signIn(page, person.username);
+  await expect(page).toHaveURL(/\/change-password/);
+  await page.goto("/me-profile");
+  await expect(page).toHaveURL(/\/change-password/);
+  await box(page, "New password").fill("Another-2");
+  await box(page, "New password again").fill("Another-3");
+  await page.getByRole("button", { name: "Save password" }).click();
+  await expect(page.getByText("The two passwords are different.")).toBeVisible();
+  await box(page, "New password").fill(password);
+  await box(page, "New password again").fill(password);
+  await page.getByRole("button", { name: "Save password" }).click();
+  await expect(page.getByText("Choose a password you aren't using now.")).toBeVisible();
+  await box(page, "New password").fill("Another-2");
+  await box(page, "New password again").fill("Another-2");
+  await page.getByRole("button", { name: "Save password" }).click();
+  await expect(page).toHaveURL("/me-profile");
+  await page.goto("/change-password");
+  await expect(page).toHaveURL("/me-profile");
+});
+
+test.describe("an invitation", () => {
+  test("lets a new person choose a username and password, and opens DayDesk", async ({ page }) => {
+    const customer = await newCustomer();
+    const taken = await customer.add("employee");
+    const person = await customer.add("super_admin", { invited: true });
+    // Someone made a sign-in with this address before the invitation was used. It must not stay usable.
+    const other = await makeSignInWithoutInvitation(person.email);
+    await page.goto(await invitationFor(person));
+    await expect(page.getByRole("heading", { name: "Welcome to DayDesk" })).toBeVisible();
+    await expect(page.getByText("You've been invited as Super Admin of Test Traders.")).toBeVisible();
+    const username = box(page, "Username");
+    await expect(username).toHaveValue(person.username);
+    await username.fill(taken.username);
+    await expect(page.getByText("That username is taken. Try another.")).toBeVisible();
+    await box(page, "New password").fill("Another-2");
+    await page.getByRole("button", { name: "Set password and continue" }).click();
+    await expect(page.getByText("That username is taken. Try another.")).toBeVisible();
+    const chosen = `new.${person.username}`.slice(0, 30);
+    await username.fill(chosen);
+    await expect(page.getByText("This username is free.")).toBeVisible();
+    await box(page, "New password").fill("Another-2");
+    await page.getByRole("button", { name: "Set password and continue" }).click();
+    await expect(page).toHaveURL("/me-profile");
+    await expect(box(page, "Username")).toHaveValue(chosen);
+    expect(await sql("select id from auth.users where id = $1", [other])).toEqual([]);
+  });
+
+  test("that is 8 days old says it has expired", async ({ page }) => {
+    const person = await (await newCustomer()).add("employee", { invited: true });
+    const link = await invitationFor(person);
+    await sql("update public.invitations set expires_at = expires_at - interval '8 days' where user_id = $1", [
+      person.id,
+    ]);
+    await page.goto(link);
+    await expect(page.getByRole("heading", { name: "This invitation has expired" })).toBeVisible();
+    await expect(
+      page.getByText("Invitations last 7 days. Ask your company's Super Admin or Admin to send a new one."),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "Go to sign-in" }).click();
+    await expect(page).toHaveURL("/sign-in");
+  });
+
+  test("that ends while the form is open says so too", async ({ page }) => {
+    const person = await (await newCustomer()).add("employee", { invited: true });
+    await page.goto(await invitationFor(person));
+    await box(page, "New password").fill("Another-2");
+    await sql("update public.invitations set cancelled_at = now() where user_id = $1", [person.id]);
+    await page.getByRole("button", { name: "Set password and continue" }).click();
+    await expect(page.getByRole("heading", { name: "This invitation has expired" })).toBeVisible();
+  });
+});
+
+test("a person changes their own username", async ({ page }) => {
+  const customer = await newCustomer();
+  const taken = await customer.add("employee");
+  const person = await customer.add("employee");
+  await signIn(page, person.username);
+  const username = box(page, "Username");
+  await expect(username).toHaveValue(person.username);
+  await username.fill(taken.username);
+  await expect(page.getByText("This username is already used in DayDesk.")).toBeVisible();
+  await page.getByRole("button", { name: "Change" }).click();
+  await expect(page.getByText("This username is already used in DayDesk.")).toBeVisible();
+  const chosen = `new.${person.username}`.slice(0, 30);
+  await username.fill(chosen);
+  await page.getByRole("button", { name: "Change" }).click();
+  await expect(page.locator(".toast.on")).toHaveText("Username changed");
+  await page.context().clearCookies();
+  await signIn(page, chosen);
+  await expect(page).toHaveURL("/me-profile");
+});
+
+test.describe("a preview link", () => {
+  test.use({ baseURL: `http://127.0.0.1:${previewPort}` });
+
+  test("lets in Demo Exports' people only, and has no codes or invitations", async ({ page }) => {
+    const person = await (await newCustomer()).add("super_admin");
+    await signIn(page, person.username);
+    await expect(page.getByText(/^Sign-in details incorrect/)).toBeVisible();
+    await openDemoPerson("divya.n");
+    await signIn(page, "divya.n");
+    await expect(page).toHaveURL("/me-profile");
+    await page.context().clearCookies();
+    for (const address of ["/forgot-password", "/sign-in/code"]) {
+      await page.goto(address);
+      await expect(page.getByText("Codes aren't available on preview links.")).toBeVisible();
+    }
+    await page.goto("/invite/anything");
+    await expect(page.getByText("Invitations aren't available on preview links.")).toBeVisible();
+  });
+});

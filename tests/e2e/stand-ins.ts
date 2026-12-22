@@ -2,3 +2,8 @@
 export const errorCollectorPort = 4318;
 export const errorCollectorDsn = `http://public@127.0.0.1:${errorCollectorPort}/1`;
 export const testCronSecret = "stand-in";
+export const emailPort = 4319;
+export const emailAddress = `http://127.0.0.1:${emailPort}/v1.1/email`;
+export const sitePort = 3100;
+/** The same site without the server key, as a preview link has it. */
+export const previewPort = 3101;

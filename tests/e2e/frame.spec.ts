@@ -1,6 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type axe from "axe-core";
-import { holdStill } from "../pictures/compare";
+import { expectEasyToUse } from "./easy-to-use";
 
 const phone = { width: 360, height: 740 };
 
@@ -19,7 +18,7 @@ test("an address that doesn't exist shows Page not found with a button home", as
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await expect(page.getByText("This page doesn't exist.")).toBeVisible();
   await page.getByRole("link", { name: "Go home" }).click();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/sign-in");
 });
 
 test("every menu link can be reached and opened with a keyboard alone", async ({ page }) => {
@@ -191,19 +190,9 @@ test("a closed banner stays closed", async ({ page }) => {
 for (const theme of ["light", "dark"] as const) {
   test(`${theme} view: every screen and panel can be read, and every control has a name`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
-    const check = async (where: string) => {
-      await holdStill(page);
-      if (!(await page.evaluate(() => "axe" in window)))
-        await page.addScriptTag({ path: "node_modules/axe-core/axe.min.js" });
-      const problems = await page.evaluate(async () => {
-        const { violations } = await (window as unknown as { axe: typeof axe }).axe.run();
-        return violations.flatMap(({ id, nodes }) => nodes.map((node) => `${id}: ${node.html.slice(0, 120)}`));
-      });
-      expect.soft(problems, where).toEqual([]);
-    };
     for (const scene of ["not-found", "teams", "loading", "empty", "error"]) {
       await visit(page, `/fixtures/${scene}`);
-      await check(scene);
+      await expectEasyToUse(page, scene);
     }
     await visit(page, "/fixtures/teams");
     for (const [panel, name] of [
@@ -213,7 +202,7 @@ for (const theme of ["light", "dark"] as const) {
     ] as const) {
       await page.getByRole("button", { name }).click();
       await expect(page.getByRole("dialog", { name: panel })).toBeVisible();
-      await check(panel);
+      await expectEasyToUse(page, panel);
       await page.keyboard.press("Escape");
     }
   });
