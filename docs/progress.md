@@ -23,5 +23,5 @@ Outside services or keys that are missing. Each is built and tested against a st
 
 ## Needed before the pilot
 
-- In Supabase, under Authentication: switch off new sign-ups, and ask for passwords of at least 8 characters with letters and digits. A sign-up made around DayDesk opens nothing, and its own forms already ask for such a password; this is a second lock.
+- In Supabase, under Authentication: switch off new sign-ups, and ask for passwords of at least 8 characters with letters and digits. A sign-up made around DayDesk opens nothing, and its own forms already ask for such a password; this is a second lock. Also switch on "IP address forwarding" under Rate Limits, so that people at different companies don't share one limit.
 - Windows 11 test, needed before the pilot. Windows builds and tests run on one Windows 10 PC until then.

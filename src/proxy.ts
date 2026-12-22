@@ -1,9 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
-import { isAuthRetryableFetchError } from "@supabase/supabase-js";
+import { isAuthApiError } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { cookieDomain, cookieOptions, signInCookie } from "@/lib/database/cookie";
 import { databaseUrl, publishableKey } from "@/lib/database/keys";
-import { askedPageHeader, hostIn } from "@/lib/database/visitor";
+import { signInFetch } from "@/lib/database/sign-in-fetch";
+import { addressIn, askedPageHeader, hostIn } from "@/lib/database/visitor";
+import { within } from "@/lib/within";
 import { firstPage, isAppPage, landing, signInPage } from "@/modules/sign-in/addresses";
 
 const signIn = "/sign-in";
@@ -48,26 +50,26 @@ export async function proxy(request: NextRequest) {
 }
 
 type State = "ended" | "new password" | "signed in" | "unknown";
+type Changed = { name: string; value: string; options: object }[];
 
 /** Asks the database on each full page load. Moving between pages only renews the sign-in: every read checks it anyway. */
-async function checkSession(request: NextRequest) {
-  const changed: { name: string; value: string; options: object }[] = [];
+async function checkSession(request: NextRequest): Promise<{ state: State; changed: Changed }> {
+  const jar = new Map(request.cookies.getAll().map(({ name, value }) => [name, value]));
+  const changed: Changed = [];
   const person = createServerClient(databaseUrl(), publishableKey(), {
     cookieOptions: cookieOptions(hostIn(request.headers)),
+    global: { fetch: signInFetch(addressIn(request.headers)) },
     cookies: {
-      getAll: () => request.cookies.getAll(),
+      getAll: () => [...jar].map(([name, value]) => ({ name, value })),
       setAll: (cookies) => {
-        for (const cookie of cookies) {
-          request.cookies.set(cookie.name, cookie.value);
-          changed.push(cookie);
-        }
+        for (const cookie of cookies) jar.set(cookie.name, cookie.value);
+        changed.push(...cookies);
       },
     },
   });
-  const state = async (): Promise<State> => {
+  const ask = async (): Promise<State | undefined> => {
     const { data, error } = await person.auth.getSession();
-    // Nobody is signed out because the internet or the database had a bad moment.
-    if (error && isAuthRetryableFetchError(error)) return "unknown";
+    if (error && !(isAuthApiError(error) && error.status < 500 && error.status !== 429)) return undefined;
     if (!data.session) return "ended";
     if (request.headers.get("sec-fetch-dest") === "empty") return "unknown";
     const check = await person.rpc("session_check");
@@ -75,7 +77,11 @@ async function checkSession(request: NextRequest) {
     if (!check.data) return "ended";
     return check.data.must_change_password ? "new password" : "signed in";
   };
-  return { state: await state(), changed };
+  const state = await within(3000, ask());
+  // Nobody is signed out because the internet or the database had a bad moment. The cookies stay as they were.
+  if (!state) return { state: "unknown", changed: [] };
+  for (const { name, value } of changed) request.cookies.set(name, value);
+  return { state, changed };
 }
 
 export const config = {

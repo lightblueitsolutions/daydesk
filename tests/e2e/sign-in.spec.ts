@@ -4,7 +4,6 @@ import {
   codeIn,
   emailsTo,
   invitationFor,
-  makeSignInWithoutInvitation,
   newCustomer,
   newestEmailTo,
   openDemoPerson,
@@ -54,7 +53,7 @@ test.describe("signing in", () => {
     await expect(problem).toHaveText("Sign-in details incorrect. 2 tries left before a 15-minute wait.");
     await expect(box(page, "Username or email")).toHaveValue(person.username);
     await expect(box(page, "Password")).toHaveValue("");
-    await signIn(page, person.email, "wrong-2");
+    await signIn(page, person.username, "wrong-2");
     await expect(problem).toHaveText("Sign-in details incorrect. 1 try left before a 15-minute wait.");
     expect(await emailsTo(owner.email)).toEqual([]);
     await signIn(page, person.username, "wrong-3");
@@ -75,6 +74,20 @@ test.describe("signing in", () => {
     await signIn(page, unknown, "wrong-1");
     await signIn(page, unknown, "wrong-1");
     await expect(problem).toHaveText("Too many tries. Try again in 15 minutes.");
+  });
+
+  test("a lost connection says so and keeps what was typed", async ({ page, context }) => {
+    await page.goto("/sign-in");
+    await box(page, "Username or email").fill("asha.t");
+    await box(page, "Password").fill(password);
+    await context.setOffline(true);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByText("Couldn't reach DayDesk. Check your connection and try again.")).toBeVisible();
+    await expect(box(page, "Username or email")).toHaveValue("asha.t");
+    await expect(box(page, "Password")).toHaveValue("");
+    await context.setOffline(false);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByText("Enter your password.")).toBeVisible();
   });
 
   test("empty boxes say what is missing and don't count as a try", async ({ page }) => {
@@ -153,6 +166,11 @@ test.describe("both sites", () => {
     await signIn(page, (await customer.add("manager")).username);
     await expect(areas.getByRole("link", { name: "Work" })).toBeVisible();
     await expect(areas.getByRole("link", { name: "Monitor" })).toBeVisible();
+  });
+
+  test("start with the one whose address was opened", async ({ page, baseURL }) => {
+    await page.goto(`http://work.localhost:${new URL(baseURL!).port}/sign-in`);
+    await expect(page.getByRole("button", { name: "Work", exact: true })).toHaveAttribute("aria-pressed", "true");
   });
 
   test("someone without Monitoring who chooses it lands in Work and is told", async ({ page }) => {
@@ -263,13 +281,39 @@ test("a password that must be changed comes first, before anything else opens", 
   await expect(page).toHaveURL("/me-profile");
 });
 
+test("someone who has to change their password can sign out instead", async ({ page }) => {
+  const person = await (await newCustomer()).add("employee", { mustChange: true });
+  await signIn(page, person.username);
+  await expect(page).toHaveURL(/\/change-password/);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL("/sign-in");
+});
+
+test("a password change that comes a day after signing in asks for the sign-in again", async ({ page }) => {
+  const person = await (await newCustomer()).add("employee", { mustChange: true });
+  await signIn(page, person.username);
+  await expect(page).toHaveURL(/\/change-password/);
+  await sql(
+    `update auth.sessions set created_at = now() - interval '25 hours'
+     where user_id = (select auth_user_id from public.user_logins where user_id = $1)`,
+    [person.id],
+  );
+  await box(page, "New password").fill("Another-2");
+  await box(page, "New password again").fill("Another-2");
+  await page.getByRole("button", { name: "Save password" }).click();
+  await expect(page.getByText("You've been signed out. Sign in again.")).toBeVisible();
+  await signIn(page, person.username);
+  await box(page, "New password").fill("Another-2");
+  await box(page, "New password again").fill("Another-2");
+  await page.getByRole("button", { name: "Save password" }).click();
+  await expect(page).toHaveURL("/me-profile");
+});
+
 test.describe("an invitation", () => {
   test("lets a new person choose a username and password, and opens DayDesk", async ({ page }) => {
     const customer = await newCustomer();
     const taken = await customer.add("employee");
     const person = await customer.add("super_admin", { invited: true });
-    // Someone made a sign-in with this address before the invitation was used. It must not stay usable.
-    const other = await makeSignInWithoutInvitation(person.email);
     await page.goto(await invitationFor(person));
     await expect(page.getByRole("heading", { name: "Welcome to DayDesk" })).toBeVisible();
     await expect(page.getByText("You've been invited as Super Admin of Test Traders.")).toBeVisible();
@@ -287,7 +331,12 @@ test.describe("an invitation", () => {
     await page.getByRole("button", { name: "Set password and continue" }).click();
     await expect(page).toHaveURL("/me-profile");
     await expect(box(page, "Username")).toHaveValue(chosen);
-    expect(await sql("select id from auth.users where id = $1", [other])).toEqual([]);
+    // The sign-in service doesn't learn the email address, so asking it directly tells nothing.
+    const [login] = await sql<{ email: string }>(
+      "select u.email from auth.users u join public.user_logins l on l.auth_user_id = u.id where l.user_id = $1",
+      [person.id],
+    );
+    expect(login!.email).toMatch(/^[0-9a-f-]{36}@sign-in\.daydesk\.in$/);
   });
 
   test("that is 8 days old says it has expired", async ({ page }) => {
@@ -333,6 +382,16 @@ test("a person changes their own username", async ({ page }) => {
   await page.context().clearCookies();
   await signIn(page, chosen);
   await expect(page).toHaveURL("/me-profile");
+});
+
+test("changing a username after the session has ended leads to the sign-in", async ({ page }) => {
+  const person = await (await newCustomer()).add("employee");
+  await signIn(page, person.username);
+  await expect(page).toHaveURL("/me-profile");
+  await sql("update public.sessions set ended_at = now() where user_id = $1", [person.id]);
+  await box(page, "Username").fill(`new.${person.username}`.slice(0, 30));
+  await page.getByRole("button", { name: "Change" }).click();
+  await expect(page.getByText("You've been signed out. Sign in again.")).toBeVisible();
 });
 
 test.describe("a preview link", () => {

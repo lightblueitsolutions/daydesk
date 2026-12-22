@@ -14,15 +14,18 @@ describe("the words after a wrong sign-in", () => {
     expect(tooManyTries(900)).toBe("Too many tries. Try again in 15 minutes.");
     expect(tooManyTries(61)).toBe("Too many tries. Try again in 2 minutes.");
     expect(tooManyTries(12)).toBe("Too many tries. Try again in 1 minute.");
+    expect(tooManyTries(86_000)).toBe("Too many tries. Try again in 24 hours.");
   });
 });
 
 describe("a new password", () => {
   it.each([
     ["Abcdefg1", undefined],
-    ["a1".repeat(64), undefined],
+    ["a1".repeat(36), undefined],
     ["Abcdef1", "Use at least 8 characters."],
-    ["a1".repeat(64) + "x", "Use at most 128 characters."],
+    ["a1".repeat(36) + "x", "Use at most 72 characters."],
+    // The sign-in service counts bytes, and a Malayalam letter takes three.
+    ["a1" + "\u0d15".repeat(24), "This password is too long. Letters outside A to Z take more room."],
     ["abcdefgh", "Use at least one letter and one digit."],
     ["12345678", "Use at least one letter and one digit."],
     ["", "Enter a password."],

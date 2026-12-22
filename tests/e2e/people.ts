@@ -14,6 +14,13 @@ export const sql = async <T extends Row = Row>(words: string, values: unknown[] 
 const local = localDatabase();
 const signIns = createClient(local.url, local.serverKey, { auth: { persistSession: false } }).auth.admin;
 
+/** A sign-in as DayDesk makes it: under a random address, so that nobody can go to the sign-in service directly. */
+async function makeSignIn() {
+  const made = await signIns.createUser({ email: `${randomUUID()}@sign-in.example`, password, email_confirm: true });
+  if (made.error) throw made.error;
+  return made.data.user.id;
+}
+
 /** A new made-up customer with nobody in it yet. Each test makes its own, so tests can run side by side. */
 export async function newCustomer(name = "Test Traders") {
   const [entity] = await sql<{ id: string }>(
@@ -41,12 +48,7 @@ export async function newCustomer(name = "Test Traders") {
        from public.roles r where r.entity_id = $1 and r.base = $6 returning id`,
       [entity!.id, options.firstName ?? "Asha", place!.id, area!.id, options.invited ? "invited" : "active", base],
     );
-    let signIn: string | null = null;
-    if (!options.invited) {
-      const made = await signIns.createUser({ email, password, email_confirm: true });
-      if (made.error) throw made.error;
-      signIn = made.data.user.id;
-    }
+    const signIn = options.invited ? null : await makeSignIn();
     await sql(
       `insert into public.user_logins (entity_id, user_id, auth_user_id, username, email, password_set_by, force_password_reset)
        values ($1, $2, $3, $4, $5, 'user', $6)`,
@@ -64,37 +66,18 @@ export async function invitationFor(person: { id: string }) {
   return `/invite/${code}`;
 }
 
-const loginOf = async (username: string) =>
-  (
-    await sql<{ email: string; auth_user_id: string | null }>(
-      "select email, auth_user_id from public.user_logins where username = $1",
-      [username],
-    )
-  )[0]!;
-
 /** Gives one of Demo Exports' people a password, so that a test can sign in as them. */
 export async function openDemoPerson(username: string) {
-  const login = await loginOf(username);
   await sql(
-    "delete from app.limits where key = (select 'sign-in:' || user_id from public.user_logins where username = $1)",
+    `delete from app.limits using public.user_logins l
+     where l.username = $1 and split_part(key, ':', 2) in (app.scrambled(l.username), l.user_id::text)`,
     [username],
   );
-  if (login.auth_user_id) return;
-  const made = await signIns.createUser({ email: login.email, password, email_confirm: true });
-  // Another test can be opening the same person at the same moment.
-  if (made.error?.code === "email_exists")
-    return void (await expect.poll(async () => (await loginOf(username)).auth_user_id).not.toBeNull());
-  if (made.error) throw made.error;
-  await sql("update public.user_logins set auth_user_id = $1, password_set_by = 'user' where username = $2", [
-    made.data.user.id,
-    username,
-  ]);
-}
-
-export async function makeSignInWithoutInvitation(email: string) {
-  const made = await signIns.createUser({ email, password: `Other-${randomUUID()}`, email_confirm: true });
-  if (made.error) throw made.error;
-  return made.data.user.id;
+  // Another test can be opening the same person at the same moment. The first one stays.
+  await sql(
+    "update public.user_logins set auth_user_id = $1, password_set_by = 'user' where username = $2 and auth_user_id is null",
+    [await makeSignIn(), username],
+  );
 }
 
 /** A box on the page that is open. The page before it can still be there, out of sight. */

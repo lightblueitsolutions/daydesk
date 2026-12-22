@@ -2,6 +2,9 @@
 --
 -- DayDesk's server decides who may try, counts the tries and sends every code itself. Supabase only keeps the password
 -- and gives out the sign-in token. A token alone opens nothing: a row in `sessions` has to stand beside it.
+--
+-- Supabase answers anyone who asks it directly, so it doesn't learn a person's email address. It knows each person by a
+-- random address that only DayDesk's server can look up. That way nobody can go around the counting.
 
 ----------------------------------------------------------------------------------------------------- counting and waiting
 
@@ -23,7 +26,8 @@ declare
   row app.limits;
 begin
   delete from app.limits where key in (
-    select key from app.limits where started_at < now() - interval '1 day' limit 20 for update skip locked);
+    select key from app.limits where started_at < now() - interval '1 day'
+      and coalesce(locked_until, now()) <= now() limit 20 for update skip locked);
   insert into app.limits (key) values (counted) on conflict do nothing;
   select * into row from app.limits where key = counted for update;
   if row.locked_until > now() then
@@ -50,7 +54,12 @@ end $$;
 
 alter table public.user_logins
   add column password_set_by text check (password_set_by in ('user', 'admin')),
-  add column force_password_reset boolean not null default false;
+  add column force_password_reset boolean not null default false,
+  -- DayDesk opens this for a minute when a person has shown that they may choose a new password.
+  add column new_password_until timestamptz,
+  -- A sign-in that belongs to a person can't be removed from under them.
+  drop constraint user_logins_auth_user_id_fkey,
+  add constraint user_logins_auth_user_id_fkey foreign key (auth_user_id) references auth.users (id) on delete restrict;
 
 create table public.sessions (
   id uuid primary key default gen_random_uuid(),
@@ -148,37 +157,64 @@ begin
   return login;
 end $$;
 
+create function app.sign_in_address(login public.user_logins) returns text
+language plpgsql stable set search_path = '' as $$
+begin
+  return (select email from auth.users where id = login.auth_user_id);
+end $$;
+
+create function app.forget_tries(login public.user_logins) returns void
+language plpgsql volatile set search_path = '' as $$
+begin
+  delete from app.limits where key in (
+    select place || name from unnest(array['sign-in:', 'preview sign-in:']) place,
+      unnest(array[login.user_id::text, app.scrambled(login.username), app.scrambled(login.email)]) name);
+end $$;
+
 -------------------------------------------------------------------------------------------------------------- signing in
 
 -- Called before the password is tried. It counts the try first, and answers a name that nobody has in the same way.
 -- Preview links don't hold the server key, so for them it knows only the demo company's people (architecture 9, rule 1).
+-- Their tries count apart, or a visitor could compare the two counts and learn who has an account.
 create function public.sign_in_start(identifier text, from_ip text) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   typed constant text := lower(trim(identifier));
   trusted constant boolean := coalesce(auth.role() = 'service_role', false);
+  place constant text := case when trusted then 'sign-in:' else 'preview sign-in:' end;
   login public.user_logins;
   person text;
   answer app.hit_answer;
+  -- Every name has its own count, which is the one the person sees. The person's count, for the username and the email
+  -- address together, decides about the wait.
+  by_name app.hit_answer;
+  by_person app.hit_answer;
 begin
   if trusted and from_ip is not null then
     answer := app.hit('sign-in address:' || app.scrambled(from_ip), 101, '1 minute', '1 minute');
     if answer.wait_seconds > 0 or answer.tries_left = 0 then
-      return jsonb_build_object('email', null, 'tries_left', 0, 'wait_seconds', greatest(answer.wait_seconds, 60));
+      return jsonb_build_object('address', null, 'tries_left', 0, 'wait_seconds', greatest(answer.wait_seconds, 60));
     end if;
   end if;
   login := app.find_login(typed, not trusted);
-  answer := app.hit('sign-in:' || coalesce(login.user_id::text, app.scrambled(typed)), 3, '10 minutes', '15 minutes');
-  if answer.wait_seconds > 0 then
-    return jsonb_build_object('email', null, 'tries_left', 0, 'wait_seconds', answer.wait_seconds);
+  by_name := app.hit(place || app.scrambled(typed), 3, '10 minutes', '15 minutes');
+  by_person := by_name;
+  if login.user_id is not null then
+    by_person := app.hit(place || login.user_id, 3, '10 minutes', '15 minutes');
   end if;
+  if greatest(by_name.wait_seconds, by_person.wait_seconds) > 0 then
+    return jsonb_build_object(
+      'address', null, 'tries_left', 0, 'wait_seconds', greatest(by_name.wait_seconds, by_person.wait_seconds));
+  end if;
+  answer.tries_left := case when by_person.tries_left > 0 then by_name.tries_left else 0 end;
   if not trusted or login.user_id is null or answer.tries_left > 0 then
-    return jsonb_build_object('email', login.email, 'tries_left', answer.tries_left, 'wait_seconds', 0);
+    return jsonb_build_object(
+      'address', app.sign_in_address(login), 'tries_left', answer.tries_left, 'wait_seconds', 0);
   end if;
   -- If this last try is wrong too, the server tells the account owner.
   select trim(first_name || ' ' || last_name) into person from public.users where id = login.user_id;
   return jsonb_build_object(
-    'email', login.email, 'tries_left', 0, 'wait_seconds', 0, 'person', person,
+    'address', app.sign_in_address(login), 'tries_left', 0, 'wait_seconds', 0, 'person', person,
     'owners', (
       select coalesce(jsonb_agg(jsonb_build_object('email', l.email, 'first_name', u.first_name)), '[]')
       from public.users u
@@ -187,7 +223,8 @@ begin
       where u.entity_id = login.entity_id and r.base = 'super_admin' and u.status = 'active'));
 end $$;
 
--- Called with the new sign-in token, once the password or the code was right.
+-- Called with the new sign-in token, once the password or the code was right. A new password ends every sign-in, also
+-- one that never came here, so the sign-in must still stand. The lock lets only one of the two happen at a time.
 create function public.session_start(device text, browser text, from_ip text) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -198,9 +235,13 @@ begin
     from public.user_logins l
     join public.users u on u.id = l.user_id
     join public.entities e on e.id = u.entity_id
-    where l.auth_user_id = auth.uid() and u.status = 'active' and e.status <> 'cancelled';
+    where l.auth_user_id = auth.uid() and u.status = 'active' and e.status <> 'cancelled'
+    for share of l;
   if login.user_id is null or session is null then
     raise exception 'forbidden';
+  end if;
+  if not exists (select from auth.sessions where id = session and user_id = login.auth_user_id) then
+    raise exception 'expired';
   end if;
   insert into public.sessions (entity_id, user_id, auth_session_id, device, browser, ip)
     values (login.entity_id, login.user_id, session, left(coalesce(session_start.device, ''), 80),
@@ -209,7 +250,7 @@ begin
   if not found then
     raise exception 'expired';
   end if;
-  delete from app.limits where key = 'sign-in:' || login.user_id;
+  perform app.forget_tries(login);
   update public.users set last_active_at = now() where id = login.user_id;
   return jsonb_build_object('must_change_password', login.force_password_reset);
 end $$;
@@ -268,8 +309,8 @@ end $$;
 
 --------------------------------------------------------------------------------------------------------------- passwords
 
--- The password itself lives with Supabase. Whichever way it changes, the same things follow. The email address is the
--- one in `user_logins`: a person can't move their sign-in to another one.
+-- The password itself lives with Supabase, which would let anyone who holds a sign-in token choose a new one. Only
+-- DayDesk decides when a password may change, and the address that Supabase knows the person by never does.
 create function app.sign_in_changed() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -279,13 +320,17 @@ begin
   if login.user_id is null then
     return new;
   end if;
-  if new.email is distinct from old.email and new.email is distinct from login.email then
+  if new.email is distinct from old.email then
     raise exception 'forbidden';
   end if;
   if new.encrypted_password is distinct from old.encrypted_password then
-    update public.user_logins set password_set_by = 'user', force_password_reset = false where user_id = login.user_id;
+    if not login.force_password_reset and coalesce(login.new_password_until <= now(), true) then
+      raise exception 'forbidden';
+    end if;
+    update public.user_logins set password_set_by = 'user', force_password_reset = false, new_password_until = null
+      where user_id = login.user_id;
     update public.sessions set ended_at = now() where user_id = login.user_id and ended_at is null;
-    delete from app.limits where key = 'sign-in:' || login.user_id;
+    perform app.forget_tries(login);
     perform app.write_audit(login.entity_id, login.user_id, 'Password changed', 'user', login.user_id, null, null);
   end if;
   return new;
@@ -333,14 +378,21 @@ language plpgsql volatile security definer set search_path = '' as $$
 declare
   typed constant text := lower(trim(identifier));
   counted constant text := 'code tries:' || code_purpose || app.scrambled(typed);
-  answer constant app.hit_answer := app.hit(counted, 3, '10 minutes', '10 minutes');
-  login public.user_logins;
+  login constant public.user_logins := app.find_login(typed);
+  wrong_today constant text := 'wrong codes:' || coalesce(login.user_id::text, app.scrambled(typed));
+  blocked_until constant timestamptz := (select locked_until from app.limits where key = wrong_today);
+  answer app.hit_answer;
   sent public.sign_in_codes;
 begin
+  -- Every new code brings new tries, so someone patient could go on guessing. The day has its own limit.
+  if blocked_until > now() then
+    return jsonb_build_object(
+      'ok', false, 'tries_left', 0, 'wait_seconds', ceil(extract(epoch from blocked_until - now()))::int);
+  end if;
+  answer := app.hit(counted, 3, '10 minutes', '10 minutes');
   if answer.wait_seconds > 0 then
     return jsonb_build_object('ok', false, 'tries_left', 0);
   end if;
-  login := app.find_login(typed);
   update public.sign_in_codes set tries = tries + 1
     where id = (
       select id from public.sign_in_codes
@@ -351,11 +403,16 @@ begin
     returning * into sent;
   -- The count on the code itself also covers someone who types the username once and the email address the next time.
   if sent.id is null or sent.tries > 3 or sent.code_hash <> typed_code_hash then
+    perform app.hit(wrong_today, 10, '1 day', '1 day');
     return jsonb_build_object('ok', false, 'tries_left', answer.tries_left);
   end if;
   update public.sign_in_codes set used_at = now() where id = sent.id;
   delete from app.limits where key = counted;
-  return jsonb_build_object('ok', true, 'tries_left', 3, 'email', login.email, 'auth_user_id', login.auth_user_id);
+  if code_purpose = 'reset' then
+    update public.user_logins set new_password_until = now() + interval '1 minute' where user_id = login.user_id;
+  end if;
+  return jsonb_build_object(
+    'ok', true, 'tries_left', 3, 'address', app.sign_in_address(login), 'auth_user_id', login.auth_user_id);
 end $$;
 
 ------------------------------------------------------------------------------------------------------------- invitations
@@ -409,9 +466,8 @@ exception
   when check_violation then raise exception 'invalid';
 end $$;
 
--- First half of joining: keeps the username, and says which address the sign-in is for. `left_over` is a sign-in that
--- someone made with this address without an invitation. The server removes it, so that it can't be used to get in later.
-create function public.invite_claim(link_hash text, wanted_username text) returns jsonb
+-- First half of joining: keeps the username, before the server makes the sign-in.
+create function public.invite_claim(link_hash text, wanted_username text) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   invitation constant public.invitations := app.open_invitation(link_hash);
@@ -420,25 +476,18 @@ begin
     raise exception 'expired';
   end if;
   perform app.save_username(invitation.user_id, wanted_username);
-  return (
-    select jsonb_build_object('email', l.email, 'left_over', (select a.id from auth.users a where a.email = l.email))
-    from public.user_logins l where l.user_id = invitation.user_id);
 end $$;
 
--- Second half: ties the new sign-in to the person.
+-- Second half: ties the new sign-in to the person. When the form was sent twice, the first one stays.
 create function public.invite_finish(link_hash text, new_auth_user_id uuid) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   invitation constant public.invitations := app.open_invitation(link_hash);
 begin
-  if invitation.id is null then
-    raise exception 'expired';
-  end if;
-  update public.user_logins l set auth_user_id = new_auth_user_id, password_set_by = 'user', force_password_reset = false
-    where l.user_id = invitation.user_id
-      and exists (select from auth.users a where a.id = new_auth_user_id and a.email = l.email);
+  update public.user_logins set auth_user_id = new_auth_user_id, password_set_by = 'user', force_password_reset = false
+    where user_id = invitation.user_id and auth_user_id is null;
   if not found then
-    raise exception 'invalid';
+    raise exception 'expired';
   end if;
   update public.users set status = 'active' where id = invitation.user_id;
   update public.invitations set used_at = now() where id = invitation.id;
@@ -465,21 +514,32 @@ begin
     select from public.user_logins where username = lower(trim(wanted)) and user_id is distinct from me);
 end $$;
 
-create function public.username_change(wanted text) returns void
+-- Answers why the username wasn't kept, or nothing when it was. An error would also undo the counting.
+create function public.username_change(wanted text) returns text
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   me constant uuid := app.my_user_id();
   was public.user_logins;
+  answer app.hit_answer;
 begin
   select * into was from public.user_logins where user_id = me for update;
   if was.user_id is null then
     raise exception 'forbidden';
   end if;
-  perform app.save_username(me, wanted);
+  answer := app.hit('username changes:' || me, 10, '1 hour', '1 hour');
+  if answer.wait_seconds > 0 then
+    return 'too_many_tries';
+  end if;
+  begin
+    perform app.save_username(me, wanted);
+  exception
+    when raise_exception then return sqlerrm;
+  end;
   if was.username <> lower(trim(wanted)) then
     perform app.write_audit(was.entity_id, me, 'Username changed', 'user', me,
       jsonb_build_object('username', was.username), jsonb_build_object('username', lower(trim(wanted))));
   end if;
+  return null;
 end $$;
 
 ---------------------------------------------------------------------------------------------------------- read rules

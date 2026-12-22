@@ -1,0 +1,84 @@
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { signInFetch } from "@/lib/database/sign-in-fetch";
+import { proxy } from "@/proxy";
+
+const text = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+/** A made-up sign-in whose token ended a minute ago, so the proxy has to renew it. */
+const oldSignIn = {
+  access_token: `${text({ alg: "HS256" })}.${text({ sub: "x", exp: 1 })}.x`,
+  refresh_token: "made-up",
+  token_type: "bearer",
+  expires_in: 3600,
+  expires_at: Math.floor(Date.now() / 1000) - 60,
+  user: { id: "x" },
+};
+const cookie = `daydesk-sign-in=base64-${text(oldSignIn)}`;
+const open = () =>
+  proxy(new NextRequest("http://work.daydesk.in/me-profile", { headers: { cookie, "x-real-ip": "192.0.2.7" } }));
+
+const answers = (work: () => Promise<Response>) => {
+  const called = vi.fn<typeof fetch>(work);
+  vi.stubGlobal("fetch", called);
+  return called;
+};
+const refuse = (status: number, code: string) => async () => Response.json({ code, message: code }, { status });
+
+beforeEach(() => {
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://database.example");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_made_up");
+  vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_made_up");
+  vi.stubEnv("VERCEL", "1");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+it.each([
+  [429, "over_request_rate_limit"],
+  [500, "unexpected_failure"],
+])("keeps the person signed in when the sign-in service answers %s", async (status, code) => {
+  answers(refuse(status, code));
+  const response = await open();
+  expect(response.headers.get("location")).toBeNull();
+  expect(response.headers.get("set-cookie")).toBeNull();
+  expect(response.headers.get("x-middleware-request-cookie")).toContain("daydesk-sign-in=base64-");
+});
+
+it("signs out when the sign-in really is over", async () => {
+  answers(refuse(400, "refresh_token_not_found"));
+  const response = await open();
+  expect(response.headers.get("location")).toContain("/sign-in?say=ended&next=%2Fme-profile");
+  expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
+});
+
+it("lets the page go on after 3 seconds when the sign-in service doesn't answer", async () => {
+  vi.useFakeTimers();
+  answers(refuse(503, "unavailable"));
+  const done = vi.fn();
+  void open().then(done);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(done).toHaveBeenCalled();
+  expect(done.mock.calls[0]![0].headers.get("set-cookie")).toBeNull();
+});
+
+it("tells the sign-in service each visitor's own address, so that customers don't use up each other's tries", async () => {
+  const called = answers(refuse(429, "over_request_rate_limit"));
+  await open();
+  const sent = new Headers(called.mock.calls[0]![1]!.headers);
+  expect(sent.get("sb-forwarded-for")).toBe("192.0.2.7");
+  expect(sent.get("apikey")).toBe("sb_secret_made_up");
+});
+
+it("uses the server key for nothing but signing in and renewing", async () => {
+  const called = answers(async () => Response.json({}));
+  const ask = signInFetch("192.0.2.7");
+  const headers = { apikey: "sb_publishable_made_up", authorization: "Bearer a-person" };
+  for (const path of ["/rest/v1/rpc/me", "/auth/v1/user", "/auth/v1/logout", "/rest/v1/auth/v1/token"])
+    await ask(`https://database.example${path}`, { headers });
+  vi.stubEnv("SUPABASE_SECRET_KEY", "");
+  await ask("https://database.example/auth/v1/token?grant_type=password", { headers });
+  for (const [, init] of called.mock.calls) expect(init!.headers).toEqual(headers);
+});

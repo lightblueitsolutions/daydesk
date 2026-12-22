@@ -13,4 +13,6 @@ export const askedPageHeader = "x-daydesk-page";
 export const askedPage = async () => (await headers()).get(askedPageHeader) ?? undefined;
 
 /** The visitor's network address. Only Vercel's own header is trusted, because anyone can send the others. */
-export const visitorAddress = async () => (process.env.VERCEL ? (await headers()).get("x-real-ip") : null);
+export const addressIn = (sent: Pick<Headers, "get">) => (process.env.VERCEL ? sent.get("x-real-ip") : null);
+
+export const visitorAddress = async () => addressIn(await headers());

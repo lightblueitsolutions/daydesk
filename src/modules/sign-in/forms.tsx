@@ -1,9 +1,17 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { ButtonLink } from "@/ui/button";
+import { Button, ButtonLink } from "@/ui/button";
 import { FormProblem, PageForm, PasswordField, SendButton, TextField } from "@/ui/form";
-import { acceptInvitation, changePassword, resetPassword, signIn, signInWithCode, type CodeAnswer } from "./actions";
+import {
+  acceptInvitation,
+  changePassword,
+  resetPassword,
+  signIn,
+  signInWithCode,
+  signOut,
+  type CodeAnswer,
+} from "./actions";
 import type { Site } from "./addresses";
 import { CardFoot, CardHead } from "./card";
 import type { Invitation } from "./data";
@@ -43,8 +51,8 @@ const NewPassword = ({ label = "New password", name = "password" }: { label?: st
 const Kept = ({ name, value }: { name: string; value?: string }) =>
   value ? <input type="hidden" name={name} value={value} /> : null;
 
-export function SignInForm({ next, note }: { next: string; note?: string }) {
-  const [site, setSite] = useState<Site>("monitor");
+export function SignInForm({ at, next, note }: { at: Site; next: string; note?: string }) {
+  const [site, setSite] = useState(at);
   const choice = (at: Site, label: string) => (
     <button
       type="button"
@@ -191,7 +199,13 @@ export function ChangePasswordForm({ next }: { next?: string }) {
           </>
         )}
       </PageForm>
-      <CardFoot />
+      <CardFoot>
+        <form action={signOut}>
+          <Button type="submit" look="quiet" small>
+            Sign out
+          </Button>
+        </form>
+      </CardFoot>
     </>
   );
 }

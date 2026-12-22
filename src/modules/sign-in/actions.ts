@@ -1,6 +1,6 @@
 "use server";
 
-import { createHash, randomInt } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import * as Sentry from "@sentry/nextjs";
 import { cookies, headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
@@ -20,7 +20,8 @@ export type CodeAnswer = FormAnswer & { sent?: boolean };
 
 type Person = Awaited<ReturnType<typeof asPerson>>;
 type Start = {
-  email: string | null;
+  /** The random address that the sign-in service knows the person by. It never reaches the browser. */
+  address: string | null;
   tries_left: number;
   wait_seconds: number;
   person?: string;
@@ -57,7 +58,7 @@ export async function signIn(_last: FormAnswer, typed: FormData): Promise<FormAn
     const start = await run<Start>(asServer(), "sign_in_start", { identifier: name, from_ip: await visitorAddress() });
     if (start.wait_seconds > 0) return { problem: tooManyTries(start.wait_seconds), typed: { name } };
     const person = await asPerson();
-    if (start.email && (await passwordIsRight(person, start.email, password))) return await enter(person, typed);
+    if (start.address && (await passwordIsRight(person, start.address, password))) return await enter(person, typed);
     const { owners = [], person: who = "" } = start;
     later(() =>
       Promise.all(
@@ -71,8 +72,8 @@ export async function signIn(_last: FormAnswer, typed: FormData): Promise<FormAn
   }
 }
 
-async function passwordIsRight(person: Person, email: string, password: string) {
-  const { error } = await person.auth.signInWithPassword({ email, password });
+async function passwordIsRight(person: Person, address: string, password: string) {
+  const { error } = await person.auth.signInWithPassword({ email: address, password });
   if (error && error.code !== "invalid_credentials") throw error;
   return !error;
 }
@@ -100,7 +101,11 @@ async function enter(person: Person, typed: FormData): Promise<never> {
 }
 
 export async function signOut() {
-  const person = await asPerson();
+  await endSession(await asPerson());
+  redirect("/sign-in");
+}
+
+async function endSession(person: Person) {
   try {
     await run(person, "session_end");
   } catch (error) {
@@ -108,12 +113,11 @@ export async function signOut() {
     if (!(error instanceof DatabaseRefusal && [401, 403].includes(error.status))) throw error;
   }
   await person.auth.signOut({ scope: "local" });
-  redirect("/sign-in");
 }
 
 /** Forgot password. The same form first sends a code and then takes it. */
 export async function resetPassword(_last: CodeAnswer, typed: FormData): Promise<CodeAnswer> {
-  return withCode("reset", typed, async (email, id) => {
+  return withCode("reset", typed, async (_address, id) => {
     const { error } = await asServer().auth.admin.updateUserById(id, { password: secret(typed, "password") });
     if (error) throw error;
     redirect(signInPage({ say: "password-changed" }));
@@ -122,8 +126,8 @@ export async function resetPassword(_last: CodeAnswer, typed: FormData): Promise
 
 /** Sign in another way: with an emailed code. */
 export async function signInWithCode(_last: CodeAnswer, typed: FormData): Promise<CodeAnswer> {
-  return withCode("sign_in", typed, async (email) => {
-    const link = await asServer().auth.admin.generateLink({ type: "magiclink", email });
+  return withCode("sign_in", typed, async (address) => {
+    const link = await asServer().auth.admin.generateLink({ type: "magiclink", email: address });
     if (link.error) throw link.error;
     const person = await asPerson();
     const { error } = await person.auth.verifyOtp({ type: "email", token_hash: link.data.properties.hashed_token });
@@ -135,7 +139,7 @@ export async function signInWithCode(_last: CodeAnswer, typed: FormData): Promis
 async function withCode(
   purpose: CodePurpose,
   typed: FormData,
-  work: (email: string, id: string) => Promise<never>,
+  work: (address: string, id: string) => Promise<never>,
 ): Promise<CodeAnswer> {
   const name = words(typed, "name");
   if (!name) return { fields: { name: "Enter your username or email." } };
@@ -151,13 +155,16 @@ async function withCode(
   };
   if (problems.code || problems.password) return { sent: true, fields: problems, typed: { name, code } };
   try {
-    const used = await run<{ ok: boolean; tries_left: number; email: string; auth_user_id: string }>(
-      asServer(),
-      "code_use",
-      { identifier: name, code_purpose: purpose, typed_code_hash: fingerprint(code) },
-    );
-    if (!used.ok) return { sent: true, fields: { code: wrongCode(used.tries_left) }, typed: { name } };
-    return await work(used.email, used.auth_user_id);
+    const used = await run<{
+      ok: boolean;
+      tries_left: number;
+      wait_seconds?: number;
+      address: string;
+      auth_user_id: string;
+    }>(asServer(), "code_use", { identifier: name, code_purpose: purpose, typed_code_hash: fingerprint(code) });
+    const wrong = () => (used.wait_seconds ? tooManyTries(used.wait_seconds) : wrongCode(used.tries_left));
+    if (!used.ok) return { sent: true, fields: { code: wrong() }, typed: { name } };
+    return await work(used.address, used.auth_user_id);
   } catch (error) {
     return { sent: true, ...failed(error, "That didn't work. Ask for a new code and try again.", { name }) };
   }
@@ -187,6 +194,11 @@ export async function changePassword(_last: FormAnswer, typed: FormData): Promis
     if (!session.must_change_password) redirect(firstPage);
     const { data, error } = await person.auth.updateUser({ password });
     if (error?.code === "same_password") return { fields: { password: "Choose a password you aren't using now." } };
+    // The sign-in service wants a sign-in from the last day before it takes a new password.
+    if (error?.code === "reauthentication_needed") {
+      await endSession(person);
+      redirect(signInPage({ say: "ended", next: words(typed, "next") }));
+    }
     if (error) throw error;
     // A new password signs out every device, this one too.
     if (!(await passwordIsRight(person, data.user.email!, password))) redirect(signInPage({ say: "password-changed" }));
@@ -204,19 +216,19 @@ export async function acceptInvitation(_last: FormAnswer, typed: FormData): Prom
   if (fields.username || fields.password) return { fields, typed: { username } };
   try {
     const server = asServer();
-    const { email, left_over } = await run<{ email: string; left_over: string | null }>(server, "invite_claim", {
-      link_hash,
-      wanted_username: username,
-    });
-    if (left_over) {
-      const { error } = await server.auth.admin.deleteUser(left_over);
-      if (error) throw error;
-    }
-    const made = await server.auth.admin.createUser({ email, password, email_confirm: true });
+    await run(server, "invite_claim", { link_hash, wanted_username: username });
+    const address = `${randomUUID()}@sign-in.daydesk.in`;
+    const made = await server.auth.admin.createUser({ email: address, password, email_confirm: true });
     if (made.error) throw made.error;
-    await run(server, "invite_finish", { link_hash, new_auth_user_id: made.data.user.id });
+    try {
+      await run(server, "invite_finish", { link_hash, new_auth_user_id: made.data.user.id });
+    } catch (error) {
+      // Nobody's sign-in is left behind. If it did reach the person after all, the database refuses to remove it.
+      later(() => server.auth.admin.deleteUser(made.data.user.id));
+      throw error;
+    }
     const person = await asPerson();
-    if (!(await passwordIsRight(person, email, password))) redirect("/sign-in");
+    if (!(await passwordIsRight(person, address, password))) redirect("/sign-in");
     return await enter(person, typed);
   } catch (error) {
     if (refusedWith(error, "expired")) redirect("/invite-expired");

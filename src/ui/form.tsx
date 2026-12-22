@@ -9,6 +9,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   useTransition,
 } from "react";
 import { unstable_rethrow } from "next/navigation";
@@ -171,6 +172,14 @@ export function SelectField({
   );
 }
 
+const noConnection = "Couldn't reach DayDesk. Check your connection and try again.";
+const withoutSecrets = (typed: FormData) =>
+  Object.fromEntries(
+    [...typed].filter(
+      (box): box is [string, string] => typeof box[1] === "string" && !/^(password|again)$/.test(box[0]),
+    ),
+  );
+
 /** A form that stands on a page. It works before the page's scripts have loaded, and keeps what was typed. */
 export function PageForm<A extends FormAnswer>(props: {
   action: (last: A, typed: FormData) => Promise<A>;
@@ -178,7 +187,23 @@ export function PageForm<A extends FormAnswer>(props: {
   className?: string;
   children: (answer: A) => ReactNode;
 }) {
-  const [answer, send, sending] = useActionState(props.action, props.first as Awaited<A>);
+  // Without scripts the browser sends the form itself, which only works with the server's own action. With them, a lost
+  // connection must not take the form away.
+  const scripts = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+  const [answer, send, sending] = useActionState(
+    scripts
+      ? (last: Awaited<A>, typed: FormData) =>
+          props.action(last, typed).catch((error) => {
+            unstable_rethrow(error);
+            return { ...last, fields: undefined, done: undefined, problem: noConnection, typed: withoutSecrets(typed) };
+          })
+      : props.action,
+    props.first as Awaited<A>,
+  );
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (answer.done) showToast(answer.done);

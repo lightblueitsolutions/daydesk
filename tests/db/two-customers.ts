@@ -45,9 +45,11 @@ export async function createCustomer(query: Query, name: string, orgId: string):
        values ($1, app.new_user_number(), $2, 'Test', $3, $4, $5, 'active', true) returning id`,
       [id, first, await role(base), locations[at], areas[inside]],
     );
+    // The sign-in service never learns the person's email address: it knows them by one that nobody else knows.
     const signIn = await one("insert into auth.users (id, email) values (gen_random_uuid(), $1) returning id", [
-      `${username}@example.com`,
+      `${username}@sign-in.example`,
     ]);
+    await query("insert into auth.sessions (id, user_id) values ($1, $1)", [signIn]);
     await query(
       "insert into public.user_logins (entity_id, user_id, auth_user_id, username, email) values ($1, $2, $3, $4, $5)",
       [id, user, signIn, username, `${username}@example.com`],
