@@ -455,18 +455,19 @@ begin
     return before ->> 'id';
   end if;
   perform app.need(char_length(words) between 3 and 300, 'message');
-  -- Employees see it too (03-screens.md section 4). What is recorded is told in the notice on every PC, not in a banner.
+  -- Employees see it too (03-screens.md section 4). The notice on every PC tells them what is recorded.
   perform app.need(words !~*
     '\m(monitor|surveil|spy|captur|screen ?shot|screen ?record|record(ing|ed)|live view|watch|track(ing|ed)|key ?(stroke|log))',
-    'about_monitoring');
+    'message_about_monitoring');
   perform app.need(pg_input_is_valid(typed ->> 'starts_on', 'date'), 'starts_on');
   perform app.need(pg_input_is_valid(typed ->> 'ends_on', 'date'), 'ends_on');
   perform app.need((typed ->> 'ends_on')::date >= greatest((typed ->> 'starts_on')::date, app.today()), 'ends_on');
   if not coalesce(everyone, false) then
     perform app.need(jsonb_typeof(typed -> 'customers') = 'array', 'customers');
     select array_agg(e.id order by e.name) into chosen
-      from public.entities e where e.id::text in (select jsonb_array_elements_text(typed -> 'customers'));
-    perform app.need(cardinality(chosen) = jsonb_array_length(typed -> 'customers'), 'customers');
+      from public.entities e where e.org_id in (select jsonb_array_elements_text(typed -> 'customers'));
+    perform app.need(cardinality(chosen) = (
+      select count(distinct c) from jsonb_array_elements_text(typed -> 'customers') c), 'customers');
   end if;
   insert into public.announcements (message, customers, starts_on, ends_on)
     values (words, chosen, (typed ->> 'starts_on')::date, (typed ->> 'ends_on')::date) returning * into made;

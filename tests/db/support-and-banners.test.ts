@@ -124,7 +124,7 @@ describe("banners", () => {
     await withAll(async (query, admin, a, b) => {
       await publish(query, admin, { message: "For everyone" });
       await query("update public.announcements set created_at = created_at - interval '1 hour'");
-      await publish(query, admin, { message: "Only for A", everyone: false, customers: [a.id] });
+      await publish(query, admin, { message: "Only for A", everyone: false, customers: ["7302948156"] });
       expect(await seen(query, a.people.employee)).toEqual(["Only for A", "For everyone"]);
       expect(await seen(query, b.people.employee)).toEqual(["For everyone"]);
     });
@@ -170,7 +170,7 @@ describe("banners", () => {
         "We capture more now",
         "Employee tracking has moved",
       ])
-        expect(await refusals(message), message).toBe("invalid: about_monitoring");
+        expect(await refusals(message), message).toBe("invalid: message_about_monitoring");
       for (const message of ["The time tracker page has a new colour", "Maintenance on Sunday, 01:00 to 02:00 IST"])
         expect(await refusals(message), message).toBeUndefined();
     });
