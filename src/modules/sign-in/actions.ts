@@ -1,24 +1,18 @@
 "use server";
 
-import { createHash, randomInt, randomUUID } from "node:crypto";
-import * as Sentry from "@sentry/nextjs";
-import { cookies, headers } from "next/headers";
-import { redirect, unstable_rethrow } from "next/navigation";
-import { after } from "next/server";
-import { asPerson, asServer, DatabaseRefusal, refusedWith, run } from "@/lib/database/clients";
-import { cookieDomain } from "@/lib/database/cookie";
-import { siteHost, visitorAddress } from "@/lib/database/visitor";
+import { randomUUID } from "node:crypto";
+import { redirect } from "next/navigation";
+import { asPerson, asServer, refusedWith, run } from "@/lib/database/clients";
+import { visitorAddress } from "@/lib/database/visitor";
 import { sendEmail } from "@/lib/email";
-import type { Me } from "@/modules/me/data";
 import type { FormAnswer } from "@/ui/form";
-import { arrivedCookie, firstPage, landing, safeNext, signInPage, siteAddress } from "./addresses";
-import { deviceFrom } from "./device";
+import { firstPage, signInPage } from "./addresses";
 import { codeEmail, wrongPasswordsEmail, type CodePurpose } from "./emails";
+import { endSession, enter, failed, fingerprint, later, newCode, secret, words, type Person } from "./server";
 import { passwordProblem, tooManyTries, usernameProblem, wrongCode, wrongDetails } from "./words";
 
 export type CodeAnswer = FormAnswer & { sent?: boolean };
 
-type Person = Awaited<ReturnType<typeof asPerson>>;
 type Start = {
   /** The random address that the sign-in service knows the person by. It never reaches the browser. */
   address: string | null;
@@ -28,21 +22,7 @@ type Start = {
   owners?: { email: string; first_name: string }[];
 };
 
-const words = (typed: FormData, name: string) => String(typed.get(name) ?? "").trim();
-const secret = (typed: FormData, name: string) => String(typed.get(name) ?? "");
-const fingerprint = (text: string) => createHash("sha256").update(text).digest("hex");
 const pause = (time: number) => new Promise((done) => setTimeout(done, time));
-
-/** Reports a failure and says something plain. Moving to another page also arrives as an error, and goes on. */
-function failed(error: unknown, problem: string, typed: FormAnswer["typed"] = {}): FormAnswer {
-  unstable_rethrow(error);
-  Sentry.captureException(error);
-  return { problem, typed };
-}
-
-/** Work that the person doesn't wait for, so its time and its failures don't tell a stranger who has an account. */
-const later = (work: () => Promise<unknown>) =>
-  after(() => work().catch((error) => void Sentry.captureException(error)));
 
 export async function signIn(_last: FormAnswer, typed: FormData): Promise<FormAnswer> {
   const name = words(typed, "name");
@@ -78,41 +58,9 @@ async function passwordIsRight(person: Person, address: string, password: string
   return !error;
 }
 
-/** Starts the session behind a fresh sign-in token and opens the page the person wanted. */
-async function enter(person: Person, typed: FormData): Promise<never> {
-  const host = await siteHost();
-  const next = safeNext(words(typed, "next"));
-  const { must_change_password } = await run<{ must_change_password: boolean }>(person, "session_start", {
-    ...deviceFrom((await headers()).get("user-agent") ?? ""),
-    from_ip: await visitorAddress(),
-  });
-  if (must_change_password)
-    redirect(next === "/" ? "/change-password" : `/change-password?${new URLSearchParams({ next })}`);
-  const me = await run<Me>(person, "me");
-  const wanted = words(typed, "site") === "work" ? "work" : "monitor";
-  const site = me.rights.includes("monitoring.view") ? wanted : "work";
-  // Read once by the next page, which shows it as a short message.
-  (await cookies()).set(arrivedCookie, site === wanted ? "yes" : "work-instead", {
-    maxAge: 60,
-    sameSite: "lax",
-    domain: cookieDomain(host),
-  });
-  redirect(`${siteAddress(site, host)}${landing(next)}`);
-}
-
 export async function signOut() {
   await endSession(await asPerson());
   redirect("/sign-in");
-}
-
-async function endSession(person: Person) {
-  try {
-    await run(person, "session_end");
-  } catch (error) {
-    // A sign-in that is no longer valid has nothing left to end. Anything else must not look like a sign-out.
-    if (!(error instanceof DatabaseRefusal && [401, 403].includes(error.status))) throw error;
-  }
-  await person.auth.signOut({ scope: "local" });
 }
 
 /** Forgot password. The same form first sends a code and then takes it. */
@@ -171,7 +119,7 @@ async function withCode(
 }
 
 async function sendCode(purpose: CodePurpose, name: string, from_ip: string | null) {
-  const code = String(randomInt(1_000_000)).padStart(6, "0");
+  const code = newCode();
   const to = await run<{ email: string; first_name: string } | null>(asServer(), "code_request", {
     identifier: name,
     code_purpose: purpose,

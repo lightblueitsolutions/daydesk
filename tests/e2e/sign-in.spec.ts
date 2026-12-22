@@ -401,9 +401,12 @@ test.describe("a preview link", () => {
     const person = await (await newCustomer()).add("super_admin");
     await signIn(page, person.username);
     await expect(page.getByText(/^Sign-in details incorrect/)).toBeVisible();
+    // An authenticator app needs a key that preview links don't hold, so an emailed code is the second step there.
     await openDemoPerson("divya.n");
     await signIn(page, "divya.n");
-    await expect(page).toHaveURL("/me-profile");
+    await expect(page.getByRole("heading", { name: "Set up two-factor" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Email me a code" })).toBeVisible();
+    await expect(page.getByText("Authenticator app")).toHaveCount(0);
     await page.context().clearCookies();
     for (const address of ["/forgot-password", "/sign-in/code"]) {
       await page.goto(address);

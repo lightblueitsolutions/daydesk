@@ -185,6 +185,8 @@ export function PageForm<A extends FormAnswer>(props: {
   action: (last: A, typed: FormData) => Promise<A>;
   first: A;
   className?: string;
+  /** Stands above the form and follows its answer. */
+  head?: (answer: A) => ReactNode;
   children: (answer: A) => ReactNode;
 }) {
   // Without scripts the browser sends the form itself, which only works with the server's own action. With them, a lost
@@ -210,9 +212,12 @@ export function PageForm<A extends FormAnswer>(props: {
     form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
   }, [answer]);
   return (
-    <form ref={form} action={send} noValidate className={props.className}>
-      <Answer value={{ ...answer, sending }}>{props.children(answer)}</Answer>
-    </form>
+    <>
+      {props.head?.(answer)}
+      <form ref={form} action={send} noValidate className={props.className}>
+        <Answer value={{ ...answer, sending }}>{props.children(answer)}</Answer>
+      </form>
+    </>
   );
 }
 

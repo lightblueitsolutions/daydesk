@@ -267,6 +267,10 @@ describe("a code by email", () => {
         server(query, "code_request($1, $2, $3, null)", ["manager.7302948156", purpose, hash("1")]);
       await query("update public.user_logins set password_set_by = 'user'");
       expect(await ask("reset"), "before it is set up").not.toBeNull();
+      expect(await ask("sign_in"), "to set the app up next").not.toBeNull();
+      await role(query, "manager", "two_factor_app = false");
+      expect(await ask("sign_in"), "only emailed codes are allowed").toBeNull();
+      await role(query, "manager", "two_factor_app = true");
       const first = await begin(query, manager);
       await send(query, first.id, "111222");
       await setUp(query, first.id, "111222");

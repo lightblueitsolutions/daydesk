@@ -74,7 +74,13 @@ export function ExpiredInvitation() {
 }
 
 /** Preview links don't hold the key that these pages need. */
-export function NotOnPreviews({ title, what }: { title: string; what: "Codes" | "Invitations" }) {
+export function NotOnPreviews({
+  title,
+  what,
+}: {
+  title: string;
+  what: "Codes" | "Invitations" | "Authenticator apps";
+}) {
   return (
     <>
       <CardHead title={title} />

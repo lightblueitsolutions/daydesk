@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
-import { as, asServer, call, createPool, hash, refusal, signedIn, trial, type Query, type Row } from "./client";
+import { as, asServer, call, createPool, hash, refusal, signedIn, trial, type Query } from "./client";
 import { createCustomer, createTwoCustomers, type Customer, type Person } from "./two-customers";
 
 const pool = createPool();
@@ -628,6 +628,7 @@ describe("what the pages know about the person", () => {
         time_zone: "Asia/Kolkata",
         company: "Customer A",
         org_id: "7302948156",
+        super_admin: false,
         two_factor_by: null,
         handover: false,
         rights: ["work.view"],

@@ -7,6 +7,7 @@ import {
   previewPort,
   sitePort,
   testCronSecret,
+  testSecretKey,
 } from "./tests/e2e/stand-ins";
 
 const reuseExistingServer = !process.env.CI;
@@ -41,8 +42,8 @@ export default defineConfig({
   projects: [{ name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } }],
   // Needs a build made with `npm run build:test`, because browser settings are fixed when the site is built.
   webServer: [
-    site(sitePort, { SUPABASE_SECRET_KEY: localDatabase().serverKey }),
-    site(previewPort, { SUPABASE_SECRET_KEY: "" }),
+    site(sitePort, { SUPABASE_SECRET_KEY: localDatabase().serverKey, TOTP_ENCRYPTION_KEY: testSecretKey }),
+    site(previewPort, { SUPABASE_SECRET_KEY: "", TOTP_ENCRYPTION_KEY: "" }),
     { command: "node tests/e2e/email-stand-in.ts", url: `http://127.0.0.1:${emailPort}`, reuseExistingServer },
   ],
 });

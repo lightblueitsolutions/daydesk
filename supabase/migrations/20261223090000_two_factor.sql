@@ -617,13 +617,17 @@ begin
       'id', u.id, 'user_number', u.user_number, 'name', trim(u.first_name || ' ' || u.last_name),
       'shown_as', coalesce(u.preferred_name, u.first_name), 'employee_id', u.employee_id,
       'username', l.username, 'email', l.email, 'mobile', u.mobile,
-      'role', r.name, 'reports_to', trim(m.first_name || ' ' || m.last_name),
+      'role', r.name, 'super_admin', r.base = 'super_admin', 'reports_to', trim(m.first_name || ' ' || m.last_name),
       'location', place.name, 'area', a.name, 'time_zone', place.time_zone,
       'company', e.short_name, 'org_id', e.org_id,
       -- The day two-factor starts, for someone who still has to set it up.
       'two_factor_by', case when r.two_factor = 'mandatory' and r.two_factor_from > now()
         and app.usable_method(u.id, r) is null then r.two_factor_from end,
-      'handover', (app.open_handover(u.id)).id is not null,
+      -- Their own code for a handover is still missing.
+      'handover', exists (
+        select from app.open_handover(u.id) h
+        where (case when u.id = h.from_user_id then h.from_confirmed_at else h.to_confirmed_at end) is null
+          and h.id is not null),
       'rights', case when r.base = 'super_admin'
         then (select jsonb_agg(p.key order by p.key) from app.permissions p)
         else (select coalesce(jsonb_agg(p.permission order by p.permission), '[]') from public.role_permissions p
@@ -713,7 +717,9 @@ begin
   end if;
   -- When the second step is an emailed code, a mailbox alone would open everything.
   role := app.role_of(login.user_id);
-  if app.two_factor_applies(login.user_id, role) and app.usable_method(login.user_id, role) = 'email' then
+  if app.two_factor_applies(login.user_id, role) and (app.usable_method(login.user_id, role) = 'email'
+    or (code_purpose = 'sign_in' and not role.two_factor_app))
+  then
     return null;
   end if;
   update public.sign_in_codes set used_at = now()

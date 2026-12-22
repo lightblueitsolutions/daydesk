@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectSamePicture, holdStill, openPrototype, type Theme } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
-import { box, invitationFor, newCustomer, openDemoPerson, signIn } from "./people";
+import { box, invitationFor, newCustomer, openAsDemoPerson } from "./people";
 
 // Under 641 px the product's boxes and buttons are bigger, for fingers (03-screens.md section 11). There the pictures were
 // compared by eye, and the test checks the rest.
@@ -76,12 +76,9 @@ for (const theme of ["light", "dark"] as const)
           .locator("dd")
           .nth(4)
           .evaluate((mobile) => (mobile.textContent = "—"));
-        await openDemoPerson("rahul.v");
         await page.setViewportSize(sizes[size]);
         await page.emulateMedia({ colorScheme: theme });
-        await signIn(page, "rahul.v");
-        await page.waitForURL("/me-profile");
-        await page.reload();
+        await openAsDemoPerson(page, "rahul.v");
         await expectEasyToUse(page, "My profile");
         await expectSame(page, prototype, size, { title: ".page-head", account: "main .card" });
       });
