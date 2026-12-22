@@ -13,3 +13,16 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M0.1 | A "Live check" opens the live site after each release and fails if the new version isn't there | The build machine can't open the live site itself | Checking Vercel's status only |
 | 2026-12-23 | M0.1 | TypeScript 6 and ESLint 9 | Next.js's code rules don't support newer ones yet | TypeScript 7, ESLint 10 |
 | 2026-12-23 | Public edition | Amounts of money in the prototype are samples. Prices are set in the console | Prices are never in code (00-brief.md section 6) | Fixed amounts in the code |
+| 2026-12-23 | Public edition | When the secret check can't find the commit to start from, it reads the whole history | The history of `main` was replaced once | Skipping the check |
+| 2026-12-23 | M0.2 | The frame is built from parts, and the live site shows a menu link only when its page exists. The full menu can be seen on previews, in fixture pages that a release never contains | No link may lead nowhere (06-build-plan.md section 2) | The full menu from the first day |
+| 2026-12-23 | M0.2 | `tokens.css`, `console.css` and the prototype's `app.css` (here `additions.css`) are copied unchanged, and a test compares them with the prototype. `product.css` holds only layout, never a colour | One source of colours | Rewriting the styles |
+| 2026-12-23 | M0.2 | Page addresses are the prototype's own names, such as `/mon-home` | The screens list and the prototype already use them | New addresses |
+| 2026-12-23 | M0.2 | The device remembers the view, the location and closed banners in cookies, and open menu groups in its own storage | The server needs the first three to draw the page right the first time | Saving them to the person's record |
+| 2026-12-23 | M0.2 | On a phone everything tapped is at least 44 px, search is an icon until it is tapped, and location and clock move into the menu | 03-screens.md section 11 | The prototype's smaller sizes |
+| 2026-12-23 | M0.2 | The profile button opens a side panel with My profile and Sign Out | The prototype's "View as" is a demonstration tool (03-screens.md section 17) | Keeping "View as" |
+| 2026-12-23 | M0.2 | Closing a form with unsaved typing asks once, inside the same pop-up | Typing is never lost by accident, without a second pop-up | The browser's own question |
+| 2026-12-23 | M0.2 | Pop-ups and side panels use the browser's own dialog | It keeps the keyboard inside and gives it back | A library |
+| 2026-12-23 | M0.2 | The running-task time and bar join the frame with the task timer (M23), and the bell remembers what was seen with the notifications table (M15) | There is nothing to show or store before then | Buttons that do nothing |
+| 2026-12-23 | M0.2 | Refresh and a change of location try the connection first | Without internet the browser would replace the page and lose what was typed | Refreshing blindly |
+| 2026-12-23 | M0.2 | A hidden "Skip to the page" link shows on the first Tab, and the search box shows a ring when the keyboard is in it | Everything works by keyboard (03-screens.md section 4) | 44 presses to reach the page |
+| 2026-12-23 | M0.2 | An automatic accessibility check (axe) reads every sample screen and panel in both views | It found pale text that the picture test let through | Pictures only |

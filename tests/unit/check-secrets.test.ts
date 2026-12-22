@@ -109,6 +109,19 @@ describe("the command", () => {
     expect(result.stdout + result.stderr).toContain("gone.ts");
   });
 
+  it("checks the whole history when the commit to start from is gone", () => {
+    writeFileSync(path.join(dir, "gone.ts"), `export const k = "sb_${"secret"}_${random}";\n`);
+    git("add", ".");
+    git("commit", "-qm", "two");
+    git("rm", "-q", "gone.ts");
+    git("commit", "-qm", "three");
+    for (const missing of ["1234567".padEnd(40, "0"), "0".repeat(40)]) {
+      const result = run(missing);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("gone.ts:1");
+    }
+  });
+
   const key = `CRON_${"SECRET"}=${random}\n`;
 
   it("reads text saved the Windows way, and text named as a picture", () => {

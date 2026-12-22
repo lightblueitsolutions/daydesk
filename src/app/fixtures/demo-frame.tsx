@@ -1,0 +1,122 @@
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import type { ReactNode } from "react";
+import { Frame } from "@/frame/frame";
+import type { FrameProps } from "@/frame/types";
+import { menus } from "./menus";
+
+async function signOut() {
+  "use server";
+  redirect("/");
+}
+
+const at = "11:40";
+
+const demo = {
+  home: "/mon-home",
+  company: "Demo Exports",
+  modules: [
+    { key: "mon", label: "Monitor", icon: "screen", href: "/mon-home" },
+    { key: "work", label: "Work", icon: "board", href: "/work-home" },
+  ],
+  search: { hint: "Search people, PCs, tasks" },
+  timeZone: "Asia/Kolkata",
+  settings: "/set-home",
+  person: { name: "Arjun Menon", shownAs: "Arjun · DEX-0101", role: "Super Admin", profile: "/me-profile" },
+  announcements: {
+    messages: [{ id: "BN-3", text: "Scheduled maintenance on Sun 27 Dec, 01:00–02:00 IST. DayDesk may be slow." }],
+    closed: [],
+  },
+  notices: [
+    {
+      id: "1",
+      title: "Task assigned: P001-TSK-006",
+      detail: "Arrange cargo insurance · due 27 Dec",
+      href: "/task-P001-TSK-006",
+      kind: "accent",
+      at,
+    },
+    {
+      id: "2",
+      title: "@mention on P001-TSK-004",
+      detail: 'Karthik Iyer: "@Meera can you check the HS codes?"',
+      href: "/task-P001-TSK-004",
+      kind: "accent",
+      at,
+    },
+    {
+      id: "3",
+      title: "Timesheets to approve",
+      detail: "12 waiting for week 14–20 Dec",
+      href: "/work-timesheets",
+      kind: "warning",
+      at,
+    },
+    {
+      id: "4",
+      title: "Failed PC sign-ins",
+      detail: "3 failed sign-ins on PC-022 at 09:14",
+      href: "/mon-alerts",
+      kind: "danger",
+      at,
+    },
+    {
+      id: "5",
+      title: "Possible other user",
+      detail: "Typing 71 WPM vs usual 34 WPM; hours 19:00–22:10 vs usual 09:30–18:30",
+      href: "/mon-alerts",
+      kind: "danger",
+      at,
+    },
+    {
+      id: "6",
+      title: "Tampering",
+      detail: "Program on PC-016 was stopped 3 times today",
+      href: "/mon-alerts",
+      kind: "danger",
+      at,
+    },
+    {
+      id: "7",
+      title: "3 PCs are waiting for a seat",
+      detail: "Request more seats",
+      href: "/set-subscription",
+      kind: "warning",
+      at,
+    },
+  ],
+} satisfies Partial<FrameProps>;
+
+const locations = {
+  word: "Location",
+  all: "All locations",
+  options: [
+    { id: "ho", name: "Head Office", shortName: "HO", timeZone: "Asia/Kolkata" },
+    { id: "port", name: "Port Office", shortName: "Port", timeZone: "Asia/Kolkata" },
+    { id: "wh", name: "Warehouse", shortName: "WH", timeZone: "Asia/Kolkata" },
+    { id: "mum", name: "Mumbai Branch", shortName: "MUM", timeZone: "Asia/Kolkata" },
+    // Not in the prototype: it proves the clock follows the location.
+    { id: "dubai", name: "Dubai Office", shortName: "Dubai", timeZone: "Asia/Dubai" },
+  ],
+};
+
+export async function DemoFrame(
+  props: Pick<FrameProps, "module" | "place"> & { menu: keyof typeof menus; children: ReactNode },
+) {
+  const device = await cookies();
+  const chosen = device.get("location")?.value ?? "";
+  const closed = (device.get("closed-banners")?.value ?? "").split(",");
+  return (
+    <Frame
+      {...demo}
+      announcements={{ ...demo.announcements, closed }}
+      locations={{ ...locations, chosen }}
+      module={props.module}
+      menu={menus[props.menu]}
+      place={props.place}
+      signOut={signOut}
+    >
+      {props.children}
+    </Frame>
+  );
+}

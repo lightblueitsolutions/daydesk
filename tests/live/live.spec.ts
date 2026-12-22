@@ -24,6 +24,14 @@ test("the front page opens without an error", async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test("an unknown address shows Page not found, and the test screens aren't there", async ({ page }) => {
+  for (const address of ["/no-such-page", "/fixtures/teams", "/fixtures/crash"]) {
+    const response = await page.goto(address);
+    expect(response?.status(), address).toBe(404);
+    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  }
+});
+
 test("a live error reaches Sentry", async ({ page }) => {
   test.skip(process.env.SEND_TEST_ERROR !== "true", "Only when asked for");
   await page.goto("/");

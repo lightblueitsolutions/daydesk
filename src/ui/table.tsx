@@ -1,0 +1,57 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+export type Column<Row> = {
+  /** Also the label beside the value when the row becomes a card on a phone. */
+  head: string;
+  cell: (row: Row) => ReactNode;
+  number?: boolean;
+  wrap?: boolean;
+};
+
+export function Table<Row>(props: {
+  columns: Column<Row>[];
+  rows: Row[];
+  rowKey: (row: Row) => string;
+  /** Opens the row's record. The first column becomes the link and covers the row. */
+  href?: (row: Row) => string;
+  empty: string;
+}) {
+  if (props.rows.length === 0) return <div className="empty">{props.empty}</div>;
+  return (
+    <div className="scroll">
+      <table className="t">
+        <thead>
+          <tr>
+            {props.columns.map((column) => (
+              <th key={column.head} scope="col" className={column.number ? "r" : undefined}>
+                {column.head}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {props.rows.map((row) => (
+            <tr key={props.rowKey(row)}>
+              {props.columns.map((column, place) => (
+                <td
+                  key={column.head}
+                  data-l={column.head}
+                  className={[column.number && "r num", column.wrap && "wrap"].filter(Boolean).join(" ") || undefined}
+                >
+                  {place === 0 && props.href ? (
+                    <Link className="rowlink" href={props.href(row)}>
+                      {column.cell(row)}
+                    </Link>
+                  ) : (
+                    column.cell(row)
+                  )}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

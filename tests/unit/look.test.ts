@@ -1,0 +1,50 @@
+import { globSync, readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+import { iconPaths } from "../../src/ui/icon-paths";
+
+const read = (path: string) => readFileSync(path, "utf8");
+
+test.each([
+  ["tokens.css", "tokens.css"],
+  ["console.css", "console.css"],
+  ["app.css", "additions.css"],
+])("the prototype's %s is copied unchanged", (from, to) => {
+  expect(read(`src/styles/${to}`)).toBe(read(`prototype/src/${from}`));
+});
+
+test("the icons are the prototype's icons", () => {
+  const ICONS = new Function(`${read("prototype/src/icons.js")}; return ICONS;`)();
+  expect(iconPaths).toEqual(ICONS);
+});
+
+test("no colour is written anywhere else", () => {
+  const copied = ["src/styles/tokens.css", "src/styles/console.css", "src/styles/additions.css"];
+  // The logo's own colours, drawn by the prototype.
+  const logo = ["src/ui/logo.tsx", "src/app/icon.svg"];
+  const files = globSync("src/**/*.{css,ts,tsx,svg}").filter((file) => ![...copied, ...logo].includes(file));
+  expect(files.length).toBeGreaterThan(10);
+  const colour =
+    /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|color-mix)\(|:\s*(?:white|black|red|green|blue|grey|gray)\b/gi;
+  const found = files.flatMap((file) => (read(file).match(colour) ?? []).map((match) => `${file}: ${match}`));
+  expect(found).toEqual([]);
+});
+
+test("the logo is the prototype's logo", () => {
+  const drawn = read("prototype/src/core.js").match(/const BRAND = `<svg[^>]*>(.*?)<\/svg>`/)?.[1];
+  const shapes = (svg: string) =>
+    [...svg.matchAll(/(?:fill|d|x|y|width|height|rx)="([^"]+)"/g)].map((match) => match[1]);
+  expect(shapes(read("src/ui/logo.tsx").match(/<rect[\s\S]*<\/svg>/)![0])).toEqual(shapes(drawn!));
+});
+
+test("fonts are served by DayDesk under the names the design system uses", () => {
+  const fonts = read("src/styles/fonts.css");
+  for (const name of ["Source Sans 3", "Source Code Pro"]) {
+    expect(fonts).toContain(`font-family: "${name}";`);
+    expect(read("src/styles/tokens.css")).toContain(`"${name}"`);
+  }
+  const everything = globSync("src/**/*.{css,ts,tsx}")
+    .filter((file) => file !== "src/styles/tokens.css")
+    .map(read)
+    .join();
+  expect(everything).not.toMatch(/fonts\.(?:googleapis|gstatic)/);
+});
