@@ -4,7 +4,15 @@ What the database lets people reach, and how a new table joins safely. The desig
 
 ## Open to visitors who haven't signed in
 
-Nothing. A function that must be open, such as one that reads an invitation, is added to `openToVisitors` in `tests/db/table-rules.ts` and explained here.
+No table. A function that must be open, such as one that reads an invitation, is added to `openToVisitors` in `tests/db/table-rules.ts` and explained here.
+
+| Function | Who calls it | What it checks first | What a stranger could do |
+|---|---|---|---|
+| `device_enrol` | The Windows program, once | The company's enrolment code. Only its fingerprint is kept | Nothing without the code. With a leaked one: add Unassigned PCs, at most 500 an hour, which record nothing. An Admin renews the code and the old one stops |
+| `device_check_in` | The Windows program, each minute | The PC's own key. Only its fingerprint is kept | Nothing without the key. With a copied one: report for that one PC and read its settings. An Admin cancels the key |
+| `device_upload_batch` | The Windows program | The PC's own key | The same: add events for that one PC. It reads nothing back |
+
+They run as a visitor because the Windows program has no sign-in and the server key must not be used for it (04-architecture.md AD-11). The customer and the PC come from the code or the key, never from the message. A cancelled customer is refused by all three. The program calls `/api/device/...` on the site, which only translates the message and is closed on previews.
 
 ## Open to signed-in people
 
@@ -37,6 +45,9 @@ The database tests check points 1, 2, 3 and 5, and that nobody can write directl
 | `app.my_scope_area_ids()` | The Areas in their viewing scope. A PC with a person shows only when that person is in `my_person_ids()`. A PC without one shows when its Area is here. On a shared PC, each session, screenshot and alert follows its own person |
 | `app.my_area_ids()`, `app.my_location_ids()`, `app.my_team_ids()` | The names they may read |
 | `app.scope_person_ids(customer, scope)`, `app.scope_area_ids(customer, scope)` | What any scope covers, for rules |
+| `app.my_pc_ids()` | The PCs they see, by the rule above. A PC that has no Area yet shows to Super Admins and Admins only |
+| `app.next_number(customer, 'pc')` | The customer's next number. Not open to anyone |
+| `app.fingerprint(secret)` | What is kept of a key or a code. Not open to anyone |
 | `app.write_audit(...)` | Adds an audit row. A contact detail that changed becomes "changed", and one typed into the note is hidden |
 | `app.counted_customers()` | Where every usage total starts. It leaves out the demo company |
 | `app.create_default_roles(customer)` | The five roles a new customer starts with |

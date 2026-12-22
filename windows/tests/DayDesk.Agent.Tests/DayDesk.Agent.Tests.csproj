@@ -14,4 +14,7 @@
     <ProjectReference Include="..\..\src\DayDesk.Agent\DayDesk.Agent.csproj" />
     <ProjectReference Include="..\..\tools\StandInServer\StandInServer.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\messages\messages.json" Link="messages.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

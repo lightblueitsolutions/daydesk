@@ -1,0 +1,27 @@
+{
+  "about": "What the Windows program and the site say to each other. The tests on both sides read this file, so neither can change alone. All values are made up.",
+  "enrol": {
+    "request": {
+      "requestId": "0b8f3a52-6d0e-4c57-9f3f-2f6f0c1f7a10",
+      "enrolmentCode": "demo-enrol-code",
+      "pcName": "DEMO-PC-01",
+      "windowsVersion": "10.0.19045",
+      "programVersion": "0.1.0"
+    },
+    "reply": { "deviceKey": "demo-device-key" }
+  },
+  "checkIn": {
+    "request": { "settingsVersion": 0, "programVersion": "0.1.0", "pcClock": "2026-12-22T11:52:00.1234567+05:30" },
+    "reply": { "serverTime": "2026-12-22T06:10:00.123456+00:00", "settings": { "version": 1, "record": false } },
+    "replyWhenNothingChanged": { "serverTime": "2026-12-22T06:11:00.123456+00:00", "settings": null }
+  },
+  "uploadBatch": {
+    "request": {
+      "batchId": "5f0c7c1e-6a4b-4a52-8b9e-0f8f6f1f2c11",
+      "events": [
+        { "id": "c2a7a2de-3a0e-4b57-9a3c-7a4c2f0e9d12", "kind": "tamper", "at": "2026-12-22T06:10:00.1234567+00:00" }
+      ]
+    },
+    "reply": { "refused": ["c2a7a2de-3a0e-4b57-9a3c-7a4c2f0e9d12"] }
+  }
+}

@@ -1,0 +1,15 @@
+import { deviceEntrance, text } from "@/modules/devices/entrance";
+
+/** A new PC joins with the company's code and gets its own key. */
+export const POST = deviceEntrance({
+  runs: "device_enrol",
+  needsKey: false,
+  values: (message) => ({
+    request_id: message.requestId,
+    enrolment_code: text(message.enrolmentCode),
+    pc_name: text(message.pcName),
+    windows_version: text(message.windowsVersion),
+    program_version: text(message.programVersion),
+  }),
+  reply: (result) => ({ deviceKey: result.device_key }),
+});

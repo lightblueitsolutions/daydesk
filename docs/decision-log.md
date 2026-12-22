@@ -42,3 +42,15 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M1 | A join request carries its own number, kept until the join succeeds | A lost reply must not create a second PC (04-architecture.md section 18) | Enrolling again as a new PC |
 | 2026-12-23 | M1 | Uploads have their own retry timing, apart from the one-minute check-in | A broken upload must not make a healthy PC look offline | One retry timing for both |
 | 2026-12-23 | M1 | Commands and the status field of the check-in come with M5 to M7, when something uses them | Nothing in M1 sends or reads them | Adding fields nobody uses |
+| 2026-12-23 | M1 | The three device functions are open to visitors and check a code or key first; the site's `/api/device` addresses pass messages on with the publishable key | The Windows program has no sign-in, and AD-11 forbids the server key for it | The server key; a sign-in for each PC |
+| 2026-12-23 | M1 | `/api/device` answers 404 on previews | Previews share the live database | Letting test versions write to it |
+| 2026-12-23 | M1 | `pc_events` keeps each event a PC reports, by the PC's own id for it | An upload sent twice must be saved once, and One PC counts today's stops | Counting from alerts only |
+| 2026-12-23 | M1 | The `alerts` table starts in M1 with tampering only. Rules, review and sending join it in M16 | M1 must make the alert, and nothing reviews it before then | Waiting for M16 |
+| 2026-12-23 | M1 | A stop within 10 minutes of an alert's first stop counts on that alert | One alert per 10 minutes, as the prototype's rule says | A window that moves with each stop, which could go on for ever |
+| 2026-12-23 | M1 | A PC counts as online when it checked in during the last 2 minutes | It checks in each minute, so one missed check-in isn't shown as offline | 1 minute; 5 minutes |
+| 2026-12-23 | M1 | Joining is written to the audit trail; each check-in isn't | A check-in each minute for each PC would bury everything else. Last seen is on the PC | Auditing every call |
+| 2026-12-23 | M1 | At most 500 PCs an hour can join with one customer's code | It limits what a leaked installer can do, and fits the largest roll-out in one evening | No limit; a limit for each internet address, which whole offices share |
+| 2026-12-23 | M1 | A cancelled key stops at the PC's next contact, and the PC then records nothing | The PC can't be reached before it asks | None |
+| 2026-12-23 | M1 | Events older than 30 days are refused, and one with a future time counts as now | The offline store keeps 7 days, so older ones are faults. A wrong clock must not put events in the future | Keeping any time |
+| 2026-12-23 | M1 | The site's and the Windows program's tests read one file of example messages (`windows/messages/messages.json`) | Neither side can change a name alone | Two sets of examples |
+| 2026-12-23 | M1 | The install trial also runs on GitHub's Windows machine for each change | It proves joining, the installed-programs list, restarting and removal each time. It doesn't replace the trial on a real PC | Trials by hand only |
