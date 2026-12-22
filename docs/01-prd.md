@@ -1,27 +1,15 @@
 # docs/01-prd.md
 
-Changelog: v5.1 (21 Dec 2026): owner's new requirements from the Feasibility thread added: live view one PC at a time with screenshot-based 4-tile view and per-monitor switch (D5); rules with full scope picker, validity and action list (E1). No other change.
-Earlier: v5 (21 Dec 2026): final version; audit closed. Approved by the owner, 21 Dec 2026, 12:16 IST.
-Earlier: v4.5 (21 Dec 2026): Employee-owned PCs get every feature inside the work account, where Stage 3 proves it can be limited to that account; Q-15 added.
-Earlier: v4.4 (21 Dec 2026): PC set-up is now two settings (use + ownership); employee-owned captures screenshots and activity only; productivity lists per company or team; short off-task limit 2 minutes; teams kept for app lists, limits, blocking, shifts.
-Earlier: v4.3 (21 Dec 2026): A4 (company-owned vs employee-owned Personal PCs), A6 (mode by role, override per person, never team), A9 (viewing scope with extra/excluded people), A10 (two-tier off-task), A11, A17 applied.
-Earlier: v4.2 (21 Dec 2026): audit answers A1 to A3, A5, A7, A8, A12 to A16, A18 applied. Still open: A4, A6, A9, A10, A11, A17 and the Interactive-mode view check.
-Earlier: v4.1 (21 Dec 2026): full audit: 8 approved features that were missing added (F097, F098, F106, F122 part, F142, F157, F175/F177, F176 part); employee no longer sees reconciliation results (F174); reconciliation results kept with Work data. Audit questions A1 to A18 pending.
-Earlier: v4 (21 Dec 2026): all 18 remaining proposals confirmed by the owner; timer rule when the PC is off clarified (G1). Final draft for approval.
-Earlier: v3.1 (21 Dec 2026): Q-10 closed: owner allows the owning company's legal name on the code-signing certificate only.
-Earlier: v3 (21 Dec 2026): red-team batch 2 (R11 to R15) applied: timer safety stop, Private time daily limit, time zone per location, live-view hours in console; code-signing entity reopened (Q-10). Red-team round complete.
-Earlier: v2 (21 Dec 2026): red-team batch 1 (R1 to R10) applied: idle-pause setting for task timers, screenshot settings by person/PC not team, blur one screenshot, live view pop-up at 4.5 minutes, export layout, seats, invisibility fallback, signing entity.
-Earlier: v1 (21 Dec 2026): first full draft, built from the approved brief v4, the old project's feature register (F001 to F219) and the owner's answers to Rounds 1 to 8 (Q5 to Q41) in the "DayDesk · PRD" thread. Red-team round complete.
+Changelog: v5.2 (23 Dec 2026): public edition. Some details are kept privately by the owner; nothing the build follows was removed. Wording about Background mode follows 06-build-plan.md section 1.
 
 | | |
 |---|---|
 | Product | DayDesk (DD) |
 | Document | Product Requirements Document (PRD) |
-| Version | 5.1 |
-| Date | 21 Dec 2026 |
+| Version | 5.2 |
+| Date | 23 Dec 2026 |
 | SaaS standard followed | v8.1 |
-| Status | Approved by the owner, 21 Dec 2026 (v5); v5.1 adds only the owner's own 21 Dec requirements |
-| Owner rule | Never mention the owning company |
+| Status | Approved by the owner, 21 Dec 2026 |
 
 Q-numbers (Q5 to Q41) point to the owner's answers in the PRD thread; F-numbers point to the old feature register.
 
@@ -29,8 +17,8 @@ Q-numbers (Q5 to Q41) point to the owner's answers in the PRD thread; F-numbers 
 
 DayDesk is a multi-tenant (many customers on one system, each kept apart) web product with a Windows program. It has two modules sold separately or together:
 
-1. **Monitoring** — a program on each Windows PC records activity, screenshots and more; managers see it on monitor.daydesk.in. ₹750 per PC per month.
-2. **Work** — tasks, task timers, timesheets and billing basics on work.daydesk.in. ₹150 per Work user per month.
+1. **Monitoring** — a program on each Windows PC records activity, screenshots and more; managers see it on monitor.daydesk.in. Charged per PC.
+2. **Work** — tasks, task timers, timesheets and billing basics on work.daydesk.in. Charged per Work user.
 
 With both, the product checks task timer time against the actual activity on the person's PC (the task-vs-activity check).
 
@@ -179,16 +167,16 @@ Examples of the combinations:
 
 Rules that apply to all types:
 
-1. **Modes:** Background (nothing visible to the employee) or Interactive (employee sees prompts and a short summary of their own day). Each role carries a default mode; a person gets their role's mode unless it is changed for them when they are created or later. Never set per team, because people move between teams (A6). Shared PCs behave like Background.
+1. **Modes:** Background (no prompts or pop-ups; called Quiet mode in 06-build-plan.md, where the program is still listed and disclosed) or Interactive (employee sees prompts and a short summary of their own day). Each role carries a default mode; a person gets their role's mode unless it is changed for them when they are created or later. Never set per team, because people move between teams (A6). Shared PCs behave like Background.
 2. **Settings order** (screenshot frequency and every capture setting): person or PC → role → location → company default for that PC type. Never team (Q11, R7, A6).
 3. **Places:** Organisation → Locations → Areas (renamable: Counter, Department) → PCs (Q9). People also belong to Teams (who they report to), which can span locations (Q21).
 4. **Seeing data:** a person sees anyone in their teams **or** anything in their own viewing scope (Q14). The viewing scope is set per person: chosen locations or Areas, plus extra people picked from their own branch or the whole company, minus people excluded inside their own branch (A9). The role decides what they can do there (Q15). There are no per-person permission exceptions: a different set of rights means a new role (A9).
-5. **Billing:** ₹750 per PC whatever its type, including a Multi-user PC used by several people (Q39). PCs beyond paid seats wait and capture nothing (Q38).
-6. **Never visible:** no employee is ever shown that they are being watched live, in any mode (Q37).
+5. **Billing:** one PC seat per PC whatever its type, including a Multi-user PC used by several people (Q39). PCs beyond paid seats wait and capture nothing (Q38).
+6. **Live view:** the one-time notice says that screens may be viewed live (06-build-plan.md DC-3, DC-7). Nothing appears on the PC during a live view (Q37).
 
 ## 6. User stories
 
-A user story is one feature from the user's side. **Must** = version 1, built now before the pilot. **Later** = version 2, months later.
+A user story is one feature from the user's side. **Must** = version 1. **Later** = version 2.
 
 ### 6.A. Getting a customer set up
 
@@ -214,7 +202,7 @@ A user story is one feature from the user's side. **Must** = version 1, built no
 | B2 | As an Admin, I set each PC's use (Personal, Multi-user, Shared) and ownership (Company-owned, Employee-owned with chosen work accounts), Area and person, and change them later without reinstalling | Must | F094, Q17, A4 |
 | B3 | As an Admin, on a Multi-user PC each Windows account is tied to one person with its own mode (method decided in Feasibility: per-person install link or matching) | Must | Q18, Q19 |
 | B4 | As an Admin, I set a default mode on each role; when creating or editing a person I keep the role's mode or change it for that person only; it can be switched both ways remotely; never per team | Must | F090, A6 |
-| B5 | As an Admin, Background mode is fully invisible on the PC: no icon, no pop-up, nothing in the taskbar | Must | F219, F047 |
+| B5 | As an Admin, Background mode doesn't interrupt the person: no icon, no pop-up, nothing in the taskbar. The program is still listed and disclosed (06-build-plan.md DC-1 to DC-3) | Must | F219, F047 |
 | B6 | As an Admin, the program runs as a protected service that restarts if stopped; every stop is logged as tampering | Must | F186 |
 | B7 | As an Admin, uninstalling needs an approver's User ID plus an email code to that approver (same customer only, limited tries); every attempt alerts | Must | F183, Q5 |
 | B8 | As an Admin, the program updates itself, first on a small share of PCs, then everyone | Must | F059, F184 |
@@ -232,14 +220,14 @@ A user story is one feature from the user's side. **Must** = version 1, built no
 | C4 | Screenshots at the set frequency, separate per screen, with settings at four levels (person or PC, role, location, company default per PC type); steps from 1 minute to 4 hours, including 2.5, 3, 3.5 and 4 hours | Must | F048, Q11, R7, A6, A11 |
 | C5 | Screenshot blur, and screenshots off, per person or PC (or per location) | Must | F038, R7 |
 | C6 | Recordings triggered by a rule, or by the record button in live view | Must | F039, F092, F073 |
-| C7 | Screen text read (OCR) so screenshots and recordings can be searched and rules can fire on words | Must (cost check in Feasibility) | F003, F006 |
+| C7 | Screen text read (OCR) so screenshots and recordings can be searched and rules can fire on words | Must | F003, F006 |
 | C8 | Print jobs with details and an image of every printed page | Must | F007, F209, F210 |
 | C9 | Scans and USB plugged in or removed; clipboard logging (time, person, PC and the copied content) is a company switch, off by default, with its own retention period | Must | F008, F056, F211, A2 |
 | C10 | Network connections and internet drops per PC | Must | F010, F212 |
 | C11 | PC location snapshot every 4 hours, only from the person's first activity of the day until midnight; a company switch, off by default | Must | F012, A12 |
 | C12 | Failed Windows sign-ins on Personal and Multi-user PCs | Must | Q22 |
 | C13 | Private time (Interactive only) pauses all capture; can be switched off for a person; customer sets a daily limit (default 60 minutes) and going over raises an alert | Must | F011, R13 |
-| C14 | PC speaker sound in live view only (never in recordings, never the microphone); a company switch; live view starts muted with an Unmute button | Must (only if feasible and low cost; otherwise not built) | F067, A8 |
+| C14 | PC speaker sound in live view only (never in recordings, never the microphone); a company switch; live view starts muted with an Unmute button | Must (only if feasible) | F067, A8 |
 
 ### 6.D. Seeing what happened (Monitoring)
 
@@ -343,7 +331,7 @@ A user story is one feature from the user's side. **Must** = version 1, built no
 | J3 | Wrong passwords on the DayDesk site email the account owner after 3 tries | Must | Q22 |
 | J4 | Manager and admin sign-in limited to office internet addresses (optional per customer) | Later | F191 |
 | J5 | Retention per data type, rolling, chosen by the customer within set ranges (section 9); nobody deletes captured data by hand | Must | F060, Q24, Q32 to Q36 |
-| J6 | Every live view, media export, setting change, reconciliation switch and Product Admin access goes to the audit trail. The employee is never shown that they are being watched, in any mode | Must | F025 (audit part only), F192, Q25, Q37 |
+| J6 | Every live view, media export, setting change, reconciliation switch and Product Admin access goes to the audit trail. Nothing appears on the PC during a live view | Must | F025 (audit part only), F192, Q25, Q37 |
 | J7 | Non-payment: 7 days' grace with reminders, then the dashboard locks; capture stops 15 days later | Must | brief, Q12 A |
 | J8 | AI connector (MCP) per role | Must | F068, §22 |
 | J9 | Phone browsers: tasks, reports, alerts; no live view or screenshots | Must | F202 |
@@ -357,7 +345,7 @@ How to read this: **Normal** = the steps when all goes well. **Edge** = unusual 
 
 | # | Normal | Edge | Failure screen |
 |---|---|---|---|
-| A1 | Product Admin fills company name, plan(s), seats (PCs and Work users), price (list or custom), Super Admin email → saves → Super Admin gets an invitation email | Same email already used in DayDesk → blocked, because usernames and emails are product-wide; custom price lower than cost → warning only | "Couldn't create the customer: this email is already used. Use another email." |
+| A1 | Product Admin fills company name, plan(s), seats (PCs and Work users), price (list or custom), Super Admin email → saves → Super Admin gets an invitation email | Same email already used in DayDesk → blocked, because usernames and emails are product-wide; custom price below the console's own minimum → warning only | "Couldn't create the customer: this email is already used. Use another email." |
 | A2 | Super Admin opens the invitation, sets a password and two-factor, sees a checklist: locations, Areas, teams, users, productivity profile, download program; each item ticks when done | Super Admin skips the checklist → it stays on the home page until finished; invitation link older than 7 days | "This invitation has expired. Ask DayDesk support to send a new one." |
 | A3 | Super Admin adds locations, then Areas inside each, then teams, then users with home location, Area, teams, role, viewing scope and mode | Deleting a location that still has PCs or people → blocked until they are moved; renaming is always allowed | "This location still has 4 PCs and 12 people. Move them first." |
 | A4 | Download the spreadsheet template → fill → upload → preview with row-by-row errors → confirm | Duplicate usernames, unknown locations, bad emails → those rows rejected, good rows still import | "12 rows have problems. Fix them and upload again, or import only the 88 good rows." |
@@ -377,7 +365,7 @@ How to read this: **Normal** = the steps when all goes well. **Edge** = unusual 
 | B2 | Admin opens a PC → picks PC use and ownership → for Employee-owned, the work Windows account(s) are chosen (method from Stage 3, same as Multi-user) → Area and person → saved; change any time with no reinstall | Switching Company-owned → Employee-owned stops capture on other accounts at once; company-owned Personal PC reassigned → past data stays with the old person | "Couldn't save. A Personal PC needs a person." |
 | B3 | Multi-user PC: each Windows account is tied to one person (method from Feasibility); each gets their own mode; one person can be tied on many PCs | Two accounts signed in with Switch user → only the account in use counts (A17); new Windows account appears → "Unmatched", captures as unmatched, alert fires; same person tied twice on one PC → blocked | "This Windows account is not matched to anyone yet." |
 | B4 | Admin sets the mode on a role, or on one person → reaches the PC within 1 minute when online | Person moved to a new role → takes the new role's mode unless their own mode was changed; PC offline → applies when it reconnects | "Mode change waiting: PC offline since 10:42." |
-| B5 | Background mode: no icon, window, pop-up, tray or taskbar item; not in the normal Programs list if Stage 3 proves it safe; otherwise listed only as "DayDesk Agent" (R1) | Antivirus flags it → code signing and allow-list steps (Feasibility) | No employee-facing screen exists |
+| B5 | Background mode: no icon, window, pop-up, tray or taskbar item; always listed in the Windows Programs list as "DayDesk Device Manager" (06-build-plan.md DC-1) | Antivirus flags it → code signing and allow-list steps (DC-4) | Only the one-time notice (DC-3) |
 | B6 | Program runs as a protected service; if stopped it restarts and logs a tamper event | Stopped repeatedly → one alert per 10 minutes, not per stop | Manager alert: "Program on PC-014 was stopped 3 times today." |
 | B7 | Person at the PC starts uninstall → enters an approver's User ID → if that approver is in the same customer and has the right, they get an email code → they approve → uninstall runs; every attempt alerts | Wrong or other-customer User ID → same generic message (no hint); 5 tries per hour per PC; PC offline → attempt is reported when back online | On the PC: "Uninstall not approved." |
 | B8 | New program version goes to 5% of PCs, then all after a clean day | Problem found → rollout stops automatically, Product Admin alerted | Console: "Rollout paused: crash rate above limit." |
@@ -395,14 +383,14 @@ How to read this: **Normal** = the steps when all goes well. **Edge** = unusual 
 | C4 | Screenshots at the set frequency, one per screen; setting chosen in this order: person or PC → role → location → company default for that PC type | Screen locked or PC asleep → no screenshot; Private time → none; 1-minute option allowed | Screenshot tile: "No screenshot: screen locked" |
 | C5 | Admin turns on blur, or turns screenshots off, for a person, PC or location | Person-level setting always beats the location's | — |
 | C6 | Rule breaks or "Record" pressed in live view → clip saved under recordings, length as set | Two triggers at once → one clip covering both | "Recording failed: PC went offline." |
-| C7 | Text on screenshots and recordings is read and stored; search box finds keywords; rules can fire on words | Built only if Feasibility cost check passes | "Screen text not available for this screenshot." |
+| C7 | Text on screenshots and recordings is read and stored; search box finds keywords; rules can fire on words | — | "Screen text not available for this screenshot." |
 | C8 | Every print job: document name, time, printer, pages, copies, colour, app, person; plus an image of each printed page | Printer driver doesn't allow page capture → log kept, image marked "Not available" | "Page image not available for this printer." |
 | C9 | Scans (time, scanner, app, saved file); USB plugged in or removed; if clipboard logging is on: time, person, PC and copied text up to 1,000 characters | Copied image → logged as "image copied", image not stored; clipboard switched off → nothing logged | — |
 | C10 | Each network connection (Wi-Fi or cable, name, start, end) and each internet drop | Mobile hotspot → logged as Wi-Fi with its name | — |
 | C11 | If switched on: a location snapshot from the network (not GPS) at the person's first activity and every 4 hours after, until midnight | Location not available → "Unknown"; Shared PC → from the PC's first activity | — |
 | C12 | Failed Windows sign-ins on Personal and Multi-user PCs are recorded; alert rule (default 3 in 10 minutes) | Shared PC → not tracked | Alert: "3 failed sign-ins on PC-022 at 09:14." |
 | C13 | Interactive mode: employee clicks Private time → all capture pauses → clicks again to resume | Admin has switched Private time off for this person → button hidden; Private time passes the daily limit → alert to the manager; capture never restarts on its own; shown in reports as Private time, not idle | Employee: "Private time is not available for your account." |
-| C14 | If the company switch is on: live view starts muted; the viewer presses Unmute to hear the PC's speakers | Built only if feasible and low cost; never stored | "Sound not available on this PC." |
+| C14 | If the company switch is on: live view starts muted; the viewer presses Unmute to hear the PC's speakers | Built only if feasible; never stored | "Sound not available on this PC." |
 
 ### 7.D Seeing what happened
 
@@ -412,7 +400,7 @@ How to read this: **Normal** = the steps when all goes well. **Edge** = unusual 
 | D2 | Open a person → timeline with screen, keyboard and mouse tabs; green active, grey idle | Person on several PCs → one timeline, colour per PC | "No activity for this day." |
 | D3 | Open screenshots → thumbnail timeline with a scrubber; day replay hour by hour; filter by screen and PC | Screenshots past retention → gone, with a note | "Screenshots older than 3 years are deleted under your retention setting." |
 | D4 | Open a location → Areas listed → each shows its PCs (Personal, Shared, Multi-user) with status; click a PC to open it | Location in scope but Area not → only the chosen Areas show | "You don't have access to this location." |
-| D5 | Wall shows each PC's last screenshot → click a PC → real live video of one monitor, with Screen 1 / Screen 2 switch and "All screens" (latest screenshot of each) → or press "View 4" → 4 tiles refreshing a screenshot every 2 to 3 seconds, click any tile for live video → "Are you still watching?" at 4.5 minutes, ends at 5 → at most 25 live streams per customer at once | Video can't connect → fresh screenshot every 2 to 3 seconds, labelled "Screenshot only — live video unavailable"; 26th stream → blocked; never any sign on the employee's PC | "25 live views are already open in your company. Close one and try again." |
+| D5 | Wall shows each PC's last screenshot → click a PC → real live video of one monitor, with Screen 1 / Screen 2 switch and "All screens" (latest screenshot of each) → or press "View 4" → 4 tiles refreshing a screenshot every 2 to 3 seconds, click any tile for live video → "Are you still watching?" at 4.5 minutes, ends at 5 → at most 25 live streams per customer at once | Video can't connect → fresh screenshot every 2 to 3 seconds, labelled "Screenshot only — live video unavailable"; 26th stream → blocked | "25 live views are already open in your company. Close one and try again." |
 | D6 | In live view press "Screenshot" or "Record" → saved; every use logged | Clip still recording when live view closes → clip ends and saves | "Couldn't save the recording." |
 | D8 | Interactive employee opens My Day: first start, end, worked, idle, break, productive hours for today and the last 7 days; never screenshots, app list, websites or anything about live view | Switched off for this person → menu hidden | — |
 | D10 | "Working now" board: per branch, people working, idle, offline | Over 5,000 people → paged by location | "Live board paused: reconnecting." |
@@ -515,7 +503,7 @@ How to read this: **Normal** = the steps when all goes well. **Edge** = unusual 
 
 **Superseded lines of the old register** (kept here so nobody builds them by mistake): F028 and F183's first wording (replaced by the User ID + email code uninstall), F031 (timer lives in the Work site; idle-pause is G8), F049 (replaced by the full console F197), F100's "unique per tenant" User ID (replaced by §7.3), F143's separate billing module (billing lives inside Work), F181 and F203's "per employee" wording (now per PC and per Work user), F193's 30 minutes (now 4.5 + 5 minutes), F206's admin.daydesk.in (now §24 address), F025's employee indicator (never shown).
 
-**Not in version 1 (version 2, months later, owner 17 Dec 2026):** remote lock and remote control from live view (D7) · office vs remote and branch comparison (D9) · focus time, meeting and AI-tool usage reports (D16) · leaderboard and badges (D20) · focus mode (E4) · manager nudge messages (E7) · workflow rules, auto-assign and SLA targets (F9) · planning, capacity, workload views and resource requests (F10) · ready-to-bill, invoices with GST preset, quotes, expenses and collections (H4) · AI-written weekly digest (I4) · office-internet-only sign-in (J4).
+**Not in version 1 (version 2, owner 17 Dec 2026):** remote lock and remote control from live view (D7) · office vs remote and branch comparison (D9) · focus time, meeting and AI-tool usage reports (D16) · leaderboard and badges (D20) · focus mode (E4) · manager nudge messages (E7) · workflow rules, auto-assign and SLA targets (F9) · planning, capacity, workload views and resource requests (F10) · ready-to-bill, invoices with GST preset, quotes, expenses and collections (H4) · AI-written weekly digest (I4) · office-internet-only sign-in (J4).
 
 Version 1 billing therefore stops at clients, rates and budgets; no invoices go out of DayDesk.
 
@@ -566,9 +554,9 @@ Email is sent through Resend. In-app notifications show a bell count.
 | Vercel | Hosting both sites and the console | Standard default |
 | Resend | Email | Standard default |
 | Sentry | Error tracking | Standard default |
-| Live video relay (WebRTC with a relay server; Cloudflare TURN proposed) | Live view; Stage 3 measures cost per live-view hour; the Product Admin console shows live-view hours per customer (R15) | Stage 3, test #1 |
-| File storage supplier (Supabase Storage or Cloudflare R2) | Screenshots, recordings, page images | Stage 3 cost check |
-| AI provider | Screen text reading (OCR) and smart features | Stage 3 |
+| Live video relay (WebRTC with a relay server; Cloudflare TURN proposed) | Live view; the Product Admin console shows live-view hours per customer (R15) | Stage 3, test #1 |
+| File storage supplier (Supabase Storage or Cloudflare R2) | Screenshots, recordings, page images | Cloudflare R2, 02-tool-map.md |
+| Windows' built-in OCR | Screen text reading, on the PC | 02-tool-map.md |
 | Windows code-signing certificate | Installer trusted by Windows and antivirus | Stage 3 |
 | AI connector (MCP) | Users connect their own AI assistant (§22) | Standard |
 
@@ -577,19 +565,18 @@ No payment gateway. No Google or Microsoft sync.
 ## 12. Scale and rules
 
 1. **Built for:** up to 5,000 monitored PCs per customer and 1,000 customers; larger set up specially (F194).
-2. **Year 1:** the pilot client plus customers after go-live; numbers not given (open question Q-5).
+2. **Usage:** totals per customer are shown in the console.
 3. **Live view load:** at most 25 live streams per customer at once; each viewer 1 screen, or 4 with a button (F195).
 4. **PCs:** Windows 10 and 11. One installer per customer. Offline store 7 days (F189).
 5. **Browsers:** current Chrome, Edge, Firefox, Safari; phone browsers for Work, reports and alerts.
 6. **Language and region:** English only; each location has its own time zone, default Asia/Kolkata, and its reports use it (R14); amounts in ₹ by default; phones +91.
-7. **Legal basis for monitoring:** as recorded in the approved brief, section 8.2. Each customer confirms its lawful basis in writing when it is set up.
+7. **Lawful basis for monitoring:** each customer confirms its lawful basis in writing when it is set up.
 8. **Audit:** every live view, media export, setting change, check switch, uninstall attempt and Product Admin access is logged (§10).
 
 ## 13. Decisions made in this stage
 
 | Date | Decision | Why | Options rejected |
 |---|---|---|---|
-| 16 Dec 2026 | Pilot start April 2027 (working date 1 Apr) | 16 days was not enough | 1 Jan 2027 |
 | 17 Dec 2026 | User ID unique across DayDesk; username editable and product-wide; Organisation ID product-wide | §7.3 and §5.1 are non-negotiable | F158 / F100 "unique per customer" |
 | 17 Dec 2026 | Uninstall approver's User ID only picks who gets the code; the email code is the proof; same customer only; limited tries | Keeps §7.3 "not proof of identity" | User ID as the proof |
 | 17 Dec 2026 | Three PC types: Personal, Shared, Multi-user | Owner's real cases | One PC type with switches |
@@ -601,24 +588,22 @@ No payment gateway. No Google or Microsoft sync.
 | 17 Dec 2026 | Nobody deletes captured data by hand; only retention deletes | Evidence must be trustworthy | Super Admin delete |
 | 17 Dec 2026 | Media export is a right granted per role, logged | Owner, Q25 | Super Admin only |
 | 17 Dec 2026 | Two versions only; 11 stories moved to version 2 | Owner's list | Milestones as versions |
-| 17 Dec 2026 | Live view fallback: labelled screenshot every 2 to 3 seconds | Keeps pilot alive if video fails | No fallback |
-| 21 Dec 2026 | Retention ranges and defaults (section 9) | Owner, Q32 to Q36 | Claude's 90-day defaults (Round 3, old project) |
-| 21 Dec 2026 | No live-watch indicator, ever; F025 indicator line deleted | Owner, Q37 | Indicator |
+| 17 Dec 2026 | Live view fallback: labelled screenshot every 2 to 3 seconds | Something always shows if video fails | No fallback |
+| 21 Dec 2026 | Retention ranges and defaults (section 9) | Owner, Q32 to Q36 | 90-day defaults |
+| 21 Dec 2026 | Nothing appears on the PC during a live view; the one-time notice covers it (06-build-plan.md DC-7) | Owner, Q37 | Indicator |
 | 21 Dec 2026 | Extra PCs "Waiting for seat"; Multi-user PC billed once | Owner, Q38, Q39 | Silent capture; per-person billing |
 | 21 Dec 2026 | Background-mode people get no monitoring messages | Owner, Q40 | — |
 | 21 Dec 2026 | Product Admin: no live view; media only with 24-hour support access | Owner, Q41; §10.3 allows audited access | Access any time (F192 as first written) |
-| 21 Dec 2026 | Background mode falls back to "DayDesk Agent" in the Programs list if hiding is unsafe | Antivirus would flag a fully hidden program | Hide at any cost |
 | 21 Dec 2026 | Task timer idle-pause is a company setting, changed per project and task | Calls and away-from-screen work | Never pause; always pause |
-| 21 Dec 2026 | 1-minute screenshots allowed with any retention | Owner: "stick to the plan"; risk: about ₹200 of ₹750 per screen at 1 minute for 5 years | Limit to 1 year |
+| 21 Dec 2026 | 1-minute screenshots allowed with any retention | Owner | Limit to 1 year |
 | 21 Dec 2026 | Screenshot and capture settings follow person or PC and location, not team | Owner, R7 | Team level |
 | 21 Dec 2026 | Super Admin can blur one screenshot with a logged reason | Accidental sensitive capture; nothing deleted | Delete |
 | 21 Dec 2026 | Live view: pop-up at 4.5 minutes, ends at 5 | Owner, R10 | 30 minutes (F193 as first written) |
 | 21 Dec 2026 | Timer safety stop at a customer-set limit, default 10 hours | Forgotten timers | None |
 | 21 Dec 2026 | Private time daily limit, default 60 minutes, alert beyond | Stops all-day Private time | Unlimited |
 | 21 Dec 2026 | Time zone per location | Branches outside India | One time zone per customer |
-| 21 Dec 2026 | No live-view limit; cost measured in Stage 3; hours shown in console | Owner, R15 | Hour allowance now |
-| 21 Dec 2026 | **Owner-rule exception:** the owning company's registered legal name may appear only in the Windows code-signing certificate (publisher field and certificate details). It appears nowhere else: not on screens, emails, copy, sample data, documents or the installer's own text | A certificate is issued only to a registered entity, and no other entity exists | New legal entity (owner can't register one); unsigned program (warnings, antivirus blocks) |
-| 21 Dec 2026 | Idle-pause of task timers works the same in Background and Interactive mode | Owner, A1. Risk: a Background employee may notice the timer pausing when away | Interactive only |
+| 21 Dec 2026 | No live-view limit; hours shown in console | Owner, R15 | Hour allowance now |
+| 21 Dec 2026 | Idle-pause of task timers works the same in Background and Interactive mode | Owner, A1 | Interactive only |
 | 21 Dec 2026 | Clipboard logging is a company switch, off by default, storing time, person, PC and copied text, with its own retention | Owner, A2 | Always on; content never stored |
 | 21 Dec 2026 | "Silence alerts for today" per location instead of a holiday calendar | Owner, A3 | Holiday calendar (rejected earlier) |
 | 21 Dec 2026 | Product Admin media access needs 24-hour support access (Q41 kept; reverses F192's "any time") | Owner, A7 | Any time |
@@ -641,29 +626,15 @@ No payment gateway. No Google or Microsoft sync.
 
 | # | Question | Why it matters | Blocks build | Who answers | Raised |
 |---|---|---|---|---|---|
-| Q-1 | Yearly discount % | Quotes | No | Owner | 16 Dec 2026 |
-| Q-2 | Success measures (KPIs) for the pilot | Tells us if DayDesk works | No | Owner | 16 Dec 2026 |
-| Q-3 | Is daydesk.in owned? Trademark check | Brand, addresses | No | Owner | 16 Dec 2026 |
-| Q-4 | Exact pilot start day (working date 1 Apr 2027) | Release plan | No | Owner | 17 Dec 2026 |
-| Q-5 | Expected customers and PCs in year 1 | Cost per PC in Stage 3 | No | Owner | 21 Dec 2026 |
 | Q-6 | How a Multi-user PC ties Windows accounts to people | Must work in Background mode without the person's password | No (Stage 3 test) | Stage 3 | 17 Dec 2026 |
-| Q-7 | Live video tool and cost | Riskiest feature | No (Stage 3 test #1) | Stage 3 | 16 Dec 2026 |
-| Q-8 | Storage supplier and cost at 1-minute screenshots, 5 years | Margin at a flat price | No (Stage 3) | Stage 3 | 17 Dec 2026 |
-| Q-9 | AI provider for screen text (OCR) | OCR is built only if cost passes | No (Stage 3) | Stage 3 | 16 Dec 2026 |
-| Q-10 | ~~Which name will the code-signing certificate show?~~ **Closed 21 Dec 2026:** the owning company's registered legal name, on the certificate only (see decisions) | — | No | Owner | 21 Dec 2026 |
-| Q-11 | Can Background mode stay out of the Windows Programs list? | Owner wants it fully invisible | No (Stage 3) | Stage 3 | 21 Dec 2026 |
-| Q-13 | Content of the starter templates (4 boards' task lists and the required-fields popup were never written) | Claude Code would otherwise invent it | No (write in Stage 4) | Owner + Studio | 21 Dec 2026 |
-| Q-14 | Support process outside the product (email or WhatsApp, who answers, response times); in-app Help button was rejected (F198) | Customers need a way to get help at go-live | No (go-live) | Owner | 21 Dec 2026 |
+| Q-13 | Content of the starter templates | **Closed:** 04-architecture.md section 21 | No | — | 21 Dec 2026 |
 | Q-15 | Which features can be limited to one Windows account on an Employee-owned PC (USB, network, location, print and failed sign-ins are machine-wide by nature) | Anything that can't be limited is switched off on those PCs | No (Stage 3 test) | Stage 3 | 21 Dec 2026 |
-| Q-12 | Which design prototype to use | Stage 4 starting point | No | Owner | 16 Dec 2026 |
-
-All proposals earlier marked "" were confirmed by the owner on 21 Dec 2026.
 
 ## 15. SaaS standard check
 
 | Rule | Status |
 |---|---|
-| §1.1 Priority (data-protection) [NN] | Met as recorded in the brief, section 8.2 |
+| §1.1 Priority (data-protection) [NN] | Each customer confirms its lawful basis when it is set up |
 | §5.1 Username [NN] | Met: product-wide, editable |
 | §6.2 Default roles | Met: Super Admin, Admin, Manager, Employee, View Only, editable |
 | §7.3 User ID [NN] | Met: product-wide, fixed; old F158/F100 lines replaced |

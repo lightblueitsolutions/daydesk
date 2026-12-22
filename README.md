@@ -6,4 +6,4 @@ DayDesk is a disclosed employee-monitoring and work-management product. People a
 - `prototype/src/` is the approved look. Open `index.html` in a browser.
 - `src/` is the website and the console.
 
-All data in this repository is made up. Never commit keys or real people's details.
+All data in this repository is made up. Never commit keys or real people's details. Some details are kept privately by the owner: never add them here.

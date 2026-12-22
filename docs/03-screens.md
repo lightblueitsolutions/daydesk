@@ -1,19 +1,16 @@
 # docs/03-screens.md
 
-Changelog: v1.2 (22 Dec 2026): approved by the owner at 13:48 IST; the choices marked "confirm" are now confirmed. No screen changed.
-Earlier: v1.1 (22 Dec 2026): email box searches the company's users as you type and also accepts any full address (section 9.2).
-Earlier: v1 (22 Dec 2026): first full version, written from the frozen prototype and the owner's answers of 22 Dec 2026.
+Changelog: v1.3 (23 Dec 2026): public edition. Some details are kept privately by the owner; nothing the build follows was removed. Wording about Background mode follows 06-build-plan.md section 1.
 
 | | |
 |---|---|
 | Product | DayDesk (DD) |
 | Document | Screen list and screen behaviour (Branding & UI/UX Design, screen-list part) |
-| Version | 1.2 |
-| Date | 22 Dec 2026 |
+| Version | 1.3 |
+| Date | 23 Dec 2026 |
 | SaaS standard followed | v8.1 (16 Dec 2026) |
 | Status | Approved by the owner, 22 Dec 2026 |
-| Owner rule | Never mention the owning company |
-| Frozen prototype | https://claude.ai/artifact/SFLdFRNsaczzw1H3QQcXcy, version `1797927072-f0de` (22 Dec 2026). Source: `daydesk/prototype/src/`, 13 files |
+| Frozen prototype | Version `1797927072-f0de` (22 Dec 2026). Source: `prototype/src/`, 13 files. Amounts of money in it are samples |
 
 ---
 
@@ -149,7 +146,7 @@ Reports, Account and Settings are the **same pages** from both modules. Only the
 
 ## 6. What each kind of employee sees
 
-A Background-mode employee must not be able to tell from any DayDesk screen that they are monitored. The same goes for a person with a Work login who isn't monitored, so the two look identical.
+A person in Background mode is told once, by the monitoring notice (06-build-plan.md DC-3), that the PC is monitored. After that, DayDesk's screens carry no monitoring content for them, and look the same as for a person with a Work login who isn't monitored.
 
 | Screen or text | Interactive mode | Background mode, or not monitored |
 |---|---|---|
@@ -170,10 +167,10 @@ A Background-mode employee must not be able to tell from any DayDesk screen that
 
 Rules for every new text or screen:
 
-1. No employee, in any mode, is ever told that someone is watching live, has watched, or has opened their screenshots.
+1. The monitoring notice says that screens may be viewed live (DC-7). No screen or message tells an employee, in any mode, that someone is watching now, has watched, or has opened their screenshots.
 2. No employee sees screenshots, app or website lists, typing speed, risk scores or task-check results.
-3. The words monitoring, capture, screenshot, tracked, idle and productivity never appear on a screen, message or email a Background-mode employee can receive.
-4. Known limit, accepted in the PRD: a task timer that pauses when the PC is idle does so in both modes, so an attentive Background-mode person may notice the pause itself.
+3. Apart from the monitoring notice, the words monitoring, capture, screenshot, tracked, idle and productivity don't appear on a screen, message or email a Background-mode employee can receive.
+4. A task timer that pauses when the PC is idle does so in both modes.
 5. "Background-mode people never receive monitoring messages" (PRD section 10) means **never about themselves**. The Super Admin is in Background mode by default and must still receive alerts about others.
 
 ---
@@ -440,7 +437,7 @@ Every PC, one panel per location.
 - **Filters:** All, Personal, Multi-user, Shared, Unassigned, Waiting for seat, Offline.
 - **Table "One table per location":** PC, Name, Area, Use, Ownership, Who, Status, Last seen, Version.
 - **Pop-up "Download the DayDesk program":** Or send a per-person install link (Multi-user PCs) (pick from the list): The link ties the Windows account it is installed under to that person. Buttons: Copy per-person link, Download installer.
-- **Pop-up "Request seats":** Extra PC seats (₹750 / month each) (number); Extra Work seats (₹150 / month each) (number). Buttons: Send request.
+- **Pop-up "Request seats":** Extra PC seats (list price / month each) (number); Extra Work seats (list price / month each) (number). Buttons: Send request.
 - Chips filter by PC use, Unassigned, Waiting for seat and Offline.
 - "Download installer": the company installer, or a per-person install link for Multi-user PCs.
 - A PC waiting for a seat captures nothing; a banner says how many and links to Request seats.
@@ -1294,7 +1291,7 @@ Stories B5, B7, C13 and E6. Small Windows windows in the same look as the protot
 2. Any wrong number, or one from another company: "Uninstall not approved. 4 tries left this hour." Never a hint why.
 3. Box: Code from the approver. Button: Approve and uninstall.
 4. After 5 tries: "Too many tries from this PC. Try again in an hour. Every attempt has been reported to the company."
-5. In the Windows program list it is always named "DayDesk Agent" (04-architecture.md section 3.4).
+5. In the Windows program list it is always named "DayDesk Device Manager" (04-architecture.md section 3.4).
 
 ---
 
@@ -1467,8 +1464,6 @@ These are the owner's newer decisions. They win over 01-prd.md v5.1 (04-architec
 | P9 | A7 and the console | A separate, plain site, never linked from customer sign-ins | 22 Dec, 12:44 |
 | P10 | Settings | Standard §8 names and headings (section 13) | 22 Dec, 12:58 |
 
-The matching edits to 01-prd.md belong in the "DayDesk · PRD" thread. The build doesn't wait for them.
-
 ---
 
 ## 19. What was added to the design system
@@ -1507,7 +1502,7 @@ All built from existing tokens. No new colour, font, corner or shadow.
 | 22 Dec 2026 | Email boxes search the company's users by any letter, and accept any full address | Asked for by the owner, 13:37 IST | Typed text only |
 | 22 Dec 2026 | Conditions in "Only while" are joined by "and" only | A longer formula is easy to get wrong | "And / or" builder |
 | 22 Dec 2026 | Template Master by event; push and email on, SMS off | The owner | Fixed wording |
-| 22 Dec 2026 | Background-mode employees see no trace of monitoring in Work | PRD B5, F3 | A shorter version of the same text |
+| 22 Dec 2026 | Work carries no monitoring content for Background-mode employees; the notice tells them (DC-3) | PRD B5, F3 | A shorter version of the same text |
 
 ---
 
@@ -1517,7 +1512,7 @@ None blocks the build.
 
 | # | Question | Why it matters | Blocks build | Who answers | Raised |
 |---|---|---|---|---|---|
-| S-1 | Which SMS provider, at what cost, and who registers the sender and templates (DLT)? Same as A-5 | SMS stays off until then | No | The owner + Studio | 22 Dec 2026 |
+| S-1 | Which SMS provider, and who registers the sender and templates (DLT)? Same as A-5 | SMS stays off until then | No | The owner | 22 Dec 2026 |
 
 ---
 
@@ -1560,29 +1555,4 @@ None blocks the build.
 | Four states per screen | MET (sections 4 and 7) |
 | Design frozen | MET in the prototype, version `1797927072-f0de`, approved by the owner on 22 Dec 2026 |
 
-**GATE READY.** Only the Product Assistant signs it. The design was made in the prototype with his Console design system, not in Claude Design.
-
----
-
-```
-=== STUDIO SUMMARY → PRODUCT ASSISTANT ===
-Product: DayDesk (DD)
-Thread: DayDesk · Screens
-Date: 22 Dec 2026
-Stage: 4 · Branding & UI/UX Design (screen-list part)
-Output: docs/03-screens.md · version 1.2 · status Approved by the owner
-Gate check: every role's journeys listed — MET; every screen listed — MET; four states per screen — MET; design frozen — MET in prototype version 1797927072-f0de, approved by the owner 22 Dec 2026  →  GATE READY
-Decisions: 22 Dec 2026 — all Monitor and Work screens work on phones — owner — rejected: computer only; 22 Dec 2026 — console plain and separate — standard §24 — rejected: prototype look; 22 Dec 2026 — 12 rule types, notify by email, push and SMS — owner — rejected: email only; 22 Dec 2026 — Template Master for all messages, SMS off — owner — rejected: fixed wording; 22 Dec 2026 — Background-mode employees see no trace of monitoring — PRD B5, F3 — rejected: shorter text; 22 Dec 2026 — rule messages carry a link only — outside addresses skip permission checks — rejected: picture in the email; 22 Dec 2026 — copper only, no colour picker — simpler — rejected: changeable accent; 22 Dec 2026 — email boxes search users and accept any address — owner — rejected: typed text only
-Risks: PRD v5.1 is behind on 10 points — builder could follow old text — section 18 lists them and wins; task timer pausing when idle may be noticed in Background mode — low — accepted in PRD
-Open questions: S-1 — SMS provider and DLT — blocks build no — the owner + Studio
-Standard: v8.1 · [NN] conflicts: none · [DEFAULT] overrides: §8.1 — Settings opens on cards with search, owner's choice
-Tools and costs: SMS provider — rule SMS — unknown, off at start — spike needed no
-Spend above ₹50,000: none
-Key names introduced (names only): none
-Owner rule: never mention the owning company
-New terms taught: push notification; placeholder; DLT; scope picker; design freeze
-v2 ideas parked: changeable accent colour; sortable table columns
-Next step: write the build plan (06-build-plan.md) → where: DayDesk · Release plan
-=== END SUMMARY ===
-```
-
+**GATE READY.**

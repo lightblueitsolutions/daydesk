@@ -1,32 +1,15 @@
 # docs/04-architecture.md
 
-Changelog: v2.15 (23 Dec 2026): master key renamed `SUPABASE_SECRET_KEY`, as in the other products.
-Earlier: v2.14 (23 Dec 2026): authenticator key renamed `TOTP_ENCRYPTION_KEY`, as in the other products.
-Earlier: v2.13 (22 Dec 2026): `DEVICE_TOKEN_SIGNING_KEY` removed, live messages to a PC now carry only a wake-up (AD-25, new section 3.6); key formats and one Sentry name added.
-Earlier: v2.12 (22 Dec 2026): public browser push key renamed to match the other products.
-Earlier: v2.11 (22 Dec 2026): the two clean-up keys renamed to start with the vendor's name; naming rule added to section 8.
-Earlier: v2.10 (22 Dec 2026): one file bucket for the whole product (AD-24); preview links have no file key; two setting names added.
-Earlier: v2.9 (22 Dec 2026): section 6.1 says how the build carries on until email is set up.
-Earlier: v2.8 (22 Dec 2026): email goes through Zoho CPaaS (formerly ZeptoMail) instead of Resend (AD-23); new section 6.1.
-Earlier: v2.7 (22 Dec 2026): database changes reach production through Supabase's own GitHub connection (AD-21); lined up with the visible, disclosed program in the approved build plan (AD-22).
-Earlier: v2.6 (22 Dec 2026): approved by the owner; no design change.
-Earlier: v2.5 (22 Dec 2026): email recipients can be the company's users or outside addresses; newer prototype version.
-Earlier: v2.4 (22 Dec 2026): lined up with 03-screens.md v1: prototype version, sign-in screens, extra message events, page addresses for E5 and F6.
-Earlier: v2.3 (22 Dec 2026): the owner's Screens answers added: browser push and SMS, 12 rule types, Template Master delivery log, reporting manager, every screen on phones.
-Earlier: v2.2 (22 Dec 2026): section 21 now lists which defaults the customer can change.
-Earlier: v2.1 (22 Dec 2026): section 1.1 now says how the customer check stays fast (§13.2). No design change.
-Earlier: v2 (22 Dec 2026): Part B added at the owner's request, so the build can run without asking: decision rules, one-time owner tasks, columns, functions, messages, jobs, defaults, calculations, prototype matching, and all 98 version 1 stories mapped.
-Earlier: v1 (22 Dec 2026): first full draft, from the approved brief v4, PRD v5.1, tool map v1.5 and the owner's answers Q1 to Q9 in the "DayDesk · Architecture" thread.
+Changelog: v2.16 (23 Dec 2026): public edition. Some details are kept privately by the owner; nothing the build follows was removed.
 
 | | |
 |---|---|
 | Product | DayDesk (DD) |
 | Document | System Architecture (HLD & LLD) |
-| Version | 2.15 |
-| Date | 22 Dec 2026 |
+| Version | 2.16 |
+| Date | 23 Dec 2026 |
 | SaaS standard followed | v8.1 (16 Dec 2026) |
 | Status | Approved by the owner, 22 Dec 2026 |
-| Owner rule | Never mention the owning company |
 
 **HLD** (high-level design) is the big picture: the parts and how they connect. **LLD** (low-level design) is the detail: tables, rules, keys. Points Claude worked out itself were confirmed by the owner's approval on 22 Dec 2026. Q-numbers point to the owner's answers; § numbers point to the SaaS standard.
 
@@ -137,7 +120,7 @@ The organisation, PC and person on each row are filled in **by the server** from
 
 1. Offline: up to 7 days kept encrypted. If space runs out, the oldest screenshots go first and activity is kept.
 2. Times use server time. A PC clock more than 5 minutes wrong is flagged.
-3. Updates: 5% of PCs first, everyone after a clean day. The PC checks each update against a fingerprint from the server before installing, because the program is not code-signed yet.
+3. Updates: 5% of PCs first, everyone after a clean day. The PC checks each update against a fingerprint from the server before installing.
 4. Removal needs an approver's User ID and an emailed code (PRD B7).
 5. No kernel driver (a program part that runs inside Windows' core).
 6. The program always appears in the Windows Programs list as "DayDesk Device Manager" (`06-build-plan.md` DC-1).
@@ -365,14 +348,14 @@ Each is worked out **once per request**, not once per row (§13.2). Each table i
 1. **One sender part** sends everything. Supabase's Send Email Hook stays on and passes its emails to it; Supabase's own SMTP stays off. No screen calls Zoho directly.
 2. **Call Zoho's web address directly; don't use its SDK** (ready-made code). The [Node.js SDK](https://github.com/zoho/zoho-cpaas-node) is new and doesn't document an India address for email.
 3. **Address:** `EMAIL_API_URL`. The account is in India, and Zoho's docs give [cpaas.zoho.in for India](https://www.zoho.com/cpaas/help/api/multiple-data-centers.html) with [/v1.1/email](https://www.zoho.com/cpaas/help/api/email-sending.html) for sending. Older Zoho pages use a zeptomail address. Copy the one shown on the agent's API page; if the two differ, that page wins.
-4. **Key:** `ZOHO_CPAAS_EMAIL_KEY` is the send token of DayDesk's own agent (Zoho's name for a sending group). It can only send email. DayDesk never shares an agent with another product.
+4. **Key:** `ZOHO_CPAAS_EMAIL_KEY` is the send token of DayDesk's own agent (Zoho's name for a sending group). It can only send email.
 5. **Domain:** Zoho asks for [a DKIM record and a CNAME record](https://www.zoho.com/zeptomail/help/domains.html), and says SPF isn't needed because the CNAME covers it. Add a DMARC record too (§11.6). No real email before the domain shows as verified.
 6. **Open and click tracking stays off,** so sign-in links aren't rewritten.
 7. **Codes must never be crowded out.** Zoho sets a [daily limit per agent](https://www.zoho.com/zeptomail/help/email-limits.html) and refuses everything above it. DayDesk counts its own sends and holds back alerts, digests and reports at 80% of that limit, keeping the rest for codes, invitations and security emails. Held emails go out the next day; in-app messages are never held.
-8. **Credits:** prepaid, 10,000 emails each, and they [expire after 6 months](https://www.zoho.com/cpaas/help/subscription.html). Before the pilot, the owner turns on auto top-up, which needs a reviewed account and one earlier purchase. If credits run out, sign-in codes stop.
+8. **Never running out:** if the account runs out of credit, sign-in codes stop. The owner turns on automatic top-up before the pilot.
 9. **If sending breaks:** retried once, then the user sees "We couldn't send the email, try again", and Sentry gets it without the address. By hand only, Supabase SMTP can be switched on with a new token and the SMTP details on the agent's page, then switched off and the token cancelled.
 10. **Until the email account is ready,** the build carries on: automatic tests use a stand-in that records each email instead of sending it. Anything that needs a real email (invitations, codes, resets) is marked "not yet tested with real email" in `docs/progress.md`, and is tested to Gmail and Outlook before go-live. Codes are never shown on screen or written to logs instead.
-11. **Backup:** if Zoho won't accept daydesk.in, Resend Pro takes its place. Only the sender part, the key and the DNS records change.
+11. **Backup:** if Zoho won't accept daydesk.in, Resend takes its place. Only the sender part, the key and the DNS records change.
 
 ---
 
@@ -427,7 +410,7 @@ Each is worked out **once per request**, not once per row (§13.2). Each table i
 2. If a key is ever exposed, replace it that day. Deleting the message isn't enough.
 3. When you add a key on Vercel, tick only the environment in the table.
 4. `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` are **not needed**: Supabase applies database changes itself (section 9, rule 4), and the tests use a temporary database. Supabase's Vercel connection may also add older names such as `SUPABASE_SERVICE_ROLE_KEY`; the code never reads them.
-5. **Naming:** a key for an outside service starts with the vendor's name on Vercel. The token inside the vendor's account is named product-purpose: the two R2 tokens are `daydesk-production` (upload and view links) and `daydesk-cleanup` (deleting expired files). The Cloudflare TURN key is `daydesk-turn`, and the Sentry token is `daydesk-vercel-sourcemaps`.
+5. **Naming:** a key for an outside service starts with the vendor's name on Vercel. The token inside the vendor's account is named product-purpose, with a separate token for each purpose.
 
 ---
 
@@ -439,9 +422,9 @@ Each is worked out **once per request**, not once per row (§13.2). Each table i
 | **Preview link** | The production database, as **Demo Exports Private Limited** only | None | Look at a change before it goes live |
 | **Production** | The production database | The one bucket, `daydesk`, private | Customers |
 
-There is no staging database. This is the owner's decision and overrides the Studio's normal rule. **Risk:** a wrong database change reaches real data with no rehearsal on a full copy.
+There is no staging database, by the owner's decision (AD-05).
 
-**Rules that reduce the risk:**
+**Rules:**
 1. Preview links refuse sign-in to any customer except Demo Exports, and never hold the master key.
 2. The Windows program can't connect to a preview link.
 3. Every database change first runs on the temporary copy with all tests passing. **GitHub's automatic checks do this, not Supabase.** With "Automatic branching" off, Supabase tests nothing before a merge, so the main branch must refuse any merge whose checks haven't passed.
@@ -449,7 +432,7 @@ There is no staging database. This is the owner's decision and overrides the Stu
 5. Changes that remove or rewrite data are split: add the new, move the data, remove the old in a later release.
 6. Until the pilot's data goes in, the build may change the database freely. After that, any change that rewrites or removes existing customer data waits for the owner's yes and a confirmed backup from that day. **Both come before the merge**, because the merge itself applies the change.
 7. Demo Exports stays in production permanently, marked as demo, and is left out of usage totals.
-8. Alpha Testing (SIT) with Grokbot also runs inside Demo Exports, before the pilot's data goes in.
+8. Alpha Testing (SIT) also runs inside Demo Exports, before the pilot's data goes in.
 9. On preview links, Demo Exports users do two-factor by email code, because previews don't hold the key that unlocks authenticator secrets.
 10. **One file bucket (AD-24).** Each customer's files sit in that customer's own folder, Demo Exports included. The keys above work on this bucket only, never the whole Cloudflare account.
 11. **Preview links hold no file key,** so they can't open, add or delete any file. Where a file would show, the screen says "Files aren't available on preview links." This text never appears in production.
@@ -457,13 +440,13 @@ There is no staging database. This is the owner's decision and overrides the Stu
 
 ### 9.1 Backups
 
-| When | Database backup | Worst-case loss |
-|---|---|---|
-| Until just before the pilot | [Daily, kept 7 days](https://supabase.com/docs/guides/platform/backups), in the $25 plan | Up to 1 day |
-| From just before the pilot's data (Q6) | [PITR, 7 days](https://supabase.com/docs/guides/platform/manage-your-usage/point-in-time-recovery), about $100 a month | About 2 minutes |
+| When | Database backup |
+|---|---|
+| Until just before the pilot | [Daily](https://supabase.com/docs/guides/platform/backups) |
+| From just before the pilot's data (Q6) | [PITR](https://supabase.com/docs/guides/platform/manage-your-usage/point-in-time-recovery), 7 days |
 
 1. Restoring stops the product while it runs. Plan the time.
-2. **Files on R2 have no second copy.** If one is deleted, it is gone. Only the clean-up jobs can delete.
+2. **Files on R2:** only the clean-up jobs can delete.
 3. **Restore drill** (practice restore) before go-live: a backup is restored into a temporary project, checked, then deleted the same day (§19.3). It isn't a second working database.
 
 ---
@@ -491,35 +474,28 @@ There is no staging database. This is the owner's decision and overrides the Stu
 8. Targets: click response within 0.1 second; pages within 0.5 second for 95% of loads.
 9. Automatic tests use at least two customers and thousands of rows, and fail if a page gets slower than its limit.
 
-**Expected load at 3,000 PCs [Guessing]:** about 3 million rows a day and one check-in per PC per minute. Measure it during the pilot, then set the database size.
+**Expected load for every 1,000 PCs [Guessing]:** about 1 million rows a day and one check-in per PC per minute. Measure it during the pilot, then set the database size.
 
 ---
 
-## 12. Costs added at this stage
+## 12. Not in this copy
 
-$1 = ₹85, as in the tool map.
-
-| Item | Monthly | Note |
-|---|---|---|
-| PITR | about ₹8,500 | Starts just before the pilot; database size charges are extra |
-| Second database | ₹0 | Not used |
-
-**Spend above ₹50,000 a year:** PITR, about ₹1.02 lakh a year. It replaces nothing. It protects the pilot's data, and at ₹750 per PC it equals the income from about 12 PCs. At 10 customers of 30 PCs it is about ₹28 per PC per month.
+Kept privately by the owner. The build needs nothing from it.
 
 ---
 
 ## 13. Open questions
 
-None of these stops the build. It uses: A-1 off, A-2 the one-time exclusion step in the setup guide, A-3 yes, A-4 yes, A-5 SMS off.
+None of these stops the build. It uses: A-1 off, A-2 the allow-list step in the setup guide, A-3 yes, A-4 yes, A-5 SMS off.
 
 | # | Question | Why it matters | Blocks build | Who answers | Raised |
 |---|---|---|---|---|---|
 | A-1 | Spike #3 report: which signals can be limited to one Windows account? | Until then they stay off on employee-owned PCs (3.5) | No | The owner | 22 Dec 2026 |
 | A-2 | Spike #2 report: what did Defender do? | Setup guide and support steps | No | The owner | 22 Dec 2026 |
 | A-3 | **Closed, yes.** Is a temporary project for the restore drill allowed, given "one database"? | Proves backups work | No (go-live) | The owner | 22 Dec 2026 |
-| A-5 | Which SMS provider, and what does a message cost? | SMS stays off until then | No | The owner + Studio | 22 Dec 2026 |
+| A-5 | Which SMS provider? | SMS stays off until then | No | The owner | 22 Dec 2026 |
 | A-4 | **Closed, yes.** Does Demo Exports stay in production after go-live? | Preview links need it; §21 says no demo data | No | The owner | 22 Dec 2026 |
-| Q-3 | Is daydesk.in owned? | All addresses and email depend on it | No (needed in Stage 7) | The owner | 16 Dec 2026 |
+| Q-3 | **Closed, yes.** Is daydesk.in owned? | All addresses and email depend on it | No | The owner | 16 Dec 2026 |
 
 ---
 
@@ -568,7 +544,7 @@ If the prototype and PRD differ on **behaviour**, the PRD wins, unless a newer d
 1. A test fails: fix the code. Never skip or weaken a test (§18.3).
 2. Three different fixes fail: write the problem down, build the PRD's fallback if it has one, and continue with the next story.
 3. An outside service or key is missing: build and test against a stand-in, add it to `docs/progress.md`, and continue.
-4. The owner doesn't review code. So each milestone gets a second, fresh Claude review of the change for security and PRD match, and its findings are fixed before merging.
+4. Each milestone gets a second, fresh Claude review of the change for security and PRD match, and its findings are fixed before merging.
 
 ### 15.4 The four hard stops
 
@@ -581,15 +557,15 @@ The build stops and waits **only** for these. Everything else continues around t
 
 ## 16. What only the owner can do
 
-Do these once, before the build starts. Claude can't do them, because they need your identity, your card or your PC.
+Do these once, before the build starts. Claude can't do them, because they need your identity or your PC.
 
 | # | Task | Needed for |
 |---|---|---|
-| 1 | Buy or confirm daydesk.in and point it to Vercel and Zoho CPaaS | Addresses, email |
-| 2 | Open the DayDesk projects on Supabase (Mumbai), Vercel Pro, Sentry and Zoho CPaaS (India), and the Cloudflare account | Everything |
-| 3 | Create the empty GitHub repository, private | Code |
+| 1 | Point daydesk.in to Vercel and Zoho CPaaS | Addresses, email |
+| 2 | Open the DayDesk projects on Supabase (Mumbai), Vercel, Sentry, Zoho CPaaS (India) and Cloudflare | Everything |
+| 3 | Create the empty GitHub repository | Code |
 | 4 | Paste the keys from section 8 into the places named there | Everything |
-| 5 | Keep one Windows 10 and one Windows 11 PC on, with Claude Code desktop, during the Windows program milestones | Building and testing the program |
+| 5 | Keep a Windows PC on during the Windows program milestones | Building and testing the program |
 | 6 | Save the Product ID and set up your own console sign-in | Console |
 | 7 | At the end: sign in, click through, say go live | Go-live |
 
@@ -739,7 +715,7 @@ Items marked * come from the PRD, tool map or prototype. The rest were proposed 
 | Task statuses | To do, In progress, In review, Done |
 | Priorities | Low, Normal, High, Urgent |
 | Starter templates | 4 neutral boards (General project, Recurring operations, Client work, Hiring), 5 to 8 plain tasks each. Closes PRD Q-13 for the build |
-| Yearly discount | 0% until the owner sets one |
+| Yearly discount | 0% until one is set in the console |
 | Support contact shown to customers | support@daydesk.in |
 
 ## 22. How the numbers are worked out
@@ -885,10 +861,4 @@ All 98 version 1 stories. "Screen" is the page name in the prototype source. The
 
 ## 25. What must exist before the build starts
 
-| # | Item | State on 22 Dec 2026 |
-|---|---|---|
-| 1 | PRD | Ready (v5.1) |
-| 2 | This document | Ready (approved) |
-| 3 | Screens frozen and `03-screens.md` | Ready (v1.2, approved) |
-| 4 | `06-build-plan.md` | **Not started** |
-| 5 | Section 16 tasks 1 to 6 | **Not done** |
+The PRD, this document, the frozen screens with `03-screens.md`, and `06-build-plan.md`. All are ready. What the build is still waiting for is in `docs/progress.md`.

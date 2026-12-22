@@ -1,33 +1,32 @@
 # docs/06-build-plan.md
 
-Changelog: v1.6 (23 Dec 2026): M6 wakes a PC with an empty message, no signing key (AD-25). v1.5 (23 Dec 2026): start text records the owner's order on merges and production releases. v1.4 (22 Dec 2026): one file bucket; file screens are checked on production as Demo Exports, not on previews (AD-24). v1.3 (22 Dec 2026): email through Zoho CPaaS instead of Resend (AD-23). v1.2 (22 Dec 2026): section 2 rule 10 and M0.1 say how database changes reach production (AD-21). v1.1 (22 Dec 2026): daydesk.in confirmed bought (Q-3 closed); agent named "DayDesk Device Manager" (DC-1); M18 site rules can Block or Allow-and-alert in both modes; approved by the owner 22 Dec 2026. v1 (22 Dec 2026): first full build plan. DayDesk is built as a **disclosed** monitoring product (the owner's decision, 22 Dec 2026): the program is visible to the person on the PC and staff are told their company PC is monitored. This replaces the earlier hidden design. Supersedes the partial `06-build-plan-work.md`.
+Changelog: v1.7 (23 Dec 2026): public edition. Some details are kept privately by the owner; nothing the build follows was removed. DayDesk is built as a **disclosed** monitoring product: the program is visible to the person on the PC and staff are told their company PC is monitored.
 
 | | |
 |---|---|
 | Product | DayDesk (DD) |
 | Document | Release & sprint plan (full product) |
-| Version | 1.6 |
-| Date | 22 Dec 2026 |
+| Version | 1.7 |
+| Date | 23 Dec 2026 |
 | SaaS standard followed | v8.1 (16 Dec 2026) |
 | Status | Approved by the owner, 22 Dec 2026 |
-| Owner rule | Never mention the owning company |
-| Built from | 01-prd.md v5.1, 02-tool-map.md v1.5, 03-screens.md v1.2, 04-architecture.md v2.15, 05-decisions.md v9, prototype version 1797927072-f0de |
+| Built from | 01-prd.md, 02-tool-map.md, 03-screens.md, 04-architecture.md, 05-decisions.md, prototype version 1797927072-f0de |
 
 ---
 
 ## 1. The design change that makes DayDesk disclosed
 
-DayDesk keeps every capability it was designed with. What changes is that a person on a monitored PC can tell the program is there and has been told the PC is monitored. These seven changes replace the hidden parts of the earlier design. **They belong in `05-decisions.md` and `01-prd.md` too; those are updated in their own threads. For the build, this section wins.**
+A person on a monitored PC can tell the program is there and has been told the PC is monitored. These seven rules say how. **For the build, this section wins over any older wording in the other documents.**
 
-| # | Change | Replaces |
+| # | Rule | Wins over |
 |---|---|---|
-| DC-1 | The program is always listed in the Windows installed-programs list under its real name, "DayDesk Device Manager". | The "hide from the Programs list" goal (Feasibility spike #4); PRD B5 "not in the normal Programs list" |
-| DC-2 | "Background mode" becomes **Quiet mode**: no pop-ups or tray menu bother the person, but the program is listed (DC-1) and the person was told (DC-3). It is not invisible. | PRD B5 "no icon, window, pop-up, tray or taskbar item" as a secrecy goal |
-| DC-3 | A one-time **monitoring notice** when a PC is set up and at the first Windows sign-in on a monitored account: it says the PC is company-owned and monitored, lists what is captured (including that screens may be viewed live), names the employer as the controller, and is acknowledged. | PRD "no consent/notice screen" |
-| DC-4 | The program does **not** try to get past antivirus. It is code-signed before the pilot and openly added to the customer's allow-list. Defender seeing it is fine. | Tool-map posture "runs unsigned so it isn't caught"; Feasibility spike #2 as an evasion test |
-| DC-5 | DayDesk ships a short **data-protection notice** and records the employer's lawful basis (monitoring of company devices for work). Retention limits already in the PRD stay. | The earlier instruction to set the data-protection law aside, for this version |
-| DC-6 | When a site is blocked: in Interactive mode a page says it is blocked by company policy and names DayDesk; in Quiet mode the site simply doesn't open, with no pop-up. Blocking itself works in both modes. | PRD "In Background mode the site doesn't open and DayDesk's name isn't shown" as a secrecy goal |
-| DC-7 | Live view: the one-time notice (DC-3) states that screens may be viewed live. No separate secrecy ("never any sign on the employee's PC") is designed in. | PRD D5 "never any sign on the employee's PC" as a secrecy goal |
+| DC-1 | The program is always listed in the Windows installed-programs list under its real name, "DayDesk Device Manager". | PRD B5, 03-screens.md section 12 |
+| DC-2 | "Background mode" becomes **Quiet mode**: no pop-ups or tray menu bother the person, but the program is listed (DC-1) and the person was told (DC-3). It is not invisible. | PRD B5 |
+| DC-3 | A one-time **monitoring notice** when a PC is set up and at the first Windows sign-in on a monitored account: it says the PC is company-owned and monitored, lists what is captured (including that screens may be viewed live), names the employer as the controller, and is acknowledged. | Any wording that says no notice is shown |
+| DC-4 | The program does **not** try to get past antivirus. It is code-signed before the pilot and openly added to the customer's allow-list. Defender seeing it is fine. | — |
+| DC-5 | DayDesk ships a short **data-protection notice** and records the employer's lawful basis (monitoring of company devices for work). Retention limits already in the PRD stay. | — |
+| DC-6 | When a site is blocked: in Interactive mode a page says it is blocked by company policy and names DayDesk; in Quiet mode the site simply doesn't open, with no pop-up. Blocking itself works in both modes. | PRD E3, 03-screens.md section 12 |
+| DC-7 | Live view: the one-time notice (DC-3) states that screens may be viewed live. | PRD D5, J6 |
 
 Unchanged: screenshots, activity, app and site history, typing and click counts, live view, recordings, screen text, print, scans, USB, network, location, failed sign-ins, all reports, rules and alerts, and the full admin and manager view. Employee-owned (BYOD) PCs keep AD-13: whole-PC signals stay off there until spike #3's report is read.
 
@@ -38,7 +37,7 @@ Unchanged: screenshots, activity, app and site history, typing and click counts,
 **A milestone is a finished, clickable slice of the product.** This plan has 38, in eight groups. Two groups (the website and the Windows program) can be built at the same time after the foundation.
 
 1. The build decides by `04-architecture.md` section 15 and logs each choice in `docs/decision-log.md`.
-2. The owner approves this plan once. He doesn't review code or approve milestones, and tests at the end (his order, 22 Dec 2026, AD-14).
+2. The owner approves this plan once and tests at the end (AD-14).
 3. Every change is a pull request (a proposed change, checked before it joins the product). It merges only when all checks pass.
 4. A fresh Claude reviews each milestone for security and PRD match; findings are fixed before the merge (AD-15 keeps the four hard stops).
 5. **Database part first, screens second.** One database, so a preview can't show a screen whose table hasn't reached production. Each milestone adds its tables and rules first, then its screens. Previews also have no files (AD-24), so screenshots, recordings and attachments are tested with stand-in files, then checked on production as Demo Exports.
@@ -61,22 +60,16 @@ Unchanged: screenshots, activity, app and site history, typing and click counts,
 
 ## 3. What the owner does before day one
 
-These need his identity, his card or his PCs. Key **names** only; values go straight into the tool, never into chat.
+These need his identity or his PCs. Key **names** only; values go straight into the tool, never into chat.
 
 | # | Task | Why |
 |---|---|---|
-| 1 | Confirm he owns daydesk.in (Q-3) and can set its records; point it at Vercel and Zoho CPaaS | Addresses, email |
-| 2 | Open the Supabase project (Mumbai), Vercel Pro, Sentry, Zoho CPaaS (India) and the Cloudflare account (R2 files + TURN live video) | The product runs on them |
-| 3 | Create the private GitHub repository | Code |
-| 4 | Check the GitHub plan: protecting the main branch of a private repo [needs a paid plan](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches); automatic checks have a [monthly compute limit](https://docs.github.com/en/billing/concepts/product-billing/github-actions) a long unattended build can exceed | Checks and branch protection |
-| 5 | Paste the keys in `04-architecture.md` section 8 into the places named there | Everything |
-| 6 | Keep one Windows 10 and one Windows 11 PC on, awake, with Claude Code desktop and Remote Control, during the Windows milestones (M1–M7, M13, M14) | The Windows program can't be built or tested from the cloud |
-| 7 | Save the Product ID and set up the console sign-in | Console |
-| 8 | At the end: sign in, click through, say go live | Go-live |
-
-**Honest limit on "no interference":** Claude Code's auto mode [blocks some actions by default](https://code.claude.com/docs/en/permission-modes) — production releases, production database changes, and merging a pull request no person has approved. When it blocks one, the work can pause until the owner answers. Expect some questions, mostly in M0 and at the first production release. When a usage limit is reached, a cloud thread [waits and continues on its own when the limit resets](https://code.claude.com/docs/en/claude-projects); leave "Continue threads automatically" on.
-
-**Biggest schedule risk:** the Windows program needs the owner's Windows PCs on and awake. If they are off, the Windows milestones wait; the website milestones carry on.
+| 1 | Point daydesk.in at Vercel and Zoho CPaaS | Addresses, email |
+| 2 | Open the Supabase, Vercel, Sentry, Zoho CPaaS and Cloudflare accounts | The product runs on them |
+| 3 | Paste the keys in `04-architecture.md` section 8 into the places named there | Everything |
+| 4 | Keep a Windows PC on and awake during the Windows milestones (M1–M7, M13, M14) | The Windows program can't be built or tested from the cloud |
+| 5 | Save the Product ID and set up the console sign-in | Console |
+| 6 | At the end: sign in, click through, say go live | Go-live |
 
 ---
 
@@ -139,7 +132,7 @@ Size is in sessions (one working run of Claude Code). Over two sessions, it spli
 - **Tests:** (1) Given a username used by another customer, when typed, then "This username is already used in DayDesk." (2) Given a Manager limited to one location, when they open User Master, then people elsewhere don't appear. (3) Given the only Super Admin, when someone deactivates them, then "You can't deactivate the only Super Admin. Hand over first." (4) Given a first location saved, when the checklist opens, then that step is ticked. (5) Given the audit trail, when an Employee opens its address, then S79.
 - **Done when:** the scope picker does locations, areas, teams, chosen people and exclusions; the 8-digit User ID never changes; deactivated people keep their history.
 
-### Group B — Windows program and capture (after M0.3; needs the owner's Windows PCs)
+### Group B — Windows program and capture (after M0.3; needs a Windows PC)
 
 Each milestone that uses an unproven Windows ability starts with a short trial on a real PC; if it fails three ways, the build writes the PRD's fallback and carries on (section 15.3).
 
@@ -401,7 +394,7 @@ Each milestone that uses an unproven Windows ability starts with a short trial o
 - **Stories:** J8.
 - **Tables and rules:** `ai_connections`, `ai_activity`, `roles`. `role_save`.
 - **Tests:** (1) Given a role without the AI right, when a user opens the connector page, then it is off for them. (2) Given a connected assistant, when it reads data, then every read is written to `ai_activity`. (3) Given a user's own switch off, when set, then their assistant can't connect. (4) Given the connector, when it asks for data, then the same four security checks apply as to a person.
-- **Done when:** it is off for every role but Super Admin to start; it is the first thing to drop if time is short before the pilot; the address follows the standard's `<product domain>/connect-ai`.
+- **Done when:** it is off for every role but Super Admin to start; the address follows the standard's `<product domain>/connect-ai`.
 
 ---
 
@@ -452,11 +445,11 @@ Each milestone that uses an unproven Windows ability starts with a short trial o
 
 ## 6. After the build
 
-1. **Alpha Testing (SIT):** Grokbot goes through every journey inside Demo Exports Private Limited, before any pilot data. Findings fixed and retested.
-2. **The owner's own test:** he clicks through section 5 on his computer, his phone and his Windows PCs.
-3. **Beta/UAT Pilot:** PITR on first (M30), then the pilot client's data goes in. From then, any change that rewrites or removes real data is a hard stop (AD-15).
-4. **Go-Live:** a hard stop; waits for the owner.
-5. **Maintenance Support & Growth (AMC):** the code-signing certificate is bought before the first paying customer after the pilot; SMS is turned on once a provider and DLT templates are set (A-5).
+1. **Alpha Testing (SIT):** automatic testers go through every journey inside Demo Exports Private Limited. Findings fixed and retested.
+2. **The owner's own test:** he clicks through section 5 on a computer, a phone and a Windows PC.
+3. **Pilot:** PITR on first (M30), then real data goes in. From then, any change that rewrites or removes real data is a hard stop (AD-15).
+4. **Go-live:** a hard stop; waits for the owner.
+5. **Later:** SMS is turned on once a provider and DLT templates are set (A-5).
 
 ---
 
@@ -468,18 +461,9 @@ Each milestone that uses an unproven Windows ability starts with a short trial o
 
 ---
 
-## 8. Risks
+## 8. When something can't be built as written
 
-| Risk | Impact | Plan |
-|---|---|---|
-| One database, no staging (owner's decision, AD-05) | A wrong change reaches live data | Fake data only until the pilot; every change tested on the temporary copy; data-removing changes split (add, move, remove) |
-| No person reviews the code (owner's decision, AD-14) | A mistake could go live unseen | A test for every PRD line; a fresh Claude review per milestone; M30 before any real customer |
-| The Windows program needs the owner's PCs on | Windows milestones wait | Website milestones carry on; queue the Windows tests |
-| Unproven Windows abilities (full web address, page images, blocking, failed sign-ins) | A feature may not work as written | Each gets a short trial first; the PRD fallback if it fails three ways |
-| The build pauses on a blocked action or a monthly limit | Work waits | Section 3; settle accounts, plans and keys before day one |
-| Unsigned program until the first paying customer | Windows warnings; some IT may refuse it | DC-4: visible and allow-listed, not hidden; certificate before the first paying customer |
-
-**Spend above ₹50,000 a year:** PITR, about ₹1.02 lakh a year, already recorded in `04-architecture.md` section 12. It protects the pilot's data. An external VAPT reviewer's quote (M30) and the code-signing certificate come later; bring each here before paying.
+Each unproven Windows ability (full web address, page images, blocking, failed sign-ins) gets a short trial first; the PRD fallback is built if it fails three ways. If one group waits, the others carry on.
 
 ---
 
@@ -487,10 +471,10 @@ Each milestone that uses an unproven Windows ability starts with a short trial o
 
 | # | Question | Recommended | Blocks build | Who answers |
 |---|---|---|---|---|
-| Q-3 | Is daydesk.in owned? | **Closed: bought, 22 Dec 2026.** Still point its records at Vercel and Zoho CPaaS (section 3, task 1) | No | The owner |
+| Q-3 | Is daydesk.in owned? | **Closed: yes, 22 Dec 2026.** Still point its records at Vercel and Zoho CPaaS (section 3, task 1) | No | The owner |
 | DC-a | Exact words of the monitoring notice and the data-protection notice (DC-3, DC-5) | Claude drafts neutral wording; the owner edits | No | The owner |
 | A-1 | Spike #3 report: which signals can be limited to one Windows account | Whole-PC signals stay off on BYOD until read | No | The owner |
-| A-5 | SMS provider and cost | SMS stays off | No | The owner + Studio |
+| A-5 | SMS provider | SMS stays off | No | The owner |
 
 The build uses the recommended answers if these aren't given, except Q-3.
 
@@ -509,27 +493,13 @@ The build uses the recommended answers if these aren't given, except Q-3.
 | §16 Industry neutrality [NN] | Met: neutral types and boards; no industry-specific items |
 | §24 Console contents [NN] | Owner-approved Usage-page exception (AD-08) |
 | [NN] conflicts | None open |
-| [DEFAULT] overrides | §2.5 wizard → checklist (A2). §4.1 files, §14/§21 demo data, §19.1 one database: in 05-decisions.md. **New: the disclosure changes DC-1 to DC-7 set aside the earlier hidden-mode and no-notice choices; record them in 05-decisions.md and the PRD in their threads.** |
+| [DEFAULT] overrides | §2.5 wizard → checklist (A2). §4.1 files, §14/§21 demo data, §19.1 one database: in 05-decisions.md. The disclosure rules DC-1 to DC-7 are AD-22. |
 
 ---
 
-## 11. Text that starts the build
+## 11. How the build was started
 
-The owner pastes this into the new Claude Code project after he approves this plan and finishes section 3.
-
-> Build DayDesk from the documents in `docs/`. Start with `docs/06-build-plan.md` and follow it from M0.1 to M31 in the groups it sets out; the website and Windows groups can run together after the foundation. When documents disagree, use `docs/04-architecture.md` section 15.1, and treat section 1 of the build plan (the disclosure changes DC-1 to DC-7) as winning over the older hidden-mode wording in the PRD. When something isn't written down, use section 15.2 and log the choice in `docs/decision-log.md`.
->
-> DayDesk is a **disclosed** monitoring product. The Windows program is always listed in the installed-programs list under its real name, a one-time notice tells the person the PC is monitored and what is captured, and the program never tries to hide from the person or get past antivirus. Never build a hidden, undetectable or consent-free mode.
->
-> Copy the look from the frozen prototype (version 1797927072-f0de). Never mention the company that owns DayDesk. Use made-up data only, inside Demo Exports Private Limited.
->
-> For each milestone: write its tests first, build it, get a fresh Claude review, fix the findings, update `docs/progress.md`, and merge only when every check passes. Never skip or weaken a test.
->
-> Database changes reach production by one route only: Supabase's own GitHub connection ("Deploy to production") applies the files in `supabase/migrations` when a pull request merges into `main`. Never add a second job that applies them, and never apply them by hand. Test every change on GitHub's temporary database before the merge. Once M0.1's checks exist, confirm that `main` is protected with those checks required; don't make "Supabase Preview" a required check. Once the pilot's data is in, get the owner's yes before merging any change that rewrites or removes data.
->
-> **Standing approval from the owner (his order of 22 Dec 2026, 1:52 PM IST):** in the `daydesk` repository, Claude merges its own pull requests into `main` without his review once every required check has passed, including pull requests with files in `supabase/migrations`. Each merge releases the website to production on Vercel (project `daydesk`) and applies the database change to production on Supabase (project `daydesk`). This doesn't cover the four hard stops, merging with a failed or skipped check, or any other repository or project.
->
-> Stop and wait for the owner only for the four hard stops in `docs/04-architecture.md` section 15.4. If an action is blocked, say what it is and carry on with other work that doesn't need it.
+The owner's start text and his standing approval are kept in the project's own instructions. The rules in it are the ones in sections 1 and 2.
 
 ---
 
