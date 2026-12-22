@@ -4,6 +4,8 @@ import { siteHost } from "@/lib/database/visitor";
 import { AppFrame } from "@/frame/app-frame";
 import type { FrameProps } from "@/frame/types";
 import { getMe } from "@/modules/me/data";
+import { countPcsToSettle } from "@/modules/pcs/data";
+import { mayOpenPcs } from "@/modules/pcs/pc";
 import { signOut } from "@/modules/sign-in/actions";
 import { arrivedCookie, firstPage, siteAddress } from "@/modules/sign-in/addresses";
 
@@ -13,9 +15,17 @@ export const instant = false;
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const [me, host, jar] = await Promise.all([getMe(), siteHost(), cookies()]);
   const mayMonitor = me.rights.includes("monitoring.view");
+  const seesPcs = mayOpenPcs(me.rights);
   const modules: FrameProps["modules"] = [
     ...(mayMonitor
-      ? [{ key: "mon", label: "Monitor", icon: "screen" as const, href: `${siteAddress("monitor", host)}${firstPage}` }]
+      ? [
+          {
+            key: "mon",
+            label: "Monitor",
+            icon: "screen" as const,
+            href: `${siteAddress("monitor", host)}${seesPcs ? "/mon-pcs" : firstPage}`,
+          },
+        ]
       : []),
     { key: "work", label: "Work", icon: "board", href: `${siteAddress("work", host)}${firstPage}` },
   ];
@@ -35,6 +45,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       }}
       username={me.username}
       userNumber={me.user_number}
+      // Not waited for: the page must not hang on a number in the menu.
+      pcsToSettle={seesPcs ? countPcsToSettle() : undefined}
       arrived={
         arrived &&
         `Signed in as ${me.name}${arrived === "work-instead" ? " · Monitoring is not part of this role, so Work opened" : ""}`
