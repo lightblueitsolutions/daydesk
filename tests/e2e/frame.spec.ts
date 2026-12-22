@@ -3,6 +3,13 @@ import type axe from "axe-core";
 import { holdStill } from "../pictures/compare";
 
 const phone = { width: 360, height: 740 };
+
+/** Opens a page and waits until it answers to clicks and keys. The clock shows only from then on. */
+async function visit(page: Page, address: string) {
+  await page.goto(address);
+  await expect(page.locator(".topbar .tclock")).toHaveText(/\d\d:\d\d/);
+}
+
 const toast = (page: Page) => page.locator(".toast.on");
 
 test("an address that doesn't exist shows Page not found with a button home", async ({ page }) => {
@@ -16,7 +23,7 @@ test("an address that doesn't exist shows Page not found with a button home", as
 });
 
 test("every menu link can be reached and opened with a keyboard alone", async ({ page }) => {
-  await page.goto("/fixtures/not-found");
+  await visit(page, "/fixtures/not-found");
   const focused = () =>
     page.evaluate(() => {
       const element = document.activeElement as HTMLElement;
@@ -47,7 +54,7 @@ test("every menu link can be reached and opened with a keyboard alone", async ({
 });
 
 test("the page the person is on is marked in the menu", async ({ page }) => {
-  await page.goto("/fixtures/teams");
+  await visit(page, "/fixtures/teams");
   await expect(page.locator('.tree [aria-current="page"]')).toHaveText("Teams");
   await expect(page.locator('.rail [aria-current="true"]')).toHaveText("Monitor");
 });
@@ -55,7 +62,7 @@ test("the page the person is on is marked in the menu", async ({ page }) => {
 test("light or dark view follows the device, then the person's choice, and is remembered", async ({ page }) => {
   const view = () => page.evaluate(() => document.documentElement.dataset.theme);
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.goto("/fixtures/not-found");
+  await visit(page, "/fixtures/not-found");
   expect(await view()).toBe("dark");
   await page.getByRole("button", { name: "Switch light or dark" }).click();
   expect(await view()).toBe("light");
@@ -65,7 +72,7 @@ test("light or dark view follows the device, then the person's choice, and is re
 });
 
 test("a menu group stays as the person left it", async ({ page }) => {
-  await page.goto("/fixtures/not-found");
+  await visit(page, "/fixtures/not-found");
   const group = page.locator(".tree details").filter({ hasText: "Overview" }).first();
   await expect(group).toHaveAttribute("open", "");
   await group.locator("summary").click();
@@ -74,12 +81,9 @@ test("a menu group stays as the person left it", async ({ page }) => {
 });
 
 test("Ctrl K goes to search, and Enter opens the results", async ({ page }) => {
-  await page.goto("/fixtures/not-found");
-  // Repeated because the first press can come before the page is ready for it.
-  await expect(async () => {
-    await page.keyboard.press("Control+k");
-    await expect(page.getByRole("searchbox", { name: "Search" })).toBeFocused({ timeout: 500 });
-  }).toPass();
+  await visit(page, "/fixtures/not-found");
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("searchbox", { name: "Search" })).toBeFocused();
   await page.keyboard.type("Meera P");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/search?q=Meera+P");
@@ -87,7 +91,7 @@ test("Ctrl K goes to search, and Enter opens the results", async ({ page }) => {
 
 test("the clock ticks in the chosen location's time zone", async ({ page }) => {
   await page.clock.install({ time: "2026-12-22T11:40:30+05:30" });
-  await page.goto("/fixtures/not-found");
+  await visit(page, "/fixtures/not-found");
   const clock = page.locator(".topbar .tclock");
   await expect(clock).toHaveText("11:40IST");
   await page.clock.runFor(31_000);
@@ -100,7 +104,7 @@ test("the clock ticks in the chosen location's time zone", async ({ page }) => {
 });
 
 test("Refresh asks for fresh data and keeps the page as it was", async ({ page }) => {
-  await page.goto("/fixtures/not-found");
+  await visit(page, "/fixtures/not-found");
   await page.locator(".tree details").filter({ hasText: "Screens" }).first().locator("summary").click();
   const asked = page.waitForRequest((request) => request.url().includes("/fixtures/not-found"));
   await page.getByRole("button", { name: "Refresh" }).click();
@@ -117,7 +121,7 @@ for (const [what, act] of [
   ],
 ] as const) {
   test(`${what} without internet says so and keeps the page`, async ({ page, context }) => {
-    await page.goto("/fixtures/teams");
+    await visit(page, "/fixtures/teams");
     await page.getByRole("button", { name: "New team" }).click();
     await page.keyboard.press("Escape");
     await context.setOffline(true);
@@ -129,7 +133,7 @@ for (const [what, act] of [
 }
 
 test("a Sign Out that fails says so, and the person stays where they are", async ({ page }) => {
-  await page.goto("/fixtures/not-found");
+  await visit(page, "/fixtures/not-found");
   await page.route("**/fixtures/not-found", (route) => route.abort());
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(toast(page)).toHaveText("Couldn't sign out. Try again.");
@@ -142,7 +146,7 @@ test("a Sign Out that fails says so, and the person stays where they are", async
 });
 
 test("the first Tab offers to skip the menu", async ({ page }) => {
-  await page.goto("/fixtures/teams");
+  await visit(page, "/fixtures/teams");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to the page" })).toBeFocused();
   await page.keyboard.press("Enter");
@@ -151,14 +155,14 @@ test("the first Tab offers to skip the menu", async ({ page }) => {
 });
 
 test("the search box shows when the keyboard is in it", async ({ page }) => {
-  await page.goto("/fixtures/teams");
+  await visit(page, "/fixtures/teams");
   await page.getByRole("searchbox").focus();
   expect(await page.locator(".hsearch").evaluate((box) => getComputedStyle(box).outlineStyle)).toBe("solid");
 });
 
 test("a new version shows the update bar, and Update loads it", async ({ page }) => {
   await page.clock.install();
-  await page.goto("/fixtures/not-found");
+  await visit(page, "/fixtures/not-found");
   await expect(page.getByText("New update available")).toHaveCount(0);
   await page.route("**/api/version", (route) => route.fulfill({ json: { version: "newer" } }));
   await page.clock.runFor(5 * 60_000 + 1000);
@@ -169,7 +173,7 @@ test("a new version shows the update bar, and Update loads it", async ({ page })
 });
 
 test("a closed banner stays closed", async ({ page }) => {
-  await page.goto("/fixtures/not-found");
+  await visit(page, "/fixtures/not-found");
   await page.getByRole("button", { name: "Close banner" }).click();
   await expect(page.locator(".topban")).toHaveCount(0);
   // Not even for a moment: the server already leaves it out.
@@ -198,10 +202,10 @@ for (const theme of ["light", "dark"] as const) {
       expect.soft(problems, where).toEqual([]);
     };
     for (const scene of ["not-found", "teams", "loading", "empty", "error"]) {
-      await page.goto(`/fixtures/${scene}`);
+      await visit(page, `/fixtures/${scene}`);
       await check(scene);
     }
-    await page.goto("/fixtures/teams");
+    await visit(page, "/fixtures/teams");
     for (const [panel, name] of [
       ["Notifications", /^Notifications/],
       ["Profile", /Arjun · DEX-0101/],
@@ -216,7 +220,7 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 test("the bell shows what is waiting and stops counting it", async ({ page }) => {
-  await page.goto("/fixtures/not-found");
+  await visit(page, "/fixtures/not-found");
   const bell = page.getByRole("button", { name: /^Notifications/ });
   await expect(bell).toHaveText("7");
   await bell.click();
@@ -229,7 +233,7 @@ test("the bell shows what is waiting and stops counting it", async ({ page }) =>
 });
 
 test("the profile panel shows who is signed in, with Sign Out", async ({ page }) => {
-  await page.goto("/fixtures/not-found");
+  await visit(page, "/fixtures/not-found");
   await page.getByRole("button", { name: /Arjun · DEX-0101/ }).click();
   const panel = page.getByRole("dialog", { name: "Profile" });
   await expect(panel.getByRole("link", { name: "My profile" })).toHaveAttribute("href", "/me-profile");
@@ -240,7 +244,7 @@ test("the profile panel shows who is signed in, with Sign Out", async ({ page })
 test.describe("a pop-up form", () => {
   const popup = (page: Page) => page.getByRole("dialog", { name: "New team" });
   const open = async (page: Page) => {
-    await page.goto("/fixtures/teams");
+    await visit(page, "/fixtures/teams");
     await page.getByRole("button", { name: "New team" }).click();
     return popup(page);
   };
@@ -388,7 +392,7 @@ test.describe("a pop-up form", () => {
 });
 
 test("a screen that fails says so, and Try again brings it back", async ({ page }) => {
-  await page.goto("/fixtures/crash");
+  await visit(page, "/fixtures/crash");
   const problem = page.getByRole("alert").filter({ hasText: "Couldn't load this page." });
   await expect(problem).toContainText("We've logged it for support.");
   await expect(page.locator(".rail")).toBeVisible();
@@ -398,7 +402,7 @@ test("a screen that fails says so, and Try again brings it back", async ({ page 
 
 test("a table row opens its record by click and by keyboard", async ({ page }) => {
   for (const how of ["click", "keyboard"]) {
-    await page.goto("/fixtures/teams");
+    await visit(page, "/fixtures/teams");
     const row = page.getByRole("row", { name: /Accounts/ });
     if (how === "click") {
       const cell = (await row.getByText("Head Office, Mumbai Branch").boundingBox())!;
@@ -415,7 +419,7 @@ test.describe("on a phone", () => {
   test.use({ viewport: phone, hasTouch: true });
 
   test("the menu slides in, closes, and takes nobody by surprise", async ({ page }) => {
-    await page.goto("/fixtures/not-found");
+    await visit(page, "/fixtures/not-found");
     const menu = page.locator(".side");
     const link = page.getByRole("link", { name: "Working now" });
     await expect(link).toBeHidden();
@@ -434,7 +438,7 @@ test.describe("on a phone", () => {
   });
 
   test("the menu works with a keyboard", async ({ page }) => {
-    await page.goto("/fixtures/not-found");
+    await visit(page, "/fixtures/not-found");
     const button = page.getByRole("button", { name: "Open menu" });
     await expect(button).toHaveAttribute("aria-expanded", "false");
     await button.focus();
@@ -451,7 +455,7 @@ test.describe("on a phone", () => {
   });
 
   test("search opens over the bar and works", async ({ page }) => {
-    await page.goto("/fixtures/not-found");
+    await visit(page, "/fixtures/not-found");
     await page.getByRole("searchbox", { name: "Search" }).click();
     await expect
       .poll(async () => (await page.getByRole("searchbox", { name: "Search" }).boundingBox())!.width)
@@ -462,7 +466,7 @@ test.describe("on a phone", () => {
   });
 
   test("a pop-up fills the screen", async ({ page }) => {
-    await page.goto("/fixtures/teams");
+    await visit(page, "/fixtures/teams");
     await page.getByRole("button", { name: "New team" }).click();
     expect(await page.locator(".ov .box").boundingBox()).toEqual({ x: 0, y: 0, ...phone });
   });
@@ -472,7 +476,7 @@ for (const width of [360, 768]) {
   test(`at ${width} px nothing scrolls sideways and everything tapped is at least 44 px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 740 });
     for (const address of ["/fixtures/not-found", "/fixtures/teams", "/fixtures/error", "/no-such-page"]) {
-      await page.goto(address);
+      await (address.startsWith("/fixtures") ? visit(page, address) : page.goto(address));
       expect(await page.evaluate(() => document.documentElement.scrollWidth), address).toBe(width);
       expect(await tooSmall(page.locator("body")), address).toEqual([]);
       const menu = page.getByRole("button", { name: "Open menu" });
@@ -482,7 +486,7 @@ for (const width of [360, 768]) {
         expect(await tooSmall(page.locator(".side")), `${address} menu`).toEqual([]);
       }
     }
-    await page.goto("/fixtures/teams");
+    await visit(page, "/fixtures/teams");
     await page.getByRole("button", { name: "New team" }).click();
     expect(await tooSmall(page.getByRole("dialog"))).toEqual([]);
   });
