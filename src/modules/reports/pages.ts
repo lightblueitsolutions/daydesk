@@ -1,3 +1,4 @@
+import { results, whatOf, type Entry } from "@/modules/ai/activity";
 import type { Cell } from "@/lib/files/cell";
 import { duration } from "@/lib/formats";
 import {
@@ -184,6 +185,17 @@ export const checkColumns = (task: string, timeZone: string): AnyColumn[] =>
     { head: "Why flagged", cell: (line) => text(whyOf(line)) },
     { head: "Decision", cell: (line) => text(decisionOf(line)) },
   ] satisfies ReportColumn<CheckLine>[];
+
+/** With the names as the page says them. */
+export const aiColumns = (words: Words, timeZone: string): AnyColumn[] =>
+  [
+    { head: "When", cell: ({ at }) => moment(at, timeZone) },
+    { head: "Person", cell: ({ person }) => text(person) },
+    { head: "AI app", cell: ({ app }) => text(app) },
+    { head: "What", cell: (entry) => text(whatOf(entry, words)) },
+    { head: "About", wrap: true, cell: ({ about }) => text(about) },
+    { head: "Result", cell: ({ result }) => text(results[result]) },
+  ] satisfies ReportColumn<Entry>[];
 
 export const auditColumns = (timeZone: string): AnyColumn[] =>
   [

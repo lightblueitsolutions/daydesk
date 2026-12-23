@@ -250,7 +250,7 @@ Tables marked **M** are kept in **monthly slices** (partitions: one table stored
 | `message_log` | Each email, push or SMS: event, channel, sent or failed. No message content |
 | `email_recipients` | Who gets a rule's email or a scheduled report: a user or an outside address |
 | `report_schedules`, `export_jobs`, `import_jobs` | Background work |
-| `ai_connections`, `ai_activity` | AI connector (§22). Tables now, connector after go-live |
+| `ai_connections`, `ai_activity` | AI connector (§22): each connected assistant, and everything that it did. Its keys, codes and apps are in the private schema |
 
 ### 4.8 How they connect
 

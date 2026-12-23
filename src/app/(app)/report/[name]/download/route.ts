@@ -1,6 +1,9 @@
 import { Readable } from "node:stream";
 import type { NextRequest } from "next/server";
 import { asPerson, DatabaseRefusal, run } from "@/lib/database/clients";
+import { kinds as aiKinds, type Entry } from "@/modules/ai/activity";
+import { getActivity, noteActivityDownload } from "@/modules/ai/data";
+import { isId } from "@/modules/ai/oauth";
 import { getPeople, getPersonDay } from "@/modules/activity/data";
 import { chosenDay, dateIn, dayLabel, isDate, daysAfter, userNumber } from "@/modules/activity/day";
 import { getEntries, noteDownload } from "@/modules/audit/data";
@@ -13,6 +16,7 @@ import { grouped } from "@/lib/formats";
 import { getReport, getScorecard } from "@/modules/reports/data";
 import { each, fileName, fileOf, pageAfterPage, reportTable, typeOf, type FileTable } from "@/modules/reports/file";
 import {
+  aiColumns,
   auditColumns,
   checkColumns,
   peopleColumns,
@@ -279,6 +283,26 @@ const fromPage: Record<PageFile, (asked: Asked) => Promise<Ready>> = {
       ),
       name: "audit-trail",
       days: { from: today, to: today },
+    };
+  },
+  /** What everyone's assistants did, for the Super Admin. */
+  async "ai-activity"({ query, me, today, words }) {
+    if (!me.super_admin) return undefined;
+    const [show, label] = aiKinds.find(([one]) => one === query.get("show")) ?? aiKinds[0];
+    const day = (name: string) => [query.get(name)].find(isDate);
+    const connection = [query.get("connection")].find(isId);
+    const [from, to] = [day("from"), day("to")];
+    const size = 1000;
+    const rows = await allOf<Entry>(
+      size,
+      async (page) => (await getActivity(true, { show, connection, from, to }, page, size)).rows,
+      mostEntries,
+    );
+    await noteActivityDownload();
+    return {
+      table: tableOf("AI activity", [`Show: ${label}`], aiColumns(words, me.time_zone), rows),
+      name: "ai-activity",
+      days: { from: from ?? today, to: to ?? today },
     };
   },
 };

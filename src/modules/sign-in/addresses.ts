@@ -5,6 +5,7 @@ export const appPages = [
   "/me-profile",
   "/me-day",
   "/me-alerts",
+  "/me-ai",
   "/mon-home",
   "/mon-now",
   "/mon-alerts",
@@ -37,6 +38,7 @@ export const appPages = [
   "/set-security",
   "/set-retention",
   "/set-notifications",
+  "/set-mcp",
   "/set-support",
   "/set-handover",
   "/set-export",
@@ -93,8 +95,12 @@ export const firstPage = "/home";
 export const startPage = (at: string | null) =>
   at === "monitor" ? "/mon-home" : at === "work" ? "/work-my" : "/me-profile";
 
+/** Where a person lets their AI assistant in. An app sends them there, so it has to survive the sign-in. */
+export const allowPage = "/connect-ai/allow";
+
 export const isAppPage = (path: string) =>
   path === firstPage ||
+  path === allowPage ||
   appPages.some((page) => path === page || path.startsWith(`${page}/`)) ||
   Object.entries(recordPages)
     .flat()

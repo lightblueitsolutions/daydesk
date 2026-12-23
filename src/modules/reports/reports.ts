@@ -104,7 +104,16 @@ export type Format = (typeof formats)[number]["value"];
 export const formatOf = (asked: unknown) => formats.find(({ value }) => value === asked)?.value;
 
 /** The lists that can be downloaded from a page of their own. None may have the name of a report. */
-export const pageFiles = ["summary", "people", "person", "scorecard", "timesheet-week", "day-checks", "audit"] as const;
+export const pageFiles = [
+  "summary",
+  "people",
+  "person",
+  "scorecard",
+  "timesheet-week",
+  "day-checks",
+  "audit",
+  "ai-activity",
+] as const;
 export type PageFile = (typeof pageFiles)[number];
 
 /** Where a file comes from. */

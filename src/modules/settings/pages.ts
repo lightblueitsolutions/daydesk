@@ -146,6 +146,13 @@ const groups: SettingsGroup[] = [
         right: "company.manage",
       },
       {
+        href: "/set-mcp",
+        label: "AI Connector (MCP)",
+        icon: "link",
+        about: () => "Let people connect their own AI assistant",
+        right: "roles.view",
+      },
+      {
         href: "/set-support",
         label: "Support Access",
         icon: "shield",

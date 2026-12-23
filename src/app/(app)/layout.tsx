@@ -114,6 +114,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         pcsToSettle={seesPcs ? countPcsToSettle() : undefined}
         places={places}
         myDay={me.my_day}
+        mayHaveAi={me.may_have_ai}
         alerts={me.my_day || me.rights.includes("alerts.view") ? countAlerts() : undefined}
         work={work}
         bell={bell}

@@ -107,3 +107,9 @@ It needs two secrets on GitHub (**Settings**, **Secrets and variables**, **Actio
 ## An outside package has a known weakness
 
 The check **Outside packages** looks with every change and each morning. When it is red, tell Claude: "Outside packages is red". Claude updates the package, or replaces it when there is no better version. Nothing else is merged before that.
+
+## An AI assistant can't connect, or must be stopped
+
+1. **Settings**, **Role Master**, the person's role: **AI connector (MCP)** must be on. Then the person's own page **AI Assistant**: the switch must be on. The address is `https://www.daydesk.in/connect-ai`.
+2. To stop one: **Settings**, **AI Connector (MCP)**, **Disconnect** beside it. To stop all of a role: switch it off in Role Master. Both work at once.
+3. What it read or changed stands under **AI activity** on the same page.

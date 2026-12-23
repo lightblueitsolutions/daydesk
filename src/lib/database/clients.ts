@@ -38,6 +38,10 @@ export function asServer() {
   });
 }
 
+/** Asks the database as somebody without a sign-in, such as an AI assistant, which has a key of its own. */
+export const asVisitor = () =>
+  createClient(databaseUrl(), publishableKey(), { auth: { persistSession: false, autoRefreshToken: false } });
+
 type Caller = Pick<ReturnType<typeof asServer>, "rpc">;
 
 /** Runs a database function, for 10 seconds at most. A refusal arrives as a DatabaseRefusal whose code says why.

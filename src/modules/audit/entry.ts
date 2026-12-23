@@ -13,6 +13,8 @@ export type AuditEntry = {
   before: Facts;
   after: Facts;
   via: string;
+  /** The AI assistant that did it in this person's name. */
+  assistant?: string | null;
 };
 
 export const onePage = 100;
@@ -107,12 +109,17 @@ export function detailOf({ detail, before, after }: Pick<AuditEntry, "detail" | 
   return [detail, ...parts].filter(Boolean).join(" · ");
 }
 
+function whoOf({ who, via, assistant }: AuditEntry) {
+  if (via === "console" && who === "DayDesk") return "DayDesk support";
+  return via === "ai" ? `${who} via AI assistant (${assistant ?? "unknown"})` : who;
+}
+
 /** What the page and the file show of an entry. */
 export const entryRow = (entry: AuditEntry, words: Words, timeZone: string) => ({
   id: entry.id,
   at: entry.at,
   when: momentOf(entry.at, timeZone),
-  who: entry.via === "console" && entry.who === "DayDesk" ? "DayDesk support" : entry.who,
+  who: whoOf(entry),
   what: entry.what,
   detail: detailOf(entry, words),
 });

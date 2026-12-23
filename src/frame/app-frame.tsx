@@ -30,6 +30,7 @@ const master = (title: string): Place => ({ trail: ["Settings", "Master Settings
 
 const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], Place> => ({
   "/me-profile": { trail: [], title: "My profile", menu: "me" },
+  "/me-ai": { trail: [], title: "AI Assistant", menu: "me" },
   "/me-day": { trail: [], title: "My Day", menu: "module" },
   // The same pages from both modules.
   "/me-alerts": { trail: [], title: "My alerts and disputes", menu: "module" },
@@ -73,6 +74,7 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/set-security": { trail: ["Settings", "Rule Settings", "General"], title: "Security and Sign-in", menu: "settings" },
   "/set-retention": { trail: ["Settings", "Rule Settings", "General"], title: "Data Retention", menu: "settings" },
   "/set-notifications": { trail: ["Settings", "Rule Settings", "General"], title: "Notifications", menu: "settings" },
+  "/set-mcp": { trail: ["Settings", "Rule Settings", "General"], title: "AI Connector (MCP)", menu: "settings" },
   "/set-support": { trail: ["Settings", "Rule Settings", "General"], title: "Support Access", menu: "settings" },
   "/set-export": {
     trail: ["Settings", "Master Settings", "Organisation Profile"],
@@ -162,6 +164,8 @@ type MenuFacts = Pick<FrameProps, "home" | "modules" | "module"> & {
   places?: PlacesMenu;
   /** They have a page about their own day. */
   myDay?: boolean;
+  /** Their role lets them connect an AI assistant. */
+  mayHaveAi?: boolean;
   /** How many alerts are new: those that they see, and those about themselves. */
   alerts?: { new: Promise<number>; mine: Promise<number> };
   /** Given to people who may set the company up. */
@@ -197,12 +201,16 @@ const reports = ({ rights, monitors, schedules }: MenuFacts) =>
       ]
     : [];
 
+const assistantLinks = ({ mayHaveAi }: MenuFacts) =>
+  mayHaveAi ? [{ href: "/me-ai", label: "AI Assistant", icon: "link" as const }] : [];
+
 /** The pages about the person and the company, which stand in both modules. */
 const account = (facts: MenuFacts) => ({
   label: "Account",
   links: [
     ...myDayLinks(facts),
     { href: "/me-profile", label: "My profile", icon: "user" as const },
+    ...assistantLinks(facts),
     ...(facts.stepsLeft
       ? [{ href: "/set-checklist", label: "Set-up checklist", icon: "checkbox" as const, count: facts.stepsLeft }]
       : []),
@@ -220,7 +228,14 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
     title: "Me",
     note: `${facts.username} · ${facts.userNumber}`,
     sections: [
-      { label: "Me", links: [...myDayLinks(facts), { href: "/me-profile", label: "My profile", icon: "user" }] },
+      {
+        label: "Me",
+        links: [
+          ...myDayLinks(facts),
+          { href: "/me-profile", label: "My profile", icon: "user" },
+          ...assistantLinks(facts),
+        ],
+      },
     ],
   }),
   settings: ({ home, fullName, modules, module, rights }) => ({
@@ -449,6 +464,7 @@ export function AppFrame({
   schedules,
   places,
   myDay,
+  mayHaveAi,
   alerts,
   stepsLeft,
   work,
@@ -479,18 +495,20 @@ export function AppFrame({
   const closed =
     link === "/set-audit"
       ? !rights.includes("audit.view")
-      : link === reportsPage || link === scorecardPage
-        ? !rights.includes("reports.view") || (link === scorecardPage && !monitors)
-        : link === schedulesPage || link === importPage
-          ? !rights.includes(link === importPage ? "masters.manage" : "reports.schedule")
-          : asked.menu === "work"
-            ? !work
-            : asked.menu === "mon" &&
-              !(link === "/mon-pcs" || /^\/(loc|area)-/.test(link ?? "")
-                ? pcsToSettle
-                : link === "/set-checklist"
-                  ? stepsLeft
-                  : monitors);
+      : link === "/me-ai"
+        ? !mayHaveAi
+        : link === reportsPage || link === scorecardPage
+          ? !rights.includes("reports.view") || (link === scorecardPage && !monitors)
+          : link === schedulesPage || link === importPage
+            ? !rights.includes(link === importPage ? "masters.manage" : "reports.schedule")
+            : asked.menu === "work"
+              ? !work
+              : asked.menu === "mon" &&
+                !(link === "/mon-pcs" || /^\/(loc|area)-/.test(link ?? "")
+                  ? pcsToSettle
+                  : link === "/set-checklist"
+                    ? stepsLeft
+                    : monitors);
   const place = closed
     ? { ...notFound, menu: "me" as const }
     : { ...asked, title: record?.path === path ? record.name : asked.title };
@@ -526,6 +544,7 @@ export function AppFrame({
             schedules,
             places,
             myDay,
+            mayHaveAi,
             alerts,
             stepsLeft,
             work,

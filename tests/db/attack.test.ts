@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PoolClient } from "pg";
+import { allowed, connect } from "./assistant";
 import { attacks, namesNoRecord, onlyWords, type Attack } from "./attack-calls";
 import { createPool, type Query, type Row } from "./client";
 import { markEveryWord } from "./marks";
@@ -15,6 +16,8 @@ let own: Customer, other: Customer;
 /** The records that can stand in a call: of the caller's own company, of the other one, and some that don't exist. */
 let mine: Records, theirs: Records, nobodys: Records;
 type Records = Record<string, Row>;
+/** The key of each person's assistant, at the caller's own company. */
+const assistants: Record<string, string> = {};
 
 /** Stands in every word that the other company typed, so an answer that holds one of them shows. */
 const mark = "Zxqv";
@@ -30,6 +33,8 @@ beforeAll(async () => {
   const both = await createTwoCustomers(query);
   [own, other] = [both.b, both.a];
   for (const customer of [own, other]) await getReady(customer);
+  await allowed(query, own);
+  for (const [role, person] of Object.entries(own.people)) assistants[role] = (await connect(query, person)).key;
   await makeRecognisable(other.id);
   [mine, theirs] = [await recordsOf(own, "9180573624"), await recordsOf(other, "7302948156")];
   nobodys = Object.fromEntries(
@@ -132,7 +137,7 @@ async function recordsOf(customer: Customer, orgId: string) {
   const by = (id: string) => `t.id = '${id}'`;
   const called = (name: string) => `t.name like '%Unused ${name}'`;
   const records: Records = {
-    key: { id: keyOf(orgId, "employee"), account: printOf("employee") },
+    key: { id: keyOf(orgId, "employee"), account: printOf("employee"), assistant: assistants.owner },
     logins: (await query("select * from public.user_logins where user_id = $1", [people.employee.id]))[0]!,
     uploads: (await query("select media_id as id from app.uploads where pc_id = $1", [pcs.employee]))[0]!,
     asked_recordings: await one("recordings", "t.state = 'asked'"),
@@ -164,6 +169,7 @@ async function recordsOf(customer: Customer, orgId: string) {
     own_roles: await one("roles", called("role")),
   };
   for (const table of [
+    "ai_connections",
     "alert_disputes",
     "allowed_input_apps",
     "anomaly_flags",
@@ -287,7 +293,7 @@ const inOneStep = async (attack: Attack, work: () => Promise<void>) => {
     await query("rollback to savepoint attack");
   }
 };
-const caller = ({ by }: Attack) => (by === "pc" ? null : own.people[by ?? "owner"]);
+const caller = ({ by }: Attack) => (by === "pc" || by === "assistant" ? null : own.people[by ?? "owner"]);
 
 const uuids = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 /** What was said, without what the call itself had in it. */
@@ -319,7 +325,9 @@ describe("someone at one company, with the records of another", () => {
     for (const attack of attacks)
       await inOneStep(attack, async () => {
         const [said] = await tryAll(caller(attack), [fill(attack.call, () => mine)]);
-        if (said!.error !== (attack.says ?? null)) wrong.push(`${attack.call} says ${said!.error}`);
+        // An assistant hears of a refusal in the answer.
+        const no = attack.by === "assistant" && !said!.answer?.startsWith('{"answer"') ? said!.answer : said!.error;
+        if (no !== (attack.says ?? null)) wrong.push(`${attack.call} says ${no}`);
       });
     expect(wrong).toEqual([]);
   }, 60_000);
@@ -346,11 +354,15 @@ describe("someone at one company, with the records of another", () => {
       // One stolen record at a time beside the caller's own, and then nothing but stolen ones.
       const sets = all.length > 1 ? [...all.map((name) => [name]), all] : [all];
       await inOneStep(attack, async () => {
-        for (const person of attack.by === "pc" ? [null] : Object.values(own.people)) {
+        for (const [role, person] of attack.by === "pc" ? ([["", null]] as const) : Object.entries(own.people)) {
           const calls = sets.flatMap((stolen) =>
-            [theirs, nobodys].map((from) => fill(attack.call, (name) => (stolen.includes(name) ? from : mine))),
+            [theirs, nobodys].map((from) =>
+              fill(attack.call.replace("{key:assistant}", assistants[role]!), (name) =>
+                stolen.includes(name) ? from : mine,
+              ),
+            ),
           );
-          const said = await tryAll(person, calls);
+          const said = await tryAll(attack.by === "assistant" ? null : person, calls);
           tried += calls.length;
           for (let at = 0; at < said.length; at += 2) {
             const problems = wrongs(said[at]!, calls[at]!, secrets);
