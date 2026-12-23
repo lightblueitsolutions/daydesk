@@ -191,6 +191,7 @@ describe("a check-in", () => {
         idleAfterMinutes: 5,
         company: "Customer A",
         noticeVersion: 1,
+        clipboard: false,
         wholePcSignals: true,
         accounts: [],
         otherAccounts: {

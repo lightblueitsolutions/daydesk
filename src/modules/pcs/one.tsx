@@ -4,6 +4,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { count } from "@/lib/formats";
 import { shotsWords } from "@/modules/capture/capture";
+import { recentWords, type PcLogs } from "@/modules/pc-logs/logs";
+import { connectionColumns } from "@/modules/pc-logs/network";
 import { useTerms } from "@/modules/words/context";
 import type { Words } from "@/modules/words/words";
 import { Icon, type IconName } from "@/ui/icon";
@@ -40,10 +42,11 @@ type Props = {
   choices?: Choices | null;
   /** The Super Admin's button for a PC without a seat. */
   requestSeats?: ReactNode;
+  logs: PcLogs;
 };
 
 /** One PC: its set-up, how it is doing now, its hardware and its Windows accounts. */
-export function OnePc({ pc, when, choices, requestSeats }: Props) {
+export function OnePc({ pc, when, choices, requestSeats, logs }: Props) {
   const terms = useTerms();
   const [kind, words] = pc.removedAt ? (["offline", "Removed"] as const) : stateOf(pc, when);
   const status = <Badge kind={kind}>{words}</Badge>;
@@ -144,6 +147,27 @@ export function OnePc({ pc, when, choices, requestSeats }: Props) {
           </Panel>
         </div>
         {pc.use === "multi_user" && <Accounts pc={pc} when={when} choices={choices} />}
+        <div className="grid g2">
+          <Panel title="Network connections" flush>
+            <Table
+              rows={logs.network}
+              rowKey={({ id }) => id}
+              empty={pc.ownership === "employee" ? "Not collected on an employee-owned PC." : "Nothing here yet."}
+              columns={connectionColumns((moment) => momentWords(moment, when))}
+            />
+          </Panel>
+          <Panel title="Recent captures" flush>
+            <Table
+              rows={logs.recent}
+              rowKey={({ id }) => id}
+              empty="Nothing captured yet."
+              columns={[
+                { head: "When", cell: ({ at }) => <span className="mono">{momentWords(at, when, true)}</span> },
+                { head: "What", wrap: true, cell: recentWords },
+              ]}
+            />
+          </Panel>
+        </div>
       </div>
     </>
   );

@@ -111,7 +111,7 @@ export function PersonDay(props: { person: Day; day: string; today: string; when
               label: "Private time",
               mark: "offline",
               value: figures && (figures.private || person.mode === "interactive") ? duration(figures.private) : "—",
-              note: person.mode === "interactive" ? "" : "Interactive mode only",
+              note: person.mode === "interactive" ? `limit ${person.private_limit} min a day` : "Interactive mode only",
             },
           ]}
         />

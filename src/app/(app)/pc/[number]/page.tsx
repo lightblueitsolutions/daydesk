@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getMe } from "@/modules/me/data";
+import { getPcLogs } from "@/modules/pc-logs/data";
 import { getChoices, getPc } from "@/modules/pcs/data";
 import { OnePc } from "@/modules/pcs/one";
 import { backToAllPcs, mayOpenPcs, pcNumber } from "@/modules/pcs/pc";
@@ -45,15 +46,17 @@ export default async function OnePcPage({ params }: Props) {
 }
 
 async function One(props: { number: string; timeZone: string; maySetUp: boolean; mayAsk: boolean }) {
-  const [found, choices] = await Promise.all([
+  const [found, logs, choices] = await Promise.all([
     getPc(props.number, props.timeZone),
+    getPcLogs(props.number),
     props.maySetUp ? getChoices() : null,
   ]);
-  if (!found) return <NotFound home={backToAllPcs.href} />;
+  if (!found || !logs) return <NotFound home={backToAllPcs.href} />;
   const subscription = props.mayAsk && found.pc.seat === "waiting" && (await getSubscription());
   return (
     <OnePc
       {...found}
+      logs={logs}
       choices={choices}
       requestSeats={subscription && <RequestSeats inBanner subscription={subscription} />}
     />

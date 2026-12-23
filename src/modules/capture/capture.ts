@@ -51,3 +51,11 @@ export function shotsWords({ level, minutes, blur, off }: PcShots, use: Pc["use"
   }[level === "default" ? "company" : level];
   return `${off ? "Off" : every(minutes) + (blur ? ", blurred" : "")} (${from})`;
 }
+
+/** What is on for the whole company besides screenshots. */
+export type Switches = { clipboard: boolean; location: boolean; live_sound: boolean };
+export const switchNames: Record<keyof Switches, string> = {
+  clipboard: "Clipboard logging",
+  location: "Location snapshots", // words-ok: the name of a page
+  live_sound: "Live view sound",
+};

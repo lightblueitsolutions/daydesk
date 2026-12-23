@@ -9,5 +9,5 @@ export const instant = false;
 export default async function CapturePage() {
   await openSettings("/mon-capture");
   const [settings, switches] = await Promise.all([getCaptureSettings(), getCaptureSwitches()]);
-  return <CaptureSettingsPage {...settings} liveSound={switches.live_sound} />;
+  return <CaptureSettingsPage {...settings} switches={switches} />;
 }

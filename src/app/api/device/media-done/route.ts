@@ -4,6 +4,7 @@ import { deviceEntrance, text } from "@/modules/devices/entrance";
 export const POST = deviceEntrance({
   runs: "device_media_done",
   needsKey: true,
+  mends: true,
   values: (message) => ({ media_id: message.id, screen_text: text(message.text) }),
   reply: ({ saved }) => ({ saved }),
 });

@@ -397,7 +397,11 @@ describe("one PC as video", () => {
       const { owner, auditor } = a.people;
       await ask(query, owner, "public.live_sound_save($1)", true);
       await ask(query, owner, "public.live_sound_save($1)", true);
-      expect(await ask(query, owner, "public.capture_switches()")).toEqual({ live_sound: true });
+      expect(await ask(query, owner, "public.capture_switches()")).toEqual({
+        clipboard: false,
+        location: false,
+        live_sound: true,
+      });
       expect(
         await query("select before_after from public.audit_log where entity_id = $1 and detail = 'Live view sound'", [
           a.id,
