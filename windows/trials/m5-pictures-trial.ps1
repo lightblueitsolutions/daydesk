@@ -22,23 +22,25 @@ function Get-Asked([string] $Address, [string] $Id) { @(Get-Messages $Address | 
 function Wait-Saved([string] $Id, [int] $Seconds) { $null -ne (Wait-For { @(Get-Asked 'media-done' $Id).Count -gt 0 } $Seconds) }
 # An update starts the program again, and then it asks at once.
 function Update-Now { Start-Process $Setup -ArgumentList '--quiet', '--server', 'http://localhost:5080' -Wait }
-# Chrome opens the file as the site's viewers do, says what it is, and makes a picture for whoever checks this trial.
+# Chrome opens the file as the site's viewers do and says what it is. The picture is for whoever checks this trial.
 function Show-File([string] $Name, [string] $Picture) {
     $page = Join-Path $OutFolder "$Picture.html"
     if ($Name -like '*.mp4') {
         $facts["$Picture.bytes"] = (Get-Item (Join-Path $files $Name)).Length
-        Set-Content $page "<body style='margin:0'><video id=v muted src='files/$Name'></video><p id=p></p><script>v.onloadedmetadata=()=>{v.currentTime=v.duration-1};v.onseeked=()=>{p.textContent='film '+v.videoWidth+'x'+v.videoHeight+' '+v.duration.toFixed(1)+' s';document.title=p.textContent};v.onerror=()=>{p.textContent='film error '+v.error.message}</script>"
+        Set-Content $page "<title>opening</title><body style='margin:0'><video id=v muted style='width:100%' src='files/$Name'></video><script>v.onloadedmetadata=()=>{v.currentTime=v.duration-1};v.onseeked=()=>{document.title='film '+v.videoWidth+'x'+v.videoHeight+' '+v.duration.toFixed(1)+' s'};v.onerror=()=>{document.title='film error '+v.error.message}</script>"
     }
     else {
-        Set-Content $page "<body style='margin:0'><img id=v src='files/$Name'><p id=p></p><script>onload=()=>{p.textContent='picture '+v.naturalWidth+'x'+v.naturalHeight}</script>"
+        Set-Content $page "<title>opening</title><body style='margin:0'><img id=v style='width:100%' src='files/$Name'><script>onload=()=>{document.title='picture '+v.naturalWidth+'x'+v.naturalHeight}</script>"
     }
-    $address = 'file:///' + $page.Replace('\', '/')
-    $common = '--headless=new', '--no-first-run', '--allow-file-access-from-files', "--user-data-dir=`"$env:TEMP\viewer`"", '--virtual-time-budget=8000', '--window-size=1100,900'
-    Start-Process $chrome -ArgumentList ($common + "--screenshot=`"$(Join-Path $OutFolder "$Picture.png")`"" + "`"$address`"") -Wait -WindowStyle Hidden
-    $dom = Join-Path $OutFolder "$Picture.txt"
-    Start-Process $chrome -ArgumentList ($common + '--dump-dom' + "`"$address`"") -Wait -WindowStyle Hidden -RedirectStandardOutput $dom
-    $said = [regex]::Match((Get-Content $dom -Raw), '<p id="p">([^<]*)</p>').Groups[1].Value
+    $viewer = Start-Process $chrome -PassThru -ArgumentList '--no-first-run', '--no-default-browser-check', "--user-data-dir=`"$env:TEMP\viewer`"", "--app=`"file:///$($page.Replace('\', '/'))`""
+    $isIt = '^(picture|film) '
+    Wait-For { $viewer.Refresh(); $viewer.MainWindowTitle -match $isIt } 30 | Out-Null
+    $said = $viewer.MainWindowTitle
+    Start-Sleep -Seconds 1
+    Save-Screen "$Picture.png"
     $facts[$Picture] = $said
+    $viewer.CloseMainWindow() | Out-Null
+    $viewer.WaitForExit(10000) | Out-Null
     return $said
 }
 

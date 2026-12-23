@@ -134,7 +134,7 @@ internal sealed class AgentService : ServiceBase
             {
                 await second.WaitForNextTickAsync(stop).ConfigureAwait(false);
                 recorder.Tick();
-                desk.Follow(loop.Commands);
+                desk.Follow(loop.Commands, loop.RulesFor);
                 if (desk.Tick())
                 {
                     supervisor.LookAgain();

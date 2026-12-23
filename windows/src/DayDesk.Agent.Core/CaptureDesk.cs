@@ -38,24 +38,20 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
     {
         lock (_gate)
         {
-            (_front, _rules) = person is { IsLocked: false } && rules is { Record: true } ? (person, rules) : (null, null);
-            if (_shot is { } shot && (shot.Account != _front?.Account || _rules?.Screenshots?.Blur != shot.Order.Blur))
-            {
-                _shot = null;
-            }
-
-            if (_clip is { IsOver: false } clip && (clip.Account != _front?.Account || _rules?.Screenshots?.Blur != clip.Order.Blur))
-            {
-                End(clip);
-            }
+            Allow(person, rules);
         }
     }
 
-    public void Follow(IReadOnlyList<AgentCommand> commands)
+    /// <param name="rulesFor">The settings as they are now: they may have come together with these commands.</param>
+    public void Follow(IReadOnlyList<AgentCommand> commands, Func<SignedIn, AccountRules?>? rulesFor = null)
     {
         lock (_gate)
         {
             _commands = commands;
+            if (_front is { } person && rulesFor is not null)
+            {
+                Allow(person, rulesFor(person));
+            }
         }
     }
 
@@ -173,6 +169,20 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
     }
 
     private TimeGuess? Guess => _time.IsSure ? null : clock.Guess;
+
+    private void Allow(SignedIn? person, AccountRules? rules)
+    {
+        (_front, _rules) = person is { IsLocked: false } && rules is { Record: true } ? (person, rules) : (null, null);
+        if (_shot is { } shot && (shot.Account != _front?.Account || _rules?.Screenshots?.Blur != shot.Order.Blur))
+        {
+            _shot = null;
+        }
+
+        if (_clip is { IsOver: false } clip && (clip.Account != _front?.Account || _rules?.Screenshots?.Blur != clip.Order.Blur))
+        {
+            End(clip);
+        }
+    }
 
     private void LearnTime()
     {

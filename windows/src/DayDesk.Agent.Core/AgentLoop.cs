@@ -260,13 +260,16 @@ public sealed class AgentLoop(
         var reply = await server.CheckInAsync(key, request, cancel).ConfigureAwait(false);
         LearnTime(reply.ServerTime, time.GetElapsedTime(asked));
         _settingsAsked = true;
-        Commands = reply.Commands ?? [];
         lock (_gate)
         {
-            if (reply.Settings is not null || store.KeyRefused)
+            var refused = store.KeyRefused;
+            store.KeyRefused = false;
+            store.Settings = reply.Settings ?? store.Settings;
+
+            // After the settings, so that nobody carries a command out by older ones.
+            Commands = reply.Commands ?? [];
+            if (reply.Settings is not null || refused)
             {
-                store.KeyRefused = false;
-                store.Settings = reply.Settings ?? store.Settings;
                 store.Save();
             }
 

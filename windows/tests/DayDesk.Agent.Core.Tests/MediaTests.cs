@@ -274,6 +274,20 @@ public sealed class MediaTests : IDisposable
         Assert.True(Begin(Blurred).Blur);
     }
 
+    /// <summary>One check-in can bring both. What it says about blur counts at once, not only at the next look at who is in front.</summary>
+    [Fact]
+    public void A_command_never_goes_by_older_settings_than_those_it_came_with()
+    {
+        _desk.SetFront(At(Asha), Every5);
+        _desk.Follow([_record, new AgentCommand(AgentCommand.CaptureNow, Guid.NewGuid(), Screen: 1)], person => person.Account == Asha ? Blurred : null);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(_desk.Tick());
+        Assert.Equal((true, true), (_desk.OrdersFor(Asha).Clip!.Blur, _desk.OrdersFor(Asha).Shot!.Blur));
+
+        _desk.Follow([_record], _ => null);
+        Assert.Equal((null, null), _desk.OrdersFor(Asha));
+    }
+
     [Fact]
     public void A_clip_that_cant_be_made_isnt_tried_again_and_the_log_says_why_in_one_line()
     {
