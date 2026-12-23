@@ -24,7 +24,7 @@ import {
   startNewEmail,
 } from "./actions";
 import type { GivenRole, ListedPerson, PersonDetails } from "./data";
-import { modeNames, secondSteps } from "./names";
+import { modeWords } from "@/modules/activity/day";
 
 export type FormChoices = Omit<ScopeChoices, "people"> & {
   /** Given to those who may change people. */
@@ -311,7 +311,7 @@ export function EditUser(props: {
                 : `Never set per ${team.one}. Switches both ways remotely.`
             }
             options={[
-              { value: "", label: `From role (${modeNames[roleMode]})` },
+              { value: "", label: `From role (${modeWords[roleMode]})` },
               { value: "interactive", label: "Interactive · for this person" },
               { value: "background", label: "Background · for this person" },
             ]}
@@ -462,6 +462,7 @@ function TickList({
   );
 }
 
+const secondSteps = { app: "Authenticator app", email: "Emailed code" };
 const twoFactorRules = {
   mandatory: "Required for their role",
   optional: "Optional for their role",

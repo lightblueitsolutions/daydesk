@@ -15,7 +15,7 @@ import { openUser } from "./actions";
 import type { ListedPerson, PersonDetails } from "./data";
 import { AddUser, EditUser } from "./form";
 import type { FormChoices, Reader } from "./form";
-import { modeNames } from "./names";
+import { modeWords } from "@/modules/activity/day";
 
 type Props = { users: ListedPerson[]; choices: FormChoices; reader: Reader };
 
@@ -132,5 +132,10 @@ const yesNo = (is: boolean, yes: string, no: string) =>
 
 function ModeTag({ user }: { user: ListedPerson }) {
   if (!user.is_monitored) return <Tag>Not monitored</Tag>;
-  return <Tag accent={user.mode === "interactive"}>{`${modeNames[user.mode]}${user.own_mode ? " · own" : ""}`}</Tag>;
+  return (
+    <Tag
+      accent={user.mode === "interactive"}
+      about="Monitoring mode"
+    >{`${modeWords[user.mode]}${user.own_mode ? " · own" : ""}`}</Tag>
+  );
 }

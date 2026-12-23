@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { modeNames } from "@/modules/people/names";
+import { modeWords } from "@/modules/activity/day";
 import type { Place } from "@/modules/places/data";
 import type { Team } from "@/modules/teams/data";
 import { useTerms } from "@/modules/words/context";
@@ -181,7 +181,7 @@ function Covered({ items, note }: { items: ScopeItem[]; note?: string }) {
             <span key={person.id}>
               <Avatar name={person.name} /> {person.name}{" "}
               <small className="subtle">
-                {person.location} · {person.mode ? modeNames[person.mode] : "Not monitored"}
+                {person.location} · {person.mode ? modeWords[person.mode] : "Not monitored"}
               </small>
             </span>
           ))}

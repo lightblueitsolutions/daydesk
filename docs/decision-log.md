@@ -138,6 +138,18 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M3 | One PC can keep 10,000 app changes a day | A copied key could otherwise keep the summaries job busy for everyone | No limit |
 | 2026-12-23 | M3 | A day that can't be worked out is tried again every 10 minutes, and reported after 3 tries | One bad day must not stop the others | Stopping at the first problem |
 | 2026-12-23 | M3 | Without data from a Multi-user PC, "No data" shows for its people, not for the PC | A day belongs to a person there. Only a Shared PC has days of its own | Both |
+| 2026-12-23 | M3 | The day picker offers today and the 30 days before it, and the address keeps the chosen day | The prototype has its 8 sample days. Longer periods are for reports | A calendar |
+| 2026-12-23 | M3 | The bar runs from 07:00 to 23:00 as in the prototype, and over all 24 hours for someone who worked outside that | A night shift would otherwise not show at all | Always 24 hours |
+| 2026-12-23 | M3 | Each piece of 10 minutes has the colour of what filled most of it, and one PC. A locked screen shows as "Not captured" | One piece can hold several things, and the figures above the bar are exact | A piece for each minute |
+| 2026-12-23 | M3 | An app or website has one row, with the window or address where most of its time went | A day can have hundreds of addresses | A row for each address |
+| 2026-12-23 | M3 | "Now": Offline when no PC of theirs was in contact for 2 minutes, or when nothing came from them for 15 minutes. A locked screen is Idle | Activity arrives every 5 minutes | A word of its own for each |
+| 2026-12-23 | M3 | Under 5 typing minutes the speed shows as a dash | A speed from a few words says nothing | A speed from any typing |
+| 2026-12-23 | M3 | The browser tab of a person's page says "Person", and the name stands on the page only | A name in the tab also stays in the browser's history on a shared PC | The name in the tab |
+| 2026-12-23 | M3 | Download, Screenshots, and the links to other screens come with those screens. Marks for alerts on the bar come with Alerts (M10) | A button that does nothing misleads | Buttons that are off |
+| 2026-12-23 | M3 | A long web address breaks onto the next line | In the prototype it pushes the Time column out of sight | As in the prototype |
+| 2026-12-23 | M3 | With several PCs, "Now" is what the person does on the one in use: Private time first, then Working, then Idle | A second PC left on would otherwise say Idle about someone who works | The newest minute |
+| 2026-12-23 | M3 | Figures of a day that isn't over say "so far" when the reader's own day is another one | Otherwise only "(today)" tells it, and that follows one clock | No word |
+| 2026-12-23 | M3 | The name filter works on every page of the list, a moment after typing | The list has 50 rows a page | Filtering the rows on the screen |
 | 2026-12-23 | M0.6 | Settings lists only pages that exist. The rest join with their own parts | A link to nothing would mislead | Links that say Later |
 | 2026-12-23 | M0.6 | A Settings page that a role can't open leads to Settings, and an Employee to their first page | The person sees at once what they can open | A page that says no |
 | 2026-12-23 | M0.6 | Settings menu labels and page titles keep DayDesk's own words (Location Master, Teams). Everything else on the pages uses the company's words | The prototype keeps the labels fixed, and help texts can name a page | Renaming the menu too |
