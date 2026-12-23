@@ -35,7 +35,7 @@ Outside services or keys that are missing. Each is built and tested against a st
 | `SEND_EMAIL_HOOK_SECRET` | Not needed: DayDesk sends every code itself | None |
 | `SMS_PROVIDER_API_KEY` | SMS stays off | Later |
 | Keys that Vercel holds for production only | Screens that need them say so on previews | All previews |
-| A first use of the real file store. Its keys are only on the live site, where nothing uses them yet | The tests keep files in a stand-in that checks each link's signature, size, kind and 5 minutes as the real store does | M5: screenshots and recordings. M20: attachments, which are built. They work on the live site once the owner lets the store accept files from monitor.daydesk.in and work.daydesk.in (Cloudflare, R2, the bucket's Settings, CORS policy) |
+| A first use of the real file store. Its keys are only on the live site, which has no real pictures yet | The tests keep files in a stand-in that checks each link's signature, size, kind and 5 minutes as the real store does | M5: screenshots and recordings. M20: attachments, which are built. They work on the live site once the owner lets the store accept files from monitor.daydesk.in and work.daydesk.in (Cloudflare, R2, the bucket's Settings, CORS policy) |
 | A real PC joined to the live site | The install trial against a stand-in server on GitHub's Windows machine. The site's own tests send the same example messages to the real addresses | M1 |
 | A PC that sends activity | The tests send made-up minutes and apps to the real addresses, and Demo Exports has the prototype's activity of 15 to 22 December 2026 | M2 to M7 |
 | A certificate to sign the Windows program | The program is unsigned. It is for internal trials only | M1; signing is needed before the pilot |

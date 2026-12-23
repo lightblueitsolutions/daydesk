@@ -262,14 +262,14 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M5 | The site believes a PC that says a picture arrived | Asking the store for each picture would double the calls, and only a copied device key could lie | Checking each file |
 | 2026-12-23 | M20 | A task has four statuses: To do, In progress, In review, Done. There is no "Blocked" | 04-architecture.md lists four. What blocks a task comes with dependencies in M22 | The prototype's fifth status |
 | 2026-12-23 | M20 | Work opens for people with a Work login whose role has the work right. View Only never changes anything | A Work login is a paid seat | Opening it to everyone who can sign in |
-| 2026-12-23 | M20 | An Employee sees the tasks they have, made or watch, and the projects around them. A Manager or View Only also sees the projects of the teams in their scope and the tasks of the people in it. Admins see all | The rights table says Own, Team and All | Showing every project to everyone |
+| 2026-12-23 | M20 | An Employee sees the tasks they have or made, and the projects around them. A Manager or View Only also sees the projects of the teams in their scope and the tasks of the people in it. Admins see all | The rights table says Own, Team and All | Showing every project to everyone |
 | 2026-12-23 | M20 | A person changes the tasks they have. Managers also change the projects they run and the tasks in them. An Employee gives work only to themselves | The prototype does the same | Letting anyone assign anyone |
 | 2026-12-23 | M20 | A page of a project or task that a person may not see says "Page not found" | It must not show that the record exists | The prototype's "You don't have access" |
 | 2026-12-23 | M20 | A project's code is offered as the next number and can be typed over when it is made. After that it never changes | Task IDs carry it | A code that can be changed |
 | 2026-12-23 | M20 | A task never moves to another project | Its ID carries the project's code | Giving it a new ID |
 | 2026-12-23 | M20 | A subtask is a task of its own with a parent, in the same project and one level deep. The tick box beside it means Done | It can then have its own person, date and comments | Lines of text, which come as checklists in M22 |
 | 2026-12-23 | M20 | A board that has tasks can't be removed | Its tasks would have no place | Moving them silently |
-| 2026-12-23 | M20 | "@name" tells a person only when they can see the task and the name fits one person, or was picked from the list | A comment must not leak a task, or reach the wrong person | Telling everyone with that name |
+| 2026-12-23 | M20 | "@name" tells a person only when they can see the task and nobody else in the company has that name, or they were picked from the list. The page then says if nobody was told | A comment must not leak a task, or reach the wrong person | Telling everyone with that name |
 | 2026-12-23 | M20 | The history says that a description changed, not what it said | It would copy long texts each time | Keeping both versions |
 | 2026-12-23 | M20 | The bell and its table are built now, with "task assigned" and "mentioned". It looks for something new each minute while the page is in view, which doesn't count as using DayDesk | M20's first test needs them. Browser messages come in M21, emails and settings in M15 | Waiting for M15 |
 | 2026-12-23 | M20 | The clients' table is built now, with names only. Its page comes in M26 | Projects point at a client | A text box |
@@ -279,3 +279,9 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M20 | Lists hold 50 projects or tasks a page, in the order of their IDs | It stays fast with thousands of tasks | One long list |
 | 2026-12-23 | M20 | Views, saved views, templates, repeats, the timer, expected apps and budgets are left out until M21 to M26 build them | A control that does nothing misleads | Showing them greyed |
 | 2026-12-23 | M20 | Attachments always open as a download, and go from the browser straight to the file store | A file someone else added must not run on our address | Showing them in the page |
+| 2026-12-23 | M20 | Watching a task opens nothing. Whoever stops seeing a task no longer sees it as a watcher either, and isn't named as one | Nobody else could end access that comes from watching | Watchers always see the task |
+| 2026-12-23 | M20 | The name of a project's client shows to people who may open clients and to Managers. Employees don't get the column | Managers pick a client for a new project, and S24 shows the column; the rights table keeps clients from Employees | Showing it to everyone |
+| 2026-12-23 | M20 | A form saves only the boxes that were changed, and removes only the boards that were taken away in it | Two people can then change one project at the same time | The last form wins |
+| 2026-12-23 | M20 | A form or comment that is sent again after a lost answer changes what the first one made | It must not be there twice, or lose the newer words | Keeping the first one silently |
+| 2026-12-23 | M20 | Work isn't given to people with the View Only role | They could never finish it | Offering everyone |
+| 2026-12-23 | M20 | Whoever makes a task watches it | As in the prototype | Nobody watches at first |

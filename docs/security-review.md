@@ -133,6 +133,8 @@ The database tests check points 1, 2, 3 and 5, and that nobody can write directl
 | `app.scope_person_ids(customer, scope)`, `app.scope_area_ids(customer, scope)` | What any scope covers, for rules |
 | `app.my_pc_ids()` | The PCs they see, by the rule above, and Multi-user PCs on which someone they see has a Windows account. A PC that has no Area yet shows to Super Admins and Admins only |
 | `app.work_seat_free(customer)` | Whether one more Work login may be added. It holds the company's seats until the change is saved. Not open to anyone |
+| `app.my_task_ids()`, `app.my_project_ids()` | The tasks and projects they see: their own, those of the people they see, and those of their teams' projects. Everything that hangs off a task goes by the first one |
+| `app.viewers_of(task)` | Everyone who can see one task, for mentions. Not open to anyone |
 | `app.next_number(customer, 'pc')` | The customer's next number. Not open to anyone |
 | `app.fingerprint(secret)` | What is kept of a key or a code. Not open to anyone |
 | `app.write_audit(...)` | Adds an audit row. A contact detail that changed becomes "changed", and one typed into the note is hidden |
