@@ -70,18 +70,26 @@ function Remove-Program {
     )
 }
 # What the stand-in server answers to a check-in, and what it was sent.
-function Set-Answer([int] $Version, [bool] $Record, $Screenshots = $null, $Commands = @()) {
+function Set-Answer([int] $Version, [bool] $Record, $Screenshots = $null, $Commands = @(), [switch] $Interactive) {
     $settings = @{ version = $Version; record = $Record }
     if ($Record) {
         $settings += @{
             idleAfterMinutes = 5; company = $company; noticeVersion = 1; wholePcSignals = $true; accounts = @()
-            otherAccounts = @{ record = $true; mode = 'background'; privateTime = $false; screenshots = $Screenshots }
+            clipboard = [bool]$Interactive; privateMinutes = 60
+            otherAccounts = @{ record = $true; mode = if ($Interactive) { 'interactive' } else { 'background' }; privateTime = [bool]$Interactive; screenshots = $Screenshots }
         }
     }
     @{ settings = $settings; commands = @($Commands) } | ConvertTo-Json -Depth 6 | Out-File $answers -Encoding ascii
 }
 # PowerShell hands one thing back as itself, not as a list of one, so wrap each call in @( ) before counting.
 function Get-Uploads([string] $Part) { @(Get-Messages 'upload-batch' | ForEach-Object { $_.body.$Part } | Where-Object { $_ }) }
+
+# The parts are sent every few minutes. An update makes the program finish the one that it is at.
+function Send-Now {
+    $before = @(Get-Messages 'upload-batch' | Where-Object { $_.body.minutes -or $_.body.apps }).Count
+    Start-Process $Setup -ArgumentList '--quiet', '--server', 'http://localhost:5080' -Wait
+    Wait-For { @(Get-Messages 'upload-batch' | Where-Object { $_.body.minutes -or $_.body.apps }).Count -gt $before } 60 | Out-Null
+}
 
 # Each check is a name and whether it held. The verdict is written also when the trial stopped early.
 $checks = [ordered]@{}

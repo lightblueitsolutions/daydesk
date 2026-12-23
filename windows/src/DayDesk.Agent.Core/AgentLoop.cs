@@ -25,6 +25,9 @@ public sealed class AgentLoop(
     private const int MostNotices = 50;
     private static readonly TimeSpan RefusedRetry = TimeSpan.FromHours(1);
     private static readonly TimeSpan BusyWait = TimeSpan.FromMinutes(10);
+
+    /// <summary>While someone watches, a check-in comes every 5 seconds, and the site takes 120 batches in an hour.</summary>
+    private static readonly TimeSpan LogsWait = TimeSpan.FromSeconds(50);
     private const int MostMinutes = 1500;
     private const int MostApps = 1000;
     private const int MostParts = 60;
@@ -39,6 +42,7 @@ public sealed class AgentLoop(
     private long? _uploadFailedAt;
     private TimeSpan _uploadWait;
     private bool _isBusy;
+    private long? _activitySentAt;
 
     // Said by another part of the program while a round may be going on.
     private volatile bool _isHurried;
@@ -125,7 +129,7 @@ public sealed class AgentLoop(
             return LiveRefusal.Person;
         }
 
-        return orders.Notice is not null ? LiveRefusal.Notice : inFront.IsLocked ? LiveRefusal.Locked : null;
+        return orders.Notice is not null ? LiveRefusal.Notice : IsPrivate?.Invoke(inFront.Account) == true ? LiveRefusal.Private : inFront.IsLocked ? LiveRefusal.Locked : null;
     }
 
     /// <summary>What the server would never accept, for the program's own log.</summary>
@@ -155,8 +159,9 @@ public sealed class AgentLoop(
             var told = store.NoticesConfirmed.GetValueOrDefault(session.Account.Fingerprint) is { } read
                 && read.Version >= notice.Version && read.IsOwnPc == notice.IsOwnPc;
             return new HelperOrders(
-                Capture: told && session is { InFront: true, IsLocked: false },
-                Notice: told ? null : notice);
+                Capture: told && session is { InFront: true, IsLocked: false } && IsPrivate?.Invoke(session.Account) != true,
+                Notice: told ? null : notice,
+                Tray: told && settings.For(session.Account).Mode == AccountMode.Interactive);
         }
     }
 
@@ -178,16 +183,61 @@ public sealed class AgentLoop(
     }
 
     /// <summary>
-    /// Whether this account's printing is noted, also when the person has just locked the PC. Printing belongs to the
-    /// whole PC, so on an employee's own PC it never is.
+    /// Whether what the whole PC does is noted while this account is in use, such as printing, also when the person has
+    /// just locked it. On an employee's own PC it never is.
     /// </summary>
-    public bool MayNotePrints(WindowsAccount account)
+    public bool MayNotePc(WindowsAccount account)
+    {
+        lock (_gate)
+        {
+            return store.Settings is { WholePcSignals: true } && MayKeep(account);
+        }
+    }
+
+    public bool MayNoteClipboard(WindowsAccount account)
+    {
+        lock (_gate)
+        {
+            return store.Settings is { Clipboard: true } && MayKeep(account);
+        }
+    }
+
+    /// <summary>As MayNotePc, and also in Private time: a job from just before it is told after it began.</summary>
+    public bool MayNotePrinting(WindowsAccount account)
     {
         lock (_gate)
         {
             return store.Settings is { WholePcSignals: true } && MayKeep(new SignedIn(0, account, InFront: true, IsLocked: false));
         }
     }
+
+    /// <summary>Failed sign-ins happen before anybody is there, so it is enough that somebody on this PC was told of them.</summary>
+    public bool MayNoteSignIns
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return MayRecord && store.Settings is { WholePcSignals: true } settings
+                    && store.NoticesConfirmed.Values.Any(n => n.Version >= settings.NoticeVersion && !n.IsOwnPc);
+            }
+        }
+    }
+
+    /// <summary>Whether this person may begin Private time. Ending it is always allowed.</summary>
+    public bool MayBePrivate(WindowsAccount account)
+    {
+        lock (_gate)
+        {
+            return store.Settings?.For(account) is { Mode: AccountMode.Interactive, PrivateTime: true } && MayKeep(account);
+        }
+    }
+
+    /// <summary>The most Private time in a day before the manager hears of it.</summary>
+    public int? PrivateMinutes => store.Settings?.PrivateMinutes;
+
+    /// <summary>Whether Private time is on in an account.</summary>
+    public Func<WindowsAccount, bool>? IsPrivate { get; set; }
 
     /// <summary>Someone ended the part of the program that runs in a Windows account. Ten times in a row is one event.</summary>
     public void HelperEnded()
@@ -301,6 +351,8 @@ public sealed class AgentLoop(
 
     /// <summary>Whether anything may be kept about this person: DayDesk records their account, and they confirmed the notice.</summary>
     public bool MayKeep(SignedIn person) => OrdersFor(person) is { Notice: null };
+
+    private bool MayKeep(WindowsAccount account) => MayKeep(new SignedIn(0, account, InFront: true, IsLocked: false)) && IsPrivate?.Invoke(account) != true;
 
     /// <summary>
     /// Forgets the old key so this PC joins again as a new one. The old settings go too: a new PC
@@ -502,7 +554,8 @@ public sealed class AgentLoop(
     /// </summary>
     private async Task<bool> UploadAsync(string key, CancellationToken cancel)
     {
-        if (_isHurried)
+        var isHurried = _isHurried;
+        if (isHurried)
         {
             _isHurried = false;
             _uploadFailedAt = _isBusy ? _uploadFailedAt : null;
@@ -517,7 +570,7 @@ public sealed class AgentLoop(
         try
         {
             await SendWaitingAsync(key, cancel).ConfigureAwait(false);
-            var allSent = await SendActivityAsync(key, cancel).ConfigureAwait(false);
+            var allSent = await SendActivityAsync(key, isHurried, cancel).ConfigureAwait(false);
 
             // Last: whoever tries again and again must not hold up anything else.
             await SendOfflineTriesAsync(key, cancel).ConfigureAwait(false);
@@ -558,18 +611,29 @@ public sealed class AgentLoop(
     }
 
     /// <summary>Sends what the recorder left, the oldest first, and as much of it at once as the site takes.</summary>
-    private async Task<bool> SendActivityAsync(string key, CancellationToken cancel)
+    private async Task<bool> SendActivityAsync(string key, bool isHurried, CancellationToken cancel)
     {
         var atOnce = MostParts;
         var began = time.GetTimestamp();
+        var mayWait = !isHurried && _activitySentAt is { } last && time.GetElapsedTime(last) < LogsWait;
         while (outbox is not null && NextParts(outbox, atOnce) is { Names.Count: > 0 } next)
         {
+            if (mayWait && next.Part is { Minutes.Count: 0, Apps.Count: 0, Logs.PrivateTimes: null })
+            {
+                return true;
+            }
+
+            _activitySentAt = time.GetTimestamp();
+            mayWait = false;
             if (time.GetElapsedTime(began) > CheckInWhileWatched)
             {
                 return false;
             }
 
-            var batch = new UploadBatch(IdOf(next.Names), [], Minutes: next.Part.Minutes, Apps: next.Part.Apps, Prints: next.Part.Logs?.Prints);
+            var logs = next.Part.Logs;
+            var batch = new UploadBatch(
+                IdOf(next.Names), [], Minutes: next.Part.Minutes, Apps: next.Part.Apps, Prints: logs?.Prints, Usb: logs?.Usb, Scans: logs?.Scans,
+                Clipboard: logs?.Clipboard, Network: logs?.Network, SignIns: logs?.SignIns, PrivateTimes: logs?.PrivateTimes);
             try
             {
                 var reply = await server.UploadAsync(key, batch, cancel).ConfigureAwait(false);

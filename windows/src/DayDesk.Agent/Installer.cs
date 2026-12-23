@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.ServiceProcess;
 using DayDesk.Agent.Core;
+using DayDesk.Agent.Watching;
 using Microsoft.Win32;
 
 namespace DayDesk.Agent;
@@ -136,6 +137,7 @@ internal static partial class Installer
         }
 
         Firewall("delete");
+        PutBackAudit();
 
         Clear(Folders.Data);
         if (!IsInstalledCopy)
@@ -145,6 +147,19 @@ internal static partial class Installer
         }
 
         StartCopy("uninstall-finish", Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>What Windows wrote down about sign-ins before is told by a file in the data folder. A failure must not keep the program here.</summary>
+    private static void PutBackAudit()
+    {
+        try
+        {
+            AuditPolicy.PutBack();
+        }
+        catch (Exception problem) when (problem is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            Log.Write($"What Windows writes down about sign-ins could not be put back: {problem.GetType().Name}");
+        }
     }
 
     /// <summary>

@@ -6,7 +6,7 @@ namespace DayDesk.Agent;
 /// Keeps one helper running in each Windows account that DayDesk records, and none in any other.
 /// It looks every few seconds, and at once when Windows says that something changed.
 /// </summary>
-internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk desk, PrintDesk prints, LiveDesk live, Pacer heartbeat, Pacer sending, Pacer saying, Pacer showing) : IDisposable
+internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk desk, PrintDesk prints, LogDesk logs, LiveDesk live, SiteLinks links, Pacer heartbeat, Pacer sending, Pacer saying, Pacer showing) : IDisposable
 {
     private static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan TimeToSignOut = TimeSpan.FromSeconds(10);
@@ -61,8 +61,10 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
         var people = Sessions.Now();
         var inFront = people.FirstOrDefault(p => p.InFront);
         var rules = inFront is null ? null : loop.RulesFor(inFront);
-        recorder.SetFront(rules is null ? null : inFront);
-        desk.SetFront(rules is null ? null : inFront, rules);
+        logs.SetFront(inFront?.Account, inFront is not null && loop.MayNotePc(inFront.Account));
+        var isPrivate = inFront is not null && logs.IsPrivate(inFront.Account);
+        recorder.SetFront(rules is null ? null : inFront, isPrivate);
+        desk.SetFront(rules is null || isPrivate ? null : inFront, rules);
         live.SetFront(inFront, rules, loop.WhyNotShown(inFront), loop.MayHear);
         var inUse = inFront?.Account;
         if (loop.AccountInUse != inUse)
@@ -164,8 +166,28 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
         if (orders.Capture)
         {
             var (shot, clip) = desk.OrdersFor(person.Account);
-            orders = orders with { Shot = shot, Clip = clip, Live = live.OrdersFor(person.Account), Prints = loop.MayNotePrints(person.Account) };
+            var mayNotePc = loop.MayNotePc(person.Account);
+            orders = orders with
+            {
+                Shot = shot, Clip = clip, Live = live.OrdersFor(person.Account), Prints = mayNotePc, Scans = mayNotePc,
+                Clipboard = loop.MayNoteClipboard(person.Account),
+            };
         }
+
+        // Whoever has it on can always end it, also after the company switched the button off.
+        var isPrivate = logs.IsPrivate(person.Account);
+        if (isPrivate || loop.MayBePrivate(person.Account))
+        {
+            orders = orders with { Private = new PrivateOrder(isPrivate, (int)logs.PrivateToday(person.Account).TotalMinutes, loop.PrivateMinutes) };
+        }
+
+        if (isPrivate)
+        {
+            // It can have begun since these orders were made.
+            orders = orders with { Capture = false, Shot = null, Clip = null, Live = null, Prints = false, Scans = false, Clipboard = false };
+        }
+
+        orders = orders.Tray ? orders with { Links = links } : orders;
 
         helper.Process.Tell(orders);
     }
@@ -210,7 +232,18 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
             LookAgain();
         }
 
-        if (report.Seen is { } sample)
+        if (report.Private is { } isPrivate && (!isPrivate || loop.MayBePrivate(helper.Account)) && logs.SetPrivate(helper.Account, isPrivate))
+        {
+            if (isPrivate)
+            {
+                desk.Forget(helper.Account);
+            }
+
+            LookAgain();
+            heartbeat.Nudge();
+        }
+
+        if (report.Seen is { } sample && !logs.IsPrivate(helper.Account))
         {
             recorder.Seen(helper.Account, sample);
         }
@@ -235,15 +268,26 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
             }
         }
 
-        if (report.Print is { } print && loop.MayNotePrints(helper.Account))
+        if (report.Print is { } print && loop.MayNotePrinting(helper.Account))
         {
-            prints.Take(helper.Account, print);
+            prints.Take(helper.Account, print, at => logs.WasPrivate(helper.Account, at));
         }
 
-        if (report.Page is { } page && loop.MayNotePrints(helper.Account))
+        // Only pages of a job that was taken, which may be from before Private time.
+        if (report.Page is { } page && loop.MayNotePrinting(helper.Account))
         {
             prints.Take(helper.Account, page);
             sending.Nudge();
+        }
+
+        if (report.Copied is { } copy && loop.MayNoteClipboard(helper.Account))
+        {
+            logs.Take(helper.Account, copy);
+        }
+
+        if (report.Scan is { } scan && loop.MayNotePc(helper.Account))
+        {
+            logs.Take(helper.Account, scan);
         }
 
         if (report.Live is { } told)

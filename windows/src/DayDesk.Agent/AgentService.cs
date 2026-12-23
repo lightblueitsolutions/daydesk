@@ -1,5 +1,6 @@
 using System.ServiceProcess;
 using DayDesk.Agent.Core;
+using DayDesk.Agent.Watching;
 using Microsoft.Win32;
 
 namespace DayDesk.Agent;
@@ -16,6 +17,7 @@ internal sealed class AgentService : ServiceBase
     private HttpServerConnection? _server;
     private Supervisor? _supervisor;
     private Recorder? _recorder;
+    private PcWatch? _watch;
     private Task _work = Task.CompletedTask;
 
     public AgentService()
@@ -35,6 +37,8 @@ internal sealed class AgentService : ServiceBase
         _server = new HttpServerConnection(new Uri(store.Server ?? Folders.DefaultServer));
         var outbox = new Outbox(Folders.Waiting, store.OutboxKey);
         _loop = new AgentLoop(_server, store, TimeProvider.System, facts, store.EnrolmentCode ?? string.Empty, outbox);
+        var logs = new LogDesk(TimeProvider.System, _loop.Clock, outbox);
+        _loop.IsPrivate = logs.IsPrivate;
         try
         {
             _loop.Started();
@@ -53,7 +57,8 @@ internal sealed class AgentService : ServiceBase
         var live = new LiveDesk(TimeProvider.System, loop.Clock);
         var shower = new LiveSender(_server, live, TimeProvider.System, () => loop.IsCancelled ? null : store.DeviceKey);
         var wake = new WakeListener(() => loop.Wake, _heartbeat.Nudge);
-        var supervisor = _supervisor = new Supervisor(loop, recorder, desk, prints, live, _heartbeat, _sending, _saying, _showing);
+        var supervisor = _supervisor = new Supervisor(loop, recorder, desk, prints, logs, live, SiteLinks.Of(store.Server ?? Folders.DefaultServer), _heartbeat, _sending, _saying, _showing);
+        var watch = _watch = new PcWatch(loop, logs);
         loop.OldestPicture = () => pictures.Waiting().Min(i => (DateTimeOffset?)i.At);
         var farewell = new Farewell(
             _server, loop, TimeProvider.System, () => store.DeviceKey,
@@ -85,7 +90,8 @@ internal sealed class AgentService : ServiceBase
             Task.Run(() => _saying.RunAsync(stop => LiveAsync(shower.SayAsync, stop), _stop.Token)),
             Task.Run(() => _showing.RunAsync(stop => LiveAsync(shower.ShowAsync, stop), _stop.Token)),
             Task.Run(() => wake.RunAsync(_stop.Token)),
-            Task.Run(() => TickAsync(loop, recorder, desk, prints, live, wake, supervisor, _saying, _showing, _stop.Token)));
+            Task.Run(() => watch.RunAsync(_stop.Token)),
+            Task.Run(() => TickAsync(loop, recorder, desk, prints, logs, watch, live, wake, supervisor, _saying, _showing, _stop.Token)));
     }
 
     /// <summary>Someone signed in or out, locked the PC, or another account came to the front.</summary>
@@ -198,7 +204,7 @@ internal sealed class AgentService : ServiceBase
         return TimeSpan.FromMinutes(1);
     }
 
-    private static async Task TickAsync(AgentLoop loop, Recorder recorder, CaptureDesk desk, PrintDesk prints, LiveDesk live, WakeListener wake, Supervisor supervisor, Pacer saying, Pacer showing, CancellationToken stop)
+    private static async Task TickAsync(AgentLoop loop, Recorder recorder, CaptureDesk desk, PrintDesk prints, LogDesk logs, PcWatch watch, LiveDesk live, WakeListener wake, Supervisor supervisor, Pacer saying, Pacer showing, CancellationToken stop)
     {
         using var second = new PeriodicTimer(TimeSpan.FromSeconds(1));
         var told = new Dictionary<string, string?>();
@@ -208,6 +214,7 @@ internal sealed class AgentService : ServiceBase
             {
                 await second.WaitForNextTickAsync(stop).ConfigureAwait(false);
                 recorder.Tick();
+                logs.Tick();
                 desk.Follow(loop.Asked, loop.RulesFor);
                 live.Follow(loop.Asked);
                 if (desk.Tick() | live.Tick())
@@ -228,6 +235,8 @@ internal sealed class AgentService : ServiceBase
                 Tell("activity", recorder.Problem);
                 Tell("pictures", desk.Problem);
                 Tell("printing", prints.Problem);
+                Tell("logs of the PC", logs.Problem);
+                Tell("watching the PC", watch.Problem);
                 Tell("live view", live.Problem);
                 Tell("wake-up", wake.Problem);
             }
@@ -256,9 +265,19 @@ internal sealed class AgentService : ServiceBase
     private void End(StopReason reason)
     {
         _stop.Cancel();
-        _work.Wait(TimeSpan.FromSeconds(10));
+        try
+        {
+            _work.Wait(TimeSpan.FromSeconds(10));
+        }
+        catch (AggregateException problem)
+        {
+            // One part had ended by itself. The stop is still written down.
+            Log.Write($"A part of the program had ended: {problem.InnerException?.GetType().Name}");
+        }
+
         _recorder?.Stop();
         _supervisor?.Dispose();
+        _watch?.Dispose();
         _loop?.Stopped(reason);
         _server?.Dispose();
     }

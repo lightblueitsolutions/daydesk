@@ -1,0 +1,79 @@
+using DayDesk.Agent.Core;
+
+namespace DayDesk.Agent.Watching;
+
+/// <summary>
+/// Looks every few seconds at what belongs to the whole PC: storage, networks and failed sign-ins. LogDesk decides
+/// what of it is noted. On an employee's own PC, and before anybody has confirmed the notice, it doesn't look at all.
+/// </summary>
+internal sealed class PcWatch : IDisposable
+{
+    private static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(5);
+
+    private readonly AgentLoop _loop;
+    private readonly LogDesk _logs;
+    private readonly UsbStorage _storage = new();
+    private readonly SignInWatch _signIns;
+    private (SignInFailure What, long At)? _last;
+    private string? _problem;
+
+    public PcWatch(AgentLoop loop, LogDesk logs)
+    {
+        (_loop, _logs) = (loop, logs);
+        _signIns = new SignInWatch(SignInFailed);
+    }
+
+    public string? Problem => _problem ?? _signIns.Problem;
+
+    public async Task RunAsync(CancellationToken stop)
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            Look();
+            await Task.Delay(LookEvery, stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+    }
+
+    public void Dispose() => _signIns.Dispose();
+
+    private void Look()
+    {
+        try
+        {
+            var mayLook = _loop.MayNoteSignIns;
+            _signIns.Follow(mayLook);
+            if (!mayLook)
+            {
+                return;
+            }
+
+            _logs.Usb(_storage.Now());
+            var (networks, hasInternet) = Connections.Now();
+            _logs.Networks(networks, hasInternet);
+            _problem = null;
+        }
+        catch (Exception problem)
+        {
+            // Whatever Windows doesn't answer now must not end the looking.
+            _problem = $"{problem.GetType().Name} {problem.HResult:X8}";
+        }
+    }
+
+    /// <summary>For an account of Microsoft Windows writes the same try down twice.</summary>
+    private void SignInFailed(SignInFailure what)
+    {
+        const int sameTry = 1000;
+        var now = Environment.TickCount64;
+        lock (_signIns)
+        {
+            if (_last is { } last && last.What.KnownName == what.KnownName && now - last.At < sameTry)
+            {
+                return;
+            }
+
+            _last = (what, now);
+        }
+
+        _logs.SignInFailed(what.KnownName, _loop.AccountInUse is not null, _loop.MayNoteSignIns);
+    }
+}
