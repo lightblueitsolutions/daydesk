@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { duration, grouped } from "@/lib/formats";
 import { ownershipWords, stateOf, usedAs, type When } from "@/modules/pcs/pc";
+import { DownloadButton } from "@/modules/reports/download";
 import { shotsAddress } from "@/modules/screenshots/shots";
 import { useTerms } from "@/modules/words/context";
 import { ButtonLink } from "@/ui/button";
@@ -33,7 +34,14 @@ import { Axis, DayBar, HourColumns, Legend, PcBar } from "./timeline";
 const looks: Partial<Record<Day["apps"][number]["verdict"], Mark>> = { productive: "success", unproductive: "danger" };
 
 /** One person's day. `today` is the reader's own date, and the times are those of the person's location. */
-export function PersonDay(props: { person: Day; day: string; today: string; when: When; opensShots?: boolean }) {
+export function PersonDay(props: {
+  person: Day;
+  day: string;
+  today: string;
+  when: When;
+  opensShots?: boolean;
+  mayDownload?: boolean;
+}) {
   const { person, day, today, when } = props;
   const { team } = useTerms();
   const figures = known(person.day);
@@ -68,6 +76,9 @@ export function PersonDay(props: { person: Day; day: string; today: string; when
               <ButtonLink icon="capture" href={shotsAddress(person.number, day)}>
                 Screenshots
               </ButtonLink>
+            )}
+            {props.mayDownload && (
+              <DownloadButton name="person" title={`Activity ${person.name}`} asked={{ person: person.number, day }} />
             )}
           </>
         }

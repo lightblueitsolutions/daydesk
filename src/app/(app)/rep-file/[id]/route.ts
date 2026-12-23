@@ -1,0 +1,24 @@
+import { redirect } from "next/navigation";
+import type { NextRequest } from "next/server";
+import { sessionEnded } from "@/lib/database/clients";
+import { viewLink } from "@/lib/file-store/store";
+import { idOf } from "@/modules/overview/overview";
+import { openMade } from "@/modules/reports/data";
+import { fileGone, fileWaits, reportsPage } from "@/modules/reports/reports";
+import { failed, wayBack } from "@/modules/sign-in/server";
+
+/** Opens a report that was made in the background, for the person who asked for it, by a link that lasts 5 minutes. */
+export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const id = idOf((await params).id);
+  let link: string | undefined;
+  let why = fileGone;
+  try {
+    const made = id && (await openMade(id));
+    if (made) link = viewLink(made.path, `${made.report}-${made.made_on}.xlsx`);
+  } catch (error) {
+    if (sessionEnded(error)) redirect(await wayBack(`/rep-file-${id}`));
+    failed(error, "");
+    why = fileWaits;
+  }
+  redirect(link ?? `${reportsPage}?${why}`);
+}

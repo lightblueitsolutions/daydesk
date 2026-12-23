@@ -6,6 +6,7 @@ import { DayPicker } from "@/modules/activity/day-picker";
 import { PeopleHead } from "@/modules/activity/head";
 import { PeopleList } from "@/modules/activity/people";
 import { getMe } from "@/modules/me/data";
+import { DownloadButton } from "@/modules/reports/download";
 import { firstPage } from "@/modules/sign-in/addresses";
 import { NotFound } from "@/ui/not-found";
 import { pageOf } from "@/ui/pager";
@@ -25,7 +26,16 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
   const page = pageOf(asked.page);
   return (
     <>
-      <PeopleHead actions={<DayPicker day={day} today={today} />} />
+      <PeopleHead
+        actions={
+          <>
+            <DayPicker day={day} today={today} />
+            {me.rights.includes("reports.view") && (
+              <DownloadButton name="people" title="People activity" asked={{ day, find }} />
+            )}
+          </>
+        }
+      />
       <Suspense key={day} fallback={<LoadingState />}>
         <List day={day} today={today} find={find} page={page} />
       </Suspense>

@@ -239,6 +239,8 @@ test("a daily report reaches the manager, until the company switches it off", as
   await page.reload();
   await expect(page.getByRole("heading", { name: "Daily self-report", exact: true })).toBeVisible();
   await expect(box(page, "Plan for tomorrow")).toHaveCount(0);
+  // The message about the first switch may still be there, so it can't tell when the second one is saved.
+  await expect(boss.locator(".toast.on")).toHaveCount(0);
   await flip(boss.getByRole("switch", { name: "Daily self-report" }));
   await toast(boss, "Saved");
   await page.goto("/work-eod");

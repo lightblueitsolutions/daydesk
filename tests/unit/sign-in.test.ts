@@ -84,7 +84,7 @@ describe("where a person goes after signing in", () => {
 
   it("every page behind the sign-in is on the list that asks for one", () => {
     const pages = readdirSync(new URL("../../src/app/(app)", import.meta.url), { recursive: true, withFileTypes: true })
-      .filter((file) => file.name === "page.tsx")
+      .filter((file) => /^(page|route)\.tsx?$/.test(file.name))
       .map((file) => file.parentPath.split("(app)")[1]!);
     expect(pages.length).toBeGreaterThan(0);
     for (const page of pages) expect(isAppPage(page), page).toBe(true);
