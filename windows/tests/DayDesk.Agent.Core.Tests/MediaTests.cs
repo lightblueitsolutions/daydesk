@@ -274,6 +274,20 @@ public sealed class MediaTests : IDisposable
     }
 
     [Fact]
+    public void A_clip_that_cant_be_made_isnt_tried_again_and_the_log_says_why_in_one_line()
+    {
+        _desk.SetFront(At(Asha), Every5);
+        _desk.Follow([_record]);
+        Live(2, Asha);
+        var order = _desk.OrdersFor(Asha).Clip!;
+        _desk.Take(Asha, new ClipNews(order.Id, Failed: true, Problem: "No encoder\r\nfaked line " + new string('x', 500)));
+        Live(60, Asha);
+        Assert.Null(_desk.OrdersFor(Asha).Clip);
+        Assert.StartsWith("no clip could be made: No encoderfaked line xxx", _desk.Problem, StringComparison.Ordinal);
+        Assert.InRange(_desk.Problem!.Length, 1, 150);
+    }
+
+    [Fact]
     public void One_that_is_stopped_before_it_began_isnt_made_and_a_second_one_waits_for_the_first()
     {
         var second = _record with { Id = Guid.NewGuid() };

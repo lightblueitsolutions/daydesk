@@ -53,10 +53,10 @@ internal sealed class ClipMaker(Func<ClipNews, Task> tell)
                 await tell(new ClipNews(order.Id, Number: number, Bytes: clip[at..end], IsLast: end == clip.Length, Seconds: seconds)).ConfigureAwait(false);
             }
         }
-        catch (Exception)
+        catch (Exception problem)
         {
             // For example a Windows without H.264, or a screen that was unplugged.
-            await tell(new ClipNews(order.Id, Failed: true)).ConfigureAwait(false);
+            await tell(new ClipNews(order.Id, Failed: true, Problem: $"{problem.GetType().Name} {problem.HResult:X8} {problem.Message}")).ConfigureAwait(false);
         }
     }
 

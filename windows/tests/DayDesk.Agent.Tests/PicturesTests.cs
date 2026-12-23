@@ -109,7 +109,7 @@ public sealed class PicturesTests
         await over.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
 
         var all = news.ToList();
-        Assert.True(all[0].Began);
+        Assert.True(all[0].Began, all[0].Problem);
         Assert.All(all, n => Assert.Equal((order.Id, false), (n.Order, n.Failed)));
         Assert.Equal(Enumerable.Range(0, all.Count - 1), all.Skip(1).Select(n => n.Number));
         Assert.Equal((true, 3), (all[^1].IsLast, all[^1].Seconds));

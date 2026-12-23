@@ -167,7 +167,7 @@ internal sealed unsafe partial class Film : IDisposable
                 var blue = (point[0] + point[4] + below[0] + below[4] + 2) >> 2;
                 var green = (point[1] + point[5] + below[1] + below[5] + 2) >> 2;
                 var red = (point[2] + point[6] + below[2] + below[6] + 2) >> 2;
-                row[x] = (byte)(((red * -26) - (green * 87) + (blue * 112) + 32896) >> 8);
+                row[x] = (byte)(((red * -26) - (green * 86) + (blue * 112) + 32896) >> 8);
                 row[x + 1] = (byte)(((red * 112) - (green * 102) - (blue * 10) + 32896) >> 8);
             }
         }

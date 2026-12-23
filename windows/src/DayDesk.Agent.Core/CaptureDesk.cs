@@ -118,7 +118,8 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
 
             if (news.Failed)
             {
-                Drop("no clip could be made");
+                // A helper wrote this, so only a short line of plain letters goes into the log.
+                Drop($"no clip could be made: {new string([.. (news.Problem ?? "").Where(c => c is >= ' ' and <= '~').Take(120)])}");
             }
             else if (news.Began)
             {

@@ -17,9 +17,10 @@ public sealed record TakenPicture(Guid Order, int Screen, bool Blurred, byte[] P
 
 /// <summary>
 /// How the clip of this order goes. Began comes first. Then, once it is over, its bytes come in pieces from
-/// number 0 on, and the last one says how long it is. Failed means that there will be none.
+/// number 0 on, and the last one says how long it is. Failed means that there will be none,
+/// and Problem says why, for the program's own log.
 /// </summary>
-public sealed record ClipNews(Guid Order, bool Began = false, bool Failed = false, int Number = 0, byte[]? Bytes = null, bool IsLast = false, int Seconds = 0);
+public sealed record ClipNews(Guid Order, bool Began = false, bool Failed = false, int Number = 0, byte[]? Bytes = null, bool IsLast = false, int Seconds = 0, string? Problem = null);
 
 /// <summary>
 /// What the helper tells the service. One part is filled in each time, or none: then it only says
