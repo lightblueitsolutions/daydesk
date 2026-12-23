@@ -257,10 +257,10 @@ public sealed class WindowsPartsTests
         Installer.DeleteOldPrograms(folder);
         Assert.Equal(2, Directory.GetFiles(folder).Length);
 
-        // When it can't be read, the old one stays.
+        // When it can't be read, the old one stays and nothing else is left.
         Assert.Throws<FileNotFoundException>(() => Installer.ReplaceProgram(Path.Combine(folder, "gone.exe"), program));
         Assert.Equal("the new one", File.ReadAllText(program));
-        Assert.Equal(3, Directory.GetFiles(folder).Length);
+        Assert.Equal(2, Directory.GetFiles(folder).Length);
         Directory.Delete(folder, recursive: true);
     }
 

@@ -378,6 +378,15 @@ export const attacks: Attack[] = [
     call: 'device_check_in(\'{key}\', null, \'0.2.0\', now(), \'{"fingerprint": "{key:account}", "name": "employee"}\')',
   },
   { by: "pc", call: "device_upload_batch('{key}', '{new}', '[]')" },
+  {
+    by: "pc",
+    call: "device_update_link('{key}', '9.9.9')",
+    first: [
+      `with v as (insert into public.program_versions (version, file_hash)
+         select '9.9.9', repeat('a', 64) from public.entities where id = $1 on conflict do nothing returning version)
+       insert into public.program_rollouts (version, share) select version, 100 from v`,
+    ],
+  },
 ];
 
 /** Functions that take answers, but never one that names a record. */
