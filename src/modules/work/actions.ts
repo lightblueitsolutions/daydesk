@@ -41,7 +41,10 @@ async function projectRefusals(): Promise<Refusals> {
     "invalid: boards": { fields: { boards: "Give each board a name of up to 60 letters." } },
     "duplicate: boards": { fields: { boards: "Two boards have the same name." } },
     "in_use: boards": { fields: { boards: "A board that isn't empty can't be removed." } },
+    "invalid: first_task_after": { fields: { first_task_after: "Enter a number of days, such as 0." } },
     already_added: { problem: `This ${project.one} was created already, with its first code. Close this to see it.` },
+    has_time: { problem: `This ${project.one} has logged time. Archive it instead.` },
+    has_children: { problem: `This ${project.one} has sub-${project.many}. Move or delete them first.` },
     not_yours: { problem: `Your role can't change this ${project.one}.` },
   };
 }
@@ -61,6 +64,12 @@ async function taskRefusals(): Promise<Refusals> {
     "invalid: estimate": { fields: { estimate: "Enter hours, such as 2 or 1.5." } },
     "invalid: labels": { fields: { labels: "Use up to 20 labels of up to 30 letters each." } },
     "invalid: parent": { fields: { parent: `This can't be the parent now. Pick another.` } },
+    "invalid: fields": { problem: "A field was removed or moved elsewhere. Close this and try again." },
+    "invalid: blocked_by": { fields: { blocked_by: `This ${task.one} isn't open to you now. Pick another.` } },
+    circle: { fields: { blocked_by: `This would make the ${task.one} depend on itself.` } },
+    "invalid: words": { problem: "Enter up to 200 letters." },
+    limit_reached: { problem: "There are 100 items already. That is the most." },
+    not_done: { problem: `This ${task.one} isn't done any more. Reload the page.` },
     "invalid: due_in": { fields: { due_in: "Enter a number of days, such as 3." } },
     // words-ok: a code of the database
     already_added: {
@@ -70,15 +79,20 @@ async function taskRefusals(): Promise<Refusals> {
   };
 }
 
-/** Adds a project under the ID that its pop-up made, so that sending it twice adds it once. */
+/**
+ * Adds a project under the ID that its pop-up made, so that sending it twice adds it once. With a template it gets a copy
+ * of what that holds.
+ */
 export async function addProject(id: string, typed: FormData): Promise<Added> {
+  const template = picked(typed, "template");
   const saved = await change<string>(
     "/work-projects",
-    "project_save",
+    template ? "template_apply" : "project_save",
     {
       project_id: id,
-      is_new: true,
+      ...(template ? { template_id: template } : { is_new: true }),
       typed: {
+        ...(template && { first_task_after: words(typed, "first_task_after") }),
         name: words(typed, "name"),
         code: words(typed, "code"),
         parent_id: picked(typed, "parent"),
@@ -142,6 +156,11 @@ export async function archiveProject(id: string, code: string, archived: boolean
   return saved.ok ? { ok: true } : saved;
 }
 
+export async function deleteProject(id: string): Promise<SaveResult> {
+  const saved = await change("/work-projects", "project_delete", { project_id: id }, await projectRefusals());
+  return saved.ok ? { ok: true } : saved;
+}
+
 const wrongEstimate: Extract<SaveResult, { ok: false }> = {
   ok: false,
   fields: { estimate: "Enter hours, such as 2 or 1.5." },
@@ -202,6 +221,11 @@ export async function saveTask(
     .split(",")
     .map((label) => label.trim())
     .filter(Boolean);
+  const fields = Object.fromEntries(Object.keys(shown.fields).map((field) => [field, picked(typed, `own-${field}`)]));
+  const wrongValues = Object.keys(fields).map((field) => [
+    `invalid: own ${field}`,
+    { fields: { [`own-${field}`]: "This doesn't fit the field. Check it." } },
+  ]);
   const saved = await change(
     `/task-${code}`,
     "task_save",
@@ -222,11 +246,12 @@ export async function saveTask(
           estimate_min: estimate,
           labels,
           is_billable: typed.has("is_billable"),
+          fields: onlyChanged(fields, shown.fields),
         },
-        shown,
+        { ...shown, fields: {} },
       ),
     },
-    await taskRefusals(),
+    { ...(await taskRefusals()), ...Object.fromEntries(wrongValues) },
   );
   return saved.ok ? { ok: true } : saved;
 }
@@ -240,6 +265,18 @@ export const moveTask = async (id: string, code: string, to: Status) =>
   changeTask(code, "task_move", { task_id: id, to_status: to });
 export const setParent = async (id: string, code: string, typed: FormData) =>
   changeTask(code, "task_save", { task_id: id, is_new: false, typed: { parent_id: picked(typed, "parent") } });
+export const addDependency = async (id: string, code: string, typed: FormData) =>
+  changeTask(code, "dependency_add", { task_id: id, blocked_by_id: picked(typed, "blocked_by") });
+export const removeDependency = async (id: string, code: string, blocker: string) =>
+  changeTask(code, "dependency_remove", { task_id: id, blocked_by_id: blocker });
+export const addChecklistItem = async (id: string, task: { id: string; code: string }, said: string) =>
+  changeTask(task.code, "checklist_item_add", { item_id: id, task_id: task.id, words: said });
+export const tickChecklistItem = async (id: string, code: string, done: boolean) =>
+  changeTask(code, "checklist_item_tick", { item_id: id, done });
+export const removeChecklistItem = async (id: string, code: string) =>
+  changeTask(code, "checklist_item_remove", { item_id: id });
+export const giveFeedback = async (id: string, code: string, score: number) =>
+  changeTask(code, "task_feedback", { task_id: id, score });
 export const watchTask = async (id: string, code: string, watching: boolean) =>
   changeTask(code, "task_watch", { task_id: id, watching });
 export const archiveTask = async (id: string, code: string, archived: boolean) =>

@@ -27,6 +27,10 @@ export const appPages = [
   "/work-my",
   "/work-projects",
   "/work-tasks",
+  "/work-recurring",
+  "/work-templates",
+  "/work-org",
+  "/work-fields",
   "/search",
 ] as const;
 

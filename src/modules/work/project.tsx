@@ -2,18 +2,20 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useOptimistic, useState, useTransition } from "react";
+import { useId, useOptimistic, useState, useTransition, type ReactNode } from "react";
 import { RecordName } from "@/frame/record-name";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
-import { FormPopup } from "@/ui/form";
+import { FormPopup, TextField } from "@/ui/form";
 import { Icon } from "@/ui/icon";
 import { PageHead, Panel } from "@/ui/page";
 import { useSaving } from "@/ui/saving";
 import { EmptyState } from "@/ui/states";
 import { TabBar } from "@/ui/tabs";
-import { archiveProject } from "./actions";
+import { archiveProject, deleteProject } from "./actions";
 import { ProjectPopup } from "./project-popup";
+import { Removable } from "./removable";
+import { templateFromProject } from "./setup-actions";
 import { NewTask } from "./task-popup";
 import { TaskViews } from "./views";
 import { nearDay, tasksAddress, type Choices, type Look, type Project, type TasksPage } from "./work";
@@ -24,9 +26,11 @@ type Props = {
   look: Look;
   list: TasksPage;
   choices: Choices;
+  /** Whether the person's role makes templates. */
+  makesTemplates?: boolean;
 };
 
-export function OneProject({ project, board, look, list, choices }: Props) {
+export function OneProject({ project, board, look, list, choices, makesTemplates }: Props) {
   const router = useRouter();
   const terms = useTerms();
   const tabs = useId();
@@ -39,7 +43,7 @@ export function OneProject({ project, board, look, list, choices }: Props) {
   return (
     <>
       <RecordName name={project.name} />
-      <Head project={project} board={board} choices={choices} />
+      <Head project={project} board={board} choices={choices} makesTemplates={makesTemplates} />
       <div className="stack">
         {project.is_archived && <Archived project={project} />}
         {project.children.length > 0 && (
@@ -101,9 +105,9 @@ export function OneProject({ project, board, look, list, choices }: Props) {
   );
 }
 
-function Head({ project, board, choices }: Pick<Props, "project" | "board" | "choices">) {
+function Head({ project, board, choices, makesTemplates }: Omit<Props, "look" | "list">) {
   const terms = useTerms();
-  const [open, setOpen] = useState<"edit" | "archive">();
+  const [open, setOpen] = useState<"edit" | "archive" | "template">();
   const { client, parent, team } = project;
   const { today } = choices;
   const about = [
@@ -134,6 +138,11 @@ function Head({ project, board, choices }: Pick<Props, "project" | "board" | "ch
           <>
             {project.may_edit && !project.is_archived && (
               <>
+                {makesTemplates && (
+                  <Button icon="layers" onClick={() => setOpen("template")}>
+                    Save as template
+                  </Button>
+                )}
                 <Button icon="settings" onClick={() => setOpen("edit")}>
                   Edit
                 </Button>
@@ -150,17 +159,59 @@ function Head({ project, board, choices }: Pick<Props, "project" | "board" | "ch
       />
       {open === "edit" && <ProjectPopup choices={choices} project={project} onClose={() => setOpen(undefined)} />}
       {open === "archive" && (
-        <FormPopup
-          title={`Archive ${terms.project.one}?`}
-          save={() => archiveProject(project.id, project.code, true)}
-          saveLabel="Archive"
-          done="Archived"
-          onClose={() => setOpen(undefined)}
-        >
-          <p>{`It leaves the active lists and keeps all its ${terms.task.many} and history. You can bring it back at any time.`}</p>
-        </FormPopup>
+        <Deletable project={project} onClose={() => setOpen(undefined)}>
+          {(remove) => (
+            <FormPopup
+              title={`Archive ${terms.project.one}?`}
+              save={() => archiveProject(project.id, project.code, true)}
+              saveLabel="Archive"
+              done="Archived"
+              aside={remove}
+              onClose={() => setOpen(undefined)}
+            >
+              <p>{`It leaves the active lists and keeps all its ${terms.task.many} and history. You can bring it back at any time.`}</p>
+            </FormPopup>
+          )}
+        </Deletable>
       )}
+      {open === "template" && <TemplatePopup project={project} onClose={() => setOpen(undefined)} />}
     </>
+  );
+}
+
+function TemplatePopup({ project, onClose }: { project: Project; onClose: () => void }) {
+  const { task } = useTerms();
+  const [id] = useState(() => crypto.randomUUID());
+  return (
+    <FormPopup
+      title="Save as template"
+      save={(typed) => templateFromProject(id, project, typed)}
+      done="Template saved"
+      onClose={onClose}
+    >
+      <TextField name="name" label="Template name" defaultValue={project.name} maxLength={120} />
+      <p className="note">{`Saves boards, ${task.many}, estimates, day offsets and assignee roles.`}</p>
+    </FormPopup>
+  );
+}
+
+/** Archiving, with the way to delete for good beside it. */
+function Deletable(props: { project: Project; onClose: () => void; children: (remove: ReactNode) => ReactNode }) {
+  const { project, onClose, children } = props;
+  const terms = useTerms();
+  const router = useRouter();
+  return (
+    <Removable
+      label="Delete"
+      question={`Delete ${project.name}?`}
+      says={`This deletes its boards, its ${terms.task.many}, and their comments, files and history. It can't be undone.`}
+      remove={() => deleteProject(project.id)}
+      done={`${terms.project.One} deleted`}
+      onClose={onClose}
+      onRemoved={() => router.push("/work-projects")}
+    >
+      {children}
+    </Removable>
   );
 }
 

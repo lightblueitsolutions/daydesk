@@ -6,6 +6,7 @@ import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { FormPopup, SelectField, TextField, TickBox, useMistake } from "@/ui/form";
 import { addProject, saveProject } from "./actions";
+import type { Template } from "./setup";
 import { optionsOf, projectBoxes, projectStatuses, type Choices, type Named, type Project } from "./work";
 
 /** The things to pick from, with the one that is there now even when it could no longer be picked. */
@@ -15,9 +16,19 @@ export const pick = (offered: Named[], now?: Named | null, none?: string) => [
   ...offered.map((one) => ({ value: one.id, label: one.name })),
 ];
 
+const countOf = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+type Props = {
+  choices: Choices;
+  project?: Project;
+  /** What a new project can start as a copy of, and which of them is chosen. */
+  templates?: Template[];
+  template?: string;
+  onClose: () => void;
+};
+
 /** Makes a project, or changes the one that is given. */
-export function ProjectPopup(props: { choices: Choices; project?: Project; onClose: () => void }) {
-  const { choices, onClose } = props;
+export function ProjectPopup({ choices, templates, onClose, ...props }: Props) {
   // As it was when the form opened, also when the page behind it is renewed.
   const [project] = useState(props.project);
   const terms = useTerms();
@@ -40,7 +51,7 @@ export function ProjectPopup(props: { choices: Choices; project?: Project; onClo
   );
   return (
     <FormPopup
-      title={project ? `Edit ${terms.project.one}` : `New ${terms.project.one}`}
+      title={project ? `Edit ${terms.project.one}` : `New ${terms.project.one}${templates ? " from a template" : ""}`}
       save={async (typed) => {
         if (project) return saveProject(id, project.code, projectBoxes(project), typed);
         const answer = await addProject(id, typed);
@@ -55,6 +66,18 @@ export function ProjectPopup(props: { choices: Choices; project?: Project; onClo
         if (added.current) router.push(`/project-${added.current}`);
       }}
     >
+      {templates && (
+        <SelectField
+          name="template"
+          label="Template"
+          hint={`Copies boards, ${terms.task.many}, estimates, day offsets and default assignee roles. Later template changes don't touch this ${terms.project.one}.`}
+          options={templates.map((one) => ({
+            value: one.id,
+            label: `${one.name} · ${countOf(one.boards, "board", "boards")}, ${countOf(one.tasks, terms.task.one, terms.task.many)}`,
+          }))}
+          defaultValue={props.template}
+        />
+      )}
       <TextField
         name="name"
         label="Name"
@@ -103,7 +126,18 @@ export function ProjectPopup(props: { choices: Choices; project?: Project; onClo
           label="Start date"
           defaultValue={project ? (project.start_on ?? "") : choices.today}
         />
-        <TextField name="due_on" type="date" label="Due date" defaultValue={project?.due_on ?? ""} />
+        {templates ? (
+          <TextField
+            name="first_task_after"
+            label={`Start of first ${terms.task.one} (day offset)`}
+            type="number"
+            min={0}
+            max={999}
+            defaultValue="0"
+          />
+        ) : (
+          <TextField name="due_on" type="date" label="Due date" defaultValue={project?.due_on ?? ""} />
+        )}
       </div>
       {project && (
         <>

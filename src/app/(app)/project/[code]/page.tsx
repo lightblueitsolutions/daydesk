@@ -38,6 +38,7 @@ export default async function ProjectPage({ params, searchParams }: Props) {
     >
       <One
         code={code}
+        makesTemplates={mine.rights.includes("templates.manage")}
         look={{
           board: String(asked.board),
           view: viewOf(asked.view),
@@ -49,10 +50,19 @@ export default async function ProjectPage({ params, searchParams }: Props) {
   );
 }
 
-async function One({ code, look }: { code: string; look: Look }) {
+async function One({ code, look, makesTemplates }: { code: string; look: Look; makesTemplates: boolean }) {
   const [project, choices] = await Promise.all([getProject(code), getChoices()]);
   if (!project) return <NotFound home="/work-projects" />;
   const open = (project.boards.find((one) => one.id === look.board) ?? project.boards[0]!).id;
   const list = await getTasks({ ...look, project: project.id, board: open });
-  return <OneProject project={project} board={open} look={look} list={list} choices={choices} />;
+  return (
+    <OneProject
+      project={project}
+      board={open}
+      look={look}
+      list={list}
+      choices={choices}
+      makesTemplates={makesTemplates}
+    />
+  );
 }

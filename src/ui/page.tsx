@@ -42,8 +42,8 @@ export function Panel(props: { title: ReactNode; actions?: ReactNode; flush?: bo
 export function Facts({ facts, style }: { facts: [string, ReactNode, boolean?][]; style?: CSSProperties }) {
   return (
     <dl className="kv" style={style}>
-      {facts.map(([name, value, mono]) => (
-        <Fragment key={name}>
+      {facts.map(([name, value, mono], place) => (
+        <Fragment key={place}>
           <dt>{name}</dt>
           <dd className={mono ? "mono" : undefined}>{value || "—"}</dd>
         </Fragment>

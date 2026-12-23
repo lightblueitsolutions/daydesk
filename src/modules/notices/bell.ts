@@ -9,7 +9,7 @@ export type BellNotice = {
   id: string;
   at: string;
   event: string;
-  facts: Record<string, string | null>;
+  facts: Record<string, string | number | null>;
   link: string;
   seen: boolean;
 };
@@ -21,7 +21,11 @@ type Told = { timeZone: string; now: Date; words: Words };
 const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: string }) => [string, string]> = {
   task_assigned: ({ code, title, due_on }, { words, today }) => [
     `${words.task.One} assigned: ${code}`,
-    `${title}${due_on ? ` · due ${nearDay(due_on, today)}` : ""}`,
+    `${title}${due_on ? ` · due ${nearDay(String(due_on), today)}` : ""}`,
+  ],
+  tasks_assigned: ({ count, code, name }, { words }) => [
+    `${count} ${count === 1 ? words.task.one : words.task.many} assigned in ${code}`,
+    `${name}`,
   ],
   mentioned: ({ code, by, words }) => [`@mention on ${code}`, `${by}: "${words}"`],
 };
