@@ -35,7 +35,9 @@ function Get-WindowTexts($Window) {
 }
 function Press-Button($Window, [string] $Name) {
     $named = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $Name)
-    $Window.FindFirst('Descendants', $named).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $button = $Window.FindFirst('Descendants', $named)
+    Wait-For { $button.Current.IsEnabled } 10 | Out-Null
+    $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
 function Save-Screen([string] $Name) {
     $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds

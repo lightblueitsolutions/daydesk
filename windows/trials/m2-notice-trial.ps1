@@ -56,6 +56,13 @@ try {
     $checks['the account is named by its fingerprint'] = $named.Count -gt 0 -and $named[-1].fingerprint -eq $print -and $named[-1].name -eq "$env:COMPUTERNAME\$env:USERNAME"
     $checks['the security number is never sent'] = -not (Select-String -Path $log -SimpleMatch $sid)
 
+    # Another program that asks the notice to close, as taskkill does without /F.
+    & taskkill.exe /PID $helper.ProcessId | Out-Null
+    Start-Sleep -Seconds 3
+    $window = Get-Window $title
+    $checks['the notice stays when another program closes it'] = $null -ne $window -and (Get-Helper).ProcessId -eq $helper.ProcessId -and
+        @(Get-Uploads 'notices').Count -eq 0
+
     Press-Button $window 'I have read this'
     $facts.secondsToConfirmation = Wait-For { @(Get-Uploads 'notices').Count -gt 0 } 20
     $notices = @(Get-Uploads 'notices')
@@ -75,6 +82,15 @@ try {
     Start-Sleep -Seconds 5
     $checks['the notice is not asked for twice'] = -not (Get-Window $title) -and @(Get-Uploads 'notices').Count -eq 1
 
+    # An update while the helper runs: it comes back, and nobody is blamed.
+    $before = (Get-Helper).ProcessId
+    Start-Process $Setup -ArgumentList '--quiet', '--server', 'http://localhost:5080' -Wait
+    $facts.secondsToHelperAfterUpdate = Wait-For { $now = (Get-Helper).ProcessId; $now -and $now -ne $before } 60
+    Start-Sleep -Seconds 5
+    $checks['after an update the helper is back, without a notice or an event'] = $null -ne $facts.secondsToHelperAfterUpdate -and
+        -not (Get-Window $title) -and @(Get-Uploads 'events').Count -eq 1
+    $checks['the old program is gone'] = @(Get-ChildItem $programFolder).Count -eq 1
+
     Set-Answer -Version 3 -Record $false
     $facts.secondsToEnd = Wait-For { -not (Get-Helper) } 90
     $checks['the helper ends when the PC may no longer record'] = $null -ne $facts.secondsToEnd
@@ -85,6 +101,7 @@ catch {
 }
 finally {
     $ErrorActionPreference = 'Continue'
+    Copy-Item "$dataFolder\program.log" $OutFolder -ErrorAction SilentlyContinue
     $left = Remove-Program
     $checks["nothing stays behind $left"] = -not $left
     if ($server) { Stop-Process -Id $server.Id -ErrorAction SilentlyContinue }

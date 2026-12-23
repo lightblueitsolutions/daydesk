@@ -20,6 +20,7 @@ public sealed class AgentLoop(
     private const int MostEvents = 500;
     private const int MostNotices = 50;
     private static readonly TimeSpan RefusedRetry = TimeSpan.FromHours(1);
+    private static readonly TimeSpan HelperEventsEvery = TimeSpan.FromMinutes(10);
 
     private TimeSpan _nextRetry = FirstRetry;
     private TimeSpan _nextUploadRetry = FirstRetry;
@@ -27,6 +28,8 @@ public sealed class AgentLoop(
     private TimeSpan _uploadWait;
     private bool _sendOneByOne;
     private string? _hardwareSent;
+    private bool _settingsAsked;
+    private long? _helperEventAt;
 
     // The heartbeat, Windows' own messages and the helpers all touch the store.
     private readonly Lock _gate = new();
@@ -59,36 +62,43 @@ public sealed class AgentLoop(
                 return null;
             }
 
-            var told = store.NoticesConfirmed.GetValueOrDefault(session.Account.Fingerprint) >= settings.NoticeVersion;
+            var notice = new NoticeOrder(settings.NoticeVersion, settings.Company, IsOwnPc: !settings.WholePcSignals);
+            var told = store.NoticesConfirmed.GetValueOrDefault(session.Account.Fingerprint) is { } read
+                && read.Version >= notice.Version && read.IsOwnPc == notice.IsOwnPc;
             return new HelperOrders(
                 Capture: told && session is { InFront: true, IsLocked: false },
-                Notice: told ? null : new NoticeOrder(settings.NoticeVersion, settings.Company, IsOwnPc: !settings.WholePcSignals));
+                Notice: told ? null : notice);
         }
     }
 
     /// <summary>Says whether this confirmation is new. An answer to a notice that isn't asked for counts for nothing.</summary>
-    public bool ConfirmNotice(WindowsAccount account, int version)
+    public bool ConfirmNotice(WindowsAccount account, NoticeOrder shown)
     {
         lock (_gate)
         {
-            if (!MayRecord || store.Settings is not { } settings || !settings.For(account).Record
-                || version != settings.NoticeVersion || store.NoticesConfirmed.GetValueOrDefault(account.Fingerprint) >= version)
+            if (OrdersFor(new SignedIn(0, account, InFront: false, IsLocked: false))?.Notice != shown)
             {
                 return false;
             }
 
-            store.NoticesConfirmed[account.Fingerprint] = version;
-            store.WaitingNotices.Add(new NoticeConfirmation(Guid.NewGuid(), account.Fingerprint, version, time.GetUtcNow()));
+            store.NoticesConfirmed[account.Fingerprint] = new NoticeRead(shown.Version, shown.IsOwnPc);
+            store.WaitingNotices.Add(new NoticeConfirmation(Guid.NewGuid(), account.Fingerprint, shown.Version, time.GetUtcNow()));
             store.Save();
             return true;
         }
     }
 
-    /// <summary>Someone ended the part of the program that runs in a Windows account.</summary>
+    /// <summary>Someone ended the part of the program that runs in a Windows account. Ten times in a row is one event.</summary>
     public void HelperEnded()
     {
         lock (_gate)
         {
+            if (_helperEventAt is { } last && time.GetElapsedTime(last) < HelperEventsEvery)
+            {
+                return;
+            }
+
+            _helperEventAt = time.GetTimestamp();
             AddTamperEvent();
             store.Save();
         }
@@ -140,6 +150,7 @@ public sealed class AgentLoop(
         store.Settings = null;
         store.KeyRefused = false;
         store.NoticesConfirmed.Clear();
+        store.AccountsNamed.Clear();
         store.WaitingNotices.Clear();
         store.BatchInFlight = null;
     }
@@ -203,15 +214,25 @@ public sealed class AgentLoop(
     private async Task<WindowsAccount?> CheckInAsync(string key, CancellationToken cancel)
     {
         var account = AccountToName();
-        var request = new CheckInRequest(store.Settings?.Version ?? 0, facts.ProgramVersion, time.GetUtcNow(), account);
+
+        // Asked for once after each start: a new version of the program may read more in them than the one that kept them.
+        var known = _settingsAsked ? store.Settings?.Version ?? 0 : 0;
+        var request = new CheckInRequest(known, facts.ProgramVersion, time.GetUtcNow(), account);
         var reply = await server.CheckInAsync(key, request, cancel).ConfigureAwait(false);
         Clock.Learn(reply.ServerTime);
+        _settingsAsked = true;
         lock (_gate)
         {
             if (reply.Settings is not null || store.KeyRefused)
             {
                 store.KeyRefused = false;
                 store.Settings = reply.Settings ?? store.Settings;
+                store.Save();
+            }
+
+            // The site took the name only if it still wants it.
+            if (account is not null && store.Settings?.MayName(account) == true && store.AccountsNamed.Add(account.Fingerprint))
+            {
                 store.Save();
             }
         }
@@ -298,7 +319,7 @@ public sealed class AgentLoop(
             var events = store.WaitingEvents.Take(Math.Min(room, MostEvents))
                 .Select(e => e with { At = Clock.ToServerTime(e.At) }).ToList();
             room -= events.Count;
-            var notices = store.WaitingNotices.Take(Math.Min(room, MostNotices))
+            var notices = store.WaitingNotices.Where(n => store.AccountsNamed.Contains(n.Account)).Take(Math.Min(room, MostNotices))
                 .Select(n => n with { At = Clock.ToServerTime(n.At) }).ToList();
             room -= notices.Count;
             var hardware = room > 0 ? HardwareToSend() : null;

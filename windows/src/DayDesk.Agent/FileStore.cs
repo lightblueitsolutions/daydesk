@@ -46,7 +46,9 @@ internal sealed class FileStore : IAgentStore
 
     public List<AgentEvent> WaitingEvents => _contents.WaitingEvents;
 
-    public Dictionary<string, int> NoticesConfirmed => _contents.NoticesConfirmed;
+    public Dictionary<string, NoticeRead> NoticesConfirmed => _contents.NoticesConfirmed;
+
+    public HashSet<string> AccountsNamed => _contents.AccountsNamed;
 
     public List<NoticeConfirmation> WaitingNotices => _contents.WaitingNotices;
 
@@ -114,7 +116,9 @@ internal sealed class FileStore : IAgentStore
 
         public List<AgentEvent> WaitingEvents { get; set; } = [];
 
-        public Dictionary<string, int> NoticesConfirmed { get; set; } = [];
+        public Dictionary<string, NoticeRead> NoticesConfirmed { get; set; } = [];
+
+        public HashSet<string> AccountsNamed { get; set; } = [];
 
         public List<NoticeConfirmation> WaitingNotices { get; set; } = [];
 

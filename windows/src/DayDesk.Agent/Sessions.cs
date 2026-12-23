@@ -64,11 +64,19 @@ internal static partial class Sessions
 
     private static WindowsAccount? AccountOf(SafeAccessTokenHandle token)
     {
-        using var identity = new WindowsIdentity(token.DangerousGetHandle());
-        return identity.User is { } number ? WindowsAccount.Of(identity.Name, number.Value) : null;
+        try
+        {
+            using var identity = new WindowsIdentity(token.DangerousGetHandle());
+            return identity.User is { } number ? WindowsAccount.Of(identity.Name, number.Value) : null;
+        }
+        catch (IdentityNotMappedException)
+        {
+            // An account that was deleted while still signed in has no name. The others go on.
+            return null;
+        }
     }
 
-    private static bool IsLocked(int session)
+    internal static bool IsLocked(int session)
     {
         if (!WTSQuerySessionInformation(0, session, AskInfoEx, out var info, out var size))
         {
@@ -78,9 +86,10 @@ internal static partial class Sessions
 
         try
         {
-            // Level, session, state, then 0 for locked and 1 for unlocked.
+            // WTSINFOEXW: the level, four empty bytes, the session, its state, then 0 for locked and 1 for unlocked.
+            const int flags = 16;
             const int unlocked = 1;
-            return size < 16 || Marshal.ReadInt32(info, 12) != unlocked;
+            return size < flags + sizeof(int) || Marshal.ReadInt32(info, flags) != unlocked;
         }
         finally
         {

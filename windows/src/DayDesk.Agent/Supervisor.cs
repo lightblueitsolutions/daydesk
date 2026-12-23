@@ -10,12 +10,15 @@ internal sealed class Supervisor(AgentLoop loop, Pacer heartbeat) : IDisposable
 {
     private static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan TimeToSignOut = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan RestAfterTrouble = TimeSpan.FromMinutes(1);
-    private const int MostStartsInAMinute = 5;
+    private static readonly TimeSpan HardwareAgain = TimeSpan.FromMinutes(10);
+
+    /// <summary>A helper says something every 10 seconds. Counted in looks, not minutes: a PC that slept missed none.</summary>
+    private const int MostSilentLooks = 24;
 
     private readonly Dictionary<int, Helper> _helpers = [];
     private readonly Pacer _pace = new(TimeProvider.System);
-    private readonly Lazy<HardwareFacts> _hardware = new(PcHardware.Read);
+    private HardwareFacts? _hardware;
+    private long _hardwareAt;
 
     public void LookAgain() => _pace.Nudge();
 
@@ -67,6 +70,14 @@ internal sealed class Supervisor(AgentLoop loop, Pacer heartbeat) : IDisposable
             {
                 NoteEnd(helper);
             }
+            else if (helper.Process is { } process)
+            {
+                helper.SilentLooks = process.WasHeard() ? 0 : helper.SilentLooks + 1;
+                if (helper.SilentLooks > MostSilentLooks)
+                {
+                    process.EndSilent();
+                }
+            }
         }
 
         foreach (var person in people)
@@ -76,6 +87,24 @@ internal sealed class Supervisor(AgentLoop loop, Pacer heartbeat) : IDisposable
                 LookAfter(person, orders);
             }
         }
+
+        if (people.FirstOrDefault(p => p.InFront) is { } front && _helpers.GetValueOrDefault(front.Session)?.Displays is { } displays)
+        {
+            loop.Hardware = PcParts() with { Displays = displays };
+        }
+    }
+
+    /// <summary>Asked once. When Windows couldn't tell everything, for example just after its start, it is asked again.</summary>
+    private HardwareFacts PcParts()
+    {
+        var isWhole = _hardware is { Make: not null, Processor: not null, MemoryMb: not null, Disks: not null };
+        if (_hardware is null || (!isWhole && Environment.TickCount64 - _hardwareAt > HardwareAgain.TotalMilliseconds))
+        {
+            _hardware = PcHardware.Read();
+            _hardwareAt = Environment.TickCount64;
+        }
+
+        return _hardware;
     }
 
     private void LookAfter(SignedIn person, HelperOrders orders)
@@ -87,18 +116,21 @@ internal sealed class Supervisor(AgentLoop loop, Pacer heartbeat) : IDisposable
 
         if (helper.Process is null)
         {
-            if (!helper.MayStart())
+            if (!helper.Care.MayStart)
             {
                 return;
             }
 
+            helper.Care.Started();
+            helper.SilentLooks = 0;
             try
             {
-                helper.Process = HelperProcess.Start(person.Session, report => Take(person.Account, report));
+                helper.Process = HelperProcess.Start(person.Session, report => Take(helper, report));
             }
             catch (Exception problem)
             {
                 Log.Write($"The helper could not start: {problem.GetType().Name}");
+                Report(helper.Care.Ended(HelperEnd.Trouble));
                 return;
             }
         }
@@ -118,17 +150,27 @@ internal sealed class Supervisor(AgentLoop loop, Pacer heartbeat) : IDisposable
             return;
         }
 
-        helper.Process!.Dispose();
+        var how = helper.Process!.End;
+        helper.Process.Dispose();
         helper.Process = null;
         helper.EndedAt = null;
-        loop.HelperEnded();
-        heartbeat.Nudge();
+        Log.Write($"A helper ended: {how}");
+        Report(helper.Care.Ended(how));
+    }
+
+    private void Report(bool mustBeHeard)
+    {
+        if (mustBeHeard)
+        {
+            loop.HelperEnded();
+            heartbeat.Nudge();
+        }
     }
 
     /// <summary>What a helper says comes from the person's own account, so it is only believed about that account.</summary>
-    private void Take(WindowsAccount account, HelperReport report)
+    private void Take(Helper helper, HelperReport report)
     {
-        if (report.NoticeConfirmed is { } version && loop.ConfirmNotice(account, version))
+        if (report.NoticeConfirmed is { } shown && loop.ConfirmNotice(helper.Account, shown))
         {
             heartbeat.Nudge();
             LookAgain();
@@ -136,36 +178,23 @@ internal sealed class Supervisor(AgentLoop loop, Pacer heartbeat) : IDisposable
 
         if (report.Displays is { Count: <= 16 } displays)
         {
-            loop.Hardware = _hardware.Value with { Displays = displays };
+            helper.Displays = displays;
+            LookAgain();
         }
     }
 
     private sealed class Helper(WindowsAccount account)
     {
-        private readonly Queue<long> _starts = new();
-
         public WindowsAccount Account => account;
+
+        public HelperCare Care { get; } = new(TimeProvider.System);
 
         public HelperProcess? Process { get; set; }
 
         public long? EndedAt { get; set; }
 
-        /// <summary>One that keeps ending gets a rest, so it can't keep the PC busy.</summary>
-        public bool MayStart()
-        {
-            var now = Environment.TickCount64;
-            while (_starts.TryPeek(out var first) && now - first > RestAfterTrouble.TotalMilliseconds)
-            {
-                _starts.Dequeue();
-            }
+        public int SilentLooks { get; set; }
 
-            if (_starts.Count >= MostStartsInAMinute)
-            {
-                return false;
-            }
-
-            _starts.Enqueue(now);
-            return true;
-        }
+        public IReadOnlyList<Display>? Displays { get; set; }
     }
 }

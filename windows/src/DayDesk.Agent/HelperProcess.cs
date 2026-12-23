@@ -18,6 +18,7 @@ namespace DayDesk.Agent;
 internal sealed partial class HelperProcess : IDisposable
 {
     private static readonly TimeSpan TimeToConnect = TimeSpan.FromSeconds(60);
+    private const long SignOutTakes = 5 * 60 * 1000;
 
     private readonly CancellationTokenSource _stop = new();
     private readonly NamedPipeServerStream _pipe;
@@ -25,6 +26,10 @@ internal sealed partial class HelperProcess : IDisposable
     private readonly Frames _frames;
     private readonly Channel<HelperOrders> _toTell = Channel.CreateUnbounded<HelperOrders>();
     private HelperOrders? _told;
+    private int _said;
+    private volatile bool _heard;
+    private volatile bool _endedByUs;
+    private long _signingOutAt;
 
     private HelperProcess(NamedPipeServerStream pipe, Process process)
     {
@@ -34,6 +39,21 @@ internal sealed partial class HelperProcess : IDisposable
     }
 
     public bool HasEnded => _process.HasExited;
+
+    /// <summary>How it ended. Ask only when HasEnded.</summary>
+    public HelperEnd End =>
+        Interlocked.Read(ref _signingOutAt) is > 0 and var at && Environment.TickCount64 - at < SignOutTakes ? HelperEnd.SigningOut
+        : _endedByUs || !_heard || IsCrash(_process.ExitCode) ? HelperEnd.Trouble
+        : HelperEnd.ByPerson;
+
+    /// <summary>Whether it said something since the last time this was asked.</summary>
+    public bool WasHeard() => Interlocked.Exchange(ref _said, 0) == 1;
+
+    /// <summary>Ends one that doesn't answer. Someone may have halted it, so this counts as ended by a person.</summary>
+    public void EndSilent() => EndProcess();
+
+    /// <summary>Windows' own codes for a program that failed by itself start with C or E. Task Manager gives 1.</summary>
+    internal static bool IsCrash(int code) => (uint)code >> 28 is 0xC or 0xE;
 
     public static HelperProcess Start(int session, Action<HelperReport> report)
     {
@@ -95,10 +115,25 @@ internal sealed partial class HelperProcess : IDisposable
                 throw new InvalidDataException("Another program opened the helper's pipe.");
             }
 
+            _heard = true;
             _ = TellAllAsync();
             while (await _frames.ReadAsync<HelperReport>(_stop.Token).ConfigureAwait(false) is { } message)
             {
-                report(message);
+                Interlocked.Exchange(ref _said, 1);
+                if (message.SigningOut)
+                {
+                    Interlocked.Exchange(ref _signingOutAt, Environment.TickCount64);
+                }
+
+                try
+                {
+                    report(message);
+                }
+                catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+                {
+                    // A full disk is no reason to end the helper. The next save tries again.
+                    Log.Write($"What the helper said could not be saved: {problem.GetType().Name}");
+                }
             }
         }
         catch (Exception problem)
@@ -112,7 +147,8 @@ internal sealed partial class HelperProcess : IDisposable
         // A helper that can't be reached is no use. The supervisor starts another.
         if (!_stop.IsCancellationRequested)
         {
-            EndProcess();
+            await Task.Delay(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            EndProcess(byUs: true);
         }
     }
 
@@ -131,11 +167,15 @@ internal sealed partial class HelperProcess : IDisposable
         }
     }
 
-    private void EndProcess()
+    private void EndProcess(bool byUs = false)
     {
         try
         {
-            _process.Kill();
+            if (!_process.HasExited)
+            {
+                _endedByUs = byUs;
+                _process.Kill();
+            }
         }
         catch (Exception problem) when (problem is InvalidOperationException or Win32Exception)
         {
@@ -172,11 +212,17 @@ internal sealed partial class HelperProcess : IDisposable
             }
 
             // The process can't be mistaken for another while its handle is open.
-            var process = Process.GetProcessById(made.ProcessId);
-            _ = process.SafeHandle;
-            CloseHandle(made.Thread);
-            CloseHandle(made.Process);
-            return process;
+            try
+            {
+                var process = Process.GetProcessById(made.ProcessId);
+                _ = process.SafeHandle;
+                return process;
+            }
+            finally
+            {
+                CloseHandle(made.Thread);
+                CloseHandle(made.Process);
+            }
         }
     }
 

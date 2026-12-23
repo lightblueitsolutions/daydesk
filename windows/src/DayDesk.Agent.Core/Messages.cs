@@ -73,7 +73,10 @@ public interface IAgentStore
     List<AgentEvent> WaitingEvents { get; }
 
     /// <summary>The newest notice that was confirmed in each Windows account, by its fingerprint.</summary>
-    Dictionary<string, int> NoticesConfirmed { get; }
+    Dictionary<string, NoticeRead> NoticesConfirmed { get; }
+
+    /// <summary>The fingerprints that the site has heard of. It takes nothing about any other account.</summary>
+    HashSet<string> AccountsNamed { get; }
 
     List<NoticeConfirmation> WaitingNotices { get; }
 

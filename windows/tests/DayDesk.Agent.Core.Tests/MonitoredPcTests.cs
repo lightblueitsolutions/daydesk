@@ -13,6 +13,8 @@ public sealed class MonitoredPcTests
     private static readonly AccountRules On = new(Record: true);
     private static readonly AccountRules Off = new(Record: false);
 
+    private static readonly NoticeOrder Shown = new(1, Company, IsOwnPc: false);
+
     private readonly StandInServer _server = new();
     private MemoryStore _store = new();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2027, 1, 4, 4, 0, 0, TimeSpan.Zero));
@@ -57,10 +59,10 @@ public sealed class MonitoredPcTests
     [Fact]
     public async Task A_confirmed_notice_is_sent_once_and_never_shown_again()
     {
-        var agent = await AgentWith(CompanyPc());
+        var agent = await AgentWith(CompanyPc(), Asha);
 
-        Assert.True(agent.ConfirmNotice(Asha, 1));
-        Assert.False(agent.ConfirmNotice(Asha, 1));
+        Assert.True(agent.ConfirmNotice(Asha, Shown));
+        Assert.False(agent.ConfirmNotice(Asha, Shown));
         await agent.RunOnceAsync(CancellationToken.None);
 
         var sent = Assert.Single(NoticesSent);
@@ -74,7 +76,7 @@ public sealed class MonitoredPcTests
     public async Task Each_windows_account_reads_the_notice_for_itself()
     {
         var agent = await AgentWith(CompanyPc());
-        agent.ConfirmNotice(Asha, 1);
+        agent.ConfirmNotice(Asha, Shown);
 
         Assert.NotNull(agent.OrdersFor(InFront(Ravi))!.Notice);
     }
@@ -83,13 +85,13 @@ public sealed class MonitoredPcTests
     public async Task A_notice_with_new_words_is_shown_again_before_anything_more_is_captured()
     {
         var agent = await AgentWith(CompanyPc());
-        agent.ConfirmNotice(Asha, 1);
+        agent.ConfirmNotice(Asha, Shown);
         _server.Settings = CompanyPc() with { Version = 3, NoticeVersion = 2 };
         await agent.RunOnceAsync(CancellationToken.None);
 
         Assert.Equal((false, 2), (agent.OrdersFor(InFront(Asha))!.Capture, agent.OrdersFor(InFront(Asha))!.Notice!.Version));
-        Assert.False(agent.ConfirmNotice(Asha, 1)); // The window with the old words was still open.
-        Assert.True(agent.ConfirmNotice(Asha, 2));
+        Assert.False(agent.ConfirmNotice(Asha, Shown)); // The window with the old words was still open.
+        Assert.True(agent.ConfirmNotice(Asha, Shown with { Version = 2 }));
     }
 
     [Fact]
@@ -97,13 +99,50 @@ public sealed class MonitoredPcTests
     {
         var agent = await AgentWith(CompanyPc());
         _server.IsOnline = false;
-        agent.ConfirmNotice(Asha, 1);
+        agent.ConfirmNotice(Asha, Shown);
         await agent.RunOnceAsync(CancellationToken.None);
 
         _server.IsOnline = true;
-        await NewAgent().RunOnceAsync(CancellationToken.None);
+        agent = NewAgent();
+        agent.AccountInUse = Asha;
+        await agent.RunOnceAsync(CancellationToken.None);
 
         Assert.Single(NoticesSent);
+    }
+
+    [Fact]
+    public async Task A_notice_waits_until_the_site_knows_its_account()
+    {
+        var agent = await AgentWith(CompanyPc(), Ravi);
+        _server.IsOnline = false;
+        agent.ConfirmNotice(Asha, Shown); // Asha confirms without internet and signs out again.
+        await agent.RunOnceAsync(CancellationToken.None);
+
+        _server.IsOnline = true;
+        agent = NewAgent();
+        agent.AccountInUse = Ravi;
+        await agent.RunOnceAsync(CancellationToken.None);
+        Assert.Empty(NoticesSent);
+
+        agent.AccountInUse = Asha;
+        await agent.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(Asha.Fingerprint, Assert.Single(NoticesSent).Account);
+        Assert.Equal(0, agent.Refused);
+    }
+
+    [Fact]
+    public async Task Settings_that_an_older_version_of_the_program_kept_are_asked_for_again()
+    {
+        _server.Settings = CompanyPc();
+        _store.DeviceKey = StandInServer.IssuedKey;
+        _store.Settings = new AgentSettings(2, Record: true); // All that the first version understood.
+        _store.Save();
+        var agent = NewAgent();
+        await agent.RunOnceAsync(CancellationToken.None);
+        await agent.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(Company, agent.OrdersFor(InFront(Asha))!.Notice!.Company);
+        Assert.Equal([0, 2], _server.CheckIns.Select(c => c.SettingsVersion));
     }
 
     [Fact]
@@ -118,13 +157,26 @@ public sealed class MonitoredPcTests
     public async Task A_pc_that_joins_another_company_asks_again()
     {
         var agent = await AgentWith(CompanyPc());
-        agent.ConfirmNotice(Asha, 1);
+        agent.ConfirmNotice(Asha, Shown);
         AgentLoop.PrepareToJoinAgain(_store);
         _store.Save();
         agent = await AgentWith(CompanyPc() with { Company = "Second Test Company" });
 
         Assert.Equal("Second Test Company", agent.OrdersFor(InFront(Asha))!.Notice!.Company);
         Assert.Empty(NoticesSent);
+    }
+
+    [Fact]
+    public async Task A_pc_that_changes_from_the_employees_own_to_the_companys_asks_again()
+    {
+        var agent = await AgentWith(OwnPc(new NamedAccountRules("asha", null, Record: true)));
+        Assert.True(agent.ConfirmNotice(Asha, Shown with { IsOwnPc = true }));
+        _server.Settings = CompanyPc() with { Version = 3 };
+        await agent.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(new HelperOrders(Capture: false, Shown), agent.OrdersFor(InFront(Asha)));
+        Assert.False(agent.ConfirmNotice(Asha, Shown with { IsOwnPc = true })); // The old words.
+        Assert.True(agent.ConfirmNotice(Asha, Shown));
     }
 
     [Theory]
@@ -157,11 +209,16 @@ public sealed class MonitoredPcTests
         Assert.Contains("responsible for this data", NoticeWords.Responsible(notice), StringComparison.Ordinal);
         Assert.Contains("DayDesk Device Manager", NoticeWords.Listed, StringComparison.Ordinal);
         Assert.Contains("your own", NoticeWords.Opening(own), StringComparison.Ordinal);
-        var everything = string.Join(' ', [.. NoticeWords.Recorded, NoticeWords.LiveView]);
-        foreach (var part in new[] { "apps", "websites", "keys", "never which", "click", "Screenshots", "recording", "speakers", "microphone" })
+        Assert.Contains("Your other accounts are not monitored", NoticeWords.Opening(own), StringComparison.Ordinal);
+        var everything = string.Join(' ', [.. NoticeWords.Recorded(notice), NoticeWords.LiveView]);
+        foreach (var part in new[] { "apps", "websites", "keys", "never which", "click", "Screenshots", "recording", "speakers", "microphone",
+            "text on them", "copy", "print", "scan", "USB", "sign-ins", "network", "where it is" })
         {
             Assert.Contains(part, everything, StringComparison.Ordinal);
         }
+
+        // AD-13: nothing about the whole PC when it is the employee's own.
+        Assert.DoesNotContain(NoticeWords.Recorded(own), line => new[] { "print", "USB", "network" }.Any(line.Contains));
     }
 
     // ---- whose account
@@ -173,7 +230,7 @@ public sealed class MonitoredPcTests
 
         Assert.Null(agent.OrdersFor(InFront(Asha)));
         Assert.Null(Assert.Single(_server.CheckIns).Account);
-        Assert.False(agent.ConfirmNotice(Asha, 1));
+        Assert.False(agent.ConfirmNotice(Asha, Shown));
     }
 
     [Fact]
@@ -247,7 +304,7 @@ public sealed class MonitoredPcTests
     public async Task Only_the_account_in_front_and_unlocked_is_captured(bool inFront, bool locked)
     {
         var agent = await AgentWith(CompanyPc());
-        agent.ConfirmNotice(Asha, 1);
+        agent.ConfirmNotice(Asha, Shown);
 
         Assert.False(agent.OrdersFor(new SignedIn(1, Asha, inFront, locked))!.Capture);
     }
@@ -310,10 +367,12 @@ public sealed class MonitoredPcTests
     [Fact]
     public async Task One_notice_that_the_server_refuses_blocks_nothing_else()
     {
-        var agent = await AgentWith(CompanyPc());
+        var agent = await AgentWith(CompanyPc(), Asha);
+        await agent.RunOnceAsync(CancellationToken.None);
+        agent.AccountInUse = Ravi;
         agent.Hardware = Tower;
-        agent.ConfirmNotice(Asha, 1);
-        agent.ConfirmNotice(Ravi, 1);
+        agent.ConfirmNotice(Asha, Shown);
+        agent.ConfirmNotice(Ravi, Shown);
         agent.HelperEnded();
         _server.BadPart = _store.WaitingNotices[0].Id;
         await agent.RunOnceAsync(CancellationToken.None);
@@ -333,5 +392,18 @@ public sealed class MonitoredPcTests
         await NewAgent().RunOnceAsync(CancellationToken.None);
 
         Assert.Equal(AgentEventKind.Tamper, Assert.Single(_server.Batches.Values.SelectMany(b => b.Events)).Kind);
+    }
+
+    [Fact]
+    public async Task Ending_the_helper_again_and_again_is_one_event_in_ten_minutes()
+    {
+        var agent = await AgentWith(CompanyPc());
+        for (var i = 0; i < 25; i++)
+        {
+            agent.HelperEnded();
+            _time.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        Assert.Equal(3, _store.WaitingEvents.Count);
     }
 }

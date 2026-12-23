@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using DayDesk.Agent.Core;
@@ -23,18 +25,22 @@ public sealed class WindowsPartsTests
         {
             var confirmed = 0;
             using var window = new NoticeWindow(
-                new NoticeOrder(1, Company, ownPc), () => confirmed++, name == "light" ? Look.Light : Look.Dark, scale);
+                new NoticeOrder(1, Company, ownPc), () => confirmed++, name == "light" ? Look.Light : Look.Dark, scale, tallest: 2000, readFirst: TimeSpan.Zero);
             window.Show();
             Application.DoEvents();
             Save(window, $"notice-{name}-{scale.ToString(CultureInfo.InvariantCulture)}.png");
 
-            var texts = string.Join('\n', window.Controls.OfType<Label>().Select(l => l.Text));
+            var texts = string.Join('\n', Everything(window).OfType<Label>().Select(l => l.Text));
             Assert.Contains(Company, texts, StringComparison.Ordinal);
             Assert.Contains("viewed live", texts, StringComparison.Ordinal);
-            Assert.All(window.Controls.OfType<Control>(), c => Assert.True(window.ClientRectangle.Contains(c.Bounds), c.Text));
+            Assert.All(Everything(window), c => Assert.True(c.Parent!.ClientRectangle.Contains(c.Bounds), c.Text));
+            Assert.Contains("viewed live", window.AccessibleDescription, StringComparison.Ordinal);
             var button = Assert.Single(window.Controls.OfType<Button>());
 
-            // Alt+F4 is not an answer.
+            // Alt+F4 is not an answer, nor is another program that asks the window to close.
+            const int close = 0x10;
+            SendMessage(window.Handle, close, 0, 0);
+            Assert.True(window.Visible);
             window.Close();
             Assert.True(window.Visible);
             Assert.Equal(0, confirmed);
@@ -43,6 +49,120 @@ public sealed class WindowsPartsTests
             Assert.False(window.Visible);
             Assert.Equal(1, confirmed);
         });
+    }
+
+    /// <summary>120 characters is the longest name that the site takes. 640 pixels is what a small laptop at 150% has.</summary>
+    [Theory]
+    [InlineData(1f, 640)]
+    [InlineData(1.5f, 640)]
+    [InlineData(2f, 700)]
+    public void On_a_small_screen_the_text_moves_and_the_button_stays_in_sight(float scale, int tallest)
+    {
+        OnScreenThread(() =>
+        {
+            var company = string.Join(' ', Enumerable.Repeat("Trial Company", 9))[..120];
+            using var window = new NoticeWindow(new NoticeOrder(1, company, false), () => { }, Look.Light, scale, tallest, TimeSpan.Zero);
+            window.Show();
+            Application.DoEvents();
+            Save(window, $"notice-small-{scale.ToString(CultureInfo.InvariantCulture)}.png");
+
+            Assert.InRange(window.Height, 1, tallest);
+            Assert.True(window.ClientRectangle.Contains(Assert.Single(window.Controls.OfType<Button>()).Bounds));
+            var body = Assert.Single(window.Controls.OfType<Panel>());
+            var last = body.Controls.OfType<Label>().MaxBy(l => l.Top)!;
+            for (var i = 0; i < 20; i++)
+            {
+                const int keyDown = 0x100;
+                SendKey(window, keyDown, Keys.PageDown);
+            }
+
+            Assert.InRange(last.Bottom, 1, body.ClientSize.Height);
+            Assert.All(body.Controls.OfType<Label>(), l => Assert.InRange(l.Right, 1, body.ClientSize.Width));
+        });
+    }
+
+    [Theory]
+    [InlineData(1.5f, 1f)]
+    [InlineData(1f, 1.5f)]
+    public void On_a_screen_with_another_scale_everything_is_placed_again(float from, float to)
+    {
+        OnScreenThread(() =>
+        {
+            var notice = new NoticeOrder(1, Company, IsOwnPc: false);
+            using var moved = new NoticeWindow(notice, () => { }, Look.Light, from, 2000, TimeSpan.Zero);
+            using var fresh = new NoticeWindow(notice, () => { }, Look.Light, to, 2000, TimeSpan.Zero);
+            moved.Show();
+            moved.Rescale(to);
+            fresh.Show();
+
+            Assert.Equal(fresh.ClientSize, moved.ClientSize);
+            Assert.Equal(Everything(fresh).Select(c => (c.Text, c.Bounds, c.Font.Size)), Everything(moved).Select(c => (c.Text, c.Bounds, c.Font.Size)));
+        });
+    }
+
+    [Fact]
+    public void A_key_that_was_meant_for_another_window_confirms_nothing()
+    {
+        OnScreenThread(() =>
+        {
+            var confirmed = 0;
+            using var window = new NoticeWindow(new NoticeOrder(1, Company, IsOwnPc: false), () => confirmed++, Look.Light, 1f);
+            window.Show();
+            var button = Assert.Single(window.Controls.OfType<Button>());
+            button.PerformClick();
+            Assert.Equal((false, 0), (button.Enabled, confirmed));
+
+            for (var i = 0; i < 100 && !button.Enabled; i++)
+            {
+                Thread.Sleep(50);
+                Application.DoEvents();
+            }
+
+            button.PerformClick();
+            Assert.Equal(1, confirmed);
+        });
+    }
+
+    [Fact]
+    public void An_account_that_is_in_use_is_not_taken_for_a_locked_one()
+    {
+        using var here = Process.GetCurrentProcess();
+        Assert.False(Sessions.IsLocked(here.SessionId));
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(-1, false)]
+    [InlineData(unchecked((int)0xC0000005), true)]
+    [InlineData(unchecked((int)0xE0434352), true)]
+    public void A_crash_is_told_from_an_end_by_someone(int code, bool crash) => Assert.Equal(crash, HelperProcess.IsCrash(code));
+
+    [Fact]
+    public void The_program_is_replaced_while_someone_has_it_open()
+    {
+        var folder = Directory.CreateTempSubdirectory("daydesk-test-").FullName;
+        var program = Path.Combine(folder, "program.exe");
+        var newer = Path.Combine(folder, "newer.exe");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "ping.exe"), program);
+        File.WriteAllText(newer, "the new one");
+        using var open = Process.Start(new ProcessStartInfo(program, "-n 60 127.0.0.1") { CreateNoWindow = true })!;
+        try
+        {
+            Installer.ReplaceProgram(newer, program);
+            Assert.Equal("the new one", File.ReadAllText(program));
+            Assert.False(open.HasExited);
+            Assert.Equal(3, Directory.GetFiles(folder).Length);
+        }
+        finally
+        {
+            open.Kill();
+            open.WaitForExit();
+        }
+
+        Installer.DeleteOldPrograms(folder);
+        Assert.Equal(2, Directory.GetFiles(folder).Length);
+        Directory.Delete(folder, recursive: true);
     }
 
     [Theory]
@@ -103,6 +223,18 @@ public sealed class WindowsPartsTests
     {
         Assert.Equal(harmless, AccountEnvironment.IsHarmless(line));
     }
+
+    private static IEnumerable<Control> Everything(Control window) =>
+        window.Controls.OfType<Control>().SelectMany(c => Everything(c).Prepend(c)).Where(c => c.Visible && c.Parent is not ScrollableControl { AutoScroll: true });
+
+    private static void SendKey(Form window, int kind, Keys key)
+    {
+        var message = Message.Create(window.Controls.OfType<Button>().First().Handle, kind, (nint)key, 0);
+        window.Controls.OfType<Button>().First().PreProcessMessage(ref message);
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendMessage(nint window, int message, nint first, nint second);
 
     private static void Save(Form window, string name)
     {

@@ -9,6 +9,8 @@ internal sealed class HelperApp : ApplicationContext
     private readonly NamedPipeClientStream _pipe;
     private readonly Frames _frames;
     private readonly Control _onScreenThread = new();
+    private readonly System.Windows.Forms.Timer _stillHere = new() { Interval = 10_000 };
+    private NoticeOrder? _toShow;
     private NoticeWindow? _notice;
 
     private HelperApp(string pipeName)
@@ -18,6 +20,11 @@ internal sealed class HelperApp : ApplicationContext
         _frames = new Frames(_pipe);
         _ = Task.Run(ListenAsync);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => TellDisplays();
+        Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => Tell(new HelperReport(SigningOut: true));
+
+        // From the thread of the windows, so the service also notices when that one hangs.
+        _stillHere.Tick += (_, _) => Tell(new HelperReport());
+        _stillHere.Start();
     }
 
     public static void Run(string pipeName)
@@ -45,6 +52,7 @@ internal sealed class HelperApp : ApplicationContext
 
         _onScreenThread.BeginInvoke(() =>
         {
+            _toShow = null;
             _notice?.TakeAway();
             ExitThread();
         });
@@ -52,22 +60,36 @@ internal sealed class HelperApp : ApplicationContext
 
     private void Follow(HelperOrders orders)
     {
-        if (_notice is not null && _notice.Notice != orders.Notice)
+        _toShow = orders.Notice;
+        if (_notice is not null && _notice.Notice != _toShow)
         {
             _notice.TakeAway();
-            _notice = null;
         }
 
-        if (orders.Notice is { } notice && _notice is null)
+        ShowNotice();
+    }
+
+    private void ShowNotice()
+    {
+        if (_toShow is not { } notice || _notice is not null)
         {
-            _notice = new NoticeWindow(notice, () =>
-            {
-                _notice = null;
-                Tell(new HelperReport(NoticeConfirmed: notice.Version));
-            });
-            _notice.Show();
-            _notice.Activate();
+            return;
         }
+
+        _notice = new NoticeWindow(notice, () =>
+        {
+            _toShow = null;
+            Tell(new HelperReport(NoticeConfirmed: notice));
+        });
+
+        // However it went away: while the notice isn't confirmed, it comes back.
+        _notice.FormClosed += (_, _) =>
+        {
+            _notice = null;
+            _onScreenThread.BeginInvoke(ShowNotice);
+        };
+        _notice.Show();
+        _notice.Activate();
     }
 
     private void TellDisplays() => Tell(new HelperReport(Displays: Screens.Now()));

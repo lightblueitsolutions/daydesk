@@ -38,6 +38,49 @@ public sealed class PartsTests
     }
 
     [Fact]
+    public void A_helper_that_someone_ends_comes_back_at_once_and_the_site_hears_of_it()
+    {
+        var care = new HelperCare(new FakeTimeProvider());
+        Assert.True(care.MayStart);
+        for (var i = 0; i < 20; i++)
+        {
+            care.Started();
+            Assert.True(care.Ended(HelperEnd.ByPerson));
+            Assert.True(care.MayStart);
+        }
+
+        Assert.False(care.Ended(HelperEnd.SigningOut));
+    }
+
+    [Fact]
+    public void A_helper_with_trouble_rests_longer_each_time_and_is_reported_when_it_goes_on()
+    {
+        var time = new FakeTimeProvider();
+        var care = new HelperCare(time);
+        var rests = new List<int>();
+        var told = new List<bool>();
+        for (var i = 0; i < 9; i++)
+        {
+            care.Started();
+            told.Add(care.Ended(HelperEnd.Trouble));
+            var rest = 0;
+            for (; !care.MayStart; rest++)
+            {
+                time.Advance(TimeSpan.FromSeconds(1));
+            }
+
+            rests.Add(rest);
+        }
+
+        Assert.Equal([10, 20, 40, 80, 160, 320, 640, 900, 900], rests);
+        Assert.Equal([false, false, true, true, true, true, true, true, true], told);
+
+        care.Started();
+        time.Advance(TimeSpan.FromMinutes(30));
+        Assert.False(care.Ended(HelperEnd.Trouble));
+    }
+
+    [Fact]
     public async Task The_heartbeat_waits_its_time_and_goes_at_once_when_asked_but_at_most_every_two_seconds()
     {
         var time = new FakeTimeProvider();

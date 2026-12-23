@@ -6,6 +6,9 @@ public sealed record NoticeConfirmation(Guid Id, string Account, int Version, Da
 /// <summary>What the notice needs to know. Company is the customer's own name, from its own record.</summary>
 public sealed record NoticeOrder(int Version, string Company, bool IsOwnPc);
 
+/// <summary>Which words someone confirmed. Those for an employee's own PC promise more, so they don't hold for a company's PC.</summary>
+public sealed record NoticeRead(int Version, bool IsOwnPc);
+
 /// <summary>
 /// The words of the monitoring notice (06-build-plan.md DC-3, DC-5 and DC-7). Whoever changes them
 /// raises noticeVersion on the site, so that everyone reads the new words.
@@ -17,17 +20,31 @@ public static class NoticeWords
 
     public static string Opening(NoticeOrder notice) => notice.IsOwnPc
         ? $"{notice.Company} monitors its work on this PC with DayDesk. The PC is your own, so this holds only for the "
-            + "Windows account that you are using now. Your other accounts are not monitored."
+            + "Windows accounts that were chosen for work, such as the one you are using now. Your other accounts are not monitored."
         : $"This PC belongs to {notice.Company}, which monitors it for work with DayDesk.";
 
     public static string ListOpening(NoticeOrder notice) => $"Depending on the settings of {notice.Company}, DayDesk records:";
 
-    public static IReadOnlyList<string> Recorded { get; } =
+    /// <summary>
+    /// Everything that DayDesk can record, also what a company has switched off or a later version of the
+    /// program brings. What belongs to the whole PC isn't taken from an employee's own.
+    /// </summary>
+    public static IReadOnlyList<string> Recorded(NoticeOrder notice) => notice.IsOwnPc ? InTheAccount : [.. InTheAccount, .. OnTheWholePc];
+
+    private static readonly string[] InTheAccount =
     [
         "When you are active, idle or away, and when the screen is locked",
         "The apps and websites you use, with window titles, addresses and times",
         "How many keys you press and how often you click, never which keys",
-        "Screenshots, and at times a recording, of what is on your screen",
+        "Screenshots, and at times a recording, of what is on your screen, and the text on them",
+        "Text that you copy",
+    ];
+
+    private static readonly string[] OnTheWholePc =
+    [
+        "What you print, with an image of the pages where the printer allows it, and what you scan",
+        "USB storage that is plugged in or removed, and sign-ins to Windows that fail",
+        "Which network the PC uses, when it has no internet, and roughly where it is",
     ];
 
     public const string LiveView =

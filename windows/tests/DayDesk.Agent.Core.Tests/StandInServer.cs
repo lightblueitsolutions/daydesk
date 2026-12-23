@@ -25,6 +25,9 @@ internal sealed class StandInServer : IServerConnection
     public List<CheckInRequest> CheckIns { get; } = [];
     public Dictionary<Guid, UploadBatch> Batches { get; } = [];
 
+    /// <summary>As the site does: an account is known once a check-in named it.</summary>
+    private readonly HashSet<string> _known = [];
+
     public Task<EnrolReply> EnrolAsync(EnrolRequest request, CancellationToken cancel)
     {
         ThrowIfOffline();
@@ -49,6 +52,11 @@ internal sealed class StandInServer : IServerConnection
         ThrowIfOffline();
         ThrowIfKeyRefused(deviceKey);
         CheckIns.Add(request);
+        if (request.Account is { } account && Settings.MayName(account))
+        {
+            _known.Add(account.Fingerprint);
+        }
+
         var changed = request.SettingsVersion == Settings.Version ? null : Settings;
         return Task.FromResult(new CheckInReply(ServerTime, changed));
     }
@@ -76,7 +84,8 @@ internal sealed class StandInServer : IServerConnection
             throw new ServerUnreachableException();
         }
 
-        return Task.FromResult(new UploadReply(null));
+        var refused = batch.Notices?.Where(n => !_known.Contains(n.Account)).Select(n => n.Id).ToList();
+        return Task.FromResult(new UploadReply(refused is { Count: > 0 } ? refused : null));
     }
 
     private void ThrowIfOffline()
@@ -107,7 +116,8 @@ internal sealed class MemoryStore : IAgentStore
     public AgentSettings? Settings { get; set; }
     public string? RunningInBoot { get; set; }
     public List<AgentEvent> WaitingEvents { get; init; } = [];
-    public Dictionary<string, int> NoticesConfirmed { get; init; } = [];
+    public Dictionary<string, NoticeRead> NoticesConfirmed { get; init; } = [];
+    public HashSet<string> AccountsNamed { get; init; } = [];
     public List<NoticeConfirmation> WaitingNotices { get; init; } = [];
     public UploadBatch? BatchInFlight { get; set; }
 

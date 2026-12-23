@@ -12,12 +12,20 @@ internal class Popup : Form
     private const int FootHeight = 48;
 
     private readonly int _width;
-    private readonly List<(Control Control, int Before)> _parts = [];
-    private readonly List<Button> _buttons = [];
+    private readonly int? _tallest;
+    private readonly List<Paragraph> _texts = [];
+    private readonly List<ConsoleButton> _buttons = [];
+    private readonly Panel _body = new();
 
-    protected Popup(string title, int width, Look? look = null, float? scale = null)
+    /// <param name="title">Stands in the head, and is the window's name.</param>
+    /// <param name="width">In pixels at 100%.</param>
+    /// <param name="look">Light or dark, as Windows is set, when left out.</param>
+    /// <param name="scale">As the screen is set when left out.</param>
+    /// <param name="tallest">In real pixels. The height of the screen without the taskbar when left out.</param>
+    protected Popup(string title, int width, Look? look = null, float? scale = null, int? tallest = null)
     {
         _width = width;
+        _tallest = tallest;
         Look = look ?? Look.OfWindows();
         Zoom = scale ?? DeviceDpi / 96f;
         AutoScaleMode = AutoScaleMode.None;
@@ -29,34 +37,30 @@ internal class Popup : Form
         StartPosition = FormStartPosition.CenterScreen;
         MaximizeBox = MinimizeBox = false;
         KeyPreview = true;
-        Font = Typeface.Regular(13 * Zoom);
+        AccessibleRole = AccessibleRole.Dialog;
+        _body.BackColor = Look.SurfaceRaised;
+        Controls.Add(_body);
     }
 
     protected Look Look { get; }
 
-    protected float Zoom { get; }
+    protected float Zoom { get; private set; }
 
     protected Label AddText(string text, int before = 8, bool bold = false, Color? colour = null, bool indented = false)
     {
         var label = new Label
         {
             Text = text,
-            Font = bold ? Typeface.SemiBold(13 * Zoom) : Font,
+            Font = FontOf(bold),
             ForeColor = colour ?? Look.Ink,
             BackColor = Look.SurfaceRaised,
             UseMnemonic = false,
             UseCompatibleTextRendering = false,
             Padding = Padding.Empty,
-            Tag = indented,
         };
-        Add(label, before);
+        _texts.Add(new Paragraph(label, before, bold, indented));
+        _body.Controls.Add(label);
         return label;
-    }
-
-    protected void Add(Control control, int before)
-    {
-        _parts.Add((control, before));
-        Controls.Add(control);
     }
 
     protected Button AddButton(string text, bool primary, Action pressed)
@@ -72,39 +76,127 @@ internal class Popup : Form
     protected void Arrange()
     {
         SuspendLayout();
-        var width = Px(_width);
-        var y = Px(Edge + HeadHeight);
-        foreach (var (control, before) in _parts)
+        _body.SuspendLayout();
+        _body.AutoScroll = false;
+        _body.AutoScrollPosition = Point.Empty;
+        var (width, edge, head, foot) = (Px(_width), Px(Edge), Px(Edge + HeadHeight), Px(FootHeight + Edge));
+        var room = (_tallest ?? Screen.FromControl(this).WorkingArea.Height) - head - foot;
+        var inside = width - (2 * edge);
+        var needed = PlaceTexts(inside);
+        if (needed > room)
         {
-            if (control is Label { Text.Length: 0 })
-            {
-                control.Visible = false;
-                continue;
-            }
-
-            control.Visible = true;
-            var left = Px(Edge + Side + (control is Label { Tag: true } ? 14 : 0));
-            var room = width - left - Px(Edge + Side);
-            y += Px(before);
-            var height = control is Label label
-                ? TextRenderer.MeasureText(label.Text, label.Font, new Size(room, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height
-                : control.Height;
-            control.SetBounds(left, y, room, height);
-            y += height;
+            needed = PlaceTexts(inside - SystemInformation.VerticalScrollBarWidth);
         }
 
-        y += Px(Side);
-        ClientSize = new Size(width, y + Px(FootHeight + Edge));
+        var height = Math.Min(needed, room);
+        _body.SetBounds(edge, head, inside, height);
+        _body.AutoScrollMinSize = new Size(0, needed);
+        _body.AutoScroll = needed > room;
+        _body.ResumeLayout();
+
+        ClientSize = new Size(width, head + height + foot);
         var right = width - Px(Edge + Side);
         foreach (var button in Enumerable.Reverse(_buttons))
         {
             right -= button.Width;
-            button.Location = new Point(right, y + ((Px(FootHeight) - button.Height) / 2));
+            button.Location = new Point(right, head + height + ((Px(FootHeight) - button.Height) / 2));
             right -= Px(8);
         }
 
+        AccessibleDescription = string.Join('\n', _texts.Select(t => t.Label.Text));
         ResumeLayout();
         Invalidate();
+    }
+
+    /// <summary>The window came to a screen with another scale, or the scale of this one was changed.</summary>
+    internal void Rescale(float scale)
+    {
+        Zoom = scale;
+        foreach (var text in _texts)
+        {
+            text.Label.Font = FontOf(text.Bold);
+        }
+
+        foreach (var button in _buttons)
+        {
+            button.Rescale(scale);
+        }
+
+        Arrange();
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        // Windows Forms would only stretch the window and its fonts.
+        e.Cancel = true;
+        base.OnDpiChanged(e);
+        Location = e.SuggestedRectangle.Location;
+        Rescale(e.DeviceDpiNew / 96f);
+        StayOnScreen();
+    }
+
+    /// <summary>The arrows and the page keys move the text when it is longer than the screen.</summary>
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        var step = keyData switch
+        {
+            Keys.Down => Px(40),
+            Keys.Up => -Px(40),
+            Keys.PageDown => _body.Height - Px(40),
+            Keys.PageUp => Px(40) - _body.Height,
+            _ => 0,
+        };
+        return (step != 0 && ScrollBy(step)) || base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        ScrollBy(-e.Delta);
+    }
+
+    private bool ScrollBy(int pixels)
+    {
+        if (!_body.AutoScroll)
+        {
+            return false;
+        }
+
+        _body.AutoScrollPosition = new Point(0, Math.Max(0, pixels - _body.AutoScrollPosition.Y));
+        return true;
+    }
+
+    private void StayOnScreen()
+    {
+        var area = Screen.FromControl(this).WorkingArea;
+        Location = new Point(
+            Math.Max(area.Left, Math.Min(Left, area.Right - Width)), Math.Max(area.Top, Math.Min(Top, area.Bottom - Height)));
+    }
+
+    private Font FontOf(bool bold) => bold ? Typeface.SemiBold(13 * Zoom) : Typeface.Regular(13 * Zoom);
+
+    /// <summary>Answers with the height that the texts take, with the space under them.</summary>
+    private int PlaceTexts(int inside)
+    {
+        var y = 0;
+        foreach (var (label, before, _, indented) in _texts)
+        {
+            label.Visible = label.Text.Length > 0;
+            if (label.Text.Length == 0)
+            {
+                continue;
+            }
+
+            var left = Px(Side + (indented ? 14 : 0));
+            var room = inside - left - Px(Side);
+            var height = TextRenderer.MeasureText(
+                label.Text, label.Font, new Size(room, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
+            y += Px(before);
+            label.SetBounds(left, y, room, height);
+            y += height;
+        }
+
+        return y + Px(Side);
     }
 
     protected int Px(float pixels) => (int)Math.Round(pixels * Zoom);
@@ -135,6 +227,7 @@ internal class Popup : Form
     /// <summary>The window has no Windows title bar, so its head moves it.</summary>
     protected override void WndProc(ref Message m)
     {
+        const int screenChanged = 0x7E;
         const int hitTest = 0x84;
         const int onContents = 1;
         const int onTitle = 2;
@@ -144,7 +237,17 @@ internal class Popup : Form
         {
             m.Result = onTitle;
         }
+        else if (m.Msg == screenChanged)
+        {
+            BeginInvoke(() =>
+            {
+                Arrange();
+                StayOnScreen();
+            });
+        }
     }
+
+    private sealed record Paragraph(Label Label, int Before, bool Bold, bool Indented);
 }
 
 /// <summary>The prototype's button: square corners, a thin border, and a ring when the keyboard is on it.</summary>
@@ -152,22 +255,34 @@ internal sealed class ConsoleButton : Button
 {
     private readonly Look _look;
     private readonly bool _primary;
-    private readonly float _zoom;
+    private float _zoom;
     private bool _over;
 
     public ConsoleButton(Look look, bool primary, float zoom)
     {
-        (_look, _primary, _zoom) = (look, primary, zoom);
+        (_look, _primary) = (look, primary);
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
-        Font = primary ? Typeface.Bold(12 * zoom) : Typeface.SemiBold(12 * zoom);
         UseMnemonic = false;
         BackColor = look.SurfaceSunken;
         Cursor = Cursors.Hand;
+        Rescale(zoom);
+    }
+
+    public void Rescale(float zoom)
+    {
+        _zoom = zoom;
+        Font = _primary ? Typeface.Bold(12 * zoom) : Typeface.SemiBold(12 * zoom);
+        FitText();
     }
 
     protected override void OnTextChanged(EventArgs e)
     {
         base.OnTextChanged(e);
+        FitText();
+    }
+
+    private void FitText()
+    {
         var text = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         Size = new Size(text.Width + (int)(20 * _zoom), (int)Math.Round(26 * _zoom));
     }
@@ -196,18 +311,26 @@ internal sealed class ConsoleButton : Button
             (false, true) => _look.SurfaceSunken,
             _ => _look.Surface,
         };
-        using var fill = new SolidBrush(back);
-        using var border = new Pen(_primary ? _look.Accent : _look.LineStrong, Math.Max(1, (int)_zoom));
+        using var fill = new SolidBrush(Shown(back));
+        using var border = new Pen(Shown(_primary ? _look.Accent : _look.LineStrong), Math.Max(1, (int)_zoom));
         canvas.FillRectangle(fill, ClientRectangle);
         canvas.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
         var ink = _primary ? _look.OnAccent : _look.Ink;
         TextRenderer.DrawText(
-            canvas, Text, Font, ClientRectangle, Enabled ? ink : _look.InkMuted,
+            canvas, Text, Font, ClientRectangle, Shown(ink),
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         if (Focused && ShowFocusCues)
         {
             using var ring = new Pen(ink, Math.Max(1, (int)_zoom));
             canvas.DrawRectangle(ring, 2, 2, Width - 5, Height - 5);
         }
+    }
+
+    /// <summary>The prototype shows a button that can't be pressed at 45%.</summary>
+    private Color Shown(Color colour)
+    {
+        return Enabled ? colour : Color.FromArgb(Mix(colour.R, BackColor.R), Mix(colour.G, BackColor.G), Mix(colour.B, BackColor.B));
+
+        static int Mix(byte front, byte behind) => (int)Math.Round((front * 0.45) + (behind * 0.55));
     }
 }

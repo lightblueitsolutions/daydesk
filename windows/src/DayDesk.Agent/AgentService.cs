@@ -24,6 +24,7 @@ internal sealed class AgentService : ServiceBase
     protected override void OnStart(string[] args)
     {
         StopNote.Clear();
+        Installer.DeleteOldPrograms(Folders.Program);
         var store = FileStore.Open(Folders.Data);
         var version = typeof(AgentService).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
         var facts = new PcFacts(Environment.MachineName, Environment.OSVersion.Version.ToString(), version, BootId());
