@@ -1,42 +1,14 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/ui/button";
 import { Popup } from "@/ui/dialog";
 import { showToast } from "@/ui/toast";
-import { findProgram, makeInstallerCode } from "./actions";
+import { findProgram, startInstaller } from "./actions";
 
 type Found = Awaited<ReturnType<typeof findProgram>>;
-type Program = Extract<Found, { version: string }>;
 const problem = "Couldn't download the installer. Try again.";
-
-/** Fetches the file and unpacks it here. `tell` hears how much of it is there, in percent. */
-async function fetchProgram({ version, bytes, packed }: Program, signal: AbortSignal, tell: (part: number) => void) {
-  const answer = await fetch(`/mon-pcs/installer?version=${version}`, { signal });
-  if (!answer.ok || !answer.body) throw new Error(`The installer answered ${answer.status}.`);
-  let there = 0;
-  const counted = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
-    transform(piece, next) {
-      there += piece.length;
-      tell(Math.min(99, Math.floor((100 * there) / packed)));
-      next.enqueue(piece);
-    },
-  });
-  const unpacked = answer.body.pipeThrough(counted).pipeThrough(new DecompressionStream("gzip"));
-  const file = await new Response(unpacked, { headers: { "content-type": "application/octet-stream" } }).blob();
-  if (file.size !== bytes) throw new Error(`The installer has ${file.size} bytes instead of ${bytes}.`);
-  return file;
-}
-
-function save(file: Blob, name: string) {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(file);
-  link.download = name;
-  link.click();
-  // Not before the browser has taken it.
-  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-}
 
 /** The company's installer, from the head of All PCs or from the line that says there are none yet. */
 export function DownloadInstaller({ company }: { company: string }) {
@@ -53,37 +25,35 @@ export function DownloadInstaller({ company }: { company: string }) {
 
 function Installer({ company, onClose }: { company: string; onClose: () => void }) {
   const [found, setFound] = useState<Found>();
-  const [part, setPart] = useState<number>();
+  const [starting, setStarting] = useState(false);
   const [failure, setFailure] = useState("");
-  const leaves = useRef<AbortController>(undefined);
 
   useEffect(() => {
-    const leaving = new AbortController();
-    leaves.current = leaving;
-    findProgram().then(
-      (answer) => !leaving.signal.aborted && setFound(answer),
-      () => !leaving.signal.aborted && setFound({ problem }),
-    );
-    return () => leaving.abort();
+    let left = false;
+    const show = (answer: Found) => !left && setFound(answer);
+    findProgram().then(show, () => show({ problem }));
+    return () => {
+      left = true;
+    };
   }, []);
 
-  const download = async (program: Program) => {
-    const { signal } = leaves.current!;
+  const download = async () => {
     setFailure("");
-    setPart(0);
+    setStarting(true);
     try {
-      const file = await fetchProgram(program, signal, setPart);
-      // Only now, because it stops the code before it.
-      const code = await makeInstallerCode();
-      if (!code.ok) throw new Error(code.problem);
-      save(file, `DayDeskSetup-${code.answer}.exe`);
-      showToast("Installer downloaded");
-      onClose();
+      const answer = await startInstaller();
+      if ("link" in answer) {
+        // The store sends it as a file to save, so this page stays.
+        window.location.assign(answer.link);
+        showToast("Download started. Your browser shows how far it is.");
+        return onClose();
+      }
+      setFailure(answer.problem);
     } catch (error) {
-      if (signal.aborted) return;
-      setPart(undefined);
       setFailure(problem);
       unstable_rethrow(error);
+    } finally {
+      setStarting(false);
     }
   };
 
@@ -113,7 +83,7 @@ function Installer({ company, onClose }: { company: string; onClose: () => void 
         )}
         <p className="note" role="status">
           {!found && "Loading…"}
-          {part !== undefined && `Downloading, ${part}%. Keep this page open.`}
+          {starting && "Starting the download…"}
         </p>
         <p className="note" role="alert">
           {found && "problem" in found ? found.problem : failure}
@@ -121,12 +91,7 @@ function Installer({ company, onClose }: { company: string; onClose: () => void 
       </div>
       <div className="bf">
         <Button onClick={onClose}>Cancel</Button>
-        <Button
-          look="main"
-          icon="download"
-          disabled={!program || part !== undefined}
-          onClick={() => program && void download(program)}
-        >
+        <Button look="main" icon="download" disabled={!program || starting} onClick={() => void download()}>
           Download installer
         </Button>
       </div>

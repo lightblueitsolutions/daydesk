@@ -1,9 +1,22 @@
 import "server-only";
 
-/** `bytes` is the size of the file, and `packed` how much of it has to be fetched. */
-export type Program = { version: string; bytes: number; packed: number };
+import { createHash } from "node:crypto";
+import {
+  cleanUpIsSetUp,
+  deleteFile,
+  fileStoreIsSetUp,
+  readIfThere,
+  saveFile,
+  saveLarge,
+  viewLink,
+} from "./file-store/store";
 
-export const isVersion = (typed: string) => /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(typed);
+export type Program = { version: string; bytes: number };
+type Release = Program & { sha256: string };
+/** `before` is the version that came before it, whose file is still there. */
+type Stored = Program & { before?: string };
+
+const isVersion = (typed: string) => /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(typed);
 
 /**
  * Where the releases of the Windows program are. GitHub's machine makes one after every change to it that passed all
@@ -17,33 +30,72 @@ function releases() {
   return repository?.includes("/") ? `https://github.com/${repository}/releases` : undefined;
 }
 
-/** Waits 15 seconds for the answer to begin. What it holds may take minutes. */
+/** Waits 15 seconds for the answer to begin. What it holds may take 4 minutes, so that the next look finds nobody at it. */
 async function ask(address: string) {
   const patience = new AbortController();
   const enough = setTimeout(() => patience.abort(), 15_000);
-  const answer = await fetch(address, { cache: "no-store", signal: patience.signal }).finally(() =>
-    clearTimeout(enough),
-  );
+  const answer = await fetch(address, {
+    cache: "no-store",
+    signal: AbortSignal.any([patience.signal, AbortSignal.timeout(240_000)]),
+  }).finally(() => clearTimeout(enough));
   if (answer.ok && answer.body) return answer;
   await answer.body?.cancel();
   if (answer.status === 404) return undefined;
   throw new Error(`The program's releases answered ${answer.status}.`);
 }
 
-/** The newest version of the Windows program, or nothing when there is none. */
-export async function newestProgram(): Promise<Program | undefined> {
-  const from = releases();
-  const answer = from && (await ask(`${from}/latest/download/program.json`));
-  if (!answer) return undefined;
-  const { version, bytes, packed } = (await answer.json()) as Program;
-  if (!isVersion(version) || !Number.isSafeInteger(bytes) || !Number.isSafeInteger(packed))
-    throw new Error("The program's release can't be read.");
-  return { version, bytes, packed };
+const newest = "programs/newest.json";
+const copying = "programs/copying.txt";
+const fileOf = (version: string) => `programs/${version}.exe`;
+
+async function inStore() {
+  const about = await readIfThere(newest);
+  return about && (JSON.parse(about.toString()) as Stored);
 }
 
-/** The file of one version as it comes in, packed with gzip: 170 MB travel as 70. */
-export async function openProgram(version: string) {
-  const answer = await ask(`${releases()}/download/windows-v${version}/DayDeskDeviceManager.exe.gz`);
-  if (!answer) throw new Error(`There is no file of version ${version}.`);
-  return answer.body;
+/** The newest version that the file store has, or nothing when there is none. */
+export async function newestProgram(): Promise<Program | undefined> {
+  const found = fileStoreIsSetUp() ? await inStore() : undefined;
+  return found && { version: found.version, bytes: found.bytes };
+}
+
+/** Saves that version straight from the store, under the name that lets a PC join the company with this code. */
+export const installerLink = (version: string, code: string) => viewLink(fileOf(version), `DayDeskSetup-${code}.exe`);
+
+/**
+ * Copies a new release into the file store, from where browsers get it at full speed. The scheduler calls it each
+ * minute. It looks for a new one every 10 minutes, or at once while the store has none.
+ */
+export async function storeNewestProgram(now = new Date()) {
+  const from = releases();
+  if (!from) return;
+  const before = await inStore();
+  if (before && now.getUTCMinutes() % 10) return;
+  const about = await ask(`${from}/latest/download/program.json`);
+  if (!about) return;
+  const { version, bytes, sha256 } = (await about.json()) as Release;
+  if (!isVersion(version) || !Number.isSafeInteger(bytes)) throw new Error("The program's release can't be read.");
+  if (version === before?.version) return;
+  // One that is being copied, or that failed just now, is left alone for 5 minutes.
+  const begun = await readIfThere(copying);
+  if (begun && now.getTime() - Date.parse(begun.toString()) < 300_000) return;
+  await saveFile(copying, "text/plain", Buffer.from(now.toISOString()));
+
+  const file = await ask(`${from}/download/windows-v${version}/DayDeskDeviceManager.exe`);
+  if (!file?.body) throw new Error(`There is no file of version ${version}.`);
+  const hash = createHash("sha256");
+  const passing = async function* (pieces: AsyncIterable<Uint8Array>) {
+    for await (const piece of pieces) {
+      hash.update(piece);
+      yield piece;
+    }
+  };
+  const saved = await saveLarge(fileOf(version), "application/octet-stream", passing(file.body));
+  if (saved !== bytes || hash.digest("hex") !== sha256)
+    throw new Error(`The file of version ${version} isn't the one that was released.`);
+  // Only now is it offered.
+  const stored: Stored = { version, bytes, before: before?.version };
+  await saveFile(newest, "application/json", Buffer.from(JSON.stringify(stored)));
+  // Someone may still be downloading the one before. When a release was taken back, the older one is the newest again.
+  if (before?.before && before.before !== version && cleanUpIsSetUp()) await deleteFile(fileOf(before.before));
 }
