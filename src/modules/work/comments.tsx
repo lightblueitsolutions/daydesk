@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { shortMomentOf } from "@/lib/dates";
 import { Button } from "@/ui/button";
 import { Panel } from "@/ui/page";
@@ -76,13 +77,14 @@ function Write({ task }: { task: Task }) {
     // Two people can have the same first name. Then the whole name says who is meant.
     const alone = task.can_be_mentioned.filter(({ first }) => first === person.first).length === 1;
     const start = `${before}${alone ? person.first : person.name} `;
-    setWords(start + value.slice(selectionStart));
-    setPicked([...picked, person]);
-    setAsked(undefined);
-    requestAnimationFrame(() => {
-      box.current?.focus();
-      box.current?.setSelectionRange(start.length, start.length);
+    // The cursor moves before the next key arrives, so that fast typing stays in order.
+    flushSync(() => {
+      setWords(start + value.slice(selectionStart));
+      setPicked([...picked, person]);
+      setAsked(undefined);
     });
+    box.current!.focus();
+    box.current!.setSelectionRange(start.length, start.length);
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (!found.length) return;

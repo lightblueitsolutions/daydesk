@@ -122,9 +122,22 @@ test("a comment tells the person it names", async ({ browser }) => {
   await press(page, "Comment");
   await toast(page, "Write something first");
   await words.pressSequentially("Please check the rates, @Ki");
+  // A busy computer draws the next frame late. What is typed until then must stay in order.
+  await page.evaluate(() => {
+    const draw = window.requestAnimationFrame.bind(window);
+    const late: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (work) => late.push(work);
+    addEventListener("late-frame", () => {
+      window.requestAnimationFrame = draw;
+      for (const work of late) work(performance.now());
+    });
+  });
   await page.getByRole("option", { name: /Kiran Test/ }).click();
   await expect(words).toHaveValue("Please check the rates, @Kiran ");
-  await words.pressSequentially("<b>today</b>");
+  await page.keyboard.type("<b>to");
+  await page.evaluate(() => void dispatchEvent(new Event("late-frame")));
+  await page.keyboard.type("day</b>");
+  await expect(words).toHaveValue("Please check the rates, @Kiran <b>today</b>");
   await press(page, "Comment");
   await toast(page, "Comment posted · mentioned people are notified");
   await expect(words).toHaveValue("");
