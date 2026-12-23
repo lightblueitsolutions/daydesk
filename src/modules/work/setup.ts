@@ -21,8 +21,9 @@ export type Template = {
   boards: number;
   tasks: number;
   jobs: string[];
-  /** Given to people who may change it. */
+  /** Both are given to people who may change it. */
   content?: TemplateBoard[];
+  changed_at?: string;
 };
 export type TemplatesPage = { may_edit: boolean; may_remove: boolean; may_use: boolean; templates: Template[] };
 
@@ -154,10 +155,33 @@ export type ArchivePage = {
 export type OrgPerson = { id: string; name: string; title: string | null; manager: string | null };
 export type OrgNode = OrgPerson & { reports: OrgNode[] };
 
-/** The people under the one they report to. Whoever reports to nobody in the list stands at the top. */
+/** The people under the one they report to. Whoever reports to nobody in the list stands at the top, and so does one of
+ * the people who report to each other. */
 export function orgTree(people: OrgPerson[]): OrgNode[] {
   const nodes = new Map(people.map((person) => [person.id, { ...person, reports: [] as OrgNode[] }]));
   const top: OrgNode[] = [];
-  for (const node of nodes.values()) (nodes.get(node.manager ?? "")?.reports ?? top).push(node);
+  const above = (node: OrgNode) => nodes.get(node.manager ?? "");
+  for (const node of nodes.values()) (above(node)?.reports ?? top).push(node);
+
+  const reached = new Set<OrgNode>();
+  const reach = (node: OrgNode) => {
+    reached.add(node);
+    node.reports.forEach(reach);
+  };
+  top.forEach(reach);
+  for (const node of nodes.values()) {
+    if (reached.has(node)) continue;
+    // Going up from here ends in a circle. It opens at the first one that comes twice.
+    const passed = new Set<OrgNode>();
+    let one = node;
+    while (!passed.has(one)) {
+      passed.add(one);
+      one = above(one)!;
+    }
+    const manager = above(one)!;
+    manager.reports = manager.reports.filter((other) => other !== one);
+    top.push(one);
+    reach(one);
+  }
   return top;
 }

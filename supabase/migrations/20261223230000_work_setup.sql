@@ -39,6 +39,7 @@ create table public.recurrences (
   next_on date,
   ends_on date,
   latest_id uuid not null,
+  try_after timestamptz,
   created_by uuid not null,
   check ((repeats = 'monthly') = (on_day is not null)),
   check ((repeats = 'after_done') = (every_days is not null)),
@@ -53,6 +54,7 @@ comment on column public.recurrences.task_id is 'Every copy is made from this on
 comment on column public.recurrences.from_on is 'Gives a weekly task its weekday, and a yearly one its day and month.';
 comment on column public.recurrences.next_on is 'Empty after the end, and while the newest copy of an "after completion" one is still open.';
 comment on column public.recurrences.latest_id is 'The newest copy, or the task itself before there is one.';
+comment on column public.recurrences.try_after is 'After a copy that failed: when to try again.';
 create index recurrences_latest on public.recurrences (entity_id, latest_id);
 create index recurrences_maker on public.recurrences (entity_id, created_by);
 create index recurrences_next on public.recurrences (next_on) where next_on is not null;
@@ -175,8 +177,9 @@ alter table public.skills enable row level security;
 alter table public.task_dependencies enable row level security;
 alter table public.timer_entries enable row level security;
 alter table public.timer_segments enable row level security;
+-- Others get only what `templates_page` tells: the titles in a template can come from a project that they don't see.
 create policy templates_read on public.templates for select to authenticated
-  using (entity_id = (select app.my_entity_id()) and (select app.can('work.view')));
+  using (entity_id = (select app.my_entity_id()) and (select app.can('templates.manage')));
 create policy recurrences_read on public.recurrences for select to authenticated
   using (entity_id = (select app.my_entity_id()) and task_id in (select app.my_task_ids()));
 create policy checklists_read on public.checklists for select to authenticated
@@ -220,7 +223,7 @@ end $$;
 
 -- What a form sent as the boards of a template, checked and without anything else that was in it.
 create function app.typed_boards(customer uuid, typed jsonb) returns jsonb
-language plpgsql stable set search_path = '' as $$
+language plpgsql volatile set search_path = '' as $$
 declare
   subtask constant uuid := app.fixed_type(customer, 'Subtask');
   answer jsonb := '[]';
@@ -238,7 +241,8 @@ begin
     perform app.need(jsonb_typeof(board -> 'tasks') = 'array', 'tasks');
     for task in select * from jsonb_array_elements(board -> 'tasks') loop
       type := app.typed_id('tasks', task ->> 'type_id');
-      perform app.need(exists (select from public.task_types t where t.entity_id = customer and t.id = type), 'tasks');
+      perform from public.task_types t where t.entity_id = customer and t.id = type for key share;
+      perform app.need(found, 'tasks');
       -- A subtask belongs to the task above it.
       perform app.need(type <> subtask or jsonb_array_length(tasks) > 0, 'tasks');
       estimate := task ->> 'estimate_min';
@@ -293,7 +297,8 @@ exception when unique_violation then
   raise exception 'not_found';
 end $$;
 
--- Adds a template, or changes one. A form that is sent twice adds one.
+-- Adds a template, or changes one. A form that is sent twice adds one. `changed_at` says which version the form showed: one
+-- that is older than the last change of someone else is refused, because it would undo that change.
 create function public.template_save(template_id uuid, typed jsonb, is_new boolean) returns text
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -314,6 +319,9 @@ begin
   boards := app.typed_boards(me.entity_id, typed -> 'boards');
   if was.id is null then
     return app.add_template(me, template_id, name, boards);
+  end if;
+  if typed ->> 'changed_at' <> to_jsonb(was.updated_at) #>> '{}' and (was.name, was.boards) is distinct from (name, boards) then
+    raise exception 'changed';
   end if;
   update public.templates t set name = template_save.name, boards = template_save.boards
     from (select name, boards) template_save
@@ -498,7 +506,7 @@ begin
           select k ->> 'job' as job, min(row_number) as place from (
             select k, row_number() over () from jsonb_array_elements(t.boards) b, jsonb_array_elements(b -> 'tasks') k) x (k, row_number)
           where k ->> 'job' is not null group by 1) jobs))
-        || case when with_content and may_edit then jsonb_build_object('content', t.boards) else '{}' end
+        || case when with_content and may_edit then jsonb_build_object('content', t.boards, 'changed_at', t.updated_at) else '{}' end
         order by app.code_order(t.code) collate "C"), '[]')
       from public.templates t where t.entity_id = me.entity_id));
 end $$;
@@ -583,12 +591,19 @@ language sql immutable set search_path = '' as $$
   select concat_ws(' ', one.repeats, coalesce(one.on_day, one.every_days));
 $$;
 
+-- The newest day that has its copy already.
+create function app.last_copy(recurrence public.recurrences) returns date
+language sql stable set search_path = '' as $$
+  select max(t.copy_for) from public.tasks t where t.entity_id = recurrence.entity_id and t.recurrence_id = recurrence.id;
+$$;
+
 -- When a task that repeats after completion is completed, or taken back.
 create function app.note_repeat() returns trigger
 language plpgsql set search_path = '' as $$
 begin
   update public.recurrences r set next_on = case when due.day <= coalesce(r.ends_on, due.day) then due.day end
-    from (select r2.id, (new.completed_at at time zone app.zone_of_task(new))::date + r2.every_days as day
+    from (select r2.id, case when new.completed_at is not null then greatest(app.last_copy(r2) + 1,
+        (new.completed_at at time zone app.zone_of_task(new))::date + r2.every_days) end as day
       from public.recurrences r2 where r2.id = new.recurrence_id) due
     where r.id = due.id and r.latest_id = new.id and r.repeats = 'after_done';
   return null;
@@ -644,11 +659,15 @@ begin
   now_is.from_on := coalesce(task.start_on, task.due_on, was.from_on, today);
   if now_is.repeats = 'after_done' then
     select t.* into latest from public.tasks t where t.id = coalesce(was.latest_id, task.id);
-    now_is.next_on := (latest.completed_at at time zone app.zone_of_task(latest))::date + now_is.every_days;
-  else
+    now_is.next_on := case when latest.completed_at is not null then greatest(app.last_copy(was) + 1,
+      (latest.completed_at at time zone app.zone_of_task(latest))::date + now_is.every_days) end;
+  -- A copy that is due and not made yet must not be lost when only the end changes.
+  elsif was.next_on is null or (was.repeats, was.on_day, was.from_on)
+      is distinct from (now_is.repeats, now_is.on_day, now_is.from_on) then
     now_is.next_on := app.next_day(now_is.repeats, now_is.on_day, now_is.from_on,
-      greatest(today, app.own_day(task, now_is.repeats, now_is.on_day)));
+      greatest(today, app.own_day(task, now_is.repeats, now_is.on_day), app.last_copy(was)));
   end if;
+  now_is.try_after := null;
   if now_is.next_on > now_is.ends_on then
     now_is.next_on := null;
   end if;
@@ -661,7 +680,7 @@ begin
     update public.tasks t set recurrence_id = recurrence_save.recurrence_id where t.id = task.id;
   elsif was is distinct from now_is then
     update public.recurrences r set repeats = now_is.repeats, on_day = now_is.on_day, every_days = now_is.every_days,
-        from_on = now_is.from_on, next_on = now_is.next_on, ends_on = now_is.ends_on
+        from_on = now_is.from_on, next_on = now_is.next_on, ends_on = now_is.ends_on, try_after = null
       where r.id = was.id;
   else
     return;
@@ -687,6 +706,8 @@ begin
   if gone.id is null then
     raise exception 'not_found';
   end if;
+  -- The copies lose their tie to it. Someone who completes one holds the copy first, then the recurrence.
+  perform from public.tasks t where t.entity_id = me.entity_id and t.recurrence_id = gone.id order by t.id for no key update;
   task := app.task_to_change(me, gone.task_id, true);
   delete from public.recurrences r where r.id = gone.id;
   perform app.write_history(me, task, 'recurring', app.repeat_words(gone), null);
@@ -726,6 +747,8 @@ begin
     select v.entity_id, copy.id, v.field_id, v.value from public.custom_values v
     where v.entity_id = source.entity_id and v.task_id = source.id;
   insert into public.task_history (entity_id, task_id, actor_name, field) values (copy.entity_id, copy.id, 'DayDesk', 'created');
+  perform app.write_audit(copy.entity_id, null, 'Task added', 'task', copy.id, null, app.task_details(copy),
+    app.task_name(copy) || ' · a copy of ' || source.code, 'system');
   return copy;
 end $$;
 
@@ -742,72 +765,103 @@ language sql stable set search_path = '' as $$
   order by one.turn limit 1;
 $$;
 
--- The copies whose day has come: at 00:05 where the person who has the task works. After a pause there is one copy, for
--- the newest of the days that passed.
-create function app.make_copies(at timestamptz) returns void
+-- Makes one copy, with its subtasks. The caller holds the recurrence.
+create function app.make_copy(repeating public.recurrences, at timestamptz) returns void
 language plpgsql volatile set search_path = '' as $$
 declare
-  repeating public.recurrences;
   source public.tasks;
   part public.tasks;
   copy public.tasks;
   assignee uuid;
+  whose uuid;
+  told uuid[];
   shift int;
   today date;
-  day date;
+  day date := repeating.next_on;
   following date;
 begin
-  for repeating in
-    select r.* from public.recurrences r
+  select t.* into source from public.tasks t where t.id = repeating.task_id;
+  today := (at at time zone app.zone_of_task(source) - interval '5 minutes')::date;
+  if today > repeating.ends_on then
+    update public.recurrences r set next_on = null where r.id = repeating.id;
+    return;
+  end if;
+  assignee := app.who_gets(source, repeating);
+  if assignee is null then
+    return;
+  end if;
+  if repeating.repeats <> 'after_done' then
+    following := app.next_day(repeating.repeats, repeating.on_day, repeating.from_on, day);
+    while following <= today loop
+      day := following;
+      following := app.next_day(repeating.repeats, repeating.on_day, repeating.from_on, day);
+    end loop;
+  end if;
+
+  shift := day - coalesce(app.own_day(source, repeating.repeats, repeating.on_day),
+    (source.created_at at time zone app.zone_of_task(source))::date);
+  copy := app.copy_task(source, repeating, day, shift, null, assignee);
+  perform app.notify(assignee, 'task_assigned',
+    jsonb_build_object('code', copy.code, 'title', copy.title, 'due_on', copy.due_on, 'by', 'DayDesk'), '/task-' || copy.code);
+  told := array[assignee];
+  update public.recurrences r set latest_id = copy.id, try_after = null,
+      next_on = case when following <= coalesce(r.ends_on, following) then following end
+    where r.id = repeating.id;
+  for part in
+    select t.* from public.tasks t
+    where t.entity_id = source.entity_id and t.parent_id = source.id and t.archived_at is null order by t.sequence
+  loop
+    whose := coalesce((
+      select (app.work_person(u.id)).id from public.users u where u.id = part.assignee_id and not app.is_view_only(u)), assignee);
+    part := app.copy_task(part, repeating, day, shift, copy.id, whose);
+    -- One note for each person, however many parts they get.
+    if whose <> all (told) then
+      perform app.notify(whose, 'task_assigned',
+        jsonb_build_object('code', part.code, 'title', part.title, 'due_on', part.due_on, 'by', 'DayDesk'), '/task-' || part.code);
+      told := told || whose;
+    end if;
+  end loop;
+end $$;
+
+-- The copies whose day has come: at 00:05 where the person who has the task works. After a pause there is one copy, for
+-- the newest of the days that passed. A finished first task may be archived: its copies go on. One that fails is told of
+-- and tried again an hour later, and the others go on.
+create function app.make_copies(at timestamptz) returns text
+language plpgsql volatile set search_path = '' as $$
+declare
+  due record;
+  repeating public.recurrences;
+  problem text;
+begin
+  for due in
+    select r.id, t.project_id from public.recurrences r
     join public.tasks t on t.id = r.task_id
     join public.entities e on e.id = r.entity_id
     left join public.projects p on p.id = t.project_id
-    where r.next_on <= at::date + 1 and e.status = 'active' and t.archived_at is null and p.archived_at is null
+    where r.next_on <= at::date + 1 and coalesce(r.try_after <= at, true) and e.status = 'active' and p.archived_at is null
       and (r.next_on + time '00:05') at time zone app.zone_of_task(t) <= at
-    order by r.id for no key update of r skip locked
+    order by r.id
   loop
-    select t.* into source from public.tasks t where t.id = repeating.task_id;
-    today := (at at time zone app.zone_of_task(source) - interval '5 minutes')::date;
-    if today > repeating.ends_on then
-      update public.recurrences r set next_on = null where r.id = repeating.id;
-      continue;
-    end if;
-    assignee := app.who_gets(source, repeating);
-    continue when assignee is null;
-    day := repeating.next_on;
-    following := null;
-    if repeating.repeats <> 'after_done' then
-      following := app.next_day(repeating.repeats, repeating.on_day, repeating.from_on, day);
-      while following <= today loop
-        day := following;
-        following := app.next_day(repeating.repeats, repeating.on_day, repeating.from_on, day);
-      end loop;
-    end if;
-
-    shift := day - coalesce(app.own_day(source, repeating.repeats, repeating.on_day),
-      (source.created_at at time zone app.zone_of_task(source))::date);
-    copy := app.copy_task(source, repeating, day, shift, null, assignee);
-    for part in
-      select t.* from public.tasks t
-      where t.entity_id = source.entity_id and t.parent_id = source.id and t.archived_at is null order by t.sequence
-    loop
-      perform app.copy_task(part, repeating, day, shift, copy.id, coalesce(
-        (select (app.work_person(u.id)).id from public.users u where u.id = part.assignee_id and not app.is_view_only(u)), assignee));
-    end loop;
-    update public.recurrences r set latest_id = copy.id,
-        next_on = case when following <= coalesce(r.ends_on, following) then following end
-      where r.id = repeating.id;
-    perform app.write_audit(copy.entity_id, null, 'Task added', 'task', copy.id, null, app.task_details(copy),
-      app.task_name(copy) || ' · a copy of ' || source.code, 'system');
-    perform app.notify(assignee, 'task_assigned',
-      jsonb_build_object('code', copy.code, 'title', copy.title, 'due_on', copy.due_on, 'by', 'DayDesk'), '/task-' || copy.code);
+    begin
+      -- The project first, as in everything else that holds both. What someone holds now waits a minute.
+      perform from public.projects p where p.id = due.project_id for no key update skip locked;
+      continue when due.project_id is not null and not found;
+      select r.* into repeating from public.recurrences r join public.tasks t on t.id = r.task_id
+        where r.id = due.id and (r.next_on + time '00:05') at time zone app.zone_of_task(t) <= at
+        for no key update of r skip locked;
+      continue when repeating.id is null;
+      perform app.make_copy(repeating, at);
+    exception when others then
+      problem := concat_ws(', ', problem, due.id || ' ' || sqlstate);
+      update public.recurrences r set try_after = at + interval '1 hour' where r.id = due.id;
+    end;
   end loop;
+  return problem;
 end $$;
 
 create function app.job_recurring() returns text
 language sql volatile set search_path = '' as $$
   select app.make_copies(now());
-  select null::text;
 $$;
 insert into app.jobs (name) values ('recurring');
 
@@ -822,8 +876,13 @@ create function public.recurrences_page(page int default 1) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
   me constant public.users := app.need_work();
-  seen constant uuid[] := array(select t.id from app.my_live_tasks(me) t);
-  mine constant uuid[] := app.tasks_i_edit(me, seen);
+  mine constant uuid[] := app.tasks_i_edit(me, array(select t.id from app.my_live_tasks(me) t));
+  -- Also those whose first task is archived, as long as copies come of it.
+  seen constant uuid[] := array(
+    select t.id from public.recurrences r join public.tasks t on t.id = r.task_id
+    left join public.projects p on p.id = t.project_id
+    where r.entity_id = me.entity_id and p.archived_at is null and t.id in (select app.task_ids_seen_by(me.id))
+      and (t.archived_at is null or coalesce(r.ends_on >= app.my_day(me), true)));
 begin
   return jsonb_build_object('today', app.my_day(me), 'may_add', not app.is_view_only(me),
     'found', (select count(*) from public.recurrences r where r.entity_id = me.entity_id and r.task_id = any (seen)),
@@ -939,7 +998,8 @@ begin
   insert into public.task_dependencies (entity_id, task_id, blocked_by_id) values (me.entity_id, task.id, blocker.id)
     on conflict do nothing;
   if found then
-    perform app.write_history(me, task, 'blocked_by', null, blocker.code);
+    -- The row holds the ID, because the code is only for those who see that task.
+    perform app.write_history(me, task, 'blocked_by', null, blocker.id::text);
     perform app.write_audit(me.entity_id, me.id, 'Dependency added', 'task', task.id, null,
       jsonb_build_object('blocked_by', blocker.code), app.task_name(task));
   end if;
@@ -957,7 +1017,7 @@ begin
       and t.id = d.blocked_by_id and t.id in (select app.task_ids_seen_by(me.id, dependency_remove.blocked_by_id))
     returning t.code into gone;
   if gone is not null then
-    perform app.write_history(me, task, 'blocked_by', gone, null);
+    perform app.write_history(me, task, 'blocked_by', dependency_remove.blocked_by_id::text, null);
     perform app.write_audit(me.entity_id, me.id, 'Dependency removed', 'task', task.id, jsonb_build_object('blocked_by', gone),
       null, app.task_name(task));
   end if;
@@ -1006,7 +1066,8 @@ declare
   unseen uuid[];
 begin
   perform app.need(field_save.field_id is not null, 'id');
-  select f.* into was from public.custom_fields f where f.id = field_save.field_id and f.entity_id = me.entity_id for no key update;
+  -- Held against someone who fills it in now, because a choice in use stays.
+  select f.* into was from public.custom_fields f where f.id = field_save.field_id and f.entity_id = me.entity_id for update;
   if was.id is null and not is_new then
     raise exception 'not_found';
   end if;
@@ -1024,14 +1085,24 @@ begin
       order by place);
     perform app.need((select count(distinct lower(c)) = count(*) from unnest(now_is.choices) c), 'choices');
   end if;
-  perform app.need(jsonb_typeof(typed -> 'projects') = 'array', 'projects');
-  codes := array(select distinct upper(trim(c)) from jsonb_array_elements_text(typed -> 'projects') c);
-  now_is.project_ids := case when cardinality(codes) > 0 then array(
-    select p.id from public.projects p where p.entity_id = me.entity_id and p.code = any (codes) order by p.id) end;
-  perform app.need(coalesce(cardinality(now_is.project_ids), 0) = cardinality(codes), 'projects');
-  -- The form names those that the caller doesn't see only by their number, so they stay.
-  unseen := array(select one from unnest(was.project_ids) one where one not in (select app.project_ids_seen_by(me.id)));
-  if cardinality(unseen) > 0 then
+  if exists (select from public.custom_values v
+      where v.entity_id = me.entity_id and v.field_id = was.id and was.kind = 'choice'
+        and v.value = any (was.choices) and v.value <> all (now_is.choices)) then
+    raise exception 'in_use: choices';
+  end if;
+  -- Nothing stands for all projects, and a list for those with these codes.
+  now_is.project_ids := null;
+  if coalesce(jsonb_typeof(typed -> 'projects'), 'null') <> 'null' then
+    perform app.need(jsonb_typeof(typed -> 'projects') = 'array', 'projects');
+    codes := array(select distinct upper(trim(c)) from jsonb_array_elements_text(typed -> 'projects') c);
+    now_is.project_ids := array(
+      select p.id from public.projects p where p.entity_id = me.entity_id and p.code = any (codes) order by p.id);
+    perform app.need(cardinality(now_is.project_ids) = cardinality(codes), 'projects');
+    -- The form names those that the caller doesn't see only by their number, so they stay.
+    unseen := array(select one from unnest(was.project_ids) one where one not in (select app.project_ids_seen_by(me.id)));
+    -- One whose last project was deleted may stay without any.
+    perform app.need(cardinality(codes) > 0 or cardinality(unseen) > 0 or coalesce(cardinality(was.project_ids) = 0, false),
+      'projects');
     now_is.project_ids := array(select distinct one from unnest(now_is.project_ids || unseen) one order by one);
   end if;
 
@@ -1116,6 +1187,10 @@ begin
   if gone.is_fixed then
     raise exception 'fixed';
   end if;
+  if exists (select from public.templates t, jsonb_array_elements(t.boards) b, jsonb_array_elements(b -> 'tasks') k
+      where t.entity_id = me.entity_id and k ->> 'type_id' = gone.id::text) then
+    raise exception 'in_use';
+  end if;
   delete from public.task_types t where t.id = gone.id;
   perform app.write_audit(me.entity_id, me.id, 'Task type removed', 'task_type', gone.id,
     jsonb_build_object('name', gone.name), null, gone.name);
@@ -1172,7 +1247,8 @@ language plpgsql immutable set search_path = '' as $$
 begin
   return case field.kind
     when 'text' then char_length(value) <= 500
-    when 'number' then value ~ '^-?[0-9]{1,12}([.,][0-9]{1,6})?$'
+    -- A comma with three digits after it can mean thousands, so it isn't taken for a point.
+    when 'number' then value ~ '^-?[0-9]{1,12}([.,][0-9]{1,6})?$' and value !~ ',[0-9]{3}$'
     when 'choice' then value = any (field.choices)
     else app.typed_date('date', value) is not null end;
 exception when raise_exception then
@@ -1199,7 +1275,7 @@ begin
       or coalesce(task.project_id = any (field.project_ids), false)), 'fields');
     now_is := case when field.kind = 'number' then replace(sent.value, ',', '.') else sent.value end;
     continue when now_is is not distinct from was;
-    perform app.need(now_is is null or app.fits(field, now_is), 'own ' || field.id);
+    perform app.need(now_is is null or app.fits(field, sent.value), 'own ' || field.id);
     if now_is is null then
       delete from public.custom_values v where v.entity_id = me.entity_id and v.task_id = task.id and v.field_id = field.id;
     else
@@ -1221,6 +1297,10 @@ language plpgsql volatile security definer set search_path = '' as $$
 declare
   code constant text := app.task_save(task_id, typed - 'fields', is_new);
 begin
+  -- Its copies stand alone, so it can't become a part of another task.
+  if typed ->> 'parent_id' is not null and exists (select from public.recurrences r where r.task_id = task_save.task_id) then
+    raise exception 'repeats: parent';
+  end if;
   if typed ? 'fields' then
     perform app.save_own_fields(app.need_work(), t, typed -> 'fields') from public.tasks t where t.id = task_save.task_id;
   end if;
@@ -1248,6 +1328,13 @@ begin
     jsonb_build_object('feedback', task.feedback), jsonb_build_object('feedback', score), app.task_name(task));
 end $$;
 
+-- What history says of another task: its code, or nothing when the reader doesn't see it.
+create function app.code_for(task text, seen uuid[]) returns text
+language sql stable set search_path = '' as $$
+  select case when task is not null then
+    coalesce((select t.code from public.tasks t where t.id = task::uuid and t.id = any (seen)), '') end;
+$$;
+
 -- The page of a task is what M20 made it, with the rest that a task has since M22.
 alter function public.task_page(text) set schema app;
 revoke execute on function app.task_page(text) from authenticated;
@@ -1269,6 +1356,11 @@ begin
         order by c.place, c.created_at), '[]')
       from public.checklists c where c.entity_id = me.entity_id and c.task_id = task.id),
     'recurring', (select app.recurrence_details(me, r) from public.recurrences r where r.id = task.recurrence_id),
+    'can_be_parent', case when exists (select from public.recurrences r where r.task_id = task.id) then '[]'
+      else page -> 'can_be_parent' end,
+    'history', (select coalesce(jsonb_agg(case when h ->> 'field' = 'blocked_by' then h || jsonb_build_object(
+        'was', app.code_for(h ->> 'was', seen), 'now_is', app.code_for(h ->> 'now_is', seen)) else h end order by place), '[]')
+      from jsonb_array_elements(page -> 'history') with ordinality one (h, place)),
     'blocked_by', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'code', t.code, 'title', t.title,
         'status', t.status) order by d.created_at), '[]')
       from public.task_dependencies d join public.tasks t on t.id = d.blocked_by_id

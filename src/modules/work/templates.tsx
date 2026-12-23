@@ -114,7 +114,7 @@ function Editor(props: { types: Named[]; template?: Template; mayRemove?: boolea
       save={async (typed) => {
         const sent = boardsTyped(boards, types.find((type) => type.name === "Subtask")?.id);
         if (!sent.boards) return { ok: false, fields: { boards: sent.problem } };
-        return saveTemplate(id, !template, String(typed.get("name")).trim(), sent.boards);
+        return saveTemplate(id, template, String(typed.get("name")).trim(), sent.boards);
       }}
       done="Template saved"
       aside={remove}

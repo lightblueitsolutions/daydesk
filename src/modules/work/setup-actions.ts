@@ -30,14 +30,20 @@ const templateRefusals: Refusals = {
   "limit_reached: tasks": { problem: "This is too big for a template. The most is 200 lines." },
   limit_reached: { problem: "There are 100 templates already. Remove one first." },
   not_yours: { problem: "Your role can't change templates." },
+  changed: { problem: "Someone else changed this template meanwhile. Close this and open it again." },
 };
 
-/** Adds a template under the ID that its pop-up made, or changes one. */
-export const saveTemplate = async (id: string, isNew: boolean, name: string, boards: TemplateBoard[]) =>
+/** Adds a template under the ID that its pop-up made, or changes the one that was shown. */
+export const saveTemplate = async (
+  id: string,
+  shown: { changed_at?: string } | undefined,
+  name: string,
+  boards: TemplateBoard[],
+) =>
   set(
     "/work-templates",
     "template_save",
-    { template_id: id, is_new: isNew, typed: { name, boards } },
+    { template_id: id, is_new: !shown, typed: { name, boards, changed_at: shown?.changed_at } },
     templateRefusals,
   );
 export const removeTemplate = async (id: string) =>
@@ -85,7 +91,7 @@ const inUse = (what: string): Refusals => ({ in_use: { problem: `This ${what} is
 
 /** Adds one of the company's own fields, or changes one. */
 export async function saveField(id: string, isNew: boolean, typed: FormData): Promise<SaveResult> {
-  const { project } = await getWords();
+  const { project, task } = await getWords();
   return set(
     "/work-fields",
     "field_save",
@@ -96,15 +102,20 @@ export async function saveField(id: string, isNew: boolean, typed: FormData): Pr
         name: words(typed, "name"),
         kind: words(typed, "kind"),
         choices: listOf(words(typed, "choices"), /\n/),
-        projects: listOf(words(typed, "projects"), /[,\s]/),
+        projects: words(typed, "used_on") === "some" ? listOf(words(typed, "projects"), /[,\s]/) : null,
       },
     },
     {
       ...duplicate,
       "invalid: name": { fields: { name: "Enter a name of up to 60 letters." } },
       "invalid: choices": { fields: { choices: "Enter 1 to 100 different choices, one on each line." } },
+      "in_use: choices": {
+        fields: {
+          choices: `Some ${task.many} have a choice that you took out. Put it back, or change it there first.`,
+        },
+      },
       // words-ok: a code of the database
-      "invalid: projects": { fields: { projects: `There is no ${project.one} with one of these codes.` } },
+      "invalid: projects": { fields: { projects: `Enter the codes of your ${project.many}, such as P001, P005.` } },
       limit_reached: { problem: "There are 50 fields already. Remove one first." },
     },
   );
@@ -122,7 +133,13 @@ export const saveType = async (id: string, isNew: boolean, typed: FormData) =>
       limit_reached: { problem: "There are 50 types already. Remove one first." },
     },
   );
-export const removeType = async (id: string) => set("/work-fields", "task_type_remove", { type_id: id }, inUse("type"));
+export const removeType = async (id: string) =>
+  set(
+    "/work-fields",
+    "task_type_remove",
+    { type_id: id },
+    { in_use: { problem: "This type is in use, maybe in a template, so it can't be removed." } },
+  );
 
 export const saveSkill = async (id: string, isNew: boolean, typed: FormData) =>
   set(

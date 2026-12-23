@@ -4,7 +4,8 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@/ui/button";
 import { FormPopup, type SaveResult } from "@/ui/form";
 
-/** The pop-up of one thing, with a button that removes it once the person has said yes. */
+/** The pop-up of one thing, with a button that removes it once the person has said yes. After a no, everything typed is
+ * still there. */
 export function Removable(props: {
   /** What the button and the question say, such as "Remove". */
   label: string;
@@ -18,23 +19,26 @@ export function Removable(props: {
   children: (remove: ReactNode) => ReactNode;
 }) {
   const [asking, setAsking] = useState(false);
-  if (!asking)
-    return props.children(
-      <Button look="quiet" onClick={() => setAsking(true)}>
-        {props.label}
-      </Button>,
-    );
   return (
-    <FormPopup
-      danger
-      title={props.question}
-      save={props.remove}
-      saveLabel={props.label}
-      done={props.done}
-      onClose={props.onClose}
-      onSaved={props.onRemoved}
-    >
-      <p>{props.says}</p>
-    </FormPopup>
+    <>
+      {props.children(
+        <Button look="quiet" onClick={() => setAsking(true)}>
+          {props.label}
+        </Button>,
+      )}
+      {asking && (
+        <FormPopup
+          danger
+          title={props.question}
+          save={props.remove}
+          saveLabel={props.label}
+          done={props.done}
+          onClose={() => setAsking(false)}
+          onSaved={props.onRemoved ?? props.onClose}
+        >
+          <p>{props.says}</p>
+        </FormPopup>
+      )}
+    </>
   );
 }

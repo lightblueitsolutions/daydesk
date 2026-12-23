@@ -348,9 +348,13 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M22 | After a pause, such as a locked company, a recurring task gets one copy, not one for each day that passed | Old copies help nobody | Filling the gap |
 | 2026-12-23 | M22 | When the person of a recurring task has left, its copies go to whoever set it up | Work must not go to nobody | Stopping the copies |
 | 2026-12-23 | M22 | "Monthly, on day 1" and "Every 7 days" take any day from 1 to 31 and any number from 1 to 365 | PRD F7 has "every N days", and the prototype has a task on day 3 | The two numbers only |
-| 2026-12-23 | M22 | Own fields are Text, Number, Date and Dropdown. A field keeps its type. A field, a type or a choice in use can't be removed | Values depend on them | Removing the values too |
+| 2026-12-23 | M22 | Own fields are Text, Number, Date and Dropdown. A field keeps its type. A field, a type or a choice in use can't be removed, and a template counts as use | Values depend on them | Removing the values too |
 | 2026-12-23 | M22 | Feedback is one score of 1 to 5 for each finished task, from people who may change it. It can be changed | The prototype has five buttons and no list of answers | A score from each person |
 | 2026-12-23 | M22 | Projects can be deleted from their Archive pop-up, unless they have logged time or sub-projects. Everything in them goes, and the audit trail keeps what it was | The plan has a test for it, and the prototype has no button | Archiving only |
 | 2026-12-23 | M22 | The tables for the timer exist from M22, still empty | A project with logged time can't be deleted, which has to be tested now | Leaving that rule to M23 |
 | 2026-12-23 | M22 | The org chart shows names and job titles of everyone at work, to everyone with Work. Who reported to someone who left stands under the next one up | 03-screens gives this page to everyone | Hiding people from Employees |
 | 2026-12-23 | M22 | Until Template Master is built (M15), templates open from Projects | Its tab "Task and project templates" comes with that page | A second place now |
+| 2026-12-23 | M22 | A recurring task goes on when its first one is archived. The Archive pop-up says so, and Recurring still lists it | Archiving what is finished is tidying up, and work that stops without a word gets forgotten | Archiving ends it |
+| 2026-12-23 | M22 | A copy that can't be made is reported and tried again an hour later. The others go on | One company's mistake must not stop everyone's tasks | Stopping the whole job |
+| 2026-12-23 | M22 | "1,250" is refused in an own field of the type Number, and "12,75" is taken as 12.75 | It could mean either, and a wrong weight is worse than a question | Guessing |
+| 2026-12-23 | M22 | A template that someone else changed meanwhile isn't saved over. The person opens it again | The form sends the whole template, so it would undo the other change | The last one wins |

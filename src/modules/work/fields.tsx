@@ -184,6 +184,7 @@ function FieldPopup({ field, onClose }: { field?: CustomField; onClose: () => vo
   const { project, task } = useTerms();
   const [id] = useState(() => field?.id ?? crypto.randomUUID());
   const [kind, setKind] = useState<FieldKind>(field?.kind ?? "text");
+  const [usedOn, setUsedOn] = useState(field && !field.is_everywhere ? "some" : "all");
   const count = field?.tasks ?? 0;
   const filled = count
     ? `${count} ${count === 1 ? `${task.one} has` : `${task.many} have`} it filled in. Clear it there first.`
@@ -225,16 +226,28 @@ function FieldPopup({ field, onClose }: { field?: CustomField; onClose: () => vo
               defaultValue={field?.choices.join("\n")}
             />
           )}
-          <TextField
-            name="projects"
+          <SelectField
+            name="used_on"
             label="Used on"
-            hint={
-              field?.other_projects
-                ? `${field.other_projects} more that you can't see also use it`
-                : `Codes such as P001, P005. Leave it empty for all ${project.many}.`
-            }
-            defaultValue={field?.projects.join(", ")}
+            options={[
+              { value: "all", label: `All ${project.many}` },
+              { value: "some", label: `Only some ${project.many}` },
+            ]}
+            value={usedOn}
+            onChange={(event) => setUsedOn(event.target.value)}
           />
+          {usedOn === "some" && (
+            <TextField
+              name="projects"
+              label={project.Many}
+              hint={
+                field?.other_projects
+                  ? `${field.other_projects} more that you can't see also use it`
+                  : "Codes such as P001, P005"
+              }
+              defaultValue={field?.projects.join(", ")}
+            />
+          )}
         </FormPopup>
       )}
     </MaybeNew>

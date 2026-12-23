@@ -5,6 +5,8 @@ import { box, sql } from "./people";
 
 const line = (page: Page, words: string) => page.getByRole("row").filter({ hasText: words });
 const dialog = (page: Page) => page.getByRole("dialog");
+/** What a pop-up asks above another one. */
+const question = (page: Page) => dialog(page).last();
 const fact = (page: Page, name: string) =>
   page.locator(".kv dt", { hasText: name }).filter({ visible: true }).locator("xpath=following-sibling::dd[1]");
 
@@ -101,8 +103,13 @@ test("a task repeats, changes how, and stops", async ({ browser }) => {
   await expect(fact(theirs, "Recurring")).toHaveText("Monthly, on day 5");
 
   await line(page, "File the GST return").getByRole("button", { name: "Edit" }).click();
+  await box(page, "Day of the month").fill("9");
   await press(page, "Stop repeating");
-  await dialog(page).getByRole("button", { name: "Stop repeating" }).click();
+  // Whoever changes their mind finds what they typed.
+  await question(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(box(page, "Day of the month")).toHaveValue("9");
+  await press(page, "Stop repeating");
+  await question(page).getByRole("button", { name: "Stop repeating" }).click();
   await toast(page, "No more copies");
   await expect(page.getByText("Nothing here yet.")).toBeVisible();
 });
@@ -138,7 +145,7 @@ test("a task has a checklist, things it waits for, own fields and feedback", asy
   await toast(setup, "Skill added");
   await press(setup, "Edit Tally");
   await press(setup, "Remove");
-  await dialog(setup).getByRole("button", { name: "Remove" }).click();
+  await question(setup).getByRole("button", { name: "Remove" }).click();
   await toast(setup, "Removed");
   await expect(setup.getByRole("button", { name: "Edit Tally" })).toHaveCount(0);
 
@@ -192,8 +199,8 @@ test("a task has a checklist, things it waits for, own fields and feedback", asy
   await setup.reload();
   await press(setup, "Edit Port of loading");
   await press(setup, "Remove");
-  await dialog(setup).getByRole("button", { name: "Remove" }).click();
-  await expect(dialog(setup)).toContainText("This field is in use, so it can't be removed.");
+  await question(setup).getByRole("button", { name: "Remove" }).click();
+  await expect(question(setup)).toContainText("This field is in use, so it can't be removed.");
 });
 
 test("what is archived comes back, and a project with logged time can't be deleted", async ({ browser }) => {
@@ -223,7 +230,7 @@ test("what is archived comes back, and a project with logged time can't be delet
     await page.goto("/project-P001");
     await press(page, "Archive");
     await press(page, "Delete");
-    await dialog(page).getByRole("button", { name: "Delete" }).click();
+    await question(page).getByRole("button", { name: "Delete" }).click();
   };
   await sql(
     `insert into public.timer_entries (entity_id, task_id, person_id, started_at, ended_at, state, stop_reason)
@@ -231,7 +238,7 @@ test("what is archived comes back, and a project with logged time can't be delet
     [customer.id],
   );
   await remove();
-  await expect(dialog(page)).toContainText("This project has logged time. Archive it instead.");
+  await expect(question(page)).toContainText("This project has logged time. Archive it instead.");
   await sql("delete from public.timer_entries where entity_id = $1", [customer.id]);
   await remove();
   await toast(page, "Project deleted");

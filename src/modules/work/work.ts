@@ -363,7 +363,11 @@ export function change({ field, was, now_is }: Change, { task }: Words, today: s
     if (now_is === null) return `removed "${was}" from the checklist`;
     return `${now_is === "done" ? "ticked" : "unticked"} "${was}"`;
   }
-  if (field === "blocked_by") return now_is ? `made it wait for ${now_is}` : `no longer waits for ${was}`;
+  if (field === "blocked_by") {
+    // Empty when this person doesn't see the other one.
+    const other = (code: string | null) => code || `another ${task.one}`;
+    return now_is === null ? `no longer waits for ${other(was)}` : `made it wait for ${other(now_is)}`;
+  }
   if (field === "feedback") return `gave it ${now_is} of 5`;
   if (field === "own_field") {
     // Both hold the name of the field and its value: "Port: Mumbai".

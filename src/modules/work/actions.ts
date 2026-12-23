@@ -44,7 +44,9 @@ async function projectRefusals(): Promise<Refusals> {
     "invalid: first_task_after": { fields: { first_task_after: "Enter a number of days, such as 0." } },
     already_added: { problem: `This ${project.one} was created already, with its first code. Close this to see it.` },
     has_time: { problem: `This ${project.one} has logged time. Archive it instead.` },
-    has_children: { problem: `This ${project.one} has sub-${project.many}. Move or delete them first.` },
+    has_children: {
+      problem: `This ${project.one} has sub-${project.many}. Move or delete them first. Some may be archived, or not open to you.`,
+    },
     not_yours: { problem: `Your role can't change this ${project.one}.` },
   };
 }
@@ -64,6 +66,9 @@ async function taskRefusals(): Promise<Refusals> {
     "invalid: estimate": { fields: { estimate: "Enter hours, such as 2 or 1.5." } },
     "invalid: labels": { fields: { labels: "Use up to 20 labels of up to 30 letters each." } },
     "invalid: parent": { fields: { parent: `This can't be the parent now. Pick another.` } },
+    "repeats: parent": {
+      fields: { parent: `This ${task.one} repeats, so it can't go under another. Stop repeating it first.` },
+    },
     "invalid: fields": { problem: "A field was removed or moved elsewhere. Close this and try again." },
     "invalid: blocked_by": { fields: { blocked_by: `This ${task.one} isn't open to you now. Pick another.` } },
     circle: { fields: { blocked_by: `This would make the ${task.one} depend on itself.` } },
@@ -224,7 +229,7 @@ export async function saveTask(
   const fields = Object.fromEntries(Object.keys(shown.fields).map((field) => [field, picked(typed, `own-${field}`)]));
   const wrongValues = Object.keys(fields).map((field) => [
     `invalid: own ${field}`,
-    { fields: { [`own-${field}`]: "This doesn't fit the field. Check it." } },
+    { fields: { [`own-${field}`]: "This doesn't fit. Pick from the list, or enter a number such as 1250 or 12.5." } },
   ]);
   const saved = await change(
     `/task-${code}`,

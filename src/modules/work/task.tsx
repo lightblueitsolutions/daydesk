@@ -507,6 +507,13 @@ function Fields({ task, choices }: Pick<Props, "task" | "choices">) {
           onClose={close}
         >
           <p>It leaves the lists and keeps its comments, files and history. You can bring it back at any time.</p>
+          {task.recurring && (
+            <p>
+              {task.recurring.repeats === "after_done" && task.status !== "done"
+                ? "It repeats after completion, so no new copy comes while it is archived."
+                : "New copies keep coming. To end that, choose Stop repeating on the page Recurring."}
+            </p>
+          )}
         </FormPopup>
       )}
     </Panel>

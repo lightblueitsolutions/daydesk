@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
-import { createPool, type Query, type Row } from "./client";
+import { as, createPool, type Query, type Row } from "./client";
 import { addTask, asked, refused, withTwoCustomers } from "./people-ask";
 import type { Customer, Person } from "./two-customers";
 
@@ -250,6 +250,31 @@ describe("templates", () => {
     });
   });
 
+  it("aren't overwritten by a form that was open while someone else changed them", async () => {
+    await start(async (query, a) => {
+      const { admin, lead } = a.people;
+      const template = await make(query, a);
+      const opened = (await page(query, lead)).templates.at(-1)!;
+      expect(opened.changed_at).toEqual(expect.any(String));
+      const typed = { ...order(await types(query, a)), name: "Print order 2" };
+      const change = (changed_at: unknown, changes: Row = {}) =>
+        refused(query, admin, save, [template.id, { ...typed, ...changes, changed_at }, false]);
+      expect(await change("2020-01-01T00:00:00+00:00")).toBe("changed");
+      expect(await change(opened.changed_at)).toBeUndefined();
+      // Sent again after a lost answer, it holds what is there already.
+      expect(await change("2020-01-01T00:00:00+00:00")).toBeUndefined();
+    });
+  });
+
+  it("show what is in them to those who may change them, also past the screen", async () => {
+    await start(async (query, a) => {
+      const seen = async (person: Person) =>
+        (await as(query, person.signIn, () => query("select count(*)::int as found from public.templates")))[0]!.found;
+      expect(await seen(a.people.lead)).toBe(4);
+      expect(await seen(a.people.employee)).toBe(0);
+    });
+  });
+
   it("are changed by Managers and removed by Admins only", async () => {
     await start(async (query, a, b) => {
       const { admin, lead, employee, auditor } = a.people;
@@ -453,7 +478,119 @@ describe("a task that repeats", () => {
     });
   });
 
-  it("makes no copy after its end, of an archived task or project, or for a locked company", async () => {
+  it("goes on when the finished first one is archived", async () => {
+    await start(async (query, a) => {
+      const id = await repeat(query, a, { repeats: "daily" });
+      await nextIs(query, id, "2027-02-01");
+      await query("update public.tasks set status = 'done' where id = $1", [a.task]);
+      await asked(query, a.people.lead, "public.task_archive($1, true)", [a.task]);
+      await copies(query, "2027-02-01 09:00");
+      expect(await made(query)).toMatchObject([{ copy_for: "2027-02-01", status: "todo" }]);
+      expect((await page(query, a.people.lead)).recurring).toMatchObject([{ id, code: "P001-TSK-001" }]);
+      expect(await refused(query, a.people.lead, "public.recurrence_stop($1)", [id])).toBeUndefined();
+    });
+  });
+
+  it("leaves the others alone when one of them can't be copied", async () => {
+    await start(async (query, a) => {
+      const { lead } = a.people;
+      const id = await repeat(query, a, { repeats: "daily" });
+      const other = await addTask(query, lead, { title: "Water the plants" });
+      const second = await repeat(query, a, { repeats: "daily" }, other.id);
+      for (const one of [id, second]) await nextIs(query, one, "2027-02-01");
+      // A copy for that day is there already, which the database refuses to have twice.
+      const double = await addTask(query, lead);
+      await query("update public.tasks set recurrence_id = $2, copy_for = '2027-02-01' where id = $1", [double.id, id]);
+      const [answer] = await query("select app.make_copies($1) as problem", [inIndia("2027-02-01 09:00")]);
+      expect(answer!.problem).toBe(`${id} 23505`);
+      expect(await made(query)).toMatchObject([{ id: double.id }, { title: "Water the plants" }]);
+      expect(await next(query, id)).toBe("2027-02-01");
+      // It waits an hour before it tries again.
+      const again = async (at: string) => (await query("select app.make_copies($1) as problem", [inIndia(at)]))[0];
+      expect(await again("2027-02-01 09:59")).toEqual({ problem: null });
+      await query("update public.tasks set copy_for = null where id = $1", [double.id]);
+      expect(await again("2027-02-01 10:00")).toEqual({ problem: null });
+      expect(await next(query, id)).toBe("2027-02-02");
+    });
+  });
+
+  it("never comes back to a day that has its copy", async () => {
+    await start(async (query, a) => {
+      const { lead } = a.people;
+      const id = await repeat(query, a, { repeats: "daily" });
+      const [day] = await query<{ far: string; after: string }>(
+        `select ((now() at time zone 'Asia/Kolkata')::date + 3)::text as far,
+           ((now() at time zone 'Asia/Kolkata')::date + 4)::text as after`,
+      );
+      await nextIs(query, id, day!.far);
+      await copies(query, `${day!.far} 09:00`);
+      expect(await made(query)).toHaveLength(1);
+      await asked(query, lead, save, [id, { repeats: "after_done", every_days: "1" }, false]);
+      const [copy] = await made(query);
+      await query("update public.tasks set status = 'done', completed_at = now() where id = $1", [copy!.id]);
+      expect(await next(query, id)).toBe(day!.after);
+      await asked(query, lead, save, [id, { repeats: "after_done", every_days: "2" }, false]);
+      expect(await next(query, id)).toBe(day!.after);
+      await asked(query, lead, save, [id, { repeats: "daily" }, false]);
+      expect(await next(query, id)).toBe(day!.after);
+    });
+  });
+
+  it("keeps a copy that is due when only its end is changed", async () => {
+    await start(async (query, a) => {
+      const id = await repeat(query, a, { repeats: "daily" });
+      const [day] = await query<{ today: string }>("select (now() at time zone 'Asia/Kolkata')::date::text as today");
+      await nextIs(query, id, day!.today);
+      await asked(query, a.people.lead, save, [id, { repeats: "daily", ends_on: "2099-01-01" }, false]);
+      expect(await next(query, id)).toBe(day!.today);
+    });
+  });
+
+  it("tells everyone who gets a part of it, and notes each part in the audit trail", async () => {
+    await start(async (query, a) => {
+      const { lead, employee } = a.people;
+      const sub = { parent_id: a.task, assignee_id: lead.id };
+      await addTask(query, lead, { ...sub, title: "Tell the office" });
+      await addTask(query, lead, { ...sub, title: "Tell the shop" });
+      const id = await repeat(query, a, { repeats: "daily" });
+      await nextIs(query, id, "2027-02-01");
+      await query("delete from public.notifications where entity_id = $1", [a.id]);
+      await copies(query, "2027-02-01 09:00");
+      expect(
+        await query(
+          "select person_id, facts ->> 'title' as title from public.notifications where entity_id = $1 order by title",
+          [a.id],
+        ),
+      ).toEqual([
+        { person_id: employee.id, title: "Count the boxes" },
+        { person_id: lead.id, title: "Tell the office" },
+      ]);
+      expect(
+        await query(
+          "select count(*)::int as rows from public.audit_log where entity_id = $1 and action = 'Task added' and via = 'system'",
+          [a.id],
+        ),
+      ).toEqual([{ rows: 3 }]);
+    });
+  });
+
+  it("can't go under another task while it repeats", async () => {
+    await start(async (query, a) => {
+      const { lead } = a.people;
+      const id = await repeat(query, a, { repeats: "daily" });
+      const above = await addTask(query, lead, { project_id: a.projects.desk });
+      const put = () => refused(query, lead, "public.task_save($1, $2, false)", [a.task, { parent_id: above.id }]);
+      const offered = async () =>
+        (await asked<{ can_be_parent: Row[] }>(query, lead, "public.task_page('P001-TSK-001')")).can_be_parent.length;
+      expect(await offered()).toBe(0);
+      expect(await put()).toBe("repeats: parent");
+      await asked(query, lead, "public.recurrence_stop($1)", [id]);
+      expect(await offered()).toBe(1);
+      expect(await put()).toBeUndefined();
+    });
+  });
+
+  it("makes no copy after its end, of a task in an archived project, or for a locked company", async () => {
     await start(async (query, a) => {
       const id = await repeat(query, a, { repeats: "daily", ends_on: "2027-02-02" });
       await nextIs(query, id, "2027-02-01");
@@ -463,7 +600,6 @@ describe("a task that repeats", () => {
         expect(await made(query)).toEqual([]);
         await query(back);
       };
-      await none("update public.tasks set archived_at = now()", "update public.tasks set archived_at = null");
       await none("update public.projects set archived_at = now()", "update public.projects set archived_at = null");
       await none(
         "update public.entities set status = 'locked', locked_at = now()",
@@ -605,6 +741,15 @@ describe("a task that waits for another", () => {
       expect((await page(lead)).can_block.map(({ code }) => code)).toEqual(["P001-TSK-003"]);
       // The employee has only the first one, and hears of the other no more than that it exists.
       expect(await page(employee)).toMatchObject({ blocked_by: [], hidden_blockers: 1 });
+      const said = async (person: Person) =>
+        (await asked<{ history: Row[] }>(query, person, "public.task_page('P001-TSK-001')")).history.filter(
+          ({ field }) => field === "blocked_by",
+        );
+      expect(await said(lead)).toMatchObject([{ was: null, now_is: "P001-TSK-002" }]);
+      expect(await said(employee)).toMatchObject([{ was: null, now_is: "" }]);
+      expect(
+        await query("select now_is from public.task_history where task_id = $1 and field = 'blocked_by'", [a.task]),
+      ).toEqual([{ now_is: second }]);
       expect(await refused(query, lead, "public.dependency_remove($1, $2)", [a.task, second])).toBeUndefined();
       expect((await page(lead)).blocked_by).toEqual([]);
     });
@@ -636,9 +781,10 @@ describe("fields, types and skills", () => {
       expect(await save(admin, { ...field, name: "Port", kind: "colour" })).toBe("invalid: kind");
       expect(await save(admin, { ...field, name: "Port", kind: "choice", choices: [] })).toBe("invalid: choices");
       expect(await save(admin, { ...field, name: "Port", projects: ["P099"] })).toBe("invalid: projects");
+      expect(await save(admin, { ...field, name: "Port", projects: [] })).toBe("invalid: projects");
       expect(await save(b.people.admin, field, id, false)).toBe("not_found");
       expect(
-        await save(admin, { name: "Port", kind: "choice", choices: ["Mumbai", "Kochi"], projects: [] }),
+        await save(admin, { name: "Port", kind: "choice", choices: ["Mumbai", "Kochi"], projects: null }),
       ).toBeUndefined();
       expect((await page(query, lead)).fields).toMatchObject([
         { id, name: "Container no.", kind: "text", projects: ["P001"], tasks: 0 },
@@ -691,6 +837,25 @@ describe("fields, types and skills", () => {
     });
   });
 
+  it("belong to no project after the last one was deleted, until someone chooses all", async () => {
+    await start(async (query, a) => {
+      const { admin } = a.people;
+      const id = randomUUID();
+      const save = (projects: string[] | null, isNew = false) =>
+        asked(query, admin, "public.field_save($1, $2, $3)", [id, { name: "Seal no.", kind: "text", projects }, isNew]);
+      const extra = randomUUID();
+      const code = await asked<string>(query, admin, "public.project_save($1, $2, true)", [extra, { name: "Extra" }]);
+      await save([code], true);
+      await asked(query, admin, "public.project_delete($1)", [extra]);
+      const used = async () =>
+        (await query("select project_ids from public.custom_fields where id = $1", [id]))[0]!.project_ids;
+      await save([]);
+      expect(await used()).toEqual([]);
+      await save(null);
+      expect(await used()).toBeNull();
+    });
+  });
+
   it("keep Task, Subtask and Milestone, and whatever is in use", async () => {
     await start(async (query, a) => {
       const { admin, lead } = a.people;
@@ -703,6 +868,11 @@ describe("fields, types and skills", () => {
       await query("update public.tasks set type_id = $1 where id = $2", [id, a.task]);
       expect(await remove(id)).toBe("in_use");
       await query("update public.tasks set type_id = $1 where id = $2", [known.Task, a.task]);
+      const template = randomUUID();
+      const boards = [{ name: "Main", tasks: [{ title: "Load it", type_id: id }] }];
+      await asked(query, admin, "public.template_save($1, $2, true)", [template, { name: "Shipping", boards }]);
+      expect(await remove(id)).toBe("in_use");
+      await asked(query, admin, "public.template_remove($1)", [template]);
       expect(await remove(id)).toBeUndefined();
 
       const [field] = await query("select id from public.custom_fields where entity_id = $1", [a.id]);
@@ -720,7 +890,7 @@ describe("fields, types and skills", () => {
       await query("delete from public.custom_fields where entity_id = $1", [a.id]);
       const add = async (typed: Row) => {
         const id = randomUUID();
-        await asked(query, admin, "public.field_save($1, $2, true)", [id, { projects: [], ...typed }]);
+        await asked(query, admin, "public.field_save($1, $2, true)", [id, { projects: null, ...typed }]);
         return id;
       };
       const container = await add({ name: "Container no.", kind: "text", projects: ["P001"] });
@@ -750,13 +920,15 @@ describe("fields, types and skills", () => {
       expect(await fill({ [elsewhere]: "Here" })).toBe("invalid: fields");
       const [theirs] = await query("select id from public.custom_fields where entity_id = $1", [b.id]);
       expect(await fill({ [theirs!.id as string]: "Here" })).toBe("invalid: fields");
-      // A choice that is gone stays where it was picked, until someone picks another.
-      await asked(query, admin, "public.field_save($1, $2, false)", [
-        port,
-        { name: "Port", choices: ["Mumbai"], projects: [] },
-      ]);
-      expect(await fill({ [port]: "Kochi", [container]: null })).toBeUndefined();
-      expect(await own()).toContainEqual(["Port", "Kochi"]);
+      const offer = (...choices: string[]) =>
+        refused(query, admin, "public.field_save($1, $2, false)", [port, { name: "Port", choices, projects: null }]);
+      expect(await offer("Mumbai", "Cochin")).toBe("in_use: choices");
+      expect(await offer("Kochi", "Tuticorin")).toBeUndefined();
+      // A comma stands for the point only where it can't mean thousands.
+      expect(await fill({ [weight]: "1,250" })).toBe(`invalid: own ${weight}`);
+      expect(await fill({ [weight]: "12,75" })).toBeUndefined();
+      expect(await own()).toContainEqual(["Weight", "12.75"]);
+      expect(await fill({ [container]: null })).toBeUndefined();
       expect(await own()).toContainEqual(["Container no.", null]);
       expect(
         await query(
@@ -766,7 +938,7 @@ describe("fields, types and skills", () => {
       ).toEqual([{ was: "Container no.: TGHU 1", now_is: "Container no.: —" }]);
       const alone = await addTask(query, lead);
       expect(await fill({ [container]: "X" }, alone.id)).toBe("invalid: fields");
-      expect(await fill({ [port]: "Mumbai" }, alone.id)).toBeUndefined();
+      expect(await fill({ [port]: "Tuticorin" }, alone.id)).toBeUndefined();
     });
   });
 });

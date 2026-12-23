@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardsTyped, orgTree, repeatFromHistory, repeatWords } from "@/modules/work/setup";
+import { boardsTyped, orgTree, repeatFromHistory, repeatWords, type OrgNode } from "@/modules/work/setup";
 import { change } from "@/modules/work/work";
 import { ownWords } from "@/modules/words/words";
 
@@ -31,6 +31,9 @@ describe("the history of a task", () => {
     expect(said("recurring", null, "after_done 7")).toBe("changed repeats — → Every 7 days after completion");
     expect(said("blocked_by", null, "P001-TSK-002")).toBe("made it wait for P001-TSK-002");
     expect(said("blocked_by", "P001-TSK-002", null)).toBe("no longer waits for P001-TSK-002");
+    // Nothing stands there when the person may not see it.
+    expect(said("blocked_by", null, "")).toBe("made it wait for another task");
+    expect(said("blocked_by", "", null)).toBe("no longer waits for another task");
     expect(said("feedback", null, "4")).toBe("gave it 4 of 5");
   });
 });
@@ -41,6 +44,15 @@ describe("the org chart", () => {
     const tree = orgTree([person("c", "b"), person("a"), person("b", "a"), person("d", "gone")]);
     expect(tree.map(({ id }) => id)).toEqual(["a", "d"]);
     expect(tree[0]!.reports[0]).toMatchObject({ id: "b", reports: [{ id: "c", reports: [] }] });
+  });
+
+  it("shows everyone once, also when people report to each other", () => {
+    const person = (id: string, manager: string | null = null) => ({ id, name: id, title: null, manager });
+    const all = (nodes: OrgNode[]): string[] => nodes.flatMap((node) => [node.id, ...all(node.reports)]);
+    const people = [person("x"), person("a", "b"), person("b", "a"), person("c", "b"), person("self", "self")];
+    const tree = orgTree(people);
+    expect(tree.map(({ id }) => id)).toEqual(["x", "a", "self"]);
+    expect(all(tree).toSorted()).toEqual(["a", "b", "c", "self", "x"]);
   });
 });
 
