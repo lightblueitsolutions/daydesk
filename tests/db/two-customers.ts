@@ -221,6 +221,24 @@ export async function createCustomer(query: Query, name: string, orgId: string):
      select entity_id, id, 1, $6 || '/1.webp', 1000 from job`,
     [...ofEmployee, ...inStores, orgId],
   );
+  for (const [table, moment, own, value] of [
+    ["usb_events", "happened_at", "device, is_plugged_in", "'Test', true"],
+    ["scan_events", "happened_at", "scanner", "'Test'"],
+    ["clipboard_events", "happened_at", "copied_text", "'Test'"],
+    ["network_events", "started_at", "kind, name, ended_at", "'cable', 'Test', now() - interval '8 days'"],
+    ["failed_signins", "happened_at", "account_name", "'Test'"],
+    ["private_time", "started_at", "ended_at", "now() - interval '9 days'"],
+  ])
+    await query(
+      `insert into public.${table} (entity_id, pc_id, person_id, location_id, area_id, sent_id, ${moment}, ${own})
+       values ($1, $2, $3, $4, $5, gen_random_uuid(), now() - interval '9 days', ${value})`,
+      [...ofEmployee, ...inStores],
+    );
+  await query(
+    `insert into public.location_snapshots (entity_id, pc_id, person_id, location_id, area_id, happened_at, place)
+     values ($1, $2, $3, $4, $5, now() - interval '9 days', 'Test')`,
+    [...ofEmployee, ...inStores],
+  );
   await query(
     `insert into public.live_view_sessions (entity_id, pc_id, person_id, location_id, area_id, viewer_id, kind, started_at,
        ends_at, ended_at, end_reason)

@@ -8,7 +8,7 @@ const phone = { width: 360, height: 740 };
 
 /**
  * The prototype without what later milestones add: the download, the offline store and the promise to
- * keep 7 days on the PC (M6), networks and captures. A PC that isn't set up has no use, owner or person yet. With what
+ * keep 7 days on the PC (M6). A PC that isn't set up, or that is the employee's own, tells nothing of its network. A PC that isn't set up has no use, owner or person yet. With what
  * the prototype doesn't have: the monitoring notice, which 06-build-plan.md M2 asks for. Its Screenshots line contradicts
  * its own Capture Settings page, which is right.
  */
@@ -47,7 +47,14 @@ async function openPrototypePage(browser: Browser, address: string, options: { t
       value.textContent = each ? "Per account" : waiting ? "—" : "Not confirmed yet";
       mode.nextElementSibling!.after(notice, value);
     }
-    all(".stack > .grid.g2").forEach((later) => later.remove());
+    const [network, recent] = all(".stack > .grid.g2 > .card");
+    const says = (panel: HTMLElement, words: string) =>
+      (panel.querySelector(".scroll, table, .empty")!.outerHTML = `<div class="empty">${words}</div>`);
+    if (network && location.hash === "#pc-PC-025") says(network, "Not collected on an employee-owned PC.");
+    if (network && /PC-02[89]/.test(location.hash)) says(network, "Nothing here yet.");
+    if (recent?.querySelector(".empty")) says(recent, "Nothing captured yet.");
+    for (const cell of recent?.querySelectorAll("td") ?? [])
+      cell.innerHTML = cell.innerHTML.replace("1 failed Windows sign-ins", "1 failed Windows sign-in");
     if (/Offline/.test(document.querySelector(".page-head .badge")?.textContent ?? ""))
       set("Signed in now", facts.get("Signed in now")!.nextElementSibling!.innerHTML.replace(/^[^<]*/, "— "));
     if (location.hash === "#pc-PC-028") {

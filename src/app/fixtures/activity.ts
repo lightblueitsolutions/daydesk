@@ -103,6 +103,7 @@ export function demoPersonDay(number: string): PersonDay {
     ...demoPeople.people.find((person) => person.number === number)!,
     teams,
     time_zone: "Asia/Kolkata",
+    private_limit: 60,
     slots: [...slots].map((mark, place) => ({ minute: from + place * 10, kind: kinds[mark]!, pc: pcNumber })),
     hours: hours.map(([hour, keys, clicks]) => ({ hour: hour!, keys: keys!, clicks: clicks! })),
     apps: (apps as [string, boolean, PersonDay["apps"][number]["verdict"], string, number][]).map(

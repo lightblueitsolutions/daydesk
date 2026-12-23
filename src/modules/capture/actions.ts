@@ -34,6 +34,11 @@ export async function saveLiveSound(isOn: boolean): Promise<SaveResult> {
   return change(page, "live_sound_save", { is_on: isOn });
 }
 
+/** Whether what is copied, or where PCs are, is logged from now on. */
+export async function saveLogSwitch(log: "clipboard" | "location", isOn: boolean): Promise<SaveResult> {
+  return change(page, "log_switch_save", { log, is_on: isOn });
+}
+
 export async function removeCapture(level: Level, target: string): Promise<SaveResult> {
   return change(page, "capture_remove", { level, target }, own);
 }

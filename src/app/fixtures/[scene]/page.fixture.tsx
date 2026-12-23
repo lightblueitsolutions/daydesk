@@ -105,6 +105,11 @@ import { OnePc } from "@/modules/pcs/one";
 import type { Clips } from "@/modules/recordings/clips";
 import { Recordings, RecordingsHead } from "@/modules/recordings/page";
 import { PrintJobs, PrintJobsHead } from "@/modules/printing/page";
+import { DeviceLogs, DevicesHead } from "@/modules/pc-logs/devices";
+import { LocationHead, Snapshots } from "@/modules/pc-logs/location";
+import type { Connection, Devices, Log, SignIns, Snapshot } from "@/modules/pc-logs/logs";
+import { Connections, NetworkHead } from "@/modules/pc-logs/network";
+import { FailedSignIns, SignInsHead } from "@/modules/pc-logs/sign-ins";
 import type { Prints } from "@/modules/printing/prints";
 import type { Found } from "@/modules/screen-text/found";
 import { Results as TextResults, ScreenTextHead, SearchBox } from "@/modules/screen-text/page";
@@ -120,7 +125,32 @@ import { SupportHead } from "@/modules/support/head";
 import { SupportAccess } from "@/modules/support/panel";
 import { demoFour, demoWall, noWall, oddWall } from "../live";
 import { Four, One } from "../live-windows";
-import { demoHits, demoPrints, lockedPrints, noHits, noPrints, oddHits, oddPrints, someHits } from "../logs";
+import {
+  demoConnections,
+  demoCopies,
+  demoHits,
+  demoPcLogs,
+  demoPrints,
+  demoScans,
+  demoSignIns,
+  demoSnapshots,
+  demoUsb,
+  lockedCopies,
+  lockedPrints,
+  noCopies,
+  noHits,
+  noPrints,
+  noSignIns,
+  noSnapshots,
+  noUsb,
+  oddConnections,
+  oddCopies,
+  oddHits,
+  oddPrints,
+  oddScans,
+  oddSignIns,
+  someHits,
+} from "../logs";
 import { demoClips, noClips, oddClips } from "../clips";
 import { demoShots, noShots, oddShots, shotsOff, small } from "../shots";
 import { demoSubscription } from "../subscription";
@@ -200,6 +230,7 @@ const onePc = (number: string): Scene => ({
   page: (
     <OnePc
       pc={demoPc(number)}
+      logs={demoPcLogs(number)}
       when={demoNow}
       choices={demoChoices}
       requestSeats={<RequestSeats inBanner subscription={demoSubscription} />}
@@ -321,6 +352,41 @@ const printing = (page: ReactNode): Scene => ({
   ),
 });
 const printList = (prints: Prints) => printing(<PrintJobs {...prints} page={1} today={demoDay.today} />);
+
+const reader = { today: demoDay.today, opens: { pcs: true, company: true } };
+const logPage = (title: string, link: string, head: ReactNode, page: ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title, link },
+  page: (
+    <>
+      {head}
+      {page}
+    </>
+  ),
+});
+const deviceLogs = (devices: Devices | ReactNode) =>
+  logPage(
+    "Scans, USB and clipboard",
+    "/mon-devices",
+    <DevicesHead />,
+    isData<Devices>(devices, "show") ? (
+      <DeviceLogs devices={devices} page={1} reader={reader} roleMaster={false} />
+    ) : (
+      devices
+    ),
+  );
+const network = (log: Log<Connection>) =>
+  logPage("Network", "/mon-network", <NetworkHead />, <Connections log={log} page={1} reader={reader} />);
+const snapshots = (log: Log<Snapshot>, isOn = true) =>
+  logPage(
+    "Location snapshots", // words-ok: the name of a page
+    "/mon-location",
+    <LocationHead />,
+    <Snapshots log={log} isOn={isOn} page={1} reader={reader} />,
+  );
+const failedSignIns = (log: Log<SignIns>) =>
+  logPage("Failed sign-ins", "/mon-signins", <SignInsHead />, <FailedSignIns log={log} page={1} reader={reader} />);
 
 const uninstall = (page: ReactNode): Scene => ({
   module: "mon",
@@ -697,6 +763,26 @@ const scenes: Record<string, Scene> = {
   "prints-loading": printing(<LoadingState />),
   "prints-error": printing(<FailedState />),
   "prints-locked": printList(lockedPrints),
+  devices: deviceLogs(demoUsb),
+  "devices-scans": deviceLogs(demoScans),
+  "devices-scans-odd": deviceLogs(oddScans),
+  "devices-clipboard": deviceLogs(demoCopies),
+  "devices-clipboard-off": deviceLogs(noCopies),
+  "devices-clipboard-odd": deviceLogs(oddCopies),
+  "devices-clipboard-locked": deviceLogs(lockedCopies),
+  "devices-empty": deviceLogs(noUsb),
+  "devices-loading": deviceLogs(<LoadingState />),
+  "devices-error": deviceLogs(<FailedState />),
+  network: network(demoConnections),
+  "network-odd": network(oddConnections),
+  "network-empty": network({ found: 0, more: false, rows: [] }),
+  snapshots: snapshots(demoSnapshots),
+  "snapshots-off": snapshots(noSnapshots, false),
+  "snapshots-off-again": snapshots(demoSnapshots, false),
+  "snapshots-empty": snapshots(noSnapshots),
+  "sign-ins": failedSignIns(demoSignIns),
+  "sign-ins-odd": failedSignIns(oddSignIns),
+  "sign-ins-empty": failedSignIns(noSignIns),
   recordings: recordingsList(demoClips),
   "recordings-odd": recordingsList(oddClips),
   "recordings-empty": recordingsList(noClips),

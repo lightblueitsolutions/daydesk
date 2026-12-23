@@ -2,7 +2,7 @@
   "about": "What the Windows program sends and is told once a PC is set up (M2, M3 and M5). The site's tests send these messages to the real addresses. docs/device-messages.md explains each part. All values are made up.",
   "notInTheProgramYet": {
     "about": "Parts that the site takes and the Windows program doesn't send yet. Whoever adds a part to the site's side names it here. Whoever builds it into the program takes it out.",
-    "uploadBatch": ["prints"]
+    "uploadBatch": ["prints", "usb", "scans", "network"]
   },
   "checkIn": {
     "request": {
@@ -22,6 +22,7 @@
         "idleAfterMinutes": 5,
         "company": "Entrance Test",
         "noticeVersion": 1,
+        "clipboard": false,
         "wholePcSignals": true,
         "accounts": [],
         "otherAccounts": {
@@ -104,6 +105,41 @@
           "colour": false,
           "app": "Adobe Acrobat",
           "pageImages": true
+        }
+      ],
+      "usb": [
+        {
+          "id": "0d5a3f0e-9f55-4d0e-9a29-0a8b1f1f3b01",
+          "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+          "at": "2026-12-22T06:10:10+00:00",
+          "device": "SanDisk Ultra 64 GB",
+          "event": "plugged_in"
+        }
+      ],
+      "scans": [
+        {
+          "id": "0d5a3f0e-9f55-4d0e-9a29-0a8b1f1f3b02",
+          "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+          "at": "2026-12-22T06:10:20+00:00",
+          "scanner": "Port-Laser-01",
+          "app": "Windows Scan",
+          "file": "Scan_BL_draft_0001.pdf"
+        }
+      ],
+      "network": [
+        {
+          "id": "0d5a3f0e-9f55-4d0e-9a29-0a8b1f1f3b03",
+          "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+          "from": "2026-12-22T06:10:00+00:00",
+          "kind": "wifi",
+          "name": "DEX-MUM-5G"
+        },
+        {
+          "id": "0d5a3f0e-9f55-4d0e-9a29-0a8b1f1f3b04",
+          "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+          "from": "2026-12-22T06:08:00+00:00",
+          "to": "2026-12-22T06:09:30+00:00",
+          "kind": "drop"
         }
       ]
     },
@@ -268,29 +304,62 @@
     }
   },
   "uninstallRequest": {
-    "request": { "id": "3f0c2d5e-54a1-4f0f-9d7c-0a4b8e6c1d20", "approver": "40128338" },
+    "request": {
+      "id": "3f0c2d5e-54a1-4f0f-9d7c-0a4b8e6c1d20",
+      "approver": "40128338"
+    },
     "requestAboutAnOfflineTry": {
       "id": "8b1f7a36-0c2e-4a53-8b4d-5f2a9e7c6b11",
       "approver": "40128338",
       "offline": true,
       "at": "2026-12-21T09:30:00+05:30"
     },
-    "replyWhenACodeWasSent": { "state": "code_sent", "triesLeft": 4 },
-    "replyWhenRefused": { "state": "refused", "triesLeft": 3 },
-    "replyWhenTooMany": { "state": "too_many", "waitSeconds": 3600 },
-    "replyWhenApprovedAlready": { "state": "approved", "id": "3f0c2d5e-54a1-4f0f-9d7c-0a4b8e6c1d20" },
-    "replyAboutAnOfflineTry": { "state": "refused" }
+    "replyWhenACodeWasSent": {
+      "state": "code_sent",
+      "triesLeft": 4
+    },
+    "replyWhenRefused": {
+      "state": "refused",
+      "triesLeft": 3
+    },
+    "replyWhenTooMany": {
+      "state": "too_many",
+      "waitSeconds": 3600
+    },
+    "replyWhenApprovedAlready": {
+      "state": "approved",
+      "id": "3f0c2d5e-54a1-4f0f-9d7c-0a4b8e6c1d20"
+    },
+    "replyAboutAnOfflineTry": {
+      "state": "refused"
+    }
   },
   "uninstallCode": {
-    "request": { "id": "3f0c2d5e-54a1-4f0f-9d7c-0a4b8e6c1d20", "code": "271604" },
-    "replyWhenWrong": { "state": "refused", "triesLeft": 3, "codeTriesLeft": 2 },
-    "replyWhenRight": { "state": "approved" }
+    "request": {
+      "id": "3f0c2d5e-54a1-4f0f-9d7c-0a4b8e6c1d20",
+      "code": "271604"
+    },
+    "replyWhenWrong": {
+      "state": "refused",
+      "triesLeft": 3,
+      "codeTriesLeft": 2
+    },
+    "replyWhenRight": {
+      "state": "approved"
+    }
   },
   "uninstall": {
-    "command": { "name": "uninstall", "id": "3f0c2d5e-54a1-4f0f-9d7c-0a4b8e6c1d20" }
+    "command": {
+      "name": "uninstall",
+      "id": "3f0c2d5e-54a1-4f0f-9d7c-0a4b8e6c1d20"
+    }
   },
   "uninstallDone": {
-    "request": { "id": "3f0c2d5e-54a1-4f0f-9d7c-0a4b8e6c1d20" },
-    "reply": { "done": true }
+    "request": {
+      "id": "3f0c2d5e-54a1-4f0f-9d7c-0a4b8e6c1d20"
+    },
+    "reply": {
+      "done": true
+    }
   }
 }

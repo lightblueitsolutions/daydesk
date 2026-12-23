@@ -1,7 +1,8 @@
 "use client";
 
 import { useOptimistic, useState } from "react";
-import { LiveSound, OnOff } from "@/modules/capture/settings";
+import { switchNames, type Switches } from "@/modules/capture/capture";
+import { CompanySwitches } from "@/modules/capture/settings";
 import { SettingRow, Switch } from "@/ui/form";
 import { PageHead, Panel } from "@/ui/page";
 import { Segments } from "@/ui/chips";
@@ -12,13 +13,13 @@ import { chains, roundings, roundingWords, type Defaults } from "./defaults";
 
 type Numbers = "idle_after" | "private_limit" | "timer_safety" | "check_long" | "check_short";
 
-/** Each choice saves at once. `liveSound` is given to those who may see how PCs are captured. */
+/** Each choice saves at once. `switches` are given to those who may see how PCs are captured. */
 export function CompanyDefaults(props: {
   defaults: Defaults;
   mayChange: boolean;
-  liveSound?: { isOn: boolean; mayChange: boolean };
+  switches?: Switches;
+  maySwitch?: boolean;
 }) {
-  const { liveSound } = props;
   const { project, task, team } = useTerms();
   const [saving, save] = useSaving();
   const [shown, show] = useOptimistic(props.defaults, (now, changes: Partial<Defaults>) => ({ ...now, ...changes }));
@@ -124,11 +125,17 @@ export function CompanyDefaults(props: {
             {number("check_short", "Short limit, in minutes", 1, 60)}
           </SettingRow>
         </Panel>
-        {liveSound && (
+        {props.switches && (
           <Panel title="Capture switches">
-            <SettingRow title="Live view sound" detail="Live view only, starts muted">
-              {liveSound.mayChange ? <LiveSound isOn={liveSound.isOn} /> : <OnOff isOn={liveSound.isOn} />}
-            </SettingRow>
+            <CompanySwitches
+              switches={props.switches}
+              mayChange={Boolean(props.maySwitch)}
+              words={{
+                clipboard: [switchNames.clipboard, "Off by default; own retention period"],
+                location: [switchNames.location, "Off by default"],
+                live_sound: [switchNames.live_sound, "Live view only, starts muted"],
+              }}
+            />
           </Panel>
         )}
       </div>
