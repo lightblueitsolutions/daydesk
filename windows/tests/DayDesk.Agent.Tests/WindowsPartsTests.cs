@@ -281,7 +281,7 @@ public sealed class WindowsPartsTests
         using (var session = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager")!)
         {
             var moves = (string[])session.GetValue("PendingFileRenameOperations", Array.Empty<string>())!;
-            Assert.EndsWith(place, moves[Array.IndexOf(moves, @"\??\" + kept) + 1], StringComparison.OrdinalIgnoreCase);
+            Assert.EndsWith(place, moves[Array.FindIndex(moves, m => m.EndsWith(@"\??\" + kept, StringComparison.OrdinalIgnoreCase)) + 1], StringComparison.OrdinalIgnoreCase);
         }
 
         Assert.Equal("one", File.ReadAllText(kept));

@@ -94,6 +94,8 @@ try {
         # A browser that starts for the first time takes its time. The visit counts from when its window is there.
         $file = [IO.Path]::GetFileNameWithoutExtension($visit[0])
         Wait-For { (Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).ProcessName -eq $file } 40 | Out-Null
+        # And its page. Firefox once needed 21 seconds before it had one.
+        Wait-For { (Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).MainWindowTitle -match 'Shipping bill|Kept to myself' } 40 | Out-Null
         Start-Sleep -Seconds 12
         $pictures++
         Save-Screen "browser-$pictures.png"

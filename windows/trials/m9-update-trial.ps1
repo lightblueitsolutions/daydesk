@@ -60,7 +60,7 @@ try {
     if ($null -eq $facts.secondsToFirstTry) { throw 'The new version was never installed, so going back can not be tried.' }
     # What Windows does before anything else when it starts: each file, then its new place.
     $waiting = @((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager').PendingFileRenameOperations)
-    $kept = @(0..($waiting.Count - 1) | Where-Object { $waiting[$_] -like '*\before.exe' -and $waiting[$_ + 1] -like '*\DayDesk\DayDeskDeviceManager.exe' -and (Test-Path $waiting[$_].Substring(4)) })
+    $kept = @(0..($waiting.Count - 1) | Where-Object { $waiting[$_] -like '*\before.exe' -and $waiting[$_ + 1] -like '*\DayDesk\DayDeskDeviceManager.exe' -and (Test-Path ($waiting[$_] -replace '^.*?\\\?\?\\')) })
     $facts.atTheNextStart = @($waiting | Where-Object { $_ -match 'DayDesk' })
     $checks.'a restart now would bring the version before back' = $kept.Count -eq 1
     foreach ($time in 1, 2) {
