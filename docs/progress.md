@@ -77,7 +77,7 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 | 24 December 2026 | 0.1.5 | A rule that blocks a website: DayDesk's page showed within 40 seconds of saving the rule, with one alert. Switched off, the site opened again within about a minute. |
 | 24 December 2026 | 0.1.5 | A rule that warns: its window showed after the minute that the rule gives, with one alert. "This is for work" is still to be tried. |
 | 24 December 2026 | 0.1.5 | The question after a pause: asked when the person was back, and the answer is on the site under the right person. The minutes are idle from the start of the pause. |
-| 24 December 2026 | 0.1.5 | Private time: nothing of any kind was captured in it, a live view was refused, and it went on past the limit, with one alert. |
+| 24 December 2026 | 0.1.5 | Private time of 13 minutes: no app, key, click, screenshot or failed sign-in was captured in it, a live view was refused, and it went on past the limit, with one alert. |
 
 ## Still to be tested on a real PC
 
@@ -145,7 +145,7 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 - M14: three wrong passwords at the Windows sign-in within 10 minutes raise an alert on a Personal and a Multi-user PC, and nothing on a Shared PC. An hour of browsing in Chrome, with many new tabs, raises none: 0.1.5 took the browser's own tries for a person's. What is typed as an unknown name is never sent.
 - M14: location snapshots name the right town for an office line and for a phone's hotspot.
 - M14: the monitoring notice names printing, scans, USB, copied text, the network, about where the PC is and failed sign-ins, before any of it is recorded.
-- M14: Private time stays on after a lock and after a restart, until the person ends it. Its window closes by its Close button, and by itself after End private time.
+- M14: Private time pauses copied text, USB, scans, the network and location too. It stays on after a lock and after a restart, until the person ends it. Its window closes by its Close button, and by itself after End private time.
 - M14: the DayDesk sign, its menu and the Private time window look right on Windows 10, on one screen and on two, and at 125% and 150%.
 - M14: after the program is removed, Windows writes down the same sign-ins as before it was installed.
 - M14: on an employee's own PC no USB, scan, network or sign-in is sent, and the clipboard only from the work account.

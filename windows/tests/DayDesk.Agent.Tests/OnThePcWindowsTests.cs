@@ -46,10 +46,13 @@ public sealed partial class OnThePcWindowsTests
             window.Render(new PrivateOrder(IsOn: true, 61, 60));
             Assert.Contains("Used today 61m of 60m · over the daily limit, your manager gets an alert", Shown(window));
             Save(window, $"private-over-{name}.png");
-
-            window.Render(null);
-            Assert.Equal([PrivateWords.NotAvailable, PrivateWords.SwitchedOff, PrivateWords.Ok], Shown(window));
             Assert.All(Everything(window), c => Assert.True(!c.Visible || c.Parent!.ClientRectangle.Contains(c.Bounds), c.Text));
+
+            using var none = new PrivateTimeWindow(now: null, pressed.Add, look, scale);
+            none.Show();
+            Application.DoEvents();
+            Assert.Equal([PrivateWords.NotAvailable, PrivateWords.SwitchedOff, PrivateWords.Ok], Shown(none));
+            Assert.All(Everything(none), c => Assert.True(!c.Visible || c.Parent!.ClientRectangle.Contains(c.Bounds), c.Text));
         });
     }
 
@@ -77,7 +80,14 @@ public sealed partial class OnThePcWindowsTests
             window.Render(new PrivateOrder(IsOn: false, 3, Most: null));
             Assert.Equal([PrivateWords.HasEnded, "Used today 3m", PrivateWords.Close], Shown(window));
             Assert.Equal([false], pressed);
+
+            // The second click of a double-click falls on Close, and the words have to be read first.
+            Press(window, PrivateWords.Close);
             Assert.False(isGone);
+
+            // The company switched Private time off meanwhile.
+            window.Render(null);
+            Assert.Equal([PrivateWords.HasEnded, PrivateWords.Close], Shown(window));
             Wait(() =>
             {
                 Application.DoEvents();

@@ -8,7 +8,7 @@ namespace DayDesk.Agent.Helper;
 /// </summary>
 internal sealed class PrivateTimeWindow : Popup
 {
-    /// <summary>Start and End take each other's place. The second click of a double-click must not undo the first.</summary>
+    /// <summary>The buttons take each other's place. The second click of a double-click must not press the next one.</summary>
     private const int NoPressMs = 1000;
 
     private readonly Action<bool> _want;
@@ -34,7 +34,7 @@ internal sealed class PrivateTimeWindow : Popup
         _text = AddMixedText(before: 12);
         _note = AddText(string.Empty, before: 6, colour: Look.InkMuted);
         _used = AddMixedText(before: 8);
-        _close = AddButton(PrivateWords.Close, primary: false, Close);
+        _close = AddButton(PrivateWords.Close, primary: false, CloseByHand);
         _start = AddButton(PrivateWords.Start, primary: true, () => Press(isOn: true));
         _end = AddButton(PrivateWords.End, primary: true, () => Press(isOn: false));
         _ok = AddButton(PrivateWords.Ok, primary: true, Close);
@@ -46,6 +46,9 @@ internal sealed class PrivateTimeWindow : Popup
         Shown += (_, _) => Activate();
     }
 
+    /// <summary>It only says that Private time has ended, and is about to go.</summary>
+    public bool HasEnded => _hasEnded;
+
     public void Render(PrivateOrder? now)
     {
         if (_isOn is { } was && was != now?.IsOn)
@@ -53,14 +56,15 @@ internal sealed class PrivateTimeWindow : Popup
             _changedAt = Environment.TickCount64;
         }
 
-        var endsNow = _isOn == true && now is { IsOn: false };
-        _hasEnded = endsNow || (_hasEnded && now is { IsOn: false });
+        // The company may have switched Private time off meanwhile. That it has ended is still what the person must hear.
+        var endsNow = _isOn == true && now is not { IsOn: true };
+        _hasEnded = endsNow || (_hasEnded && now is not { IsOn: true });
         _going.Enabled = _hasEnded;
         _isOn = now?.IsOn;
         if (now is null)
         {
-            _text.Say(new Piece(PrivateWords.NotAvailable));
-            _note.Text = PrivateWords.SwitchedOff;
+            _text.Say(new Piece(_hasEnded ? PrivateWords.HasEnded : PrivateWords.NotAvailable));
+            _note.Text = _hasEnded ? string.Empty : PrivateWords.SwitchedOff;
             _used.Say();
         }
         else
@@ -92,11 +96,11 @@ internal sealed class PrivateTimeWindow : Popup
             _used.Say([.. used]);
         }
 
-        Show(_close, now is not null);
+        Show(_close, now is not null || _hasEnded);
         Show(_start, now is { IsOn: false } && !_hasEnded);
         Show(_end, now is { IsOn: true });
-        Show(_ok, now is null);
-        AcceptButton = now is null ? _ok : now.IsOn ? _end : _hasEnded ? _close : _start;
+        Show(_ok, now is null && !_hasEnded);
+        AcceptButton = _hasEnded ? _close : now is null ? _ok : now.IsOn ? _end : _start;
         ArrangeUpwards();
         if (endsNow)
         {
@@ -130,11 +134,22 @@ internal sealed class PrivateTimeWindow : Popup
         return base.ProcessCmdKey(ref msg, keyData);
     }
 
+    /// <summary>Close comes in the place of End too, and what it says then has to be read first.</summary>
+    private void CloseByHand()
+    {
+        if (!IsSecondClick)
+        {
+            Close();
+        }
+    }
+
     private void Press(bool isOn)
     {
-        if (_changedAt == 0 || Environment.TickCount64 - _changedAt >= NoPressMs)
+        if (!IsSecondClick)
         {
             _want(isOn);
         }
     }
+
+    private bool IsSecondClick => _changedAt != 0 && Environment.TickCount64 - _changedAt < NoPressMs;
 }
