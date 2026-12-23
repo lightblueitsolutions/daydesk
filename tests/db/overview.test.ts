@@ -1,0 +1,588 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, describe, expect, it } from "vitest";
+import { as, call, createPool, type Query, type Row } from "./client";
+import { at, dayBefore, forSeveral, minutes, piece, upload, withPcsOn, yesterday } from "./device-data";
+import { asked, refused, withTwoCustomers } from "./people-ask";
+import type { Customer, Person } from "./two-customers";
+
+const pool = createPool();
+afterAll(() => pool.end());
+const withPcs = (work: (query: Query, a: Customer) => Promise<void>) =>
+  withPcsOn(pool, async (query, a) => {
+    // Places stand in the order in which they were made.
+    await query("update public.locations set created_at = created_at - interval '1 day' where id = $1", [
+      a.locations.head,
+    ]);
+    await work(query, a);
+  });
+const withTwo = withTwoCustomers(pool);
+/** Without the shift that the made-up customer comes with. */
+const withoutShifts = (work: (query: Query, a: Customer) => Promise<void>) =>
+  withPcs(async (query, a) => {
+    await query("delete from public.shifts where entity_id = $1", [a.id]);
+    await work(query, a);
+  });
+
+const sumUp = (query: Query) => query("select app.job_summaries()");
+const numberOf = async (query: Query, person: Person) =>
+  (await query<{ number: string }>("select user_number as number from public.users where id = $1", [person.id]))[0]!
+    .number;
+/** The lead gets a PC of their own, so that two people can work. */
+const leadsPc = async (query: Query, a: Customer) => {
+  await query("update public.pcs set person_id = $2, pc_use = 'personal' where id = $1", [
+    a.pcs.stores,
+    a.people.lead.id,
+  ]);
+  await query("update public.pc_assignments set starts_at = now() - interval '30 days' where pc_id = $1", [
+    a.pcs.stores,
+  ]);
+};
+/** Many people like the employee, in one location, without a PC. */
+const crowd = (query: Query, a: Customer, many: number, place: "head" | "branch" = "head") =>
+  query(
+    `insert into public.users (entity_id, user_number, first_name, last_name, role_id, home_location_id, area_id, status)
+     select u.entity_id, (10000000 + n + case when $4 then 1000000 else 0 end)::text, 'New', to_char(n, 'FM00000'), u.role_id,
+       $2, $3, 'active' from public.users u, generate_series(1, $5::int) n where u.id = $1`,
+    [
+      a.people.employee.id,
+      a.locations[place],
+      place === "head" ? a.areas.stores : a.areas.branchSales,
+      place === "branch",
+      many,
+    ],
+  );
+/** Minutes that end a number of minutes ago. */
+const lately = (marks: string, ago = 0, name = "someone") => {
+  const from = Date.now() - (marks.length + ago - 1) * 60_000;
+  return minutes("00:00", marks, name).map((minute, n) => ({
+    ...minute,
+    at: new Date(Math.floor(from / 60_000) * 60_000 + n * 60_000).toISOString(),
+  }));
+};
+
+type Status = "late" | "on_time" | "worked" | "private" | "no_data" | "missing" | "no_pc";
+type Summary = {
+  teams: { id: string; name: string }[];
+  manages_no_team: boolean;
+  people: number;
+  worked: number;
+  average: number | null;
+  productive: number | null;
+  late: number;
+  noted: number;
+  rows: { name: string; number: string; status: Status; marks: string | null; day: Row | null }[];
+  late_or_missing: { name: string; status: Status; first_at: string | null; shift_from: string | null }[];
+};
+const summary = (query: Query, by: Person, team: string | null = null, page = 1, day = yesterday) =>
+  asked<Summary>(query, by, "public.summary_day($1, $2, $3)", [day, team, page]);
+const names = (rows: { name: string }[]) => rows.map(({ name }) => name.replace(" Test", ""));
+
+describe("yesterday's summary", () => {
+  it("has the hours, the productive share and everyone the reader sees, those who worked most first", async () => {
+    await withoutShifts(async (query, a) => {
+      await leadsPc(query, a);
+      await upload(query, "employee", {
+        minutes: minutes("10:00", "k".repeat(20)),
+        apps: [piece("10:00", "10:20", "Tally")],
+      });
+      await upload(query, "stores", { minutes: minutes("11:00", "k".repeat(40), "counter") });
+      await sumUp(query);
+      const seen = await summary(query, a.people.admin);
+      expect(seen).toMatchObject({
+        people: 7,
+        worked: 2,
+        average: 30,
+        productive: 50,
+        late: 0,
+        manages_no_team: false,
+      });
+      expect(names(seen.rows)).toEqual(["lead", "employee", "admin", "auditor", "manager", "outsider", "owner"]);
+      expect(seen.rows[1]).toMatchObject({
+        number: await numberOf(query, a.people.employee),
+        status: "worked",
+        day: { worked: 20, productive: 20 },
+      });
+      expect(seen.rows[1]!.marks).toBe(`${".".repeat(60)}pp${".".repeat(82)}`);
+      expect(seen.rows[0]!.marks).toBe(`${".".repeat(66)}nnnn${".".repeat(74)}`);
+      expect(seen.rows[2]).toMatchObject({ status: "no_pc", day: null, marks: null });
+    });
+  });
+
+  it("shows a manager only themself and the people below, also when they ask for another team", async () => {
+    await withPcs(async (query, a) => {
+      await upload(query, "employee", { minutes: minutes("10:00", "kkk") });
+      await sumUp(query);
+      const seen = await summary(query, a.people.lead);
+      expect(names(seen.rows).sort()).toEqual(["employee", "lead"]);
+      expect(seen.manages_no_team).toBe(false);
+      expect(await summary(query, a.people.lead, randomUUID())).toMatchObject({ people: 0, worked: 0, rows: [] });
+      const { id } = (
+        await query<{ id: string }>(
+          "insert into public.teams (entity_id, name, manager_id) values ($1, 'Far', $2) returning id",
+          [a.id, a.people.admin.id],
+        )
+      )[0]!;
+      await query("insert into public.team_members (entity_id, team_id, user_id) values ($1, $2, $3)", [
+        a.id,
+        id,
+        a.people.outsider.id,
+      ]);
+      expect(await summary(query, a.people.lead, id)).toMatchObject({ people: 0, rows: [] });
+    });
+  });
+
+  it("is for one team when that is chosen, with the figures of that team", async () => {
+    await withoutShifts(async (query, a) => {
+      await leadsPc(query, a);
+      await upload(query, "employee", { minutes: minutes("10:00", "k".repeat(20)) });
+      await upload(query, "stores", { minutes: minutes("11:00", "k".repeat(40), "counter") });
+      await sumUp(query);
+      const seen = await summary(query, a.people.admin, a.teams.desk);
+      expect(seen).toMatchObject({ people: 1, worked: 1, average: 20 });
+      expect(names(seen.rows)).toEqual(["employee"]);
+      expect(seen.teams.map(({ name }) => name)).toEqual(["Desk", "Sales"]);
+    });
+  });
+
+  it("tells a Manager or View Only without a team that this is their viewing scope", async () => {
+    await withPcs(async (query, a) => {
+      expect((await summary(query, a.people.auditor)).manages_no_team).toBe(true);
+      expect((await summary(query, a.people.manager)).manages_no_team).toBe(false);
+      await query("delete from public.team_members where entity_id = $1", [a.id]);
+      await query("update public.teams set manager_id = $2 where entity_id = $1", [a.id, a.people.admin.id]);
+      const alone = await summary(query, a.people.lead);
+      expect(alone.manages_no_team).toBe(true);
+    });
+  });
+
+  it("has nobody on a holiday: no activity yesterday, and nobody is called missing", async () => {
+    await withPcs(async (query, a) => {
+      await sumUp(query);
+      expect(await summary(query, a.people.admin)).toMatchObject({
+        worked: 0,
+        average: null,
+        productive: null,
+        late: 0,
+        rows: [],
+        late_or_missing: [],
+      });
+    });
+  });
+
+  it("lists who was late and who was missing, and tells a PC out of contact from an absence", async () => {
+    await withPcs(async (query, a) => {
+      await query("delete from public.shifts where entity_id = $1", [a.id]);
+      await asked(query, a.people.admin, "public.shift_save($1, $2, $3, $4, $5, $6)", [
+        null,
+        a.teams.desk,
+        "General",
+        "09:30",
+        "18:30",
+        15,
+      ]);
+      await leadsPc(query, a);
+      await upload(query, "employee", { minutes: minutes("10:00", "kkkk") });
+      await sumUp(query);
+      const seen = await summary(query, a.people.admin);
+      expect(seen).toMatchObject({ worked: 1, late: 1, noted: 2 });
+      expect(seen.late_or_missing.map(({ name, status }) => [name, status])).toEqual([
+        ["employee Test", "late"],
+        ["lead Test", "missing"],
+      ]);
+      expect(new Date(seen.late_or_missing[0]!.first_at!)).toEqual(at("10:00"));
+      expect(new Date(seen.late_or_missing[0]!.shift_from!)).toEqual(at("09:30"));
+      await query("update public.pcs set last_seen_at = $2 where id = $1", [a.pcs.stores, at("20:00", dayBefore(1))]);
+      await query("select app.sum_day($1, $2, null, $3)", [a.id, a.people.lead.id, yesterday]);
+      expect((await summary(query, a.people.admin)).late_or_missing.at(-1)).toMatchObject({
+        name: "lead Test",
+        status: "no_data",
+      });
+    });
+  });
+
+  it("doesn't call someone missing whose first PC came the day after", async () => {
+    await withoutShifts(async (query, a) => {
+      await leadsPc(query, a);
+      await upload(query, "employee", { minutes: minutes("10:00", "kkkk") });
+      await query("update public.pc_assignments set starts_at = $2 where pc_id = $1", [
+        a.pcs.stores,
+        at("00:00", dayBefore(-1)),
+      ]);
+      await sumUp(query);
+      const seen = await summary(query, a.people.admin);
+      expect(seen.rows.find(({ name }) => name === "lead Test")!.status).toBe("no_pc");
+      expect(seen.noted).toBe(0);
+    });
+  });
+
+  it("leaves out who isn't monitored, comes 50 at a time and shows at most 20 who were late or missing", async () => {
+    await withPcs(async (query, a) => {
+      await query("update public.users set is_monitored = false where id = $1", [a.people.outsider.id]);
+      await crowd(query, a, 60);
+      await query(
+        `insert into public.daily_summaries (entity_id, person_id, day, state, first_at, last_at, worked_min, neutral_min, is_late)
+         select entity_id, id, $2, 'complete', $3, $3, 60, 60, true from public.users where entity_id = $1 and first_name = 'New'`,
+        [a.id, yesterday, at("11:00")],
+      );
+      const [first, second] = [await summary(query, a.people.admin), await summary(query, a.people.admin, null, 2)];
+      expect(first).toMatchObject({ people: 66, worked: 60, late: 60, noted: 61 });
+      expect([first.rows.length, second.rows.length, first.late_or_missing.length]).toEqual([50, 16, 20]);
+      expect(new Set([...first.rows, ...second.rows].map(({ number }) => number)).size).toBe(66);
+    });
+  });
+});
+
+type Board = {
+  people: number;
+  by_place: boolean;
+  working: number;
+  idle: number;
+  started: boolean;
+  choices: { id: string; name: string }[];
+  places: {
+    id: string;
+    name: string;
+    total: number;
+    working: number;
+    people: { name: string; area: string; state: string; since: string | null; worked: number | null }[];
+  }[];
+};
+const board = (query: Query, by: Person, place: string | null = null, page = 1) =>
+  asked<Board>(query, by, "public.now_board($1, $2)", [place, page]);
+
+describe("working now", () => {
+  it("counts who works, who is idle and who is away, in one panel per location", async () => {
+    await withPcs(async (query, a) => {
+      await leadsPc(query, a);
+      await upload(query, "employee", { minutes: lately("kkk") });
+      await upload(query, "stores", { minutes: lately("lll", 0, "counter") });
+      await sumUp(query);
+      const seen = await board(query, a.people.admin);
+      expect(seen).toMatchObject({ people: 7, by_place: false, working: 1, idle: 1, started: true, choices: [] });
+      expect(seen.places.map(({ name, total, working }) => [name, total, working])).toEqual([
+        ["Head", 6, 1],
+        ["Branch", 1, 0],
+      ]);
+      const [employee, lead] = ["employee Test", "lead Test"].map((name) =>
+        seen.places[0]!.people.find((person) => person.name === name)!,
+      );
+      expect(employee).toMatchObject({ state: "working", area: "Stores", worked: 3 });
+      expect(employee!.since).not.toBeNull();
+      expect(lead).toMatchObject({ state: "idle", area: "Sales" });
+      expect(seen.places[1]!.people[0]).toMatchObject({ state: "no_pc", since: null });
+    });
+  });
+
+  it("says when nobody has started yet", async () => {
+    await withPcs(async (query, a) => {
+      expect(await board(query, a.people.admin)).toMatchObject({ working: 0, idle: 0, started: false });
+    });
+  });
+
+  it("shows a manager their own people only", async () => {
+    await withPcs(async (query, a) => {
+      const seen = await board(query, a.people.lead);
+      expect(seen.people).toBe(2);
+      expect(seen.places.map(({ people }) => names(people))).toEqual([["employee", "lead"]]);
+    });
+  });
+
+  it("goes by location for more than 5,000 people, 50 at a time", async () => {
+    await withPcs(async (query, a) => {
+      await crowd(query, a, 4993);
+      expect(await board(query, a.people.admin)).toMatchObject({ people: 5000, by_place: false, choices: [] });
+      await crowd(query, a, 60, "branch");
+      const first = await board(query, a.people.admin);
+      expect(first).toMatchObject({ people: 5060, by_place: true });
+      expect(first.choices.map(({ name }) => name)).toEqual(["Head", "Branch"]);
+      expect(first.places.map(({ name, people }) => [name, people.length])).toEqual([["Head", 50]]);
+      const [one, two] = [1, 2].map((page) => board(query, a.people.admin, a.locations.branch, page));
+      const pages = [(await one)!.places[0]!, (await two)!.places[0]!];
+      expect(pages.map(({ name, total, people }) => [name, total, people.length])).toEqual([
+        ["Branch", 61, 50],
+        ["Branch", 61, 11],
+      ]);
+    });
+  });
+
+  it("says the same about each person as their own page does", async () => {
+    await withPcs(async (query, a) => {
+      await forSeveral(query, a);
+      await upload(query, "employee", { minutes: lately("kk.p") });
+      const states = await query<{ id: string; one: string; many: string }>(
+        `select s.person_id as id, app.now_of(s.person_id) as one, s.state as many
+         from app.states_of($1, array(select id from public.users where entity_id = $1)) s`,
+        [a.id],
+      );
+      expect(states).toHaveLength(7);
+      expect(states.filter(({ one, many }) => one !== many)).toEqual([]);
+      expect(states.find(({ id }) => id === a.people.employee.id)!.many).toBe("private");
+    });
+  });
+});
+
+type Place = {
+  name: string;
+  found: number;
+  areas: { id: string; name: string; count: number; pcs: { number: string; person?: string }[] }[];
+};
+const place = (query: Query, by: Person, location: string | null, area: string | null = null, page = 1) =>
+  asked<Place | null>(query, by, "public.place_page($1, $2, $3)", [location, area, page]);
+
+describe("one location", () => {
+  it("has its areas, each with its PCs", async () => {
+    await withPcs(async (query, a) => {
+      const seen = (await place(query, a.people.admin, a.locations.head))!;
+      expect(seen).toMatchObject({ name: "Head", found: 2 });
+      expect(seen.areas.map(({ name, count, pcs }) => [name, count, pcs.length])).toEqual([
+        ["Sales", 0, 0],
+        ["Stores", 2, 2],
+      ]);
+      const one = (await place(query, a.people.admin, null, a.areas.stores))!;
+      expect(one.name).toBe("Head");
+      expect(one.areas.map(({ name }) => name)).toEqual(["Stores"]);
+      expect((await place(query, a.people.admin, a.locations.branch))!.found).toBe(0);
+    });
+  });
+
+  it("shows only the chosen areas when the location is in the scope but another area isn't", async () => {
+    await withPcs(async (query, a) => {
+      // The manager's scope is the Sales area, and the people below them sit in Sales and Stores.
+      await query("delete from public.team_members where entity_id = $1", [a.id]);
+      const seen = (await place(query, a.people.manager, a.locations.head))!;
+      expect(seen.areas.map(({ name }) => name)).toEqual(["Sales"]);
+      expect(seen.found).toBe(0);
+      expect(await place(query, a.people.manager, null, a.areas.stores)).toBeNull();
+    });
+  });
+
+  it("is nothing for a place outside the scope, one that doesn't exist and another customer's", async () => {
+    await withTwo(async (query, a, b) => {
+      expect(await place(query, a.people.lead, a.locations.branch)).toBeNull();
+      expect(await place(query, a.people.admin, randomUUID())).toBeNull();
+      expect(await place(query, a.people.admin, b.locations.head)).toBeNull();
+      expect(await place(query, a.people.admin, null, b.areas.stores)).toBeNull();
+      expect(await place(query, a.people.admin, a.locations.head, b.areas.stores)).toBeNull();
+      expect(await place(query, a.people.admin, null)).toBeNull();
+    });
+  });
+
+  it("comes 50 PCs at a time, and leaves out a PC that DayDesk was removed from", async () => {
+    await withPcs(async (query, a) => {
+      await query(
+        `insert into public.pcs (entity_id, sequence, windows_name, windows_version, program_version, seat_state, pc_use,
+           ownership, location_id, area_id)
+         select $1, 100 + n, 'NEW', '10.0', '0.1.0', 'ok', 'shared', 'company', $2, case when n <= 55 then $3 else $4 end::uuid
+         from generate_series(1, 60) n`,
+        [a.id, a.locations.head, a.areas.sales, a.areas.stores],
+      );
+      await query("update public.pcs set removed_at = now(), seat_state = 'unassigned' where id = $1", [a.pcs.stores]);
+      const [first, second] = [
+        (await place(query, a.people.admin, a.locations.head))!,
+        (await place(query, a.people.admin, a.locations.head, null, 2))!,
+      ];
+      expect(first.found).toBe(61);
+      expect(first.areas.map(({ name, count, pcs }) => [name, count, pcs.length])).toEqual([["Sales", 55, 50]]);
+      expect(second.areas.map(({ name, count, pcs }) => [name, count, pcs.length])).toEqual([
+        ["Sales", 55, 5],
+        ["Stores", 6, 6],
+      ]);
+    });
+  });
+});
+
+type Menu = {
+  id: string;
+  name: string;
+  pcs: number;
+  areas: { id: string; name: string; pcs: number; some_off: boolean }[];
+}[];
+
+describe("the menu's locations", () => {
+  it("have their areas with the number of PCs, and a mark when one is out of contact", async () => {
+    await withPcs(async (query, a) => {
+      const menu = () => asked<Menu>(query, a.people.admin, "public.places_menu()");
+      expect(await menu()).toMatchObject([
+        {
+          name: "Head",
+          pcs: 2,
+          areas: [
+            { name: "Sales", pcs: 0, some_off: false },
+            { name: "Stores", pcs: 2, some_off: false },
+          ],
+        },
+        { name: "Branch", pcs: 0, areas: [{ name: "Sales", pcs: 0 }] },
+      ]);
+      await query("update public.pcs set last_seen_at = now() - interval '3 minutes' where id = $1", [a.pcs.stores]);
+      expect((await menu())[0]!.areas[1]!.some_off).toBe(true);
+    });
+  });
+
+  it("are only those that the reader sees", async () => {
+    await withPcs(async (query, a) => {
+      await query("delete from public.team_members where entity_id = $1", [a.id]);
+      const menu = await asked<Menu>(query, a.people.manager, "public.places_menu()");
+      expect(menu.map(({ name, areas }) => [name, areas.map((area) => area.name)])).toEqual([["Head", ["Sales"]]]);
+    });
+  });
+});
+
+type MyDay = {
+  date: string;
+  time_zone: string;
+  today: Row | null;
+  week: { day: string; figures: Row | null }[];
+};
+const myDay = (query: Query, by: Person) => asked<MyDay | null>(query, by, "public.my_day()");
+const mayOpen = async (query: Query, by: Person) => (await asked<{ my_day: boolean }>(query, by, "public.me()")).my_day;
+const figures = ["break", "first_at", "idle", "last_at", "productive", "worked"];
+
+describe("My Day", () => {
+  it("has the six figures of today and of each of the last 7 days, and nothing else", async () => {
+    await withPcs(async (query, a) => {
+      await upload(query, "employee", {
+        minutes: minutes("10:00", `${"k".repeat(20)}${".".repeat(10)}`),
+        apps: [piece("10:00", "10:20", "Tally")],
+      });
+      await upload(query, "employee", { minutes: lately("kkk") });
+      await sumUp(query);
+      const seen = (await myDay(query, a.people.employee))!;
+      expect(Object.keys(seen).sort()).toEqual(["date", "time_zone", "today", "week"]);
+      expect(seen).toMatchObject({ date: dayBefore(-1), time_zone: "Asia/Kolkata" });
+      expect(Object.keys(seen.today!).sort()).toEqual(figures);
+      expect(seen.week.map(({ day }) => day)).toEqual([7, 6, 5, 4, 3, 2, 1].map((n) => dayBefore(n - 1)));
+      const { figures: last } = seen.week.at(-1)!;
+      expect(Object.keys(last!).sort()).toEqual(figures);
+      expect(last).toMatchObject({ worked: 20, productive: 20, break: 0, idle: 10 });
+      expect(new Date(last!["first_at"] as string)).toEqual(at("10:00"));
+      expect(seen.week[0]!.figures).toBeNull();
+      expect(JSON.stringify(seen)).not.toContain("Tally");
+    });
+  });
+
+  it("doesn't count a break as idle time too, and leaves out idle time that isn't kept", async () => {
+    await withPcs(async (query, a) => {
+      await upload(query, "employee", { minutes: minutes("10:00", `${"k".repeat(20)}${".".repeat(30)}k`) });
+      await sumUp(query);
+      await query(
+        `update public.daily_summaries set break_min = 10, breaks = tstzmultirange(tstzrange($3, $4))
+         where person_id = $1 and day = $2`,
+        [a.people.employee.id, yesterday, at("10:30"), at("10:40")],
+      );
+      const last = async () => (await myDay(query, a.people.employee))!.week.at(-1)!.figures;
+      expect(await last()).toMatchObject({ idle: 20, break: 10 });
+      await query("update public.daily_summaries set idle_discarded = true where person_id = $1", [
+        a.people.employee.id,
+      ]);
+      expect(await last()).toMatchObject({ idle: null });
+    });
+  });
+
+  it("is hidden from someone in Background mode, by their role or by themself, and from who isn't monitored", async () => {
+    await withPcs(async (query, a) => {
+      const { employee } = a.people;
+      expect([await mayOpen(query, employee), (await myDay(query, employee)) !== null]).toEqual([true, true]);
+      for (const change of ["mode_override = 'background'", "mode_override = null, is_monitored = false"]) {
+        await query(`update public.users set ${change} where id = $1`, [employee.id]);
+        expect([await mayOpen(query, employee), await myDay(query, employee)]).toEqual([false, null]);
+      }
+      await query("update public.users set is_monitored = true where id = $1", [employee.id]);
+      await query(
+        "update public.roles set default_mode = 'background' where id = (select role_id from public.users where id = $1)",
+        [employee.id],
+      );
+      expect(await mayOpen(query, employee)).toBe(false);
+      await query("update public.users set mode_override = 'interactive' where id = $1", [employee.id]);
+      expect(await mayOpen(query, employee)).toBe(true);
+    });
+  });
+});
+
+it("an Employee opens none of the pages about others", async () => {
+  await withPcs(async (query, a) => {
+    for (const page of [
+      "public.summary_day(current_date)",
+      "public.now_board()",
+      "public.place_page(null)",
+      "public.places_menu()",
+    ])
+      expect([page, await refused(query, a.people.employee, page)]).toEqual([
+        page,
+        expect.stringContaining("forbidden"),
+      ]);
+  });
+});
+
+it("the places need the right to see PCs, and the other pages don't", async () => {
+  await withPcs(async (query, a) => {
+    await query(
+      `delete from public.role_permissions where permission = 'pcs.view'
+         and role_id = (select role_id from public.users where id = $1)`,
+      [a.people.manager.id],
+    );
+    expect(await refused(query, a.people.manager, "public.places_menu()")).toContain("forbidden");
+    expect(await refused(query, a.people.manager, "public.place_page(null)")).toContain("forbidden");
+    expect((await summary(query, a.people.manager)).people).toBeGreaterThan(0);
+  });
+});
+
+it("each page is there within half a second for 10,000 people, for an Admin and for a manager", async () => {
+  await withPcs(async (query, a) => {
+    // What happens for each new row would take a minute here, and it isn't what this measures.
+    await query("set local session_replication_role = replica");
+    await crowd(query, a, 10_000);
+    await query(
+      "insert into public.team_members (entity_id, team_id, user_id) select $1, $2, id from public.users where entity_id = $1 and first_name = 'New'",
+      [a.id, a.teams.desk],
+    );
+    await query(
+      `insert into public.pcs (entity_id, sequence, windows_name, windows_version, program_version, seat_state, pc_use,
+         ownership, person_id, location_id, area_id, last_seen_at)
+       select entity_id, 100 + row_number() over (order by id), 'NEW', '10.0', '0.1.0', 'ok', 'personal', 'company', id,
+         home_location_id, area_id, now() from public.users where entity_id = $1 and first_name = 'New'`,
+      [a.id],
+    );
+    await query(
+      `insert into public.pc_assignments (entity_id, pc_id, pc_use, ownership, person_id, location_id, area_id, starts_at)
+       select entity_id, id, pc_use, ownership, person_id, location_id, area_id, now() - interval '30 days' from public.pcs where entity_id = $1 and windows_name = 'NEW'`,
+      [a.id],
+    );
+    await query(
+      `insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state, keys)
+       select p.entity_id, p.id, p.person_id, p.location_id, p.area_id, date_trunc('minute', now()) - n * interval '1 minute',
+         'active', 40 from public.pcs p, generate_series(0, 9) n where p.entity_id = $1 and p.windows_name = 'NEW'`,
+      [a.id],
+    );
+    await query(
+      `insert into public.daily_summaries (entity_id, person_id, day, state, first_at, last_at, worked_min, neutral_min, day_from, day_to)
+       select entity_id, id, d, 'complete', now() - interval '1 hour', now(), 60, 60, d::timestamp at time zone 'Asia/Kolkata',
+         (d + 1)::timestamp at time zone 'Asia/Kolkata'
+       from public.users, (values ($2::date), ($2::date + 1)) v (d) where entity_id = $1 and first_name = 'New'`,
+      [a.id, yesterday],
+    );
+    await query("set local session_replication_role = origin");
+    await query("analyze public.users, public.pcs, public.pc_assignments, public.team_members");
+    await query("analyze public.activity_minutes, public.daily_summaries");
+    const slow: string[] = [];
+    for (const person of [a.people.admin, a.people.lead])
+      for (const page of [
+        `public.summary_day('${yesterday}')`,
+        "public.now_board()",
+        `public.place_page('${a.locations.head}')`,
+        "public.places_menu()",
+        "public.my_day()",
+      ]) {
+        const took: number[] = [];
+        for (let n = 0; n < 3; n++) {
+          const from = performance.now();
+          await as(query, person.signIn, () => call(query, page));
+          took.push(performance.now() - from);
+        }
+        if (Math.min(...took) > 500)
+          slow.push(
+            `${page} for ${person === a.people.admin ? "admin" : "lead"}: ${took.map(Math.round).join(", ")} ms`,
+          );
+      }
+    expect(slow).toEqual([]);
+  });
+}, 60_000);
