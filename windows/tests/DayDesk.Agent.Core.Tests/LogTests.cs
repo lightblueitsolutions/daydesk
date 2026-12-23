@@ -46,6 +46,20 @@ public sealed class LogTests : IDisposable
 
     private void StartAgain(ServerClock? clock = null) => _desk = new LogDesk(_time, clock ?? _clock, _outbox);
 
+    [Fact]
+    public void Nothing_is_on_the_disk_before_something_was_noted()
+    {
+        _desk.Usb(Stick);
+        _desk.Networks([Office], hasInternet: true);
+        _desk.SetFront(Asha, mayNote: false);
+        Live(120);
+        Assert.Empty(Directory.GetFiles(_folder));
+        _desk.SetFront(Asha, mayNote: true);
+        _desk.Usb(Stick);
+        Live(1);
+        Assert.NotEmpty(Directory.GetFiles(_folder));
+    }
+
     // ---- storage
 
     [Fact]

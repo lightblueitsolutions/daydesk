@@ -25,8 +25,10 @@ public static class Person {
 '@
 function Get-Noted { (auditpol /get /subcategory:$logon /r | ConvertFrom-Csv).'Inclusion Setting' }
 function Click-On($Thing) { $box = $Thing.Current.BoundingRectangle; [Person]::ClickAt($box.X + $box.Width / 2, $box.Y + $box.Height / 2) }
+# The button of an open window in the taskbar is named by its program too, and is no sign.
 function Find-Named($In, [string] $Start) {
-    $In.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like "$Start*" } | Select-Object -First 1
+    $In.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) |
+        Where-Object { $_.Current.Name -like "$Start*" -and $_.Current.Name -notlike '*running window*' } | Select-Object -First 1
 }
 function Get-Top([string] $Class) {
     $named = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, $Class)
@@ -71,8 +73,11 @@ try {
     Copy-Text 'before the notice'
     [Person]::FailsToSignIn($env:USERNAME) | Out-Null
     Start-Sleep -Seconds 10
-    $checks['before the notice is confirmed there is no sign and nothing is kept'] = -not (Get-Sign) -and -not (Get-ChildItem "$dataFolder\waiting" -Filter '*.part*' -ErrorAction SilentlyContinue)
+    $facts.signBefore = (Get-Sign).Current.Name
+    $checks['before the notice is confirmed there is no sign'] = -not $facts.signBefore
     $facts.waitingBefore = @(Get-ChildItem "$dataFolder\waiting" -ErrorAction SilentlyContinue | ForEach-Object Name)
+    $checks['and nothing is kept'] = -not $facts.waitingBefore
+    Save-Screen 'before.png'
     Press-Button (Get-Window $title) 'I have read this'
     Wait-For { (Get-Noted) -eq 'Success and Failure' } 30 | Out-Null
     $checks['Windows writes down who fails to sign in'] = (Get-Noted) -eq 'Success and Failure'

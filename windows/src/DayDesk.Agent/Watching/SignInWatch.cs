@@ -107,6 +107,7 @@ internal sealed class SignInWatch(Action<SignInFailure> failed) : IDisposable
 /// <summary>Windows' own switch for writing down who failed to sign in. Only administrators and Windows itself may change it.</summary>
 internal static unsafe partial class AuditPolicy
 {
+    private const uint Success = 1;
     private const uint Failure = 2;
     private const uint Nothing = 4;
     private static readonly Guid SigningIn = new("0cce9215-69ae-11d9-bed3-505054503030");
@@ -127,7 +128,7 @@ internal static unsafe partial class AuditPolicy
             File.WriteAllText(Before, now.ToString(CultureInfo.InvariantCulture));
         }
 
-        Set((now & ~Nothing) | Failure);
+        Set(now | Failure);
     }
 
     /// <summary>Leaves Windows as it was found.</summary>
@@ -137,7 +138,7 @@ internal static unsafe partial class AuditPolicy
         {
             if (uint.TryParse(File.ReadAllText(Before), CultureInfo.InvariantCulture, out var was))
             {
-                Set(was == 0 ? Nothing : was);
+                Set(was);
             }
 
             File.Delete(Before);
@@ -161,6 +162,16 @@ internal static unsafe partial class AuditPolicy
     internal static void Set(uint noted)
     {
         TakeRight();
+        // Windows adds what it is told to what it had, so the old setting goes first.
+        Write(Nothing);
+        if ((noted & (Success | Failure)) is var wanted and not 0)
+        {
+            Write(wanted);
+        }
+    }
+
+    private static void Write(uint noted)
+    {
         var policy = new Policy { What = SigningIn, Noted = noted };
         if (!AuditSetSystemPolicy(&policy, 1))
         {

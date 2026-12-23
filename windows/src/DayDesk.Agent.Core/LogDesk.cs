@@ -63,6 +63,7 @@ public sealed class LogDesk
     private IReadOnlyList<NetworkNow>? _networks;
     private IReadOnlyDictionary<string, string>? _usb;
     private WindowsAccount? _front;
+    private bool _isOnDisk;
     private bool _isThere;
     private bool _mayNote;
     private long? _offlineSince;
@@ -74,7 +75,8 @@ public sealed class LogDesk
     public LogDesk(TimeProvider time, ServerClock clock, Outbox outbox)
     {
         (_time, _clock, _outbox) = (time, clock, outbox);
-        _memory = outbox.ReadLogs() ?? new LogMemory();
+        var kept = outbox.ReadLogs();
+        (_memory, _isOnDisk) = (kept ?? new LogMemory(), kept is not null);
         _hasLearned = clock.Base.IsSure;
         _savedAt = time.GetTimestamp();
         EndConnections(_memory.AliveAt, _memory.AliveGuess);
@@ -493,8 +495,16 @@ public sealed class LogDesk
 
     private void Save()
     {
+        // Before anyone has confirmed the notice there is nothing in it, and then there is no file either.
+        if (!_isOnDisk && _memory is { Usb: null, Connections.Count: 0, Private.Count: 0, Used.Count: 0 })
+        {
+            _isUnsaved = false;
+            return;
+        }
+
         (_memory.AliveAt, _memory.AliveGuess) = (Now(), Guess());
         _isUnsaved = !Try(() => _outbox.KeepLogs(_memory));
+        _isOnDisk |= !_isUnsaved;
         _savedAt = _time.GetTimestamp();
     }
 
