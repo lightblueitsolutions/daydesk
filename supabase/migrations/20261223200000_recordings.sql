@@ -1,8 +1,9 @@
 -- M5: recordings. Someone presses Record, the PC hears it at its next check-in, makes one clip without sound and sends it as
 -- it sends a screenshot. Rules start clips of their own from M13.
 
+-- With the kinds of M20, which can be merged before or after this.
 alter table app.counters drop constraint counters_kind_check;
-alter table app.counters add constraint counters_kind_check check (kind in ('pc', 'seat_request', 'recording'));
+alter table app.counters add constraint counters_kind_check check (kind in ('pc', 'seat_request', 'project', 'task', 'recording'));
 
 create table public.recordings (
   id uuid primary key default gen_random_uuid(),
