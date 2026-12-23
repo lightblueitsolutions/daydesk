@@ -55,16 +55,15 @@ test("a task tells its person in the browser that allowed it, and stops when the
     );
     await devTools.send("ServiceWorker.enable");
     const { origin } = new URL(theirs.url());
-    await devTools.send("ServiceWorker.deliverPushMessage", {
-      origin,
-      registrationId: await known,
-      data: JSON.stringify(first),
-    });
-    const shown = () =>
-      theirs.evaluate(async () => {
+    const registrationId = await known;
+    const shown = async () => {
+      // A busy browser can drop what comes from its tools, and doesn't say so. The same message twice still shows once.
+      await devTools.send("ServiceWorker.deliverPushMessage", { origin, registrationId, data: JSON.stringify(first) });
+      return theirs.evaluate(async () => {
         const here = await navigator.serviceWorker.getRegistration();
         return (await here!.getNotifications()).map(({ title, body, data }) => [title, body, data.link]);
       });
+    };
     await expect.poll(shown).toEqual([[first.title, first.body, first.link]]);
   });
 

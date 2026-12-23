@@ -137,6 +137,12 @@ import { UninstallHead, UninstallList } from "@/modules/uninstall/page";
 import type { UninstallRequests } from "@/modules/uninstall/uninstall";
 import { productWords } from "@/modules/words/words";
 import { demoDeliveries } from "../messages";
+import { demoRule, demoRules, fullRule, newDemoRule, noRules, oddRules } from "../rules";
+import { OneMessage } from "@/modules/messages/one";
+import type { EventSettings } from "@/modules/messages/wording";
+import { RuleEditor } from "@/modules/rules/editor";
+import { Rules, RulesHead } from "@/modules/rules/list";
+import type { RulePage, RulesPage } from "@/modules/rules/rules";
 import { MyAlerts, MyAlertsHead } from "@/modules/alerts/mine";
 import { Alerts, AlertsHead } from "@/modules/alerts/page";
 import { AlertRules } from "@/modules/alerts/rules";
@@ -519,6 +525,38 @@ const alertRules = (rules: AlertRulesPage, maySetNotifications = true): Scene =>
   menu: "settings",
   place: { trail: ["Settings", "Rule Settings", "Monitoring"], title: "Alert Rules", link: "/mon-alertrules" },
   page: <AlertRules {...rules} maySetNotifications={maySetNotifications} />,
+});
+const rulesTrail = ["Settings", "Rule Settings", "Monitoring"];
+const ruleList = (page: RulesPage | ReactNode): Scene => ({
+  module: "mon",
+  menu: "settings",
+  place: { trail: rulesTrail, title: "Rules", link: "/mon-rules" },
+  page: isData<RulesPage>(page, "rules") ? (
+    <Rules page={page} timeZone="Asia/Kolkata" />
+  ) : (
+    <>
+      <RulesHead />
+      {page}
+    </>
+  ),
+});
+const oneRule = (page: RulePage): Scene => ({
+  module: "mon",
+  menu: "settings",
+  place: { trail: ["Settings", "Rule Settings", "Rules"], title: "Rule", link: "/mon-rules" },
+  page: <RuleEditor page={page} choices={{ places: [], teams: [], people: [] }} />,
+});
+const ruleMessage = (settings: EventSettings): Scene => ({
+  module: "mon",
+  menu: "settings",
+  place: { trail: ["Settings", "Template Master"], title: "Template", link: "/set-templates" },
+  page: (
+    <OneMessage
+      settings={settings}
+      company="Demo Exports Private Limited"
+      channels={{ push: true, email: true, sms: false }}
+    />
+  ),
 });
 const uninstallList = (requests: UninstallRequests, mayApprove = true) =>
   uninstall(<UninstallList {...requests} page={1} when={demoNow} mayApprove={mayApprove} />);
@@ -1219,6 +1257,25 @@ const scenes: Record<string, Scene> = {
   "clients-error": clientsOf(undefined, <FailedState />),
   "clients-odd": clientsOf(oddClients),
   "delivery-log": deliveryLog(demoDeliveries),
+  rules: ruleList(demoRules),
+  "rules-loading": ruleList(<LoadingState />),
+  "rules-empty": ruleList(noRules),
+  "rules-error": ruleList(<FailedState />),
+  "rules-odd": ruleList(oddRules),
+  "rule-one": oneRule(demoRule(0)),
+  "rule-word": oneRule(demoRule(1)),
+  "rule-hours": oneRule(demoRule(2)),
+  "rule-usb": oneRule(demoRule(3)),
+  "rule-new": oneRule(newDemoRule),
+  "rule-full": oneRule(fullRule),
+  "rule-read": oneRule(demoRule(0, { may_change: false })),
+  "rule-message": ruleMessage({
+    key: "rule.RL-01",
+    name: "Block shopping sites in work hours",
+    is_new: true,
+    on: { push: true, email: true, sms: false, push_employee: false },
+    wording: {},
+  }),
   "clients-read": clientsOf({ ...oddClients, may_edit: false }),
   rates: ratesOf(demoRates),
   "rates-loading": ratesOf(undefined, <LoadingState />),

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { messageEvents } from "@/modules/messages/events";
+import { messageEvents, ruleMessages, rulePlaceholders } from "@/modules/messages/events";
 import { productWords } from "@/modules/words/words";
 import { createPool, trial, type Query, type Row } from "./client";
 import { addTask, asked, refused, withTwoCustomers } from "./people-ask";
@@ -241,7 +241,9 @@ describe("a message for an address outside the company", () => {
 describe("the list of messages", () => {
   it("is the same in the database and on the website", async () => {
     const inDatabase = await trial(pool, (query) =>
-      query("select key, channels, placeholders, email_locked as locked, needs from app.message_events order by place"),
+      query(
+        "select key, channels, placeholders, email_locked as locked, needs from app.message_events where not for_rules order by place",
+      ),
     );
     expect(inDatabase).toEqual(
       messageEvents(productWords).map(({ key, channels, placeholders, locked, needs = null }) => ({
@@ -252,6 +254,13 @@ describe("the list of messages", () => {
         needs,
       })),
     );
+  });
+
+  it("has what a rule sends too, for the words of each rule", async () => {
+    const ofRules = await trial(pool, (query) =>
+      query("select key, placeholders from app.message_events where for_rules order by place"),
+    );
+    expect(ofRules).toEqual(ruleMessages.map((key) => ({ key, placeholders: rulePlaceholders })));
   });
 });
 

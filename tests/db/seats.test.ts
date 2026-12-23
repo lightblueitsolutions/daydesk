@@ -601,6 +601,7 @@ describe("the scheduled jobs", () => {
         "recurring",
         "report_schedules",
         "rollout",
+        "rules",
         "slices",
         "subscription",
         "summaries",

@@ -17,10 +17,13 @@ export function Table<Row>(props: {
   rowKey: (row: Row) => string;
   /** Opens the row's record. The first column becomes the link and covers the row. */
   href?: (row: Row) => string;
+  /** The column that becomes the link when it isn't the first, by its head. */
+  linkIn?: string;
   /** The same for a row that opens in a pop-up. */
   onOpen?: (row: Row) => void;
   empty: string;
 }) {
+  const link = props.linkIn ? props.columns.findIndex(({ head }) => head === props.linkIn) : 0;
   if (props.rows.length === 0) return <div className="empty">{props.empty}</div>;
   return (
     // A table without links is wider than its place on some screens, and then the keyboard must reach it too.
@@ -44,11 +47,11 @@ export function Table<Row>(props: {
                   data-l={column.head}
                   className={[column.number && "r num", column.wrap && "wrap"].filter(Boolean).join(" ") || undefined}
                 >
-                  {place === 0 && props.href ? (
+                  {place === link && props.href ? (
                     <Link className="rowlink" href={props.href(row)}>
                       {column.cell(row)}
                     </Link>
-                  ) : place === 0 && props.onOpen ? (
+                  ) : place === link && props.onOpen ? (
                     <button type="button" className="rowlink" onClick={() => props.onOpen!(row)}>
                       {column.cell(row)}
                     </button>

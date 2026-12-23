@@ -19,7 +19,7 @@ const productWide = [
 /** Functions a visitor who hasn't signed in may run. Each one is explained in docs/security-review.md. */
 const openToVisitors = [
   "device_check_in(text,integer,text,timestamp with time zone,jsonb,timestamp with time zone)",
-  "device_clip_link(text,uuid,timestamp with time zone,text,integer,integer,integer)",
+  "device_clip_link(text,uuid,timestamp with time zone,text,integer,integer,integer,uuid)",
   "device_enrol(uuid,text,text,text,text)",
   "device_live_answer(text,uuid,text,integer,text,text)",
   "device_live_pictures(text,uuid,text,jsonb,jsonb)",
@@ -29,7 +29,7 @@ const openToVisitors = [
   "device_uninstall_done(text,uuid)",
   "device_uninstall_request(text,uuid,text,timestamp with time zone,boolean)",
   "device_upload_batch(text,uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb)",
-  "device_upload_link(text,uuid,text,timestamp with time zone,text,integer,integer,integer,boolean,text)",
+  "device_upload_link(text,uuid,text,timestamp with time zone,text,integer,integer,integer,boolean,text,uuid)",
   "sign_in_start(text,text)",
 ];
 
@@ -198,12 +198,18 @@ const openToSignedIn = [
   "role_two_factor_save(uuid,text,boolean,boolean,integer,boolean,integer)",
   "roles_list()",
   "roles_to_give()",
+  "rule_delete(uuid)",
+  "rule_page(text)",
+  "rule_preview(text,jsonb,jsonb)",
+  "rule_save(uuid,jsonb)",
+  "rule_toggle(uuid,boolean)",
+  "rules_page()",
   "saved_view_remove(uuid)",
   "saved_view_save(uuid,jsonb)",
   "schedule_remove(uuid)",
   "schedule_save(uuid,text,text,text,jsonb)",
   "schedules_page()",
-  "scope_preview(jsonb)",
+  "scope_preview(jsonb,boolean)",
   "scorecard_page(date,integer,integer)",
   "screen_text_of(text,uuid)",
   "screen_text_search(text,integer)",

@@ -30,6 +30,11 @@ type Props = {
   readOnly?: boolean;
   /** Counts whom it covers. Only for people who may change a scope. */
   counted: boolean;
+  /** For rules: counts monitored people only. */
+  monitored?: boolean;
+  /** Outside a form: what is picked now, and whether something is ticked and not added yet. */
+  onChange?: (items: ScopeItem[]) => void;
+  onWaiting?: (waiting: boolean) => void;
 };
 
 const icons: Record<Kind, IconName> = {
@@ -42,16 +47,22 @@ const icons: Record<Kind, IconName> = {
 };
 
 /** The one scope picker (03-screens.md section 9.1): what to include, and what to leave out of it. */
-export function ScopePicker({ name, start, choices, note, readOnly, counted }: Props) {
+export function ScopePicker(props: Props) {
+  const { name, start, choices, note, readOnly, counted, monitored = false } = props;
   const terms = useTerms();
   const [items, setItems] = useState(start);
   const [adding, setAdding] = useState<Side>();
-  const [waiting, setWaiting] = useState(false);
+  const [waiting, showWaiting] = useState(false);
   const box = useRef<HTMLInputElement>(null);
   const mistake = useMistake(name);
 
+  const setWaiting = (now: boolean) => {
+    showWaiting(now);
+    props.onWaiting?.(now);
+  };
   const change = (next: ScopeItem[]) => {
     setItems(next);
+    props.onChange?.(next);
     // The form then knows that there is something to save.
     box.current?.dispatchEvent(new Event("input", { bubbles: true }));
   };
@@ -105,7 +116,7 @@ export function ScopePicker({ name, start, choices, note, readOnly, counted }: P
           key={one}
           side={one}
           choices={choices}
-          onPick={(any) => setWaiting(any)}
+          onPick={setWaiting}
           onCancel={() => open()}
           onAdd={(picked) => {
             const have = new Set(items.map((item) => JSON.stringify(itemsToSend([item]))));
@@ -124,7 +135,7 @@ export function ScopePicker({ name, start, choices, note, readOnly, counted }: P
         {waiting && <input type="hidden" name={`${name}_waiting`} value={adding} />}
         {side("include")}
         {side("exclude")}
-        {counted && <Covered items={items} note={note} />}
+        {counted && <Covered items={items} note={note} monitored={monitored} />}
       </div>
       {mistake && (
         <p className="small problem" role="alert" style={{ marginTop: 6 }}>
@@ -136,7 +147,7 @@ export function ScopePicker({ name, start, choices, note, readOnly, counted }: P
 }
 
 /** How many people and PCs that is, and who they are. */
-function Covered({ items, note }: { items: ScopeItem[]; note?: string }) {
+function Covered({ items, note, monitored }: { items: ScopeItem[]; note?: string; monitored: boolean }) {
   const nobody = !items.some((item) => item.side === "include");
   const asked = JSON.stringify(itemsToSend(items));
   const [answer, setAnswer] = useState<{ asked: string; preview?: ScopePreview }>();
@@ -144,13 +155,13 @@ function Covered({ items, note }: { items: ScopeItem[]; note?: string }) {
   useEffect(() => {
     if (nobody) return;
     let late = false;
-    void previewScope(JSON.parse(asked))
+    void previewScope(JSON.parse(asked), monitored)
       .catch(() => undefined)
       .then((preview) => late || setAnswer({ asked, preview }));
     return () => {
       late = true;
     };
-  }, [asked, nobody]);
+  }, [asked, nobody, monitored]);
 
   const known = nobody ? { people: [], pcs: 0 } : answer?.asked === asked ? answer.preview : undefined;
   const people = known?.people ?? [];

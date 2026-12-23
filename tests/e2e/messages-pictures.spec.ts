@@ -58,14 +58,7 @@ const openTab = (prototype: Page, tab: string) => prototype.locator(`[data-k="tm
 const looks: Record<string, Look> = {
   "Template Master": {
     address: "set-templates",
-    change: async (prototype) => {
-      await onlyThese(prototype);
-      await prototype.evaluate(() => {
-        document.querySelector('main [data-v="Rules"]')!.remove();
-        const note = document.querySelector("main .note")!;
-        note.textContent = note.textContent!.split(". A rule")[0] + ".";
-      });
-    },
+    change: onlyThese,
     narrow: onlyThese,
     parts: { title: ".page-head", tabs: "main .tabs", events: "main .stack" },
   },

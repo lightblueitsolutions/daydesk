@@ -28,6 +28,8 @@ export const POST = deviceEntrance({
     wakeChannel: result.wake_channel,
     wakeAddress: wakeAddress(),
     settings: result.settings,
+    // Only for a PC with a rule that asks for it.
+    ...(result.timer_running != null && { timerRunning: result.timer_running }),
     ...(result.commands !== undefined && {
       commands: await Promise.all((result.commands as Command[]).map(complete)),
     }),

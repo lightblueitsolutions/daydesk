@@ -1,6 +1,6 @@
 # What the Windows program and the site say to each other
 
-The program calls twelve addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a PC that is set up (M2, M3, M5 to M7, M13 and M16).
+The program calls twelve addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a PC that is set up (M2, M3, M5 to M7, M13, M16 and M17).
 
 Every call but the first carries the PC's own key: `Authorization: Bearer <device key>`.
 
@@ -48,13 +48,49 @@ On an employee's own PC the site forgets every account that isn't a chosen work 
 | `accounts` | What to do in each account that is named here. A `fingerprint` that is empty belongs to a work account that hasn't checked in yet; compare its name |
 | `otherAccounts` | What to do in every other account |
 
-For an account: `record` (false: capture nothing there), `mode` (`interactive` shows prompts; `background` shows none, but the program stays listed in Windows and the notice is still shown once), `privateTime` (whether to offer the Private time button) and `screenshots`.
+For an account: `record` (false: capture nothing there), `mode` (`interactive` shows prompts; `background` shows none, but the program stays listed in Windows and the notice is still shown once), `privateTime` (whether to offer the Private time button), `screenshots` and `rules`.
 
 `screenshots` is how to take them in that account, already worked out from the Capture Settings: `everyMinutes` (1, 2, 5, 10, 15, 20, 30, 45, 60, 90, 120, 150, 180, 210 or 240) and `blur` (true: blur each picture on the PC, before it is kept or sent). It is `null` when screenshots are off, and left out where `record` is false. Either way, take none.
+
+### Rules in the settings
+
+`rules` is a list in `accounts` and `otherAccounts`, left out when there is none. It holds only the rules that this PC has to watch for in that account: the site has worked out whom each covers. A change comes as new `settings` at the next check-in. With nobody signed in to Windows, the rules of `otherAccounts` count. The site judges the other kinds itself (late or early, Private time, silent, someone else at the PC, DayDesk stopped).
+
+| Part | What it is |
+|---|---|
+| `id` | The rule. It goes back with each time that it fires |
+| `type` | `web`, `word`, `idle`, `hours`, `usb`, `signin` or `clip`, see the next table |
+| `during`, `outside` | Working hours, as a list of `days` (Monday is 1), `from` and `to` (`HH:MM`). The rule counts only inside one of them, or only outside all of them. When `to` is earlier than `from`, they end on the next day |
+| `days` | The rule counts only on these days |
+| `zone` | The time zone of `during`, `outside`, `days` and of the hours of an `hours` rule, such as `Asia/Kolkata` |
+| `until` | The moment at which the rule is over |
+| `noTimer` | The rule counts only while the last check-in said `timerRunning: false` |
+| `whenApp` | The rule counts only while this is in front: `sites` or `app`, as for `web` |
+| `do` | What the PC does, see below. It can be empty: then the PC only says that the rule fired |
+
+All parts from `during` to `whenApp` that are there must hold at the same time.
+
+| `type` | Its parts | It fires when |
+|---|---|---|
+| `web` | `minutes` (0 to 720), and `sites` (a list) or `app` | One of the sites, or the app, was in front for that many minutes in a row. A pause of less than 30 seconds doesn't break the row. 0 is at once. A site counts with everything under it: `shop.example` is also `www.shop.example`. An app is meant when its name contains `app`, in any capitals |
+| `word` | `words`, `in` (a list, each with `sites` or `app` as for `web`; left out for any) | The words, exactly as they stand and in any capitals, are in the window in front. The program reads that window with Windows' own text reader every few seconds, whether screenshots are on or not, and keeps nothing of what it read |
+| `idle` | `minutes` | That many minutes passed without input, once for each pause |
+| `hours` | `from`, `to` | There is input inside these hours, once between each `from` and the `to` after it |
+| `usb` | `kinds`: `storage`, `printing`, `scanning` | One of them is used |
+| `signin` | `tries`, `minutes` | So many sign-ins failed within so many minutes |
+| `clip` | `words` | Text is copied that has the words in it, exactly as they stand and in any capitals. Only while the setting `clipboard` is true |
+
+A rule that has fired fires again only after what it watches for was over. Nothing fires during Private time.
+
+`do` says what happens on the PC: `screenshot: true` (one, of each screen), `screenshots` (one each minute, for so many minutes), `record` (a clip of so many minutes, of the screen with the window in front), `warn: true` (Interactive mode only: the warning window of 03-screens.md section 12), `block: true` (with `web` only, comes with M18) and `lock: true` (locks Windows). Everything else that a rule does, such as telling people or noting where the PC is, is the site's work.
+
+**A `word` rule** starts its clip half a minute before the word was read, when the program still holds that. The words themselves are never sent.
 
 ### Commands in the reply
 
 `commands` is a list of what to do now besides the settings. It is left out when there is nothing. The site says it again at each check-in until it is done, so the program does each one once.
+
+`timerRunning` stands beside it, only for a PC with a rule that has `noTimer`: whether the person's task timer runs now.
 
 | Command | Parts | What the program does |
 |---|---|---|
@@ -63,6 +99,7 @@ For an account: `record` (false: capture nothing there), `mode` (`interactive` s
 | `live_start` | `id`, `video`, `screen`, `seconds`, and for video `sound`, `offerNo`, `offer`, `servers` | Shows that screen to someone who watches it now, see "Live view" below |
 | `capture_now` | `id`, `screen` | Takes a screenshot of that screen now and sends it with `upload-link`, with this `id` and the `reason` `on_demand`. It comes for 3 minutes, or until the picture is there |
 | `alert` | `id`, `at`, `title`, `text` | Shows this alert to the Interactive person who is at the PC, see "Alerts and the idle question" below |
+| `rule` | `id`, `type`, `do` | Does what a rule says that the site judged, see "When a rule fired" below |
 | `uninstall` | `id` | The removal with that `id` was approved on the site. Removes the program as under "Removing the program" |
 
 A PC hears of an update only when it is that PC's turn: 5% of the PCs first, all of them after a clean day. A PC that was told an hour ago and hasn't checked in since the first 10 minutes counts as silent, and too many of those stop the update for everyone. So the program checks in as soon as it runs again. It leaves a command that it doesn't know alone.
@@ -74,7 +111,7 @@ All parts but `batchId` and `events` may be left out. At most 120 batches an hou
 | Part | At most | What it is |
 |---|---|---|
 | `batchId` | | An id of its own for the batch |
-| `events` | 500 | `id`, `kind` (only `tamper` today), `at` |
+| `events` | 500 | `id`, `kind` (only `tamper` today), `at`, and `how`: `stopped`, or `blocked` when an antivirus or a firewall held the program back. Left out means `stopped` |
 | `minutes` | 1,500 | One for each minute that is over |
 | `apps` | 1,000 | What was in front, and when |
 | `hardware` | | At the first upload after a start, when it changes, and when a check-in says `record: true` for the first time. Before the PC is set up it isn't kept |
@@ -82,6 +119,7 @@ All parts but `batchId` and `events` may be left out. At most 120 batches an hou
 | `prints` | 500 | Each print job. At most 2,000 an hour from one PC |
 | `usb`, `scans`, `clipboard`, `network`, `signIns`, `privateTimes` | 500 each | What happened on the PC, see "The other logs". At most 2,000 an hour from one PC, all six together |
 | `disputes`, `idleAnswers` | 50, 100 | What an Interactive person said on the PC, see "Alerts and the idle question" |
+| `ruleFires`, `ruleAnswers` | 100 each | What rules did, see "When a rule fired" |
 
 **Times** are server time: the program corrects its own clock with the `serverTime` of the last check-in. A minute or an app older than 10 days, or in the future, is refused. So is what comes after 10,000 apps from one PC in a day.
 
@@ -193,6 +231,24 @@ An alert can be disputed once, here or on the site. At most 50 in a batch. A dis
 
 The manager sees the answer on that person's day. It changes no figure: idle stays idle. At most 100 in a batch, and 500 an hour from one PC. The site refuses one that began in Private time.
 
+### When a rule fired
+
+The program does its part at once, also without internet, and says so in the next `upload-batch`, which is sent at once, in `ruleFires`:
+
+| Part | What it is |
+|---|---|
+| `id` | An id of its own, the same each time it is sent. The pictures and the clip name it as `fire` |
+| `rule` | The `id` of the rule |
+| `account` | The fingerprint of the account in use |
+| `at` | When it fired |
+| `what` | For `web` the site or the app that it was, for `usb` the device. Left out otherwise: a word that was seen or copied is never sent |
+
+At most 100 in a batch, and 300 an hour from one PC. After that the whole batch gets 429, so send them in a batch without anything else: then only they wait. The site refuses one that can't be right: the rule doesn't cover that person, it was off or over, or it was Private time. Several within 10 minutes are one alert.
+
+**"This is for work"** on the warning goes in `ruleAnswers`: `id`, `account`, `fire` (the `id` above) and `note` (at most 200 characters, left out when it is empty). At most 100 in a batch. The alert then says so.
+
+**What the site judged** comes as the command `rule`: `id`, `type` and `do`. The program does what `do` says, once for each `id`, and names that `id` as `fire`. It comes for 10 minutes. It sends no `ruleFires` for it. During Private time it takes no picture and no clip for it, and does only `warn` and `lock`.
+
 ## `upload-link` and `media-done`, for each screenshot
 
 Pictures don't go through the site. For each one the program:
@@ -212,7 +268,8 @@ After 1,500 links within an hour a PC gets no more for 10 minutes, and the answe
 | `screen` | The number of the screen, from 1 to 16. The main screen is 1 |
 | `bytes`, `smallBytes` | The exact sizes. At most 10,000,000 and 200,000 |
 | `blurred` | Whether the PC blurred it, because its settings say so. Both files are then blurred |
-| `reason` | `schedule`, `rule` or `on_demand`. The last one is taken only with the `id` of a `capture_now` command, of the screen it named, at most 5 minutes after it was asked for, and while the same person is there |
+| `reason` | `schedule`, `rule` or `on_demand`. The last one is taken only with the `id` of a `capture_now` command, of the screen it named, at most 5 minutes after it was asked for, and while the same person is there. `rule` only with `fire` |
+| `fire` | For `rule`: the `id` of the time that the rule fired, which has to arrive first. One picture of each screen, or one each minute for as long as the rule says |
 
 Both files are WebP (04-architecture.md section 21). The longest side of the picture is at most 1,920 pixels, at about 150 KB, and the small one is 320 pixels wide.
 
@@ -231,13 +288,14 @@ The program reads the picture before it says `media-done`, because the text can'
 
 No screenshot is taken while the screen is locked or during Private time. The site shows a locked screen from the minutes.
 
-## `clip-link`, for a recording that was asked for
+## `clip-link`, for a recording that was asked for or that a rule makes
 
 A clip goes the same way as a screenshot: ask for a link, send the file with a `PUT` and `Content-Type: video/mp4`, then say `media-done` with the same `id`.
 
 | Part | What it is |
 |---|---|
-| `id` | The `id` of the `record` command |
+| `id` | The `id` of the `record` command. For a rule an id of its own |
+| `fire` | Only for a rule: the `id` of the time that it fired. One clip for each |
 | `at` | When the clip starts, in server time. At most 11 minutes after the PC first heard of it |
 | `account` | The fingerprint of the account in use when it starts |
 | `seconds` | How long it became: 1 to 610 |

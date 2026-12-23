@@ -80,6 +80,7 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/set-import": { trail: [], title: "Import from spreadsheet", menu: "module" },
   "/set-audit": { trail: ["Settings", "Audit Trail"], title: "Audit Trail", menu: "settings" },
   "/mon-capture": { trail: ["Settings", "Rule Settings", "Monitoring"], title: "Capture Settings", menu: "settings" },
+  "/mon-rules": { trail: ["Settings", "Rule Settings", "Monitoring"], title: "Rules", menu: "settings" },
   "/mon-alertrules": { trail: ["Settings", "Rule Settings", "Monitoring"], title: "Alert Rules", menu: "settings" },
   "/mon-shifts": { trail: ["Settings", "Rule Settings", "Monitoring"], title: "Shifts and Breaks", menu: "settings" },
   "/work-home": { trail: [], title: "Work dashboard", menu: "work" },
@@ -128,6 +129,8 @@ function placeOf(path: string, words: Words): Place {
     };
   const report = reportNamed(/^\/report[-/](.+)$/i.exec(path)?.[1] ?? "");
   if (report) return { trail: ["Reports"], title: aboutReports(words)[report][0], menu: "module", link: reportsPage };
+  if (/^\/rule[-/]/i.test(path))
+    return { trail: ["Settings", "Rule Settings", "Rules"], title: "Rule", menu: "settings", link: "/mon-rules" };
   if (/^\/tpl[-/]/.test(path))
     return { trail: ["Settings", "Template Master"], title: "Template", menu: "settings", link: "/set-templates" };
   const project = projectCode(/^\/project[-/](.+)$/i.exec(path)?.[1] ?? "");
