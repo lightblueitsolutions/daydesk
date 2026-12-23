@@ -600,6 +600,7 @@ describe("the scheduled jobs", () => {
         "recordings",
         "recurring",
         "report_schedules",
+        "retention",
         "rollout",
         "rules",
         "slices",

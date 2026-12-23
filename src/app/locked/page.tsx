@@ -4,6 +4,9 @@ import { ThemeButton } from "@/frame/theme";
 import { asPerson, run } from "@/lib/database/clients";
 import { siteHost } from "@/lib/database/visitor";
 import { day, money } from "@/lib/formats";
+import { getExport } from "@/modules/export/data";
+import { ExportState } from "@/modules/export/state";
+import { StartExport } from "@/modules/export/start";
 import { signOut } from "@/modules/sign-in/actions";
 import { BesideBrand } from "@/modules/sign-in/card";
 import { Button, ButtonLink } from "@/ui/button";
@@ -24,6 +27,7 @@ export default async function LockedPage() {
   const [notice, host] = await Promise.all([run<Notice | null>(await asPerson(), "lock_notice"), siteHost()]);
   // Unlocked in the meantime, or signed out. The first page knows which.
   if (!notice) redirect("/");
+  const page = notice.contact ? await getExport() : undefined;
   const { company, contact, records_until, invoice } = notice;
   return (
     <BesideBrand
@@ -49,7 +53,9 @@ export default async function LockedPage() {
                 <span className="mono">{money(invoice.amount, invoice.currency)}</span> · due {day(invoice.due_on)}
               </p>
             )}
-            <p className="small muted">Contact DayDesk to {invoice ? "pay" : "unlock"}.</p>
+            <p className="small muted">
+              Contact DayDesk to {invoice ? "pay" : "unlock"}. Data export stays available to the Super Admin.
+            </p>
             <div className="row">
               <ButtonLink
                 look="main"
@@ -57,7 +63,9 @@ export default async function LockedPage() {
               >
                 Contact DayDesk
               </ButtonLink>
+              {!page?.running && <StartExport />}
             </div>
+            {page && <ExportState page={page} />}
           </>
         ) : (
           // words-ok: a locked company's own words are closed too

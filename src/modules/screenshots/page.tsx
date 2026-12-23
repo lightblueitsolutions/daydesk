@@ -5,6 +5,8 @@ import { useEffect, useOptimistic, useRef, useState, useTransition } from "react
 import { clockIn, dayLabel } from "@/modules/activity/day";
 import { DayPicker } from "@/modules/activity/day-picker";
 import { Axis } from "@/modules/activity/timeline";
+import { ExportShots } from "@/modules/export/media-popup";
+import { periodWords } from "@/modules/retention/retention";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { Chips } from "@/ui/chips";
@@ -43,23 +45,32 @@ export const NoShots = () => (
   </>
 );
 
-type Props = ShotsDay & { day: string; today: string; mayBlur: boolean; mayRead: boolean };
+type Props = ShotsDay & {
+  day: string;
+  today: string;
+  mayBlur: boolean;
+  mayRead: boolean;
+  /** Whether the reader may take pictures out of DayDesk, and recordings with them. */
+  mayExport: boolean;
+  mayRecordings: boolean;
+};
 type Open = { at: string; replay?: boolean; on: string };
 /** A little under the 5 minutes that a link works. */
 const LINKS_WORK = 280_000;
 
 /** One hour of one day of one person's screenshots. The times are those of the person's own place. */
-export function Shots({ day, today, mayBlur, mayRead, ...of }: Props) {
+export function Shots({ day, today, mayBlur, mayRead, mayExport, mayRecordings, ...of }: Props) {
   const router = useRouter();
   const { location } = useTerms();
   const [, start] = useTransition();
-  const [who, showWho] = useOptimistic(of.key);
+  const [who, showWho] = useOptimistic(of.who);
   const { from, to } = hoursShown(of.hours, of.hour);
   const [hour, showHour] = useOptimistic(of.hour);
   const [screen, setScreen] = useState("all");
   const [open, setOpen] = useState<Open>();
+  const [exporting, setExporting] = useState(false);
   // The browser's Back button can bring another hour under an open picture.
-  const place = `${of.key} ${day} ${of.hour}`;
+  const place = `${of.who} ${day} ${of.hour}`;
   if (open && open.on !== place) setOpen(undefined);
 
   // A small picture loads when it comes into view. If its link has ended by then, all get new ones.
@@ -76,7 +87,7 @@ export function Shots({ day, today, mayBlur, mayRead, ...of }: Props) {
   const goTo = (next: number) =>
     start(() => {
       showHour(next);
-      router.push(shotsAddress(of.key, day, next), { scroll: false });
+      router.push(shotsAddress(of.who, day, next), { scroll: false });
     });
   const nameOf = (one: { pc: string; screen: number }) => `${one.pc} · Screen ${one.screen}`;
   // Another day can have other screens.
@@ -110,7 +121,12 @@ export function Shots({ day, today, mayBlur, mayRead, ...of }: Props) {
                 </option>
               ))}
             </select>
-            <DayPicker day={day} today={today} who={of.key} />
+            <DayPicker day={day} today={today} who={of.who} />
+            {mayExport && (
+              <Button icon="download" onClick={() => setExporting(true)}>
+                Export
+              </Button>
+            )}
           </>
         }
       />
@@ -137,7 +153,7 @@ export function Shots({ day, today, mayBlur, mayRead, ...of }: Props) {
           <EmptyState
             text={
               of.expired
-                ? "Screenshots older than 3 years are deleted under your retention setting."
+                ? `Screenshots older than ${periodWords(of.expired)} are deleted under your retention setting.`
                 : "No screenshots for this day."
             }
           />
@@ -242,7 +258,24 @@ export function Shots({ day, today, mayBlur, mayRead, ...of }: Props) {
           timeZone={of.time_zone}
           mayBlur={mayBlur}
           mayRead={mayRead}
+          onExport={
+            mayExport
+              ? () => {
+                  setOpen(undefined);
+                  setExporting(true);
+                }
+              : undefined
+          }
           onClose={() => setOpen(undefined)}
+        />
+      )}
+      {exporting && (
+        <ExportShots
+          who={of.who}
+          day={day}
+          hour={of.hour}
+          mayRecordings={mayRecordings}
+          onClose={() => setExporting(false)}
         />
       )}
     </>

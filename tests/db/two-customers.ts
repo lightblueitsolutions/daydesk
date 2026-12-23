@@ -470,6 +470,7 @@ export async function createCustomer(query: Query, name: string, orgId: string):
      insert into public.email_recipients (entity_id, report_schedule_id, user_id) select $1, id, $2 from schedule`,
     [id, people.owner.id],
   );
+  await query("insert into public.retention_settings (entity_id, kind, months) values ($1, 'screenshot', 36)", [id]);
   await query(
     "insert into public.import_jobs (id, entity_id, asked_by, kind, state, found, good) values (gen_random_uuid(), $1, $2, 'apps', 'done', 1, 1)",
     [id, people.owner.id],

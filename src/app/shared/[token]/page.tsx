@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { viewLink } from "@/lib/file-store/store";
 import { openShared } from "@/modules/reports/data";
@@ -10,7 +11,7 @@ export const metadata: Metadata = { title: "Shared report", robots: { index: fal
 export const instant = false;
 
 /** The link in an email about a scheduled report to someone outside the company. It opens the file, for 7 days. A colleague
- * without reports of their own comes to /shared/ended when theirs is over. */
+ * without reports of their own comes to /shared/ended when theirs is over, and whoever exported screenshots to /shared/export. */
 export default async function SharedPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   let link: string | undefined;
@@ -23,6 +24,19 @@ export default async function SharedPage({ params }: { params: Promise<{ token: 
     waits = true;
   }
   if (link) redirect(link);
+  if (token === "export")
+    return (
+      <BesideBrand>
+        <CardHead title="Exported screenshots" />
+        <div className="cb stack">
+          <p>
+            This file can&apos;t be opened any more. It stays for 24 hours, and only while you may see these
+            screenshots. Make a new one on the <Link href="/mon-shots">Screenshots page</Link>.
+          </p>
+        </div>
+        <CardFoot />
+      </BesideBrand>
+    );
   return (
     <BesideBrand>
       <CardHead title="Shared report" />

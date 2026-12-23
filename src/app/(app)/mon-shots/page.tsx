@@ -49,6 +49,8 @@ export default async function ShotsPage({ searchParams }: { searchParams: Promis
         today={today}
         mayBlur={me.super_admin}
         mayRead={me.rights.includes("screen_text.view")}
+        mayExport={me.rights.includes("media.export")}
+        mayRecordings={me.rights.includes("recordings.view")}
       />
     </Suspense>
   );
@@ -61,11 +63,13 @@ type Chosen = {
   today: string;
   mayBlur: boolean;
   mayRead: boolean;
+  mayExport: boolean;
+  mayRecordings: boolean;
 };
 
 async function One({ who, day, hour, ...how }: Chosen) {
   const found = await getShotsDay(who, day, hour);
   if (!found) return <NotFound home={shotsPage} />;
-  if (!found.key) return <NoShots />;
+  if (!found.who) return <NoShots />;
   return <Shots {...found} day={day} {...how} />;
 }

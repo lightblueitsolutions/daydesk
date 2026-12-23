@@ -1,4 +1,5 @@
 import "server-only";
+import { patiently } from "@/lib/patiently";
 import { storeOrigin } from "./address";
 import { signedLink } from "./sign";
 
@@ -74,6 +75,82 @@ export async function saveFile(path: string, type: string, file: Buffer<ArrayBuf
     20 + Math.ceil(file.length / 1_000_000),
   );
   if (!answer.ok) throw new Error("The file store has no such place");
+}
+
+/** A large file piece by piece, or nothing when it is gone. Whoever reads it has 4 minutes. */
+export async function openFile(path: string): Promise<AsyncIterable<Uint8Array> | undefined> {
+  const answer = await ask(viewLink(path), { method: "GET" }, 240);
+  return answer.ok && answer.body ? answer.body : undefined;
+}
+/** A small file at once, or nothing when it is gone. */
+export async function readIfThere(path: string) {
+  const answer = await ask(viewLink(path), { method: "GET" }, 60);
+  return answer.ok ? Buffer.from(await answer.arrayBuffer()) : undefined;
+}
+
+/** The store wants pieces of one size, and 10,000 at most. */
+const PIECE = 16 * 1024 * 1024;
+const PIECES_AT_ONCE = 3;
+
+/** Saves a file while it is being made, so that it never stands in memory. Answers how many bytes it has. When it breaks
+ * off, nothing is there: the store throws the pieces away after 7 days. */
+export async function saveLarge(path: string, type: string, file: AsyncIterable<Uint8Array>) {
+  const send = async (method: "PUT" | "POST", query: Record<string, string>, how: RequestInit = {}) => {
+    const headers = query.uploads === "" ? { "content-type": type } : undefined;
+    const answer = await ask(
+      linkTo(path, method, everydayKeys(), { query, headers }),
+      { ...how, method, headers },
+      100,
+    );
+    if (!answer.ok) throw new Error("The file store has no such place");
+    return answer;
+  };
+  const begun = await patiently(() => send("POST", { uploads: "" }));
+  const uploadId = /<UploadId>([^<]+)<\/UploadId>/.exec(await begun.text())?.[1];
+  if (!uploadId) throw new Error("The file store didn't begin the file");
+
+  const pieces: Promise<string>[] = [];
+  let bytes = 0;
+  const sendPiece = async (body: Buffer<ArrayBuffer>) => {
+    bytes += body.length;
+    // Only the last few can still be on their way.
+    await pieces.at(-PIECES_AT_ONCE);
+    const partNumber = String(pieces.length + 1);
+    const piece = patiently(async () => {
+      const tag = (await send("PUT", { partNumber, uploadId }, { body })).headers.get("etag");
+      if (!tag) throw new Error("The file store didn't take a piece");
+      return tag;
+    });
+    // It is looked at later. Until then nobody waits for it.
+    piece.catch(() => undefined);
+    pieces.push(piece);
+  };
+  let ready: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of file) {
+    ready.push(part);
+    size += part.length;
+    if (size < PIECE) continue;
+    const whole = Buffer.concat(ready);
+    let from = 0;
+    for (; size - from >= PIECE; from += PIECE) await sendPiece(whole.subarray(from, from + PIECE));
+    ready = [Buffer.from(whole.subarray(from))];
+    size -= from;
+  }
+  if (size || !pieces.length) await sendPiece(Buffer.concat(ready));
+  const tags = await Promise.all(pieces);
+  const list = tags
+    .map((tag, place) => `<Part><PartNumber>${place + 1}</PartNumber><ETag>${tag}</ETag></Part>`)
+    .join("");
+  const answer = await send(
+    "POST",
+    { uploadId },
+    { body: `<CompleteMultipartUpload>${list}</CompleteMultipartUpload>` },
+  );
+  // It can say 200 first and fail afterwards.
+  if (!(await answer.text()).includes("CompleteMultipartUploadResult"))
+    throw new Error("The file store didn't keep the file");
+  return bytes;
 }
 
 /** A file that is gone already counts as deleted. */

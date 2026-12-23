@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { expectEasyToUse } from "./easy-to-use";
 import { hash, newPc, send, tell } from "./made-up-pc";
 import { newCustomer, signIn, sql } from "./people";
 import { fileStore } from "./stand-ins";
@@ -121,6 +122,19 @@ test("a clip that was asked for is made by the PC, listed and played", async ({ 
     customer.id,
   ]);
   expect(seen).toEqual([{ detail: "REC-001" }, { detail: "REC-001" }, { detail: "REC-001" }]);
+
+  // Taking it out of DayDesk is a right of its own, and is noted too.
+  await row.getByRole("button", { name: "Export REC-001" }).click();
+  await expectEasyToUse(page, "Export a clip");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("dialog").getByRole("button", { name: "Export", exact: true }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("REC-001.mp4");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(
+    await sql("select detail from public.audit_log where entity_id = $1 and action = 'Media export'", [customer.id]),
+  ).toEqual([{ detail: "Exported recording REC-001" }]);
 });
 
 test("an Admin without the right is told so, and sees a lock in the menu", async ({ page }) => {

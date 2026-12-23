@@ -369,7 +369,7 @@ const shots = (page: ReactNode): Scene => ({
   place: { trail: [], title: "Screenshots", link: "/mon-shots" },
   page,
 });
-const shotsDay = (day: ShotsDay) => shots(<Shots {...day} {...demoDay} mayBlur mayRead />);
+const shotsDay = (day: ShotsDay) => shots(<Shots {...day} {...demoDay} mayBlur mayRead mayExport mayRecordings />);
 const shotsState = (state: ReactNode) =>
   shots(
     <>
@@ -387,8 +387,8 @@ const recordings = (page: ReactNode): Scene => ({
 const recordingsList = (clips: Clips) =>
   recordings(
     <>
-      <RecordingsHead />
-      <Recordings {...clips} page={1} today={demoDay.today} opensPcs />
+      <RecordingsHead kept="6 months" />
+      <Recordings {...clips} page={1} today={demoDay.today} opensPcs mayExport />
     </>,
   );
 const recordingsState = (state: ReactNode) =>

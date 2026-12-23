@@ -144,7 +144,7 @@ test("what the prototype doesn't show: more than fits on a page, and images that
   await openScene(page, "prints-odd", "light", desktop);
   await expectEasyToUse(page, "Print jobs, odd");
   await expect(page.getByRole("row", { name: /22 Dec 11:39|11:39/ })).toContainText("Not sent by the PC yet.");
-  await expect(page.getByRole("row", { name: /PC-016/ })).toContainText("Deleted after 1 year.");
+  await expect(page.getByRole("row", { name: /PC-016/ })).toContainText("Deleted under your retention setting.");
 });
 
 test("what the prototype doesn't show: logs that go on after a switch was turned off, and what isn't known", async ({
