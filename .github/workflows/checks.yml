@@ -128,16 +128,6 @@ jobs:
           $result = Get-Content "$env:RUNNER_TEMP\trial\m2\result.json" -Raw
           Write-Output $result
           if (($result | ConvertFrom-Json).verdict -ne 'PASS') { exit 1 }
-      - name: Pictures in the log (temporary)
-        if: always()
-        shell: powershell
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          Get-ChildItem "$env:RUNNER_TEMP\trial" -Recurse -Filter *.png | ForEach-Object {
-            $i = [Drawing.Image]::FromFile($_.FullName); $m = New-Object IO.MemoryStream; $i.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
-            $b = [Convert]::ToBase64String($m.ToArray())
-            "PIC $($_.Name) start"; for ($n = 0; $n -lt $b.Length; $n += 4000) { "PIC " + $b.Substring($n, [Math]::Min(4000, $b.Length - $n)) }; "PIC end"
-          }
       # Pictures of the windows and what the stand-in server heard. All of it is made up.
       - uses: actions/upload-artifact@v6
         if: always()
