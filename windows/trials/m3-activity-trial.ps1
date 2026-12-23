@@ -12,6 +12,7 @@ $answers = Join-Path $OutFolder 'answers.json'
 $company = 'Trial Company Private Limited'
 $title = 'This PC is monitored'
 $pages = $null
+$pictures = 0
 
 Add-Type @'
 using System; using System.Runtime.InteropServices; using System.Threading;
@@ -83,14 +84,22 @@ try {
     $chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
     $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
     $firefox = "$env:ProgramFiles\Mozilla Firefox\firefox.exe"
+    # Without the questions that Firefox asks the first time.
+    $fresh = Join-Path $env:TEMP 'three'
+    New-Item -ItemType Directory -Force $fresh | Out-Null
+    Set-Content (Join-Path $fresh 'user.js') @(
+        'termsofuse.bypassNotification', 'browser.shell.didSkipDefaultBrowserCheckOnFirstRun' | ForEach-Object { "user_pref(`"$_`", true);" }
+        'browser.preonboarding.enabled', 'browser.aboutwelcome.enabled', 'browser.shell.checkDefaultBrowser', 'datareporting.policy.dataSubmissionEnabled' |
+            ForEach-Object { "user_pref(`"$_`", false);" })
     foreach ($visit in @(
         @($chrome, ($common + "--user-data-dir=$env:TEMP\one" + $url)), @($chrome, ($common + "--user-data-dir=$env:TEMP\one" + '--incognito' + $url)),
         @($edge, ($common + "--user-data-dir=$env:TEMP\two" + $url)), @($edge, ($common + "--user-data-dir=$env:TEMP\two" + '--inprivate' + $url)),
-        @($firefox, @($url)), @($firefox, @('-private-window', $url)))) {
+        @($firefox, @('-profile', $fresh, $url)), @($firefox, @('-profile', $fresh, '-private-window', $url)))) {
         Start-Process $visit[0] -ArgumentList $visit[1]
         Start-Sleep -Seconds 12
+        $pictures++
+        Save-Screen "browser-$pictures.png"
     }
-    Save-Screen 'browsers.png'
     Send-Now
 
     $facts.keys = Get-Total 'keys'
@@ -100,7 +109,7 @@ try {
     $facts.minutes = @(Get-Uploads 'minutes')
     $checks['each minute comes once'] = @($facts.minutes | Group-Object at | Where-Object Count -gt 1).Count -eq 0 -and $facts.minutes.Count -ge 1
     $facts.apps = @(Get-Uploads 'apps' | ForEach-Object { "$($_.from.Substring(11, 8)) $($_.to.Substring(11, 8)) $($_.app) | $($_.title) | $($_.address) | $($_.privateWindow)" })
-    $checks['Notepad is there with its title'] = (Get-App 'Notepad' $false | Where-Object { $_.title -match 'Notepad' }).Count -ge 1
+    $checks['Notepad is there with its title'] = @(Get-App 'Notepad' $false | Where-Object { $_.title -match 'Notepad' }).Count -ge 1
     foreach ($browser in 'Google Chrome', 'Microsoft Edge', 'Firefox') {
         $checks["$browser shows the page and its address"] =
             @(Get-App $browser $false | Where-Object { $_.title -match 'Shipping bill' -and $_.address -match 'localhost:8099/bill.html\?bill=77120' }).Count -ge 1
@@ -113,7 +122,7 @@ try {
     for ($i = 1; $i -lt $times.Count; $i++) { if ([datetimeoffset]$times[$i].from -lt [datetimeoffset]$times[$i - 1].to) { $overlaps++ } }
     $checks['no two apps at the same time'] = $overlaps -eq 0
     # The letters were typed in the order of the alphabet, so any trace of them would show.
-    $checks['nowhere is it kept which keys they were'] = -not (Select-String -Path $log, "$dataFolder\program.log" -Pattern 'abcdef' -ErrorAction SilentlyContinue)
+    $checks['nowhere is it kept which keys they were'] = -not (Get-ChildItem $log, "$dataFolder\program.log" -ErrorAction SilentlyContinue | Select-String -Pattern 'abcdef')
 
     [Hands]::LockWorkStation() | Out-Null
     Start-Sleep -Seconds 125

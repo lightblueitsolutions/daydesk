@@ -43,7 +43,7 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
             }
 
             Advance();
-            Close();
+            Close(clock.ServerNow());
             _front = person;
         }
     }
@@ -75,7 +75,7 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
             Advance();
             if (!IsSeen)
             {
-                Close();
+                Close(clock.ServerNow());
             }
 
             if (_part is not null && time.GetElapsedTime(_partAt) >= PartLasts)
@@ -91,7 +91,7 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
         lock (_gate)
         {
             Advance();
-            Close();
+            Close(clock.ServerNow());
             EndMinute();
             Finish();
         }
@@ -132,7 +132,7 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
         if (passed > LongestGap)
         {
             // The PC slept. That time belongs to nobody.
-            Close();
+            Close(now);
             passed = TimeSpan.Zero;
         }
 
@@ -176,7 +176,7 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
         var now = clock.ServerNow();
         if (window is null)
         {
-            Close();
+            Close(now);
             return;
         }
 
@@ -188,19 +188,20 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
                 return;
             }
 
-            var sameApp = _open.App == window.App && _open.PrivateWindow == window.IsPrivate;
+            var isUnknown = _open is { Title: null, Address: null };
+            var sameApp = _open.App == window.App && (isUnknown || _open.PrivateWindow == window.IsPrivate);
             if (sameApp && now - _open.From < Settles)
             {
-                _open = _open with { Title = window.Title, Address = window.Address };
+                _open = _open with { Title = window.Title, Address = window.Address, PrivateWindow = window.IsPrivate };
                 return;
             }
 
-            if (sameApp && !MayChangeTitle())
+            if (sameApp && _open.PrivateWindow == window.IsPrivate && !MayChangeTitle())
             {
                 return;
             }
 
-            Close();
+            Close(now);
         }
 
         _open = new AppPiece(Guid.NewGuid(), _front!.Account.Fingerprint, now, now, window.App, window.Title, window.Address, window.IsPrivate);
@@ -221,12 +222,12 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
     }
 
     /// <summary>Until now, or until it was last seen when that is too long ago.</summary>
-    private void Close()
+    private void Close(DateTimeOffset now)
     {
         if (_open is { } piece)
         {
             _open = null;
-            piece = IsSeen ? piece with { To = Later(piece.From, clock.ServerNow()) } : piece;
+            piece = IsSeen ? piece with { To = Later(piece.From, now) } : piece;
             if (piece.To > piece.From)
             {
                 _apps.Add(piece);
@@ -256,7 +257,7 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
     {
         var now = clock.ServerNow();
         var goesOn = IsSeen ? _open : null;
-        Close();
+        Close(now);
         var part = new ActivityPart([.. _minutes], [.. _apps]);
         if (!part.IsEmpty)
         {

@@ -149,6 +149,48 @@ public sealed class ActivityTests : IDisposable
     }
 
     [Fact]
+    public void One_app_ends_exactly_where_the_next_begins()
+    {
+        // Time goes on while the program works, also between two lines of it.
+        var time = new RestlessTime(_time);
+        var recorder = new Recorder(time, new ServerClock(time), _outbox);
+        recorder.SetFront(At(Asha));
+        for (var i = 0; i < 300; i++)
+        {
+            _time.Advance(TimeSpan.FromSeconds(1));
+            recorder.Seen(Asha, new Sample(0, 0, false, i / 10 % 2 == 0 ? Excel : Site));
+            recorder.Tick();
+        }
+
+        recorder.Stop();
+        var apps = _outbox.Waiting(Start).SelectMany(n => _outbox.Read(n)!.Apps).ToList();
+        Assert.Equal(31, apps.Count);
+        Assert.Equal(apps.Skip(1).Select(a => a.From), apps.SkipLast(1).Select(a => a.To));
+    }
+
+    private sealed class RestlessTime(FakeTimeProvider real) : TimeProvider
+    {
+        private long _more;
+
+        public override long TimestampFrequency => real.TimestampFrequency;
+
+        public override DateTimeOffset GetUtcNow() => real.GetUtcNow().AddTicks(++_more);
+
+        public override long GetTimestamp() => real.GetTimestamp() + ++_more;
+    }
+
+    [Fact]
+    public void A_window_that_turns_out_to_be_private_a_moment_later_is_one_piece()
+    {
+        _recorder.SetFront(At(Asha));
+        Live(1, Asha, new FrontWindow("Google Chrome"));
+        Live(30, Asha, Site with { IsPrivate = true });
+
+        var piece = Assert.Single(Kept().Apps);
+        Assert.Equal((null, Site.Address, true), (piece.Title, piece.Address, piece.PrivateWindow));
+    }
+
+    [Fact]
     public void A_title_that_comes_a_moment_after_its_window_belongs_to_it()
     {
         _recorder.SetFront(At(Asha));
