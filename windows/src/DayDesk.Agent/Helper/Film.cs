@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using DayDesk.Agent.Core;
 using SkiaSharp;
@@ -199,7 +200,14 @@ internal sealed unsafe partial class Film : IDisposable
 
     private static void** Table(nint thing) => *(void***)thing;
 
-    private static void Check(int result) => Marshal.ThrowExceptionForHR(result);
+    /// <summary>The line is all that tells one step from another in the log of a PC that nobody can look at.</summary>
+    private static void Check(int result, [CallerLineNumber] int line = 0)
+    {
+        if (result < 0)
+        {
+            throw new COMException($"in line {line} of Film", result);
+        }
+    }
 
     [LibraryImport("mfplat.dll")]
     private static partial int MFStartup(int version, int flags);
