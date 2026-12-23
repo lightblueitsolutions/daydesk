@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getCaptureSettings } from "@/modules/capture/data";
+import { getCaptureSettings, getCaptureSwitches } from "@/modules/capture/data";
 import { CaptureSettingsPage } from "@/modules/capture/settings";
 import { openSettings } from "@/modules/settings/server";
 
@@ -8,5 +8,6 @@ export const instant = false;
 
 export default async function CapturePage() {
   await openSettings("/mon-capture");
-  return <CaptureSettingsPage {...await getCaptureSettings()} />;
+  const [settings, switches] = await Promise.all([getCaptureSettings(), getCaptureSwitches()]);
+  return <CaptureSettingsPage {...settings} liveSound={switches.live_sound} />;
 }

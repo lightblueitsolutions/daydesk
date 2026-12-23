@@ -2,7 +2,7 @@ import type { Shot, ShotsDay } from "@/modules/screenshots/shots";
 import { demoDay, demoPeople } from "./activity";
 
 /** A made-up window with a few grey lines, as a picture file. */
-const small =
+export const small =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAC4AgMAAADvSN35AAAADFBMVEX////o6OTJycOKioSvubD+AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAcElEQVRo3u3WsQnAIAAEQOs0rmbjfqmdzg20NhBQFKv7Aa7750P+JoW9AIFAIBA4gLH9pAKBQOBJ0GIDgcA74FNW8wKBqgcEWmygxQYCgdtdBgJVDwj0sYE+NhAIBAKBQCAQCAQCgUAgEAgEAoHA6XTc6QrKXsjupQAAAABJRU5ErkJggg==";
 
 const shot = (time: string, app: string, title: string, more: Partial<Shot> = {}): Shot => ({

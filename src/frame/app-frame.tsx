@@ -22,6 +22,7 @@ const master = (title: string): Place => ({ trail: ["Settings", "Master Settings
 const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], Place> => ({
   "/me-profile": { trail: [], title: "My profile", menu: "me" },
   "/mon-pcs": { trail: [], title: "All PCs", menu: "mon" },
+  "/mon-live": { trail: [], title: "Live view", menu: "mon" },
   "/mon-people": { trail: [], title: "People", menu: "mon" },
   "/mon-input": { trail: [], title: "Typing and mouse", menu: "mon" },
   "/mon-recordings": { trail: [], title: "Recordings", menu: "mon" },
@@ -128,6 +129,16 @@ const menus: Record<Place["menu"], (facts: MenuFacts, words: Words) => Menu> = {
     sections: [
       ...(facts.monitors
         ? [
+            {
+              label: "Overview",
+              links: [
+                {
+                  href: "/mon-live",
+                  label: "Live view",
+                  icon: facts.rights.includes("live.start") ? ("grid" as const) : ("lock" as const),
+                },
+              ],
+            },
             {
               label: "People",
               links: [

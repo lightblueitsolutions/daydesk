@@ -239,7 +239,7 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M5 | `capture_settings` has a column for each kind of target, not one `target_id` | The database then checks that the target exists and belongs to the same customer | One column without that check |
 | 2026-12-23 | M5 | "Who or what" lists only what fits the chosen level and has no setting yet | A role can't be a person | The prototype's one list of everything |
 | 2026-12-23 | M5 | The example on Capture Settings names nobody | It has to be true for every customer | The prototype's Reshma and Thomas |
-| 2026-12-23 | M5 | Capture Settings has no "Other capture switches" yet: the clipboard and location switches come with M14, the sound switch with M6 | A switch that does nothing misleads | Showing them greyed |
+| 2026-12-23 | M6 | "Other capture switches" on Capture Settings has only the sound of live view: the clipboard and location switches come with M14 | A switch that does nothing misleads | Showing them greyed |
 | 2026-12-23 | M5 | One PC says how often screenshots are taken, and which level says so, only to people who may open Capture Settings | It shows less to others | Showing it to View Only |
 | 2026-12-23 | M5 | Links to the file store are signed by a small module of our own, tested against Amazon's published example | One signature doesn't need a whole kit, and there is nothing to keep up to date | Amazon's S3 kit |
 | 2026-12-23 | M5 | An upload link works only for a file of exactly the size and kind that was asked for | A copied device key can't fill the store with something else | Checking after the file arrived |
@@ -285,6 +285,23 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M20 | A form or comment that is sent again after a lost answer changes what the first one made | It must not be there twice, or lose the newer words | Keeping the first one silently |
 | 2026-12-23 | M20 | Work isn't given to people with the View Only role | They could never finish it | Offering everyone |
 | 2026-12-23 | M20 | Whoever makes a task watches it | As in the prototype | Nobody watches at first |
+| 2026-12-23 | M6 | The name of a PC's wake-up channel is kept in a table of its own that nobody reads, and changes with the PC's key | 04-architecture.md says only the server and that PC know it. People read the table of PCs | A column on `pcs` |
+| 2026-12-23 | M6 | A live view has ended when it is missing from the PC's commands | A stop that gets lost can't leave a PC sending | A `live_stop` command |
+| 2026-12-23 | M6 | The viewer's page asks every 2.5 seconds what is new, and a view ends 30 seconds after the page stops asking | A closed laptop must not keep watching, and there is no second channel to protect | A private channel for each viewer |
+| 2026-12-23 | M6 | "Keep watching" gets a new password for the relay | A password lasts 10 minutes. A live view can go on for longer | A password for hours |
+| 2026-12-23 | M6 | A live view belongs to the person who was at the PC when it started. It ends when someone else comes, in Private time, and when the screen locks | It shows less, and the audit trail then says whom it showed | Going on with whoever is there |
+| 2026-12-23 | M6 | The people whom the viewer may see decide, not only the PC. A tile on which someone else is says "Can't be watched right now" | On a Multi-user PC two people can have two managers | Watching everyone on a PC |
+| 2026-12-23 | M6 | No speaker sound from an employee's own PC, also with the company's switch on | It could come from a private account | The same for every PC |
+| 2026-12-23 | M6 | The Screenshot button is refused when screenshots are off for the person | That setting is a promise | Taking it all the same |
+| 2026-12-23 | M6 | Blur covers the fresh screenshots of a live view, but not its video | The setting is about pictures that are kept, and video isn't | Blurring video, in which nothing could be watched |
+| 2026-12-23 | M6 | Record can't be pressed under All screens | A recording is of one screen | Recording the first one |
+| 2026-12-23 | M6 | The Screenshot button says "saved" when the picture has arrived, not when it is pressed | It can fail | Saying so at once |
+| 2026-12-23 | M6 | When no PC is on, the empty state stands in the place of the wall | 03-screens.md: "No PCs are online right now." There is nothing to click | Only offline tiles |
+| 2026-12-23 | M6 | The wall holds 48 PCs a page, those that are on first | It stays fast with 2,000 PCs | One long wall |
+| 2026-12-23 | M6 | The time on a fresh screenshot has a dark ground, and on a phone it stands under the label | It has to be readable on any picture | Grey letters straight on the picture |
+| 2026-12-23 | M6 | The menu shows Live view without a number until "Working now" (M11) counts who is on | The number costs a count on every page | Counting twice |
+| 2026-12-23 | M6 | Closing a live view deletes its pictures at once, and again 10 minutes later | The PC's upload link could still have been open | Once |
+| 2026-12-23 | M6 | Live view has no pictures on preview links, and no PC is woken from them | They don't have the server's keys | Giving previews the keys |
 | 2026-12-23 | M5 | A clip is asked for on the site, and the PC hears it at its next check-in, or at once when it is woken (M6) | One way for all commands | A second channel |
 | 2026-12-23 | M5 | A second Record during a clip makes that clip longer, up to 10 minutes, on the screen it already shows. In its last 70 seconds the second one gets a clip of its own, which follows | "One clip covering both" in the PRD, and 10 minutes is the longest in 04-architecture.md section 21. The PC asks once a minute, so it could hear too late that the first goes on | Always one clip, with its end missing at times |
 | 2026-12-23 | M5 | When two people asked for the same clip and one of them stops, it goes on for as long as the other needs | Nobody loses what they asked for | The first one's stop ending it for both |

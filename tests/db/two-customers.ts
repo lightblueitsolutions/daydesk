@@ -212,6 +212,13 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     [...ofEmployee, ...inStores, orgId],
   );
   await query(
+    `insert into public.live_view_sessions (entity_id, pc_id, person_id, location_id, area_id, viewer_id, kind, started_at,
+       ends_at, ended_at, end_reason)
+     values ($1, $2, $3, $4, $5, $6, 'video', now() - interval '9 days', now() - interval '9 days', now() - interval '9 days',
+       'viewer')`,
+    [...ofEmployee, ...inStores, people.owner.id],
+  );
+  await query(
     `insert into public.daily_summaries (entity_id, person_id, day, state) values ($1, $2, current_date - 9, 'complete')`,
     [id, people.employee.id],
   );

@@ -24,9 +24,13 @@
           "record": true,
           "mode": "background",
           "privateTime": false,
-          "screenshots": { "everyMinutes": 15, "blur": false }
+          "screenshots": {
+            "everyMinutes": 15,
+            "blur": false
+          }
         }
-      }
+      },
+      "wakeChannel": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
     }
   },
   "uploadBatch": {
@@ -61,9 +65,20 @@
         "model": "OptiPlex 7010",
         "processor": "Intel Core i5-13500",
         "memoryMb": 16384,
-        "disks": [{ "gb": 512, "kind": "SSD" }],
+        "disks": [
+          {
+            "gb": 512,
+            "kind": "SSD"
+          }
+        ],
         "graphics": "Intel UHD 770",
-        "displays": [{ "inches": 24, "width": 1920, "height": 1080 }]
+        "displays": [
+          {
+            "inches": 24,
+            "width": 1920,
+            "height": 1080
+          }
+        ]
       },
       "notices": [
         {
@@ -74,8 +89,13 @@
         }
       ]
     },
-    "replyWhenAllIsKept": { "refused": [] },
-    "replyWhenMinutesAreRefused": { "refused": [], "refusedMinutes": ["2026-12-01T06:10:00+00:00"] }
+    "replyWhenAllIsKept": {
+      "refused": []
+    },
+    "replyWhenMinutesAreRefused": {
+      "refused": [],
+      "refusedMinutes": ["2026-12-01T06:10:00+00:00"]
+    }
   },
   "uploadLink": {
     "request": {
@@ -95,7 +115,9 @@
       "picture": "https://files.example/a-link-for-5-minutes",
       "small": "https://files.example/another-link-for-5-minutes"
     },
-    "replyWhenItIsThere": { "done": true }
+    "replyWhenItIsThere": {
+      "done": true
+    }
   },
   "record": {
     "command": {
@@ -115,12 +137,99 @@
       "screen": 1,
       "bytes": 11534336
     },
-    "reply": { "done": false, "type": "video/mp4", "clip": "https://files.example/a-link-for-5-minutes" },
-    "replyWhenItIsThere": { "done": true }
+    "reply": {
+      "done": false,
+      "type": "video/mp4",
+      "clip": "https://files.example/a-link-for-5-minutes"
+    },
+    "replyWhenItIsThere": {
+      "done": true
+    }
+  },
+  "live": {
+    "videoCommand": {
+      "name": "live_start",
+      "id": "5b1f0c7e-2a6d-4a57-8a39-1f0f5a6f3d10",
+      "video": true,
+      "screen": 1,
+      "seconds": 297,
+      "sound": false,
+      "offerNo": 1,
+      "offer": "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\n",
+      "servers": []
+    },
+    "picturesCommand": {
+      "name": "live_start",
+      "id": "5b1f0c7e-2a6d-4a57-8a39-1f0f5a6f3d10",
+      "video": false,
+      "screen": 1,
+      "seconds": 297
+    },
+    "shotCommand": {
+      "name": "capture_now",
+      "id": "c2b7f1f4-9e0f-4a7a-8a59-6b1a3c0d5e77",
+      "screen": 1
+    }
+  },
+  "liveAnswer": {
+    "request": {
+      "id": "5b1f0c7e-2a6d-4a57-8a39-1f0f5a6f3d10",
+      "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+      "offerNo": 1,
+      "answer": "v=0\r\no=- 2 1 IN IP4 127.0.0.1\r\n"
+    },
+    "requestWithoutVideo": {
+      "id": "5b1f0c7e-2a6d-4a57-8a39-1f0f5a6f3d10",
+      "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+      "refused": "no_video"
+    },
+    "reply": {
+      "goOn": true
+    },
+    "replyWhenItHasEnded": {
+      "goOn": false
+    }
+  },
+  "livePictures": {
+    "request": {
+      "id": "5b1f0c7e-2a6d-4a57-8a39-1f0f5a6f3d10",
+      "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+      "sent": [
+        {
+          "screen": 1,
+          "at": "2026-12-22T06:12:10.5+00:00"
+        }
+      ],
+      "pictures": [
+        {
+          "screen": 1,
+          "bytes": 48200
+        }
+      ]
+    },
+    "reply": {
+      "goOn": true,
+      "type": "image/webp",
+      "places": [
+        {
+          "screen": 1,
+          "picture": "https://files.example/a-link-for-5-minutes"
+        }
+      ]
+    },
+    "replyWhenItHasEnded": {
+      "goOn": false
+    }
   },
   "mediaDone": {
-    "request": { "id": "3d3c1b52-0f0a-4c39-9f1c-6a2f0e6d9a11" },
-    "reply": { "saved": true },
-    "replyWhenGivenUp": { "saved": false }
+    "request": {
+      "id": "3d3c1b52-0f0a-4c39-9f1c-6a2f0e6d9a11"
+    },
+    "reply": {
+      "saved": true
+    },
+    "replyWhenGivenUp": {
+      "saved": false
+    }
   }
 }

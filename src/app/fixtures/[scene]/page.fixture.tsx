@@ -34,6 +34,8 @@ import { OneProject } from "@/modules/work/project";
 import { ProjectList, ProjectsHead } from "@/modules/work/projects";
 import { OneTask } from "@/modules/work/task";
 import { AllTasksHead, TaskList } from "@/modules/work/tasks";
+import type { Wall } from "@/modules/live/live";
+import { LiveHead, LiveWall } from "@/modules/live/page";
 import { AllPcsHead } from "@/modules/pcs/head";
 import { PcList } from "@/modules/pcs/list";
 import { OnePc } from "@/modules/pcs/one";
@@ -46,8 +48,10 @@ import { SubscriptionPage } from "@/modules/subscription/page";
 import { RequestSeats } from "@/modules/subscription/request-seats";
 import { SupportHead } from "@/modules/support/head";
 import { SupportAccess } from "@/modules/support/panel";
+import { demoFour, demoWall, noWall, oddWall } from "../live";
+import { Four, One } from "../live-windows";
 import { demoClips, noClips, oddClips } from "../clips";
-import { demoShots, noShots, oddShots, shotsOff } from "../shots";
+import { demoShots, noShots, oddShots, shotsOff, small } from "../shots";
 import { demoSubscription } from "../subscription";
 
 async function createTeam(typed: FormData): Promise<SaveResult> {
@@ -187,6 +191,20 @@ const recordingsState = (state: ReactNode) =>
     </>,
   );
 
+const live = (page: ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "Live view", link: "/mon-live" },
+  page,
+});
+const liveWall = (wall: Wall, open?: ReactNode) =>
+  live(
+    <>
+      <LiveWall wall={wall} when={demoNow} page={1} />
+      {open}
+    </>,
+  );
+
 const personDay = (number: string) => {
   const person = demoPersonDay(number);
   return onePerson(person.name, <PersonDay opensShots person={person} when={demoNow} {...demoDay} />);
@@ -265,6 +283,32 @@ const scenes: Record<string, Scene> = {
   "people-loading": people(<LoadingState />),
   "people-empty": people(<PeopleList hidden={0} monitored={0} found={0} people={[]} {...demoDay} find="" page={1} />),
   "people-error": people(<FailedState text="Couldn't load people." />),
+  live: liveWall(demoWall),
+  "live-odd": liveWall(oddWall),
+  "live-empty": liveWall(noWall),
+  "live-loading": live(
+    <>
+      <LiveHead />
+      <LoadingState />
+    </>,
+  ),
+  "live-error": live(
+    <>
+      <LiveHead />
+      <FailedState text="Couldn't load the wall." />
+    </>,
+  ),
+  "live-right": live(
+    <>
+      <PageHead title="Live view" description="Real video of a PC screen, on demand." />
+      <RightMissing right="live.start" roleMaster />
+    </>,
+  ),
+  "live-one": liveWall(demoWall, <One pc={demoFour[1]!} link={small} />),
+  "live-failed": liveWall(demoWall, <One failed pc={demoFour[1]!} link={small} />),
+  "live-asks": liveWall(demoWall, <One asks failed pc={demoFour[0]!} link={small} />),
+  "live-screens": liveWall(demoWall, <One screen={0} pc={demoFour[1]!} link={small} />),
+  "live-four": liveWall(demoWall, <Four pcs={demoFour} link={small} />),
   recordings: recordingsList(demoClips),
   "recordings-odd": recordingsList(oddClips),
   "recordings-empty": recordingsList(noClips),

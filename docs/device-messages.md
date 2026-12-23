@@ -28,6 +28,10 @@ Every call but the first carries the PC's own key: `Authorization: Bearer <devic
 
 On an employee's own PC the site forgets every account that isn't a chosen work account. A work account is recognised by its name (the part after `\`, in any capitals) the first time it checks in, and by its fingerprint from then on.
 
+### Waking the PC
+
+`wakeChannel` in the reply is the name of a public channel on Supabase Realtime, which only this PC and DayDesk know. The program listens on it with the site's publishable key. When the event `check-in` arrives it checks in at once, and it does nothing else: the message is always empty, and what stands in it is never read. A stranger who found the name could only make the PC check in, so it does so at most once every 2 seconds. When the channel is down, the check-in of each minute covers it. The name changes with the PC's key.
+
 ### Settings in the reply
 
 `settings` is empty when nothing changed. While a PC is Unassigned or waits for a seat it holds only `version` and `"record": false`: capture nothing.
@@ -54,6 +58,8 @@ For an account: `record` (false: capture nothing there), `mode` (`interactive` s
 |---|---|---|
 | `update` | `version`, `sha256` | Gets that version of the program and installs it, only when the file's SHA-256 is the same. It is done when a check-in carries that `programVersion` |
 | `record` | `id`, `screen`, `seconds`, `stop` | Makes one clip of that screen, `seconds` long from the moment it starts, and sends it with `clip-link`. It comes again at each check-in until the clip should be over, and `seconds` can have become more or less: the clip that is running gets longer or shorter. With `stop: true` it ends at once, and what there is so far is sent |
+| `live_start` | `id`, `video`, `screen`, `seconds`, and for video `sound`, `offerNo`, `offer`, `servers` | Shows that screen to someone who watches it now, see "Live view" below |
+| `capture_now` | `id`, `screen` | Takes a screenshot of that screen now and sends it with `upload-link`, with this `id` and the `reason` `on_demand`. It comes for 3 minutes, or until the picture is there |
 
 A PC hears of an update only when it is that PC's turn: 5% of the PCs first, all of them after a clean day. A PC that was told an hour ago and hasn't checked in since the first 10 minutes counts as silent, and too many of those stop the update for everyone. So the program checks in as soon as it runs again. It leaves a command that it doesn't know alone.
 
@@ -129,7 +135,7 @@ After 1,500 links within an hour a PC gets no more for 10 minutes, and the answe
 | `screen` | The number of the screen, from 1 to 16. The main screen is 1 |
 | `bytes`, `smallBytes` | The exact sizes. At most 10,000,000 and 200,000 |
 | `blurred` | Whether the PC blurred it, because its settings say so. Both files are then blurred |
-| `reason` | `schedule`, `rule` or `on_demand` |
+| `reason` | `schedule`, `rule` or `on_demand`. The last one is taken only with the `id` of a `capture_now` command, of the screen it named, at most 5 minutes after it was asked for, and while the same person is there |
 
 Both files are WebP (04-architecture.md section 21). The longest side of the picture is at most 1,920 pixels, at about 150 KB, and the small one is 320 pixels wide.
 
@@ -161,3 +167,40 @@ The file is an MP4 with H.264 video and **no sound track**. It is made for watch
 - During Private time no clip is made. When Private time begins, the clip ends and is thrown away: the site refuses a clip that touches a minute of Private time.
 - A clip that couldn't be sent stays on the PC and goes later, for up to 10 days. In the meantime the site says that it failed.
 - **400** means that the site will never take this clip. Delete it. The other answers are as for a screenshot.
+
+## Live view
+
+Someone with the right to it watches one screen as real video, or fresh screenshots. The monitoring notice has told the person that this can happen. Nothing shows on the PC when it does.
+
+**A live view runs for as long as `live_start` with its `id` comes at a check-in.** `seconds` says how long it has left, and it can become more. When it is missing, or its time is over, the program stops at once. While one runs, the program checks in every 5 seconds. It also stops by itself when another Windows account comes to the front, when someone signs out, when the screen locks and when Private time begins, and says so with `live-answer`.
+
+### Video: `video` is true
+
+The browser and the PC talk to each other directly over WebRTC, or through the relay when they can't. DayDesk's site never has the picture.
+
+1. `offer` is the browser's half (SDP, with all its addresses). It comes until the PC has answered that `offerNo`.
+2. `servers` is the list of relay servers for `RTCPeerConnection`, with a password that works for 10 minutes. It can be empty; then only a direct connection can work.
+3. The program answers with `live-answer`, once it has gathered its own addresses: one video track of the screen, H.264 or VP8, and one track of the PC's speaker sound only when `sound` is true. **Never the microphone.**
+4. A new `offerNo` on the same `id` renews the connection with a new password: answer it on the connection that is there. If the browser started afresh, its offer has another fingerprint: then make a new connection.
+5. When `screen` changes, the same track shows the other screen. No new offer comes.
+
+| Part of `live-answer` | What it is |
+|---|---|
+| `id` | The live view's |
+| `account` | The fingerprint of the account in use |
+| `offerNo`, `answer` | Which offer it answers, and the PC's half (SDP), at most 20,000 characters |
+| `refused` | In the place of those two: `no_video` (this PC can't make video, so it is asked for screenshots), `private` or `locked` (the live view ends, and the viewer is told why) |
+
+The reply is `goOn`. False means that the live view has ended.
+
+### Fresh screenshots: `video` is false
+
+Every 2 to 3 seconds the program takes a picture of `screen`, or of every screen when it is 0, and calls `live-pictures`. One call says which pictures of the last round have arrived and asks where to put the next ones.
+
+| Part of `live-pictures` | What it is |
+|---|---|
+| `id`, `account` | As above |
+| `sent` | The pictures that are in the store now: `screen`, and `at`, when it was taken |
+| `pictures` | The next ones: `screen` and `bytes`, at most 2,000,000 |
+
+The reply has `goOn`, `type` (`image/webp`) and `places`, each with a `screen` and `picture`, a link that works for 5 minutes for a file of exactly that size. A screen that isn't asked for gets no place. Each picture takes the place of the one before it, and all are deleted when the live view ends. They are blurred when the settings say blur, and are at most 1,280 pixels wide.

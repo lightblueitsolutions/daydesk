@@ -29,6 +29,11 @@ export async function saveCapture(typed: FormData, adding: boolean): Promise<Sav
   );
 }
 
+/** PC speaker sound in live view, for views that start from now on. */
+export async function saveLiveSound(isOn: boolean): Promise<SaveResult> {
+  return change(page, "live_sound_save", { is_on: isOn });
+}
+
 export async function removeCapture(level: Level, target: string): Promise<SaveResult> {
   return change(page, "capture_remove", { level, target }, own);
 }
