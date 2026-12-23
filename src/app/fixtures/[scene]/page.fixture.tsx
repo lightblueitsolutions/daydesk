@@ -39,8 +39,23 @@ import {
   newProject,
   noProjects,
   noTasks,
+  demoArchive,
+  demoFields,
+  demoOrg,
+  demoRecurring,
+  demoTemplates,
+  fullTask,
+  noArchive,
+  noFields,
+  noRecurring,
+  noTemplates,
 } from "../work";
 import { OneProject } from "@/modules/work/project";
+import { CompanyFields, FieldsHead } from "@/modules/work/fields";
+import { OrgAndArchive, OrgHead } from "@/modules/work/org";
+import { RecurringHead, RecurringList } from "@/modules/work/recurring";
+import type { RecurringPage, TemplatesPage } from "@/modules/work/setup";
+import { TemplateList, TemplatesHead } from "@/modules/work/templates";
 import { ProjectList, ProjectsHead } from "@/modules/work/projects";
 import { OneTask } from "@/modules/work/task";
 import { AllTasksHead } from "@/modules/work/tasks";
@@ -283,7 +298,58 @@ const task = (page: ReactNode, title = demoTask.code): Scene => ({
 
 const tasksAs = (view: View, list: TasksPage, show: "all" | "mine" = "all") =>
   allTasks(<TaskViews list={list} look={{ view, show }} place={{ path: "/work-tasks" }} choices={workChoices} />);
-const inProject = { look: { view: "board", show: "all" }, choices: workChoices } as const;
+const inProject = { look: { view: "board", show: "all" }, choices: workChoices, makesTemplates: true } as const;
+
+const workPage = (title: string, link: string, page: ReactNode): Scene => ({
+  module: "work",
+  menu: "work",
+  place: { trail: [], title, link },
+  page,
+});
+const recurring = (list?: RecurringPage, state?: ReactNode) =>
+  workPage(
+    "Recurring and checklists",
+    "/work-recurring",
+    <>
+      <RecurringHead canRepeat={demoRecurring.can_repeat} />
+      {state}
+      {list && <RecurringList list={list} page={1} />}
+    </>,
+  );
+const templates = (list?: TemplatesPage, state?: ReactNode) =>
+  workPage(
+    "Templates",
+    "/work-templates",
+    <>
+      <TemplatesHead types={workChoices.types} />
+      {state}
+      {list && <TemplateList page={list} choices={workChoices} />}
+    </>,
+  );
+const orgChart = (state: ReactNode) =>
+  workPage(
+    "Org chart and archive",
+    "/work-org",
+    <>
+      <OrgHead />
+      {state}
+    </>,
+  );
+const ownFields = (state: ReactNode): Scene => ({
+  module: "mon",
+  menu: "settings",
+  place: {
+    trail: ["Settings", "Master Settings", "Work"],
+    title: "Fields, Task Types and Skills",
+    link: "/work-fields",
+  },
+  page: (
+    <>
+      <FieldsHead />
+      {state}
+    </>
+  ),
+});
 
 const workHome = (state: ReactNode, projects: number): Scene => ({
   module: "work",
@@ -465,6 +531,7 @@ const scenes: Record<string, Scene> = {
     "Project",
   ),
   task: task(<OneTask task={demoTask} timeZone="Asia/Kolkata" choices={workChoices} />),
+  "task-full": task(<OneTask task={fullTask} timeZone="Asia/Kolkata" choices={workChoices} />),
   "task-done": task(<OneTask task={doneTask} timeZone="Asia/Kolkata" />),
   "task-error": task(
     <>
@@ -473,6 +540,22 @@ const scenes: Record<string, Scene> = {
     </>,
     "Task",
   ),
+  recurring: recurring(demoRecurring),
+  "recurring-loading": recurring(undefined, <LoadingState />),
+  "recurring-empty": recurring(noRecurring),
+  "recurring-error": recurring(undefined, <FailedState />),
+  templates: templates(demoTemplates),
+  "templates-loading": templates(undefined, <LoadingState />),
+  "templates-empty": templates(noTemplates),
+  "templates-error": templates(undefined, <FailedState />),
+  org: orgChart(<OrgAndArchive people={demoOrg} archive={demoArchive} page={1} />),
+  "org-loading": orgChart(<LoadingState />),
+  "org-empty": orgChart(<OrgAndArchive people={[]} archive={noArchive} page={1} />),
+  "org-error": orgChart(<FailedState />),
+  fields: ownFields(<CompanyFields page={demoFields} />),
+  "fields-loading": ownFields(<LoadingState />),
+  "fields-empty": ownFields(<CompanyFields page={noFields} />),
+  "fields-error": ownFields(<FailedState />),
   loading: locationMaster(<LoadingState />),
   empty: locationMaster(
     <EmptyState text="No locations yet. Add your first branch.">

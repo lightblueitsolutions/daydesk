@@ -97,8 +97,8 @@ describe("task IDs", () => {
     await start(async (query, a) => {
       const { id, code } = await addTask(query, a.people.employee);
       expect(await asked(query, a.people.employee, saveTask, [id, newTask(a.people.employee), true])).toBe(code);
-      expect(await query("select count(*)::int as n from public.tasks where entity_id = $1", [a.id])).toEqual([
-        { n: 2 },
+      expect(await query("select code from public.tasks where created_by = $1", [a.people.employee.id])).toEqual([
+        { code },
       ]);
       const again = (changes: Row) => [id, newTask(a.people.employee, changes), true];
       expect(await asked(query, a.people.employee, saveTask, again({ title: "Call the other printer" }))).toBe(code);
@@ -338,9 +338,9 @@ describe("who sees what", () => {
         const pages = await tasksSeen(query, person);
         const projects = await projectsSeen(query, person);
         const tables = await as(query, person.signIn, async () => ({
-          tasks: (await query("select code from public.tasks order by project_id is null, code")).map(
-            (row) => row.code,
-          ),
+          tasks: (
+            await query("select code from public.tasks where archived_at is null order by project_id is null, code")
+          ).map((row) => row.code),
           projects: (await query("select code from public.projects order by code")).map((row) => row.code),
           comments: (await query("select id from public.task_comments")).length,
         }));

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTerms } from "@/modules/words/context";
-import { Button } from "@/ui/button";
+import { Button, ButtonLink } from "@/ui/button";
 import { Badge, Neutral } from "@/ui/marks";
 import { PageHead, Panel } from "@/ui/page";
 import { Pager } from "@/ui/pager";
@@ -12,14 +12,21 @@ import { ProjectBadge } from "./marks";
 import { ProjectPopup } from "./project-popup";
 import { nearDay, onAPage, type Choices, type ProjectLine, type ProjectsPage } from "./work";
 
-/** `choices` is given to people who may create projects. */
+/** `choices` is given to people who may create projects. The others can look at the templates. */
 export function ProjectsHead({ choices }: { choices?: Choices }) {
   const { project, task } = useTerms();
   return (
     <PageHead
       title={project.Many}
       description={`${project.One} → board → ${task.one} → subtask. A ${project.one} can sit under a parent ${project.one}; a ${task.one} can also stand alone.`}
-      actions={choices && <NewProject choices={choices} />}
+      actions={
+        <>
+          <ButtonLink icon="layers" href="/work-templates">
+            {choices ? "From template" : "Templates"}
+          </ButtonLink>
+          {choices && <NewProject choices={choices} />}
+        </>
+      }
     />
   );
 }

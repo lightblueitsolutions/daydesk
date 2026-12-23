@@ -7,6 +7,14 @@ import { box, openAsDemoPerson, sql } from "./people";
 const fields = (page: Page) => page.locator(".kv").filter({ visible: true });
 const task = (page: Page, tab: string) => page.getByRole("tab", { name: new RegExp(`^${tab}`) }).click();
 
+/** Adds the subtask that was typed. The checklist under it has a button of its own. */
+const addSubtask = (page: Page) =>
+  page
+    .locator("form")
+    .filter({ has: page.getByLabel("New subtask") })
+    .getByRole("button", { name: "Add" })
+    .click();
+
 /** Opens a task from the list that is on the page. */
 async function openTask(page: Page, title: string) {
   await page.getByRole("link", { name: title }).click();
@@ -122,7 +130,7 @@ test("a task's fields, subtasks and parent can be changed", async ({ browser }) 
   await expect(page.getByText("Two lines have space.")).toBeVisible();
 
   await page.getByLabel("New subtask").fill("Ask the second line");
-  await press(page, "Add");
+  await addSubtask(page);
   await toast(page, "Subtask added");
   await page.getByRole("checkbox", { name: "Ask the second line" }).click();
   await expect(page.getByRole("checkbox", { name: "Ask the second line" })).toBeChecked();
@@ -306,11 +314,11 @@ test("half-written words stay when the tab changes or the internet fails", async
     await route.fetch();
     await route.abort();
   });
-  await press(page, "Add");
+  await addSubtask(page);
   await toast(page, "Couldn't save. Try again.");
   await expect(subtask).toHaveValue("Ask for offers");
   await subtask.fill("Ask for two offers");
-  await press(page, "Add");
+  await addSubtask(page);
   await toast(page, "Subtask added");
   await expect(page.getByRole("checkbox")).toHaveCount(1);
   await expect(page.getByRole("checkbox", { name: "Ask for two offers" })).toBeVisible();

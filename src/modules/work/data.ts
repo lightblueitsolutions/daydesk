@@ -17,6 +17,7 @@ import {
   type WorkHome,
   type WorkMenu,
 } from "./work";
+import type { ArchivePage, FieldsPage, OrgPerson, RecurringPage, TemplatesPage } from "./setup";
 
 /** What the Work menu holds. Nothing for someone without a Work login. */
 export const getWorkMenu = cache(async () => run<WorkMenu | null>(await asPerson(), "work_menu"));
@@ -51,3 +52,14 @@ export const getTasks = async (asked: Look & { project?: string }) =>
 export const getTask = async (called: string) => run<Task | null>(await asPerson(), "task_page", { called });
 
 export const getChoices = cache(async () => run<Choices>(await asPerson(), "work_choices"));
+
+export const getTemplates = async () => run<TemplatesPage>(await asPerson(), "templates_page", { with_content: true });
+
+export const getRecurring = async (page: number) => run<RecurringPage>(await asPerson(), "recurrences_page", { page });
+
+export const getFields = async () => run<FieldsPage>(await asPerson(), "fields_page");
+
+export const getOrgChart = async () => run<OrgPerson[]>(await asPerson(), "org_chart");
+
+/** Archived projects and tasks, the newest first. */
+export const getArchive = async (page: number) => run<ArchivePage>(await asPerson(), "archive_page", { page });

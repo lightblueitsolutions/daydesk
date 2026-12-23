@@ -71,6 +71,20 @@ const groups: SettingsGroup[] = [
     ],
   },
   {
+    label: "Master Settings · Work",
+    icon: "board",
+    about: "Lists used by the Work module.",
+    pages: [
+      {
+        href: "/work-fields",
+        label: "Fields, Task Types and Skills", // words-ok: menu label
+        icon: "sliders",
+        about: ({ task }) => `Custom fields, neutral ${task.one} types, skills`,
+        right: "masters.view",
+      },
+    ],
+  },
+  {
     label: "Rule Settings · General",
     icon: "settings",
     about: "Company-wide switches, limits and connections.",

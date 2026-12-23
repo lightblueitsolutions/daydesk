@@ -318,6 +318,50 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     "insert into public.task_history (entity_id, task_id, actor_id, actor_name, field) values ($1, $2, $3, 'lead Test', 'created')",
     [id, task, people.lead.id],
   );
+  // An archived one that the first waits for, out of the way of the lists.
+  const other = await one(
+    `insert into public.tasks (entity_id, project_id, board_id, sequence, code, type_id, title, assignee_id, created_by,
+       archived_at)
+     select $1, $2, $3, 900, 'P002-TSK-900', t.id, 'Order the boxes', $4, $4, now()
+     from public.task_types t where t.entity_id = $1 and t.name = 'Task' returning id`,
+    [id, projects.sales, boards.sales, people.manager.id],
+  );
+  await query("insert into public.task_dependencies (entity_id, task_id, blocked_by_id) values ($1, $2, $3)", [
+    id,
+    task,
+    other,
+  ]);
+  await query("insert into public.checklists (entity_id, task_id, words, place) values ($1, $2, 'Bring a pen', 1)", [
+    id,
+    task,
+  ]);
+  // Over already, so no copy comes of it.
+  const recurrence = await one(
+    `insert into public.recurrences (entity_id, task_id, repeats, from_on, ends_on, latest_id, created_by)
+     values ($1, $2, 'weekly', '2026-01-05', '2026-02-01', $2, $3) returning id`,
+    [id, other, people.manager.id],
+  );
+  await query("update public.tasks set recurrence_id = $1 where id = $2", [recurrence, other]);
+  const field = await one(
+    "insert into public.custom_fields (entity_id, name, kind) values ($1, 'Shelf', 'text') returning id",
+    [id],
+  );
+  await query("insert into public.custom_values (entity_id, task_id, field_id, value) values ($1, $2, $3, 'B 12')", [
+    id,
+    task,
+    field,
+  ]);
+  await query("insert into public.skills (entity_id, name) values ($1, 'Counting')", [id]);
+  const timer = await one(
+    `insert into public.timer_entries (entity_id, task_id, person_id, started_at, ended_at, state, stop_reason)
+     values ($1, $2, $3, now() - interval '9 days', now() - interval '215 hours', 'stopped', 'person') returning id`,
+    [id, task, people.employee.id],
+  );
+  await query(
+    `insert into public.timer_segments (entity_id, timer_entry_id, from_at, to_at, kind)
+     select entity_id, id, started_at, ended_at, 'work' from public.timer_entries where id = $1`,
+    [timer],
+  );
   for (const person of [people.employee, people.owner]) {
     await query(
       `insert into public.saved_views (entity_id, person_id, name, layout, show)

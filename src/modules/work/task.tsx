@@ -5,7 +5,7 @@ import { useOptimistic, useState } from "react";
 import { shortMomentOf } from "@/lib/dates";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
-import { FormPopup, SelectField, TextArea, TextField, TickBox } from "@/ui/form";
+import { FormPopup, SelectField, TextArea, TextField, TickBox, type SaveResult } from "@/ui/form";
 import { Icon } from "@/ui/icon";
 import { Badge, Tag } from "@/ui/marks";
 import { Facts, PageHead, Panel } from "@/ui/page";
@@ -13,11 +13,25 @@ import { Person } from "@/ui/people";
 import { useSaving } from "@/ui/saving";
 import { Tabs } from "@/ui/tabs";
 import { showToast } from "@/ui/toast";
-import { addSubtask, archiveTask, moveTask, saveTask, setParent, watchTask } from "./actions";
+import {
+  addChecklistItem,
+  addDependency,
+  addSubtask,
+  archiveTask,
+  giveFeedback,
+  moveTask,
+  removeChecklistItem,
+  removeDependency,
+  saveTask,
+  setParent,
+  tickChecklistItem,
+  watchTask,
+} from "./actions";
 import { Comments } from "./comments";
 import { Files } from "./files";
 import { Due, PriorityMark, StatusBadge } from "./marks";
 import { pick } from "./project-popup";
+import { repeatWords } from "./setup";
 import {
   change,
   minutesToHours,
@@ -27,6 +41,7 @@ import {
   statuses,
   taskBoxes,
   type Choices,
+  type OwnField,
   type Status,
   type Task,
 } from "./work";
@@ -62,8 +77,9 @@ export function OneTask({ task, timeZone, choices }: Props) {
                         <p className="muted small">No description.</p>
                       )}
                     </Panel>
-                    {!task.parent && !task.has_hidden_parent && <Subtasks task={task} choices={choices} />}
+                    <Parts task={task} choices={choices} />
                     <Files task={task} timeZone={timeZone} />
+                    {task.status === "done" && <Feedback task={task} />}
                   </div>,
                 ],
                 ["comments", "Comments", <Comments key="comments" task={task} timeZone={timeZone} />, comments.length],
@@ -167,65 +183,126 @@ function Archived({ task }: { task: Task }) {
   );
 }
 
-function Subtasks({ task, choices }: Pick<Props, "task" | "choices">) {
-  const [saving, save] = useSaving();
-  const [title, setTitle] = useState("");
-  // Kept until it is saved, so that pressing twice adds one.
-  const [id, setId] = useState(() => crypto.randomUUID());
-  const add = () => {
-    if (!title.trim()) return showToast("Type a subtask first");
+/** Its subtasks, unless it is one itself, and its checklist. */
+function Parts({ task, choices }: Pick<Props, "task" | "choices">) {
+  const mayHaveSubtasks = !task.parent && !task.has_hidden_parent;
+  const mayChange = choices && !task.is_archived;
+  const addPart = (id: string, title: string) => {
     // The person who has the task gets its parts too, unless they are out of reach for whoever adds them.
     const assignee = choices!.people.find((person) => person.id === task.assignee.id)?.id ?? choices!.me;
-    save(async () => {
-      const answer = await addSubtask(id, task, assignee, title.trim());
-      if (answer.ok) {
-        setTitle("");
-        setId(crypto.randomUUID());
-      }
-      return answer;
-    }, "Subtask added");
+    return addSubtask(id, task, assignee, title);
   };
   return (
-    <Panel title="Subtasks">
+    <Panel title={mayHaveSubtasks ? "Subtasks and checklist" : "Checklist"}>
       {task.subtasks.map((one) => (
-        <Subtask key={one.id} subtask={one} />
+        <Tick
+          key={one.id}
+          name={one.title}
+          href={`/task-${one.code}`}
+          done={one.status === "done"}
+          mayChange={one.may_edit}
+          tick={(done) => moveTask(one.id, one.code, done ? "done" : "todo")}
+          says={(done) => `${one.code} → ${statuses[done ? "done" : "todo"][0]}`}
+        />
       ))}
-      {!task.subtasks.length && (
+      {task.checklist.map((one) => (
+        <Tick
+          key={one.id}
+          name={one.words}
+          done={one.is_done}
+          mayChange={Boolean(mayChange)}
+          tick={(done) => tickChecklistItem(one.id, task.code, done)}
+          says={(done) => (done ? "Ticked" : "Unticked")}
+          remove={() => removeChecklistItem(one.id, task.code)}
+        />
+      ))}
+      {!task.subtasks.length && !task.checklist.length && (
         <div className="empty" style={{ padding: 12 }}>
-          No subtasks.
+          {mayHaveSubtasks ? "No subtasks." : "Nothing here yet."}
         </div>
       )}
-      {choices && !task.is_archived && (
-        <form
-          className="row"
-          style={{ marginTop: 8 }}
-          onSubmit={(event) => {
-            event.preventDefault();
-            add();
-          }}
-        >
-          <input
-            className="inp"
-            placeholder="Add a subtask"
-            aria-label="New subtask"
-            style={{ maxWidth: 320 }}
-            maxLength={200}
-            readOnly={saving}
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-          <Button small type="submit" disabled={saving}>
-            Add
-          </Button>
-        </form>
+      {mayChange && mayHaveSubtasks && (
+        <AddLine
+          words="Add a subtask"
+          label="New subtask"
+          missing="Type a subtask first"
+          done="Subtask added"
+          add={addPart}
+        />
+      )}
+      {mayChange && (
+        <AddLine
+          words="Add a checklist item"
+          label="New checklist item"
+          missing="Type an item first"
+          done="Item added"
+          add={(id, words) => addChecklistItem(id, task, words)}
+        />
       )}
     </Panel>
   );
 }
 
-function Subtask({ subtask }: { subtask: Task["subtasks"][number] }) {
+function AddLine(props: {
+  words: string;
+  label: string;
+  missing: string;
+  done: string;
+  add: (id: string, words: string) => Promise<SaveResult>;
+}) {
   const [saving, save] = useSaving();
-  const [done, show] = useOptimistic(subtask.status === "done");
+  const [typed, setTyped] = useState("");
+  // Kept until it is saved, so that pressing twice adds one.
+  const [id, setId] = useState(() => crypto.randomUUID());
+  const add = () => {
+    if (!typed.trim()) return showToast(props.missing);
+    save(async () => {
+      const answer = await props.add(id, typed.trim());
+      if (answer.ok) {
+        setTyped("");
+        setId(crypto.randomUUID());
+      }
+      return answer;
+    }, props.done);
+  };
+  return (
+    <form
+      className="row"
+      style={{ marginTop: 8 }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        add();
+      }}
+    >
+      <input
+        className="inp"
+        placeholder={props.words}
+        aria-label={props.label}
+        style={{ maxWidth: 320 }}
+        maxLength={200}
+        readOnly={saving}
+        value={typed}
+        onChange={(event) => setTyped(event.target.value)}
+      />
+      <Button small type="submit" disabled={saving}>
+        Add
+      </Button>
+    </form>
+  );
+}
+
+function Tick(props: {
+  name: string;
+  href?: string;
+  done: boolean;
+  mayChange: boolean;
+  tick: (done: boolean) => Promise<SaveResult>;
+  says: (done: boolean) => string;
+  remove?: () => Promise<SaveResult>;
+}) {
+  const { name, href, mayChange, remove } = props;
+  const [saving, save] = useSaving();
+  const [done, show] = useOptimistic(props.done);
   return (
     <div className={done ? "check done" : "check"}>
       <button
@@ -233,22 +310,64 @@ function Subtask({ subtask }: { subtask: Task["subtasks"][number] }) {
         role="checkbox"
         className="cb"
         aria-checked={done}
-        aria-label={subtask.title}
-        disabled={saving || !subtask.may_edit}
+        aria-label={name}
+        disabled={saving || !mayChange}
         onClick={() =>
           save(
-            () => moveTask(subtask.id, subtask.code, done ? "todo" : "done"),
-            `${subtask.code} → ${statuses[done ? "todo" : "done"][0]}`,
+            () => props.tick(!done),
+            props.says(!done),
             () => show(!done),
           )
         }
       >
         {done && <Icon name="check" size={12} />}
       </button>
-      <span>
-        <Link href={`/task-${subtask.code}`}>{subtask.title}</Link>
-      </span>
+      <span className={remove ? "sp" : undefined}>{href ? <Link href={href}>{name}</Link> : name}</span>
+      {remove && mayChange && (
+        <Button
+          look="quiet"
+          small
+          icon="close"
+          aria-label={`Remove ${name}`}
+          disabled={saving}
+          onClick={() => save(remove, "Item removed")}
+        />
+      )}
     </div>
+  );
+}
+
+function Feedback({ task }: { task: Task }) {
+  const [saving, save] = useSaving();
+  const [score, show] = useOptimistic(task.feedback);
+  const { task: word } = useTerms();
+  const mayGive = task.may_edit && !task.is_archived;
+  // Whoever may only look sees a score, but not that there is none.
+  if (!mayGive && !score) return null;
+  return (
+    <Panel title={`Feedback on finished ${word.one}`}>
+      <div className="row" role="group" aria-label="How did this go?">
+        {[1, 2, 3, 4, 5].map((one) => (
+          <button
+            key={one}
+            type="button"
+            className={one === score ? "chip on" : "chip"}
+            aria-pressed={one === score}
+            disabled={saving || !mayGive}
+            onClick={() =>
+              save(
+                () => giveFeedback(task.id, task.code, one),
+                `Feedback saved: ${one} of 5`,
+                () => show(one),
+              )
+            }
+          >
+            {one}
+          </button>
+        ))}
+        <span className="small muted">How did this go?</span>
+      </div>
+    </Panel>
   );
 }
 
@@ -274,7 +393,7 @@ function History({ task, timeZone }: Pick<Props, "task" | "timeZone">) {
 }
 
 function Fields({ task, choices }: Pick<Props, "task" | "choices">) {
-  const [open, setOpen] = useState<"edit" | "parent" | "archive">();
+  const [open, setOpen] = useState<"edit" | "parent" | "blocked" | "archive">();
   const [saving, save] = useSaving();
   const { task: word } = useTerms();
   const close = () => setOpen(undefined);
@@ -334,6 +453,13 @@ function Fields({ task, choices }: Pick<Props, "task" | "choices">) {
             </span>,
           ],
           ["Billable", task.is_billable ? "Yes" : "No"],
+          ["Recurring", task.recurring && repeatWords(task.recurring)],
+          ["Blocked by", <Blockers key="blockers" task={task} mayEdit={Boolean(mayEdit)} />],
+          ...task.fields.map(({ name, kind, value }): [string, string | null, boolean] => [
+            name,
+            kind === "date" && value ? nearDay(value, task.today) : value,
+            true,
+          ]),
         ]}
       />
       {mayEdit && (
@@ -346,6 +472,11 @@ function Fields({ task, choices }: Pick<Props, "task" | "choices">) {
               Set parent
             </Button>
           )}
+          {task.can_block.length > 0 && (
+            <Button small onClick={() => setOpen("blocked")}>
+              Add dependency
+            </Button>
+          )}
           <Button small onClick={() => setOpen("archive")}>
             Archive
           </Button>
@@ -353,6 +484,20 @@ function Fields({ task, choices }: Pick<Props, "task" | "choices">) {
       )}
       {open === "edit" && choices && <EditPopup task={task} choices={choices} onClose={close} />}
       {open === "parent" && <ParentPopup task={task} onClose={close} />}
+      {open === "blocked" && (
+        <FormPopup
+          title="Add dependency (blocked by)"
+          save={(typed) => addDependency(task.id, task.code, typed)}
+          done="Dependency added"
+          onClose={close}
+        >
+          <SelectField
+            name="blocked_by"
+            label="Blocked by"
+            options={pick(task.can_block.map((one) => ({ id: one.id, name: `${one.code} ${one.title}` })))}
+          />
+        </FormPopup>
+      )}
       {open === "archive" && (
         <FormPopup
           title={`Archive ${word.one}?`}
@@ -362,9 +507,44 @@ function Fields({ task, choices }: Pick<Props, "task" | "choices">) {
           onClose={close}
         >
           <p>It leaves the lists and keeps its comments, files and history. You can bring it back at any time.</p>
+          {task.recurring && (
+            <p>
+              {task.recurring.repeats === "after_done" && task.status !== "done"
+                ? "It repeats after completion, so no new copy comes while it is archived."
+                : "New copies keep coming. To end that, choose Stop repeating on the page Recurring."}
+            </p>
+          )}
         </FormPopup>
       )}
     </Panel>
+  );
+}
+
+function Blockers({ task, mayEdit }: { task: Task; mayEdit: boolean }) {
+  const [saving, save] = useSaving();
+  const { blocked_by, hidden_blockers } = task;
+  if (!blocked_by.length && !hidden_blockers) return "—";
+  return (
+    <>
+      {blocked_by.map((one) => (
+        <div key={one.id}>
+          <Link className="mono" href={`/task-${one.code}`} title={`${one.title} · ${statuses[one.status][0]}`}>
+            {one.code}
+          </Link>
+          {mayEdit && (
+            <Button
+              look="quiet"
+              small
+              icon="close"
+              aria-label={`Remove ${one.code}`}
+              disabled={saving}
+              onClick={() => save(() => removeDependency(task.id, task.code, one.id), "Dependency removed")}
+            />
+          )}
+        </div>
+      ))}
+      {hidden_blockers > 0 && <div>{`${hidden_blockers} not open to you`}</div>}
+    </>
   );
 }
 
@@ -474,7 +654,39 @@ function EditPopup({ choices, onClose, ...props }: { task: Task; choices: Choice
           defaultValue={task.labels.join(", ")}
         />
       </div>
+      {task.fields.length > 0 && (
+        <div className="grid g2">
+          {task.fields.map((field) => (
+            <OwnBox key={field.id} field={field} />
+          ))}
+        </div>
+      )}
       <TickBox name="is_billable" label="Billable" defaultChecked={task.is_billable} />
     </FormPopup>
+  );
+}
+
+/** The box for one of the company's own fields. */
+function OwnBox({ field: { id, name, kind, choices, value } }: { field: OwnField }) {
+  const box = { name: `own-${id}`, label: name, defaultValue: value ?? "" };
+  if (kind !== "choice")
+    return (
+      <TextField
+        {...box}
+        type={kind === "date" ? "date" : "text"}
+        inputMode={kind === "number" ? "decimal" : undefined}
+        maxLength={200}
+      />
+    );
+  const now = value === null ? undefined : { id: value, name: value };
+  return (
+    <SelectField
+      {...box}
+      options={pick(
+        choices.map((one) => ({ id: one, name: one })),
+        now,
+        "—",
+      )}
+    />
   );
 }

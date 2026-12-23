@@ -53,6 +53,14 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/work-my": { trail: [], title: "My Work", menu: "work" },
   "/work-projects": { trail: [], title: project.Many, menu: "work" },
   "/work-tasks": { trail: [], title: `All ${task.many}`, menu: "work" },
+  "/work-recurring": { trail: [], title: "Recurring and checklists", menu: "work" },
+  "/work-templates": { trail: [], title: "Templates", menu: "work" },
+  "/work-org": { trail: [], title: "Org chart and archive", menu: "work" },
+  "/work-fields": {
+    trail: ["Settings", "Master Settings", "Work"],
+    title: "Fields, Task Types and Skills", // words-ok: menu label
+    menu: "settings",
+  },
 });
 
 const notFound: Place = { trail: [], title: "Not found", menu: "me" };
@@ -203,6 +211,7 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
         links: [
           { href: "/work-projects", label: project.Many, icon: "folder", count: facts.work?.projects },
           { href: "/work-tasks", label: `All ${task.many}`, icon: "list" },
+          { href: "/work-recurring", label: "Recurring and checklists", icon: "refresh" },
         ],
       },
       ...(facts.work?.listed.length
@@ -229,6 +238,7 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
             },
           ]
         : []),
+      { label: "People", links: [{ href: "/work-org", label: "Org chart and archive", icon: "users" }] },
       account(facts),
     ],
   }),

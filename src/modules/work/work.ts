@@ -2,6 +2,7 @@ import { duration, shortDay } from "@/lib/formats";
 import { daysAfter } from "@/modules/activity/day";
 import type { Words } from "@/modules/words/words";
 import type { Mark } from "@/ui/marks";
+import { repeatFromHistory, type FieldKind, type Recurring } from "./setup";
 
 /** What the pages of Work show, as the database answers it. The rules live in the database. */
 export type Named = { id: string; name: string };
@@ -113,7 +114,18 @@ export type Task = Omit<TaskLine, "assignee" | "subtasks" | "subtasks_done" | "c
   i_watch: boolean;
   can_be_mentioned: Mentionable[];
   can_be_parent: TaskName[];
+  /** 1 to 5, once it is done. */
+  feedback: number | null;
+  checklist: { id: string; words: string; is_done: boolean }[];
+  recurring: Recurring | null;
+  blocked_by: (TaskName & { status: Status })[];
+  /** Tasks it waits for that this person may not see. */
+  hidden_blockers: number;
+  can_block: TaskName[];
+  /** The company's own fields that this task has. */
+  fields: OwnField[];
 };
+export type OwnField = Named & { kind: FieldKind; choices: string[]; value: string | null };
 
 type Brief = { code: string; title: string; due_on: string; assignee: string };
 export type WorkHome = {
@@ -337,6 +349,7 @@ export const taskBoxes = (task: Task) => ({
   estimate_min: hoursToMinutes(minutesToHours(task.estimate_min)) ?? null,
   labels: task.labels,
   is_billable: task.is_billable,
+  fields: Object.fromEntries(task.fields.map(({ id, value }) => [id, value])) as Record<string, string | null>,
 });
 
 /** One line of a task's history: what the person did, after their name. */
@@ -345,12 +358,29 @@ export function change({ field, was, now_is }: Change, { task }: Words, today: s
   if (field === "file") return `attached ${now_is}`;
   if (field === "description") return "edited the description";
   if (field === "archived") return now_is === "true" ? `archived the ${task.one}` : `brought the ${task.one} back`;
+  if (field === "checklist") {
+    if (was === null) return `added "${now_is}" to the checklist`;
+    if (now_is === null) return `removed "${was}" from the checklist`;
+    return `${now_is === "done" ? "ticked" : "unticked"} "${was}"`;
+  }
+  if (field === "blocked_by") {
+    // Empty when this person doesn't see the other one.
+    const other = (code: string | null) => code || `another ${task.one}`;
+    return now_is === null ? `no longer waits for ${other(was)}` : `made it wait for ${other(now_is)}`;
+  }
+  if (field === "feedback") return `gave it ${now_is} of 5`;
+  if (field === "own_field") {
+    // Both hold the name of the field and its value: "Port: Mumbai".
+    const [name, before] = [was!.slice(0, was!.indexOf(": ")), was!.slice(was!.indexOf(": ") + 2)];
+    return `changed ${name} ${before} → ${now_is!.slice(name.length + 2)}`;
+  }
   const read: Record<string, [string, (value: string) => string]> = {
     status: ["status", (value) => statuses[value as Status]?.[0] ?? value],
     priority: ["priority", (value) => priorities[value as Priority] ?? value],
     start_on: ["start date", (value) => nearDay(value, today)],
     due_on: ["due date", (value) => nearDay(value, today)],
     estimate_min: ["estimate", (value) => duration(Number(value))],
+    recurring: ["repeats", repeatFromHistory],
     is_billable: ["billable", (value) => (value === "true" ? "Yes" : "No")],
   };
   const [name, inWords] = read[field] ?? [field, (value: string) => value];
