@@ -79,7 +79,7 @@ try {
     Start-Sleep -Seconds 5
     $checks['after an update the helper is back, without a notice or an event'] = $null -ne $facts.secondsToHelperAfterUpdate -and
         -not (Get-Window $title) -and @(Get-Uploads 'events').Count -eq 1
-    $checks['the old program is gone'] = @(Get-ChildItem $programFolder).Count -eq 1
+    $checks['the old program is gone'] = (@(Get-ChildItem $programFolder | Sort-Object Name | ForEach-Object { $_.Name }) -join ' ') -eq 'DayDeskDeviceManager.exe libSkiaSharp.dll'
 
     Set-Answer -Version 3 -Record $false
     $facts.secondsToEnd = Wait-For { -not (Get-Helper) } 90

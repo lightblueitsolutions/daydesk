@@ -34,6 +34,21 @@ public sealed class ConnectionTests
         await Assert.ThrowsAsync<ServerUnreachableException>(() => server.CheckInAsync("k", CheckIn, CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.OK, PutAnswer.Saved)]
+    [InlineData(HttpStatusCode.Forbidden, PutAnswer.Refused)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, PutAnswer.Failed)]
+    public async Task The_file_store_is_never_shown_the_key_and_its_answer_says_what_to_do(HttpStatusCode status, PutAnswer expected)
+    {
+        var answer = new FixedAnswer(status, "{}");
+        using var server = new HttpServerConnection(new Uri("https://stand-in.invalid"), answer);
+        using var file = new MemoryStream(new byte[100_000]);
+
+        Assert.Equal(expected, await server.PutAsync("https://files.invalid/x", "image/webp", file, CancellationToken.None));
+        Assert.Equal((null, 100_000, "image/webp"), (answer.Key, answer.Length, answer.Type));
+        Assert.Equal(PutAnswer.Failed, await server.PutAsync("http://files.invalid/x", "image/webp", file, CancellationToken.None));
+    }
+
     private static CheckInRequest CheckIn => new(0, "0.1.0", DateTimeOffset.UnixEpoch);
 
     private static HttpServerConnection Answering(HttpStatusCode status, string body) =>
@@ -41,10 +56,18 @@ public sealed class ConnectionTests
 
     private sealed class FixedAnswer(HttpStatusCode status, string body) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(status)
-            {
-                Content = new StringContent(body, Encoding.UTF8, "application/json"),
-            });
+        public string? Key { get; private set; }
+
+        public string? Type { get; private set; }
+
+        public int Length { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Key = request.Headers.Authorization?.ToString();
+            Type = request.Content?.Headers.ContentType?.ToString();
+            Length = (await (request.Content?.ReadAsByteArrayAsync(cancellationToken) ?? Task.FromResult<byte[]>([]))).Length;
+            return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        }
     }
 }

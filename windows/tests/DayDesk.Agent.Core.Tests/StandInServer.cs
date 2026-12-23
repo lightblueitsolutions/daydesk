@@ -24,6 +24,8 @@ internal sealed class StandInServer : IServerConnection
     public DateTimeOffset ServerTime { get; set; } = new(2027, 1, 4, 4, 0, 0, TimeSpan.Zero);
     public AgentSettings Settings { get; set; } = AgentSettings.RecordNothing(version: 1);
 
+    public List<AgentCommand>? Commands { get; set; }
+
     public List<EnrolRequest> Enrolments { get; } = [];
     public List<CheckInRequest> CheckIns { get; } = [];
     public Dictionary<Guid, UploadBatch> Batches { get; } = [];
@@ -61,7 +63,7 @@ internal sealed class StandInServer : IServerConnection
         }
 
         var changed = request.SettingsVersion == Settings.Version ? null : Settings;
-        return Task.FromResult(new CheckInReply(ServerTime, changed));
+        return Task.FromResult(new CheckInReply(ServerTime, changed, Commands));
     }
 
     public Task<UploadReply> UploadAsync(string deviceKey, UploadBatch batch, CancellationToken cancel)
@@ -100,6 +102,79 @@ internal sealed class StandInServer : IServerConnection
 
         var refused = batch.Notices?.Where(n => !_known.Contains(n.Account)).Select(n => n.Id).ToList();
         return Task.FromResult(new UploadReply(refused is { Count: > 0 } ? refused : null));
+    }
+
+    // ---- pictures and clips
+
+    public bool HasNoStore { get; set; }
+    public bool LinksHaveEnded { get; set; }
+    public bool GaveUp { get; set; }
+    public Guid? NeverTakes { get; set; }
+    public bool StoreIsDown { get; set; }
+    public HashSet<Guid> NeverGetsThere { get; } = [];
+    public int Puts { get; private set; }
+    public List<object> LinksAsked { get; } = [];
+    public Dictionary<string, (string Type, byte[] Bytes)> Files { get; } = [];
+    public List<Guid> MediaThere { get; } = [];
+
+    public Task<LinkReply> UploadLinkAsync(string deviceKey, UploadLinkRequest request, CancellationToken cancel) =>
+        Task.FromResult(LinkFor(deviceKey, request.Id, request) ? new LinkReply(true)
+            : new LinkReply(false, "image/webp", Picture: $"{request.Id}/{request.Bytes}/picture", Small: $"{request.Id}/{request.SmallBytes}/small"));
+
+    public Task<LinkReply> ClipLinkAsync(string deviceKey, ClipLinkRequest request, CancellationToken cancel) =>
+        Task.FromResult(LinkFor(deviceKey, request.Id, request) ? new LinkReply(true)
+            : new LinkReply(false, "video/mp4", Clip: $"{request.Id}/{request.Bytes}/clip"));
+
+    public async Task<PutAnswer> PutAsync(string link, string type, Stream file, CancellationToken cancel)
+    {
+        Puts++;
+        if (!IsOnline || StoreIsDown || NeverGetsThere.Any(id => link.StartsWith($"{id}", StringComparison.Ordinal)))
+        {
+            return PutAnswer.Failed;
+        }
+
+        using var copy = new MemoryStream();
+        await file.CopyToAsync(copy, cancel);
+        var parts = link.Split('/');
+        if (LinksHaveEnded || long.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) != copy.Length)
+        {
+            return PutAnswer.Refused;
+        }
+
+        Files[$"{parts[0]}/{parts[2]}"] = (type, copy.ToArray());
+        return PutAnswer.Saved;
+    }
+
+    public Task<MediaDoneReply> MediaDoneAsync(string deviceKey, MediaDoneRequest request, CancellationToken cancel)
+    {
+        ThrowIfOffline();
+        ThrowIfKeyRefused(deviceKey);
+        if (GaveUp)
+        {
+            GaveUp = false;
+            return Task.FromResult(new MediaDoneReply(false));
+        }
+
+        MediaThere.Add(request.Id);
+        return Task.FromResult(new MediaDoneReply(true));
+    }
+
+    private bool LinkFor(string deviceKey, Guid id, object request)
+    {
+        ThrowIfOffline();
+        ThrowIfKeyRefused(deviceKey);
+        LinksAsked.Add(request);
+        if (IsBusy)
+        {
+            throw new ServerBusyException();
+        }
+
+        if (HasNoStore)
+        {
+            throw new ServerUnreachableException();
+        }
+
+        return id == NeverTakes ? throw new BatchRefusedException() : MediaThere.Contains(id);
     }
 
     private void ThrowIfOffline()

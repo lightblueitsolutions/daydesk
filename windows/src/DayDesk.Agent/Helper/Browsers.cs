@@ -27,6 +27,10 @@ internal sealed class Browsers
 
     private static readonly TimeSpan IsLost = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan IsFresh = TimeSpan.FromSeconds(2.5);
+
+    /// <summary>A browser that has just begun builds its bars bit by bit, so the first searches come quickly.</summary>
+    private const int QuickSearches = 15;
+    private static readonly TimeSpan SearchSoon = TimeSpan.FromSeconds(0.5);
     private static readonly TimeSpan SearchAgain = TimeSpan.FromSeconds(5);
 
     private static readonly HashSet<string> Chromium = new(
@@ -115,8 +119,9 @@ internal sealed class Browsers
     private static Page ReadNow(nint window, BrowserKind kind, string title, Known known)
     {
         // A window without an address box, such as a pop-up, isn't searched each second.
-        if ((known.Address is null || known.IsPrivate is null) && (known.SearchedAt is not { } last || Since(last) > SearchAgain))
+        if ((known.Address is null || known.IsPrivate is null) && (known.SearchedAt is not { } last || Since(last) > (known.Searches < QuickSearches ? SearchSoon : SearchAgain)))
         {
+            known.Searches++;
             known.SearchedAt = Environment.TickCount64;
             Search(window, kind, known);
         }
@@ -187,6 +192,8 @@ internal sealed class Browsers
         public bool? IsPrivate { get; set; }
 
         public long? SearchedAt { get; set; }
+
+        public int Searches { get; set; }
 
         public long? AskedAt { get; set; }
 

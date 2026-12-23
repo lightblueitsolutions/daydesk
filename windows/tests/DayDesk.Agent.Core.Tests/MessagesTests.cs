@@ -30,6 +30,25 @@ public sealed class MessagesTests
     }
 
     [Fact]
+    public void Pictures_and_clips_are_asked_for_and_sent_as_the_site_reads_them()
+    {
+        AssertWritten<UploadLinkRequest>("uploadLink", Captured);
+        AssertWritten<ClipLinkRequest>("clipLink", Captured);
+        AssertWritten<MediaDoneRequest>("mediaDone", Captured);
+
+        var link = Read<LinkReply>("uploadLink", "reply", Captured);
+        Assert.Equal((false, "image/webp", true, true), (link.Done, link.Type, link.Picture is not null, link.Small is not null));
+        Assert.True(Read<LinkReply>("uploadLink", "replyWhenItIsThere", Captured).Done);
+        Assert.StartsWith("https://", Read<LinkReply>("clipLink", "reply", Captured).Clip!, StringComparison.Ordinal);
+        Assert.True(Read<MediaDoneReply>("mediaDone", "reply", Captured).Saved);
+        Assert.False(Read<MediaDoneReply>("mediaDone", "replyWhenGivenUp", Captured).Saved);
+        Assert.Equal(
+            new AgentCommand(AgentCommand.Record, Guid.Parse("b0a4a1de-7f4e-4a0b-9a53-0c6a4c1b7e22"), Screen: 1, Seconds: 120),
+            Read<AgentCommand>("record", "command", Captured));
+        Assert.Equal((AgentCommand.CaptureNow, 1), Read<AgentCommand>("live", "shotCommand", Captured) is var shot ? (shot.Name, shot.Screen) : default);
+    }
+
+    [Fact]
     public void The_settings_of_a_pc_that_is_set_up_are_read()
     {
         var settings = Read<CheckInReply>("checkIn", "reply", Captured).Settings!;

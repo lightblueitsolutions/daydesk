@@ -11,6 +11,8 @@ internal sealed class HelperApp : ApplicationContext
     private readonly Control _onScreenThread = new();
     private readonly System.Windows.Forms.Timer _stillHere = new() { Interval = 10_000 };
     private readonly Watcher _watcher;
+    private readonly ClipMaker _clips;
+    private Guid _lastShot;
     private NoticeOrder? _toShow;
     private NoticeWindow? _notice;
 
@@ -20,9 +22,16 @@ internal sealed class HelperApp : ApplicationContext
         _pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
         _frames = new Frames(_pipe);
         _watcher = new Watcher(Tell);
+        _clips = new ClipMaker(news => TellAsync(new HelperReport(Clip: news)));
         _ = Task.Run(ListenAsync);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => TellDisplays();
-        Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => Tell(new HelperReport(SigningOut: true));
+        Microsoft.Win32.SystemEvents.SessionEnding += (_, _) =>
+        {
+            Tell(new HelperReport(SigningOut: true));
+
+            // Windows gives a program 5 seconds here. What there is of a clip still counts.
+            _clips.EndNow(TimeSpan.FromSeconds(4));
+        };
 
         // From the thread of the windows, so the service also notices when that one hangs.
         _stillHere.Tick += (_, _) =>
@@ -59,6 +68,7 @@ internal sealed class HelperApp : ApplicationContext
         _onScreenThread.BeginInvoke(() =>
         {
             _watcher.Dispose();
+            _clips.Follow(null);
             _toShow = null;
             _notice?.TakeAway();
             ExitThread();
@@ -68,6 +78,13 @@ internal sealed class HelperApp : ApplicationContext
     private void Follow(HelperOrders orders)
     {
         _watcher.IsOn = orders.Capture;
+        _clips.Follow(orders.Capture ? orders.Clip : null);
+        if (orders is { Capture: true, Shot: { } shot } && shot.Id != _lastShot)
+        {
+            _lastShot = shot.Id;
+            _ = Task.Run(() => TakePictures(shot));
+        }
+
         _toShow = orders.Notice;
         if (_notice is not null && _notice.Notice != _toShow)
         {
@@ -75,6 +92,37 @@ internal sealed class HelperApp : ApplicationContext
         }
 
         ShowNotice();
+    }
+
+    private void TakePictures(ShotOrder order)
+    {
+        var places = Screens.InOrder().Select(s => s.Bounds).ToList();
+        if (order.Screen > places.Count)
+        {
+            Tell(new HelperReport(PictureProblem: "there is no such screen"));
+        }
+
+        for (var number = 1; number <= places.Count; number++)
+        {
+            if (order.Screen != 0 && order.Screen != number)
+            {
+                continue;
+            }
+
+            try
+            {
+                PictureLibrary.LoadFrom(AppContext.BaseDirectory);
+                using var camera = new Camera(places[number - 1]);
+                using var screen = camera.Take();
+                var (picture, small) = Pictures.Write(screen, order.Blur);
+                Tell(new HelperReport(Picture: new TakenPicture(order.Id, number, order.Blur, picture, small)));
+            }
+            catch (Exception problem)
+            {
+                // Windows shows a screen of its own just now, or this one was unplugged. The service asks again.
+                Tell(new HelperReport(PictureProblem: $"{problem.GetType().Name} {problem.HResult:X8} {problem.Message}"));
+            }
+        }
     }
 
     private void ShowNotice()
@@ -102,7 +150,9 @@ internal sealed class HelperApp : ApplicationContext
 
     private void TellDisplays() => Tell(new HelperReport(Displays: Screens.Now()));
 
-    private async void Tell(HelperReport report)
+    private void Tell(HelperReport report) => _ = TellAsync(report);
+
+    private async Task TellAsync(HelperReport report)
     {
         try
         {

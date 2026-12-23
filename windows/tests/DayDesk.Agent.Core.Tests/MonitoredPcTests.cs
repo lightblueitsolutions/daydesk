@@ -43,6 +43,22 @@ public sealed class MonitoredPcTests
 
     private IEnumerable<HardwareFacts> HardwareSent => _server.Batches.Values.Select(b => b.Hardware).OfType<HardwareFacts>();
 
+    [Fact]
+    public async Task What_the_site_asks_for_is_for_the_account_that_the_check_in_named()
+    {
+        _server.Commands = [new AgentCommand(AgentCommand.CaptureNow, Guid.NewGuid(), Screen: 1)];
+        var agent = await AgentWith(CompanyPc(), Asha);
+        Assert.Null(agent.Asked.Of); // The site hasn't said yet that it may be named.
+
+        await agent.RunOnceAsync(CancellationToken.None);
+        agent.AccountInUse = Ravi;
+        Assert.Equal((Asha, _server.Commands[0]), (agent.Asked.Of, Assert.Single(agent.Asked.Commands)));
+
+        _server.KeyCancelled = true;
+        await agent.RunOnceAsync(CancellationToken.None);
+        Assert.Empty(agent.Asked.Commands);
+    }
+
     // ---- the notice (test 1 of M2, DC-3)
 
     [Fact]
