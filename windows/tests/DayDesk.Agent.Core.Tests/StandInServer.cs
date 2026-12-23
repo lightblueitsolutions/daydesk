@@ -25,6 +25,8 @@ internal sealed class StandInServer : IServerConnection
     public AgentSettings Settings { get; set; } = AgentSettings.RecordNothing(version: 1);
 
     public List<AgentCommand>? Commands { get; set; }
+    public string? WakeChannel { get; set; }
+    public string? WakeAddress { get; set; }
 
     public List<EnrolRequest> Enrolments { get; } = [];
     public List<CheckInRequest> CheckIns { get; } = [];
@@ -63,7 +65,7 @@ internal sealed class StandInServer : IServerConnection
         }
 
         var changed = request.SettingsVersion == Settings.Version ? null : Settings;
-        return Task.FromResult(new CheckInReply(ServerTime, changed, Commands));
+        return Task.FromResult(new CheckInReply(ServerTime, changed, Commands, WakeChannel, WakeAddress));
     }
 
     public Task<UploadReply> UploadAsync(string deviceKey, UploadBatch batch, CancellationToken cancel)
@@ -141,7 +143,7 @@ internal sealed class StandInServer : IServerConnection
             return PutAnswer.Refused;
         }
 
-        Files[$"{parts[0]}/{parts[2]}"] = (type, copy.ToArray());
+        Files[$"{parts[0]}/{parts[2]}".TrimEnd('/')] = (type, copy.ToArray());
         return PutAnswer.Saved;
     }
 
@@ -157,6 +159,35 @@ internal sealed class StandInServer : IServerConnection
 
         MediaThere.Add(request.Id);
         return Task.FromResult(new MediaDoneReply(true));
+    }
+
+    // ---- live view
+
+    public List<LiveAnswer> LiveAnswers { get; } = [];
+    public List<LivePicturesRequest> LivePictures { get; } = [];
+    public HashSet<Guid> LiveEnded { get; } = [];
+
+    public Task<LiveReply> LiveAnswerAsync(string deviceKey, LiveAnswer answer, CancellationToken cancel)
+    {
+        ThrowIfOffline();
+        ThrowIfKeyRefused(deviceKey);
+        LiveAnswers.Add(answer);
+        if (answer.Refused is not null and not LiveRefusal.NoVideo)
+        {
+            LiveEnded.Add(answer.Id);
+        }
+
+        return Task.FromResult(new LiveReply(!LiveEnded.Contains(answer.Id)));
+    }
+
+    public Task<LivePicturesReply> LivePicturesAsync(string deviceKey, LivePicturesRequest request, CancellationToken cancel)
+    {
+        ThrowIfOffline();
+        ThrowIfKeyRefused(deviceKey);
+        LivePictures.Add(request);
+        return Task.FromResult(LiveEnded.Contains(request.Id)
+            ? new LivePicturesReply(false)
+            : new LivePicturesReply(true, "image/webp", [.. request.Pictures.Select(p => new LivePlace(p.Screen, $"live {p.Screen}/{p.Bytes}/"))]));
     }
 
     private bool LinkFor(string deviceKey, Guid id, object request)

@@ -106,6 +106,8 @@ jobs:
         working-directory: windows
       - run: dotnet test --project tests/DayDesk.Agent.Core.Tests
         working-directory: windows
+      - run: dotnet test --project tests/DayDesk.Agent.Video.Tests
+        working-directory: windows
       - run: dotnet test --project tests/DayDesk.Agent.Tests
         working-directory: windows
         env: { PICTURES: '${{ runner.temp }}\trial\windows' }
@@ -137,6 +139,13 @@ jobs:
         run: |
           windows/trials/m5-pictures-trial.ps1 -Setup "$env:RUNNER_TEMP\setup\DayDeskDeviceManager.exe" -StandIn "$env:RUNNER_TEMP\stand-in\StandInServer.exe" -OutFolder "$env:RUNNER_TEMP\trial\m5"
           $result = Get-Content "$env:RUNNER_TEMP\trial\m5\result.json" -Raw
+          Write-Output $result
+          if (($result | ConvertFrom-Json).verdict -ne 'PASS') { exit 1 }
+      - name: Live trial
+        shell: powershell
+        run: |
+          windows/trials/m6-live-trial.ps1 -Setup "$env:RUNNER_TEMP\setup\DayDeskDeviceManager.exe" -StandIn "$env:RUNNER_TEMP\stand-in\StandInServer.exe" -OutFolder "$env:RUNNER_TEMP\trial\m6"
+          $result = Get-Content "$env:RUNNER_TEMP\trial\m6\result.json" -Raw
           Write-Output $result
           if (($result | ConvertFrom-Json).verdict -ne 'PASS') { exit 1 }
       - name: Activity trial

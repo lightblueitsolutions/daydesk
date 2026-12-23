@@ -35,7 +35,8 @@
           }
         }
       },
-      "wakeChannel": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+      "wakeChannel": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+      "wakeAddress": "wss://wake.example/realtime/v1/websocket?apikey=made-up"
     }
   },
   "uploadBatch": {

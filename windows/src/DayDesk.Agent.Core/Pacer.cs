@@ -1,11 +1,10 @@
 namespace DayDesk.Agent.Core;
 
 /// <summary>Runs the heartbeat: waits as long as it says, or until something new makes it go at once.</summary>
-public sealed class Pacer(TimeProvider time)
+/// <param name="shortest">However often it is asked, there is at most one round in this time. For the check-in that is 2 seconds.</param>
+public sealed class Pacer(TimeProvider time, TimeSpan? shortest = null)
 {
-    /// <summary>However often it is asked, the PC checks in at most this often.</summary>
-    public static readonly TimeSpan Shortest = TimeSpan.FromSeconds(2);
-
+    private readonly TimeSpan _shortest = shortest ?? TimeSpan.FromSeconds(2);
     private readonly SemaphoreSlim _asked = new(0, 1);
 
     /// <summary>Asks for a round now. One that comes too soon is put off, never dropped.</summary>
@@ -41,7 +40,7 @@ public sealed class Pacer(TimeProvider time)
 
             await enough.CancelAsync().ConfigureAwait(false);
             await Task.WhenAll(over, asked).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            var tooSoon = Shortest - time.GetElapsedTime(started);
+            var tooSoon = _shortest - time.GetElapsedTime(started);
             if (tooSoon > TimeSpan.Zero)
             {
                 await Task.Delay(tooSoon, time, stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);

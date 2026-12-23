@@ -72,6 +72,8 @@ internal static partial class Installer
             Sc("delete", ServiceIdentity.ServiceName);
         }
 
+        Firewall("delete");
+
         DeleteFolder(Folders.Data);
         if (!IsInstalledCopy)
         {
@@ -147,6 +149,7 @@ internal static partial class Installer
         }
 
         store.Save();
+        TakeNoCalls();
         AddToInstalledProgramsList();
     }
 
@@ -192,6 +195,20 @@ internal static partial class Installer
             }
         }
     }
+
+    /// <summary>
+    /// Nobody can begin a connection to this PC by way of DayDesk: for a live view the program calls out itself.
+    /// With this rule Windows also doesn't ask the person at the PC whether it should allow one.
+    /// </summary>
+    private static void TakeNoCalls()
+    {
+        Firewall("delete");
+        Firewall("add", "dir=in", "action=block", "profile=any", $"program={InstalledProgram}", "description=DayDesk takes no connections from outside.");
+    }
+
+    /// <summary>A Windows without its firewall has no use for the rule, so a refusal changes nothing.</summary>
+    private static void Firewall(string what, params string[] how) =>
+        Run("netsh.exe", ["advfirewall", "firewall", what, "rule", $"name={ServiceIdentity.DisplayName}", .. how]);
 
     private static void SetServiceRules()
     {
@@ -300,19 +317,25 @@ internal static partial class Installer
             }
         }
     }
+
     private static void Sc(params string[] arguments)
     {
-        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "sc.exe"), arguments)
+        if (Run("sc.exe", arguments) is not 0 and var code)
+        {
+            throw new InvalidOperationException($"Windows refused the service step \"{arguments[0]}\" (code {code}).");
+        }
+    }
+
+    private static int Run(string tool, string[] arguments)
+    {
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, tool), arguments)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
         };
         using var process = Process.Start(start)!;
         process.WaitForExit();
-        if (process.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"Windows refused the service step \"{arguments[0]}\" (code {process.ExitCode}).");
-        }
+        return process.ExitCode;
     }
 
     [LibraryImport("kernel32.dll", EntryPoint = "MoveFileExW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]

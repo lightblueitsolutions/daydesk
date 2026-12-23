@@ -12,6 +12,7 @@ internal sealed class HelperApp : ApplicationContext
     private readonly System.Windows.Forms.Timer _stillHere = new() { Interval = 10_000 };
     private readonly Watcher _watcher;
     private readonly ClipMaker _clips;
+    private readonly LiveView _live;
     private Guid _lastShot;
     private NoticeOrder? _toShow;
     private NoticeWindow? _notice;
@@ -23,11 +24,13 @@ internal sealed class HelperApp : ApplicationContext
         _frames = new Frames(_pipe);
         _watcher = new Watcher(Tell);
         _clips = new ClipMaker(news => TellAsync(new HelperReport(Clip: news)));
+        _live = new LiveView(Tell);
         _ = Task.Run(ListenAsync);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => TellDisplays();
         Microsoft.Win32.SystemEvents.SessionEnding += (_, _) =>
         {
             Tell(new HelperReport(SigningOut: true));
+            _live.Follow(null);
 
             // Windows gives a program 5 seconds here. What there is of a clip still counts.
             _clips.EndNow(TimeSpan.FromSeconds(4));
@@ -69,6 +72,7 @@ internal sealed class HelperApp : ApplicationContext
         {
             _watcher.Dispose();
             _clips.Follow(null);
+            _live.Dispose();
             _toShow = null;
             _notice?.TakeAway();
             ExitThread();
@@ -79,6 +83,7 @@ internal sealed class HelperApp : ApplicationContext
     {
         _watcher.IsOn = orders.Capture;
         _clips.Follow(orders.Capture ? orders.Clip : null);
+        _live.Follow(orders.Capture ? orders.Live : null);
         if (orders is { Capture: true, Shot: { } shot } && shot.Id != _lastShot)
         {
             _lastShot = shot.Id;

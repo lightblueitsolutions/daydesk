@@ -6,7 +6,7 @@ namespace DayDesk.Agent;
 /// Keeps one helper running in each Windows account that DayDesk records, and none in any other.
 /// It looks every few seconds, and at once when Windows says that something changed.
 /// </summary>
-internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk desk, Pacer heartbeat, Pacer sending) : IDisposable
+internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk desk, LiveDesk live, Pacer heartbeat, Pacer sending, Pacer showing) : IDisposable
 {
     private static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan TimeToSignOut = TimeSpan.FromSeconds(10);
@@ -55,6 +55,7 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
         var rules = inFront is null ? null : loop.RulesFor(inFront);
         recorder.SetFront(rules is null ? null : inFront);
         desk.SetFront(rules is null ? null : inFront, rules);
+        live.SetFront(inFront, rules, loop.WhyNotShown(inFront), loop.MayHear);
         var inUse = inFront?.Account;
         if (loop.AccountInUse != inUse)
         {
@@ -68,6 +69,7 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
             if (person is null || loop.OrdersFor(person) is null)
             {
                 desk.HelperEnded(helper.Account);
+                live.HelperEnded(helper.Account);
                 helper.Process?.Dispose();
                 _helpers.Remove(session);
             }
@@ -148,7 +150,7 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
         if (orders.Capture)
         {
             var (shot, clip) = desk.OrdersFor(person.Account);
-            orders = orders with { Shot = shot, Clip = clip };
+            orders = orders with { Shot = shot, Clip = clip, Live = live.OrdersFor(person.Account) };
         }
 
         helper.Process.Tell(orders);
@@ -167,6 +169,7 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
         }
 
         desk.HelperEnded(helper.Account);
+        live.HelperEnded(helper.Account);
         var how = helper.Process!.End;
         helper.Process.Dispose();
         helper.Process = null;
@@ -216,6 +219,17 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
             {
                 sending.Nudge();
             }
+        }
+
+        if (report.Live is { } told)
+        {
+            live.Take(helper.Account, told);
+            showing.Nudge();
+        }
+
+        if (report.LiveShot is { } fresh && live.Take(helper.Account, fresh))
+        {
+            showing.Nudge();
         }
 
         if (report.Displays is { Count: <= 16 } displays)

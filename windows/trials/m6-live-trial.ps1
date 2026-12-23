@@ -1,0 +1,111 @@
+# M6 trial: watching a real desktop live, in real browsers. For a throwaway machine only.
+param(
+    [Parameter(Mandatory)] [string] $Setup,
+    [Parameter(Mandatory)] [string] $StandIn,
+    [Parameter(Mandatory)] [string] $OutFolder
+)
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\shared.ps1"
+New-Item -ItemType Directory -Force $OutFolder | Out-Null
+$log = Join-Path $OutFolder 'server.jsonl'
+$answers = Join-Path $OutFolder 'answers.json'
+$files = Join-Path $OutFolder 'files'
+$site = 'http://localhost:5080'
+$company = 'Trial Company Private Limited'
+$title = 'This PC is monitored'
+$sharp = @{ everyMinutes = 15; blur = $false }
+$size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+
+function Get-Said([string] $Name) { @(Get-Content $log -Encoding UTF8 | ConvertFrom-Json | Where-Object { $_.path -eq '/viewer/said' -and $_.body.name -eq $Name } | ForEach-Object { $_.body }) }
+function Send-Viewer([string] $What) { Invoke-RestMethod "$site/viewer/$What" -Method Post -Body '' | Out-Null }
+function Start-Viewer([string] $Name, [string] $Browser) {
+    $page = "$site/viewer?name=$Name"
+    $folder = "$env:TEMP\live-$Name"
+    if ($Browser -like '*firefox*') {
+        New-Item -ItemType Directory -Force $folder | Out-Null
+        Set-Content "$folder\user.js" 'user_pref("browser.aboutwelcome.enabled", false); user_pref("datareporting.policy.dataSubmissionEnabled", false); user_pref("browser.shell.checkDefaultBrowser", false);'
+        return Start-Process $Browser -PassThru -ArgumentList '-no-remote', '-profile', "`"$folder`"", '-new-window', "`"$page`""
+    }
+    return Start-Process $Browser -PassThru -ArgumentList '--no-first-run', '--no-default-browser-check', "--user-data-dir=`"$folder`"", "--app=`"$page`""
+}
+function Stop-Viewer($Viewer) { if ($Viewer -and -not $Viewer.HasExited) { $Viewer.CloseMainWindow() | Out-Null; if (-not $Viewer.WaitForExit(8000)) { Stop-Process -Id $Viewer.Id -Force -ErrorAction SilentlyContinue } } }
+function Get-Rule { @(Get-NetFirewallRule -DisplayName 'DayDesk Device Manager' -ErrorAction SilentlyContinue) }
+
+try {
+    if (Get-Service $service -ErrorAction SilentlyContinue) { throw 'DayDesk is already on this machine.' }
+    $browsers = [ordered]@{
+        chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+        edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+        firefox = "$env:ProgramFiles\Mozilla Firefox\firefox.exe"
+    }
+    Set-Answer -Version 1 -Record $true -Screenshots $sharp
+    Start-StandIn $StandIn $answers
+    Start-Process $Setup -ArgumentList '--quiet', '--code', 'DEMO-ENROL-CODE', '--server', $site -Wait
+    $rule = Get-Rule
+    $checks['Windows lets nobody call the program from outside'] = $rule.Count -eq 1 -and "$($rule[0].Direction) $($rule[0].Action) $($rule[0].Enabled)" -eq 'Inbound Block True'
+    Wait-For { Get-Window $title } 60 | Out-Null
+
+    # Nobody sees anything before the person has read the notice.
+    $early = Start-Viewer 'early' $browsers.chrome
+    $checks['before the notice is confirmed the viewer sees nothing'] = $null -ne (Wait-For { (Get-Said 'early').refused -eq 'notice' } 90)
+    Stop-Viewer $early
+    Press-Button (Get-Window $title) 'I have read this'
+    Start-Sleep -Seconds 5
+
+    foreach ($name in $browsers.Keys) {
+        $from = @(Get-Messages 'check-in').Count
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        $viewer = Start-Viewer $name $browsers[$name]
+        Wait-For { @(Get-Said $name).Count -gt 0 } 100 | Out-Null
+        $checkIns = @(Get-Messages 'check-in').Count - $from
+        $facts["$name.checkIns"] = "$checkIns in $([math]::Round($watch.Elapsed.TotalSeconds)) s"
+        $saw = @(Get-Said $name)[0]
+        $facts[$name] = $saw
+        Save-Screen "live-$name.png"
+        $checks["$name shows the whole screen as video"] = $saw.shows -and $saw.width -eq $size.Width -and $saw.height -eq $size.Height
+        $checks["$name woke the PC, which answered at once"] = $saw.answeredAfter -gt 0 -and $saw.answeredAfter -lt 9000
+        $checks["$name goes on after a new password"] = $saw.state -eq 'connected' -and $saw.decoded[3] - $saw.decoded[2] -ge 10
+        $checks["the PC checks in every 5 seconds while $name watches"] = $checkIns -ge 3
+        if ($name -eq 'chrome') {
+            $helper = Get-Helper | Select-Object -First 1
+            $before = (Get-Process -Id $helper.ProcessId).TotalProcessorTime.TotalSeconds
+            Start-Sleep -Seconds 5
+            $process = Get-Process -Id $helper.ProcessId
+            $facts.processorsUsed = [math]::Round(($process.TotalProcessorTime.TotalSeconds - $before) / 5, 2)
+            $facts.memoryMb = [math]::Round($process.WorkingSet64 / 1MB)
+        }
+        Send-Viewer 'end'
+        $facts["$name.stopsAfter"] = Wait-For { @(Get-Said $name | Where-Object { $_.stopped }).Count -gt 0 } 20
+        $checks["$name sees nothing more once it has ended"] = $null -ne $facts["$name.stopsAfter"]
+        Stop-Viewer $viewer
+    }
+
+    # Fresh screenshots, for a network that lets no video through.
+    Send-Viewer 'pictures'
+    $fresh = Join-Path $files 'live-1.webp'
+    $checks['a fresh screenshot comes at once'] = $null -ne (Wait-For { Test-Path $fresh } 15)
+    $from = @(Get-Messages 'live-pictures').Count
+    Start-Sleep -Seconds 15
+    $rounds = @(Get-Messages 'live-pictures')
+    $facts.picturesIn15Seconds = $rounds.Count - $from
+    $checks['and then every 2 to 3 seconds'] = $facts.picturesIn15Seconds -ge 5 -and $facts.picturesIn15Seconds -le 8
+    $checks['the site hears which ones have arrived'] = @($rounds[-1].body.sent).Count -eq 1 -and $rounds[-1].body.sent[0].screen -eq 1
+    Send-Viewer 'end'
+    Start-Sleep -Seconds 8
+    $from = @(Get-Messages 'live-pictures').Count
+    Start-Sleep -Seconds 6
+    $checks['and none once it has ended'] = @(Get-Messages 'live-pictures').Count -eq $from
+    $checks['nothing of it stays on the PC'] = -not (Get-ChildItem "$dataFolder\waiting-pictures" -File -Recurse -ErrorAction SilentlyContinue)
+}
+catch {
+    $checks["stopped early: $_ $($_.ScriptStackTrace)"] = $false
+}
+finally {
+    $ErrorActionPreference = 'Continue'
+    Copy-Item "$dataFolder\program.log" $OutFolder -ErrorAction SilentlyContinue
+    Get-Content "$OutFolder\program.log" -ErrorAction SilentlyContinue | Select-Object -Last 30
+    $left = Remove-Program
+    $checks["nothing stays behind $left"] = -not $left
+    if ($server) { Stop-Process -Id $server.Id -ErrorAction SilentlyContinue }
+    Write-Verdict
+}

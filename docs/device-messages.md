@@ -31,7 +31,7 @@ On an employee's own PC the site forgets every account that isn't a chosen work 
 
 ### Waking the PC
 
-`wakeChannel` in the reply is the name of a public channel on Supabase Realtime, which only this PC and DayDesk know. The program listens on it with the site's publishable key. When the event `check-in` arrives it checks in at once, and it does nothing else: the message is always empty, and what stands in it is never read. A stranger who found the name could only make the PC check in, so it does so at most once every 2 seconds. A wake-up that comes sooner is put off to the end of those 2 seconds and never dropped, because something new may have been asked after the last check-in. When the channel is down, the check-in of each minute covers it. The name changes with the PC's key.
+`wakeChannel` in the reply is the name of a public channel on Supabase Realtime, which only this PC and DayDesk know. `wakeAddress` is where to listen: Realtime's own address with the site's publishable key, which every browser page of DayDesk has too. The program keeps neither on the disk and writes neither in its log. When the event `check-in` arrives it checks in at once, and it does nothing else: the message is always empty, and what stands in it is never read. A stranger who found the name could only make the PC check in, so it does so at most once every 2 seconds. A wake-up that comes sooner is put off to the end of those 2 seconds and never dropped, because something new may have been asked after the last check-in. When the channel is down, the check-in of each minute covers it. The name changes with the PC's key.
 
 ### Settings in the reply
 
@@ -248,7 +248,7 @@ The browser and the PC talk to each other directly over WebRTC, or through the r
 1. `offer` is the browser's half (SDP, with all its addresses). It comes until the PC has answered that `offerNo`.
 2. `servers` is the list of relay servers for `RTCPeerConnection`, with a password that works for 10 minutes. It can be empty; then only a direct connection can work.
 3. The program answers with `live-answer`, once it has gathered its own addresses: one video track of the screen, H.264 or VP8, and one track of the PC's speaker sound only when `sound` is true. **Never the microphone.**
-4. A new `offerNo` on the same `id` renews the connection with a new password: answer it on the connection that is there. If the browser started afresh, its offer has another fingerprint: then make a new connection.
+4. A new `offerNo` on the same `id` renews the connection with a new password. The program makes a new connection for every offer, and the old one goes on showing the screen until the new one is up. The browser takes that as a renewal of its own connection, because the answer has another fingerprint and other addresses.
 5. When `screen` changes, the same track shows the other screen. No new offer comes.
 
 | Part of `live-answer` | What it is |

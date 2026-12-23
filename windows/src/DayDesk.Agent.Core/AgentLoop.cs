@@ -17,6 +17,7 @@ public sealed class AgentLoop(
     Outbox? outbox = null)
 {
     private static readonly TimeSpan CheckInEvery = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan CheckInWhileWatched = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan FirstRetry = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan LongestRetry = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan Soon = TimeSpan.FromSeconds(2);
@@ -48,6 +49,12 @@ public sealed class AgentLoop(
 
     public Asked Asked { get; private set; } = Asked.Nothing;
 
+    /// <summary>Where this PC hears that it should check in now, or null while it doesn't know.</summary>
+    public WakeChannel? Wake { get; private set; }
+
+    /// <summary>An employee's own PC may play sound from an account that isn't for work, so that one is never listened to.</summary>
+    public bool MayHear => store.Settings is { WholePcSignals: true };
+
     /// <summary>The PC's key was cancelled, so it belongs to no company now.</summary>
     public bool IsCancelled => store.KeyRefused;
 
@@ -67,6 +74,17 @@ public sealed class AgentLoop(
         {
             return MayKeep(person) ? store.Settings?.For(person.Account) : null;
         }
+    }
+
+    /// <summary>Why nobody may watch the screen now, or null when they may.</summary>
+    public LiveRefusal? WhyNotShown(SignedIn? inFront)
+    {
+        if (inFront is null || OrdersFor(inFront) is not { } orders)
+        {
+            return LiveRefusal.Person;
+        }
+
+        return orders.Notice is not null ? LiveRefusal.Notice : inFront.IsLocked ? LiveRefusal.Locked : null;
     }
 
     /// <summary>What the server would never accept, for the program's own log.</summary>
@@ -199,7 +217,9 @@ public sealed class AgentLoop(
             await UploadAsync(key, cancel).ConfigureAwait(false);
 
             // The first settings after a set-up allow the account to be named, so it is named at once.
-            return accountTold == AccountToName() ? CheckInEvery : Soon;
+            return accountTold != AccountToName() ? Soon
+                : Asked.Commands.Any(c => c.Name == AgentCommand.LiveStart) ? CheckInWhileWatched
+                : CheckInEvery;
         }
         catch (ServerUnreachableException)
         {
@@ -216,6 +236,7 @@ public sealed class AgentLoop(
             }
 
             Asked = Asked.Nothing;
+            Wake = null;
 
             // The PC belongs to no company now, so what it kept for one goes away.
             outbox?.Clear();
@@ -267,6 +288,8 @@ public sealed class AgentLoop(
 
             // After the settings, so that nobody carries a command out by older ones.
             Asked = new Asked(reply.Commands ?? [], account, asked);
+            var wake = WakeChannel.From(reply.WakeAddress, reply.WakeChannel);
+            Wake = wake == Wake ? Wake : wake;
             if (reply.Settings is not null || refused)
             {
                 store.Save();

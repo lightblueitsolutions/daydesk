@@ -99,7 +99,7 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
             if (_shot is not { } shot || shot.Account != account || shot.Order.Id != picture.Order
                 || picture.Screen is < 1 or > MostScreens || (shot.Order.Screen != 0 && shot.Order.Screen != picture.Screen)
                 || picture.Blurred != shot.Order.Blur
-                || !IsWebP(picture.Picture, MostPicture) || !IsWebP(picture.Small, MostSmall)
+                || !WebP.IsOne(picture.Picture, MostPicture) || !WebP.IsOne(picture.Small, MostSmall)
                 || !shot.Screens.Add(picture.Screen))
             {
                 return;
@@ -385,9 +385,6 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
 
     /// <summary>A helper wrote it, so only a short line of plain letters goes into the log.</summary>
     private static string Plain(string text) => new([.. text.Where(c => c is >= ' ' and <= '~').Take(120)]);
-
-    private static bool IsWebP(byte[] file, int longest) =>
-        file.Length > 12 && file.Length <= longest && file.AsSpan(0, 4).SequenceEqual("RIFF"u8) && file.AsSpan(8, 4).SequenceEqual("WEBP"u8);
 
     private sealed class Shot(WindowsAccount account, ShotOrder order, Guid? command, DateTimeOffset at, TimeGuess? guess, long orderedAt)
     {

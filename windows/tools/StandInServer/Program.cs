@@ -2,9 +2,11 @@
 // Usage: StandInServer <port> <log file> [minutes the PC clock should look wrong by] [answers file]
 // The answers file is read at each check-in: { "settings": { "version": 2, ... }, "commands": [ ... ] }. Without it
 // the PC is Unassigned. Pictures and clips are kept in the folder "files" beside the log file.
+// The page /viewer watches the PC live, as the site's page does. What it saw stands in the log as /viewer/said.
 using System.Globalization;
 using System.Net;
 using System.Text.Json.Nodes;
+using StandInServer;
 
 var port = int.Parse(args[0], CultureInfo.InvariantCulture);
 var log = args[1];
@@ -15,16 +17,29 @@ const string DemoKey = "demo-device-key-not-real";
 var files = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(log))!, "files")).FullName;
 var done = new HashSet<string>();
 
+var writing = new SemaphoreSlim(1, 1);
+var live = new LiveStandIn(port);
+
 using var listener = new HttpListener();
 listener.Prefixes.Add($"http://localhost:{port}/");
 listener.Start();
 while (true)
 {
-    var context = await listener.GetContextAsync();
+    var next = await listener.GetContextAsync();
+    _ = Task.Run(() => AnswerAsync(next));
+}
+
+async Task AnswerAsync(HttpListenerContext context)
+{
     if (context.Request.HttpMethod == "PUT")
     {
         await KeepFileAsync(context);
-        continue;
+        return;
+    }
+
+    if (await live.HandleAsync(context, WriteAsync))
+    {
+        return;
     }
 
     using var reader = new StreamReader(context.Request.InputStream);
@@ -42,7 +57,11 @@ while (true)
             ["serverTime"] = DateTimeOffset.UtcNow.AddMinutes(-minutesOff).ToString("O"),
             ["settings"] = SettingsFor((int?)body?["settingsVersion"]),
             ["commands"] = Commands(),
+            ["wakeChannel"] = LiveStandIn.Channel,
+            ["wakeAddress"] = live.WakeAddress,
         },
+        "/api/device/live-answer" => live.Take(body!),
+        "/api/device/live-pictures" => live.PlacesFor(body!),
         "/api/device/upload-link" => new JsonObject
         {
             ["done"] = false,
@@ -67,12 +86,25 @@ while (true)
         ["allowed"] = allowed,
         ["body"] = body,
     };
-    await File.AppendAllTextAsync(log, line.ToJsonString() + "\n");
+    await WriteAsync(line);
 
     context.Response.StatusCode = allowed ? 200 : 401;
     context.Response.ContentType = "application/json";
     await using var writer = new StreamWriter(context.Response.OutputStream);
     await writer.WriteAsync(allowed ? reply.ToJsonString() : "{}");
+}
+
+async Task WriteAsync(JsonObject line)
+{
+    await writing.WaitAsync();
+    try
+    {
+        await File.AppendAllTextAsync(log, line.ToJsonString() + "\n");
+    }
+    finally
+    {
+        writing.Release();
+    }
 }
 
 static string IdIn(JsonNode? body) => Guid.Parse((string)body!["id"]!).ToString();
@@ -96,16 +128,24 @@ async Task KeepFileAsync(HttpListenerContext context)
         ["bytes"] = new FileInfo(Path.Combine(files, name)).Length,
         ["showedTheKey"] = context.Request.Headers["Authorization"] is not null,
     };
-    await File.AppendAllTextAsync(log, line.ToJsonString() + "\n");
+    await WriteAsync(line);
     context.Response.StatusCode = 200;
     context.Response.Close();
 }
 
 // As on the site: what has arrived isn't asked for again.
-JsonArray Commands() =>
-    answers is not null && File.Exists(answers) && JsonNode.Parse(File.ReadAllText(answers))!["commands"] is JsonArray all
+JsonArray Commands()
+{
+    JsonArray commands = answers is not null && File.Exists(answers) && JsonNode.Parse(File.ReadAllText(answers))!["commands"] is JsonArray all
         ? [.. all.Where(c => !done.Contains((string)c!["id"]!)).Select(c => c!.DeepClone())]
         : [];
+    if (live.Command() is { } watching)
+    {
+        commands.Add(watching);
+    }
+
+    return commands;
+}
 
 JsonNode? SettingsFor(int? held)
 {
