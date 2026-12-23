@@ -71,6 +71,20 @@ const groups: SettingsGroup[] = [
     ],
   },
   {
+    label: "Master Settings · Monitoring",
+    icon: "screen",
+    about: "Lists used by monitoring.",
+    pages: [
+      {
+        href: "/mon-profiles",
+        label: "Productivity Profiles",
+        icon: "sliders",
+        about: ({ team }) => `Which apps and sites count as productive, per company or ${team.one}`,
+        right: "profiles.view",
+      },
+    ],
+  },
+  {
     label: "Master Settings · Work",
     icon: "board",
     about: "Lists used by the Work module.",
@@ -89,6 +103,13 @@ const groups: SettingsGroup[] = [
     icon: "settings",
     about: "Company-wide switches, limits and connections.",
     pages: [
+      {
+        href: "/set-company",
+        label: "Company Defaults",
+        icon: "settings",
+        about: () => "Idle, rounding, manager reach, live view sound",
+        right: "company.view",
+      },
       {
         href: "/set-security",
         label: "Security and Sign-in",

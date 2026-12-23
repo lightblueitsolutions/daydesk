@@ -21,6 +21,7 @@ const figures = (some: Partial<Figures>): Figures => ({
   last_at: null,
   worked: 0,
   idle: 0,
+  idle_discarded: false,
   break: 0,
   private: 0,
   productive: 0,
