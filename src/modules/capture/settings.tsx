@@ -11,15 +11,17 @@ import { Badge, Neutral } from "@/ui/marks";
 import { PageHead, Panel } from "@/ui/page";
 import { useSaving } from "@/ui/saving";
 import { Table } from "@/ui/table";
-import { removeCapture, saveCapture, saveLiveSound } from "./actions";
+import { removeCapture, saveCapture, saveLiveSound, saveLogSwitch } from "./actions";
 import {
   every,
   frequencies,
   nameAmong,
+  switchNames,
   type CaptureChoice,
   type CaptureSetting,
   type CaptureSettings,
   type Level,
+  type Switches,
   type Use,
 } from "./capture";
 
@@ -33,7 +35,7 @@ const levelWords = ({ location }: Words): Record<Level, string> => ({
 type Open = { kind: "new" } | { kind: "edit" | "remove"; setting: CaptureSetting };
 
 /** Every setting in the order in which it wins. */
-export function CaptureSettingsPage({ settings, choices, liveSound }: CaptureSettings & { liveSound: boolean }) {
+export function CaptureSettingsPage({ settings, choices, switches }: CaptureSettings & { switches: Switches }) {
   const terms = useTerms();
   const { location, team } = terms;
   const [open, setOpen] = useState<Open>();
@@ -100,12 +102,24 @@ export function CaptureSettingsPage({ settings, choices, liveSound }: CaptureSet
           />
         </Panel>
         <Panel title="Other capture switches (company)">
-          <SettingRow
-            title="PC speaker sound in live view"
-            detail="Live view only, starts muted. Never in recordings, never the microphone."
-          >
-            {choices ? <LiveSound isOn={liveSound} /> : <OnOff isOn={liveSound} />}
-          </SettingRow>
+          <CompanySwitches
+            switches={switches}
+            mayChange={Boolean(choices)}
+            words={{
+              clipboard: [
+                switchNames.clipboard,
+                "Time, person, PC and copied text up to 1,000 characters. Off by default.",
+              ],
+              location: [
+                switchNames.location,
+                "From the network, first activity to midnight, every 4 hours. Off by default.",
+              ],
+              live_sound: [
+                "PC speaker sound in live view",
+                "Live view only, starts muted. Never in recordings, never the microphone.",
+              ],
+            }}
+          />
         </Panel>
       </div>
       {open?.kind === "new" && <NewSetting choices={choices ?? []} onClose={close} />}
@@ -144,18 +158,36 @@ export const OnOff = ({ isOn }: { isOn: boolean }) => (
   <Badge kind={isOn ? "success" : "offline"}>{isOn ? "On" : "Off"}</Badge>
 );
 
-export function LiveSound({ isOn }: { isOn: boolean }) {
+const inOrder = ["clipboard", "location", "live_sound"] as const;
+
+/** The switches that hold for the whole company. Each one saves at once. `words` are a title and a line about it. */
+export const CompanySwitches = (props: {
+  switches: Switches;
+  mayChange: boolean;
+  words: Record<keyof Switches, [title: string, about: string]>;
+}) =>
+  inOrder.map((key) => (
+    <SettingRow key={key} title={props.words[key][0]} detail={props.words[key][1]}>
+      {props.mayChange ? (
+        <CompanySwitch which={key} isOn={props.switches[key]} />
+      ) : (
+        <OnOff isOn={props.switches[key]} />
+      )}
+    </SettingRow>
+  ));
+
+function CompanySwitch({ which, isOn }: { which: keyof Switches; isOn: boolean }) {
   const [saving, save] = useSaving();
   const [shown, show] = useOptimistic(isOn);
   return (
     <Switch
-      label="Live view sound"
+      label={switchNames[which]}
       checked={shown}
       disabled={saving}
       onChange={({ target: { checked } }) =>
         save(
-          () => saveLiveSound(checked),
-          `Live view sound ${checked ? "switched on" : "switched off"}`,
+          () => (which === "live_sound" ? saveLiveSound(checked) : saveLogSwitch(which, checked)),
+          `${switchNames[which]} switched ${checked ? "on" : "off"}`,
           () => show(checked),
         )
       }

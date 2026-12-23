@@ -1,3 +1,4 @@
+import type { Connection, Copy, Devices, Log, PcLogs, Scan, SignIns, Snapshot, Usb } from "@/modules/pc-logs/logs";
 import type { Print, Prints } from "@/modules/printing/prints";
 import type { Found, Hit } from "@/modules/screen-text/found";
 
@@ -112,3 +113,148 @@ export const oddPrints: Prints = {
 export const noPrints: Prints = { found: 0, more: false, rows: [] };
 /** For a role that sees the log but not the page images. */
 export const lockedPrints: Prints = { ...demoPrints, rows: demoPrints.rows.map((row) => ({ ...row, images: null })) };
+
+const note = (at: string, person: string | null, pc: string) => ({ id: `${pc} ${at}`, ...when(at), person, pc });
+const log = <Row>(...rows: Row[]): Log<Row> => ({ found: rows.length, more: false, rows });
+const counts = { usb: 3, scans: 2, clipboard: 3 };
+/** The prototype's USB devices, in its own order. */
+export const demoUsb: Devices = {
+  show: "usb",
+  counts: { ...counts, clipboard: 0 },
+  clipboard_on: false,
+  ...log<Usb>(
+    { ...note("21T11:12", "Aditya Rao", "PC-024"), device: "SanDisk Ultra 64 GB", event: "plugged_in" },
+    { ...note("21T11:58", "Aditya Rao", "PC-024"), device: "SanDisk Ultra 64 GB", event: "removed" },
+    { ...note("21T16:05", "Sameer Khan", "PC-015"), device: "Generic USB drive 16 GB", event: "plugged_in" },
+  ),
+};
+export const demoScans: Devices = {
+  ...demoUsb,
+  show: "scans",
+  ...log<Scan>(
+    {
+      ...note("21T10:02", "Anjali Thomas", "PC-019"),
+      scanner: "Port-Laser-01",
+      app: "Windows Scan",
+      file: "Scan_BL_draft_0001.pdf",
+    },
+    {
+      ...note("21T14:44", "Vishnu Prasad", "PC-013"),
+      scanner: "HO-Colour-MFP",
+      app: "Windows Scan",
+      file: "FSSAI_certificate_grower7.pdf",
+    },
+  ),
+};
+const copies = log<Copy>(
+  {
+    ...note("21T11:31", "Karthik Iyer", "PC-008"),
+    text: "Consignee: Gulf Harbour Foods LLC, Warehouse 14, Jebel Ali Free Zone (sample)",
+    image: false,
+  },
+  {
+    ...note("21T14:02", "Reshma Krishnan", "PC-017"),
+    text: "Invoice DEX/2026/1187 taxable value 4,82,500.00",
+    image: false,
+  },
+  { ...note("21T15:47", "Vishnu Prasad", "PC-013"), text: null, image: true },
+);
+export const demoCopies: Devices = { show: "clipboard", counts, clipboard_on: true, ...copies };
+/** Switched off, and nothing was ever logged. */
+export const noCopies: Devices = { ...demoUsb, show: "clipboard", ...log<Copy>() };
+export const noUsb: Devices = { ...demoUsb, counts: { usb: 0, scans: 0, clipboard: 0 }, ...log<Usb>() };
+/** For a role without the right to screen text. */
+export const lockedCopies: Devices = {
+  show: "clipboard",
+  counts: { usb: 3, scans: null, clipboard: null },
+  clipboard_on: true,
+  rows: null,
+};
+/** What the prototype doesn't show: switched off again, a long text without a space, nobody's, and a second page. */
+export const oddCopies: Devices = {
+  ...demoCopies,
+  counts: { ...counts, clipboard: 1000 },
+  clipboard_on: false,
+  found: 1000,
+  more: true,
+  rows: [
+    { ...note("22T11:02", null, "PC-023"), text: `${"x".repeat(500)} ${"words ".repeat(80)}`, image: false },
+    ...copies.rows,
+  ],
+};
+export const oddScans: Devices = {
+  ...demoScans,
+  ...log<Scan>({ ...note("22T11:02", null, "PC-023"), scanner: "Reception-Inkjet", app: null, file: null }),
+};
+
+const [office, mumbai, store] = ["DEX-OFFICE", "DEX-MUM-5G", "DEX-WH"];
+/** Which network each PC of the prototype is on. The rest are on the office's cable. */
+const networks: Record<string, [Connection["kind"], string]> = {
+  "PC-001": ["wifi", office],
+  "PC-005": ["wifi", office],
+  "PC-006": ["wifi", mumbai],
+  "PC-011": ["cable", mumbai],
+  "PC-012": ["wifi", mumbai],
+  "PC-015": ["cable", store],
+  "PC-018": ["cable", mumbai],
+  "PC-020": ["cable", store],
+};
+const connectionsOf = (pc: string): Connection[] => {
+  const [kind, name] = networks[pc] ?? ["cable", office];
+  const entry = { pc, time_zone: "Asia/Kolkata" };
+  return [
+    { ...entry, id: `${pc} on`, kind, name, at: "2026-12-22T09:02:00+05:30", to: null },
+    {
+      ...entry,
+      id: `${pc} off`,
+      kind: "drop",
+      name: null,
+      at: "2026-12-22T07:58:05+05:30",
+      to: "2026-12-22T08:00:15+05:30",
+    },
+  ];
+};
+/** Its first 14 PCs. */
+export const demoConnections = log(
+  ...Array.from({ length: 14 }, (_, n) => `PC-${String(n + 1).padStart(3, "0")}`).flatMap(connectionsOf),
+);
+/** One that began on another day, and a long time without internet. */
+export const oddConnections: Log<Connection> = {
+  found: 1000,
+  more: true,
+  rows: [
+    { ...connectionsOf("PC-020")[0]!, at: "2026-12-19T09:02:00+05:30", to: "2026-12-22T06:30:00+05:30" },
+    { ...connectionsOf("PC-020")[1]!, at: "2026-12-22T06:30:00+05:30", to: "2026-12-22T08:45:00+05:30" },
+  ],
+};
+
+const snapshot = (time: string, place: string | null) => ({
+  ...note(`21T${time}`, "Ayesha Siddiqui", "PC-011"),
+  place,
+});
+export const demoSnapshots = log<Snapshot>(
+  snapshot("09:31", "Thane, Maharashtra"),
+  snapshot("13:31", "Thane, Maharashtra"),
+  snapshot("17:31", null),
+);
+export const noSnapshots = log<Snapshot>();
+
+export const demoSignIns = log<SignIns>(
+  { ...note("21T09:14", null, "PC-022"), account: "DEMOEXP\\biju.g", attempts: 3 },
+  { ...note("20T22:31", null, "PC-016"), account: "DEMOEXP\\joseph.a", attempts: 1 },
+);
+export const oddSignIns = log<SignIns>({ ...note("22T09:14", null, "PC-022"), account: null, attempts: 41 });
+export const noSignIns = log<SignIns>();
+
+/** What the prototype's page of one PC shows. Nothing of a PC that records nothing, or that is the employee's own. */
+export const demoPcLogs = (pc: string): PcLogs => ({
+  network: ["PC-025", "PC-028", "PC-029"].includes(pc) ? [] : connectionsOf(pc),
+  recent: [
+    ...demoPrints.rows
+      .filter((row) => row.pc === pc)
+      .map(({ id, at, document }) => ({ kind: "print" as const, id, at, document })),
+    ...demoSignIns.rows
+      .filter((row) => row.pc === pc)
+      .map(({ id, at, attempts }) => ({ kind: "sign_ins" as const, id, at, attempts })),
+  ],
+});

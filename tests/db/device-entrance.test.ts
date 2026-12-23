@@ -137,6 +137,13 @@ describe("the messages of a PC that is set up", () => {
       apps: example.apps.map((app) => ({ ...app, from: later(app.from), to: later(app.to) })),
       notices: example.notices.map((notice) => ({ ...notice, at: later(notice.at) })),
       prints: example.prints.map((print) => ({ ...print, at: later(print.at) })),
+      usb: example.usb.map((one) => ({ ...one, at: later(one.at) })),
+      scans: example.scans.map((one) => ({ ...one, at: later(one.at) })),
+      network: example.network.map((one) => ({
+        ...one,
+        from: later(one.from),
+        ...(one.to ? { to: later(one.to) } : {}),
+      })),
     };
     expect(await (await send(uploadBatch, batch, key)).json()).toEqual(captured.uploadBatch.replyWhenAllIsKept);
     const kept = async (columns: string, table: string) =>
@@ -162,6 +169,22 @@ describe("the messages of a PC that is set up", () => {
         has_images: true,
       },
     ]);
+    expect(await kept("device, is_plugged_in", "usb_events")).toEqual([
+      { device: "SanDisk Ultra 64 GB", is_plugged_in: true },
+    ]);
+    expect(await kept("scanner, app_name, file_name", "scan_events")).toEqual([
+      { scanner: "Port-Laser-01", app_name: "Windows Scan", file_name: "Scan_BL_draft_0001.pdf" },
+    ]);
+    const connections = await kept("kind, name, ended_at is null as goes_on", "network_events");
+    expect(connections).toHaveLength(2);
+    expect(connections).toContainEqual({ kind: "wifi", name: "DEX-MUM-5G", goes_on: true });
+    expect(connections).toContainEqual({ kind: "drop", name: null, goes_on: false });
+
+    // One odd character, or half of one, doesn't lose the rest of the batch.
+    const odd = { ...example.scans[0]!, id: randomUUID(), at: batch.scans[0]!.at, file: "a\u0000b\ud83d.pdf" };
+    const more = { batchId: randomUUID(), events: [], scans: [odd] };
+    expect(await (await send(uploadBatch, more, key)).json()).toEqual(captured.uploadBatch.replyWhenAllIsKept);
+    expect(await kept("file_name", "scan_events")).toContainEqual({ file_name: "ab\ufffd.pdf" });
 
     // A screenshot from the same minute.
     const shot = { ...captured.uploadLink.request, id: randomUUID(), at: later(captured.uploadLink.request.at) };

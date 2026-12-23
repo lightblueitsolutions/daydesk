@@ -41,7 +41,7 @@ const looks: Record<string, Look> = {
         const [company, places, capture, fields] = ["set-org", "set-locations", "mon-capture", "work-fields"].map(
           about,
         );
-        about("set-company")!.textContent = "Idle, rounding, manager reach, task timers and check, live view sound";
+        about("set-company")!.textContent = "Idle, rounding, manager reach, task timers and check, capture switches";
         company!.textContent = "Name, Organisation ID, GSTIN, sites and handover";
         places!.textContent = "Locations and the areas inside them";
         capture!.textContent = "How often screenshots are taken, at 4 levels";
@@ -110,18 +110,15 @@ const looks: Record<string, Look> = {
     parts: { title: ".page-head", tabs: "main .tabs", heading: "main .card .ch", heads: "main thead" },
     popups: ["Import", "New team list"],
   },
-  // Clipboard and location come with M14.
   "set-company": {
     change: (prototype) =>
       prototype.evaluate(() => {
         const [, , , capture] = document.querySelectorAll("main .grid > .card");
-        for (const later of [...capture!.querySelectorAll(".setrow")].slice(0, 2)) later.remove();
         capture!.querySelector(".tag")?.remove();
       }),
     parts: { title: ".page-head", panels: "main .grid" },
   },
-  // A pop-up's look is the same everywhere. The example names nobody, the clipboard and location switches come with M14,
-  // and a setting can be taken away.
+  // A pop-up's look is the same everywhere. The example names nobody, and a setting can be taken away.
   // Teams stand in the order of the alphabet, each with its buttons. The daily total and the Change button are new, and
   // each location has a learned window.
   "mon-shifts": {
@@ -155,7 +152,6 @@ const looks: Record<string, Look> = {
         about.textContent = about.textContent!.replace("Location", "location");
         document.querySelector("main .stack .ban.info span")!.textContent =
           "Example: a person's own setting comes before the one of the PC, their role, their location and the company default.";
-        for (const later of [...document.querySelectorAll("main .setrow")].slice(0, 2)) later.remove();
         document.querySelector("main .setrow .tag")?.remove();
       }),
     parts: {

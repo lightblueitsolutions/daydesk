@@ -17,19 +17,27 @@ describe("customers A and B", () => {
       const { a, b } = await createTwoCustomers(query);
       const tables = await customerTables(query);
       expect(tables).toContain("audit_log");
-      for (const table of tables) {
-        const ofB = `select count(*)::int as rows from public.${table} where ${customerColumn(table)} = '${b.id}'`;
-        const [own] = await as(query, b.people.owner.signIn, () => query(ofB));
-        expect(own?.rows, `${table} needs a row in tests/db/two-customers.ts`).toBeGreaterThan(0);
-        for (const [who, person] of Object.entries(a.people)) {
-          const [others] = await as(query, person.signIn, () => query(ofB));
-          expect(others?.rows, `${who} of A reads ${table} of B`).toBe(0);
-          const [all] = await as(query, person.signIn, () =>
-            query(`select count(*)::int as rows from public.${table} where ${customerColumn(table)} <> '${a.id}'`),
-          );
-          expect(all?.rows, `${who} of A reads ${table} of anyone else`).toBe(0);
+      // Every table in one question for each person: one for each table takes too long as tables are added.
+      const counted = (which: string) =>
+        tables
+          .map(
+            (table) =>
+              `select '${table}' as name, count(*)::int as rows from public.${table} where ${customerColumn(table)} ${which}`,
+          )
+          .join(" union all ");
+      const own = await as(query, b.people.owner.signIn, () => query(counted(`= '${b.id}'`)));
+      expect(own).toHaveLength(tables.length);
+      for (const { name, rows } of own)
+        expect(rows, `${name} needs a row in tests/db/two-customers.ts`).toBeGreaterThan(0);
+      for (const [who, person] of Object.entries(a.people))
+        for (const [which, whose] of [
+          [`= '${b.id}'`, "B"],
+          [`<> '${a.id}'`, "anyone else"],
+        ] as const) {
+          const others = await as(query, person.signIn, () => query(counted(which)));
+          expect(others).toHaveLength(tables.length);
+          for (const { name, rows } of others) expect(rows, `${who} of A reads ${name} of ${whose}`).toBe(0);
         }
-      }
     });
   });
 
@@ -603,5 +611,16 @@ describe("Demo Exports Private Limited", () => {
         "never changes",
       );
     });
+  });
+});
+
+it("the helpers behind every page work out who asks once, not again for each person in the list", async () => {
+  await trial(pool, async (query) => {
+    const again = await query(
+      `select p.proname from pg_proc p where p.pronamespace = 'app'::regnamespace
+         and p.proname in ('my_entity_id', 'my_role_base', 'my_scope_area_ids', 'can', 'need_right')
+         and p.prosrc not like '%= (select app.my_user_id())%'`,
+    );
+    expect(again).toEqual([]);
   });
 });

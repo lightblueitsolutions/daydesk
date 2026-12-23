@@ -53,6 +53,8 @@ export type Slot = { minute: number; kind: Verdict | "idle" | "break" | "private
 export type PersonDay = Omit<Listed, "pcs" | "now"> & {
   teams: string[];
   time_zone: string;
+  /** Minutes of Private time that the company allows in a day. */
+  private_limit: number;
   slots: Slot[];
   hours: { hour: number; keys: number; clicks: number }[];
   apps: { name: string; site: boolean; verdict: Verdict; detail: string | null; seconds: number }[];

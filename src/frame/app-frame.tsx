@@ -10,6 +10,7 @@ import { appPages, forgetArrival } from "@/modules/sign-in/addresses";
 import { useTerms } from "@/modules/words/context";
 import type { Words } from "@/modules/words/words";
 import { projectCode, projectStatuses, taskCode, type ProjectStatus, type WorkMenu } from "@/modules/work/work";
+import { devicesPage, locationPage, networkPage, signInsPage } from "@/modules/pc-logs/logs";
 import { printsPage } from "@/modules/printing/prints";
 import { mayOpenUninstall, uninstallPage } from "@/modules/uninstall/uninstall";
 import { TimerContext, useTimerNow } from "@/modules/work/timer-now";
@@ -38,6 +39,10 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/mon-shots": { trail: [], title: "Screenshots", menu: "mon" },
   "/mon-ocr": { trail: [], title: "Screen text", menu: "mon" },
   "/mon-print": { trail: [], title: "Print jobs", menu: "mon" },
+  "/mon-devices": { trail: [], title: "Scans, USB and clipboard", menu: "mon" },
+  "/mon-network": { trail: [], title: "Network", menu: "mon" },
+  "/mon-location": { trail: [], title: "Location snapshots", menu: "mon" }, // words-ok: menu label
+  "/mon-signins": { trail: [], title: "Failed sign-ins", menu: "mon" },
   "/mon-uninstall": { trail: [], title: "Uninstall requests", menu: "mon" },
   "/set-home": { trail: [], title: "Settings", menu: "settings" },
   "/set-org": master("Organisation Profile"),
@@ -261,7 +266,13 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
             {
               label: "Other logs",
               closed: true,
-              links: [{ href: printsPage, label: "Print jobs", icon: "document" as const }],
+              links: [
+                { href: printsPage, label: "Print jobs", icon: "document" as const },
+                { href: devicesPage, label: "Scans, USB, clipboard", icon: "chip" as const },
+                { href: networkPage, label: "Network", icon: "globe" as const },
+                { href: locationPage, label: "Location snapshots", icon: "pin" as const }, // words-ok: menu label
+                { href: signInsPage, label: "Failed sign-ins", icon: "key" as const },
+              ],
             },
           ]
         : []),
