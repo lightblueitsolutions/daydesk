@@ -7,9 +7,19 @@ import type { Answer, Filters, ReportChoices, ReportName } from "./reports";
 
 export const rowsOnAPage = 50;
 
-/** One page of a report. */
-export const getReport = async (name: ReportName, filters: Filters, page: number, size = rowsOnAPage) =>
-  run<Answer>(await asPerson(), "report_run", { report: name, filters, page, per_page: size });
+/** One page of a report, or of some of its days as they were known at one moment. */
+export const getReport = async (
+  name: ReportName,
+  filters: Filters,
+  page: number,
+  size = rowsOnAPage,
+  part?: { from: string; to: string },
+  known_by?: string,
+) =>
+  run<Answer>(await asPerson(), "report_run", {
+    ...{ report: name, filters, page, per_page: size, known_by: known_by ?? null },
+    ...{ part_from: part?.from ?? null, part_to: part?.to ?? null },
+  });
 
 /** The reports that this person may open, and what the boxes above one offer. Tasks are those of the chosen project. */
 export const getChoices = cache(async (project?: string) =>

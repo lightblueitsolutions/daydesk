@@ -18,15 +18,20 @@ export function ReportsHead() {
   );
 }
 
-/** A card for each report that the role may open. `gone` when someone followed a link to a file that isn't there. */
-export function ReportList({ reports, gone }: { reports: ReportName[]; gone?: boolean }) {
+const said = {
+  gone: "That file isn't there any more. Files stay for 24 hours. Open the report to make a new one.",
+  wait: "Couldn't open that file just now. Try its link again in a minute.",
+};
+
+/** A card for each report that the role may open. `file` when someone followed a link to a file that didn't open. */
+export function ReportList({ reports, file }: { reports: ReportName[]; file?: keyof typeof said }) {
   const about = aboutReports(useTerms());
   return (
     <div className="stack">
-      {gone && (
+      {file && (
         <div className="ban" role="status">
           <StatusMark kind="warning" />
-          <span>That file isn&apos;t there any more. Files stay for 24 hours. Open the report to make a new one.</span>
+          <span>{said[file]}</span>
         </div>
       )}
       {reports.length ? (

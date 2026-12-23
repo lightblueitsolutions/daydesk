@@ -22,6 +22,7 @@ import {
   targetNow,
   targetsAddress,
   targetsOnAPage,
+  type HoursLine,
   type TargetLevel,
   type TargetsPage,
 } from "./targets";
@@ -48,9 +49,7 @@ export function Targets({ list, today, page, goals }: Shown) {
       </EmptyState>
     );
   const month = new Intl.DateTimeFormat("en-IN", { month: "long", timeZone: "UTC" }).format(new Date(list.month));
-  const against = (target: number | null) => (target ? `vs ${hourWords(target)}` : "vs target");
-  // Two columns with the same head would be one for the table.
-  const [worked, productive] = [against(list.worked_target), against(list.productive_target)];
+  const against = (target: number | null, name: string) => (target ? `vs ${hourWords(target)}` : `vs ${name}`);
   return (
     <div className="stack">
       {list.found > 0 && (
@@ -62,25 +61,41 @@ export function Targets({ list, today, page, goals }: Shown) {
             columns={[
               { head: "Person", cell: (row) => <Person name={row.name} detail={row.title ?? undefined} /> },
               { head: "Worked", number: true, cell: (row) => (row.worked === null ? "—" : duration(row.worked)) },
-              {
-                head: worked,
-                cell: (row) => <Reached done={row.worked} wanted={row.worked_target} colour="var(--chart-2)" />,
-              },
+              // A kind of target that nobody has gets no column.
+              ...(list.hours.some((row) => row.worked_target)
+                ? [
+                    {
+                      head: against(list.worked_target, "worked target"),
+                      cell: (row: HoursLine) => (
+                        <Reached done={row.worked} wanted={row.worked_target} colour="var(--chart-2)" />
+                      ),
+                    },
+                  ]
+                : []),
               {
                 head: "Productive",
                 number: true,
                 cell: (row) => (row.productive === null ? "—" : duration(row.productive)),
               },
-              {
-                head: productive === worked ? `${productive} productive` : productive,
-                cell: (row) => (
-                  <Reached
-                    done={row.productive}
-                    wanted={row.productive_target}
-                    colour={(row.productive ?? 0) >= (row.productive_target ?? 0) ? "var(--success)" : "var(--chart-1)"}
-                  />
-                ),
-              },
+              ...(list.hours.some((row) => row.productive_target)
+                ? [
+                    {
+                      head:
+                        against(list.productive_target, "productive target") +
+                        // Two columns with one name would be one for a screen reader.
+                        (list.productive_target && list.productive_target === list.worked_target ? " productive" : ""),
+                      cell: (row: HoursLine) => (
+                        <Reached
+                          done={row.productive}
+                          wanted={row.productive_target}
+                          colour={
+                            (row.productive ?? 0) >= (row.productive_target ?? 0) ? "var(--success)" : "var(--chart-1)"
+                          }
+                        />
+                      ),
+                    },
+                  ]
+                : []),
             ]}
           />
           <Pager

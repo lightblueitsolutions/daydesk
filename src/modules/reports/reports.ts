@@ -113,6 +113,7 @@ export const fileAddress = (name: ReportName | PageFile, format: Format, asked: 
 
 /** Added to the address of the list when a file that was asked for isn't there. */
 export const fileGone = "file=gone";
+export const fileWaits = "file=wait";
 
 export const tooLarge = "This report is large. We'll email it to you.";
 
@@ -128,6 +129,9 @@ export type Answer = {
   /** It has more rows than a page or a direct download may ask for. */
   large?: boolean;
   has_target?: boolean;
+  /** Of the Targets report: whether anyone has a target for worked hours, and for productive ones. */
+  has_worked?: boolean;
+  has_productive?: boolean;
   over_percent?: number;
   knows_rates?: boolean;
   currency?: string;

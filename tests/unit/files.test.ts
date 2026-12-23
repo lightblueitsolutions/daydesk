@@ -9,6 +9,7 @@ import type { Cell } from "../../src/lib/files/cell";
 import { excelFile } from "../../src/lib/files/excel";
 import { pdfFile } from "../../src/lib/files/pdf";
 import { zipFile } from "../../src/lib/files/zip";
+import { moment } from "../../src/modules/reports/columns";
 
 async function* each<T>(all: Iterable<T>) {
   yield* all;
@@ -153,7 +154,13 @@ test("a long text in a PDF goes on in the next line, and none of it is lost", as
 
 test("a hundred thousand rows take little memory and time", async () => {
   const many = async function* () {
-    for (let n = 0; n < 100_000; n++) yield [words(`Person ${n}`), { words: `${n}`, value: n, format: "0" }];
+    for (let n = 0; n < 100_000; n++) {
+      // With the moment that nearly every report has.
+      yield [
+        moment(new Date(1.79e12 + n * 60_000).toISOString(), "Asia/Kolkata"),
+        { words: `${n}`, value: n, format: "0" },
+      ];
+    }
   };
   const size = async (file: AsyncIterable<Uint8Array>) => {
     let bytes = 0;

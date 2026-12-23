@@ -163,7 +163,7 @@ const openToSignedIn = [
   "report_choices(text)",
   "report_downloaded(text,jsonb,text)",
   "report_make(uuid,text,jsonb)",
-  "report_run(text,jsonb,integer,integer)",
+  "report_run(text,jsonb,integer,integer,date,date,timestamp with time zone)",
   "reports_page(date,integer,integer)",
   "role_delete(uuid)",
   "role_duplicate(uuid,text)",

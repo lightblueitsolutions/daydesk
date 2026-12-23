@@ -148,6 +148,11 @@ describe("targets for hours", () => {
         { from: lastMonday, to: today },
       ]);
       expect(rows).toMatchObject([{ week: lastMonday, worked: 480, worked_target: 2700 }]);
+      const { rows: _, ...about } = await asked<Row>(query, admin, "public.report_run('targets', $1)", [
+        { from: lastMonday, to: today },
+      ]);
+      // Nobody has one for productive hours, so there is no column for it.
+      expect(about).toMatchObject({ has_worked: true, has_productive: false });
       // The page compares with what holds now.
       expect((await page(query, admin)).hours).toMatchObject([{ worked_target: 1200 }]);
     });
@@ -263,6 +268,62 @@ describe("targets for tasks", () => {
         [a.id],
       );
       expect(await tried("5 jobs a month")).toBeUndefined();
+    });
+  });
+});
+
+describe("targets of people who left, and of tasks that were put away", () => {
+  it("a team keeps its past months, and only those", async () => {
+    await start(async (query, a) => {
+      const { admin, employee } = a.people;
+      await setTarget(query, admin, { for: "team", who: a.teams.desk, tasks: "1 task a month" });
+      await setTarget(query, admin, { for: "person", who: employee.id, tasks: "1 task a month" });
+      await task(query, a, employee, { done: before(4) });
+      await task(query, a, employee, { done: today });
+      await query("update public.users set status = 'deactivated' where id = $1", [employee.id]);
+      const past = await counts(query, admin, before(15));
+      expect(past).toHaveLength(2);
+      expect(past).toContainEqual({ who: "Desk", on_time: 1, late: 0, missed: 0, status: "on_track" });
+      const now = await counts(query, admin, today);
+      expect(now.map(({ who }) => who)).not.toContain("employee Test");
+      expect(now.reduce((sum, { on_time }) => sum + on_time, 0)).toBe(0);
+    });
+  });
+
+  it("a finished task still counts when it is archived, an unfinished one doesn't", async () => {
+    await start(async (query, a) => {
+      const { admin, employee } = a.people;
+      await setTarget(query, admin, { for: "person", who: employee.id, tasks: "1 task a month" });
+      await task(query, a, employee, { done: before(4), title: "Kept" });
+      await task(query, a, employee, { due: before(4), title: "Dropped" });
+      await query("update public.tasks set archived_at = now() where title in ('Kept', 'Dropped')");
+      expect(await counts(query, admin, before(15))).toEqual([
+        { who: "employee Test", on_time: 1, late: 0, missed: 0, status: "on_track" },
+      ]);
+    });
+  });
+
+  it("nobody is behind on the first day of a month", async () => {
+    await start(async (query, a) => {
+      const { admin, employee } = a.people;
+      const status = async (tasks: string, on: string) => {
+        await setTarget(query, admin, { for: "person", who: employee.id, tasks });
+        const [goal] = await query<{ status: string }>("select status from app.goals_in($1, $2, $3::date, $3::date)", [
+          a.id,
+          [employee.id],
+          on,
+        ]);
+        return goal!.status;
+      };
+      await query("update public.tasks set assignee_id = null where entity_id = $1", [a.id]);
+      // The month after the next, so that a target set today holds in it.
+      const ahead = new Date(`${month}-01T00:00:00Z`);
+      ahead.setUTCMonth(ahead.getUTCMonth() + 2);
+      const on = (n: number) => `${ahead.toISOString().slice(0, 7)}-${String(n).padStart(2, "0")}`;
+      expect(await status("1 task a month", on(1))).toBe("on_track");
+      expect(await status("20 tasks a month", on(1))).toBe("on_track");
+      expect(await status("1 task a month", on(27))).toBe("on_track");
+      expect(await status("20 tasks a month", on(15))).toBe("at_risk");
     });
   });
 });

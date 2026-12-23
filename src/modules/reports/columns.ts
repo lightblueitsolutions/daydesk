@@ -1,4 +1,4 @@
-import { dayOf, momentOf, timeOf } from "@/lib/dates";
+import { momentOf, timeOf } from "@/lib/dates";
 import type { Cell } from "@/lib/files/cell";
 import { count as countWords, day as dayWords, duration, grouped, money } from "@/lib/formats";
 import { clickRate, productiveShare, typingSpeed, type Input } from "@/modules/activity/day";
@@ -69,9 +69,9 @@ const amount = (value: number | null | undefined, currency: string): ReportCell 
 
 /** Excel counts days from the end of 1899. */
 const dayNumber = (date: string) => Date.parse(date) / 86_400_000 + 25_569;
-const isoDay = (moment: string, zone: string) => new Date(`${dayOf(moment, zone)} UTC`).toISOString().slice(0, 10);
-const clockPart = (moment: string, zone: string) => {
-  const [hour, minute] = timeOf(moment, zone).split(":").map(Number);
+/** "14:05", as a part of a day. */
+const clockPart = (words: string) => {
+  const [hour, minute] = words.split(":").map(Number);
   return (hour! * 60 + minute!) / MINUTES;
 };
 export const date = (value: string | null | undefined): ReportCell =>
@@ -81,16 +81,18 @@ const month = (value: string): ReportCell => ({
   value: dayNumber(value),
   format: "mmm yyyy",
 });
-export const moment = (value: string | null | undefined, zone: string): ReportCell =>
-  value
-    ? {
-        words: momentOf(value, zone),
-        value: dayNumber(isoDay(value, zone)) + clockPart(value, zone),
-        format: 'dd mmm yyyy", "hh:mm',
-      }
-    : none;
-export const clock = (value: string | null | undefined, zone: string): ReportCell =>
-  value ? { words: timeOf(value, zone), value: clockPart(value, zone), format: "hh:mm" } : none;
+export const moment = (value: string | null | undefined, zone: string): ReportCell => {
+  if (!value) return none;
+  // A large file has very many of these, so the clock is read once: "04 Mar 2026, 14:05".
+  const words = momentOf(value, zone);
+  const [day, time] = words.split(", ");
+  return { words, value: dayNumber(`${day} UTC`) + clockPart(time!), format: 'dd mmm yyyy", "hh:mm' };
+};
+export const clock = (value: string | null | undefined, zone: string): ReportCell => {
+  if (!value) return none;
+  const words = timeOf(value, zone);
+  return { words, value: clockPart(words), format: "hh:mm" };
+};
 
 const noData = "No data: PC offline";
 
@@ -392,9 +394,13 @@ export function columnsOf(name: ReportName, answer: Answer, words: Words): AnyCo
         titled,
         week,
         { head: "Worked", number: true, cell: ({ worked }) => minutes(worked) },
-        { head: "Worked target", number: true, cell: (row) => minutes(row.worked_target) },
+        answer.has_worked && { head: "Worked target", number: true, cell: (row) => minutes(row.worked_target) },
         { head: "Productive", number: true, cell: ({ productive }) => minutes(productive) },
-        { head: "Productive target", number: true, cell: (row) => minutes(row.productive_target) },
+        answer.has_productive && {
+          head: "Productive target",
+          number: true,
+          cell: (row) => minutes(row.productive_target),
+        },
       );
     case "completion":
       return table<Goal & { month: string }>(

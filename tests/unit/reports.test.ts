@@ -251,6 +251,13 @@ test.each<[ReportName, Record<string, unknown>, Record<string, string>, Partial<
       Productive: "—",
       "Productive target": "—",
     },
+    { has_worked: true, has_productive: true },
+  ],
+  [
+    "targets",
+    { ...asha, week: "2026-12-14", worked: 2290, worked_target: 2700, productive: 1200, productive_target: null },
+    { ...who, Week: "14–20 Dec 2026", Worked: "38h 10m", "Worked target": "45h 00m", Productive: "20h 00m" },
+    { has_worked: true, has_productive: false },
   ],
   [
     "completion",

@@ -826,7 +826,7 @@ const scenes: Record<string, Scene> = {
   "people-empty": people(<PeopleList hidden={0} monitored={0} found={0} people={[]} {...demoDay} find="" page={1} />),
   "people-error": people(<FailedState text="Couldn't load people." />),
   "report-list": reportList(<ReportList reports={demoReportChoices.reports} />),
-  "report-list-gone": reportList(<ReportList gone reports={demoReportChoices.reports} />),
+  "report-list-gone": reportList(<ReportList file="gone" reports={demoReportChoices.reports} />),
   "report-list-loading": reportList(<LoadingState />),
   "report-list-empty": reportList(<ReportList reports={[]} />),
   "report-list-error": reportList(<FailedState />),

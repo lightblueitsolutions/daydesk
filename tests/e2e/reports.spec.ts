@@ -144,6 +144,14 @@ test("the Excel and the PDF of a report say what the screen says", async ({ page
   expect(said).toContain("15–21 Dec 2026");
   for (const row of screen) expect(said).toContain(row.flat().join(" "));
 
+  // A file that can't be made says so in the pop-up, and the page stays.
+  await page.route("**/report/attendance/download*", (route) => route.fulfill({ status: 500 }));
+  await press(page, "Excel");
+  await page.getByRole("dialog").getByRole("button", { name: "Download", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("Couldn't make the file. Try again.");
+  await page.unroute("**/report/attendance/download*");
+  await press(page, "Cancel");
+
   // Both are in the audit trail.
   const kept = await sql(
     `select before_after from public.audit_log where action = 'Report downloaded' and detail like 'attendance%' order by created_at desc limit 2`,

@@ -17,10 +17,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     <>
       <ReportsHead />
       <Suspense fallback={<LoadingState />}>
-        <List gone={file === "gone"} />
+        <List file={file === "gone" || file === "wait" ? file : undefined} />
       </Suspense>
     </>
   );
 }
 
-const List = async ({ gone }: { gone: boolean }) => <ReportList reports={(await getChoices()).reports} gone={gone} />;
+const List = async ({ file }: { file?: "gone" | "wait" }) => (
+  <ReportList reports={(await getChoices()).reports} file={file} />
+);

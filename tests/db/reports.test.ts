@@ -270,6 +270,59 @@ describe("the filters", () => {
     });
   });
 
+  it("take a team, a location or an Area only from someone who sees anybody there", async () => {
+    await start(async (query, a) => {
+      const { admin, lead, outsider } = a.people;
+      const [far] = await query<{ id: string }>(
+        "insert into public.teams (entity_id, name, manager_id) values ($1, 'Far', $2) returning id",
+        [a.id, outsider.id],
+      );
+      const chosen: Row[] = [{ team: far!.id }, { location: a.locations.branch }, { area: a.areas.branchSales }];
+      for (const filters of chosen) {
+        expect(await no(query, admin, "attendance", filters)).toBeUndefined();
+        expect(await no(query, lead, "attendance", filters)).toBe(`invalid: ${Object.keys(filters)[0]}`);
+      }
+      for (const filters of [{ team: a.teams.desk }, { location: a.locations.head }, { area: a.areas.stores }])
+        expect(await no(query, lead, "attendance", filters)).toBeUndefined();
+    });
+  });
+
+  it("hold for every report: nobody but the one who is chosen", async () => {
+    await start(async (query, a) => {
+      const { admin, employee, outsider } = a.people;
+      const [tally] = await query<{ id: number }>(
+        "insert into app.apps_seen (entity_id, kind, name, is_used) values ($1, 'app', 'Tally', false) returning id",
+        [a.id],
+      );
+      for (const who of [employee, outsider]) {
+        await day(query, a, who, { apps: [tally!.id], app_min: [who === employee ? 300 : 100] });
+        const timer = await timed(query, a, "10:00", "w60", { who });
+        await query(
+          `insert into public.task_checks (entity_id, timer_entry_id, task_id, person_id, day, app_or_site, minutes, tier, state)
+           values ($1, $2, $3, $4, $5, 'Solitaire', 5, 'not_allowed', 'open')`,
+          [a.id, timer, a.task, who.id, yesterday],
+        );
+        await asked(query, admin, "public.target_save($1)", [{ for: "person", who: who.id, tasks: "2 tasks a month" }]);
+        await happened(query, a, "live_view_sessions", {
+          ...{ person_id: who.id, viewer_id: a.people.owner.id, kind: "video" },
+          ...{ started_at: at("10:00"), ends_at: at("10:05"), ended_at: at("10:02"), end_reason: "viewer" },
+        });
+      }
+      const person = await numberOf(query, employee);
+      const names = async (name: string, filters: Row) =>
+        (await rows(query, admin, name, filters)).map((row) => row.person ?? row.who);
+      for (const name of ["completion", "recon", "live"]) {
+        expect([...(await names(name, {}))].sort(), name).toEqual(["employee Test", "outsider Test"]);
+        expect(await names(name, { person }), name).toEqual(["employee Test"]);
+        expect(await names(name, { team: a.teams.desk }), name).toEqual(["employee Test"]);
+      }
+      for (const name of ["pcs", "timesheets", "worked", "input", "productivity", "tasktime"])
+        expect(new Set(await names(name, { person })), name).toEqual(new Set(["employee Test"]));
+      expect(await rows(query, admin, "apps", { person })).toMatchObject([{ name: "Tally", people: 1, minutes: 300 }]);
+      expect(await names("recon", { project: "P002" })).toEqual([]);
+    });
+  });
+
   it("offer only what the reader sees", async () => {
     await start(async (query, a) => {
       type Choices = Record<"people" | "teams" | "places" | "projects" | "tasks", { id: string; name: string }[]>;
@@ -360,9 +413,9 @@ describe("what a report shows", () => {
       await day(query, a, employee, { on: dayFromNow(-2), idle_min: 5, idle_discarded: true });
       await day(query, a, outsider, noData);
       expect(await rows(query, admin, "worked")).toMatchObject([
-        { person: "employee Test", day: dayFromNow(-2), worked: 480, idle: null },
         { person: "employee Test", day: yesterday, worked: 480, idle: 30, break: 20, silent: false },
         { person: "outsider Test", day: yesterday, silent: true },
+        { person: "employee Test", day: dayFromNow(-2), worked: 480, idle: null },
       ]);
     });
   });
@@ -514,6 +567,81 @@ describe("what a report shows", () => {
     });
   });
 
+  it("alerts of the place where the PC stands, and the project's own when only the project is chosen", async () => {
+    await start(async (query, a) => {
+      const { admin, employee } = a.people;
+      await query("update public.pcs set location_id = $1, area_id = $2 where id = $3", [
+        a.locations.branch,
+        a.areas.branchSales,
+        a.pcs.employee,
+      ]);
+      await query(
+        `insert into public.alerts (entity_id, pc_id, person_id, type, fired_at) values ($1, $2, $3, 'tamper', $4)`,
+        [a.id, a.pcs.employee, employee.id, at("10:00")],
+      );
+      await query(`insert into public.alerts (entity_id, type, fired_at, detail) values ($1, 'over_budget', $2, $3)`, [
+        a.id,
+        at("10:00"),
+        { project_id: a.projects.desk, budget_id: randomUUID(), by: "hours" },
+      ]);
+      const types = async (filters: Row) =>
+        (await rows(query, admin, "alerts", filters)).map((row) => [row.type, row.area]);
+      expect(await types({ location: a.locations.branch })).toEqual([["tamper", "Sales"]]);
+      expect(await types({ location: a.locations.head })).toEqual([]);
+      expect(await types({ project: "P001" })).toEqual([["over_budget", null]]);
+      expect(await types({ project: "P002" })).toEqual([]);
+      expect(await types({ project: "P001", person: await numberOf(query, employee) })).toEqual([]);
+    });
+  });
+
+  it("the hours of a week as the timesheet itself has them", async () => {
+    await start(async (query, a) => {
+      const { admin, employee, lead } = a.people;
+      await query("update public.users set reporting_manager_id = $1 where id = $2", [lead.id, employee.id]);
+      await day(query, a, employee, { worked: 480 });
+      await day(query, a, employee, { on: dayFromNow(-2), worked: 45 });
+      await timed(query, a, "09:00", "w90 p30 w600");
+      await timed(query, a, "22:30", "w180", { day: dayFromNow(-2) });
+      await timed(query, a, "10:00", "w33", { day: dayFromNow(-8) });
+      await timed(query, a, "11:00", "w77", { who: lead });
+      const lines = await rows(query, admin, "timesheets", { from: dayFromNow(-9) });
+      expect(lines.length).toBeGreaterThan(3);
+      const own = await query<{ number: string; week: string; minutes: number }>(
+        `select u.user_number as number, w.week::text, (select sum(d.confirmed_min)::int from public.timesheets t
+             right join (select 1) x on t.person_id = u.id and t.week_start = w.week, app.sheet_days(u, t, w.week, true) d) as minutes
+         from public.users u, (select distinct (l ->> 'week')::date as week from unnest($2::jsonb[]) l) w
+         where u.entity_id = $1`,
+        [a.id, lines.map((line) => JSON.stringify(line))],
+      );
+      for (const line of lines)
+        expect(line.minutes, `${line.person} ${line.week}`).toBe(
+          own.find(({ number, week }) => number === line.number && week === line.week)!.minutes,
+        );
+      expect(lines.filter((line) => Number(line.minutes) > 0).length).toBeGreaterThan(1);
+    });
+  });
+
+  it("a night shift's timer on the day that the shift began", async () => {
+    await start(async (query, a) => {
+      const { admin, employee } = a.people;
+      const before = dayFromNow(-2);
+      const morning = new Date(at("06:00"));
+      await day(query, a, employee, {
+        on: before,
+        day_from: at("18:00", before),
+        day_to: morning,
+        shift_from: at("22:00", before),
+        shift_to: morning,
+      });
+      // It ran at 02:00 on the next date, inside the shift.
+      await timed(query, a, "02:00", "w60");
+      const chosen = { project: "P001", from: before, to: before };
+      expect(await rows(query, admin, "tasktime", chosen)).toMatchObject([{ person: "employee Test", tracked: 60 }]);
+      expect(await rows(query, admin, "worked", chosen)).toMatchObject([{ person: "employee Test", day: before }]);
+      expect(await rows(query, admin, "tasktime", { ...chosen, from: yesterday, to: yesterday })).toEqual([]);
+    });
+  });
+
   it("USB devices, and scans only with the right to screen text", async () => {
     await start(async (query, a) => {
       const { owner, lead } = a.people;
@@ -612,9 +740,58 @@ describe("a large report", () => {
         pages.push((await report(query, a.people.admin, "prints", {}, page, 10)).rows.map((row) => row.document));
       expect(pages.map((page) => page.length)).toEqual([10, 10, 5, 0]);
       expect(new Set(pages.flat()).size).toBe(25);
-      expect(await refused(query, a.people.admin, "public.report_run('prints', '{}', 1, 10001)")).toBe(
+      expect(await refused(query, a.people.admin, "public.report_run('prints', '{}', 1, 25001)")).toBe(
         "invalid: per_page",
       );
+    });
+  });
+
+  it("can be read some days at a time, as it was when the file was begun", async () => {
+    await start(async (query, a) => {
+      const { admin, employee, outsider } = a.people;
+      for (const days of [1, 2, 3, 4]) await day(query, a, employee, { on: dayFromNow(-days) });
+      const { now } = (await query<{ now: string }>("select clock_timestamp()::text as now"))[0]!;
+      const part = async (from: number, to: number, known: string | null) =>
+        (
+          await asked<Report>(query, admin, "public.report_run('worked', $1, 1, 20000, $2, $3, $4)", [
+            { from: dayFromNow(-4) },
+            dayFromNow(from),
+            dayFromNow(to),
+            known,
+          ])
+        ).rows.map((row) => row.day);
+      expect(await part(-2, -1, null)).toEqual([yesterday, dayFromNow(-2)]);
+      // Never a day outside what was asked for.
+      expect(await part(-9, -3, null)).toEqual([dayFromNow(-3), dayFromNow(-4)]);
+      await day(query, a, outsider);
+      await query(
+        "update public.daily_summaries set created_at = clock_timestamp() + interval '1 second' where person_id = $1",
+        [outsider.id],
+      );
+      expect(await part(-2, -1, null)).toHaveLength(3);
+      expect(await part(-2, -1, now)).toEqual([yesterday, dayFromNow(-2)]);
+      expect(
+        await refused(query, admin, "public.report_run('worked', '{}', 1, 50, $1, $2)", [yesterday, dayFromNow(-3)]),
+      ).toBe("invalid: part_to");
+    });
+  });
+
+  it("isn't begun with more rows than a file can take", async () => {
+    await start(async (query, a) => {
+      await printed(query, a);
+      await printed(query, a);
+      await query(
+        "create or replace function app.most_file_rows() returns int language sql immutable set search_path = '' as 'select 1'",
+      );
+      const tried = refused(query, a.people.admin, "public.report_make($1, 'prints', '{}')", [randomUUID()]);
+      expect(await tried).toBe("too_many_rows");
+      expect(
+        await refused(query, a.people.admin, "public.report_make($1, 'prints', $2)", [
+          randomUUID(),
+          { from: yesterday, find: "x".repeat(2000) },
+        ]),
+      ).toBe("invalid: filters");
+      expect(await query("select 1 from public.export_jobs")).toEqual([]);
     });
   });
 
@@ -628,7 +805,9 @@ describe("a large report", () => {
       const job = (await take(query))!;
       expect(job).toMatchObject({ id, report: "prints" });
       expect(await take(query)).toBeNull();
-      const lines = await asServer(query, () => call<Report>(query, "public.export_rows($1, 1)", [id]));
+      const lines = await asServer(query, () =>
+        call<Report>(query, "public.export_rows($1, 1, 10000, null, null, null)", [id]),
+      );
       expect(lines.rows).toHaveLength(1);
       const open = (person: Person) => asked<Row | null>(query, person, "public.export_open($1)", [id]);
       expect(await open(lead)).toBeNull();
@@ -666,7 +845,9 @@ describe("a large report", () => {
       const id = await make(query, lead);
       await take(query);
       await query("update public.users set status = 'deactivated' where id = $1", [lead.id]);
-      const tried = await asServer(query, () => refusal(query, "select public.export_rows($1, 1)", [id]));
+      const tried = await asServer(query, () =>
+        refusal(query, "select public.export_rows($1, 1, 10000, null, null, null)", [id]),
+      );
       expect(tried).toBe("forbidden");
       await query("update public.users set status = 'active' where id = $1", [lead.id]);
       for (const more of [true, true, false]) {
