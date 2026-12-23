@@ -7,11 +7,14 @@ export const appPages = [
   "/set-home",
   "/set-org",
   "/set-locations",
+  "/set-users",
   "/set-roles",
   "/set-terms",
   "/set-teams",
   "/set-security",
   "/set-handover",
+  "/set-checklist",
+  "/set-audit",
 ] as const;
 
 /** Pages for one record. The prototype's address, such as /pc-PC-001, leads to a page in a folder of its own. */

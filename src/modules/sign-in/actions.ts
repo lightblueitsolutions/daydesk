@@ -1,6 +1,5 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { asPerson, asServer, refusedWith, run } from "@/lib/database/clients";
 import { visitorAddress } from "@/lib/database/visitor";
@@ -8,7 +7,18 @@ import { sendEmail } from "@/lib/email";
 import type { FormAnswer } from "@/ui/form";
 import { firstPage, signInPage } from "./addresses";
 import { codeEmail, wrongPasswordsEmail, type CodePurpose } from "./emails";
-import { endSession, enter, failed, fingerprint, later, newCode, secret, words, type Person } from "./server";
+import {
+  endSession,
+  enter,
+  failed,
+  fingerprint,
+  later,
+  makeSignIn,
+  newCode,
+  secret,
+  words,
+  type Person,
+} from "./server";
 import { passwordProblem, tooManyTries, usernameProblem, wrongCode, wrongDetails } from "./words";
 
 export type CodeAnswer = FormAnswer & { sent?: boolean };
@@ -165,16 +175,9 @@ export async function acceptInvitation(_last: FormAnswer, typed: FormData): Prom
   try {
     const server = asServer();
     await run(server, "invite_claim", { link_hash, wanted_username: username });
-    const address = `${randomUUID()}@sign-in.daydesk.in`;
-    const made = await server.auth.admin.createUser({ email: address, password, email_confirm: true });
-    if (made.error) throw made.error;
-    try {
-      await run(server, "invite_finish", { link_hash, new_auth_user_id: made.data.user.id });
-    } catch (error) {
-      // Nobody's sign-in is left behind. If it did reach the person after all, the database refuses to remove it.
-      later(() => server.auth.admin.deleteUser(made.data.user.id));
-      throw error;
-    }
+    const address = await makeSignIn(password, (id) =>
+      run(server, "invite_finish", { link_hash, new_auth_user_id: id }),
+    );
     const person = await asPerson();
     if (!(await passwordIsRight(person, address, password))) redirect("/sign-in");
     return await enter(person, typed);

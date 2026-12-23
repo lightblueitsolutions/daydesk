@@ -14,6 +14,6 @@ export function Badge({ kind, children }: { kind: Mark; children: string }) {
   );
 }
 
-export function Tag({ children }: { children: string }) {
-  return <span className="tag">{children}</span>;
+export function Tag({ accent, children }: { accent?: boolean; children: string }) {
+  return <span className={accent ? "tag accent" : "tag"}>{children}</span>;
 }

@@ -19,8 +19,9 @@ import { Popup } from "./dialog";
 import { StatusMark } from "./marks";
 import { showToast } from "./toast";
 
-/** What saving answers: done, or what to fix, field by field in words that say how. */
-export type SaveResult = { ok: true } | { ok: false; problem?: string; fields?: Record<string, string> };
+/** What saving answers: done, with a message of its own if it has one, or what to fix, field by field in words that say
+ * how. */
+export type SaveResult = { ok: true; done?: string } | { ok: false; problem?: string; fields?: Record<string, string> };
 
 /** What a form's own action answers. `typed` goes back into the boxes; a password never does. */
 export type FormAnswer = {
@@ -32,6 +33,9 @@ export type FormAnswer = {
 };
 
 const Answer = createContext<Pick<FormAnswer, "fields" | "typed"> & { sending?: boolean }>({});
+
+/** What saving said about a part that isn't one of the boxes below. */
+export const useMistake = (name: string) => useContext(Answer).fields?.[name];
 
 type FieldProps = {
   name: string;
@@ -90,6 +94,7 @@ export function TextField({
   beside,
   mono,
   defaultValue,
+  readOnly,
   ...rest
 }: FieldProps & InputProps & { beside?: ReactNode; mono?: boolean }) {
   return (
@@ -97,7 +102,15 @@ export function TextField({
       {(control, typed) => {
         const className = mono ? "inp mono" : "inp";
         const input = (
-          <input type="text" defaultValue={typed ?? defaultValue} {...rest} {...control} className={className} />
+          <input
+            type="text"
+            // A box that is told its value takes no starting value.
+            defaultValue={rest.value === undefined ? (typed ?? defaultValue) : undefined}
+            {...rest}
+            {...control}
+            readOnly={readOnly || control.readOnly}
+            className={className}
+          />
         );
         return beside ? (
           <div className="inline-edit">
@@ -169,6 +182,16 @@ export function SelectField({
         </select>
       )}
     </Field>
+  );
+}
+
+/** A box to tick. It also sends its name in `boxes`, so that an empty one can be told from one that wasn't asked. */
+export function TickBox({ name, label, ...rest }: { name: string; label: string } & Omit<InputProps, "type">) {
+  return (
+    <label className="row small">
+      {!rest.disabled && <input type="hidden" name="boxes" value={name} />}
+      <input type="checkbox" name={name} {...rest} /> {label}
+    </label>
   );
 }
 
@@ -245,7 +268,14 @@ export function FormPopup(props: {
   /** The short message after saving. */
   done: string;
   danger?: boolean;
+  wide?: boolean;
+  /** Buttons on the left of the foot. */
+  aside?: ReactNode;
+  /** To look at only: the boxes rest, and there is nothing to save. */
+  readOnly?: boolean;
   onClose: () => void;
+  /** After saving, when that isn't the same as closing. */
+  onSaved?: (typed: FormData) => void;
   children: ReactNode;
 }) {
   const [failure, setFailure] = useState<Extract<SaveResult, { ok: false }>>({ ok: false });
@@ -282,13 +312,14 @@ export function FormPopup(props: {
         return { ok: false, problem: "Couldn't save. Try again." };
       });
       if (!result.ok) return setFailure(result);
-      props.onClose();
-      showToast(props.done);
+      if (props.onSaved) props.onSaved(data);
+      else props.onClose();
+      showToast(result.done ?? props.done);
     });
   };
 
   return (
-    <Popup title={props.title} note={props.note} onClose={close}>
+    <Popup title={props.title} note={props.note} wide={props.wide} onClose={close}>
       <form
         ref={form}
         noValidate
@@ -305,7 +336,9 @@ export function FormPopup(props: {
               <span className="sp">{failure.problem}</span>
             </div>
           )}
-          <Answer value={failure}>{props.children}</Answer>
+          <fieldset disabled={props.readOnly} className="plain">
+            <Answer value={failure}>{props.children}</Answer>
+          </fieldset>
         </div>
         {leaving ? (
           <div key="leaving" className="bf" role="alert">
@@ -321,12 +354,16 @@ export function FormPopup(props: {
         ) : (
           // Its own key: otherwise Keep editing turns into Save while it is being pressed, and the form is sent.
           <div key="saving" className="bf">
+            {props.aside}
+            {props.aside && <span className="sp" />}
             <Button onClick={close} disabled={saving}>
-              Cancel
+              {props.readOnly ? "Close" : "Cancel"}
             </Button>
-            <Button type="submit" look={props.danger ? "danger" : "main"} disabled={saving}>
-              {saving ? "Saving…" : (props.saveLabel ?? "Save")}
-            </Button>
+            {!props.readOnly && (
+              <Button type="submit" look={props.danger ? "danger" : "main"} disabled={saving}>
+                {saving ? "Saving…" : (props.saveLabel ?? "Save")}
+              </Button>
+            )}
           </div>
         )}
       </form>

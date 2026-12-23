@@ -241,7 +241,8 @@ begin
         where m.user_id = u.id), '[]'),
       'mode', coalesce(u.mode_override, r.default_mode), 'own_mode', u.mode_override is not null,
       'is_monitored', u.is_monitored, 'has_work_login', u.has_work_login, 'task_check_on', u.task_check_on,
-      'status', u.status) order by u.created_at, u.user_number), '[]')
+      'status', u.status,
+      'is_super_admin', r.base = 'super_admin') order by u.created_at, u.user_number), '[]')
     from public.users u
     join public.roles r on r.id = u.role_id
     join public.locations place on place.id = u.home_location_id
@@ -302,7 +303,7 @@ declare
   me constant public.users := app.need_right('masters.manage');
 begin
   return (
-    select jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'mode', r.default_mode, 'two_factor', r.two_factor,
+    select jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'mode', r.default_mode, 'is_employee', r.base = 'employee',
       'may_give', r.base <> 'super_admin' and app.holds_all_of(r.id)) order by r.created_at, r.name)
     from public.roles r where r.entity_id = me.entity_id);
 end $$;
@@ -330,10 +331,15 @@ begin
   if now_is.mobile !~ '^\+[1-9][0-9]{6,14}$' then
     raise exception 'invalid: mobile';
   end if;
-  now_is.role_id := app.typed_id('role', typed ->> 'role_id');
+  -- A box that the form shows but can't change isn't sent.
+  if is_new or typed ? 'role_id' then
+    now_is.role_id := app.typed_id('role', typed ->> 'role_id');
+  end if;
   now_is.reporting_manager_id := app.typed_id('manager', typed ->> 'manager_id');
   now_is.area_id := app.typed_id('area', typed ->> 'area_id');
-  now_is.mode_override := nullif(typed ->> 'mode', '');
+  if typed ? 'mode' then
+    now_is.mode_override := nullif(typed ->> 'mode', '');
+  end if;
   if now_is.mode_override not in ('background', 'interactive') then
     raise exception 'invalid: mode';
   end if;
@@ -442,7 +448,9 @@ begin
     then
       raise exception 'invalid: teams';
     end if;
-    delete from public.team_members m where m.user_id = now_is.id and m.team_id <> all (wanted_teams);
+    -- The form names the teams its reader sees. The others stay.
+    delete from public.team_members m where m.user_id = now_is.id and m.team_id <> all (wanted_teams)
+      and m.team_id = any (app.my_team_ids());
     insert into public.team_members (entity_id, team_id, user_id)
       select me.entity_id, one, now_is.id from unnest(wanted_teams) one on conflict do nothing;
   end if;
@@ -804,7 +812,7 @@ begin
       order by log.created_at desc, log.id desc limit least(greatest(most, 1), 1000)) g);
 end $$;
 
--- Written down before the file is made.
+-- Written down before the file leaves.
 create function public.audit_download(kind text) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 declare

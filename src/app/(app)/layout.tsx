@@ -4,6 +4,7 @@ import { siteHost } from "@/lib/database/visitor";
 import { AppFrame } from "@/frame/app-frame";
 import type { FrameProps } from "@/frame/types";
 import { dayOf } from "@/lib/dates";
+import { countStepsLeft } from "@/modules/checklist/data";
 import { getMe } from "@/modules/me/data";
 import { countPcsToSettle } from "@/modules/pcs/data";
 import { mayOpenPcs } from "@/modules/pcs/pc";
@@ -88,6 +89,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       userNumber={me.user_number}
       // Not waited for: the page must not hang on a number in the menu.
       pcsToSettle={seesPcs ? countPcsToSettle() : undefined}
+      stepsLeft={me.rights.includes("masters.manage") ? countStepsLeft() : undefined}
       arrived={
         arrived &&
         `Signed in as ${me.name}${arrived === "work-instead" ? " · Monitoring is not part of this role, so Work opened" : ""}`

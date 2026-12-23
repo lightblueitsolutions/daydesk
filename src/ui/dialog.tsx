@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "./button";
 
-type DialogProps = { title: string; note?: string; onClose: () => void; children: ReactNode };
+type DialogProps = { title: string; note?: string; wide?: boolean; onClose: () => void; children: ReactNode };
 
 /**
  * The browser's own dialog keeps the keyboard inside, closes with Escape and gives the focus back.
@@ -60,10 +60,10 @@ const CloseButton = ({ onClose }: { onClose: () => void }) => (
   </span>
 );
 
-export function Popup({ title, note, onClose, children }: DialogProps) {
+export function Popup({ title, note, wide, onClose, children }: DialogProps) {
   return createPortal(
     <dialog className="ov on" aria-label={title} {...useOpenDialog(onClose)}>
-      <div className="box sm">
+      <div className={wide ? "box" : "box sm"}>
         <div className="bh">
           <b>{title}</b>
           {note && <span className="muted small">{note}</span>}

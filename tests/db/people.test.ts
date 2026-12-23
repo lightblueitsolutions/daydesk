@@ -383,6 +383,23 @@ describe("changing a person", () => {
     });
   });
 
+  it("keeps what the form leaves out, because a box that can't be changed isn't sent", async () => {
+    await start(async (query, a) => {
+      const { admin } = a.people;
+      await query("update public.users set mode_override = 'background' where id = $1", [admin.id]);
+      const facts = "select role_id, mode_override, is_monitored, title from public.users where id = $1";
+      const [was] = await query(facts, [admin.id]);
+      const {
+        role_id: _role,
+        mode: _mode,
+        is_monitored: _on,
+        ...sent
+      } = await asTheyAre(query, admin, { title: "Head" });
+      expect(await refused(query, admin, update, [admin.id, sent])).toBeUndefined();
+      expect(await query(facts, [admin.id])).toEqual([{ ...was, title: "Head" }]);
+    });
+  });
+
   it("leaves the Super Admin to the Super Admin, and gives and takes that role by a hand-over only", async () => {
     await start(async (query, a) => {
       const { owner, admin, manager } = a.people;

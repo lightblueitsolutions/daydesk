@@ -19,6 +19,7 @@ const places: Record<(typeof appPages)[number], Place> = {
   "/set-home": { trail: [], title: "Settings", menu: "settings" },
   "/set-org": master("Organisation Profile"),
   "/set-locations": master("Location Master"), // words-ok: menu label
+  "/set-users": master("User Master"),
   "/set-roles": master("Role Master"),
   "/set-terms": master("Terminology Master"),
   "/set-teams": master("Teams"), // words-ok: menu label
@@ -28,6 +29,8 @@ const places: Record<(typeof appPages)[number], Place> = {
     title: "Hand over Super Admin",
     menu: "settings",
   },
+  "/set-checklist": { trail: [], title: "First-login checklist", menu: "mon" },
+  "/set-audit": { trail: ["Settings"], title: "Audit Trail", menu: "settings" },
 };
 
 const notFound: Place = { trail: [], title: "Not found", menu: "me" };
@@ -50,6 +53,8 @@ type MenuFacts = Pick<FrameProps, "home" | "modules" | "module"> & {
   userNumber: string;
   /** Given to people who may open the PCs. */
   pcsToSettle?: Promise<number>;
+  /** Given to people who may set the company up. */
+  stepsLeft?: Promise<number>;
 };
 
 const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
@@ -79,13 +84,28 @@ const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
       ...settingsFor(rights).map(({ label, pages }) => ({ label, links: pages })),
     ],
   }),
-  mon: ({ pcsToSettle }) => ({
+  mon: ({ pcsToSettle, stepsLeft }) => ({
     key: "mon",
     title: "Monitoring",
     note: "monitor.daydesk.in",
     sections: [
-      { label: "PCs", links: [{ href: "/mon-pcs", label: "All PCs", icon: "screen", count: pcsToSettle }] },
-      { label: "Account", links: [{ href: "/me-profile", label: "My profile", icon: "user" }] },
+      ...(pcsToSettle
+        ? [
+            {
+              label: "PCs",
+              links: [{ href: "/mon-pcs", label: "All PCs", icon: "screen" as const, count: pcsToSettle }],
+            },
+          ]
+        : []),
+      {
+        label: "Account",
+        links: [
+          { href: "/me-profile", label: "My profile", icon: "user" },
+          ...(stepsLeft
+            ? [{ href: "/set-checklist", label: "Set-up checklist", icon: "checkbox" as const, count: stepsLeft }]
+            : []),
+        ],
+      },
     ],
   }),
 };
@@ -95,6 +115,7 @@ export function AppFrame({
   username,
   userNumber,
   pcsToSettle,
+  stepsLeft,
   rights,
   fullName,
   arrived,
@@ -108,7 +129,11 @@ export function AppFrame({
   }) {
   const asked = placeOf(usePathname());
   // The page then says that it doesn't exist, and the menu around it mustn't say otherwise.
-  const place = asked.menu === "mon" && !pcsToSettle ? notFound : asked;
+  const closed =
+    asked.link === "/set-audit"
+      ? !rights.includes("audit.view")
+      : asked.menu === "mon" && !(asked.link === "/set-checklist" ? stepsLeft : pcsToSettle);
+  const place = closed ? notFound : asked;
   useEffect(() => {
     if (!arrived) return;
     showToast(arrived);
@@ -120,7 +145,7 @@ export function AppFrame({
       settings={settingsFor(rights).length ? settingsHome : undefined}
       reminders={frame.reminders?.filter((reminder) => reminder.href !== place.link)}
       place={place}
-      menu={menus[place.menu]({ username, userNumber, pcsToSettle, rights, fullName, ...frame })}
+      menu={menus[place.menu]({ username, userNumber, pcsToSettle, stepsLeft, rights, fullName, ...frame })}
     >
       {children}
     </Frame>
