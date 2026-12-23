@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using DayDesk.Agent.Core;
 using DayDesk.Agent.Helper;
 using SkiaSharp;
@@ -128,9 +129,14 @@ public sealed class PicturesTests
         last.Take(isWanted: false);
         Assert.InRange(last.Of(1, TimeSpan.FromSeconds(30)).Count, 3, 6);
         Assert.Empty(last.Of(2, TimeSpan.FromSeconds(30)));
+        var oldest = last.Of(1, TimeSpan.FromSeconds(30))[0].TakenAt;
+        long begunAt = 0;
 
         var (begun, all) = await MakeAsync(new ClipOrder(Guid.NewGuid(), Screen: 1, Seconds: 2, Blur: true, Before: 30));
-        Assert.InRange(begun.Before, 4, 8);
+        // Everything since the oldest picture, however long this PC takes to begin a film.
+        var since = (int)Math.Ceiling(Stopwatch.GetElapsedTime(oldest, begunAt).TotalSeconds);
+        Assert.InRange(since, 4, 30);
+        Assert.InRange(begun.Before, since - 1, since);
         Assert.InRange(all.Seconds, begun.Before + 1, begun.Before + 3);
         Assert.Equal(0, (await MakeAsync(new ClipOrder(Guid.NewGuid(), Screen: 1, Seconds: 1, Blur: false))).Began.Before);
         last.Forget();
@@ -142,6 +148,11 @@ public sealed class PicturesTests
             var over = new TaskCompletionSource();
             new ClipMaker(n =>
             {
+                if (n.Began && begunAt == 0)
+                {
+                    begunAt = Stopwatch.GetTimestamp();
+                }
+
                 news.Enqueue(n);
                 if (n.IsLast || n.Failed)
                 {
