@@ -92,12 +92,15 @@ test.each([
 it("names the boxes of a PC and a task as their columns", () => {
   expect(problemWords("unknown: name", { row: 2, name: "PC-9" }, about.pcs)).toBe('Unknown PC name "PC-9"');
   expect(problemWords("invalid: due_on", { row: 2, due: "soon" }, about.tasks)).toBe("Bad due");
+  expect(problemWords("invalid: assignee_id", { row: 2, assignee: "asha" }, about.tasks)).toBe(
+    '"asha" needs a Work login to get tasks',
+  );
   expect(problemWords("unknown: project", { row: 2, project: "P9" }, about.tasks)).toBe('Unknown project code "P9"');
 });
 
 it("says what was imported", () => {
   expect(importedWords("users", 88, 12, about.users)).toBe(
-    "Imported 88 users. Invitations go out by email. 12 rows skipped.",
+    "Imported 88 users. Invitations go out by email. 12 rows skipped. Fix them and upload only those.",
   );
   expect(importedWords("tasks", 1, 0, about.tasks)).toBe("Imported 1 task.");
 });

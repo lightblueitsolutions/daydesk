@@ -7,10 +7,17 @@ export type FoundPeople = { people: { id: string; name: string; email: string; t
 export const isAddress = (typed: string) =>
   /^[^@\s,;<>"]+@[^@\s,;<>"]+\.[^@\s,;<>"]+$/.test(typed) && typed.length <= 254;
 
-export const isChosen = (chosen: Chosen[], address: string) =>
-  chosen.some(({ email }) => email.toLowerCase() === address.toLowerCase());
+export const isSame = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
+export const isChosen = (chosen: Chosen[], address: string) => chosen.some(({ email }) => isSame(email, address));
 export const withChosen = (chosen: Chosen[], one: Chosen) => (isChosen(chosen, one.email) ? chosen : [...chosen, one]);
 export const isOutside = (one: Chosen) => !("user" in one);
+
+/** What can be picked for what is typed: the people who fit, and the address itself when it is nobody's yet. */
+export function optionsFor(typed: string, people: FoundPeople["people"], chosen: Chosen[]): Chosen[] {
+  const left = people.filter(({ email }) => !isChosen(chosen, email));
+  const isNobodys = isAddress(typed) && !isChosen(chosen, typed) && !left.some(({ email }) => isSame(email, typed));
+  return [...left.map(({ id, name, email }) => ({ user: id, name, email })), ...(isNobodys ? [{ email: typed }] : [])];
+}
 
 /** Addresses that were pasted or typed with a comma or semicolon between them, and what isn't one. */
 export function splitTyped(typed: string) {

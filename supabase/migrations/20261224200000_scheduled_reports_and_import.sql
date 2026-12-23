@@ -12,6 +12,8 @@ create table public.report_schedules (
   format text not null check (format in ('xlsx', 'pdf')),
   repeats text not null check (repeats in ('daily', 'weekly', 'monthly')),
   next_at timestamptz not null,
+  -- The last day that was sent, so that no day goes out twice when its owner moves to another time zone.
+  sent_to date,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (entity_id, id),
@@ -64,13 +66,16 @@ alter table public.export_jobs
   add foreign key (entity_id, schedule_id) references public.report_schedules (entity_id, id) on delete set null (schedule_id);
 create index export_jobs_schedule on public.export_jobs (entity_id, schedule_id);
 
--- A link to one file for someone outside the company, who has no sign-in. Only the fingerprint is kept.
+-- A link to one file for someone outside the company, who has no sign-in. Only the fingerprint is kept here; the link itself
+-- waits in the outbox until its email has left. It ends with their place on the schedule.
 create table app.file_links (
   token_hash text primary key,
+  recipient_id uuid not null references public.email_recipients (id) on delete cascade,
   job_id uuid not null references public.export_jobs (id) on delete cascade,
   ends_at timestamptz not null
 );
 create index file_links_job on app.file_links (job_id);
+create index file_links_recipient on app.file_links (recipient_id);
 create index file_links_ends on app.file_links (ends_at);
 
 -- "To" while someone types: 8 active users with an email at most, whose names begin with the words first, and how many
@@ -104,8 +109,8 @@ begin
       from (select * from fits order by is_first desc, lower(name), id limit 8) f)));
 end $$;
 
--- Keeps who was chosen: `[{"user": id}, {"email": address}]`. An address that is one of the company's users becomes that
--- person. `mine` is a rule or a schedule.
+-- Keeps who was chosen for a rule or a schedule: `[{"user": id}, {"email": address}]`. An address that is one of the
+-- company's users becomes that person, also before they have accepted their invitation.
 create function app.save_recipients(me public.users, chosen jsonb, rule uuid, schedule uuid) returns void
 language plpgsql set search_path = '' as $$
 declare
@@ -118,9 +123,9 @@ begin
     into users, outside
     from jsonb_array_elements(chosen) c cross join lateral (select lower(trim(coalesce(c ->> 'email', ''))) as address) a
     left join public.user_logins l on not c ? 'user' and l.entity_id = me.entity_id and l.email = a.address
-      and exists (select from public.users u where u.id = l.user_id and u.status = 'active');
+      and exists (select from public.users u where u.id = l.user_id and u.status <> 'deactivated');
   perform app.need(not exists (select from unnest(users) n where not exists (select from public.users u join public.user_logins l on l.user_id = u.id
-    where u.id = n and u.entity_id = me.entity_id and u.status = 'active')), 'to');
+    where u.id = n and u.entity_id = me.entity_id and u.status <> 'deactivated')), 'to');
   perform app.need(not exists (select from unnest(outside) o where o !~ '^[^@\s,;<>"]+@[^@\s,;<>"]+\.[^@\s,;<>"]+$' or char_length(o) > 254), 'to');
   delete from public.email_recipients r where r.entity_id = me.entity_id and (r.rule_id = rule or r.report_schedule_id = schedule);
   insert into public.email_recipients (entity_id, rule_id, report_schedule_id, user_id) select me.entity_id, rule, schedule, n from unnest(users) n;
@@ -222,21 +227,24 @@ begin
         from public.email_recipients e left join public.users u on u.id = e.user_id where e.report_schedule_id = s.id) r));
 end $$;
 
--- Whoever leaves gets nothing more. A schedule ends with the person whose eyes it uses, or when nobody is left on it.
+-- Whoever leaves gets nothing more, also when someone added them by their address. A schedule ends with the person whose
+-- eyes it uses, or when nobody is left on it.
 create function app.drop_recipient() returns trigger
 language plpgsql set search_path = '' as $$
 declare
+  theirs constant uuid[] := array(select r.id from public.email_recipients r where r.entity_id = new.entity_id
+    and (r.user_id = new.id or r.outside_email = (select l.email from public.user_logins l where l.user_id = new.id)));
   gone public.report_schedules;
 begin
   for gone in select s.* from public.report_schedules s where s.entity_id = new.entity_id and (s.owner_id = new.id
-      or (exists (select from public.email_recipients r where r.report_schedule_id = s.id and r.user_id = new.id)
-        and not exists (select from public.email_recipients r where r.report_schedule_id = s.id and r.user_id is distinct from new.id)))
+      or (exists (select from public.email_recipients r where r.report_schedule_id = s.id and r.id = any (theirs))
+        and not exists (select from public.email_recipients r where r.report_schedule_id = s.id and r.id <> all (theirs))))
     order by s.id
   loop
     perform app.write_audit(gone.entity_id, app.my_user_id(), 'Report schedule removed', 'report', gone.id, app.schedule_details(gone), null, gone.report);
     delete from public.report_schedules s where s.id = gone.id;
   end loop;
-  delete from public.email_recipients r where r.entity_id = new.entity_id and r.user_id = new.id;
+  delete from public.email_recipients r where r.id = any (theirs);
   return null;
 end $$;
 create trigger drop_recipient after update of status on public.users
@@ -259,9 +267,10 @@ begin
       continue;
     end if;
     zone := coalesce(app.zone_of(owner.id, null), 'Asia/Kolkata');
-    update public.report_schedules s set next_at = app.next_report_at(due.repeats, zone, now()) where s.id = due.id;
-    continue when (select e.status from public.entities e where e.id = due.entity_id) <> 'active';
     days := app.report_period(due.repeats, (now() at time zone zone)::date);
+    update public.report_schedules s set next_at = app.next_report_at(due.repeats, zone, now()), sent_to = greatest(s.sent_to, upper(days) - 1)
+      where s.id = due.id;
+    continue when due.sent_to >= upper(days) - 1 or (select e.status from public.entities e where e.id = due.entity_id) <> 'active';
     insert into public.export_jobs (id, entity_id, asked_by, report, format, filters, is_scheduled, schedule_id)
       values (gen_random_uuid(), due.entity_id, owner.id, due.report, due.format,
         jsonb_build_object('from', lower(days), 'to', upper(days) - 1), true, due.id);
@@ -318,12 +327,12 @@ begin
     return;
   end if;
   about := about || jsonb_build_object('days', 7, 'from', done.filters -> 'from', 'to', done.filters -> 'to');
-  for reader in select r.user_id, r.outside_email from public.email_recipients r where r.report_schedule_id = done.schedule_id order by r.created_at, r.id loop
+  for reader in select r.id, r.user_id, r.outside_email from public.email_recipients r where r.report_schedule_id = done.schedule_id order by r.created_at, r.id loop
     if reader.user_id is not null then
       perform app.notify(reader.user_id, 'report_ready', about, '/rep-file-' || done.id);
     elsif app.message_is_on(done.entity_id, 'report.scheduled', 'email') then
       token := encode(extensions.gen_random_bytes(32), 'hex');
-      insert into app.file_links (token_hash, job_id, ends_at) values (app.fingerprint(token), done.id, done.ends_at);
+      insert into app.file_links (token_hash, recipient_id, job_id, ends_at) values (app.fingerprint(token), reader.id, done.id, done.ends_at);
       perform app.send_outside(done.entity_id, reader.outside_email, 'report_ready', about, '/shared/' || token);
       perform app.write_audit(done.entity_id, done.asked_by, 'Report sent outside', 'report', done.id, null,
         jsonb_build_object('format', done.format, 'from', done.filters -> 'from', 'to', done.filters -> 'to',
@@ -354,6 +363,36 @@ language sql stable security definer set search_path = '' as $$
   from app.file_links k join public.export_jobs j on j.id = k.job_id join public.entities e on e.id = j.entity_id
   where k.token_hash = app.fingerprint(export_shared.token) and k.ends_at > now() and j.state = 'ready' and j.ends_at > now() and e.status = 'active';
 $$;
+
+-- As before, but what goes out by itself doesn't take one of a person's three places.
+create or replace function public.report_make(id uuid, report text, filters jsonb) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  me constant public.users := app.need_right('reports.view');
+  answer jsonb;
+begin
+  perform app.need(report_make.id is not null, 'id');
+  perform app.need(jsonb_typeof(coalesce(filters, '{}')) = 'object' and char_length(filters::text) < 2000, 'filters');
+  -- It says no to a report or a filter that isn't theirs, before anything is promised.
+  answer := app.run_report(me, report, filters, 0, 0);
+  if (answer ->> 'found')::int > app.most_file_rows() then
+    raise exception 'too_many_rows';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('export ' || me.id, 0));
+  if exists (select from public.export_jobs j where j.id = report_make.id) then
+    return;
+  elsif (select count(*) from public.export_jobs j where j.entity_id = me.entity_id and j.asked_by = me.id and j.state = 'waiting'
+      and not j.is_scheduled) >= 3
+  then
+    raise exception 'too_many';
+  end if;
+  -- With its days, so that they are still the same after midnight.
+  insert into public.export_jobs (id, entity_id, asked_by, report, row_count, filters)
+    values (report_make.id, me.entity_id, me.id, report_make.report, (answer ->> 'found')::int,
+      coalesce(report_make.filters, '{}') || jsonb_build_object('from', answer -> 'from', 'to', answer -> 'to'));
+  perform app.write_audit(me.entity_id, me.id, 'Report downloaded', 'report', null, null,
+    coalesce(filters, '{}') || app.chosen_names(me.entity_id, filters), report || ' · xlsx');
+end $$;
 
 -- As before. A scheduled report that couldn't be made is told to the person who set it up.
 create or replace function app.job_exports() returns text
@@ -422,6 +461,9 @@ begin
   return ids[1];
 end $$;
 
+-- For the names in a spreadsheet: without it each row reads everyone in the company.
+create index users_by_name on public.users (entity_id, lower(trim(first_name || ' ' || last_name)));
+
 -- A person by username, or by name when only one has it.
 create function app.person_named(customer uuid, box text, typed text) returns uuid
 language plpgsql stable set search_path = '' as $$
@@ -430,7 +472,7 @@ declare
     where l.entity_id = customer and l.username = lower(typed));
 begin
   return coalesce(by_login, app.only_one(box, array(select u.id from public.users u where u.entity_id = customer and u.status <> 'deactivated'
-    and lower(app.full_name(u)) = lower(typed) limit 2)));
+    and lower(trim(u.first_name || ' ' || u.last_name)) = lower(typed) limit 2)));
 end $$;
 
 create function app.area_named(customer uuid, location_name text, area_name text) returns uuid
@@ -478,8 +520,10 @@ declare
   name constant text := coalesce(c ->> 'name', '');
   mode constant text := lower(coalesce(c ->> 'mode', ''));
   pc_use constant text := translate(lower(coalesce(c ->> 'use', '')), '- ', '__');
-  owned_by constant text := lower(coalesce(c ->> 'ownership', ''));
+  owned_by text := lower(coalesce(c ->> 'ownership', ''));
+  accounts text[];
   person uuid;
+  pc public.pcs;
 begin
   if kind = 'users' then
     perform app.need(name <> '', 'name');
@@ -500,12 +544,16 @@ begin
       person := app.person_named(me.entity_id, 'person', c ->> 'person');
     end if;
     perform app.need(person is not null or pc_use <> 'personal', 'person');
-    perform public.pc_assign(
-      app.only_one('name', array(select p.id from public.pcs p where p.entity_id = me.entity_id and p.removed_at is null
-        and (lower(p.number) = lower(name) or lower(p.windows_name) = lower(name)) limit 2)),
-      pc_use, coalesce(nullif(owned_by, ''), 'company'), person,
-      case when pc_use <> 'personal' then app.area_named(me.entity_id, coalesce(c ->> 'location', ''), coalesce(c ->> 'area', '')) end,
-      array(select trim(n) from regexp_split_to_table(coalesce(c ->> 'work_accounts', ''), '[;,]') n where trim(n) <> ''));
+    select p.* into pc from public.pcs p where p.id = app.only_one('name', array(select q.id from public.pcs q
+      where q.entity_id = me.entity_id and q.removed_at is null and (lower(q.number) = lower(name) or lower(q.windows_name) = lower(name)) limit 2));
+    -- An empty cell changes nothing: an employee's own PC stays theirs, and its private accounts stay private.
+    owned_by := coalesce(nullif(owned_by, ''), pc.ownership, 'company');
+    accounts := array(select trim(n) from regexp_split_to_table(coalesce(c ->> 'work_accounts', ''), '[;,]') n where trim(n) <> '');
+    if cardinality(accounts) = 0 and owned_by = 'employee' then
+      accounts := array(select a.name from public.pc_accounts a where a.pc_id = pc.id and a.is_work_account);
+    end if;
+    perform public.pc_assign(pc.id, pc_use, owned_by, person,
+      case when pc_use <> 'personal' then app.area_named(me.entity_id, coalesce(c ->> 'location', ''), coalesce(c ->> 'area', '')) end, accounts);
     return null;
   end if;
   if coalesce(c ->> 'assignee', '') <> '' then
@@ -612,8 +660,9 @@ begin
 end $$;
 
 -- Tries the rows without keeping anything, and says row by row what is wrong. `rows` hold the number that each has in the file.
+-- 500 users take a few seconds, so both may take longer than the 8 seconds of any other question.
 create function public.import_preview(id uuid, kind text, rows jsonb) returns jsonb
-language plpgsql volatile security definer set search_path = '' as $$
+language plpgsql volatile security definer set search_path = '' set statement_timeout = '60s' as $$
 declare
   me constant public.users := app.need_import(kind);
   answer jsonb;
@@ -623,20 +672,25 @@ begin
   if jsonb_array_length(rows) > 500 or octet_length(rows::text) > 2000000 then
     raise exception 'too_many_rows';
   end if;
-  if (app.hit('import ' || me.id, 40, interval '10 minutes', interval '1 minute')).wait_seconds > 0 then
+  if (app.hit('import ' || me.id, 20, interval '10 minutes', interval '10 minutes')).wait_seconds > 0 then
     raise exception 'too_many_tries';
   end if;
   answer := app.import_rows(me, kind, rows, array(select app.fingerprint(gen_random_uuid()::text) from generate_series(1, jsonb_array_length(rows))), true);
   delete from public.import_jobs i where i.entity_id = me.entity_id and i.asked_by = me.id and i.state = 'previewed';
   insert into public.import_jobs (id, entity_id, asked_by, kind, rows, found, good)
     values (import_preview.id, me.entity_id, me.id, import_preview.kind, import_preview.rows, jsonb_array_length(rows), (answer ->> 'good')::int);
+  -- It says which usernames and emails are taken anywhere in DayDesk, so it leaves a trace.
+  if kind = 'users' then
+    perform app.write_audit(me.entity_id, me.id, 'Spreadsheet checked', 'import', import_preview.id, null,
+      jsonb_build_object('rows', jsonb_array_length(rows), 'good', answer -> 'good'), kind);
+  end if;
   return jsonb_build_object('found', jsonb_array_length(rows), 'good', answer -> 'good', 'problems', answer -> 'problems');
 end $$;
 
 -- Imports the good rows of a preview, once. For users it answers whom to invite: `link_hashes` has the fingerprint of a
 -- link for each row, in their order.
 create function public.import_commit(id uuid, link_hashes text[] default '{}') returns jsonb
-language plpgsql volatile security definer set search_path = '' as $$
+language plpgsql volatile security definer set search_path = '' set statement_timeout = '60s' as $$
 declare
   job public.import_jobs;
   me public.users;
@@ -655,7 +709,7 @@ begin
   update public.import_jobs i set state = 'done', rows = null, good = (answer ->> 'good')::int where i.id = job.id;
   perform app.write_audit(me.entity_id, me.id, 'Spreadsheet imported', 'import', job.id, null,
     jsonb_build_object('rows', job.found, 'imported', answer -> 'good'), job.kind);
-  return jsonb_build_object('good', answer -> 'good', 'found', job.found, 'company', (select e.name from public.entities e where e.id = me.entity_id),
+  return jsonb_build_object('good', answer -> 'good', 'found', job.found, 'problems', answer -> 'problems', 'company', (select e.name from public.entities e where e.id = me.entity_id),
     'invite', (select coalesce(jsonb_agg(jsonb_build_object('at', m -> 'at', 'email', m -> 'email', 'first_name', m -> 'first_name')), '[]')
       from jsonb_array_elements(answer -> 'made') m where m ->> 'email' is not null));
 end $$;

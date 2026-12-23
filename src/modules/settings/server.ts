@@ -31,9 +31,10 @@ export async function change<T = unknown>(
   values: Record<string, unknown>,
   refusals: Record<string, Refusal> = {},
   problem = "Couldn't save. Try again.",
+  seconds?: number,
 ): Promise<Changed<T>> {
   try {
-    const answer = await run<T>(await asPerson(), name, values);
+    const answer = await run<T>(await asPerson(), name, values, seconds);
     refresh();
     return { ok: true, answer };
   } catch (error) {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isAddress,
   matched,
+  optionsFor,
   recipientsFrom,
   splitTyped,
   withChosen,
@@ -50,5 +51,14 @@ describe("the email box", () => {
       { text: "Pill", is: true },
     ]);
     expect(matched("a.b", "(")).toEqual([{ text: "a.b", is: false }]);
+  });
+
+  it("offers the people who fit, and an address only when it is nobody's", () => {
+    const people = [{ id: "1", name: "Meera Pillai", email: "meera@x.example", title: null }];
+    expect(optionsFor("mee", people, [])).toEqual([meera]);
+    expect(optionsFor("mee", people, [meera])).toEqual([]);
+    expect(optionsFor("Meera@x.example", people, [])).toEqual([meera]);
+    expect(optionsFor("a@b.example", [], [])).toEqual([{ email: "a@b.example" }]);
+    expect(optionsFor("a@b.example", [], [{ email: "A@b.example" }])).toEqual([]);
   });
 });

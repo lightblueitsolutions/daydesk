@@ -9,7 +9,12 @@ afterAll(() => pool.end());
 const start = withTwoCustomers(pool);
 
 type Seen = { found: number; good: number; problems: { row: number; why: string }[] };
-type Done = { found: number; good: number; invite: { at: number; email: string; first_name: string }[] };
+type Done = {
+  found: number;
+  good: number;
+  problems: { row: number; why: string }[];
+  invite: { at: number; email: string; first_name: string }[];
+};
 const preview = async (query: Query, person: Person, kind: string, rows: Row[], id: string = randomUUID()) => ({
   id,
   ...(await asked<Seen>(query, person, "public.import_preview($1, $2, $3::jsonb)", [
@@ -166,9 +171,10 @@ describe("PCs", () => {
         [a.id],
       );
       const one = pcs.find((pc) => pc.id === a.pcs.stores)!;
-      const [other] = await query<{ windows_name: string }>("select windows_name from public.pcs where id = $1", [
-        b.pcs.stores,
-      ]);
+      const [other] = await query<{ windows_name: string }>(
+        "update public.pcs set windows_name = 'ONLY-THEIRS' where id = $1 returning windows_name",
+        [b.pcs.stores],
+      );
       const seen = await preview(query, admin, "pcs", [
         { name: one.number, use: "Personal", person: "employee test", ownership: "" },
         { name: "NOT-HERE", use: "Shared", area: "Stores" },
@@ -176,6 +182,7 @@ describe("PCs", () => {
         { name: one.number, use: "Personal" },
         { name: one.number, use: "Shared", area: "" },
         { name: one.number, use: "Shared", area: "Stores", ownership: "Employee" },
+        { name: other!.windows_name, use: "Shared", area: "Stores" },
       ]);
       expect(whys(seen)).toEqual([
         "3 unknown: name",
@@ -183,11 +190,36 @@ describe("PCs", () => {
         "5 invalid: person",
         "6 invalid: area",
         "7 invalid: work_accounts",
+        "8 unknown: name",
       ]);
-      expect(other).toBeDefined();
       await commit(query, admin, seen.id);
       expect(await query("select pc_use, person_id, ownership from public.pcs where id = $1", [one.id])).toEqual([
         { pc_use: "personal", person_id: employee.id, ownership: "company" },
+      ]);
+    });
+  });
+});
+
+describe("a PC of an employee's own", () => {
+  it("stays theirs, with its work accounts, when the cells about that are empty", async () => {
+    await start(async (query, a) => {
+      const { admin, employee } = a.people;
+      const [pc] = await query<{ number: string }>("select number from public.pcs where id = $1", [a.pcs.stores]);
+      const row = { name: pc!.number, use: "Personal", person: "employee test" };
+      const set = async (changes: Row) =>
+        commit(query, admin, (await preview(query, admin, "pcs", [{ ...row, ...changes }])).id);
+      await set({ ownership: "Employee", work_accounts: "asha.office" });
+      expect(await set({})).toMatchObject({ good: 1 });
+      expect(
+        await query(
+          `select p.ownership, p.person_id, array(select a.name from public.pc_accounts a where a.pc_id = p.id and a.is_work_account) as accounts
+           from public.pcs p where p.id = $1`,
+          [a.pcs.stores],
+        ),
+      ).toEqual([{ ownership: "employee", person_id: employee.id, accounts: ["asha.office"] }]);
+      await set({ ownership: "Company" });
+      expect(await query("select ownership from public.pcs where id = $1", [a.pcs.stores])).toEqual([
+        { ownership: "company" },
       ]);
     });
   });
@@ -322,17 +354,60 @@ describe("an import", () => {
     });
   });
 
-  it("tries 500 users within 8 seconds", async () => {
+  it("names the rows that are refused only at the import", async () => {
     await start(async (query, a) => {
-      const began = Date.now();
-      const seen = await preview(
-        query,
-        a.people.admin,
-        "users",
-        Array.from({ length: 500 }, (_, n) => user(n + 1)),
-      );
-      expect(seen.good).toBe(500);
-      expect(Date.now() - began).toBeLessThan(8000);
+      const { admin, lead } = a.people;
+      const seen = await preview(query, admin, "users", [user(1), user(2)]);
+      await query("update public.user_logins set username = 'person2.import' where user_id = $1", [lead.id]);
+      const done = await commit(query, admin, seen.id, ["a".repeat(64), "b".repeat(64)]);
+      expect(done).toMatchObject({ good: 1, problems: [{ row: 3, why: "duplicate: username" }] });
     });
-  }, 30_000);
+  });
+
+  it("notes each check of users in the audit trail, and takes 20 files in 10 minutes", async () => {
+    await start(async (query, a) => {
+      const { admin } = a.people;
+      const one = [JSON.stringify([{ row: 2, ...user(1) }])];
+      const check = "public.import_preview(gen_random_uuid(), 'users', $1::jsonb)";
+      for (let n = 0; n < 20; n++) await asked(query, admin, check, one);
+      expect(await refused(query, admin, check, one)).toBe("too_many_tries");
+      expect(
+        await query(
+          "select count(*)::int as times, min(before_after -> 'after' ->> 'rows') as rows from public.audit_log where entity_id = $1 and action = 'Spreadsheet checked'",
+          [a.id],
+        ),
+      ).toEqual([{ times: 20, rows: "1" }]);
+      await query("update app.limits set locked_until = locked_until - interval '9 minutes' where key like 'import %'");
+      expect(await refused(query, admin, check, one)).toBe("too_many_tries");
+    });
+  });
+
+  it("takes 500 users of a company of 2,000, with teams and managers by name", async () => {
+    await start(async (query, a) => {
+      await query(
+        `insert into public.users (entity_id, user_number, first_name, last_name, role_id, home_location_id, area_id, status)
+         select entity_id, app.new_user_number(), 'Colleague', n::text, role_id, home_location_id, area_id, 'active'
+         from public.users cross join generate_series(1, 2000) n where id = $1`,
+        [a.people.employee.id],
+      );
+      await query("analyze public.users");
+      const rows = Array.from({ length: 500 }, (_, n) =>
+        user(n + 1, { manager: `Colleague ${n + 1}`, teams: "Sales" }),
+      );
+      const began = Date.now();
+      const seen = await preview(query, a.people.admin, "users", rows);
+      expect(seen).toMatchObject({ good: 500, problems: [] });
+      const links = rows.map((_, n) => n.toString(16).padStart(64, "0"));
+      expect((await commit(query, a.people.admin, seen.id, links)).good).toBe(500);
+      // Each of the two may take 60 seconds. This one says when they get much slower.
+      expect(Date.now() - began).toBeLessThan(25_000);
+    });
+  }, 60_000);
+
+  it("may take longer than a page's other questions", async () => {
+    const { rows } = await pool.query(
+      "select proname, proconfig from pg_proc where proname in ('import_preview', 'import_commit') order by 1",
+    );
+    for (const { proname, proconfig } of rows) expect(proconfig, proname).toContain("statement_timeout=60s");
+  });
 });

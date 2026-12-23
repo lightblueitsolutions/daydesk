@@ -76,7 +76,12 @@ test("12 bad rows of 100 are shown, and the 88 good users are imported and invit
 
   await press(page, "Import 88 good rows");
   await toast(page, "88 rows imported");
-  await expect(main(page)).toContainText("Imported 88 users. Invitations go out by email. 12 rows skipped.");
+  await expect(main(page)).toContainText(
+    "Imported 88 users. Invitations go out by email. 12 rows skipped. Fix them and upload only those.",
+  );
+  await expect(lines(page)).toHaveCount(12);
+  await expect(lines(page).first()).toContainText("Duplicate username (product-wide)");
+  await expectEasyToUse(page, "Import, done");
   expect(await many()).toBe(89);
   await expect.poll(() => emailsTo(`p88.${mark}@import.test`).then((all) => all.length), { timeout: 30_000 }).toBe(1);
   const [email] = await emailsTo(`p1.${mark}@import.test`);

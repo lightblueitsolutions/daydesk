@@ -4,12 +4,14 @@ import * as Sentry from "@sentry/nextjs";
 import { newLink, sendInvitation } from "@/modules/people/invitation";
 import { change } from "@/modules/settings/server";
 import { fingerprint, later } from "@/modules/sign-in/server";
-import { importPage, mostRows, type ImportRow, type Kind, type Preview } from "./kinds";
+import { importPage, mostRows, type ImportRow, type Kind, type Preview, type Problem } from "./kinds";
 
 const refusals = {
   too_many_rows: { problem: `${mostRows} rows is the most at a time. Split the file.` },
-  too_many_tries: { problem: "Too many files at once. Try again in a minute." },
+  too_many_tries: { problem: "Too many files at once. Try again in 10 minutes." },
 };
+/** As long as the database allows these two. */
+const seconds = 60;
 
 /** Tries every row and keeps none. What it answers is what importing would do now. */
 export async function previewRows(
@@ -23,6 +25,7 @@ export async function previewRows(
     { id, kind, rows },
     refusals,
     "Couldn't check this file. Try again.",
+    seconds,
   );
   return tried.ok
     ? { ok: true, preview: { id, ...tried.answer } }
@@ -31,19 +34,19 @@ export async function previewRows(
 
 type Imported = {
   good: number;
-  found: number;
+  problems: Problem[];
   company: string;
   /** `at` is the place of its row, from 1. */
   invite: { at: number; email: string; first_name: string }[];
 };
 
-/** Imports the good rows of a preview, and invites the new users. */
+/** Imports the good rows of a preview, and invites the new users. It answers which rows were skipped, and why. */
 export async function importRows({
   id,
   found,
   kind,
 }: Pick<Preview, "id" | "found"> & { kind: Kind }): Promise<
-  { ok: true; good: number; skipped: number } | { ok: false; problem: string }
+  { ok: true; good: number; problems: Problem[] } | { ok: false; problem: string }
 > {
   const links = kind === "users" ? Array.from({ length: Math.min(found, mostRows) }, newLink) : [];
   const saved = await change<Imported>(
@@ -55,9 +58,10 @@ export async function importRows({
       already_added: { problem: "These rows are imported already." },
     },
     "Couldn't import the rows. Try again.",
+    seconds,
   );
   if (!saved.ok) return { ok: false, problem: saved.problem ?? "Couldn't import the rows. Try again." };
-  const { good, invite, company } = saved.answer;
+  const { good, problems, invite, company } = saved.answer;
   if (invite.length)
     later(async () => {
       // Five at a time. One that fails is in the delivery log, and User Master can send it again.
@@ -70,5 +74,5 @@ export async function importRows({
             ),
         );
     });
-  return { ok: true, good, skipped: saved.answer.found - good };
+  return { ok: true, good, problems };
 }

@@ -39,6 +39,15 @@ test("the email box finds people while someone types, and takes any whole addres
   await to.press("Backspace");
   await expect(chips).toHaveCount(2);
 
+  // Enter before the answer for these letters has come takes nobody from the list of the letters before.
+  await to.fill("t");
+  await expect(options).toHaveCount(8);
+  await to.fill("thomas m");
+  await to.press("Enter");
+  await expect(chips).toHaveText(["Arjun Menon", "Rahul Varma", "Thomas Mathew"]);
+  await to.press("Backspace");
+  await expect(chips).toHaveCount(2);
+
   await to.fill("zzz");
   await expect(popup(page).getByText("No user matches. Type the full email address to use it.")).toBeVisible();
   // Escape closes the list, and the pop-up stays.
@@ -47,7 +56,9 @@ test("the email box finds people while someone types, and takes any whole addres
   await popup(page).getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("'zzz' is not a person or a full email address.")).toBeVisible();
 
+  // An address that is left in the box goes with the form, so the warning is there already.
   await to.fill("auditor@outside.example");
+  await expect(page.getByText("This report will leave your company.")).toBeVisible();
   await expect(options).toHaveText(/Use auditor@outside\.example\s*Not one of your users/);
   await options.click();
   await expect(chips.nth(2)).toContainText("outside address");
@@ -60,6 +71,21 @@ test("the email box finds people while someone types, and takes any whole addres
   await expect(page.getByText("Type a full email address, for example name@company.com.")).toBeVisible();
   await page.getByRole("button", { name: "Remove two@outside.example" }).click();
   await expect(chips).toHaveCount(4);
+
+  // A colleague's address with a comma is the colleague, not someone outside.
+  for (const other of ["one", "Auditor", "auditor"]) {
+    const cross = page.getByRole("button", { name: `Remove ${other}@outside.example`, exact: true });
+    if (await cross.count()) await cross.click();
+  }
+  const [sneha] = await sql<{ email: string }>(
+    "select l.email from public.user_logins l join public.users u on u.id = l.user_id join public.entities e on e.id = u.entity_id where e.is_demo and u.first_name = 'Sneha'",
+  );
+  await to.fill(`${sneha!.email},`);
+  await expect(chips.nth(2)).toHaveText(/^Sneha/);
+  await expect(page.getByText("This report will leave your company.")).toBeHidden();
+  await expect(
+    popup(page).getByText("It covers everyone you can see. The filters on the page aren't used."),
+  ).toBeVisible();
 });
 
 test("a scheduled report goes out by itself, inside the company and outside it", async ({ browser, request }) => {
@@ -127,6 +153,10 @@ test("a scheduled report goes out by itself, inside the company and outside it",
   ]);
   expect((await readFile(await file.path())).subarray(0, 5).toString()).toBe("%PDF-");
   await sql("update public.export_jobs set ends_at = now() where entity_id = $1", [customer.id]);
+  // A colleague who has no reports of their own is told the same.
+  const [made] = await sql<{ id: string }>("select id from public.export_jobs where entity_id = $1", [customer.id]);
+  const clerk = await as(browser, await customer.add("employee", { firstName: "Usha" }), `/rep-file-${made!.id}`);
+  await expect(clerk.getByText("This link doesn't open a report any more.")).toBeVisible();
   await visitor.goto(link.pathname);
   await expect(visitor.getByText("This link doesn't open a report any more.")).toBeVisible();
   await expectEasyToUse(visitor, "A link that has ended");

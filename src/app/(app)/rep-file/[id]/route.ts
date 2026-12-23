@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import type { NextRequest } from "next/server";
 import { sessionEnded } from "@/lib/database/clients";
 import { viewLink } from "@/lib/file-store/store";
+import { getMe } from "@/modules/me/data";
 import { idOf } from "@/modules/overview/overview";
 import { openMade } from "@/modules/reports/data";
 import { fileGone, fileWaits, reportsPage } from "@/modules/reports/reports";
@@ -20,5 +21,8 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     failed(error, "");
     why = fileWaits;
   }
-  redirect(link ?? `${reportsPage}?${why}`);
+  if (link) redirect(link);
+  // A schedule can send a report to someone who has no reports of their own.
+  if (!(await getMe()).rights.includes("reports.view")) redirect(`/shared/${why === fileWaits ? "later" : "ended"}`);
+  redirect(`${reportsPage}?${why}`);
 }

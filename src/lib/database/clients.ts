@@ -40,9 +40,15 @@ export function asServer() {
 
 type Caller = Pick<ReturnType<typeof asServer>, "rpc">;
 
-/** Runs a database function, for 10 seconds at most. A refusal arrives as a DatabaseRefusal whose code says why. */
-export async function run<T>(caller: Caller, name: string, values: Record<string, unknown> = {}): Promise<T> {
-  return answered<T>(caller.rpc(name, values), name);
+/** Runs a database function, for 10 seconds at most. A refusal arrives as a DatabaseRefusal whose code says why.
+ * More `seconds` help only a function that has a longer statement_timeout of its own. */
+export async function run<T>(
+  caller: Caller,
+  name: string,
+  values: Record<string, unknown> = {},
+  seconds = 10,
+): Promise<T> {
+  return answered<T>(caller.rpc(name, values), name, seconds);
 }
 
 type Answer = { data: unknown; error: { message: string; details?: string | null } | null; status: number };
@@ -50,8 +56,8 @@ type Answer = { data: unknown; error: { message: string; details?: string | null
 /** Reads rows, for 10 seconds at most. The database leaves out what the person may not see. */
 export const read = <T>(rows: PromiseLike<Answer>) => answered<T>(rows, "read");
 
-async function answered<T>(question: PromiseLike<Answer>, name: string) {
-  const answer = await within(10_000, question);
+async function answered<T>(question: PromiseLike<Answer>, name: string, seconds = 10) {
+  const answer = await within(seconds * 1000, question);
   if (!answer) throw new DatabaseRefusal("no answer in time", name, 0);
   const { data, error, status } = answer;
   if (error) throw new DatabaseRefusal(error.message, name, status, error.details ?? undefined);

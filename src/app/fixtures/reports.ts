@@ -1,8 +1,10 @@
 import type { Scorecard } from "@/modules/reports/pages";
 import type { Step } from "@/modules/import/import";
+import { aboutKinds, importedWords } from "@/modules/import/kinds";
 import type { SchedulesPage } from "@/modules/reports/schedules";
 import { reportNames, type Answer, type ReportChoices } from "@/modules/reports/reports";
 import type { TargetsPage } from "@/modules/targets/targets";
+import { ownWords } from "@/modules/words/words";
 import taken from "./reports.json";
 
 /** The week of the prototype's reports, and what it works out for its own people. */
@@ -129,7 +131,7 @@ const users = [
   [15, "Mini Joy", "mini.j", "Head Office", "mini.j@demoexports.example", ""],
 ] as const;
 /** As in the prototype: four rows to see, of a hundred. */
-export const demoPreview: Step = {
+export const demoPreview = {
   at: "preview",
   kind: "users",
   rows: users.map(([row, name, username, location, email]) => ({ row, name, username, location, email })),
@@ -137,6 +139,13 @@ export const demoPreview: Step = {
     ...{ id: "1", found: 4, good: 1 },
     problems: users.flatMap(([row, , , , , why]) => (why ? [{ row, why }] : [])),
   },
+} satisfies Step;
+export const demoImported: Step = {
+  at: "done",
+  kind: "users",
+  words: importedWords("users", 1, 3, aboutKinds(ownWords([])).users),
+  skipped: demoPreview.rows.filter(({ row }) => demoPreview.preview.problems.some((one) => one.row === row)),
+  problems: demoPreview.preview.problems,
 };
 /** Every row is good, and more than fit at once. A name is long. */
 export const goodPreview: Step = {

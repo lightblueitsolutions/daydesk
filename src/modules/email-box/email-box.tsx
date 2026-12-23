@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useMistake } from "@/ui/form";
 import { Icon } from "@/ui/icon";
 import { Avatar } from "@/ui/people";
 import { findPeople } from "./actions";
 import {
-  isAddress,
   isChosen,
   isOutside,
+  isSame,
   matched,
+  optionsFor,
   splitTyped,
   withChosen,
   type Chosen,
@@ -39,23 +40,13 @@ export function EmailBox({ name, label, first = [], outside }: Props) {
   const [found, setFound] = useState<{ typed: string; answer: FoundPeople | null }>();
   // Said here while the person types. The answer of the form stands until then.
   const [mistake, setMistake] = useState<string>();
+  // Addresses of which it isn't known yet whether they are a colleague's.
+  const [unsure, setUnsure] = useState<string[]>([]);
+  // What stood here when Enter was pressed before its answer had come.
+  const entered = useRef<string>(undefined);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const asked = typed.trim();
-
-  const ids = chosen.flatMap((one) => ("user" in one ? [one.user] : [])).join(" ");
-  useEffect(() => {
-    if (!asked) return;
-    let late = false;
-    const timer = setTimeout(async () => {
-      const answer = await findPeople(asked, ids.split(" ").filter(Boolean)).catch(() => null);
-      if (!late) setFound({ typed: asked, answer });
-    }, 150);
-    return () => {
-      late = true;
-      clearTimeout(timer);
-    };
-  }, [asked, ids]);
 
   useEffect(() => {
     const form = box.current?.closest("form");
@@ -73,15 +64,14 @@ export function EmailBox({ name, label, first = [], outside }: Props) {
   }, []);
 
   const known = found?.typed === asked;
-  const people = asked && found?.answer ? found.answer.people.filter(({ email }) => !isChosen(chosen, email)) : [];
-  const isUser = people.some(({ email }) => email.toLowerCase() === asked.toLowerCase());
-  const own = isAddress(asked) && !isChosen(chosen, asked) && !isUser;
-  const options: Chosen[] = [
-    ...people.map((one) => ({ user: one.id, name: one.name, email: one.email })),
-    ...(own ? [{ email: asked }] : []),
-  ];
+  const people = (asked && found?.answer?.people) || [];
+  const options = optionsFor(asked, people, chosen);
   const at = Math.min(on, options.length - 1);
   const isOpen = open && Boolean(asked);
+  // An address that is left in the box goes with the form, so it counts already.
+  const leaves =
+    chosen.some((one) => isOutside(one) && !unsure.includes(one.email)) ||
+    (known && options.some((one) => isOutside(one)));
 
   const change = (next: Chosen[]) => {
     setChosen(next);
@@ -93,9 +83,47 @@ export function EmailBox({ name, label, first = [], outside }: Props) {
     setOn(0);
     input.current?.focus();
   };
+  const choose = (one?: Chosen) => {
+    entered.current = undefined;
+    if (one) add(one);
+    else setMistake(pickOne);
+  };
+  // Several addresses at once can be colleagues' too. A colleague is kept as the person.
+  const lookUp = async (addresses: string[]) => {
+    setUnsure((all) => [...all, ...addresses]);
+    for (const address of addresses) {
+      const answer = await findPeople(address, []).catch(() => null);
+      const one = answer?.people.find(({ email }) => isSame(email, address));
+      if (one)
+        setChosen((all) =>
+          all.map((other) => (other.email === address ? { user: one.id, name: one.name, email: one.email } : other)),
+        );
+      setUnsure((all) => all.filter((other) => other !== address));
+    }
+  };
+
+  const ids = chosen.flatMap((one) => ("user" in one ? [one.user] : [])).join(" ");
+  const arrive = useEffectEvent((answer: FoundPeople | null) => {
+    setFound({ typed: asked, answer });
+    if (entered.current === asked) choose(optionsFor(asked, answer?.people ?? [], chosen)[0]);
+  });
+  useEffect(() => {
+    if (!asked) return;
+    let late = false;
+    const timer = setTimeout(async () => {
+      const answer = await findPeople(asked, ids.split(" ").filter(Boolean)).catch(() => null);
+      if (!late) arrive(answer);
+    }, 150);
+    return () => {
+      late = true;
+      clearTimeout(timer);
+    };
+  }, [asked, ids]);
+
   const type = (text: string) => {
     setOpen(true);
     setOn(0);
+    entered.current = undefined;
     if (!/[,;]/.test(text)) {
       setTyped(text);
       setMistake("");
@@ -103,6 +131,7 @@ export function EmailBox({ name, label, first = [], outside }: Props) {
     }
     const { addresses, rest } = splitTyped(text);
     change(addresses.reduce<Chosen[]>((all, email) => withChosen(all, { email }), chosen));
+    void lookUp(addresses.filter((email) => !isChosen(chosen, email)));
     setTyped(rest);
     if (rest) setMistake(wholeAddress);
   };
@@ -115,8 +144,9 @@ export function EmailBox({ name, label, first = [], outside }: Props) {
     } else if (event.key === "Enter") {
       // It chooses here, and doesn't send the form.
       event.preventDefault();
-      if (isOpen && options[at]) add(options[at]);
-      else if (asked) setMistake(pickOne);
+      // The list can still be that of the letters before. Then the choice waits for the right one.
+      if (asked && !known && !on) entered.current = asked;
+      else if (asked) choose(isOpen ? options[at] : undefined);
     } else if (event.key === "Escape" && isOpen) {
       event.preventDefault();
       event.stopPropagation();
@@ -136,7 +166,7 @@ export function EmailBox({ name, label, first = [], outside }: Props) {
               <span className="sc-chip inc" title={one.email} key={one.email}>
                 <Icon name={isOutside(one) ? "mail" : "user"} size={12} />
                 <span>{called}</span>
-                {isOutside(one) && <small className="subtle">outside address</small>}
+                {isOutside(one) && !unsure.includes(one.email) && <small className="subtle">outside address</small>}
                 <button
                   type="button"
                   aria-label={`Remove ${called}`}
@@ -193,7 +223,12 @@ export function EmailBox({ name, label, first = [], outside }: Props) {
                         <Matched text={one.name} typed={asked} />
                       </b>
                       <small>
-                        <Matched text={[one.email, people[place]!.title].filter(Boolean).join(" · ")} typed={asked} />
+                        <Matched
+                          text={[one.email, people.find(({ id }) => id === one.user)?.title]
+                            .filter(Boolean)
+                            .join(" · ")}
+                          typed={asked}
+                        />
                       </small>
                     </span>
                   </>
@@ -214,7 +249,7 @@ export function EmailBox({ name, label, first = [], outside }: Props) {
           </p>
         </div>
         {outside && (
-          <p className="small emwarn" role="status" hidden={!chosen.some(isOutside)}>
+          <p className="small emwarn" role="status" hidden={!leaves}>
             {outside}
           </p>
         )}

@@ -44,6 +44,8 @@ export function ScheduleButton({ reports, me, report }: New) {
             label="Report"
             defaultValue={report}
             options={reports.map((name) => ({ value: name, label: about[name][0] }))}
+            // Someone who filtered the page would think that only those go out.
+            hint={report && "It covers everyone you can see. The filters on the page aren't used."}
           />
           <SelectField name="repeats" label="How often" options={[...repeats]} />
           <EmailBox

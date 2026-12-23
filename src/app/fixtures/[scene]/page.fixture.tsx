@@ -207,6 +207,7 @@ import { ScorecardHead, ScorecardRows } from "@/modules/reports/scorecard";
 import { Targets, TargetsHead } from "@/modules/targets/page";
 import type { TargetsPage } from "@/modules/targets/targets";
 import {
+  demoImported,
   demoPreview,
   demoReportChoices,
   demoSchedules,
@@ -898,7 +899,7 @@ const scenes: Record<string, Scene> = {
     at: "start",
     problem: 'This file has no column "Username". Download the template and keep its first row as it is.',
   }),
-  "import-done": importing({ at: "done", words: "Imported 88 users. Invitations go out by email. 12 rows skipped." }),
+  "import-done": importing(demoImported),
   "import-loading": importing(undefined, <LoadingState />),
   scorecard: scorecard(<ScorecardRows card={demoScorecard} page={1} />),
   "scorecard-loading": scorecard(<LoadingState />),

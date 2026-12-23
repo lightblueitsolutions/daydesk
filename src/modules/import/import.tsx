@@ -21,6 +21,7 @@ import {
   type ImportRow,
   type Kind,
   type Preview,
+  type Problem,
 } from "./kinds";
 
 export const ImportHead = () => (
@@ -33,7 +34,7 @@ export const ImportHead = () => (
 export type Step =
   | { at: "start"; problem?: string }
   | { at: "preview"; kind: Kind; rows: ImportRow[]; preview: Preview; problem?: string }
-  | { at: "done"; words: string };
+  | { at: "done"; kind: Kind; words: string; skipped: ImportRow[]; problems: Problem[] };
 
 const rowsAtOnce = 50;
 
@@ -76,7 +77,14 @@ export function ImportSteps({ kinds, first = { at: "start" } }: { kinds: Kind[];
         const done = await importRows({ ...shown.preview, kind: shown.kind });
         if (!done.ok) return { ...shown, problem: done.problem };
         showToast(`${count(done.good, "row")} imported`);
-        return { at: "done", words: importedWords(shown.kind, done.good, done.skipped, about[shown.kind]) };
+        const bad = new Set(done.problems.map(({ row }) => row));
+        return {
+          at: "done",
+          kind: shown.kind,
+          words: importedWords(shown.kind, done.good, bad.size, about[shown.kind]),
+          skipped: shown.rows.filter(({ row }) => bad.has(row)),
+          problems: done.problems,
+        };
       },
       (problem) => ({ ...shown, problem }),
     );
@@ -149,6 +157,7 @@ export function ImportSteps({ kinds, first = { at: "start" } }: { kinds: Kind[];
               <Icon name="check" />
               <span>{step.words}</span>
             </div>
+            {step.skipped.length > 0 && <Rows rows={step.skipped} kind={step.kind} problems={step.problems} />}
             <div className="row" style={{ marginTop: 12 }}>
               <Button onClick={again}>Import more</Button>
             </div>
@@ -166,14 +175,11 @@ function PreviewOf(props: {
   confirm: () => void;
 }) {
   const { rows, kind, preview } = props.step;
-  const about = aboutKinds(useTerms())[kind];
-  const [shown, setShown] = useState(rowsAtOnce);
-  const problems = new Map(preview.problems.map(({ row, why }) => [row, why]));
+  const refused = new Set(preview.problems.map(({ row }) => row));
   // What has to be done comes first.
-  const all = [...rows.filter(({ row }) => problems.has(row)), ...rows.filter(({ row }) => !problems.has(row))];
-  const bad = problems.size;
+  const all = [...rows.filter(({ row }) => refused.has(row)), ...rows.filter(({ row }) => !refused.has(row))];
+  const bad = refused.size;
   const good = `${preview.good} good ${preview.good === 1 ? "row" : "rows"}`;
-  const head = (key: string) => about.columns.find((column) => column.key === key)!.head;
   return (
     <>
       <div className="ban" role="status">
@@ -191,9 +197,32 @@ function PreviewOf(props: {
           )}
         </span>
       </div>
+      <Rows rows={all} kind={kind} problems={preview.problems} />
+      <div className="row" style={{ marginTop: 12 }}>
+        <Button onClick={props.again} disabled={props.busy}>
+          Upload again
+        </Button>
+        {preview.good > 0 && (
+          <Button look="main" onClick={props.confirm} disabled={props.busy}>
+            {props.busy ? "Importing…" : `Import ${good}`}
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** Rows of the file with what is wrong with each, 50 at first. */
+function Rows({ rows, kind, problems }: { rows: ImportRow[]; kind: Kind; problems: Problem[] }) {
+  const about = aboutKinds(useTerms())[kind];
+  const [shown, setShown] = useState(rowsAtOnce);
+  const why = new Map(problems.map((one) => [one.row, one.why]));
+  const head = (key: string) => about.columns.find((column) => column.key === key)!.head;
+  return (
+    <>
       <div style={{ marginTop: 12 }}>
         <Table
-          rows={all.slice(0, shown)}
+          rows={rows.slice(0, shown)}
           rowKey={({ row }) => `${row}`}
           empty="Nothing here."
           columns={[
@@ -207,9 +236,9 @@ function PreviewOf(props: {
               head: "Problem",
               wrap: true,
               cell: (row) => {
-                const why = problems.get(row.row);
-                return why ? (
-                  <Badge kind="danger">{problemWords(why, row, about)}</Badge>
+                const problem = why.get(row.row);
+                return problem ? (
+                  <Badge kind="danger">{problemWords(problem, row, about)}</Badge>
                 ) : (
                   <Badge kind="success">OK</Badge>
                 );
@@ -218,23 +247,13 @@ function PreviewOf(props: {
           ]}
         />
       </div>
-      {all.length > shown && (
+      {rows.length > shown && (
         <div style={{ marginTop: 12 }}>
           <Button small onClick={() => setShown(shown + rowsAtOnce)}>
-            {`Show ${Math.min(rowsAtOnce, all.length - shown)} more of ${all.length}`}
+            {`Show ${Math.min(rowsAtOnce, rows.length - shown)} more of ${rows.length}`}
           </Button>
         </div>
       )}
-      <div className="row" style={{ marginTop: 12 }}>
-        <Button onClick={props.again} disabled={props.busy}>
-          Upload again
-        </Button>
-        {preview.good > 0 && (
-          <Button look="main" onClick={props.confirm} disabled={props.busy}>
-            {props.busy ? "Importing…" : `Import ${good}`}
-          </Button>
-        )}
-      </div>
     </>
   );
 }

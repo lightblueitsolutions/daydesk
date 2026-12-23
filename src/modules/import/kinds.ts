@@ -133,7 +133,7 @@ export function aboutKinds({ location, area, team, project, task }: Words): Reco
           key: "ownership",
           head: "Ownership",
           also: ["owner"],
-          about: "Company or Employee. Empty: Company.",
+          about: "Company or Employee. Empty: as it is now, or Company for a PC that isn't set up yet.",
           example: "Company",
         },
         place[0]!,
@@ -149,7 +149,8 @@ export function aboutKinds({ location, area, team, project, task }: Words): Reco
           key: "work_accounts",
           head: "Work accounts",
           also: ["work account"],
-          about: "Only for an employee's own PC: the Windows accounts that are for work, with a comma between them.",
+          about:
+            "Only for an employee's own PC: the Windows accounts that are for work, with a comma between them. Empty: as they are now.",
           example: "asha.office",
         },
       ],
@@ -279,7 +280,7 @@ export type Preview = { id: string; found: number; good: number; problems: Probl
 const boxKeys: Record<string, string> = { due_on: "due", pc_use: "use", role_id: "role", assignee_id: "assignee" };
 
 /** In words, for the row it is about: 'Unknown location "Kollam"'. */
-export function problemWords(why: string, row: ImportRow, { columns }: AboutKind) {
+export function problemWords(why: string, row: ImportRow, { columns, many }: AboutKind) {
   const [, reason, box] = /^(\w+)(?:: ?(.*))?$/.exec(why) ?? [];
   if (reason === "seat_needed") return "No free Work seat";
   if (reason === "not_held") return "Needs rights that your role doesn't have";
@@ -292,6 +293,7 @@ export function problemWords(why: string, row: ImportRow, { columns }: AboutKind
     return column.key === "username" ? "Duplicate username (product-wide)" : `${column.head} is already used`;
   if (reason === "unknown") return `Unknown ${name} "${said}"`;
   if (reason === "several") return `More than one ${name} "${said}"`;
+  if (column.key === "assignee") return `"${said}" needs a Work login to get ${many}`;
   if (column.key === "role") return `Role "${said}" can't be given here`;
   return `Bad ${name}`;
 }
@@ -300,5 +302,10 @@ export const importedWords = (kind: Kind, good: number, skipped: number, { one, 
   [
     `Imported ${count(good, one, many)}.`,
     ...(kind === "users" ? ["Invitations go out by email."] : []),
-    ...(skipped ? [`${count(skipped, "row")} skipped.`] : []),
+    // Whoever uploads the whole file again would get the others twice.
+    ...(skipped
+      ? [
+          `${count(skipped, "row")} skipped. Fix ${skipped === 1 ? "it" : "them"} and upload only ${skipped === 1 ? "that row" : "those"}.`,
+        ]
+      : []),
   ].join(" ");

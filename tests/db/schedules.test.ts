@@ -77,9 +77,16 @@ describe("the email box", () => {
 
   it("shows 8 and says how many more there are, first those whose name begins with it", async () => {
     await start(async (query, a) => {
-      const { people, more } = await find(query, a.people.admin, "test");
-      expect(people.length + more).toBeGreaterThan(5);
-      expect(people.length).toBeLessThanOrEqual(8);
+      await query(
+        `with made as (insert into public.users (entity_id, user_number, first_name, last_name, role_id, home_location_id, area_id, status)
+           select entity_id, app.new_user_number(), 'Zed', n::text, role_id, home_location_id, area_id, 'active'
+           from public.users cross join generate_series(1, 11) n where id = $1 returning entity_id, id, last_name)
+         insert into public.user_logins (entity_id, user_id, username, email)
+           select entity_id, id, 'zed.box' || last_name, 'zed.box' || last_name || '@example.com' from made`,
+        [a.people.employee.id],
+      );
+      const { people, more } = await find(query, a.people.admin, "zed");
+      expect([people.length, more]).toEqual([8, 3]);
       await query("update public.users set title = 'Helper of owner' where id = $1", [a.people.admin.id]);
       const names = (await find(query, a.people.admin, "owner")).people.map((one) => one.name);
       expect(names).toEqual(["owner Test", "admin Test"]);
@@ -349,6 +356,69 @@ describe("a recipient who leaves", () => {
       await leave(query, lead);
       expect((await list(query, admin)).map((one) => one.id)).toEqual([stays]);
       expect(await trail(query, a, "Report schedule removed")).toHaveLength(2);
+    });
+  });
+
+  it("is removed when they were added by their address, before they accepted their invitation or after", async () => {
+    await start(async (query, a) => {
+      const { admin, lead } = a.people;
+      const [login] = await query<{ email: string }>("select email from public.user_logins where user_id = $1", [
+        lead.id,
+      ]);
+      await query("update public.users set status = 'invited' where id = $1", [lead.id]);
+      await add(query, admin, [{ email: login!.email }, { user: admin.id }]);
+      expect((await list(query, admin))[0]!.to).toEqual(["admin Test", "lead Test"]);
+      // Added as someone outside, before they became a user.
+      const early = await add(query, admin, [{ email: outside }]);
+      await query("update public.email_recipients set outside_email = $2 where report_schedule_id = $1", [
+        early,
+        login!.email,
+      ]);
+      await query("update public.users set status = 'active' where id = $1", [lead.id]);
+      await leave(query, lead);
+      expect((await list(query, admin)).map((one) => one.to)).toEqual([["admin Test"]]);
+    });
+  });
+});
+
+describe("a link that went outside", () => {
+  it("ends with its schedule, and when the owner leaves", async () => {
+    await start(async (query, a) => {
+      const { admin, lead } = a.people;
+      const links = async () => (await query("select 1 from app.file_links")).length;
+      const id = await add(query, admin, [{ email: outside }]);
+      await send(query, id);
+      expect(await links()).toBe(1);
+      await asked(query, admin, "public.schedule_remove($1)", [id]);
+      expect(await links()).toBe(0);
+      await send(query, await add(query, lead, [{ email: outside }]));
+      expect(await links()).toBe(1);
+      await query("update public.users set status = 'deactivated' where id = $1", [lead.id]);
+      expect(await links()).toBe(0);
+    });
+  });
+});
+
+describe("an owner who moves to another time zone", () => {
+  it("doesn't send the same days twice", async () => {
+    await start(async (query, a) => {
+      const id = await add(query, a.people.admin, [{ user: a.people.admin.id }]);
+      await due(query, id);
+      // West of here it was still the day before, so the same days came round again.
+      await due(query, id);
+      expect(await query("select 1 from public.export_jobs")).toHaveLength(1);
+      expect(await query("select next_at > now() as later from public.report_schedules")).toEqual([{ later: true }]);
+    });
+  });
+});
+
+describe("the limit of 3 reports that wait", () => {
+  it("doesn't count those that go out by themselves", async () => {
+    await start(async (query, a) => {
+      const { admin } = a.people;
+      for (let n = 0; n < 3; n++) await due(query, await add(query, admin, [{ user: admin.id }]));
+      for (let n = 0; n < 3; n++) await asked(query, admin, "public.report_make($1, 'prints', '{}')", [randomUUID()]);
+      expect(await refused(query, admin, "public.report_make($1, 'prints', '{}')", [randomUUID()])).toBe("too_many");
     });
   });
 });
