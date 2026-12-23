@@ -57,6 +57,8 @@ export async function openPrototype(
   await page.addStyleTag({
     content:
       '[data-act="accent"],.topban:has([data-act="state"]){display:none!important}' +
+      // Its columns have no height, so its charts are empty. The product repairs that (product.css).
+      ".cols .c{height:100%}" +
       "*,*::before,*::after{animation:none!important;transition:none!important}",
   });
   await page.evaluate(() => document.fonts.ready);

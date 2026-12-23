@@ -94,6 +94,22 @@ export async function openDemoPerson(username: string) {
 export const box = (page: Page | Locator, label: string) =>
   page.getByLabel(label, { exact: true }).filter({ visible: true });
 
+/** The tallest column of a chart is as high as the chart, and every other one is as high as its share of that. */
+export async function expectColumns(page: Page) {
+  const columns = page.locator(".cols").filter({ visible: true });
+  await expect(columns).toHaveCount(1);
+  const found = await columns.evaluate((chart) => {
+    const { paddingTop, paddingBottom } = getComputedStyle(chart);
+    const room = chart.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
+    return [...chart.querySelectorAll<HTMLElement>(".c > span")].map((bar) => ({
+      asked: parseFloat(bar.style.height),
+      drawn: (bar.getBoundingClientRect().height / room) * 100,
+    }));
+  });
+  expect(Math.max(...found.map(({ asked }) => asked))).toBe(100);
+  for (const { asked, drawn } of found) expect(Math.abs(drawn - asked), JSON.stringify(found)).toBeLessThan(1);
+}
+
 export async function signIn(page: Page, name: string, secret = password) {
   await page.goto("/sign-in");
   await box(page, "Username or email").fill(name);
