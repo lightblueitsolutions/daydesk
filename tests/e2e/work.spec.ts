@@ -351,6 +351,12 @@ test("the bell keeps what it had when a check fails, and stops when the session 
   const theirs = await as(browser, employee, "/me-profile");
   const bell = theirs.getByRole("button", { name: "Notifications, 1 new" });
   await expect(bell).toBeVisible();
+  // Coming back to the page looks at once, as soon as the page itself is running. Its words are there before that.
+  const comeBack = () => theirs.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await expect(async () => {
+    const looks = theirs.waitForResponse("**/api/bell", { timeout: 1_000 });
+    await Promise.all([looks, comeBack()]);
+  }).toPass();
   let asked = 0;
   const answer = async (status: number) => {
     await theirs.unroute("**/api/bell");
@@ -359,8 +365,6 @@ test("the bell keeps what it had when a check fails, and stops when the session 
       return route.fulfill({ status, body: "" });
     });
   };
-  // Coming back to the page looks at once.
-  const comeBack = () => theirs.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
   await answer(503);
   await comeBack();
   await expect.poll(() => asked).toBe(1);
