@@ -52,6 +52,11 @@ internal sealed class FileStore : IAgentStore
 
     public List<NoticeConfirmation> WaitingNotices => _contents.WaitingNotices;
 
+    public TimeSpan ClockOffset { get => _contents.ClockOffset; set => _contents.ClockOffset = value; }
+
+    /// <summary>Opens the files of the outbox. Made anew when there is none.</summary>
+    public byte[] OutboxKey => _contents.OutboxKey ??= Outbox.NewKey();
+
     public UploadBatch? BatchInFlight { get => _contents.BatchInFlight; set => _contents.BatchInFlight = value; }
 
     /// <summary>
@@ -121,6 +126,10 @@ internal sealed class FileStore : IAgentStore
         public HashSet<string> AccountsNamed { get; set; } = [];
 
         public List<NoticeConfirmation> WaitingNotices { get; set; } = [];
+
+        public TimeSpan ClockOffset { get; set; }
+
+        public byte[]? OutboxKey { get; set; }
 
         public UploadBatch? BatchInFlight { get; set; }
     }

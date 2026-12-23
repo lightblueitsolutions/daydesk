@@ -64,6 +64,20 @@ function Remove-Program {
         Get-Process DayDeskDeviceManager -ErrorAction SilentlyContinue | ForEach-Object { "process $($_.Id)" }
     )
 }
+# What the stand-in server answers to a check-in, and what it was sent.
+function Set-Answer([int] $Version, [bool] $Record) {
+    $settings = @{ version = $Version; record = $Record }
+    if ($Record) {
+        $settings += @{
+            idleAfterMinutes = 5; company = $company; noticeVersion = 1; wholePcSignals = $true; accounts = @()
+            otherAccounts = @{ record = $true; mode = 'background'; privateTime = $false; screenshots = $null }
+        }
+    }
+    @{ settings = $settings } | ConvertTo-Json -Depth 6 | Out-File $answers -Encoding ascii
+}
+# PowerShell hands one thing back as itself, not as a list of one, so wrap each call in @( ) before counting.
+function Get-Uploads([string] $Part) { @(Get-Messages 'upload-batch' | ForEach-Object { $_.body.$Part } | Where-Object { $_ }) }
+
 # Each check is a name and whether it held. The verdict is written also when the trial stopped early.
 $checks = [ordered]@{}
 $facts = [ordered]@{}

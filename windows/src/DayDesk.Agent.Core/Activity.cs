@@ -1,0 +1,130 @@
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+
+namespace DayDesk.Agent.Core;
+
+public enum MinuteState
+{
+    Active,
+    Locked,
+}
+
+/// <summary>One minute that is over. Counts only: which keys were pressed is never known outside the helper's own memory.</summary>
+public sealed record MinuteRow(DateTimeOffset At, string Account, MinuteState State, int Keys, int Clicks, bool Mouse);
+
+/// <summary>What was in front, from when to when.</summary>
+public sealed record AppPiece(
+    Guid Id, string Account, DateTimeOffset From, DateTimeOffset To, string App, string? Title, string? Address, bool PrivateWindow);
+
+/// <summary>The window in front as the helper sees it.</summary>
+public sealed partial record FrontWindow(string App, string? Title = null, string? Address = null, bool IsPrivate = false)
+{
+    private const int LongestApp = 120;
+    private const int LongestTitle = 300;
+    private const int LongestAddress = 2000;
+
+    /// <summary>
+    /// As it may be kept: no title of a private window, no name and password in an address, no words that
+    /// aren't an address, nothing that the site can't store.
+    /// </summary>
+    public FrontWindow Cleaned() => new(
+        Clean(App, LongestApp) ?? "Unknown program",
+        IsPrivate ? null : Clean(Title, LongestTitle),
+        Clean(Website(Address), LongestAddress),
+        IsPrivate);
+
+    /// <summary>Only a website. The site keeps no address of a file or of a browser's own page either.</summary>
+    private static string? Website(string? address)
+    {
+        var bare = address is null ? string.Empty : NameAndPassword().Replace(address.Trim(), "$1");
+        return LikeAWebsite().IsMatch(bare) ? bare : null;
+    }
+
+    private static string? Clean(string? text, int longest)
+    {
+        if (text is null)
+        {
+            return null;
+        }
+
+        var clean = string.Concat(text.Where(c => !char.IsControl(c) && c is not ('\u200B' or '\uFEFF'))).Trim();
+        clean = clean.Length <= longest ? clean : clean[..(char.IsHighSurrogate(clean[longest - 1]) ? longest - 1 : longest)];
+        return clean.Length > 0 ? clean : null;
+    }
+
+    [GeneratedRegex(@"^(https?://[^\s/?#]+|([^\s/:?#]+\.[^\s/:?#]+|localhost)(:\d+)?)(?=[/?#]|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex LikeAWebsite();
+
+    [GeneratedRegex("^([a-z][a-z0-9+.-]*://)?[^/?#]*@", RegexOptions.IgnoreCase)]
+    private static partial Regex NameAndPassword();
+}
+
+/// <summary>What the helper saw in about one second. Window is null when nothing is in front.</summary>
+public sealed record Sample(int Keys, int Clicks, bool Mouse, FrontWindow? Window);
+
+/// <summary>That the times were guessed: in which run of the program, and how far ahead it took the PC's clock to be.</summary>
+public sealed record TimeGuess(Guid Run, TimeSpan ClockOffset);
+
+/// <summary>A few minutes of activity, as they are kept on the PC until the site has them.</summary>
+public sealed record ActivityPart(IReadOnlyList<MinuteRow> Minutes, IReadOnlyList<AppPiece> Apps, TimeGuess? Guess = null)
+{
+    [JsonIgnore]
+    public bool IsEmpty => Minutes.Count + Apps.Count == 0;
+
+    [JsonIgnore]
+    internal DateTimeOffset Begins => Minutes.Select(m => m.At).Concat(Apps.Select(a => a.From)).Min();
+
+    /// <summary>With times that are sure now.</summary>
+    public ActivityPart Moved(TimeSpan by) => new(
+        [.. Minutes.Select(m => m with { At = Minute.Of(m.At + by) })], [.. Apps.Select(a => a with { From = a.From + by, To = a.To + by })]);
+}
+
+/// <summary>What one account did in one minute.</summary>
+public sealed class Share
+{
+    private const int MostInAMinute = 5000;
+
+    public TimeSpan Time { get; set; }
+
+    public TimeSpan Locked { get; set; }
+
+    public int Keys { get; set; }
+
+    public int Clicks { get; set; }
+
+    public bool Mouse { get; set; }
+
+    public void Add(int keys, int clicks, bool mouse)
+    {
+        Keys = Math.Min(MostInAMinute, Keys + Math.Clamp(keys, 0, MostInAMinute));
+        Clicks = Math.Min(MostInAMinute, Clicks + Math.Clamp(clicks, 0, MostInAMinute));
+        Mouse |= mouse || clicks > 0;
+    }
+
+    /// <summary>One row for each minute of a PC: the account that had most of it. Null when hardly anyone was there.</summary>
+    internal static MinuteRow? RowOf(DateTimeOffset minute, IReadOnlyDictionary<string, Share> shares)
+    {
+        if (shares.Count == 0)
+        {
+            return null;
+        }
+
+        var (account, share) = shares.MaxBy(s => s.Value.Time);
+        if (share.Time < TimeSpan.FromSeconds(30) && share is { Keys: 0, Clicks: 0, Mouse: false })
+        {
+            return null;
+        }
+
+        return share.Locked > share.Time / 2
+            ? new MinuteRow(minute, account, MinuteState.Locked, 0, 0, false)
+            : new MinuteRow(minute, account, MinuteState.Active, share.Keys, share.Clicks, share.Mouse);
+    }
+}
+
+/// <summary>The minute in which the program stopped. When it starts again within it, it goes on counting.</summary>
+public sealed record OpenMinute(DateTimeOffset At, Dictionary<string, Share> Shares, TimeGuess? Guess);
+
+internal static class Minute
+{
+    public static DateTimeOffset Of(DateTimeOffset moment) => new(moment.UtcTicks - (moment.UtcTicks % TimeSpan.TicksPerMinute), TimeSpan.Zero);
+}

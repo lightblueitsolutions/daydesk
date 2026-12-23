@@ -10,6 +10,7 @@ internal sealed class HelperApp : ApplicationContext
     private readonly Frames _frames;
     private readonly Control _onScreenThread = new();
     private readonly System.Windows.Forms.Timer _stillHere = new() { Interval = 10_000 };
+    private readonly Watcher _watcher;
     private NoticeOrder? _toShow;
     private NoticeWindow? _notice;
 
@@ -18,12 +19,17 @@ internal sealed class HelperApp : ApplicationContext
         _ = _onScreenThread.Handle;
         _pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
         _frames = new Frames(_pipe);
+        _watcher = new Watcher(Tell);
         _ = Task.Run(ListenAsync);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => TellDisplays();
         Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => Tell(new HelperReport(SigningOut: true));
 
         // From the thread of the windows, so the service also notices when that one hangs.
-        _stillHere.Tick += (_, _) => Tell(new HelperReport());
+        _stillHere.Tick += (_, _) =>
+        {
+            _watcher.KeepListening();
+            Tell(new HelperReport());
+        };
         _stillHere.Start();
     }
 
@@ -52,6 +58,7 @@ internal sealed class HelperApp : ApplicationContext
 
         _onScreenThread.BeginInvoke(() =>
         {
+            _watcher.Dispose();
             _toShow = null;
             _notice?.TakeAway();
             ExitThread();
@@ -60,6 +67,7 @@ internal sealed class HelperApp : ApplicationContext
 
     private void Follow(HelperOrders orders)
     {
+        _watcher.IsOn = orders.Capture;
         _toShow = orders.Notice;
         if (_notice is not null && _notice.Notice != _toShow)
         {

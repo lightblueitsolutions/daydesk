@@ -97,7 +97,7 @@ jobs:
   windows:
     name: Windows program
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
@@ -130,6 +130,13 @@ jobs:
         run: |
           windows/trials/m2-notice-trial.ps1 -Setup "$env:RUNNER_TEMP\setup\DayDeskDeviceManager.exe" -StandIn "$env:RUNNER_TEMP\stand-in\StandInServer.exe" -OutFolder "$env:RUNNER_TEMP\trial\m2"
           $result = Get-Content "$env:RUNNER_TEMP\trial\m2\result.json" -Raw
+          Write-Output $result
+          if (($result | ConvertFrom-Json).verdict -ne 'PASS') { exit 1 }
+      - name: Activity trial
+        shell: powershell
+        run: |
+          windows/trials/m3-activity-trial.ps1 -Setup "$env:RUNNER_TEMP\setup\DayDeskDeviceManager.exe" -StandIn "$env:RUNNER_TEMP\stand-in\StandInServer.exe" -OutFolder "$env:RUNNER_TEMP\trial\m3"
+          $result = Get-Content "$env:RUNNER_TEMP\trial\m3\result.json" -Raw
           Write-Output $result
           if (($result | ConvertFrom-Json).verdict -ne 'PASS') { exit 1 }
       # For whoever can read the log but not download the files. Everything on these pictures is made up.
