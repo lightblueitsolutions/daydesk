@@ -518,8 +518,11 @@ describe("alerts", () => {
       for (const person of [a.people.owner, a.people.admin])
         expect(await bell(query, person)).toEqual(["alert_raised"]);
       expect(await channels(query, a.people.admin)).toEqual(["email", "push"]);
-      for (const person of [a.people.manager, a.people.employee, a.people.lead, b.people.admin])
+      for (const person of [a.people.manager, a.people.lead, b.people.admin])
         expect(await bell(query, person)).toEqual([]);
+      // Their own alert, in Interactive mode (M16). It comes in the bell only.
+      expect(await bell(query, a.people.employee)).toEqual(["my_alert"]);
+      expect(await channels(query, a.people.employee)).toEqual([]);
       const [email] = await queue(query, a.people.admin);
       expect(email).toMatchObject({ event: "alert_raised", facts: { type: "tamper", pc: "PC-001" } });
     });

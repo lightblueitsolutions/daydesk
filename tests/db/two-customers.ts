@@ -153,6 +153,18 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     );
   }
   await query(
+    `with other as (
+       insert into public.alerts (entity_id, person_id, type, fired_at, state) values ($1, $2, 'over_private', now() - interval '1 day', 'disputed')
+       returning entity_id, id
+     )
+     insert into public.alert_disputes (entity_id, sequence, alert_id, comment) select entity_id, 900, id, 'I was at the bank' from other`,
+    [id, people.employee.id],
+  );
+  await query(
+    "insert into public.alert_silences (entity_id, location_id, day, silenced_by) values ($1, $2, current_date - 30, $3)",
+    [id, locations.head, people.admin.id],
+  );
+  await query(
     `insert into public.payments
        (entity_id, subscription_id, invoice_number, amount, currency, due_on, covers_until, status, paid_on, reference)
      values ($1, $2, 'TEST-1', 5500, 'INR', current_date - 33, current_date + 20, 'paid', current_date - 35, 'NEFT 1')`,
