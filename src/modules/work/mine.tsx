@@ -31,6 +31,9 @@ export function MyWorkHead({ day, open, choices }: { day: string; open: number; 
   );
 }
 
+/** The database names 50 at most. */
+const projectsListed = 50;
+
 const address = (tab: MyTab, page = 1) => {
   const asked = new URLSearchParams({ ...(tab !== "open" && { tab }), ...(page > 1 && { page: `${page}` }) });
   return asked.size ? `/work-my?${asked}` : "/work-my";
@@ -102,6 +105,11 @@ export function MyTasks({ mine, tab, page }: Props) {
             </div>
           </div>
         ))}
+        {mine.projects.length === projectsListed && (
+          <Link className="li" href="/work-projects">
+            {`All ${project.many}`}
+          </Link>
+        )}
         {!mine.projects.length && <div className="empty">{`No ${project.many}.`}</div>}
       </Panel>
     </div>

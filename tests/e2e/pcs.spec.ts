@@ -122,7 +122,7 @@ test("an Employee finds no such page, and nobody opens another customer's PC", a
   const missing = page.getByRole("heading", { name: "Page not found" });
 
   await signIn(page, (await ours.add("employee")).username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "My Work" })).toBeVisible();
   for (const address of ["/mon-pcs", "/pc-PC-001", "/PC-PC-001"]) {
     await page.goto(address);
     await expect(missing).toBeVisible();
@@ -152,7 +152,7 @@ test("a role without monitoring opens no PC, whatever else it may do", async ({ 
     [customer.id],
   );
   await signIn(page, admin.username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "My Work" })).toBeVisible();
   await page.goto("/mon-pcs");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
 });

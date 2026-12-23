@@ -33,8 +33,8 @@ import {
   type TasksPage,
 } from "./work";
 
-/** Where a list of tasks stands: its page, and the project that the page is about. */
-type Place = { path: string; project?: string };
+/** Where a list of tasks stands: its page, and the project that the page is about, with its first board. */
+type Place = { path: string; project?: string; firstBoard?: string };
 type Props = {
   list: TasksPage;
   look: Look;
@@ -67,7 +67,8 @@ export function TaskViews({ list, look, place, choices }: Props) {
         <KeepView views={list.views} look={now} place={place} />
       </div>
       <SavedViews views={list.views} look={now} place={place} />
-      {list.tasks.length ? (
+      {/* A board without cards still has its columns, to add the first one to. */}
+      {list.tasks.length || (view === "board" && look.show === "all" && !list.found) ? (
         <>
           {view === "board" && (
             <TaskBoard
@@ -78,18 +79,18 @@ export function TaskViews({ list, look, place, choices }: Props) {
           {view === "gantt" && <Gantt list={list} />}
           {view === "table" && <TaskTable list={list} />}
           {view === "list" && <TaskLines list={list} />}
-          <Pager
-            page={page}
-            size={view === "board" ? onABoard : onAPage}
-            total={list.found}
-            address={(other) => tasksAddress(place.path, { ...look, page: other })}
-          />
         </>
       ) : (
         <div className="card">
-          <div className="empty">{`No ${task.many} match.`}</div>
+          <div className="empty">{list.found ? `No ${task.many} on this page.` : `No ${task.many} match.`}</div>
         </div>
       )}
+      <Pager
+        page={page}
+        size={view === "board" ? onABoard : onAPage}
+        total={list.found}
+        address={(other) => tasksAddress(place.path, { ...look, page: other })}
+      />
     </>
   );
 }
@@ -102,8 +103,8 @@ const addressOf = (one: SavedView) =>
     board: one.board ?? undefined,
   });
 /** Whether a saved view is what the page shows. One whose board was removed opens the first board. */
-const isOpen = (one: SavedView, look: Look, path: string) =>
-  addressOf({ ...one, board: one.board ?? look.board ?? null }) === tasksAddress(path, { ...look, page: 1 });
+const isOpen = (one: SavedView, look: Look, { path, firstBoard }: Place) =>
+  addressOf({ ...one, board: one.board ?? firstBoard ?? null }) === tasksAddress(path, { ...look, page: 1 });
 
 /** The views that this person kept, one press away. */
 function SavedViews({ views, look, place }: { views: SavedView[]; look: Look; place: Place }) {
@@ -112,7 +113,7 @@ function SavedViews({ views, look, place }: { views: SavedView[]; look: Look; pl
     <nav className="row" style={{ marginBottom: 12 }} aria-label="Saved views">
       <span className="small muted">Saved views</span>
       {views.map((one) => {
-        const open = isOpen(one, look, place.path);
+        const open = isOpen(one, look, place);
         return (
           <Link
             key={one.id}
@@ -134,7 +135,7 @@ function KeepView({ views, look, place }: { views: SavedView[]; look: Look; plac
   const [id, setId] = useState("");
   const [saving, save] = useSaving();
   const { task } = useTerms();
-  const kept = views.find((one) => isOpen(one, look, place.path));
+  const kept = views.find((one) => isOpen(one, look, place));
   if (kept)
     return (
       <Button

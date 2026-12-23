@@ -108,16 +108,26 @@ describe("the four views", () => {
 
   it("can be 30 for each person", async () => {
     await start(async (query, a) => {
-      const { lead } = a.people;
+      const { outsider } = a.people;
       await query(
         `insert into public.saved_views (entity_id, person_id, name, layout, show)
          select $1, $2, 'View ' || n, 'list', 'all' from generate_series(1, 30) n`,
-        [a.id, lead.id],
+        [a.id, outsider.id],
       );
       const save = (name: string) =>
-        refused(query, lead, "public.saved_view_save($1, $2)", [randomUUID(), { name, layout: "list", show: "all" }]);
+        refused(query, outsider, "public.saved_view_save($1, $2)", [
+          randomUUID(),
+          { name, layout: "list", show: "all" },
+        ]);
       expect(await save("One more")).toBe("limit_reached");
       expect(await save("View 7")).toBeUndefined();
+      // Views of a project that is out of sight aren't shown, so they can't stand in the way.
+      await query("update public.saved_views set project_id = $1 where person_id = $2 and name <> 'View 7'", [
+        a.projects.sales,
+        outsider.id,
+      ]);
+      expect((await page(query, outsider)).views).toHaveLength(1);
+      expect(await save("One more")).toBeUndefined();
     });
   });
 });
@@ -238,6 +248,28 @@ describe("My Work", () => {
   });
 });
 
+describe("My projects on My Work", () => {
+  it("has 50 at most", async () => {
+    await start(async (query, a) => {
+      const { employee } = a.people;
+      await query(
+        `with project as (
+           insert into public.projects (entity_id, code, name, team_id, owner_id, last_task)
+           select $1, 'P' || n, 'Project ' || n, $2, $3, 1 from generate_series(100, 159) n returning *),
+         board as (
+           insert into public.boards (entity_id, project_id, name, place) select $1, id, 'Main', 1 from project returning *)
+         insert into public.tasks (entity_id, project_id, board_id, sequence, code, type_id, title, assignee_id)
+         select $1, b.project_id, b.id, 1, p.code || '-TSK-001',
+           (select id from public.task_types where entity_id = $1 and name = 'Task'), 'One of many', $3
+         from board b join project p on p.id = b.project_id`,
+        [a.id, a.teams.desk, employee.id],
+      );
+      const { projects } = await asked<{ projects: Row[] }>(query, employee, "public.my_work()");
+      expect(projects).toHaveLength(50);
+    });
+  });
+});
+
 describe("the page a person starts on", () => {
   it("is My Work for those who have Work and don't monitor anyone", async () => {
     await start(async (query, a) => {
@@ -269,6 +301,23 @@ describe("search", () => {
       // Letters that mean something in a pattern mean themselves.
       expect((await search(query, admin, "%")).tasks!.found).toBe(0);
       expect((await search(query, admin, "  ")).people!.found).toBe(0);
+    });
+  });
+
+  it("looks at usernames only for those who may read them", async () => {
+    await start(async (query, a) => {
+      const { lead, employee } = a.people;
+      await query("update public.user_logins set username = 'zq.secret' where user_id = $1", [employee.id]);
+      const change = (what: string) => query(what, [a.id, lead.id]).then(() => search(query, lead, "zq.secret"));
+      const role = "(select role_id from public.users where id = $2)";
+      const without = await change(
+        `delete from public.role_permissions where entity_id = $1 and role_id = ${role} and permission = 'masters.view'`,
+      );
+      expect(without.people!.found).toBe(0);
+      const having = await change(
+        `insert into public.role_permissions (entity_id, role_id, permission) values ($1, ${role}, 'masters.view')`,
+      );
+      expect(having.people!.listed).toMatchObject([{ name: "employee Test" }]);
     });
   });
 

@@ -75,7 +75,7 @@ const withoutExtras = (page: Page) =>
     for (const button of document.querySelectorAll<HTMLElement>(".page-head .btn, .split .card .btn"))
       if (button.textContent === "Edit" || (button.closest(".split") && button.textContent === "Archive"))
         button.remove();
-    for (const extra of document.querySelectorAll(".split a.li, .kcard .sr")) extra.remove();
+    for (const extra of document.querySelectorAll(".split a.li, .kcard :is(.sr, .inp)")) extra.remove();
   });
 
 const whole = { page: "main.content", sidebar: ".tree", "top bar": "header.topbar" };

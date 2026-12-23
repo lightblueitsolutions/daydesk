@@ -16,7 +16,7 @@ type Props = {
   addTo?: (status: Status) => Omit<ComponentProps<typeof NewTask>, "label" | "small">;
 };
 
-/** A column for each status. A card is dragged to another one, or moved with the list on it on a phone. */
+/** A column for each status. A card is dragged to another one, or moved with the list on it, on a phone and with the keyboard. */
 export function TaskBoard({ list, addTo }: Props) {
   const [, save] = useSaving();
   // Where a card was put, while that is on its way to the database.
@@ -96,6 +96,8 @@ function Card({ task, today, status, move, onDrag }: CardProps) {
       className="kcard"
       draggable={Boolean(move)}
       onDragStart={(event) => {
+        // Words marked on a card can be dragged too, by anyone.
+        if (!move) return;
         // Firefox drags nothing without something to carry.
         event.dataTransfer.setData("text/plain", task.code);
         event.dataTransfer.effectAllowed = "move";

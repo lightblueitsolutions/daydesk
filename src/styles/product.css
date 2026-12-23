@@ -197,7 +197,7 @@ button.cb:disabled {
   cursor: default;
 }
 
-/* A card of the board. Dragging it changes its status, and where nothing can be dragged a list on the card does. */
+/* A card of the board. Dragging it changes its status, and so does the list on the card: on a phone, and with the keyboard. */
 .kcol.over {
   outline: 2px solid var(--focus-ring);
   outline-offset: -1px;
@@ -205,13 +205,16 @@ button.cb:disabled {
 .kcard .inp {
   position: relative;
   z-index: 1;
-  display: none;
   width: 100%;
   margin-top: var(--space-2);
 }
-@media (max-width: 900px), (hover: none) {
-  .kcard .inp {
-    display: block;
+@media (min-width: 901px) and (hover: hover) {
+  .kcard:not(:has(:focus-visible)) .inp {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 .gantt .gl a {

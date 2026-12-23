@@ -72,7 +72,7 @@ test("more than 50 people stand on several pages", async ({ page }) => {
 test("an Employee finds no such pages, and nobody opens a person they may not see", async ({ page }) => {
   const customer = await newCustomer();
   await signIn(page, (await customer.add("employee")).username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "My Work" })).toBeVisible();
   for (const address of ["/mon-people", "/person-40128634"]) {
     await page.goto(address);
     await expect(missing(page)).toBeVisible();

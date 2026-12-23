@@ -65,7 +65,9 @@ begin
   -- The same form again, or the same name, takes the place of what was there.
   delete from public.saved_views v
     where v.entity_id = me.entity_id and v.person_id = me.id and (v.id = view_id or lower(v.name) = lower(view.name));
-  if (select count(*) from public.saved_views v where v.entity_id = me.entity_id and v.person_id = me.id) >= 30 then
+  -- Only those the person sees count, because only those can be removed to make room.
+  if (select count(*) from public.saved_views v where v.entity_id = me.entity_id and v.person_id = me.id
+      and (v.project_id is null or v.project_id in (select app.project_ids_seen_by(me.id)))) >= 30 then
     raise exception 'limit_reached';
   end if;
   insert into public.saved_views (id, entity_id, person_id, name, layout, show, project_id, board_id)
@@ -299,7 +301,8 @@ begin
         where one.place > 50 * (greatest(page, 1) - 1) and one.place <= 50 * greatest(page, 1)),
       'projects', (select coalesce(jsonb_agg(jsonb_build_object('code', p.code, 'name', p.name)
           order by app.code_order(p.code) collate "C"), '[]')
-        from public.projects p where p.id in (select t.project_id from tasks t where t.is_mine))));
+        from (select p.code, p.name from public.projects p where p.id in (select t.project_id from tasks t where t.is_mine)
+          order by app.code_order(p.code) collate "C" limit 50) p)));
 end $$;
 
 ---------------------------------------------------------------------------------------------------------------- search
@@ -314,6 +317,8 @@ declare
   worker constant boolean := (app.work_person(app.my_user_id())).id is not null;
   is_employee boolean;
   people constant uuid[] := app.my_person_ids();
+  -- Who may read usernames in User Master may also find a person by one.
+  knows_usernames constant boolean := app.can('masters.view');
   pcs uuid[];
 begin
   select u.* into me from public.users u where u.id = app.my_user_id();
@@ -333,7 +338,7 @@ begin
           row_number() over (order by lower(app.full_name(u)), u.id) as turn
         from public.users u left join public.user_logins l on l.entity_id = u.entity_id and l.user_id = u.id
         where u.entity_id = me.entity_id and u.id = any (people) and u.status <> 'deactivated' and asked <> ''
-          and strpos(lower(concat_ws(' ', app.full_name(u), l.username, u.user_number, u.title)), asked) > 0) f) end,
+          and strpos(lower(concat_ws(' ', app.full_name(u), case when knows_usernames then l.username end, u.user_number, u.title)), asked) > 0) f) end,
     'pcs', case when pcs is not null and not is_employee then (
       select jsonb_build_object('found', count(*), 'listed', coalesce(jsonb_agg(jsonb_build_object('number', f.number,
         'name', f.windows_name, 'place', f.place) order by f.turn) filter (where f.turn <= 12), '[]'))

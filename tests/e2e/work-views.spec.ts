@@ -45,6 +45,37 @@ test("a card that is dragged to Done is done for everyone else", async ({ browse
   expect(said).toEqual({ changes: 2 });
 });
 
+test("a card moves with the keyboard, and goes back when the move is refused", async ({ browser }) => {
+  const { customer, admin, employee } = await office();
+  await newTask(await as(browser, admin, "/work-tasks"), "Renew the internet plan", "Kiran Test");
+  const page = await as(browser, employee, "/work-tasks");
+  const status = page.getByLabel("Status of TSK-0001");
+  await card(page, "Renew").getByRole("link").focus();
+  await page.keyboard.press("Tab");
+  await expect(status).toBeFocused();
+  expect((await status.boundingBox())!.height).toBeGreaterThan(20);
+  await page.keyboard.press("ArrowDown");
+  await toast(page, "TSK-0001 → In progress");
+  await expect(column(page, "In progress")).toContainText("Renew the internet plan");
+
+  // Someone gives the task to another person while this page is open.
+  await sql("update public.tasks set assignee_id = $2 where entity_id = $1", [customer.id, admin.id]);
+  await card(page, "Renew").dragTo(column(page, "Done"));
+  await toast(page, "Someone else has removed this. Reload the page.");
+  await expect(column(page, "Done").locator(".kcard")).toHaveCount(0);
+  expect(await statusOf(customer.id, "TSK-0001")).toBe("in_progress");
+});
+
+test("a page past the end says so and leads back", async ({ browser }) => {
+  const { admin } = await office();
+  const page = await as(browser, admin, "/work-tasks");
+  await newTask(page, "Renew the internet plan", "Kiran Test");
+  await page.goto("/work-tasks?view=list&page=3");
+  await expect(page.getByText("No tasks on this page.")).toBeVisible();
+  await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Previous" }).click();
+  await expect(row(page, "Renew the internet plan")).toBeVisible();
+});
+
 test("someone who may only look can't move a card", async ({ browser }) => {
   const { customer, admin, viewer } = await office();
   const page = await as(browser, admin, "/work-tasks");
@@ -254,6 +285,8 @@ test("a new task shows as a browser notification once it is allowed", async ({ b
     await theirs.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
     await answered;
   };
+  // The clock of this PC is wrong. That mustn't cost anyone a message.
+  await theirs.clock.setFixedTime(Date.now() + 10 * 60_000);
   await signIn(theirs, employee.username);
   await expect(theirs).toHaveURL(/work-my/);
   await theirs.goto("/me-profile");

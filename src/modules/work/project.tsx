@@ -85,7 +85,7 @@ export function OneProject({ project, board, look, list, choices }: Props) {
             <TaskViews
               list={list}
               look={{ ...look, board }}
-              place={{ path, project: project.id }}
+              place={{ path, project: project.id, firstBoard: project.boards[0]!.id }}
               choices={project.may_add ? choices : undefined}
             />
           ) : (
