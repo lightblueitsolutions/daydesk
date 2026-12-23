@@ -108,7 +108,7 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
             var item = new MediaItem(
                 shot.Command ?? Guid.NewGuid(), MediaKind.Screenshot, shot.At, account.Fingerprint, picture.Screen, 0,
                 Blurred: picture.Blurred, Reason: shot.Reason, Guess: shot.Guess);
-            Try(() => box.PutShot(item, picture.Picture, picture.Small));
+            Try(() => box.PutShot(item, picture.Picture, picture.Small, picture.Blurred ? null : Read(picture.Text)));
             if (shot.Command is { } command)
             {
                 _done.Add(command);
@@ -158,7 +158,8 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
                         var at = _time.Now(time) - time.GetElapsedTime(began);
                         clip.File.Finish(new MediaItem(
                             clip.Order.Id, MediaKind.Clip, at, account.Fingerprint, clip.Order.Screen, 0,
-                            Blurred: clip.Order.Blur, Reason: ShotReason.OnDemand, Seconds: Math.Clamp(news.Seconds, 1, longest), Guess: Guess));
+                            Blurred: clip.Order.Blur, Reason: ShotReason.OnDemand, Seconds: Math.Clamp(news.Seconds, 1, longest), Guess: Guess),
+                            clip.Order.Blur ? null : Read(news.Text));
                     }
                 }))
                 {
@@ -202,6 +203,8 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
             return isIt;
         }
     }
+
+    private static string? Read(string? text) => text is null ? null : Words.OfLines(text.Split('\n'));
 
     private TimeGuess? Guess => _time.IsSure ? null : clock.Guess;
 

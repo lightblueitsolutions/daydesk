@@ -28,9 +28,9 @@ public sealed partial record FrontWindow(string App, string? Title = null, strin
     /// aren't an address, nothing that the site can't store.
     /// </summary>
     public FrontWindow Cleaned() => new(
-        Clean(App, LongestApp) ?? "Unknown program",
-        IsPrivate ? null : Clean(Title, LongestTitle),
-        Clean(Website(Address), LongestAddress),
+        Words.Clean(App, LongestApp) ?? "Unknown program",
+        IsPrivate ? null : Words.Clean(Title, LongestTitle),
+        Words.Clean(Website(Address), LongestAddress),
         IsPrivate);
 
     /// <summary>Only a website. The site keeps no address of a file or of a browser's own page either.</summary>
@@ -38,18 +38,6 @@ public sealed partial record FrontWindow(string App, string? Title = null, strin
     {
         var bare = address is null ? string.Empty : NameAndPassword().Replace(address.Trim(), "$1");
         return LikeAWebsite().IsMatch(bare) ? bare : null;
-    }
-
-    private static string? Clean(string? text, int longest)
-    {
-        if (text is null)
-        {
-            return null;
-        }
-
-        var clean = string.Concat(text.Where(c => !char.IsControl(c) && c is not ('\u200B' or '\uFEFF'))).Trim();
-        clean = clean.Length <= longest ? clean : clean[..(char.IsHighSurrogate(clean[longest - 1]) ? longest - 1 : longest)];
-        return clean.Length > 0 ? clean : null;
     }
 
     [GeneratedRegex(@"^(https?://[^\s/?#]+|([^\s/:?#]+\.[^\s/:?#]+|localhost)(:\d+)?)(?=[/?#]|$)", RegexOptions.IgnoreCase)]
@@ -66,17 +54,28 @@ public sealed record Sample(int Keys, int Clicks, bool Mouse, FrontWindow? Windo
 public sealed record TimeGuess(Guid Run, TimeSpan ClockOffset);
 
 /// <summary>A few minutes of activity, as they are kept on the PC until the site has them.</summary>
-public sealed record ActivityPart(IReadOnlyList<MinuteRow> Minutes, IReadOnlyList<AppPiece> Apps, TimeGuess? Guess = null)
+public sealed record ActivityPart(IReadOnlyList<MinuteRow> Minutes, IReadOnlyList<AppPiece> Apps, TimeGuess? Guess = null, PcLogs? Logs = null)
 {
     [JsonIgnore]
-    public bool IsEmpty => Minutes.Count + Apps.Count == 0;
+    public bool IsEmpty => Minutes.Count + Apps.Count + AllLogs.Count() == 0;
 
     [JsonIgnore]
-    internal DateTimeOffset Begins => Minutes.Select(m => m.At).Concat(Apps.Select(a => a.From)).Min();
+    internal DateTimeOffset Begins => Minutes.Select(m => m.At).Concat(Apps.Select(a => a.From)).Concat(AllLogs.Select(l => l.Begins)).Min();
+
+    [JsonIgnore]
+    internal DateTimeOffset Ends => Minutes.Select(m => m.At).Concat(Apps.Select(a => a.To)).Concat(AllLogs.Select(l => l.Ends)).Max();
+
+    /// <summary>The fingerprints of everyone in it.</summary>
+    [JsonIgnore]
+    internal IEnumerable<string> Accounts =>
+        Minutes.Select(m => m.Account).Concat(Apps.Select(a => a.Account)).Concat(AllLogs.Select(l => l.Account).OfType<string>()).Distinct();
+
+    private IEnumerable<IPcLog> AllLogs => Logs?.All ?? [];
 
     /// <summary>With times that are sure now.</summary>
     public ActivityPart Moved(TimeSpan by) => new(
-        [.. Minutes.Select(m => m with { At = Minute.Of(m.At + by) })], [.. Apps.Select(a => a with { From = a.From + by, To = a.To + by })]);
+        [.. Minutes.Select(m => m with { At = Minute.Of(m.At + by) })], [.. Apps.Select(a => a with { From = a.From + by, To = a.To + by })],
+        Logs: Logs?.Moved(by));
 }
 
 /// <summary>What one account did in one minute.</summary>

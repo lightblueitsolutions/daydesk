@@ -9,6 +9,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- Windows' own text reader is asked by way of this version. Windows 10 from version 2004 on has it. -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
   <ItemGroup>

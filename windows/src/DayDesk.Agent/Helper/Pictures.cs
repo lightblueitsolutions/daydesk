@@ -31,6 +31,9 @@ internal static class Pictures
         return (picture, WebP(small, 100_000, 70, 40, 10));
     }
 
+    /// <summary>A printed page: black letters on white, so it takes little room.</summary>
+    public static byte[] WritePage(SKBitmap page) => WebP(page, 300_000, 80, 55, 30, 10);
+
     public static SKBitmap Fit(SKBitmap screen, int longest, bool blur)
     {
         var scale = Math.Min(1.0, (double)longest / Math.Max(screen.Width, screen.Height));

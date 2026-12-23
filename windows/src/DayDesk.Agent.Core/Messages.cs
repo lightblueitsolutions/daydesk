@@ -84,7 +84,8 @@ public sealed record UploadBatch(
     HardwareFacts? Hardware = null,
     IReadOnlyList<NoticeConfirmation>? Notices = null,
     IReadOnlyList<MinuteRow>? Minutes = null,
-    IReadOnlyList<AppPiece>? Apps = null);
+    IReadOnlyList<AppPiece>? Apps = null,
+    IReadOnlyList<PrintJob>? Prints = null);
 
 /// <summary>Both lists name what the server would not accept. Null means all was accepted.</summary>
 public sealed record UploadReply(IReadOnlyList<Guid>? Refused, IReadOnlyList<DateTimeOffset>? RefusedMinutes = null);
@@ -94,6 +95,9 @@ public sealed record UploadLinkRequest(
     Guid Id, MediaKind Kind, DateTimeOffset At, string Account, int Screen, long Bytes, long SmallBytes, bool Blurred, ShotReason Reason);
 
 public sealed record ClipLinkRequest(Guid Id, DateTimeOffset At, string Account, int Seconds, int Screen, long Bytes);
+
+/// <summary>Asks where the image of one printed page may go. The site must know the print job already.</summary>
+public sealed record PageLinkRequest(Guid Id, Guid Print, int Page, long Bytes);
 
 /// <summary>Where the file goes and what kind it is. Done means that it is there already.</summary>
 public sealed record LinkReply(bool Done, string? Type = null, string? Picture = null, string? Small = null, string? Clip = null);
@@ -188,6 +192,8 @@ public interface IServerConnection
     Task<LinkReply> UploadLinkAsync(string deviceKey, UploadLinkRequest request, CancellationToken cancel);
 
     Task<LinkReply> ClipLinkAsync(string deviceKey, ClipLinkRequest request, CancellationToken cancel);
+
+    Task<LinkReply> PageLinkAsync(string deviceKey, PageLinkRequest request, CancellationToken cancel);
 
     /// <summary>Sends a file straight to the file store. Throws only when it is told to stop.</summary>
     Task<PutAnswer> PutAsync(string link, string type, Stream file, CancellationToken cancel);
