@@ -468,6 +468,25 @@ describe("an email address", () => {
     });
   });
 
+  it("that changes ends the codes that went to the old one", async () => {
+    await start(async (query, a) => {
+      const { owner, employee } = a.people;
+      const open = () =>
+        one(query, "select count(*)::int from public.sign_in_codes where user_id = $1 and used_at is null", [
+          employee.id,
+        ]);
+      await query(
+        `insert into public.sign_in_codes (entity_id, user_id, purpose, code_hash)
+         select entity_id, id, 'reset', $2 from public.users where id = $1`,
+        [employee.id, hash("old")],
+      );
+      await asked(query, owner, begin, [employee.id, "new@example.com", hash("123456")]);
+      expect(await open()).toBe(2);
+      expect(await asked(query, owner, finish, [employee.id, hash("123456")])).toBe(true);
+      expect(await open()).toBe(0);
+    });
+  });
+
   it("isn't guessed: 3 wrong codes end it, and a taken address is refused", async () => {
     await start(async (query, a, b) => {
       const { owner, employee } = a.people;

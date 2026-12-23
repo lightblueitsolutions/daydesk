@@ -42,6 +42,14 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `people_day`, `person_day` | One day of the people whom the caller sees: the figures, what they are doing now, and for one person the timeline and the apps. Both need the right to monitoring. Someone out of the caller's view gives nothing, as if they didn't exist |
 | `pc_assign`, `pc_account_match` | Sets up a PC (its use, owner, person or Area), and ties one Windows account of a Multi-user PC to a person. Both need the right to manage PCs, and both the PC and the person must be in the caller's own view |
 | `pc_key_cancel`, `enrolment_code_renew` | Cancels a PC's key, and makes a new company code for the installer. Both need the right to manage PCs. The new code shows once, to the person who made it |
+| `users_list`, `user_details` | With `masters.view`: the people the caller sees, also those who left. A scope that names a place, team or person the caller doesn't see says so without the name |
+| `roles_to_give`, `user_create`, `user_update` | With `masters.manage`. Nobody gives a role with a right they don't hold, and nobody changes their own role or monitoring. Only the Super Admin changes the Super Admin, whose role moves by a hand-over only. Only a Super Admin's or an Admin's role can hold this right, and both see everyone. A User ID never changes |
+| `invite_send`, `user_new_password`, `two_factor_reset` | Help with someone else's sign-in, for a caller who holds every right of that person's role, and never for the Super Admin. No password or code is shown to the caller |
+| `user_email_start`, `user_email_finish` | Only a Super Admin changes the address of someone who has signed in, with a code sent to the new address. 3 tries, 10 minutes, 10 codes an hour |
+| `user_deactivate`, `user_reactivate` | With `masters.manage`. Leaving ends every session, link, code and remembered computer at once. History stays. The only Super Admin can't be deactivated |
+| `scope_preview` | With `masters.manage`: whom a picked scope covers and on how many PCs. It takes only places, teams and people of the caller's company |
+| `checklist`, `checklist_tick` | With `masters.manage`: the set-up steps |
+| `audit_list`, `audit_download` | With `audit.view` and `audit.export`. A download is written to the audit trail before the file leaves |
 | `lock_notice` | Only when the caller's company is locked: the company's name, and for a Super Admin also the unpaid invoice, whom to write to and the day recording stops. Nothing else of a locked company opens |
 
 Supabase itself is open to anyone who has the public key. It knows people by random addresses only, so it can't be asked whether someone has an account or to try a password. A trigger on `auth.users` refuses a new password unless DayDesk allowed it in the last minute or asked for it.
@@ -54,7 +62,7 @@ A person's mobile number isn't readable from `users`. A checked function gives i
 
 ## Open to the server key
 
-`jobs_run`, which the scheduler starts each minute and which answers only with the names of failing jobs, and `sign_in_start`, `code_request`, `code_use`, `invite_open`, `invite_claim`, `invite_finish` and `username_free`. Codes and links are stored as fingerprints only. A code works once, for 10 minutes, with 3 tries, and 3 can be asked for in 5 minutes. 10 wrong codes in a day stop them for a day.
+`jobs_run`, which the scheduler starts each minute and which answers only with the names of failing jobs, and `sign_in_start`, `code_request`, `code_use`, `invite_open`, `invite_claim`, `invite_finish`, `user_first_password` and `username_free`. Codes and links are stored as fingerprints only. A code works once, for 10 minutes, with 3 tries, and 3 can be asked for in 5 minutes. 10 wrong codes in a day stop them for a day.
 
 For the second step it also runs `two_factor_send`, `two_factor_code_use`, `two_factor_save`, `two_factor_app_start`, `two_factor_app_finish`, `backup_codes_save`, `backup_code_use` and `handover_start`. The server names the session, and the database takes the person from it. An authenticator secret is encrypted with `TOTP_ENCRYPTION_KEY`, tied to its person, before the database sees it, so a copy of the database opens no account. A code from the app works once.
 The console's functions are here too: `console_...`, `customer_...`, `invoice_add`, `payment_record` and `prices_save`. The next section says what they check.

@@ -675,7 +675,8 @@ begin
   if sent.id is null or sent.tries > 3 or sent.code_hash <> user_email_finish.code_hash then
     return false;
   end if;
-  update public.sign_in_codes c set used_at = now() where c.id = sent.id;
+  -- This code, and any that went to the old address.
+  update public.sign_in_codes c set used_at = now() where c.user_id = asked.id and c.used_at is null;
   update public.user_logins l set email = sent.new_email where l.user_id = asked.id;
   perform app.write_audit(me.entity_id, me.id, 'Email changed', 'user', asked.id, null, null, app.full_name(asked));
   return true;
