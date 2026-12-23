@@ -1,2 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- Nothing here needs Windows, so its tests run anywhere. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
 </Project>

@@ -2,19 +2,12 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using System.Text.Json.Serialization;
-using DayDesk.Agent.Core;
 
-namespace DayDesk.Agent;
+namespace DayDesk.Agent.Core;
 
 /// <summary>Talks to the upload entrance, the only door the program can use.</summary>
-internal sealed class HttpServerConnection : IServerConnection, IDisposable
+public sealed class HttpServerConnection : IServerConnection, IDisposable
 {
-    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) },
-    };
-
     private readonly HttpClient _http;
 
     public HttpServerConnection(Uri server, HttpMessageHandler? handler = null)
@@ -38,7 +31,7 @@ internal sealed class HttpServerConnection : IServerConnection, IDisposable
     public async Task<CheckInReply> CheckInAsync(string deviceKey, CheckInRequest request, CancellationToken cancel) =>
         await PostAsync<CheckInReply>("api/device/check-in", deviceKey, request, cancel).ConfigureAwait(false);
 
-    public async Task<UploadReply> SendEventsAsync(string deviceKey, EventBatch batch, CancellationToken cancel) =>
+    public async Task<UploadReply> UploadAsync(string deviceKey, UploadBatch batch, CancellationToken cancel) =>
         await PostAsync<UploadReply>("api/device/upload-batch", deviceKey, batch, cancel).ConfigureAwait(false);
 
     public void Dispose() => _http.Dispose();
@@ -47,7 +40,7 @@ internal sealed class HttpServerConnection : IServerConnection, IDisposable
     {
         using var message = new HttpRequestMessage(HttpMethod.Post, path)
         {
-            Content = JsonContent.Create(body, body.GetType(), options: Json),
+            Content = JsonContent.Create(body, body.GetType(), options: Wire.Json),
         };
         if (key is not null)
         {
@@ -62,14 +55,14 @@ internal sealed class HttpServerConnection : IServerConnection, IDisposable
                 throw key is null ? new ServerRefusedException("expired") : new DeviceKeyRefusedException();
             }
 
-            if (body is EventBatch && reply.StatusCode is HttpStatusCode.BadRequest
+            if (body is UploadBatch && reply.StatusCode is HttpStatusCode.BadRequest
                 or HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.UnprocessableEntity)
             {
                 throw new BatchRefusedException();
             }
 
             reply.EnsureSuccessStatusCode();
-            return await reply.Content.ReadFromJsonAsync<T>(Json, cancel).ConfigureAwait(false)
+            return await reply.Content.ReadFromJsonAsync<T>(Wire.Json, cancel).ConfigureAwait(false)
                 ?? throw new JsonException("Empty reply.");
         }
         catch (Exception problem) when (problem is HttpRequestException or JsonException

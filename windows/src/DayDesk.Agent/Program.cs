@@ -1,63 +1,98 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.ServiceProcess;
-using DayDesk.Agent;
 using DayDesk.Agent.Core;
+using DayDesk.Agent.Helper;
 
-var quiet = args.Contains("--quiet");
-var action = args.Length > 0 && !args[0].StartsWith('-') ? args[0] : "install";
+namespace DayDesk.Agent;
 
-try
+internal static partial class Program
 {
-    switch (action)
+    [STAThread]
+    private static int Main(string[] args)
     {
-        case "service":
-            ServiceBase.Run(new AgentService());
-            break;
-        case "uninstall":
-            Installer.Uninstall();
-            Tell("DayDesk Device Manager has been removed from this PC.");
-            break;
-        case "uninstall-finish":
-            Installer.FinishUninstall(int.Parse(args[1], CultureInfo.InvariantCulture));
-            break;
-        case "install" when Installer.IsInstalledCopy:
-            Tell("DayDesk Device Manager is already installed. This PC is monitored for your employer.");
-            break;
-        case "install":
-            Installer.Install(Option("--code") ?? Installer.CodeFromFileName(Environment.ProcessPath), Option("--server"));
-            Tell("DayDesk Device Manager is installed. This PC is monitored for your employer. "
-                + "You can see the program in Windows Settings, under Apps.");
-            break;
-        default:
-            throw new ArgumentException("Unknown action.");
+        var quiet = args.Contains("--quiet");
+        var action = args.Length > 0 && !args[0].StartsWith('-') ? args[0] : "install";
+        try
+        {
+            if (action is "uninstall" || (action is "install" && !Installer.IsInstalledCopy))
+            {
+                if (!Environment.IsPrivilegedProcess)
+                {
+                    return RunAsAdministrator(args);
+                }
+            }
+
+            Tell(Run(action, args));
+            return 0;
+        }
+        catch (Exception problem)
+        {
+            Tell("DayDesk Device Manager could not finish. " + problem.Message);
+            return 1;
+        }
+
+        void Tell(string? text)
+        {
+            if (text is not null && !quiet && action is not ("service" or "helper"))
+            {
+                const uint informationIcon = 0x40;
+                MessageBox(0, text, ServiceIdentity.DisplayName, informationIcon);
+            }
+        }
     }
 
-    return 0;
-}
-catch (Exception problem)
-{
-    Tell("DayDesk Device Manager could not finish. " + problem.Message);
-    return 1;
-}
-
-string? Option(string name)
-{
-    var at = Array.IndexOf(args, name);
-    return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
-}
-
-void Tell(string text)
-{
-    if (!quiet && action != "service")
+    /// <summary>Answers with what the person should read when it is done.</summary>
+    private static string? Run(string action, string[] args)
     {
-        const uint informationIcon = 0x40;
-        NativeWindow.MessageBox(0, text, ServiceIdentity.DisplayName, informationIcon);
+        switch (action)
+        {
+            case "service":
+                ServiceBase.Run(new AgentService());
+                return null;
+            case "helper":
+                HelperApp.Run(args[1]);
+                return null;
+            case "uninstall":
+                Installer.Uninstall();
+                return "DayDesk Device Manager has been removed from this PC.";
+            case "uninstall-finish":
+                Installer.FinishUninstall(int.Parse(args[1], CultureInfo.InvariantCulture));
+                return null;
+            case "install" when Installer.IsInstalledCopy:
+                return "DayDesk Device Manager is already installed. This PC is monitored for your employer.";
+            case "install":
+                Installer.Install(Option(args, "--code") ?? Installer.CodeFromFileName(Environment.ProcessPath), Option(args, "--server"));
+                return "DayDesk Device Manager is installed. This PC is monitored for your employer. "
+                    + "You can see the program in Windows Settings, under Apps.";
+            default:
+                throw new ArgumentException("Unknown action.");
+        }
     }
-}
 
-internal static partial class NativeWindow
-{
+    /// <summary>Installing and removing need an administrator. Windows asks for one, and starts the program again.</summary>
+    private static int RunAsAdministrator(string[] args)
+    {
+        try
+        {
+            using var again = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, args) { UseShellExecute = true, Verb = "runas" })!;
+            again.WaitForExit();
+            return again.ExitCode;
+        }
+        catch (Win32Exception problem)
+        {
+            throw new InvalidOperationException("It needs an administrator of this PC.", problem);
+        }
+    }
+
+    private static string? Option(string[] args, string name)
+    {
+        var at = Array.IndexOf(args, name);
+        return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+    }
+
     [LibraryImport("user32.dll", EntryPoint = "MessageBoxW", StringMarshalling = StringMarshalling.Utf16)]
-    internal static partial int MessageBox(nint owner, string text, string title, uint kind);
+    private static partial int MessageBox(nint owner, string text, string title, uint kind);
 }
