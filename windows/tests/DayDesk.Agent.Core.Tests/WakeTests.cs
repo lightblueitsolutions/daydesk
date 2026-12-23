@@ -146,16 +146,17 @@ public sealed class WakeTests : IAsyncDisposable
     /// <summary>Speaks as Realtime does: a join is answered, and so is each heartbeat.</summary>
     private sealed class StandInRealtime : IDisposable
     {
-        private readonly HttpListener _http = new();
+        private readonly HttpListener _http;
         private WebSocket? _line;
 
         public StandInRealtime()
         {
             for (var port = Random.Shared.Next(20_000, 60_000); ; port++)
             {
+                // One that couldn't start is of no use any more.
+                _http = new HttpListener();
                 try
                 {
-                    _http.Prefixes.Clear();
                     _http.Prefixes.Add($"http://localhost:{port}/");
                     _http.Start();
                     Address = new Uri($"ws://localhost:{port}/realtime/v1/websocket?apikey=made-up");
