@@ -22,6 +22,7 @@ import {
   type Flag,
   type FlagKind,
   type Insights,
+  type Panel as PanelName,
   type Score,
 } from "./insights";
 
@@ -43,14 +44,22 @@ const dayPage = ({ number, day }: Flag) => `/person-${number}?day=${day}`;
 const colours = { danger: "var(--danger)", warning: "var(--warning)", success: "var(--success)" };
 
 /** What was noticed in the last 7 days, and what it adds up to for each person. */
-export function InsightsPage({ flags, people, found, allowed, may_allow, page, today }: Insights & Shown) {
+export function InsightsPage({ flags, totals, people, found, allowed, may_allow, page, today }: Insights & Shown) {
   if (flags.length === 0 && allowed.length === 0) return <EmptyState text="No flags this week." />;
   const of = (...kinds: FlagKind[]) => flags.filter(({ kind }) => kinds.includes(kind));
+  const others = of("productivity", "off_hours", "new_app");
+  const rest = (panel: PanelName, shown: number) =>
+    totals[panel] > shown && (
+      <p className="note" style={{ padding: "8px 12px" }}>
+        The newest {shown} of {totals[panel]}.
+      </p>
+    );
   return (
     <div className="stack">
       <div className="grid g3">
         <Panel title="Possible other user" flush>
           <Lines flags={of("other_user")} today={today} />
+          {rest("other_user", of("other_user").length)}
           <p className="note" style={{ padding: "8px 12px" }}>
             Personal and Multi-user PCs only. Needs 30 days of history.
           </p>
@@ -60,10 +69,12 @@ export function InsightsPage({ flags, people, found, allowed, may_allow, page, t
             <Steady key={flag.id} flag={flag} today={today} mayAllow={may_allow} />
           ))}
           {of("steady_input").length === 0 && <Nothing />}
+          {rest("steady_input", of("steady_input").length)}
           {allowed.length > 0 && <Allowed apps={allowed} />}
         </Panel>
         <Panel title="Other flags" flush>
-          <Lines flags={of("productivity", "off_hours", "new_app")} today={today} />
+          <Lines flags={others} today={today} />
+          {rest("other", others.length)}
         </Panel>
       </div>
       <Panel title="Risk score per person" flush>

@@ -278,7 +278,7 @@ A small program or a gadget can move the mouse at a fixed pace, so that a PC loo
 | `id` | An id of its own, the same each time it is sent |
 | `account` | The fingerprint of the account in use |
 | `from`, `to` | The first and the last such input so far: 30 minutes at least, a day at most |
-| `gap` | The usual gap in seconds, from 1 to 600, with one decimal. Moves less than a second apart are one move |
+| `gap` | The usual gap in seconds, with one decimal: from 1 to 600 for moves, from 0.1 to 600 for clicks. Moves less than a second apart are one move, as a hand makes them. Clicks faster than every 0.1 second are sent as 0.1 |
 | `input` | `moves` or `clicks` |
 | `app` | The program that was in front for most of it, named as in `apps` |
 | `tool` | A program that was running and is known to move or click by itself: its name has one of the parts in `windows/messages/input-tools.json` in it, in small or capital letters. Left out when none was. No other running program is named |
@@ -287,7 +287,7 @@ It ends at a key press, at a gap that differs by more than 0.2 second, at a lock
 
 The site makes a flag of it for a person to look at (Anomalies and risk). Nothing happens on the PC, and nobody's hours change. An accessibility tool can be allowed on the site; the program sends its input all the same. The site refuses what is shorter, what overlaps another entry, what falls in Private time or in a minute with key presses, and what comes from a Shared PC, where nobody knows whose it is. When the minutes with key presses come later, the flag goes.
 
-**The monitoring notice has to name this** before the program sends it (DC-3): that DayDesk notices input too regular to come from a person, and typing, clicks or hours that are unlike what is usual for that person.
+The monitoring notice names this (DC-3), in both modes: input that is too regular to come from a person, and typing, clicks or hours that are unlike what is usual for that person.
 
 ## `upload-link` and `media-done`, for each screenshot
 

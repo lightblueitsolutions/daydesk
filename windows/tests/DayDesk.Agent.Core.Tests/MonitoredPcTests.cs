@@ -274,7 +274,8 @@ public sealed class MonitoredPcTests
         Assert.Contains("Your other accounts are not monitored", NoticeWords.Opening(own), StringComparison.Ordinal);
         var everything = string.Join(' ', [.. NoticeWords.Recorded(notice), NoticeWords.LiveView]);
         foreach (var part in new[] { "apps", "websites", "keys", "never which", "click", "Screenshots", "recording", "speakers", "microphone",
-            "text on them", "copy", "print", "scan", "USB", "sign-ins", "network", "where it is" })
+            "text on them", "copy", "print", "scan", "USB", "sign-ins", "network", "where it is",
+            "too regular", "unlike your usual" })
         {
             Assert.Contains(part, everything, StringComparison.Ordinal);
         }

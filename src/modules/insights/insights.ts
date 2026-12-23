@@ -13,6 +13,8 @@ export type Flag = {
   id: string;
   kind: FlagKind;
   day: string;
+  /** On how many of the last 7 days it was so. The flag is about the newest. */
+  days: number;
   at: string;
   who: string;
   /** Their User ID, for the address of their day. */
@@ -23,11 +25,14 @@ export type Flag = {
   zone: string;
   detail: NonNullable<AlertFacts["detail"]>;
 };
+export type Panel = "other_user" | "steady_input" | "other";
 export type Score = { number: string; name: string; title: string | null; score: number; reasons: FlagKind[] };
 export type AllowedApp = { id: string; name: string };
 export type Insights = {
-  /** Of the last 7 days, the newest first. */
+  /** Of the last 7 days, the newest first, and the newest 20 of each panel. */
   flags: Flag[];
+  /** How many there are in each panel. */
+  totals: Record<Panel, number>;
   people: Score[];
   /** How many people there are on all pages. */
   found: number;
@@ -51,7 +56,8 @@ const texts: Record<FlagKind, (flag: Flag, today: string) => string> = {
   },
   new_app: ({ app, detail }) => `Unusual app: ${app ?? detail.app} (first time)`,
 };
-export const flagText = (flag: Flag, today: string) => texts[flag.kind](flag, today);
+export const flagText = (flag: Flag, today: string) =>
+  texts[flag.kind](flag, today) + (flag.days > 1 ? ` · ${flag.days} of the last 7 days` : "");
 export const flagTitle = ({ who, pc }: Flag) => [who, pc].filter(Boolean).join(" · ");
 
 /** Over 60 is worth a review, over 40 is worth watching. */

@@ -7,6 +7,7 @@ const flag = (kind: Flag["kind"], detail: Flag["detail"], more: Partial<Flag> = 
   id: "1",
   kind,
   day: "2026-12-20",
+  days: 1,
   at: "2026-12-20T17:01:00Z",
   who: "Nikhil Das",
   number: "40128671",
@@ -50,6 +51,10 @@ describe("a flag in words", () => {
     [flag("productivity", { points: 18, usual: 70 }), "Productivity down 18 points vs the 4-week average"],
     [flag("off_hours", { at: "2026-12-20T17:01:00Z", minutes: 40 }), "Off-hours work: 20 Dec 22:31 (Sunday)"],
     [flag("new_app", { app: "movies.example" }), "Unusual app: movies.example (first time)"],
+    [
+      flag("new_app", { app: "movies.example" }, { days: 3 }),
+      "Unusual app: movies.example (first time) · 3 of the last 7 days",
+    ],
   ])("%o", (one, words) => expect(flagText(one, "2026-12-22")).toBe(words));
 
   it("names the PC, unless the flag is about a whole day", () => {

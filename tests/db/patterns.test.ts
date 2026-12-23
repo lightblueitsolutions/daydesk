@@ -65,6 +65,18 @@ const work = async (query: Query, pc: string, ...parts: Minute[][]) => {
   await query("select app.job_summaries()");
 };
 
+/** The same gap all the time, as a program makes it. */
+const steady = (from: string, to: string, more: Row = {}) => ({
+  id: randomUUID(),
+  account: printOf("someone"),
+  from: at(from).toISOString(),
+  to: at(to).toISOString(),
+  gap: 30,
+  input: "moves",
+  app: "Notepad",
+  ...more,
+});
+
 type Flag = { kind: string; pc: string | null; detail: Row; day: string };
 const flags = (query: Query, a: Customer) =>
   query<Flag>(
@@ -89,9 +101,19 @@ const told = async (query: Query, person: Person) =>
   ).map(({ event }) => event);
 
 type Insights = {
-  flags: { id: string; kind: string; who: string; number: string; pc: string | null; detail: Row; app?: string }[];
+  flags: {
+    id: string;
+    kind: string;
+    who: string;
+    number: string;
+    pc: string | null;
+    detail: Row;
+    app?: string;
+    days: number;
+  }[];
   people: { name: string; number: string; score: number; reasons: string[] }[];
   found: number;
+  totals: { steady_input: number; other_user: number; other: number };
   allowed: { id: string; name: string }[];
   may_allow: boolean;
 };
@@ -206,31 +228,62 @@ describe("someone else at the PC", () => {
       expect(await flags(query, a)).toEqual([]);
     }));
 
-  it("is one alert a day, and gone when it turns out to be wrong", () =>
+  it("is one alert a day, and gone when a program turns out to have made the clicks", () =>
     start(async (query, a) => {
       await usual(query, a, 35);
-      await work(query, "employee", typed("10:00", 40, 90), typed("15:00", 40, 95));
-      await query("insert into app.days_to_sum (entity_id, person_id, day) values ($1, $2, $3)", [
-        a.id,
-        a.people.employee.id,
-        yesterday,
-      ]);
-      await query("select app.job_summaries()");
+      await work(query, "employee", typed("10:00", 40, 0, 60));
+      await work(query, "employee", typed("15:00", 40, 0, 60));
       expect(await alerts(query, a)).toHaveLength(1);
       expect(await told(query, a.people.manager)).toHaveLength(1);
-      // It was Private time after all, says the PC.
       await upload(query, "employee", {
-        logs: { privateTimes: [{ id: randomUUID(), account: printOf("someone"), from: at("10:00"), to: at("16:00") }] },
+        logs: { steadyInput: [steady("10:00", "10:40", { gap: 1, input: "clicks" })] },
       });
-      await query("update public.activity_minutes set state = 'private', keys = 0 where entity_id = $1", [a.id]);
-      await query("insert into app.days_to_sum (entity_id, person_id, day) values ($1, $2, $3)", [
-        a.id,
-        a.people.employee.id,
-        yesterday,
-      ]);
       await query("select app.job_summaries()");
-      expect(await flags(query, a)).toEqual([]);
+      expect((await flags(query, a)).map(({ kind }) => kind).toSorted()).toEqual(["other_user", "steady_input"]);
+      await upload(query, "employee", {
+        logs: { steadyInput: [steady("15:00", "15:40", { gap: 1, input: "clicks" })] },
+      });
+      await query("select app.job_summaries()");
+      expect(await kinds(query, a)).toEqual(["steady_input", "steady_input"]);
       expect(await alerts(query, a)).toEqual([]);
+    }));
+
+  it("is not noticed when someone only reads, or clicks little now and then", () =>
+    start(async (query, a) => {
+      await usual(query, a, 35);
+      const reading = typed("10:00", 60, 0, 0).map((one) => ({ ...one, mouse: true }));
+      const little = typed("12:00", 60, 0, 4).map((one, n) => ({
+        ...one,
+        mouse: n % 10 < 5,
+        clicks: n % 10 < 5 ? 4 : 0,
+      }));
+      const half = typed("14:00", 40, 21, 6);
+      await work(query, "employee", reading, little, half);
+      expect(await flags(query, a)).toEqual([]);
+      await work(query, "employee", typed("16:00", 30, 0, 4));
+      expect((await flags(query, a))[0]).toMatchObject({ detail: { clicks: 4, usual_clicks: 10 } });
+    }));
+
+  it("is never told to the person whose typing it was, nor to who sits there", () =>
+    start(async (query, a) => {
+      const { employee } = a.people;
+      await usual(query, a, 35);
+      await work(query, "employee", typed("09:30", 40, 90));
+      const [alert] = await query<{ id: string }>("select id from public.alerts where entity_id = $1", [a.id]);
+      expect(alert).toBeDefined();
+      expect(await told(query, employee)).toEqual([]);
+      expect(await asked(query, employee, "public.my_alerts(1)")).toEqual({ found: 0, alerts: [] });
+      expect(await asked<{ mine: number }>(query, employee, "public.alert_counts()")).toMatchObject({ mine: 0 });
+      expect(await refused(query, employee, "public.dispute_open($1, 'No')", [alert!.id])).toBe("not_found");
+      // The PC shows other alerts to the person in front of it.
+      const [shown] = await query<{ found: Row[] }>(
+        "select app.alert_commands(p) as found from public.pcs p where p.id = $1",
+        [a.pcs.employee],
+      );
+      expect(shown!.found).toEqual([]);
+      expect(await query("select from public.alerts where shown_at is not null and entity_id = $1", [a.id])).toEqual(
+        [],
+      );
     }));
 
   it("raises no alert when the company switched it off, but stays on the page", () =>
@@ -271,16 +324,6 @@ describe("someone else at the PC", () => {
 });
 
 describe("input that is too regular", () => {
-  const steady = (from: string, to: string, more: Row = {}) => ({
-    id: randomUUID(),
-    account: printOf("someone"),
-    from: at(from).toISOString(),
-    to: at(to).toISOString(),
-    gap: 30,
-    input: "moves",
-    app: "Notepad",
-    ...more,
-  });
   const send = (query: Query, ...steadyInput: Row[]) => upload(query, "employee", { logs: { steadyInput } });
 
   it("is flagged after 30 minutes with the same gap, for a person to look at, and changes no hours", () =>
@@ -300,8 +343,11 @@ describe("input that is too regular", () => {
       // It went on, and is sent once more with the same id.
       await send(query, { ...one, to: at("12:10").toISOString() });
       expect(await flags(query, a)).toMatchObject([{ detail: { minutes: 130 } }]);
+      // The day is added up once more, and comes out the same.
+      expect(await query("select from app.days_to_sum where person_id = $1", [a.people.employee.id])).not.toEqual([]);
       await query("select app.job_summaries()");
       expect(await hours()).toEqual(before);
+      expect(before).toMatchObject([{ worked_min: 130 }]);
       expect(await alerts(query, a)).toEqual([]);
     }));
 
@@ -311,6 +357,7 @@ describe("input that is too regular", () => {
       const wrong = [
         steady("10:00", "11:00"),
         steady("12:00", "13:00", { gap: 0 }),
+        steady("12:00", "13:00", { gap: 0.5 }),
         steady("12:00", "13:00", { gap: 1000 }),
         steady("12:00", "13:00", { gap: "soon" }),
         steady("12:00", "13:00", { input: "keys" }),
@@ -328,6 +375,35 @@ describe("input that is too regular", () => {
       expect(await flags(query, a)).toEqual([]);
       const during = steady("15:00", "16:00");
       expect((await send(query, during)).refused).toEqual([during.id]);
+    }));
+
+  it("counts clicks that come faster than once a second", () =>
+    start(async (query, a) => {
+      expect((await send(query, steady("10:00", "11:00", { gap: 0.1, input: "clicks" }))).refused).toEqual([]);
+      expect(await flags(query, a)).toMatchObject([{ detail: { gap: 0.1 } }]);
+    }));
+
+  it("goes on when its id is written in capitals", () =>
+    start(async (query, a) => {
+      const one = steady("10:00", "10:30");
+      await send(query, { ...one, id: one.id.toUpperCase() });
+      expect((await send(query, { ...one, id: one.id.toUpperCase(), to: at("11:00").toISOString() })).refused).toEqual(
+        [],
+      );
+      expect(await flags(query, a)).toMatchObject([{ detail: { minutes: 60 } }]);
+    }));
+
+  it("counts again when another app turns out to have been in front", () =>
+    start(async (query, a) => {
+      const score = async () => (await page(query, a.people.admin)).people[0]!.score;
+      const one = steady("10:00", "10:30", { app: "Reader" });
+      await send(query, one);
+      await asked(query, a.people.admin, "public.input_app_allow($1)", [
+        (await page(query, a.people.admin)).flags[0]!.id,
+      ]);
+      expect(await score()).toBe(0);
+      await send(query, { ...one, app: "Notepad", to: at("11:00").toISOString() });
+      expect(await score()).toBe(35);
     }));
 
   it("is dropped when keys arrive for that time later", () =>
@@ -406,6 +482,25 @@ describe("the other flags, after the day is closed", () => {
       await close(query, a, 210);
       expect(await flags(query, a)).toMatchObject([{ kind: "productivity", detail: { points: 18, usual: 70 } }]);
       await close(query, a, 280);
+      expect(await flags(query, a)).toEqual([]);
+    }));
+
+  it("a productivity drop goes when the list of productive apps changes, or an earlier day comes late", () =>
+    start(async (query, a) => {
+      await usual(query, a, 30, 3);
+      for (const back of [2, 1, 0]) await close(query, a, 210, dayBefore(back));
+      expect(await kinds(query, a)).toEqual(["productivity"]);
+      await query(
+        "update public.daily_summaries set productive_min = 300, neutral_min = 100 where entity_id = $1 and day = $2",
+        [a.id, yesterday],
+      );
+      expect(await flags(query, a)).toEqual([]);
+      await query(
+        "update public.daily_summaries set productive_min = 210, neutral_min = 190 where entity_id = $1 and day = $2",
+        [a.id, yesterday],
+      );
+      expect(await kinds(query, a)).toEqual(["productivity"]);
+      await close(query, a, 300, dayBefore(1));
       expect(await flags(query, a)).toEqual([]);
     }));
 
@@ -496,6 +591,27 @@ describe("the risk score", () => {
       const { people } = await page(query, a.people.admin);
       expect(people.filter((one) => one.score > 0)).toHaveLength(1);
       expect(people[0]).toMatchObject({ name: "employee Test" });
+    }));
+
+  it("leaves out people who are no longer monitored", () =>
+    start(async (query, a) => {
+      await flag(query, a, a.people.employee, "steady_input");
+      const [seen] = (await page(query, a.people.admin)).flags;
+      await query("update public.users set status = 'deactivated' where id = $1", [a.people.employee.id]);
+      const { flags: left, people } = await page(query, a.people.admin);
+      expect(left).toEqual([]);
+      expect(people.map(({ name }) => name)).not.toContain("employee Test");
+      expect(await refused(query, a.people.admin, "public.input_app_allow($1)", [seen!.id])).toBe("not_found");
+    }));
+
+  it("shows the newest 20 of each kind, says how many there are, and on how many days", () =>
+    start(async (query, a) => {
+      for (let n = 0; n < 23; n++) await flag(query, a, a.people.employee, "steady_input", yesterday, `${n}`);
+      for (const back of [0, 1, 3]) await flag(query, a, a.people.employee, "off_hours", dayBefore(back));
+      const seen = await page(query, a.people.admin);
+      expect(seen.flags.filter(({ kind }) => kind === "steady_input")).toHaveLength(20);
+      expect(seen.totals).toEqual({ steady_input: 23, other_user: 0, other: 1 });
+      expect(seen.flags.find(({ kind }) => kind === "off_hours")).toMatchObject({ days: 3 });
     }));
 
   it("goes down by itself when a flag is 7 days old", () =>

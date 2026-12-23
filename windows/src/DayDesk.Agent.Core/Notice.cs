@@ -38,6 +38,7 @@ public static class NoticeWords
         "How many keys you press and how often you click, never which keys",
         "Screenshots, and at times a recording, of what is on your screen, and the text on them",
         "Text that you copy",
+        "Mouse moves and clicks that are too regular to come from a person, and typing, clicks or hours that are unlike your usual ones",
     ];
 
     private static readonly string[] OnTheWholePc =

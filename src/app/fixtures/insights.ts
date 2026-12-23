@@ -43,6 +43,7 @@ const flag = (
   id: `${kind}-${who}`,
   kind,
   day: `2026-12-${day}`,
+  days: 1,
   at: `2026-12-${day}T${clock}:00+05:30`,
   who,
   number: scores.find(([, name]) => name === who)![0],
@@ -54,6 +55,7 @@ const flag = (
 });
 
 export const demoInsights: Insights = {
+  totals: { other_user: 1, steady_input: 1, other: 3 },
   flags: [
     flag("other_user", 21, "21:01", "Nikhil Das", "PC-009", {
       detail: {
@@ -88,6 +90,7 @@ export const demoInsights: Insights = {
 /** Two of the same kind, an app that was allowed, long names, and a reader who may not allow anything. */
 export const crowdedInsights: Insights = {
   ...demoInsights,
+  totals: { other_user: 1, steady_input: 2, other: 63 },
   flags: [
     ...demoInsights.flags,
     flag("steady_input", 20, "10:00", "Priya Deshpande", "PC-006", {
@@ -113,5 +116,9 @@ export const crowdedInsights: Insights = {
   ],
 };
 export const readInsights: Insights = { ...demoInsights, may_allow: false };
-export const noInsights: Insights = { ...demoInsights, flags: [] };
-export const allowedOnly: Insights = { ...crowdedInsights, flags: [] };
+export const noInsights: Insights = {
+  ...demoInsights,
+  flags: [],
+  totals: { other_user: 0, steady_input: 0, other: 0 },
+};
+export const allowedOnly: Insights = { ...noInsights, allowed: crowdedInsights.allowed };

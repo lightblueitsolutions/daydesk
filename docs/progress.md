@@ -150,6 +150,7 @@ Outside services or keys that are missing. Each is built and tested against a st
 - M18: a site that can't be blocked opens, and its alert says so. A browser that doesn't tell its site, and a VPN, give an alert with the name of the app.
 - M18: a blocked app with unsaved work asks its own question first. DayDesk's own site and Windows' own parts open whatever the rule says.
 - M18: a rule for one team blocks for its members only, also on a Multi-user PC.
+- M19: the monitoring notice has the line about input that is too regular and about typing, clicks and hours unlike the usual ones, on a company's PC and on an employee's own, before anything of it is sent.
 - M19: a mouse jiggler that moves the mouse at the same gap for 30 minutes gives a flag with its gap, and with its name if it is one that DayDesk knows.
 - M19: a real person who works with the mouse alone for 30 minutes gives no flag, and neither does a film or a call.
 - M19: one press of a key within the 30 minutes means no flag, and nothing says which key it was.

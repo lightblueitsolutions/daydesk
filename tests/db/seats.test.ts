@@ -30,7 +30,7 @@ const seatOf = async (query: Query, pc: string) =>
   (await query<{ seat_state: string }>("select seat_state from public.pcs where id = $1", [pc]))[0]!.seat_state;
 const emails = (query: Query, event: string) =>
   query<{ user_id: string; admin_id: string; facts: Row }>(
-    "select user_id, admin_id, facts from app.outbox where event = $1",
+    "select user_id, admin_id, facts from app.outbox where event = $1 order by facts ->> 'number'",
     [event],
   );
 const requestSeats = (query: Query, person: Person, pcs: number, work: number, id: string = randomUUID()) =>

@@ -31,8 +31,8 @@ create trigger touch before update on public.anomaly_flags for each row execute 
 create table public.risk_scores (
   entity_id uuid not null references public.entities (id),
   person_id uuid not null,
-  score int not null check (score between 0 and 100),
-  reasons text[] not null,
+  score int not null default 0 check (score between 0 and 100),
+  reasons text[] not null default '{}',
   changes_on date,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -85,10 +85,15 @@ $$;
 
 /* Each kind counts once, however often it was noticed in the last 7 days. */
 create function app.count_risk(people uuid[]) returns void
-language sql set search_path = '' as $$
-  insert into public.risk_scores as r (person_id, entity_id, score, reasons, changes_on)
-    select u.id, u.entity_id, coalesce(sum(k.weight), 0), coalesce(array_agg(k.kind order by k.place) filter (where k.kind is not null), '{}'),
-      min(k.last_day) + 7
+language plpgsql set search_path = '' as $$
+begin
+  -- Two flags at the same moment: the second waits here, and then counts the first one too.
+  insert into public.risk_scores (person_id, entity_id) select u.id, u.entity_id from public.users u where u.id = any (people) order by u.id
+    on conflict do nothing;
+  perform from public.risk_scores r where r.person_id = any (people) order by r.person_id for no key update;
+  update public.risk_scores r set score = n.score, reasons = n.reasons, changes_on = n.changes_on from (
+    select u.id, u.entity_id, coalesce(sum(k.weight), 0) as score, coalesce(array_agg(k.kind order by k.place) filter (where k.kind is not null), '{}') as reasons,
+      min(k.last_day) + 7 as changes_on
     from public.users u
     left join lateral (
       select w.kind, w.weight, w.place, max(f.day) as last_day
@@ -97,15 +102,17 @@ language sql set search_path = '' as $$
         and f.day > (now() at time zone coalesce(app.zone_of(u.id, null), 'Asia/Kolkata'))::date - 7
       where not app.is_allowed_input(f)
       group by w.kind, w.weight, w.place) k on true
-    where u.id = any (people) group by u.id, u.entity_id order by u.id
-    on conflict (entity_id, person_id) do update set score = excluded.score, reasons = excluded.reasons, changes_on = excluded.changes_on
-      where (r.score, r.reasons, r.changes_on) is distinct from (excluded.score, excluded.reasons, excluded.changes_on);
-$$;
+    where u.id = any (people) group by u.id, u.entity_id) n
+    where r.entity_id = n.entity_id and r.person_id = n.id
+      and (r.score, r.reasons, r.changes_on) is distinct from (n.score::int, n.reasons, n.changes_on);
+end $$;
 
 create function app.risk_changed() returns trigger
 language plpgsql set search_path = '' as $$
 begin
-  if tg_op = 'DELETE' then
+  if tg_op = 'UPDATE' then
+    perform app.count_risk(array[new.person_id]);
+  elsif tg_op = 'DELETE' then
     perform app.count_risk(array(select distinct g.person_id from gone g));
   else
     perform app.count_risk(array(select distinct m.person_id from made m));
@@ -117,11 +124,17 @@ create trigger risk_made after insert on public.anomaly_flags referencing new ta
 create trigger risk_gone after delete on public.anomaly_flags referencing old table as gone
   for each statement execute function app.risk_changed();
 
+-- An app that was allowed can turn out to be another one.
+create trigger risk_other after update of app on public.anomaly_flags for each row
+  when (old.app is distinct from new.app) execute function app.risk_changed();
+
 /* A flag that is 7 days old no longer counts. */
 create function app.job_patterns() returns text
 language sql set search_path = '' as $$
-  select app.count_risk(array(select r.person_id from public.risk_scores r
-    where r.changes_on <= (now() at time zone coalesce(app.zone_of(r.person_id, null), 'Asia/Kolkata'))::date order by r.changes_on limit 2000));
+  -- No place is more than a day ahead of the database's clock.
+  with soon as materialized (select r.person_id, r.changes_on from public.risk_scores r where r.changes_on <= current_date + 1)
+  select app.count_risk(array(select s.person_id from soon s
+    where s.changes_on <= (now() at time zone coalesce(app.zone_of(s.person_id, null), 'Asia/Kolkata'))::date order by s.changes_on limit 2000));
   select null::text;
 $$;
 insert into app.jobs (name) values ('patterns');
@@ -155,7 +168,8 @@ begin
     what := coalesce(app.short_text(item, 'tool'), app.short_text(item, 'app'));
     whose := null;
     if until - since between interval '30 minutes' and interval '1 day' and since > now() - interval '10 days'
-      and gap between 1 and 600 and item ->> 'input' in ('moves', 'clicks')
+      -- Moves less than a second apart are one move, as a hand makes them.
+      and gap <= 600 and gap >= (case item ->> 'input' when 'moves' then 1 when 'clicks' then 0.1 end)
     then
       select c.person_id into whose from app.credit(pc.id, item ->> 'account', since) c
         where c.person_id is not null and c.location_id is not null
@@ -166,7 +180,7 @@ begin
             and m.minute_at >= since and m.minute_at < until and (m.keys > 0 or m.state = 'private') and m.minute_at + interval '1 minute' <= until)
           -- A PC has one mouse.
           and not exists (select from public.anomaly_flags f where f.entity_id = pc.entity_id and f.pc_id = pc.id and f.kind = 'steady_input'
-            and f.mark <> item ->> 'id' and f.started_at < until and f.ended_at > since);
+            and f.mark <> ((item ->> 'id')::uuid)::text and f.started_at < until and f.ended_at > since);
     end if;
     if whose is null then
       refused := refused || (item ->> 'id')::uuid;
@@ -179,6 +193,8 @@ begin
           'input', item ->> 'input', 'app', app.short_text(item, 'app'), 'tool', app.short_text(item, 'tool'))))
       on conflict (entity_id, person_id, day, kind, mark) do update set ended_at = excluded.ended_at, app = excluded.app, detail = excluded.detail
         where excluded.ended_at > f.ended_at;
+    -- What a program does says nothing about who works there, so the day is looked at once more.
+    perform app.note_days(pc, whose, since, until);
   end loop;
   return refused;
 end $$;
@@ -223,21 +239,18 @@ begin
   return usual;
 end $$;
 
-/* Over 1.75 times what is usual is 1, under half of it is -1. With hardly any of it nobody can say. */
-create function app.unlike_usual(total bigint, minutes bigint, usual numeric, least_minutes int) returns int
-language sql immutable set search_path = '' as $$
-  select case when minutes >= least_minutes and usual > 0 then
-    case when total > 1.75 * usual * minutes then 1 when total < 0.5 * usual * minutes then -1 end end;
-$$;
-
-/* The first time on a day that someone typed or clicked quite unlike themselves for so many minutes: in each third of them, so that
-   one short burst is not enough. */
+/* The first time on a day that someone typed or clicked quite unlike themselves for so many minutes: over 1.75 times what is usual, or
+   under half of it, in each third of them, so that one short burst is not enough. Too little counts only when they were at it nearly
+   all the time: who reads clicks little. What a program clicks by itself is left out. */
 create function app.first_unlike(d public.daily_summaries, usual app.usual, most int) returns table (until timestamptz, pc_id uuid, facts jsonb)
 language plpgsql stable set search_path = '' as $$
 declare
   third constant interval := (most / 3) * interval '1 minute';
   whole constant interval := (most - 1) * interval '1 minute';
   enough constant int := ceil(most / 9.0);
+  nearly_all constant int := ceil(most / 3 * 0.8);
+  typing constant numeric := usual.typing * 5;
+  clicks constant numeric := usual.clicks;
 begin
   if usual.typing is null and usual.clicks is null then
     return;
@@ -247,6 +260,8 @@ begin
       select a.pc_id, a.minute_at, case when a.keys >= 10 then a.keys end as keys, case when a.mouse_active then a.clicks end as clicks
       from public.activity_minutes a where a.entity_id = d.entity_id and a.person_id = d.person_id
         and a.minute_at >= d.day_from and a.minute_at < d.day_to and a.state = 'active'
+        and not exists (select from public.anomaly_flags f where f.entity_id = a.entity_id and f.pc_id = a.pc_id and f.kind = 'steady_input'
+          and f.started_at < a.minute_at + interval '1 minute' and f.ended_at > a.minute_at)
     ),
     w as (
       select m.pc_id, m.minute_at, min(m.minute_at) over every as since,
@@ -260,10 +275,13 @@ begin
         late as (partition by m.pc_id order by m.minute_at range between third - interval '1 minute' preceding and current row)
     ),
     seen as (
-      select w.*, app.unlike_usual(w.k1, w.n1, usual.typing * 5, enough) = all (array[app.unlike_usual(w.k2, w.n2, usual.typing * 5, enough),
-          app.unlike_usual(w.k3, w.n3, usual.typing * 5, enough)]) as types,
-        app.unlike_usual(w.c1, w.p1, usual.clicks, enough) = all (array[app.unlike_usual(w.c2, w.p2, usual.clicks, enough),
-          app.unlike_usual(w.c3, w.p3, usual.clicks, enough)]) as clicked
+      select w.*,
+        least(w.n1, w.n2, w.n3) >= enough and w.k1 > 1.75 * typing * w.n1 and w.k2 > 1.75 * typing * w.n2 and w.k3 > 1.75 * typing * w.n3
+          or least(w.n1, w.n2, w.n3) >= nearly_all and w.k1 < 0.5 * typing * w.n1 and w.k2 < 0.5 * typing * w.n2 and w.k3 < 0.5 * typing * w.n3
+          as types,
+        least(w.p1, w.p2, w.p3) >= enough and w.c1 > 1.75 * clicks * w.p1 and w.c2 > 1.75 * clicks * w.p2 and w.c3 > 1.75 * clicks * w.p3
+          or least(w.p1, w.p2, w.p3) >= nearly_all and least(w.c1, w.c2, w.c3) > 0
+            and w.c1 < 0.5 * clicks * w.p1 and w.c2 < 0.5 * clicks * w.p2 and w.c3 < 0.5 * clicks * w.p3 as clicked
       from w where w.since = w.minute_at - whole
     )
     select s.minute_at + interval '1 minute', s.pc_id, jsonb_strip_nulls(jsonb_build_object(
@@ -440,20 +458,38 @@ begin
     perform app.note_productivity(new);
     perform app.note_off_hours(new);
     perform app.note_apps(new);
+    -- An earlier day that comes late changes what was so on the days after it.
+    perform app.note_productivity(e) from public.daily_summaries e where e.entity_id = new.entity_id and e.person_id = new.person_id
+      and e.day > new.day and e.day > current_date - 9 and e.state <> 'partial';
   end if;
   return null;
 end $$;
 create trigger flag_day after insert on public.daily_summaries for each row
   when (new.person_id is not null and new.day_from is not null) execute function app.flag_day();
 
+/* A list of productive apps changed, and the days were judged again. Flags that no longer count stay as they are. */
+create function app.flag_day_again() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.day > current_date - 9 then
+    perform app.note_productivity(new);
+    perform app.note_apps(new);
+  end if;
+  return null;
+end $$;
+create trigger flag_day_again after update of productive_min, unproductive_min on public.daily_summaries for each row
+  when (new.person_id is not null and new.day_from is not null and new.state <> 'partial'
+    and (old.productive_min, old.unproductive_min) is distinct from (new.productive_min, new.unproductive_min))
+  execute function app.flag_day_again();
+
 ------------------------------------------------------------------------------------------------------------- 5. the page
 
+/* People who are no longer monitored are in no list of Monitor. */
 create function app.my_flags(me public.users) returns setof public.anomaly_flags
 language sql stable set search_path = '' as $$
-  select distinct on (f.kind, f.person_id, f.mark) f.* from public.anomaly_flags f
+  select f.* from public.anomaly_flags f join public.users u on u.id = f.person_id and u.is_monitored and u.status <> 'deactivated'
   where f.entity_id = me.entity_id and f.person_id = any ((select app.my_person_ids())::uuid[]) and f.person_id <> me.id
-    and f.day > app.my_day(me) - 7 and not app.is_allowed_input(f)
-  order by f.kind, f.person_id, f.mark, f.day desc;
+    and f.day > app.my_day(me) - 7;
 $$;
 
 create function public.insights_page(page int default 1) returns jsonb
@@ -464,9 +500,15 @@ declare
   allows constant boolean := app.can('rules.manage');
 begin
   return (
-    with flags as materialized (
-      select f.*, row_number() over (partition by f.kind = 'steady_input', f.kind = 'other_user' order by f.day desc, f.started_at desc, f.id) as place
-      from app.my_flags(me) f
+    with noticed as materialized (
+      select f.*, case when f.kind in ('steady_input', 'other_user') then f.kind else 'other' end as panel,
+        row_number() over (partition by f.kind, f.person_id, f.mark order by f.day desc) as again,
+        count(*) over (partition by f.kind, f.person_id, f.mark) as days
+      from app.my_flags(me) f where not app.is_allowed_input(f)
+    ),
+    -- The same thing on several days is one line.
+    flags as materialized (
+      select n.*, row_number() over (partition by n.panel order by n.day desc, n.started_at desc, n.id) as place from noticed n where n.again = 1
     ),
     people as materialized (
       select u.id, app.full_name(u) as name, u.user_number, u.title, coalesce(r.score, 0) as score, coalesce(r.reasons, '{}') as reasons,
@@ -474,8 +516,9 @@ begin
       from public.users u left join public.risk_scores r on r.entity_id = u.entity_id and r.person_id = u.id
       where u.entity_id = me.entity_id and u.id = any (mine) and u.id <> me.id and u.is_monitored and u.status <> 'deactivated'
     )
-    select jsonb_build_object('may_allow', allows, 'found', (select count(*) from people),
-      'flags', (select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'kind', f.kind, 'day', f.day, 'at', f.started_at, 'who', app.full_name(u),
+    select jsonb_build_object('may_allow', allows, 'totals', (select jsonb_object_agg(k.panel, (select count(*) from flags f where f.panel = k.panel))
+        from unnest('{steady_input,other_user,other}'::text[]) k (panel)), 'found', (select count(*) from people),
+      'flags', (select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'kind', f.kind, 'day', f.day, 'days', f.days, 'at', f.started_at, 'who', app.full_name(u),
           'number', u.user_number, 'pc', p.number, 'app', f.app, 'detail', f.detail,
           'zone', coalesce(app.zone_of(f.person_id, f.pc_id), 'Asia/Kolkata')) order by f.day desc, f.started_at desc, f.id), '[]')
         from flags f join public.users u on u.id = f.person_id left join public.pcs p on p.id = f.pc_id where f.place <= 20),
@@ -495,8 +538,7 @@ declare
   made public.allowed_input_apps;
 begin
   perform app.need_right('monitoring.view');
-  select f.* into it from public.anomaly_flags f where f.id = flag and f.entity_id = me.entity_id and f.kind = 'steady_input' and f.app is not null
-    and f.person_id = any (app.my_person_ids()) and f.person_id <> me.id;
+  select f.* into it from app.my_flags(me) f where f.id = flag and f.kind = 'steady_input' and f.app is not null;
   if it.id is null then
     raise exception 'not_found';
   end if;
@@ -534,6 +576,127 @@ revoke execute on function public.insights_page(int), public.input_app_allow(uui
 grant execute on function public.insights_page(int), public.input_app_allow(uuid), public.input_app_disallow(uuid) to authenticated;
 
 --------------------------------------------------------------------------------------- 6. where the rest of the site hears of it
+
+/* Whoever is taken for somebody else isn't told so: it says how they usually type, and somebody else may be reading it. */
+create function app.is_told(type text) returns boolean
+language sql immutable set search_path = '' as $$
+  select is_told.type <> 'possible_other_user';
+$$;
+
+create or replace function app.tell_alert() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  own_event constant boolean := (select t.message <> 'alert.raised' from app.alert_types t where t.type = new.type);
+  facts constant jsonb := app.alert_facts(new);
+  one record;
+begin
+  if new.type = 'rule' then
+    perform app.tell_rule(new);
+    return null;
+  end if;
+  -- A budget has its own readers.
+  if new.type <> 'over_budget' then
+    for one in select * from app.alert_people(new.entity_id, new.type, new.person_id) loop
+      if new.delivery = 'digest' and not one.in_app_only then
+        insert into app.digest_lines (user_id, alert_id) values (one.reader, new.id);
+      end if;
+      if not own_event then
+        perform app.notify(one.reader, 'alert_raised', facts, app.alert_link(new, one.reader),
+          one.in_app_only or new.delivery = 'digest');
+      end if;
+    end loop;
+  end if;
+  -- In Interactive mode people see their own alerts, and can say that one is wrong.
+  if new.person_id is not null and app.is_told(new.type) and app.has_my_day(new.person_id) then
+    perform app.notify(new.person_id, 'my_alert', facts, '/me-alerts', true);
+  end if;
+  return null;
+exception when others then
+  -- The alert and what a PC sent with it stay. The database's log says what went wrong.
+  raise warning 'Telling about alert % failed: % %', new.id, sqlstate, sqlerrm;
+  return null;
+end $$;
+
+create or replace function public.my_alerts(page int) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  me constant uuid := app.my_user_id();
+  on_a_page constant int := 50;
+begin
+  if not coalesce(app.has_my_day(me), false) then
+    raise exception 'forbidden';
+  end if;
+  return (
+    with mine as materialized (select a.* from public.alerts a where a.entity_id = app.my_entity_id() and a.person_id = me
+      and app.is_told(a.type))
+    select jsonb_build_object('found', (select count(*) from mine), 'alerts', (
+      select coalesce(jsonb_agg((app.alert_facts(m) - 'who') || jsonb_build_object('id', m.id, 'state', m.state, 'dispute', (
+          select jsonb_build_object('comment', d.comment, 'state', d.state) from public.alert_disputes d
+          where d.entity_id = m.entity_id and d.alert_id = m.id)) order by m.fired_at desc, m.id), '[]')
+      from (select * from mine order by fired_at desc, id limit on_a_page offset (greatest(coalesce(page, 1), 1)::bigint - 1) * on_a_page) m)));
+end $$;
+
+create or replace function public.alert_counts() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  me constant uuid := app.my_user_id();
+begin
+  return jsonb_build_object(
+    'new', case when app.can('alerts.view') then (select count(*) from app.alerts_i_see a where a.state = 'new') end,
+    'mine', case when app.has_my_day(me) then (select count(*) from public.alerts a
+      where a.entity_id = app.my_entity_id() and a.person_id = me and a.state = 'new' and app.is_told(a.type)) end);
+end $$;
+
+create or replace function app.alert_commands(pc public.pcs) returns jsonb
+language plpgsql set search_path = '' as $$
+declare
+  reader constant uuid := case when app.may_record(pc) then app.shown_to(pc, app.account_in(pc), now()) end;
+begin
+  if reader is null then
+    return '[]';
+  end if;
+  -- An array, because a list of rows could be worked out more than once, with five others each time.
+  update public.alerts a set shown_at = now() where a.id = any (array(
+    select n.id from public.alerts n where n.entity_id = pc.entity_id and n.person_id = reader and n.state = 'new'
+      -- The window of a removal says itself that it was reported, and a rule says itself whether the person is told.
+      and n.type not in ('uninstall', 'rule') and app.is_told(n.type) and n.created_at > now() - interval '1 day' and n.shown_at is null
+      and not exists (select from public.alerts s where s.entity_id = pc.entity_id and s.person_id = reader and s.state = 'new'
+        and s.created_at > now() - interval '1 day' and s.shown_at > now() - interval '10 minutes')
+    order by n.fired_at desc, n.id limit 5 for no key update skip locked));
+  return (select coalesce(jsonb_agg(app.alert_facts(a) || jsonb_build_object('name', 'alert', 'id', a.id, 'words', app.words_of(a.entity_id))
+      order by a.fired_at, a.id), '[]')
+    from public.alerts a where a.entity_id = pc.entity_id and a.person_id = reader and a.state = 'new'
+      and a.created_at > now() - interval '1 day' and a.shown_at > now() - interval '10 minutes');
+end $$;
+
+create or replace function app.open_dispute(person public.users, alert uuid, comment text) returns void
+language plpgsql set search_path = '' as $$
+declare
+  about public.alerts;
+  said constant text := app.typed('comment', comment, 1, 500);
+  approver uuid;
+begin
+  if not coalesce(app.has_my_day(person.id), false) then
+    raise exception 'forbidden';
+  end if;
+  select a.* into about from public.alerts a where a.entity_id = person.entity_id and a.id = alert and a.person_id = person.id and app.is_told(a.type)
+    for no key update;
+  if about.id is null then
+    raise exception 'not_found';
+  end if;
+  insert into public.alert_disputes (entity_id, sequence, alert_id, comment)
+    select person.entity_id, app.next_number(person.entity_id, 'dispute'), about.id, said
+    where not exists (select from public.alert_disputes d where d.entity_id = person.entity_id and d.alert_id = about.id);
+  if not found then
+    raise exception 'already_added';
+  end if;
+  update public.alerts a set state = 'disputed', resolved_by = null, resolved_at = null where a.id = about.id;
+  perform app.write_audit(person.entity_id, person.id, 'Alert disputed', 'alert', about.id, null, null,
+    (select t.name from app.alert_types t where t.type = about.type));
+  foreach approver in array app.dispute_approvers(person.id) loop
+    perform app.notify(approver, 'dispute_opened', app.alert_facts(about) || jsonb_build_object('comment', said), '/mon-alerts?tab=disputes', true);
+  end loop;
+end $$;
 
 create or replace function public.device_upload_batch(
   device_key text, batch_id uuid, events jsonb, minutes jsonb default '[]', apps jsonb default '[]',
