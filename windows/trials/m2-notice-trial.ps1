@@ -22,7 +22,7 @@ function Set-Answer([int] $Version, [bool] $Record) {
     }
     @{ settings = $settings } | ConvertTo-Json -Depth 6 | Out-File $answers -Encoding ascii
 }
-# The program asks for new settings each minute. A session that locks or unlocks makes it ask sooner, but a trial can wait.
+# PowerShell hands one thing back as itself, not as a list of one, so wrap each call in @( ) before counting.
 function Get-Uploads([string] $Part) { @(Get-Messages 'upload-batch' | ForEach-Object { $_.body.$Part } | Where-Object { $_ }) }
 
 try {
@@ -46,38 +46,39 @@ try {
     $checks["the notice names the customer from its own record"] = $texts -match [regex]::Escape($company) -and $texts -notmatch 'Demo Exports'
     $helper = Get-Helper
     $checks['the helper runs as the person who is signed in'] = (Invoke-CimMethod $helper -MethodName GetOwner).User -eq $env:USERNAME
-    $checks['nothing was confirmed before the button was pressed'] = (Get-Uploads 'notices').Count -eq 0
+    $checks['nothing was confirmed before the button was pressed'] = @(Get-Uploads 'notices').Count -eq 0
 
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $hash = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($sid))
     $print = -join ($hash | ForEach-Object { $_.ToString('x2') })
+    Wait-For { Get-Messages 'check-in' | Where-Object { $_.body.account } } 20 | Out-Null
     $named = @(Get-Messages 'check-in' | ForEach-Object { $_.body.account } | Where-Object { $_ })
     $checks['the account is named by its fingerprint'] = $named.Count -gt 0 -and $named[-1].fingerprint -eq $print -and $named[-1].name -eq "$env:COMPUTERNAME\$env:USERNAME"
     $checks['the security number is never sent'] = -not (Select-String -Path $log -SimpleMatch $sid)
 
     Press-Button $window 'I have read this'
-    $facts.secondsToConfirmation = Wait-For { (Get-Uploads 'notices').Count -gt 0 } 20
-    $notices = Get-Uploads 'notices'
+    $facts.secondsToConfirmation = Wait-For { @(Get-Uploads 'notices').Count -gt 0 } 20
+    $notices = @(Get-Uploads 'notices')
     $checks['the confirmation arrives within seconds, once'] = $notices.Count -eq 1 -and $notices[0].version -eq 1 -and $notices[0].account -eq $print
     $checks['the notice is gone'] = -not (Get-Window $title)
 
-    $hardware = Get-Uploads 'hardware'
+    $hardware = @(Get-Uploads 'hardware')
     $facts.hardware = $hardware
     $checks['the hardware arrives'] = $hardware.Count -eq 1 -and $hardware[0].windows -match 'Windows' -and $hardware[0].memoryMb -gt 1000 -and
-        $hardware[0].processor -and $hardware[0].displays.Count -eq 1 -and $hardware[0].displays[0].width -ge 800
+        $hardware[0].processor -and @($hardware[0].displays).Count -eq 1 -and $hardware[0].displays[0].width -ge 800
 
     $first = (Get-Helper).ProcessId
     Stop-Process -Id $first -Force
     $facts.secondsToNewHelper = Wait-For { $now = (Get-Helper).ProcessId; $now -and $now -ne $first } 40
     $checks['a helper that someone ends comes back and is reported'] = $null -ne $facts.secondsToNewHelper -and
-        $null -ne (Wait-For { (Get-Uploads 'events').Count -eq 1 } 20)
+        $null -ne (Wait-For { @(Get-Uploads 'events').Count -eq 1 } 20)
     Start-Sleep -Seconds 5
-    $checks['the notice is not asked for twice'] = -not (Get-Window $title) -and (Get-Uploads 'notices').Count -eq 1
+    $checks['the notice is not asked for twice'] = -not (Get-Window $title) -and @(Get-Uploads 'notices').Count -eq 1
 
     Set-Answer -Version 3 -Record $false
     $facts.secondsToEnd = Wait-For { -not (Get-Helper) } 90
     $checks['the helper ends when the PC may no longer record'] = $null -ne $facts.secondsToEnd
-    $checks['that is not reported as tampering'] = (Get-Uploads 'events').Count -eq 1
+    $checks['that is not reported as tampering'] = @(Get-Uploads 'events').Count -eq 1
 }
 catch {
     $checks["stopped early: $_ $($_.ScriptStackTrace)"] = $false
