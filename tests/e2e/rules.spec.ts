@@ -25,7 +25,6 @@ const checkIn = (pc: { key: string }, settingsVersion = 0) =>
     account: { name: "SHOTS-01\\kiran", fingerprint: hash("someone") },
   }) as Promise<Reply>;
 const rulesOf = async (pc: { key: string }) => (await checkIn(pc)).settings!.otherAccounts.rules ?? [];
-const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 const row = (page: Page, words: string) => page.getByRole("row").filter({ hasText: words });
 const action = (page: Page, name: string) => page.getByRole("checkbox", { name });
@@ -92,7 +91,7 @@ test("a rule is made, reaches the PC, fires with a picture and a clip, and tells
   });
 
   const fire = randomUUID();
-  const at = minutesAgo(1);
+  const at = new Date().toISOString();
   await tell(pc, "upload-batch", {
     batchId: randomUUID(),
     events: [],
