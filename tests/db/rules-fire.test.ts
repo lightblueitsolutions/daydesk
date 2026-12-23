@@ -148,6 +148,7 @@ describe("what the PC is told to watch for", () => {
           sites: expect.arrayContaining(["amazon.in", "flipkart.com"]),
           minutes: 2,
           // Location and messages are the site's work.
+          zone: "Asia/Kolkata",
           do: { screenshots: 5, record: 2, warn: true, block: true, lock: true },
         },
       ]);
@@ -716,6 +717,82 @@ describe("a site that a rule blocks", () => {
       await send(query, { ruleFires: [fire(made, { what: "movies.example", block: "failed" })] });
       expect(await queue(query)).toEqual([]);
       expect((await bell(query, a.people.admin)).map(({ event }) => event)).toEqual(["rule_fired"]);
+    }));
+
+  it.each(["has left", "is the person themselves, in Background mode"])(
+    "tells the reporting manager when the only one whom the rule names %s",
+    (why) =>
+      atThePc(async (query, a) => {
+        const isGone = why === "has left";
+        const { lead, employee, manager } = a.people;
+        const named = isGone ? lead.id : employee.id;
+        const actions = { block: true, push_users: [named], email_to: [{ user: named }] };
+        const made = await rule(query, a, site({ actions }));
+        if (isGone) await query("update public.users set status = 'deactivated' where id = $1", [lead.id]);
+        else await setMode(query, employee, "background");
+        await send(query, { ruleFires: [fire(made, { what: "movies.example", block: "failed" })] });
+        expect(await ways(query)).toEqual([["email", manager.id]]);
+        expect((await bell(query, manager)).map(({ event }) => event)).toEqual(["rule_fired"]);
+        expect(await bell(query, employee)).toHaveLength(isGone ? 1 : 0);
+      }),
+  );
+
+  it("takes a firing that doesn't say how the block went for one that failed", () =>
+    atThePc(async (query, a) => {
+      const made = await rule(query, a, site({ actions: { block: true } }));
+      await settled(query, a);
+      await send(query, { ruleFires: [fire(made, { what: "movies.example" })] });
+      expect((await alerts(query, a)).map(({ detail }) => detail.block)).toEqual(["failed"]);
+      expect(await ways(query)).toEqual([["email", a.people.manager.id]]);
+    }));
+
+  it("keeps what the PC said when the rule stopped blocking since", () =>
+    atThePc(async (query, a) => {
+      const made = await rule(query, a, site({ actions: { push_manager: true } }));
+      const sent = { at: new Date(Date.now() - 30 * 60_000).toISOString(), what: "movies.example" };
+      await query("update public.rules set active_since = created_at where id = $1", [made.id]);
+      await send(query, { ruleFires: [fire(made, { ...sent, block: "done" })] });
+      expect((await alerts(query, a)).map(({ detail }) => detail.block)).toEqual(["done"]);
+    }));
+
+  it.each([
+    ["an address", "Seat unpaid, see https://evil.example/pay"],
+    ["a site", "evil.example"],
+    ["a long text", "x".repeat(61)],
+  ])("repeats only the name of an app, never %s", (_, what) =>
+    atThePc(async (query, a) => {
+      const made = await rule(query, a, site({ actions: { block: true } }));
+      await send(query, { ruleFires: [fire(made, { what, block: "unseen" })] });
+      const [alert] = await alerts(query, a);
+      expect(alert!.detail.block).toBe("unseen");
+      expect(alert!.detail).not.toHaveProperty("what");
+    }),
+  );
+
+  it("knows of no hidden site when an app is blocked", () =>
+    atThePc(async (query, a) => {
+      const actions = { block: true };
+      const made = await rule(query, a, { trigger: { what: "Solitaire", minutes: 0 }, actions });
+      await settled(query, a);
+      await send(query, { ruleFires: [fire(made, { what: "Pay at once", block: "unseen" })] });
+      const [alert] = await alerts(query, a);
+      expect(alert!.detail).toMatchObject({ block: "failed" });
+      expect(alert!.detail).not.toHaveProperty("what");
+    }));
+
+  it("says when the day ends for a block that begins after some minutes", () =>
+    atThePc(async (query, a) => {
+      await rule(query, a, { trigger: { what: "movies.example", minutes: 30 }, actions: { block: true } });
+      expect(await told(query)).toMatchObject([{ minutes: 30, zone: "Asia/Kolkata" }]);
+    }));
+
+  it("has a message in Template Master, also when it names nobody", () =>
+    atThePc(async (query, a) => {
+      await rule(query, a, site({ actions: { block: true } }));
+      const { events } = await asked<{ events: Row[] }>(query, a.people.admin, "public.messages_page()");
+      expect(events.find(({ key }) => key === "rule.RL-01")).toMatchObject({
+        on: { push: true, email: true, sms: false },
+      });
     }));
 
   it("works for one team", () =>

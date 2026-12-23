@@ -227,7 +227,7 @@ describe("what happened when a rule fired", () => {
     ],
     [
       { rule_type: "web", what: "a.in", minutes: 2, block: "failed" },
-      "used a.in for 2 min, which couldn't be blocked there, so this alert was sent instead",
+      "opened a.in, which couldn't be blocked there, so this alert was sent instead",
     ],
     [
       { rule_type: "web", what: "Tor Browser", minutes: 0, block: "unseen" },

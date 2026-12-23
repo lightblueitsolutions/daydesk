@@ -19,6 +19,47 @@ end $$;
 create trigger check_block before insert or update of trigger, actions on public.rules
   for each row when (new.type = 'web' and new.actions ? 'block') execute function app.check_block();
 
+/* A rule that blocks has a message too, for when that fails. */
+create or replace function app.tells_someone(rule public.rules) returns boolean
+language sql immutable set search_path = '' as $$
+  select rule.actions ?| '{email_manager,push_manager,push_users,email_to,push_employee,sms_manager,block}';
+$$;
+create function app.names_someone(rule public.rules) returns boolean
+language sql immutable set search_path = '' as $$
+  select rule.actions ?| '{email_manager,push_manager,push_users,email_to}';
+$$;
+create or replace function app.rule_channels(rule public.rules) returns jsonb
+language sql immutable set search_path = '' as $$
+  select jsonb_build_object('push', rule.actions ?| '{push_manager,push_users}' or falls_back, 'email', rule.actions ?| '{email_manager,email_to}' or falls_back,
+    'sms', rule.actions ? 'sms_manager', 'push_employee', rule.actions ? 'push_employee')
+  from (select rule.actions ? 'block' and not app.names_someone(rule)) f (falls_back);
+$$;
+
+/* What a PC is told of a rule. */
+create or replace function app.rule_for_pc(rule public.rules, pictures boolean, shows boolean, hours jsonb, zone text) returns jsonb
+language sql stable set search_path = '' as $$
+  select jsonb_build_object('id', rule.id, 'type', rule.type)
+    || case rule.type
+      when 'web' then jsonb_build_object('minutes', rule.trigger -> 'minutes') || app.target_for_pc(rule.trigger ->> 'what')
+      when 'word' then jsonb_strip_nulls(jsonb_build_object('words', rule.trigger ->> 'what', 'in', (
+        select jsonb_agg(app.target_for_pc(app.typed_target(p.name)) order by p.place)
+        from regexp_split_to_table(rule.trigger ->> 'apps', ',') with ordinality p (name, place) where trim(p.name) <> '')))
+      when 'clip' then jsonb_build_object('words', rule.trigger ->> 'what')
+      else rule.trigger end
+    || jsonb_strip_nulls(jsonb_build_object(
+      'during', case when rule.conditions ? 'shift' then hours end,
+      'outside', case when rule.conditions ? 'off_shift' then hours end,
+      'days', rule.conditions -> 'days',
+      'zone', case when rule.type = 'hours' or rule.conditions ?| '{shift,off_shift,days}'
+        -- What is blocked after some minutes opens again at midnight.
+        or (rule.actions ? 'block' and rule.trigger ->> 'minutes' <> '0') then zone end,
+      'until', case when rule.valid_until is not null then
+        (rule.valid_until + 1)::timestamp at time zone (select e.time_zone from public.entities e where e.id = rule.entity_id) end,
+      'noTimer', case when rule.conditions ? 'no_timer' then true end,
+      'whenApp', case when rule.conditions ? 'app' then app.target_for_pc(app.typed_target(rule.conditions ->> 'app')) end))
+    || jsonb_build_object('do', app.rule_do(rule, pictures, shows));
+$$;
+
 /* One firing. Several within 10 minutes are one alert. */
 create or replace function app.fire_rule(rule public.rules, pc public.pcs, person uuid, at timestamptz, facts jsonb, once text default null, sent uuid default null)
 returns void
@@ -57,7 +98,8 @@ begin
     delete from public.rule_fires f where f.id = fire.id;
     return;
   end if;
-  update public.rule_fires f set alert_id = alert, is_told = is_new and (app.tells_someone(rule) or open is not null) where f.id = fire.id;
+  update public.rule_fires f set alert_id = alert, is_told = is_new
+      and (open is not null or app.names_someone(rule) or rule.actions ?| '{push_employee,sms_manager}') where f.id = fire.id;
 end $$;
 
 create or replace function app.save_fires(pc public.pcs, logs jsonb) returns uuid[]
@@ -71,6 +113,7 @@ declare
   rule public.rules;
   there public.pcs;
   refused uuid[] := '{}';
+  blocked text;
 begin
   perform app.check_list(fires, 100, true);
   perform app.check_list(answers, 100, true);
@@ -103,13 +146,19 @@ begin
       refused := refused || item.id;
       continue;
     end if;
-    perform app.fire_rule(rule, there, who.person_id, item.at, jsonb_build_object('what', case rule.type
-      when 'usb' then item.what
+    -- What the PC says of a block counts for as long as it may not have heard that the rule changed.
+    blocked := case when rule.type = 'web' and (rule.actions ? 'block' or item.at < rule.changed_at) and (item.block in ('done', 'again', 'failed')
+      or (item.block = 'unseen' and app.target_for_pc(rule.trigger ->> 'what') ? 'sites')) then item.block end;
+    -- A program that doesn't say so didn't block it.
+    if blocked is null and rule.actions ? 'block' and item.at >= rule.changed_at then
+      blocked := 'failed';
+    end if;
+    perform app.fire_rule(rule, there, who.person_id, item.at, jsonb_build_object('block', blocked, 'what', case
+      when rule.type = 'usb' then item.what
+      -- The name of a browser or a VPN. An address or the title of a page has no place in it.
+      when blocked = 'unseen' then case when char_length(item.what) <= 60 and item.what !~* '[/@:]|[a-z0-9-]\.[a-z]{2,}' then item.what end
       -- The site that it was, when it is one that the rule names. A title of a page never gets here.
-      when 'web' then case when app.is_target(rule.trigger ->> 'what', item.what, lower(item.what))
-        -- Here it is the name of a browser or a VPN.
-        or (rule.actions ? 'block' and item.block = 'unseen') then item.what end end,
-      'block', case when rule.actions ? 'block' and item.block in ('done', 'again', 'failed', 'unseen') then item.block end), null, item.id);
+      when rule.type = 'web' and app.is_target(rule.trigger ->> 'what', item.what, lower(item.what)) then item.what end), null, item.id);
   end loop;
 
   for item in select (a ->> 'id')::uuid as id, a ->> 'fire' as fire, app.shown_to(pc, a ->> 'account', now()) as person,
@@ -145,9 +194,13 @@ declare
   hidden constant boolean := coalesce(app.mode_of(subject) = 'background', false);
   manager constant uuid := (select m.id from public.users u join public.users m on m.id = u.reporting_manager_id and m.status = 'active'
     where u.id = subject and m.id <> u.id);
-  -- A site that couldn't be blocked is never passed over: when the rule names nobody, the reporting manager hears of it.
-  falls_back constant boolean := app.not_blocked(alert.detail) is not null
-    and not rule.actions ?| '{push_manager,email_manager,push_users,email_to}';
+  -- A site that couldn't be blocked is never passed over. When the rule names nobody who can still be told, the reporting manager hears of it.
+  falls_back constant boolean := app.not_blocked(alert.detail) is not null and not rule.actions ?| '{push_manager,email_manager}' and not exists (
+      select from public.users u where u.entity_id = rule.entity_id and u.status = 'active' and u.id is distinct from subject
+        and (rule.actions -> 'push_users' ? u.id::text or u.id in (select coalesce(e.user_id, app.person_at(e.entity_id, e.outside_email))
+          from public.email_recipients e where e.entity_id = rule.entity_id and e.rule_id = rule.id)))
+    and not exists (select from public.email_recipients e where e.entity_id = rule.entity_id and e.rule_id = rule.id and e.outside_email is not null
+      and app.person_at(e.entity_id, e.outside_email) is null);
   manager_ways constant text[] := array_remove(array[case when falls_back or rule.actions ? 'push_manager' then 'push' end,
     case when falls_back or rule.actions ? 'email_manager' then 'email' end, case when rule.actions ? 'sms_manager' then 'sms' end], null);
   one record;

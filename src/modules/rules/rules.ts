@@ -278,7 +278,7 @@ export function firedWords({ detail = {} }: Pick<AlertFacts, "detail">) {
       const did = Number(minutes) ? `used ${site} for ${minutes} min` : `opened ${site}`;
       if (block === "unseen")
         return `used ${what ?? "a browser or VPN"}, where blocked sites can't be seen, so this alert was sent instead`;
-      if (block === "failed") return `${did}, which couldn't be blocked there, so this alert was sent instead`;
+      if (block === "failed") return `opened ${site}, which couldn't be blocked there, so this alert was sent instead`;
       if (block === "again" || (block && !Number(minutes))) return `tried to open ${site}, which is blocked`;
       return block ? `${did}, and it was blocked then` : did;
     },

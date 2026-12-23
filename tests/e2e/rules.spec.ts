@@ -242,6 +242,7 @@ test("a rule blocks a site from the first moment, and its manager hears of it wh
   await box(page, "For at least (minutes)").fill("0");
   await wholeCompany(page);
   await action(page, "Block the site or app").check();
+  await expect(page.getByText("If it can't be blocked, their reporting manager is told at once.")).toBeVisible();
   await press(page, "Create rule");
   await expect(page.getByText("Type at least 3 letters of an app that is blocked (block 2).")).toBeVisible();
   await press(page, "OK");
@@ -277,4 +278,5 @@ test("a rule blocks a site from the first moment, and its manager hears of it wh
       return (await emailsTo(manager.email)).length;
     })
     .toBe(2);
+  expect(await sql("select id from app.outbox where user_id = $1 and channel = 'email'", [manager.id])).toEqual([]);
 });
