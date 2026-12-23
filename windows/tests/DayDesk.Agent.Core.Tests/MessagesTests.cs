@@ -8,8 +8,10 @@ namespace DayDesk.Agent.Tests;
 /// <summary>The site's tests read the same file, so the two sides can't drift apart.</summary>
 public sealed class MessagesTests
 {
-    private static readonly JsonNode Messages = Open("messages.json");
-    private static readonly JsonNode Captured = Open("captured-data.json");
+    // Read afresh at each mention, so that no test can change what another one reads.
+    private static JsonNode Messages => Open("messages.json");
+
+    private static JsonNode Captured => Open("captured-data.json");
 
     [Fact]
     public void Requests_are_written_as_the_site_reads_them()
@@ -24,10 +26,7 @@ public sealed class MessagesTests
     public void A_pc_that_is_set_up_writes_what_the_site_reads()
     {
         AssertWritten<CheckInRequest>("checkIn", Captured);
-        var upload = Captured["uploadBatch"]!["request"]!.AsObject();
-        upload.Remove("minutes");
-        upload.Remove("apps");
-        AssertWritten<UploadBatch>("uploadBatch", Captured);
+        AssertWritten<UploadBatch>("uploadBatch", Captured, without: ["minutes", "apps"]);
     }
 
     [Fact]
@@ -61,9 +60,15 @@ public sealed class MessagesTests
     private static T Read<T>(string name, string part, JsonNode? from = null) => (from ?? Messages)[name]![part].Deserialize<T>(Wire.Json)!;
 
     /// <summary>Reads the example into the program's own type and writes it again. A name that differs would be lost.</summary>
-    private static void AssertWritten<T>(string name, JsonNode? from = null)
+    private static void AssertWritten<T>(string name, JsonNode? from = null, params string[] without)
     {
-        var written = JsonSerializer.SerializeToNode(Read<T>(name, "request", from), Wire.Json);
-        Assert.True(JsonNode.DeepEquals((from ?? Messages)[name]!["request"], written), $"{name}: {written}");
+        var example = (from ?? Messages)[name]!["request"]!.AsObject();
+        foreach (var part in without)
+        {
+            Assert.True(example.Remove(part), part);
+        }
+
+        var written = JsonSerializer.SerializeToNode(example.Deserialize<T>(Wire.Json), Wire.Json);
+        Assert.True(JsonNode.DeepEquals(example, written), $"{name}\nexample: {example}\nwritten: {written}");
     }
 }
