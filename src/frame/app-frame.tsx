@@ -235,7 +235,8 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
                   ...areas.map((one) => ({
                     href: `/area-${one.id}`,
                     label: `${one.name} (${one.pcs})`,
-                    mark: one.pcs === 0 ? ("offline" as const) : one.some_off ? ("warning" as const) : ("success" as const),
+                    mark:
+                      one.pcs === 0 ? ("offline" as const) : one.some_off ? ("warning" as const) : ("success" as const),
                   })),
                 ],
               })),
