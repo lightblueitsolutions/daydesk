@@ -10,7 +10,7 @@ No table. A function that must be open is added to `openToVisitors` in `tests/db
 |---|---|
 | `sign_in_start(name, address)` | A preview link has no server key, so it asks this way. For a visitor it knows Demo Exports' people only, and answers with the random address of their sign-in and the tries left. Everyone else looks like an unknown name, and these tries are counted apart from the site's own |
 
-The Windows program calls these eight:
+The Windows program calls these eleven:
 
 | Function | Who calls it | What it checks first | What a stranger could do |
 |---|---|---|---|
@@ -21,8 +21,10 @@ The Windows program calls these eight:
 | `device_clip_link` | The Windows program, for a recording that was asked for | The PC's own key, that someone asked this PC for this clip, that it was made then, and as for a screenshot | The same: ask for a place for that one clip, of 200 MB at most |
 | `device_media_done` | The Windows program, after sending a picture or a clip | The PC's own key, and that the place was given to that PC | The same: say that a picture arrived. It is believed, so a false one shows as a picture that can't be loaded |
 | `device_live_answer`, `device_live_pictures` | The Windows program, while someone watches | The PC's own key, that this live view is of this PC and still runs, and that the same person is still there. Otherwise it ends | The same: show something false to someone who watches that one PC, and get places for pictures that are deleted when the live view ends. At most 5,000 calls an hour |
+| `device_uninstall_request`, `device_uninstall_code` | The Windows program, when someone at the PC wants to remove it | The PC's own key. 5 tries an hour for each PC, wrong codes included. A User ID that is unknown, of another customer or of someone who may not approve gets one and the same answer | The same: ask for that one PC's removal, which tells every Super Admin and Admin, and emails a code to an approver whose User ID they know, 15 times an hour at most. Tries that the PC reports from the time it was offline are listed, 100 an hour at most, with one email an hour. A right code can't be guessed: 3 tries for each. A right User ID does get another answer than a wrong one, because the window then asks for the code |
+| `device_uninstall_done` | The Windows program, as its last message | The PC's own key, and that this removal was approved | Nothing without an approval |
 
-They run as a visitor because the Windows program has no sign-in and the server key must not be used for it (04-architecture.md AD-11). The customer and the PC come from the code or the key, never from the message. A cancelled customer is refused by all eight. The program calls `/api/device/...` on the site, which only translates the message and is closed on previews.
+They run as a visitor because the Windows program has no sign-in and the server key must not be used for it (04-architecture.md AD-11). The customer and the PC come from the code or the key, never from the message. A cancelled customer is refused by all eleven. The program calls `/api/device/...` on the site, which only translates the message and is closed on previews.
 
 ## Open to signed-in people
 
@@ -57,6 +59,8 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `capture_switches`, `live_sound_save` | Whether live view may have the PC's speaker sound. Seeing it needs the right to see the capture settings, changing it the right to change them. Never on an employee's own PC |
 | `recordings_list`, `recording_open` | The clips of those whom the caller sees, with the right to recordings. The second says where one file is, and writes that opening to the audit trail |
 | `pc_assign`, `pc_account_match` | Sets up a PC (its use, owner, person or Area), and ties one Windows account of a Multi-user PC to a person. Both need the right to manage PCs, and both the PC and the person must be in the caller's own view |
+| `uninstall_list` | Every attempt to remove DayDesk from the PCs that the caller sees. Needs the rights to monitoring and to manage PCs |
+| `uninstall_approve`, `uninstall_new_code` | Only for the approver whose User ID was typed at the PC, while they still have the right, within 24 hours. Approving needs the code from their email: 3 tries, 10 minutes. A new code ends the one before it, 3 in 5 minutes at most |
 | `pc_key_cancel`, `enrolment_code_renew` | Cancels a PC's key, and makes a new company code for the installer. Both need the right to manage PCs. The new code shows once, to the person who made it |
 | `users_list`, `user_details` | With `masters.view`: the people the caller sees, also those who left. A scope that names a place, team or person the caller doesn't see says so without the name |
 | `roles_to_give`, `user_create`, `user_update` | With `masters.manage`. Nobody gives or takes a role with a right they don't hold, and nobody changes their own role, monitoring or two-factor choices here. Someone else's two-factor choices need what resetting it needs. An address that someone gets before they have ever signed in gets the invitation, and the link before it stops. Only the Super Admin changes the Super Admin, whose role moves by a hand-over only. Only a Super Admin's or an Admin's role can hold this right, and both see everyone. A User ID never changes |
@@ -89,6 +93,8 @@ The console's functions are here too: `console_...`, `customer_...`, `invoice_ad
 `emails_take` hands the waiting emails to the scheduler's tick, each with today's address, and `email_sent` takes one off the list. Only someone who is still active gets one.
 
 `screenshot_blurred` puts a blurred copy in the place of a screenshot, once, and writes the reason to the audit trail. Only the server may call it, so nobody can put another picture there. `files_to_delete` and `files_deleted` tell the scheduler's tick which files nothing points to any more, and take them off the list. Only that tick and the blur use the key that can delete files.
+
+`uninstall_code_send` puts the fingerprint of a new code with a removal that a PC just asked for, and gives the server the approver's address to send it to. The PC only hears whether it left. `uninstall_code_unsent` notes that the email failed, so that the page says so.
 
 `wake_channels` gives the names of the channels on which chosen PCs listen for "check in now". The site names a PC there only by something that the database has just accepted from that same person. Whoever knew a name could only make that PC check in.
 

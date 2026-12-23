@@ -1,6 +1,6 @@
 # What the Windows program and the site say to each other
 
-The program calls eight addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a PC that is set up (M2, M3, M5 and M6).
+The program calls eleven addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a PC that is set up (M2, M3, and M5 to M7).
 
 Every call but the first carries the PC's own key: `Authorization: Bearer <device key>`.
 
@@ -10,7 +10,7 @@ Every call but the first carries the PC's own key: `Authorization: Bearer <devic
 |---|---|---|
 | 200 | Taken | Goes on. What the reply names as refused is never sent again |
 | 400 | The message isn't right | Drops that message and writes it to its own log |
-| 401 | The key is unknown or cancelled | Stops recording |
+| 401 | The key is unknown or cancelled | Stops recording. The PC belongs to no company now, so removing the program needs no approval |
 | 413 | Over 1 MB | Sends it again in smaller batches |
 | 429 | Too much at once | Keeps everything and tries again after 10 minutes |
 | Anything else, or no answer | A fault on the way | Keeps everything and tries again later |
@@ -23,6 +23,7 @@ Every call but the first carries the PC's own key: `Authorization: Bearer <devic
 | `programVersion` | Its own version |
 | `pcClock` | The PC's clock, not corrected |
 | `account` | The Windows account that is in use now, or left out when nobody is signed in: `name` as Windows writes it (`DOMAIN\name` or `PC\name`), and `fingerprint` |
+| `unsentSince` | The time of the oldest thing that the program still has to send, when it is more than 15 minutes old. Left out otherwise. One PC shows it as "Offline store" |
 
 **Fingerprint of an account:** SHA-256 of the account's Windows security number (the SID, as text, UTF-8), 64 small letters and digits. The SID itself is never sent. It stays the same when the account is renamed.
 
@@ -60,6 +61,7 @@ For an account: `record` (false: capture nothing there), `mode` (`interactive` s
 | `record` | `id`, `screen`, `seconds`, `stop` | Makes one clip of that screen, `seconds` long from the moment it starts, and sends it with `clip-link`. It comes again at each check-in until the clip should be over, and `seconds` can have become more or less: the clip that is running gets longer or shorter. With `stop: true` it ends at once, and what there is so far is sent |
 | `live_start` | `id`, `video`, `screen`, `seconds`, and for video `sound`, `offerNo`, `offer`, `servers` | Shows that screen to someone who watches it now, see "Live view" below |
 | `capture_now` | `id`, `screen` | Takes a screenshot of that screen now and sends it with `upload-link`, with this `id` and the `reason` `on_demand`. It comes for 3 minutes, or until the picture is there |
+| `uninstall` | `id` | The removal with that `id` was approved on the site. Removes the program as under "Removing the program" |
 
 A PC hears of an update only when it is that PC's turn: 5% of the PCs first, all of them after a clean day. A PC that was told an hour ago and hasn't checked in since the first 10 minutes counts as silent, and too many of those stop the update for everyone. So the program checks in as soon as it runs again. It leaves a command that it doesn't know alone.
 
@@ -204,3 +206,41 @@ Every 2 to 3 seconds the program takes a picture of `screen`, or of every screen
 | `pictures` | The next ones: `screen` and `bytes`, at most 2,000,000 |
 
 The reply has `goOn`, `type` (`image/webp`) and `places`, each with a `screen` and `picture`, a link that works for 5 minutes for a file of exactly that size. A screen that isn't asked for gets no place. Each picture takes the place of the one before it, and all are deleted when the live view ends. `goOn` is false when the live view has ended, also because screenshots are off for this person. They are blurred when the settings say blur, and are at most 1,280 pixels wide.
+
+## What is kept while there is no internet
+
+Everything that can't be sent stays on the PC, encrypted, for up to 7 days, and is sent when the internet is back, the oldest first. When the store is full, the oldest screenshots go first. Minutes, apps and events are always kept. A PC without a seat keeps nothing.
+
+## Removing the program
+
+Anyone who starts an uninstall sees one window, in both modes. Its words are in 03-screens.md section 12. Windows lists the program as "DayDesk Device Manager". Removing it needs the User ID of someone at the company who may approve, and the code that this person gets by email. **Every try is told to the company's Super Admins and Admins.** Each User ID gives an alert, a line in the audit trail, the bell and an email. Each wrong code, and each try after the fifth, gives an alert and a line in the audit trail.
+
+### `uninstall-request`, when a User ID was typed
+
+| Part | What it is |
+|---|---|
+| `id` | A UUID that the program makes for this removal. The same one when the same window tries another User ID, and when a message is sent again |
+| `approver` | What was typed: at most 8 digits, or empty |
+| `offline`, `at` | Only for a try without internet: `true`, and when it was. See below |
+
+| `state` in the reply | What the window says |
+|---|---|
+| `code_sent` | "We emailed a 6-digit code to the approver. Ask them for it." and the box for the code |
+| `not_sent` | The User ID is right, but the email couldn't be sent. The same box: the approver can send a new code from Uninstall requests, or approve there |
+| `refused` | "Uninstall not approved. 4 tries left this hour.", with `triesLeft`. The site never says why, and neither does the program |
+| `too_many` | "Too many tries from this PC. Try again in an hour. Every attempt has been reported to the company." `waitSeconds` says how long it takes |
+| `approved` | This PC's removal was approved already. `id` says which one: use it from now on, and go on with the removal |
+
+Each User ID and each wrong code is a try, and a PC has 5 an hour. A right code still works after the fifth. A new request takes the place of the one before it. When no answer came, the program sends the same request again within a minute, with the same `id`: that isn't another try, but the approver can get a second email, and only the newest code works.
+
+### `uninstall-code`, when a code was typed
+
+It sends the `id` and the `code`. The reply is `approved`, `refused` with `triesLeft` and `codeTriesLeft`, or `too_many`. A code works for 10 minutes and 3 tries. When `codeTriesLeft` is 0 it can't be used any more: the approver sends a new one from the site, or the window goes back to the User ID. While the window waits, the program checks in every 5 seconds, because the approver can also enter the code on the site. Then the command `uninstall` comes.
+
+### `uninstall-done`, the last message
+
+After an approval, in this order: stop recording, send what is still kept, send `uninstall-done` with the `id`, delete what is kept and the key, remove the program. The reply is `done`. From then on the key answers 401, the PC's seat is free and the PC has left the list. If this message can't be sent, the program tries for up to 10 minutes and then removes itself anyway. The site takes a PC as removed when it hasn't been heard of for a day after the approval.
+
+### A try without internet
+
+The program refuses it: "Uninstall not approved." It counts these tries itself, 5 an hour, and keeps each one with its own `id`. When the internet is back it sends them with `offline: true` and `at`. The site answers `refused`, sends no code, and tells the Admins.

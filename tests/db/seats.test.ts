@@ -596,6 +596,7 @@ describe("the scheduled jobs", () => {
         "slices",
         "subscription",
         "summaries",
+        "uninstalls",
         "usage",
       ]);
     });

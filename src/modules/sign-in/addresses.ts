@@ -9,6 +9,7 @@ export const appPages = [
   "/mon-input",
   "/mon-recordings",
   "/mon-shots",
+  "/mon-uninstall",
   "/set-home",
   "/set-org",
   "/set-subscription",

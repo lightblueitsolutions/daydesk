@@ -48,7 +48,10 @@ export function deviceEntrance(entrance: {
     | "device_clip_link"
     | "device_media_done"
     | "device_live_answer"
-    | "device_live_pictures";
+    | "device_live_pictures"
+    | "device_uninstall_request"
+    | "device_uninstall_code"
+    | "device_uninstall_done";
   needsKey: boolean;
   values: (message: Values) => Values;
   reply: (result: Values, message: Values) => Values | Promise<Values>;

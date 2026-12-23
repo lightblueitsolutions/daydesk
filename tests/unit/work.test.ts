@@ -106,6 +106,17 @@ test("each notification says what happened and opens its page", () => {
       told,
     ),
   ).toMatchObject({ title: "@mention on P001-TSK-004", detail: 'Karthik Iyer: "Hi @Meera"', at: "20 Dec 09:48" });
+  const tried = (facts: Record<string, string | null>) =>
+    noticeWords(
+      { ...one, event: "uninstall_tried", facts: { pc: "PC-020", sent_to: null, offline: null, ...facts } },
+      told,
+    );
+  expect(tried({ approver: "40128338", sent_to: "Divya Nair" })).toMatchObject({
+    title: "Uninstall attempt on PC-020",
+    detail: "Waiting for Divya Nair to approve",
+  });
+  expect(tried({ approver: "40128999" })!.detail).toBe("Not approved · approver User ID 40128999");
+  expect(tried({ approver: "", offline: "yes" })!.detail).toBe("Not approved · the PC was offline");
   // One that a newer version sent, read by a page that is still open.
   expect(noticeWords({ ...one, event: "something_new", facts: {} }, told)).toBeUndefined();
 });

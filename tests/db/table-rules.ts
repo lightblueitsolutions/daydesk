@@ -18,12 +18,15 @@ const productWide = [
 
 /** Functions a visitor who hasn't signed in may run. Each one is explained in docs/security-review.md. */
 const openToVisitors = [
-  "device_check_in(text,integer,text,timestamp with time zone,jsonb)",
+  "device_check_in(text,integer,text,timestamp with time zone,jsonb,timestamp with time zone)",
   "device_clip_link(text,uuid,timestamp with time zone,text,integer,integer,integer)",
   "device_enrol(uuid,text,text,text,text)",
   "device_live_answer(text,uuid,text,integer,text,text)",
   "device_live_pictures(text,uuid,text,jsonb,jsonb)",
   "device_media_done(text,uuid)",
+  "device_uninstall_code(text,uuid,text)",
+  "device_uninstall_done(text,uuid)",
+  "device_uninstall_request(text,uuid,text,timestamp with time zone,boolean)",
   "device_upload_batch(text,uuid,jsonb,jsonb,jsonb,jsonb,jsonb)",
   "device_upload_link(text,uuid,text,timestamp with time zone,text,integer,integer,integer,boolean,text)",
   "sign_in_start(text,text)",
@@ -166,6 +169,9 @@ const openToSignedIn = [
   "two_factor_off()",
   "two_factor_reset(uuid)",
   "typing_period(date,date,integer)",
+  "uninstall_approve(uuid,text)",
+  "uninstall_list(integer)",
+  "uninstall_new_code(uuid,text)",
   "user_create(jsonb,text)",
   "user_deactivate(uuid)",
   "user_details(uuid)",

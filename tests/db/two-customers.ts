@@ -219,6 +219,11 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     [...ofEmployee, ...inStores, people.owner.id],
   );
   await query(
+    `insert into public.uninstall_requests (id, entity_id, sequence, pc_id, asked_at, typed_number, state, reason)
+     values (gen_random_uuid(), $1, 901, $2, now() - interval '9 days', '40128999', 'refused', 'unknown')`,
+    ofEmployee.slice(0, 2),
+  );
+  await query(
     `insert into public.daily_summaries (entity_id, person_id, day, state) values ($1, $2, current_date - 9, 'complete')`,
     [id, people.employee.id],
   );

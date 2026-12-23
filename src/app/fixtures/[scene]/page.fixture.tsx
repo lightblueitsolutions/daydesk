@@ -72,6 +72,9 @@ import { PcList } from "@/modules/pcs/list";
 import { OnePc } from "@/modules/pcs/one";
 import type { Clips } from "@/modules/recordings/clips";
 import { Recordings, RecordingsHead } from "@/modules/recordings/page";
+import { UninstallHead, UninstallList } from "@/modules/uninstall/page";
+import type { UninstallRequests } from "@/modules/uninstall/uninstall";
+import { demoUninstalls, myUninstalls, noUninstalls, oddUninstalls } from "../uninstall";
 import { Shots } from "@/modules/screenshots/page";
 import type { ShotsDay } from "@/modules/screenshots/shots";
 import { RightMissing } from "@/ui/locked";
@@ -221,6 +224,20 @@ const recordingsState = (state: ReactNode) =>
       {state}
     </>,
   );
+
+const uninstall = (page: ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "Uninstall requests", link: "/mon-uninstall" },
+  page: (
+    <>
+      <UninstallHead />
+      {page}
+    </>
+  ),
+});
+const uninstallList = (requests: UninstallRequests, mayApprove = true) =>
+  uninstall(<UninstallList {...requests} page={1} when={demoNow} mayApprove={mayApprove} />);
 
 const live = (page: ReactNode): Scene => ({
   module: "mon",
@@ -429,6 +446,12 @@ const scenes: Record<string, Scene> = {
   "live-asks": liveWall(demoWall, <One asks failed pc={demoFour[0]!} link={small} />),
   "live-screens": liveWall(demoWall, <One screen={0} pc={demoFour[1]!} link={small} />),
   "live-four": liveWall(demoWall, <Four pcs={demoFour} link={small} />),
+  uninstall: uninstallList(demoUninstalls),
+  "uninstall-mine": uninstallList(myUninstalls),
+  "uninstall-odd": uninstallList(oddUninstalls, false),
+  "uninstall-empty": uninstallList(noUninstalls),
+  "uninstall-loading": uninstall(<LoadingState />),
+  "uninstall-error": uninstall(<FailedState />),
   recordings: recordingsList(demoClips),
   "recordings-odd": recordingsList(oddClips),
   "recordings-empty": recordingsList(noClips),

@@ -4,6 +4,8 @@ import { money } from "@/lib/formats";
 type Asked = { number: string; pc_seats: number; work_seats: number };
 type Late = { number: string; amount: number; currency: string; overdue_days: number; days_left: number };
 
+type UninstallTried = { pc: string; approver: string; sent_to: string | null; offline: string | null };
+
 /** What the database notes for each email that it asks for. */
 type Facts = {
   seat_waiting: { pc: string };
@@ -13,6 +15,7 @@ type Facts = {
   invoice_reminder: Late;
   account_locked: Late;
   rollout_stopped: { version: string; bad: number; given: number };
+  uninstall_tried: UninstallTried;
 };
 
 /** An email that waits in the database. `company` is empty for a Product Admin. */
@@ -73,6 +76,16 @@ const words: { [Event in keyof Facts]: (facts: Facts[Event], company: string) =>
     `Update ${version} was stopped`,
     `${bad} of the ${given} PCs that were given version ${version} stopped or went silent. No other PC gets it.`,
     "Open Program updates in the console.",
+  ],
+  uninstall_tried: ({ pc, approver, sent_to, offline }, company) => [
+    `Someone tried to remove DayDesk from ${pc}`,
+    `Someone at ${pc} of ${company} tried to remove DayDesk${approver ? `, with the approver's User ID ${approver}` : ""}.`,
+    sent_to
+      ? `It stays on that PC unless ${sent_to} approves with a code from their own email.`
+      : offline
+        ? "The PC was offline at that time, so it wasn't approved."
+        : "It wasn't approved.",
+    "Every attempt is listed under Monitor, Uninstall requests.",
   ],
 };
 
