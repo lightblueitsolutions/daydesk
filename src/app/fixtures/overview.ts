@@ -41,6 +41,7 @@ const rows = (taken.rows as Row[]).map(([number, name, title, area, status, day,
   status,
   day: day && figures(day),
   marks,
+  begins: 2,
 }));
 const worked = rows.filter(({ day }) => day);
 const mean = (of: number[]) => Math.round(of.reduce((sum, one) => sum + one, 0) / of.length);

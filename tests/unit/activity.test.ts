@@ -7,6 +7,7 @@ import {
   dayLabel,
   daysToChoose,
   hoursShown,
+  placeOf,
   known,
   nameAmong,
   productiveShare,
@@ -97,6 +98,22 @@ it("the bar runs from 07:00 to 23:00, and over the whole day for someone who wor
   // A PC that was only left on overnight.
   for (const kind of ["locked", "idle"] as const)
     expect(hoursShown([{ ...at(0), kind }])).toMatchObject({ from: 7, to: 23 });
+});
+
+it("the bar begins where the person's day does, so work after midnight stands at its end", () => {
+  const at = (minute: number): Slot => ({ minute, kind: "neutral", pc: "PC-001" });
+  const late = [at(10 * 60), at(20)];
+  expect(hoursShown(late, [], 2)).toEqual({
+    from: 2,
+    to: 26,
+    axis: ["02:00", "08:00", "14:00", "20:00", "02:00"],
+  });
+  expect(hoursShown(late, [], 0).axis).toEqual(["00:00", "06:00", "12:00", "18:00", "24:00"]);
+  // The evening of someone who works at night comes before their morning, also when both are within 07:00 to 23:00.
+  expect(hoursShown([at(22 * 60), at(7 * 60)], [], 14)).toMatchObject({ from: 14, to: 38 });
+  expect(hoursShown([at(9 * 60)], [], 2)).toMatchObject({ from: 7, to: 23 });
+  expect(hoursShown([at(9 * 60)], [], 23)).toMatchObject({ from: 7, to: 23 });
+  expect([placeOf(10 * 60, 2), placeOf(20, 2), placeOf(120, 2), placeOf(20, 0)]).toEqual([480, 1340, 0, 20]);
 });
 
 it("a first name stands for a person on the bars, unless two of them share it", () => {

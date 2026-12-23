@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "./test";
 import { at, hash, newPc, tell } from "./made-up-pc";
-import { newCustomer, signIn, sql, whereItIsMidday } from "./people";
+import { expectColumns, newCustomer, signIn, sql, whereItIsMidday } from "./people";
 
 const link = (page: Page, name: string) => page.locator(".tree").getByRole("link", { name, exact: true });
 // The page before stays in the document, hidden, so "main" alone finds two.
@@ -41,6 +41,40 @@ async function office(name: string) {
   };
   return { customer, owner, asha, pc, checkIn, worked };
 }
+
+test("work after midnight stands at the end of the evening's charts", async ({ page }) => {
+  const { customer, owner, asha, worked } = await office("Late Evening Traders");
+  await sql(
+    `with team as (insert into public.teams (entity_id, name, manager_id) values ($1, 'Dispatch', $2) returning id),
+       member as (insert into public.team_members (entity_id, team_id, user_id) select $1, id, $3 from team)
+     insert into public.shifts (entity_id, team_id, name, starts, ends) select $1, id, 'General', '09:30', '18:30' from team`,
+    [customer.id, owner.id, asha.id],
+  );
+  const dayBefore = Date.parse(at("10:00")) - 86_400_000;
+  await worked(dayBefore, 30);
+  await worked(Date.parse(at("00:20")), 20);
+  const [{ number } = { number: "" }] = await sql<{ number: string }>(
+    "select user_number as number from public.users where id = $1",
+    [asha.id],
+  );
+  await signIn(page, owner.username);
+  await expect(page).toHaveURL("/mon-home");
+  await page.goto(`/person-${number}?day=${new Date(dayBefore).toISOString().slice(0, 10)}`);
+  await expect(page.getByText("10:00 to 00:40")).toBeVisible();
+  const pieces = page.locator(".sbar.lg > span");
+  await expect(pieces).toHaveCount(144);
+  await expect(pieces.first()).toHaveAttribute("title", "02:00 Not captured");
+  await expect(pieces.nth(134)).toHaveAttribute("title", /^00:20 Neutral/);
+  await expect(main(page).locator(".axis").first()).toHaveText("02:0008:0014:0020:0002:00");
+
+  await page.getByRole("tab", { name: "Keyboard" }).click();
+  await expectColumns(page);
+  const columns = page.locator(".cols .c").filter({ visible: true });
+  await expect(columns).toHaveCount(24);
+  await expect(columns.first()).toHaveAccessibleName("02:00, 0 key presses");
+  await expect(columns.nth(8)).toHaveAccessibleName("10:00, 1200 key presses");
+  await expect(columns.nth(22)).toHaveAccessibleName("00:00, 800 key presses");
+});
 
 test("Monitor opens on yesterday: who worked, who was late, and one team at a time", async ({ page }) => {
   const { customer, owner, asha, worked } = await office("Summary Traders");

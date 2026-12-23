@@ -28,6 +28,7 @@ const base: ShotsDay = {
   blur: false,
   setting: { level: "default", minutes: 5, use: "personal", location: "Head Office" },
   hour: 10,
+  begins: 2,
   hours: Array.from({ length: 10 }, (_, n) => ({ hour: 9 + n, shots: 6 })),
   screens: [{ pc: "PC-001", screen: 1 }],
   shots: [

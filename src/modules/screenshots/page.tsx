@@ -64,7 +64,7 @@ export function Shots({ day, today, mayBlur, mayRead, mayExport, mayRecordings, 
   const { location } = useTerms();
   const [, start] = useTransition();
   const [who, showWho] = useOptimistic(of.who);
-  const { from, to } = hoursShown(of.hours, of.hour);
+  const { from, to } = hoursShown(of.hours, of.hour, of.begins);
   const [hour, showHour] = useOptimistic(of.hour);
   const [screen, setScreen] = useState("all");
   const [open, setOpen] = useState<Open>();
@@ -164,7 +164,7 @@ export function Shots({ day, today, mayBlur, mayRead, mayExport, mayRecordings, 
                 <Axis labels={Array.from({ length: 12 }, (_, n) => (n % 11 ? "" : hourLabel(from + n)))} />
               )}
               <div className="hours">
-                {Array.from({ length: to - from + 1 }, (_, n) => from + n).map((one) => {
+                {Array.from({ length: to - from + 1 }, (_, n) => (from + n) % 24).map((one) => {
                   const has = of.hours.some((other) => other.hour === one);
                   return (
                     <button
@@ -182,7 +182,7 @@ export function Shots({ day, today, mayBlur, mayRead, mayExport, mayRecordings, 
                 })}
               </div>
               <div className="row" style={{ marginTop: 10 }}>
-                <Button small icon="chevron-left" disabled={hour <= from} onClick={() => goTo(hour - 1)}>
+                <Button small icon="chevron-left" disabled={hour === from} onClick={() => goTo((hour + 23) % 24)}>
                   Previous hour
                 </Button>
                 <Button
@@ -193,7 +193,7 @@ export function Shots({ day, today, mayBlur, mayRead, mayExport, mayRecordings, 
                 >
                   Play this hour
                 </Button>
-                <Button small icon="chevron-right" disabled={hour >= to} onClick={() => goTo(hour + 1)}>
+                <Button small icon="chevron-right" disabled={hour === to % 24} onClick={() => goTo((hour + 1) % 24)}>
                   Next hour
                 </Button>
                 <span className="sp" />

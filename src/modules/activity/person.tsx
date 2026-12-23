@@ -142,9 +142,10 @@ export function PersonDay(props: {
                 "screen",
                 "Screen",
                 <div key="screen">
-                  <Axis labels={hoursShown(person.slots, marks).axis} />
+                  <Axis labels={hoursShown(person.slots, marks, person.begins).axis} />
                   <DayBar
                     slots={person.slots}
+                    begins={person.begins}
                     label={[
                       figures ? `Worked ${duration(figures.worked)} on ${label}` : `${missing} for ${label}`,
                       marks.length > 0 && count(marks.length, "alert"),
@@ -164,7 +165,7 @@ export function PersonDay(props: {
                   {usedPcs.length > 1 && (
                     <>
                       <div style={{ marginTop: 6 }}>
-                        <PcBar slots={person.slots} first={usedPcs[0]!} marks={marks} />
+                        <PcBar slots={person.slots} begins={person.begins} first={usedPcs[0]!} marks={marks} />
                       </div>
                       <p className="note" style={{ marginTop: 4 }}>
                         Second bar: which PC (grey = {usedPcs[0]}, dark = {usedPcs.slice(1).join(", ")}). One timeline
