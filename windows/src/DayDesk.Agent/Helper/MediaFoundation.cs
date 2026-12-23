@@ -124,7 +124,7 @@ internal static unsafe partial class MediaFoundation
     {
         if (result < 0)
         {
-            throw new COMException($"in line {line} of {Path.GetFileName(file)}", result);
+            throw new COMException($"in line {line} of {Path.GetFileName(file)}: 0x{result:X8}", result);
         }
     }
 
