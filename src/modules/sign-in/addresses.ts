@@ -7,11 +7,13 @@ export const appPages = [
   "/mon-people",
   "/set-home",
   "/set-org",
+  "/set-subscription",
   "/set-locations",
   "/set-roles",
   "/set-terms",
   "/set-teams",
   "/set-security",
+  "/set-support",
   "/set-handover",
 ] as const;
 

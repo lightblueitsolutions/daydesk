@@ -10,5 +10,9 @@ export const POST = deviceEntrance({
     pc_clock: message.pcClock,
     account: message.account,
   }),
-  reply: (result) => ({ serverTime: result.server_time, settings: result.settings }),
+  reply: (result) => ({
+    serverTime: result.server_time,
+    settings: result.settings,
+    ...(result.commands !== undefined && { commands: result.commands }),
+  }),
 });

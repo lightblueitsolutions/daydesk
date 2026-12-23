@@ -5,6 +5,7 @@ import { AppFrame } from "@/frame/app-frame";
 import type { FrameProps } from "@/frame/types";
 import { dayOf } from "@/lib/dates";
 import { getMe } from "@/modules/me/data";
+import { getNotices } from "@/modules/notices/data";
 import { countPcsToSettle } from "@/modules/pcs/data";
 import { mayOpenPcs } from "@/modules/pcs/pc";
 import { signOut } from "@/modules/sign-in/actions";
@@ -16,10 +17,11 @@ import { getMyCompany, getWords } from "@/modules/company/mine";
 export const instant = false;
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const [me, host, jar, company, words] = await Promise.all([
+  const [me, host, jar, messages, company, words] = await Promise.all([
     getMe(),
     siteHost(),
     cookies(),
+    getNotices(),
     getMyCompany(),
     getWords(),
   ]);
@@ -84,6 +86,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       rights={me.rights}
       fullName={company.name}
       reminders={reminders}
+      announcements={{ messages, closed: (jar.get("closed-banners")?.value ?? "").split(",") }}
       username={me.username}
       userNumber={me.user_number}
       monitors={mayMonitor}

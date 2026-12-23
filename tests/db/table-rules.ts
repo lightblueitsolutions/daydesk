@@ -2,6 +2,7 @@ import type { Query } from "./client";
 
 /** Product-wide tables (04-architecture.md section 4, marked P). They have no customer, and nobody reads them. */
 const productWide = [
+  "announcements",
   "platform_admins",
   "platform_audit",
   "platform_backup_codes",
@@ -9,6 +10,8 @@ const productWide = [
   "platform_settings",
   "platform_sign_ins",
   "product_identity",
+  "program_rollouts",
+  "program_versions",
   "retired_org_ids",
   "retired_user_numbers",
 ];
@@ -48,6 +51,7 @@ const openToSignedIn = [
   "me()",
   "my_company()",
   "my_two_factor()",
+  "notices()",
   "pc_account_match(uuid,uuid)",
   "pc_assign(uuid,text,text,uuid,uuid,text[])",
   "pc_key_cancel(uuid)",
@@ -62,6 +66,7 @@ const openToSignedIn = [
   "role_two_factor_counts()",
   "role_two_factor_save(uuid,text,boolean,boolean,integer,boolean,integer)",
   "roles_list()",
+  "seats_request(uuid,integer,integer)",
   "second_step_skip()",
   "session_check()",
   "session_end()",
@@ -69,6 +74,9 @@ const openToSignedIn = [
   "sessions_end_mine()",
   "sessions_end_others(uuid[])",
   "sessions_list(boolean,text)",
+  "subscription()",
+  "support_access_close()",
+  "support_access_open()",
   "team_save(uuid,text,text,uuid)",
   "teams_list()",
   "terms_save(jsonb)",

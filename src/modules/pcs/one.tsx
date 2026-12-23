@@ -19,7 +19,14 @@ import {
 } from "./pc";
 
 /** One PC: how it is doing now. Its set-up, hardware and captures join it with the parts that record them. */
-export function OnePc({ pc, stopsToday, when }: { pc: Pc; stopsToday: number; when: When }) {
+export function OnePc(props: {
+  pc: Pc;
+  stopsToday: number;
+  when: When;
+  /** The Super Admin's button for a PC without a seat. */
+  requestSeats?: ReactNode;
+}) {
+  const { pc, stopsToday, when } = props;
   const { area } = useTerms();
   const [kind, words] = stateOf(pc, when);
   const status = <Badge kind={kind}>{words}</Badge>;
@@ -55,7 +62,7 @@ export function OnePc({ pc, stopsToday, when }: { pc: Pc; stopsToday: number; wh
       />
       <div className="stack">
         {pc.seat === "waiting" && (
-          <Banner icon="warning">
+          <Banner icon="warning" action={props.requestSeats}>
             <b>Waiting for seat.</b> Installed beyond paid seats; this PC captures nothing until a seat is free.
           </Banner>
         )}
@@ -80,10 +87,12 @@ export function OnePc({ pc, stopsToday, when }: { pc: Pc; stopsToday: number; wh
   );
 }
 
-const Banner = ({ icon, info, children }: { icon: IconName; info?: boolean; children: ReactNode }) => (
+type BannerProps = { icon: IconName; info?: boolean; action?: ReactNode; children: ReactNode };
+const Banner = ({ icon, info, action, children }: BannerProps) => (
   <div className={info ? "ban info" : "ban"}>
     <Icon name={icon} />
     <span className="sp">{children}</span>
+    {action}
   </div>
 );
 

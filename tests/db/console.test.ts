@@ -944,7 +944,7 @@ describe("the console's pages", () => {
         pcs_used: 2,
         pc_seats: 10,
         work_used: 7,
-        work_seats: 5,
+        work_seats: 20,
         pcs_reporting: 1,
         storage_bytes: 5000,
         // This month only.

@@ -140,6 +140,11 @@ test("PCs that are set up stand under their location with their person, however 
   const customer = await newCustomer();
   const owner = await customer.add("super_admin", { firstName: "Meera" });
   await sql(
+    `insert into public.subscriptions (entity_id, plan, pc_seats, work_seats, price, pc_price, work_price, currency, term_start,
+       term_end) values ($1, 'both', 1002, 5, 'custom', 450, 90, 'INR', '2026-12-01', '2027-11-30')`,
+    [customer.id],
+  );
+  await sql(
     `with place as (
        insert into public.locations (entity_id, name, short_name) values ($1, 'Branch', 'BR') returning id
      ), area as (

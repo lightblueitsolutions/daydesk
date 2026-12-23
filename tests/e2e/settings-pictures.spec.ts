@@ -16,11 +16,12 @@ const looks: Record<string, Look> = {
   "set-home": {
     change: (prototype) =>
       prototype.evaluate(() => {
-        const built = ["set-org", "set-locations", "set-roles", "set-terms", "set-teams", "set-security"];
+        const masters = ["set-org", "set-subscription", "set-locations", "set-roles", "set-terms", "set-teams"];
+        const built = [...masters, "set-security", "set-support"];
         for (const entry of document.querySelectorAll<HTMLAnchorElement>(".setitem"))
           if (!built.includes(entry.hash.slice(1))) entry.remove();
         for (const card of document.querySelectorAll(".setcard")) if (!card.querySelector(".setitem")) card.remove();
-        const [company, places, , , teams] = document.querySelectorAll(".setitem p");
+        const [company, , places, , , teams] = document.querySelectorAll(".setitem p");
         company!.textContent = "Name, Organisation ID, GSTIN, sites and handover";
         places!.textContent = "Locations and the areas inside them";
         teams!.textContent = "The manager, people and places of each team";

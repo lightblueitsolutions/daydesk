@@ -20,11 +20,13 @@ const places: Record<(typeof appPages)[number], Place> = {
   "/mon-people": { trail: [], title: "People", menu: "mon" },
   "/set-home": { trail: [], title: "Settings", menu: "settings" },
   "/set-org": master("Organisation Profile"),
+  "/set-subscription": master("Subscription"),
   "/set-locations": master("Location Master"), // words-ok: menu label
   "/set-roles": master("Role Master"),
   "/set-terms": master("Terminology Master"),
   "/set-teams": master("Teams"), // words-ok: menu label
   "/set-security": { trail: ["Settings", "Rule Settings", "General"], title: "Security and Sign-in", menu: "settings" },
+  "/set-support": { trail: ["Settings", "Rule Settings", "General"], title: "Support Access", menu: "settings" },
   "/set-handover": {
     trail: ["Settings", "Master Settings", "Organisation Profile"],
     title: "Hand over Super Admin",
