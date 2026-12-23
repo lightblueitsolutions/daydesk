@@ -21,6 +21,10 @@ export const getChoices = async () => run<Choices>(await asPerson(), "pc_choices
 export async function countPcsToSettle() {
   const person = await asPerson();
   // Without an answer the menu shows no number. A page that needs the PCs says so itself.
-  const { count } = await person.from("pcs").select("id", { count: "exact", head: true }).neq("seat_state", "ok");
+  const { count } = await person
+    .from("pcs")
+    .select("id", { count: "exact", head: true })
+    .neq("seat_state", "ok")
+    .is("removed_at", null);
   return count ?? 0;
 }

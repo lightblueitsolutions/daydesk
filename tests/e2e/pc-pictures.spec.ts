@@ -33,7 +33,7 @@ async function openPrototypePage(browser: Browser, address: string, options: { t
     if (shots && facts.get("PC use")!.nextElementSibling!.textContent === "Multi-user")
       shots.textContent = "Per account";
     if (shots && place === "Warehouse") shots.textContent = "15 min (Warehouse)";
-    for (const name of ["Offline store", ...(location.hash === "#pc-PC-028" ? ["Screenshots"] : [])]) {
+    for (const name of location.hash === "#pc-PC-028" ? ["Screenshots"] : []) {
       facts.get(name)?.nextElementSibling?.remove();
       facts.get(name)?.remove();
     }

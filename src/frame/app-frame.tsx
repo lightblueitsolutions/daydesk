@@ -9,6 +9,7 @@ import { appPages, forgetArrival } from "@/modules/sign-in/addresses";
 import { useTerms } from "@/modules/words/context";
 import type { Words } from "@/modules/words/words";
 import { projectCode, projectStatuses, taskCode, type ProjectStatus, type WorkMenu } from "@/modules/work/work";
+import { mayOpenUninstall, uninstallPage } from "@/modules/uninstall/uninstall";
 import { showToast } from "@/ui/toast";
 import { Frame } from "./frame";
 import { RecordNameContext } from "./record-name";
@@ -29,6 +30,7 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/mon-input": { trail: [], title: "Typing and mouse", menu: "mon" },
   "/mon-recordings": { trail: [], title: "Recordings", menu: "mon" },
   "/mon-shots": { trail: [], title: "Screenshots", menu: "mon" },
+  "/mon-uninstall": { trail: [], title: "Uninstall requests", menu: "mon" },
   "/set-home": { trail: [], title: "Settings", menu: "settings" },
   "/set-org": master("Organisation Profile"),
   "/set-subscription": master("Subscription"),
@@ -172,7 +174,12 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
         ? [
             {
               label: "PCs",
-              links: [{ href: "/mon-pcs", label: "All PCs", icon: "screen" as const, count: facts.pcsToSettle }],
+              links: [
+                { href: "/mon-pcs", label: "All PCs", icon: "screen" as const, count: facts.pcsToSettle },
+                ...(mayOpenUninstall(facts.rights)
+                  ? [{ href: uninstallPage, label: "Uninstall requests", icon: "shield" as const }]
+                  : []),
+              ],
             },
           ]
         : []),

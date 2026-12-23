@@ -196,6 +196,8 @@ export function demoPc(number: string): PcPage {
     mode: pc.person ? "interactive" : null,
     signedIn: null,
     stopsToday: 0,
+    removedAt: null,
+    unsentSince: null,
     noticeAt: null,
     accounts: [],
     hardware: null,

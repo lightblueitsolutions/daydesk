@@ -59,6 +59,10 @@ export type PcPage = Pc & {
   signedIn: string | null;
   stopsToday: number;
   noticeAt: string | null;
+  /** When DayDesk was removed from it. */
+  removedAt: string | null;
+  /** The time of the oldest thing that it still keeps. */
+  unsentSince: string | null;
   accounts: Account[];
   hardware: Hardware | null;
   /** Empty until the PC is set up, when its person isn't monitored, and for people who may not see the settings. */
@@ -143,11 +147,22 @@ export function startOfDay({ now, timeZone }: When) {
 export const isOnline = (pc: Pick<Pc, "lastSeenAt">, { now }: When) =>
   pc.lastSeenAt !== null && Date.parse(now) - Date.parse(pc.lastSeenAt) <= ONLINE_FOR;
 
-/** Whole days since a PC was last seen, by the calendar. 0 when it was seen today, or never. */
-export function daysOffline(pc: Pick<Pc, "lastSeenAt">, when: When) {
-  if (!pc.lastSeenAt || isOnline(pc, when)) return 0;
-  const day = (moment: string) => wallClock(new Date(moment), when.timeZone).day;
-  return Math.round((day(when.now) - day(pc.lastSeenAt)) / DAY);
+/** Whole days since a moment, by the reader's calendar. */
+function daysSince(moment: string, { now, timeZone }: When) {
+  const day = (one: string) => wallClock(new Date(one), timeZone).day;
+  return Math.round((day(now) - day(moment)) / DAY);
+}
+
+/** Whole days since a PC was last seen. 0 when it was seen today, or never. */
+export const daysOffline = (pc: Pick<Pc, "lastSeenAt">, when: When) =>
+  !pc.lastSeenAt || isOnline(pc, when) ? 0 : daysSince(pc.lastSeenAt, when);
+
+/** How much of its 7 days a PC has used to keep what it couldn't send yet. Without a seat it keeps nothing. */
+export function storeWords(pc: Pick<PcPage, "seat" | "lastSeenAt" | "unsentSince">, when: When) {
+  const oldest = pc.unsentSince ?? (isOnline(pc, when) ? null : pc.lastSeenAt);
+  if (!oldest || pc.seat !== "ok") return "Empty";
+  const days = daysSince(oldest, when);
+  return `${days < 1 ? "Less than 1" : Math.min(7, days)} of 7 days used`;
 }
 
 export function stateOf(pc: Pick<Pc, "seat" | "lastSeenAt"> & { doing?: Pc["doing"] }, when: When): [Mark, string] {
@@ -162,15 +177,15 @@ export function stateOf(pc: Pick<Pc, "seat" | "lastSeenAt"> & { doing?: Pc["doin
 
 export const lastSeen = (pc: Pc, when: When) => momentWords(pc.lastSeenAt, when);
 
-/** A moment as the reader's clock and calendar show it, with no more of the date than it takes. */
-export function momentWords(moment: string | null, { now, timeZone }: When) {
+/** A moment as the reader's clock and calendar show it, with no more of the date than it takes, or always with its day. */
+export function momentWords(moment: string | null, { now, timeZone }: When, alwaysDated = false) {
   if (!moment) return "—";
   const [seen, today] = [new Date(moment), new Date(now)];
   const words = (options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat("en-GB", { timeZone, ...options }).format(seen);
   const time = words({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const [seenOn, on] = [wallClock(seen, timeZone), wallClock(today, timeZone)];
-  if (seenOn.day === on.day) return time;
+  if (seenOn.day === on.day && !alwaysDated) return time;
   return `${words({ day: "numeric", month: "short", ...(seenOn.year !== on.year && { year: "numeric" }) })} ${time}`;
 }
 
