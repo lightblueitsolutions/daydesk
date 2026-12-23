@@ -28,9 +28,6 @@ export function NewTask({ label, small, ...where }: Where & { label?: string; sm
   );
 }
 
-const inDays = (today: string, days: number) =>
-  new Date(Date.parse(today) + days * 86_400_000).toISOString().slice(0, 10);
-
 function NewTaskPopup({ choices, project: here = "", board, onClose }: Where & { onClose: () => void }) {
   const { project, task } = useTerms();
   const [id] = useState(() => crypto.randomUUID());
@@ -39,10 +36,6 @@ function NewTaskPopup({ choices, project: here = "", board, onClose }: Where & {
     <FormPopup
       title={`New ${task.one}`}
       save={async (typed) => {
-        const days = String(typed.get("due_in") ?? "").trim();
-        if (days && !/^\d{1,3}$/.test(days))
-          return { ok: false, fields: { due_in: "Enter a number of days, such as 3." } };
-        if (days) typed.set("due_on", inDays(choices.today, Number(days)));
         const added = await addTask(id, typed);
         if (!added.ok) return added;
         const assignee = String(typed.get("assignee"));

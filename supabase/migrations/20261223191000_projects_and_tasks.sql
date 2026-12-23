@@ -263,6 +263,9 @@ declare
   customer constant uuid := app.my_entity_id();
   oldest constant timestamptz := now() - interval '90 days';
 begin
+  if me is null then
+    raise exception 'forbidden';
+  end if;
   return jsonb_build_object(
     'waiting', (
       select count(*) from public.notifications n
@@ -276,10 +279,11 @@ begin
         order by one.created_at desc limit 50) n));
 end $$;
 
-create function public.bell_seen() returns void
+-- The person has looked at everything up to the newest one that the page showed.
+create function public.bell_seen(up_to timestamptz) returns void
 language sql volatile security definer set search_path = '' as $$
   update public.notifications n set seen_at = now()
-  where n.entity_id = app.my_entity_id() and n.person_id = app.my_user_id() and n.seen_at is null;
+  where n.entity_id = app.my_entity_id() and n.person_id = app.my_user_id() and n.seen_at is null and n.created_at <= up_to;
 $$;
 
 create function app.job_notifications() returns text
@@ -377,7 +381,7 @@ begin
 end $$;
 
 -- The one place that says who sees a task: everything for Super Admins and Admins; for the others the tasks of their
--- projects, of the people they see, and those they made or watch. `only_task` asks about one.
+-- projects, of the people they see, and those they made. Watching a task opens nothing. `only_task` asks about one.
 create function app.task_ids_seen_by(person uuid, only_task uuid default null) returns setof uuid
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -399,8 +403,7 @@ begin
   projects := app.team_project_ids(me);
   return query select t.id from public.tasks t
     where t.entity_id = me.entity_id and (only_task is null or t.id = only_task) and (
-      t.assignee_id = any (people) or t.created_by = me.id or t.project_id = any (projects) or t.id in (
-        select w.task_id from public.task_watchers w where w.entity_id = me.entity_id and w.person_id = me.id));
+      t.assignee_id = any (people) or t.created_by = me.id or t.project_id = any (projects));
 end $$;
 
 -- Their own projects, and those in which they see a task.
@@ -442,10 +445,7 @@ begin
     select u.id from public.users u join public.roles r on r.id = u.role_id
     where u.entity_id = task.entity_id and u.status = 'active' and u.has_work_login
       and (r.base <> 'employee' or u.id in (task.assignee_id, task.created_by)
-        or u.id = (select p.owner_id from public.projects p where p.id = task.project_id)
-        or exists (
-          select from public.task_watchers w
-          where w.entity_id = task.entity_id and w.task_id = task.id and w.person_id = u.id))
+        or u.id = (select p.owner_id from public.projects p where p.id = task.project_id))
       and exists (select from app.task_ids_seen_by(u.id, task.id));
 end $$;
 
@@ -528,6 +528,12 @@ language sql stable set search_path = '' as $$
   select r.base = 'view_only' from public.roles r where r.id = person.role_id;
 $$;
 
+-- Who reads the name of a project's client: people who may open clients, and those who make projects and pick one.
+create function app.knows_clients(me public.users) returns boolean
+language sql stable set search_path = '' as $$
+  select app.role_may(app.role_of(me.id), 'clients.view') or app.role_may(app.role_of(me.id), 'work.manage');
+$$;
+
 -- Whether a person may change a project: Admins, and the Managers who are part of it.
 create function app.runs_project(me public.users, project uuid) returns boolean
 language plpgsql stable set search_path = '' as $$
@@ -556,7 +562,7 @@ declare
   found_one public.tasks;
 begin
   if exists (select from app.task_ids_seen_by(me.id, task)) then
-    select t.* into found_one from public.tasks t where t.id = task for update;
+    select t.* into found_one from public.tasks t where t.id = task for no key update;
   end if;
   if found_one.id is null then
     raise exception 'not_found';
@@ -665,28 +671,33 @@ begin
   return 'P' || app.padded(number, 3);
 end $$;
 
--- The boards as the form sent them: in order, with an id for those that were there.
-create function app.save_boards(project public.projects, typed jsonb) returns void
+-- The boards as the form sent them: in order, with an id for those that were there. Only those that the form removed go.
+-- One that someone else added meanwhile stays, after the others.
+create function app.save_boards(project public.projects, typed jsonb, removed jsonb) returns void
 language plpgsql volatile set search_path = '' as $$
 declare
   board record;
-  kept constant uuid[] := array(select app.typed_id('boards', one ->> 'id')
-    from jsonb_array_elements(case when jsonb_typeof(typed) = 'array' then typed else '[]' end) one where one ->> 'id' <> '');
+  kept uuid[];
+  gone uuid[];
 begin
-  perform app.need(jsonb_typeof(typed) = 'array' and jsonb_array_length(typed) between 1 and 30, 'boards');
-  if exists (select from jsonb_array_elements(typed) one group by lower(trim(one ->> 'name')) having count(*) > 1) then
-    raise exception 'duplicate: boards';
-  end if;
+  perform app.need(jsonb_typeof(typed) = 'array' and jsonb_array_length(typed) between 1 and 30
+    and jsonb_typeof(removed) = 'array', 'boards');
+  kept := array(select app.typed_id('boards', one ->> 'id') from jsonb_array_elements(typed) one where one ->> 'id' <> '');
+  gone := array(select app.typed_id('boards', one) from jsonb_array_elements_text(removed) one);
   perform app.need(cardinality(kept) = (
     select count(*) from public.boards b
     where b.entity_id = project.entity_id and b.project_id = project.id and b.id = any (kept)), 'boards');
   if exists (
     select from public.tasks t
-    where t.entity_id = project.entity_id and t.project_id = project.id and t.board_id <> all (kept)) then
+    where t.entity_id = project.entity_id and t.project_id = project.id and t.board_id = any (gone)) then
     raise exception 'in_use: boards';
   end if;
-  delete from public.boards b
-    where b.entity_id = project.entity_id and b.project_id = project.id and b.id <> all (kept);
+  delete from public.boards b where b.entity_id = project.entity_id and b.project_id = project.id and b.id = any (gone);
+  update public.boards b set place = jsonb_array_length(typed) + other.place
+    from (
+      select o.id, row_number() over (order by o.place, o.created_at) as place from public.boards o
+      where o.entity_id = project.entity_id and o.project_id = project.id and o.id <> all (kept)) other
+    where b.id = other.id;
   for board in
     select app.typed_id('boards', one ->> 'id') as id, app.typed('boards', one ->> 'name', 1, 60) as name, place
     from jsonb_array_elements(typed) with ordinality item (one, place)
@@ -699,10 +710,15 @@ begin
         where b.id = board.id and (b.name, b.place) is distinct from (board.name, board.place::int);
     end if;
   end loop;
+  if exists (
+    select from public.boards b where b.entity_id = project.entity_id and b.project_id = project.id
+    group by lower(b.name) having count(*) > 1) then
+    raise exception 'duplicate: boards';
+  end if;
 end $$;
 
 -- Adds a project, or changes the boxes that were sent. The website makes the id of a new one, so a form that is sent
--- twice adds one project and gets the same answer.
+-- twice adds one project and gets the same answer. If it was changed in between, the later words count.
 create function public.project_save(project_id uuid, typed jsonb, is_new boolean) returns text
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -720,10 +736,13 @@ begin
     perform pg_advisory_xact_lock(hashtextextended('project ' || project_save.project_id, 0));
     select p.* into was from public.projects p where p.id = project_save.project_id;
     if was.id is not null then
-      if was.entity_id = me.entity_id and was.id in (select app.project_ids_seen_by(me.id)) then
-        return was.code;
+      if was.owner_id <> me.id or was.entity_id <> me.entity_id then
+        raise exception 'not_found';
       end if;
-      raise exception 'not_found';
+      if coalesce(nullif(upper(trim(typed ->> 'code')), ''), was.code) <> was.code then
+        raise exception 'already_added';
+      end if;
+      return public.project_save(was.id, typed - 'boards', false);
     end if;
     now_is.id := project_save.project_id;
     now_is.entity_id := me.entity_id;
@@ -732,7 +751,12 @@ begin
     now_is.is_billable := false;
   else
     if project_save.project_id in (select app.project_ids_seen_by(me.id)) then
-      select p.* into was from public.projects p where p.id = project_save.project_id for update;
+      if typed ? 'parent_id' then
+        -- Two parents that are set at the same moment could make a circle that neither of them sees. Held before the
+        -- project itself, so that nobody who waits here stands in the way.
+        perform pg_advisory_xact_lock(hashtextextended('project parents ' || me.entity_id, 0));
+      end if;
+      select p.* into was from public.projects p where p.id = project_save.project_id for no key update;
     end if;
     if was.id is null then
       raise exception 'not_found';
@@ -781,8 +805,6 @@ begin
         and (app.work_person(one.person_id)).id is not null), 'owner');
   end if;
   if typed ? 'parent_id' then
-    -- Two parents that are set at the same moment could make a circle that neither of them sees.
-    perform pg_advisory_xact_lock(hashtextextended('project parents ' || me.entity_id, 0));
     now_is.parent_id := app.typed_id('parent', typed ->> 'parent_id');
     if now_is.parent_id is distinct from was.parent_id and now_is.parent_id is not null then
       perform app.need(now_is.parent_id in (select app.project_ids_seen_by(me.id)) and not exists (
@@ -803,14 +825,14 @@ begin
         due_on, is_billable)
       values (now_is.id, now_is.entity_id, now_is.code, now_is.name, now_is.parent_id, now_is.client_id, now_is.team_id,
         now_is.owner_id, now_is.status, now_is.start_on, now_is.due_on, now_is.is_billable);
-    perform app.save_boards(now_is, coalesce(typed -> 'boards', '[{"name": "Main"}]'));
+    perform app.save_boards(now_is, coalesce(typed -> 'boards', '[{"name": "Main"}]'), '[]');
   else
     update public.projects p set name = now_is.name, parent_id = now_is.parent_id, client_id = now_is.client_id,
         team_id = now_is.team_id, owner_id = now_is.owner_id, status = now_is.status, start_on = now_is.start_on,
         due_on = now_is.due_on, is_billable = now_is.is_billable
       where p.id = now_is.id;
     if typed ? 'boards' then
-      perform app.save_boards(now_is, typed -> 'boards');
+      perform app.save_boards(now_is, typed -> 'boards', coalesce(typed -> 'boards_removed', '[]'));
     end if;
   end if;
   now_details := app.project_details(now_is);
@@ -830,7 +852,7 @@ declare
   project public.projects;
 begin
   if project_archive.project_id in (select app.project_ids_seen_by(me.id)) then
-    select p.* into project from public.projects p where p.id = project_archive.project_id for update;
+    select p.* into project from public.projects p where p.id = project_archive.project_id for no key update;
   end if;
   if project.id is null then
     raise exception 'not_found';
@@ -886,10 +908,14 @@ begin
     perform pg_advisory_xact_lock(hashtextextended('task ' || task_save.task_id, 0));
     select t.* into was from public.tasks t where t.id = task_save.task_id;
     if was.id is not null then
-      if exists (select from app.task_ids_seen_by(me.id, was.id)) then
-        return was.code;
+      if was.created_by is distinct from me.id or was.entity_id <> me.entity_id then
+        raise exception 'not_found';
       end if;
-      raise exception 'not_found';
+      -- Its ID carries the project, so that can't be another one now.
+      if nullif(typed ->> 'parent_id', '') is null and typed ->> 'project_id' is distinct from was.project_id::text then
+        raise exception 'already_added';
+      end if;
+      return public.task_save(was.id, typed - 'project_id', false);
     end if;
     now_is.id := task_save.task_id;
     now_is.entity_id := me.entity_id;
@@ -897,6 +923,12 @@ begin
     now_is.status := 'todo';
     now_is.priority := 'normal';
   else
+    if nullif(typed ->> 'parent_id', '') is not null then
+      -- Both are held in one order, or two people who put each task under the other would wait for each other for ever.
+      perform from public.tasks t
+        where t.entity_id = me.entity_id and t.id in (task_save.task_id, app.typed_id('parent', typed ->> 'parent_id'))
+        order by t.id for no key update;
+    end if;
     was := app.task_to_change(me, task_save.task_id, true);
     now_is := was;
     was_details := app.task_details(was);
@@ -921,6 +953,9 @@ begin
   end if;
   if typed ? 'due_on' then
     now_is.due_on := app.typed_date('due_on', typed ->> 'due_on');
+  elsif nullif(typed ->> 'due_in', '') is not null then
+    perform app.need(typed ->> 'due_in' ~ '^[0-9]{1,3}$', 'due_in');
+    now_is.due_on := app.my_day(me) + (typed ->> 'due_in')::int;
   end if;
   perform app.need(coalesce(now_is.due_on >= now_is.start_on, true), 'due_on');
   if typed ? 'estimate_min' then
@@ -986,7 +1021,8 @@ begin
     now_is.assignee_id := app.typed_id('assignee', typed ->> 'assignee_id');
     if is_new or now_is.assignee_id is distinct from was.assignee_id then
       perform app.need((app.work_person(now_is.assignee_id)).id is not null
-        and now_is.assignee_id = any (app.my_person_ids()), 'assignee');
+        and now_is.assignee_id = any (app.my_person_ids())
+        and not (select app.is_view_only(u) from public.users u where u.id = now_is.assignee_id), 'assignee');
     end if;
   end if;
 
@@ -1011,6 +1047,7 @@ begin
     perform app.save_labels(now_is, typed -> 'labels');
   end if;
   if is_new then
+    insert into public.task_watchers (entity_id, task_id, person_id) values (me.entity_id, now_is.id, me.id);
     perform app.write_history(me, now_is, 'created', null, null);
     perform app.write_audit(me.entity_id, me.id, 'Task added', 'task', now_is.id, null, app.task_details(now_is),
       app.task_name(now_is));
@@ -1069,61 +1106,79 @@ end $$;
 
 ------------------------------------------------------------------------------------------------------------- comments
 
--- Whom a comment tells. Those who were picked count when their name is still in the words, and a name that was typed by
--- hand counts when only one person can be meant. Nobody who can't see the task is ever among them.
+-- Whom a comment tells. After each "@" the longest name that fits says who is meant, among everyone in the company. Of
+-- people with the same name it is the one who was picked; if nobody was, it is nobody. People who can't see the task are
+-- never told.
 create function app.mentions_in(task public.tasks, words text, picked uuid[]) returns jsonb
-language plpgsql stable set search_path = '' as $$
-begin
-  if words !~ '@' then
-    return '[]';
-  end if;
-  return (
-    with viewers as (
-      select u.id, app.full_name(u) as name, u.first_name, u.preferred_name
-      from public.users u where u.id in (select app.viewers_of(task))
-    ),
-    said as (
-      select v.id, v.name, one.said, v.id = any (picked) as was_picked,
-        count(*) over (partition by lower(one.said)) as could_be
-      from viewers v
-      cross join lateral (
-        select distinct on (lower(said)) said from unnest(array[v.name, v.first_name, v.preferred_name]) said
-        where said is not null) one
-      where words ~* ('(^|[^[:alnum:]@._-])@' || regexp_replace(one.said, '([^[:alnum:][:space:]])', '\\\1', 'g')
-        || '($|[^[:alnum:]])')
-    ),
-    -- The longest way in which the words name each of them.
-    told as (
-      select distinct on (s.id) s.id, s.name, s.said, s.was_picked from said s
-      where s.was_picked or s.could_be = 1
-      order by s.id, char_length(s.said) desc
-    )
-    select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'said', said)
-      order by array_position(picked, id), name), '[]')
-    from told);
-end $$;
+language sql stable set search_path = '' as $$
+  with parts as (
+    select part, place, lag(part) over (order by place) as before
+    from regexp_split_to_table(words, '@') with ordinality one (part, place)
+  ),
+  names as (
+    select u.id, app.full_name(u) as name, one.said
+    from public.users u
+    cross join lateral (
+      select distinct on (lower(said)) said from unnest(array[app.full_name(u), u.first_name, u.preferred_name]) said
+      where trim(said) <> '') one
+    where words ~ '@' and u.entity_id = task.entity_id and u.status = 'active'
+  ),
+  -- An "@" in the middle of an email address names nobody.
+  fits as (
+    select p.place, n.id, n.name, n.said, n.id = any (picked) as was_picked,
+      rank() over (partition by p.place order by char_length(n.said) desc) as turn
+    from (select * from parts where place > 1 and before !~ '[[:alnum:]._-]$' order by place limit 50) p
+    join names n on lower(left(p.part, char_length(n.said))) = lower(n.said)
+      and substr(p.part, char_length(n.said) + 1, 1) !~ '[[:alnum:]]'
+  ),
+  meant as (
+    select f.*, count(*) over (partition by f.place) as could_be, bool_or(f.was_picked) over (partition by f.place) as any_picked
+    from fits f where f.turn = 1
+  ),
+  told as (
+    select distinct on (m.id) m.id, m.name, m.said from meant m
+    where (m.was_picked or (m.could_be = 1 and not m.any_picked)) and m.id in (select app.viewers_of(task))
+    order by m.id, char_length(m.said) desc
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'said', said)
+    order by array_position(picked, id), name), '[]')
+  from told;
+$$;
 
-create function public.comment_add(comment_id uuid, task_id uuid, words text, mentioned uuid[]) returns void
+-- Answers how many people it told. A comment that is sent again keeps the later words, and tells only those they add.
+create function public.comment_add(comment_id uuid, task_id uuid, words text, mentioned uuid[]) returns int
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   me constant public.users := app.need_work();
+  -- The task is held, so a comment that is sent twice waits for the first one here.
   task constant public.tasks := app.task_to_change(me, comment_add.task_id, false);
   said constant text := app.typed('words', words, 1, 5000);
-  told jsonb;
+  was public.task_comments;
+  people jsonb;
   person uuid;
 begin
-  -- The task is held, so a comment that is sent twice waits for the first one here.
-  if exists (select from public.task_comments c where c.id = comment_id and c.task_id = task.id and c.author_id = me.id) then
-    return;
+  select c.* into was from public.task_comments c where c.id = comment_id;
+  if was.id is not null and (was.task_id, was.author_id) is distinct from (task.id, me.id) then
+    raise exception 'not_found';
   end if;
-  told := app.mentions_in(task, said, coalesce(mentioned, '{}'));
-  insert into public.task_comments (id, entity_id, task_id, author_id, words, mentions)
-    values (comment_id, me.entity_id, task.id, me.id, said, told);
-  for person in select (one ->> 'id')::uuid from jsonb_array_elements(told) one where one ->> 'id' <> me.id::text loop
-    perform app.notify(person, 'mentioned',
-      jsonb_build_object('code', task.code, 'by', app.full_name(me), 'words', left(said, 200)), '/task-' || task.code);
-  end loop;
-  perform app.write_audit(me.entity_id, me.id, 'Comment added', 'task', task.id, null, null, app.task_name(task));
+  if was.words = said then
+    people := was.mentions;
+  else
+    people := app.mentions_in(task, said, coalesce(mentioned, '{}'));
+    insert into public.task_comments (id, entity_id, task_id, author_id, words, mentions)
+      values (comment_id, me.entity_id, task.id, me.id, said, people)
+      on conflict (id) do update set words = excluded.words, mentions = excluded.mentions;
+    for person in
+      select (one ->> 'id')::uuid from jsonb_array_elements(people) one
+      where one ->> 'id' <> me.id::text and not coalesce(was.mentions @> jsonb_build_array(jsonb_build_object('id', one ->> 'id')), false)
+    loop
+      perform app.notify(person, 'mentioned',
+        jsonb_build_object('code', task.code, 'by', app.full_name(me), 'words', left(said, 200)), '/task-' || task.code);
+    end loop;
+    perform app.write_audit(me.entity_id, me.id, case when was.id is null then 'Comment added' else 'Comment changed' end,
+      'task', task.id, null, null, app.task_name(task));
+  end if;
+  return (select count(*) from jsonb_array_elements(people) one where one ->> 'id' <> me.id::text);
 end $$;
 
 --------------------------------------------------------------------------------------------------------------- files
@@ -1209,8 +1264,10 @@ declare
   seen constant uuid[] := array(
     select p.id from public.projects p where p.archived_at is null and p.id in (select app.project_ids_seen_by(me.id)));
   tasks_seen constant uuid[] := array(select app.task_ids_seen_by(me.id));
+  knows_clients constant boolean := app.knows_clients(me);
 begin
   return jsonb_build_object('found', cardinality(seen), 'may_create', app.role_may(app.role_of(me.id), 'work.manage'),
+    'shows_clients', knows_clients,
     'projects', (
       with recursive tree (id, path) as (
         select p.id, array[app.code_order(p.code)] from public.projects p
@@ -1224,7 +1281,7 @@ begin
       )
       select coalesce(jsonb_agg(jsonb_build_object('code', p.code, 'name', p.name,
         'parent', (select up.code from public.projects up where up.id = p.parent_id and up.id = any (seen)),
-        'client', c.name, 'owner', app.full_name(o), 'team', t.name,
+        'client', case when knows_clients then c.name end, 'owner', app.full_name(o), 'team', t.name,
         'boards', (select count(*) from public.boards b where b.entity_id = me.entity_id and b.project_id = p.id),
         'tasks', (select count(*) from public.tasks k where k.entity_id = me.entity_id and k.project_id = p.id
           and k.archived_at is null and k.id = any (tasks_seen)),
@@ -1253,11 +1310,13 @@ begin
   return jsonb_build_object('id', project.id, 'code', project.code, 'name', project.name, 'status', project.status,
     'start_on', project.start_on, 'due_on', project.due_on, 'is_billable', project.is_billable,
     'is_archived', project.archived_at is not null,
-    'client', (select jsonb_build_object('id', c.id, 'name', c.name) from public.clients c where c.id = project.client_id),
+    'client', (select jsonb_build_object('id', c.id, 'name', c.name) from public.clients c
+      where c.id = project.client_id and app.knows_clients(me)),
     'team', (select jsonb_build_object('id', t.id, 'name', t.name) from public.teams t where t.id = project.team_id),
     'owner', (select jsonb_build_object('id', u.id, 'name', app.full_name(u)) from public.users u where u.id = project.owner_id),
     'parent', (select jsonb_build_object('id', p.id, 'code', p.code, 'name', p.name) from public.projects p
       where p.id = project.parent_id and p.id = any (seen)),
+    'has_hidden_parent', coalesce(project.parent_id <> all (seen), false),
     'children', (select coalesce(jsonb_agg(jsonb_build_object('code', p.code, 'name', p.name) order by app.code_order(p.code)), '[]')
       from public.projects p
       where p.entity_id = me.entity_id and p.parent_id = project.id and p.archived_at is null and p.id = any (seen)),
@@ -1330,11 +1389,13 @@ begin
     'board', (select jsonb_build_object('id', b.id, 'name', b.name) from public.boards b where b.id = task.board_id),
     'parent', (select jsonb_build_object('id', t.id, 'code', t.code, 'title', t.title) from public.tasks t
       where t.id = task.parent_id and exists (select from app.task_ids_seen_by(me.id, t.id))),
+    'has_hidden_parent', task.parent_id is not null and not exists (select from app.task_ids_seen_by(me.id, task.parent_id)),
     'assignee', (select jsonb_build_object('id', u.id, 'name', app.full_name(u), 'title', u.title)
       from public.users u where u.id = task.assignee_id),
     'watchers', (select coalesce(jsonb_agg(jsonb_build_object('id', u.id, 'name', app.full_name(u)) order by w.created_at, u.id), '[]')
       from public.task_watchers w join public.users u on u.id = w.person_id
-      where w.entity_id = me.entity_id and w.task_id = task.id),
+      where w.entity_id = me.entity_id and w.task_id = task.id
+        and exists (select from app.task_ids_seen_by(w.person_id, task.id))),
     'subtasks', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'code', t.code, 'title', t.title,
         'status', t.status, 'may_edit', app.edits_task(me, t)) order by t.sequence), '[]')
       from public.tasks t
@@ -1389,7 +1450,8 @@ begin
       from public.projects p where p.archived_at is null and p.id in (select app.project_ids_seen_by(me.id))),
     'people', (select coalesce(jsonb_agg(jsonb_build_object('id', u.id, 'name', app.full_name(u)) order by app.full_name(u)), '[]')
       from public.users u join public.roles r on r.id = u.role_id
-      where u.entity_id = me.entity_id and u.id = any (people) and (app.work_person(u.id)).id is not null),
+      where u.entity_id = me.entity_id and u.id = any (people) and r.base <> 'view_only'
+        and (app.work_person(u.id)).id is not null),
     'types', (select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name) order by t.place)
       from public.task_types t where t.entity_id = me.entity_id),
     'clients', case when manages then (
@@ -1436,7 +1498,7 @@ end $$;
 -------------------------------------------------------------------------------------------------------- who may run what
 
 grant execute on function
-  app.my_task_ids(), app.my_project_ids(), public.bell(), public.bell_seen(), public.project_save(uuid, jsonb, boolean),
+  app.my_task_ids(), app.my_project_ids(), public.bell(), public.bell_seen(timestamptz), public.project_save(uuid, jsonb, boolean),
   public.project_archive(uuid, boolean), public.task_save(uuid, jsonb, boolean), public.task_move(uuid, text),
   public.task_archive(uuid, boolean), public.task_watch(uuid, boolean), public.comment_add(uuid, uuid, text, uuid[]),
   public.file_start(uuid, uuid, text, bigint, text), public.file_arrived(uuid), public.file_open(uuid),

@@ -6,9 +6,10 @@ export const demoChoices = made.choices satisfies Choices;
 export const demoProjects = {
   found: made.projects.length,
   may_create: true,
+  shows_clients: true,
   projects: made.projects as ProjectsPage["projects"],
 } satisfies ProjectsPage;
-export const noProjects: ProjectsPage = { found: 0, may_create: true, projects: [] };
+export const noProjects: ProjectsPage = { found: 0, may_create: true, shows_clients: true, projects: [] };
 
 export const demoProject = made.project as Project;
 export const newProject: Project = {

@@ -178,6 +178,8 @@ test("a task's fields, subtasks and parent can be changed", async ({ browser }) 
   await box(page, "Parent task").selectOption({ label: "P001-TSK-001 Book three containers" });
   await press(page, "Save");
   await toast(page, "Parent set · this task is now a subtask");
+  await press(page, "Unwatch");
+  await toast(page, "You no longer watch this");
   await press(page, "Watch");
   await expect(page.getByRole("button", { name: "Unwatch" })).toBeVisible();
 });
@@ -281,4 +283,129 @@ test("a company's own words show in Work", async ({ browser }) => {
   await page.goto("/work-tasks");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("All steps");
   await expect(page.locator("body")).not.toContainText(/\btasks?\b/i);
+});
+
+test("two people who change one project at the same time keep each other's changes", async ({ browser }) => {
+  const { customer, admin, manager, employee } = await office();
+  const page = await as(browser, manager, "/work-projects");
+  await newProject(page, "Container booking");
+  await sql(
+    `insert into public.clients (entity_id, code, name, currency) values ($1, 'CL-01', 'Made-up Buyer', 'INR')`,
+    [customer.id],
+  );
+  await press(page, "Edit");
+  await box(page, "Name").fill("Container booking, March");
+
+  const other = await as(browser, admin, "/work-projects");
+  await newProject(other, "All shipments");
+  await other.goto("/project-P001");
+  await press(other, "Edit");
+  await box(other, "Client").selectOption({ label: "Made-up Buyer" });
+  await box(other, "Parent project (optional)").selectOption({ label: "P002 All shipments" });
+  await press(other, "Add a board");
+  await other.getByLabel("Board 2", { exact: true }).fill("Payment");
+  await press(other, "Save");
+  await toast(other, "Saved");
+  // The manager isn't part of the project above.
+  await sql("update public.projects set team_id = null where entity_id = $1 and code = 'P002'", [customer.id]);
+
+  await press(page, "Save");
+  await toast(page, "Saved");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Container booking, March");
+  await expect(page.locator(".page-head").filter({ visible: true })).toContainText("Made-up Buyer");
+  await expect(page.getByRole("tab", { name: "Payment board" })).toBeVisible();
+  await press(page, "Edit");
+  await expect(page.getByRole("dialog")).toContainText("It has a parent that you can't see.");
+  await press(page, "Cancel");
+  await other.reload();
+  await expect(other.locator(".page-head").filter({ visible: true })).toContainText("sub-project of P002");
+
+  // An Employee isn't told whose work it is.
+  await newTask(page, "Book two containers", "Kiran Test");
+  const theirs = await as(browser, employee, "/work-projects");
+  await expect(theirs.getByRole("columnheader", { name: "Owner" })).toBeVisible();
+  await expect(theirs.getByRole("columnheader", { name: "Client" })).toHaveCount(0);
+});
+
+test("half-written words stay when the tab changes or the internet fails", async ({ browser }) => {
+  const { admin, outsider } = await office();
+  const page = await as(browser, admin, "/work-tasks");
+  await newTask(page, "Renew the internet plan", "Omana Test");
+  await openTask(page, "Renew the internet plan");
+  const subtask = page.getByLabel("New subtask");
+  await subtask.fill("Ask for offers");
+  await task(page, "Comments");
+  const words = page.locator("textarea").filter({ visible: true });
+  await words.fill("@Arun and @Nobody, look");
+  await task(page, "Details");
+  await expect(subtask).toHaveValue("Ask for offers");
+
+  // The answer gets lost, so the person presses again.
+  let lost = false;
+  await page.route("**/task-TSK-0001", async (route) => {
+    if (lost || route.request().method() !== "POST") return route.continue();
+    lost = true;
+    await route.fetch();
+    await route.abort();
+  });
+  await press(page, "Add");
+  await toast(page, "Couldn't save. Try again.");
+  await expect(subtask).toHaveValue("Ask for offers");
+  await subtask.fill("Ask for two offers");
+  await press(page, "Add");
+  await toast(page, "Subtask added");
+  await expect(page.getByRole("checkbox")).toHaveCount(1);
+  await expect(page.getByRole("checkbox", { name: "Ask for two offers" })).toBeVisible();
+
+  await task(page, "Comments");
+  await expect(words).toHaveValue("@Arun and @Nobody, look");
+  await press(page, "Comment");
+  await toast(page, "Comment posted · nobody was notified");
+
+  // Whoever has a subtask but can't see the task above it is told so, and offered nothing that would fail.
+  await sql(
+    `update public.tasks set assignee_id = (select id from public.users where id = $1), created_by = $2
+     where code = 'TSK-0002' and entity_id = (select entity_id from public.users where id = $1)`,
+    [outsider.id, admin.id],
+  );
+  await sql("update public.tasks set assignee_id = $2 where code = 'TSK-0001' and created_by = $1", [
+    admin.id,
+    admin.id,
+  ]);
+  const theirs = await as(browser, outsider, "/task-TSK-0002");
+  await expect(fields(theirs)).toContainText("Not open to you");
+  await expect(theirs.getByRole("button", { name: "Set parent" })).toHaveCount(0);
+  await expect(theirs.getByLabel("New subtask")).toHaveCount(0);
+});
+
+test("the bell keeps what it had when a check fails, and stops when the session ends", async ({ browser, request }) => {
+  const { admin, employee } = await office();
+  const page = await as(browser, admin, "/work-tasks");
+  await newTask(page, "Renew the internet plan", "Kiran Test");
+  const theirs = await as(browser, employee, "/me-profile");
+  const bell = theirs.getByRole("button", { name: "Notifications, 1 new" });
+  await expect(bell).toBeVisible();
+  let asked = 0;
+  const answer = async (status: number) => {
+    await theirs.unroute("**/api/bell");
+    await theirs.route("**/api/bell", (route) => {
+      asked += 1;
+      return route.fulfill({ status, body: "" });
+    });
+  };
+  // Coming back to the page looks at once.
+  const comeBack = () => theirs.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await answer(503);
+  await comeBack();
+  await expect.poll(() => asked).toBe(1);
+  await expect(bell).toBeVisible();
+  await answer(401);
+  await comeBack();
+  await expect.poll(() => asked).toBe(2);
+  await comeBack();
+  await theirs.waitForTimeout(500);
+  expect(asked).toBe(2);
+  await expect(bell).toBeVisible();
+
+  expect((await request.get("/api/bell")).status()).toBe(401);
 });

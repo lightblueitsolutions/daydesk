@@ -95,23 +95,20 @@ function Write({ task }: { task: Task }) {
   };
   const send = () => {
     if (!words.trim()) return showToast("Write something first");
-    save(
-      async () => {
-        const answer = await addComment(
-          id,
-          task,
-          words,
-          picked.map((person) => person.id),
-        );
-        if (answer.ok) {
-          setWords("");
-          setPicked([]);
-          setId(crypto.randomUUID());
-        }
-        return answer;
-      },
-      /@[\p{L}]/u.test(words) ? "Comment posted · mentioned people are notified" : "Comment posted",
-    );
+    save(async () => {
+      const answer = await addComment(
+        id,
+        task,
+        words,
+        picked.map((person) => person.id),
+      );
+      if (answer.ok) {
+        setWords("");
+        setPicked([]);
+        setId(crypto.randomUUID());
+      }
+      return answer;
+    }, "Comment posted");
   };
   return (
     <div style={{ padding: 12 }}>

@@ -29,7 +29,13 @@ export type ProjectLine = {
   status: ProjectStatus;
   due_on: string | null;
 };
-export type ProjectsPage = { found: number; may_create: boolean; projects: ProjectLine[] };
+export type ProjectsPage = {
+  found: number;
+  may_create: boolean;
+  /** Whether this person may read the names of clients. */
+  shows_clients: boolean;
+  projects: ProjectLine[];
+};
 
 export type Board = Named & { tasks: number };
 export type Project = Named & {
@@ -43,6 +49,8 @@ export type Project = Named & {
   team: Named | null;
   owner: Named;
   parent: (Named & { code: string }) | null;
+  /** There is a parent, and this person may not see it. */
+  has_hidden_parent: boolean;
   children: { code: string; name: string }[];
   boards: Board[];
   may_edit: boolean;
@@ -82,6 +90,8 @@ export type Task = Omit<TaskLine, "assignee" | "subtasks" | "subtasks_done" | "c
   project: (Named & { code: string }) | null;
   board: Named | null;
   parent: TaskName | null;
+  /** There is a parent, and this person may not see it. */
+  has_hidden_parent: boolean;
   assignee: Named & { title: string | null };
   watchers: Named[];
   subtasks: (TaskName & { status: Status; may_edit: boolean })[];
@@ -166,6 +176,53 @@ export function hoursToMinutes(typed: string) {
   return /^\d{1,4}(?:[.,]\d{1,2})?$/.test(typed) ? Math.round(Number(typed.replace(",", ".")) * 60) : undefined;
 }
 export const minutesToHours = (minutes: number | null) => (minutes === null ? "" : `${+(minutes / 60).toFixed(2)}`);
+
+type Boxes = Record<string, unknown>;
+const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
+
+/** What the person changed in a form. The rest isn't sent, so what others changed meanwhile stays. */
+export const onlyChanged = (typed: Boxes, shown: Boxes): Boxes =>
+  Object.fromEntries(Object.entries(typed).filter(([box, value]) => !same(value, shown[box])));
+
+type TypedBoard = { id: string | null; name: string };
+
+/** The boards of a form when they changed. Those that the person took away are named, so that no other one goes. */
+export function boardsAsSent(typed: TypedBoard[], shown: Named[]) {
+  if (same(typed, shown)) return {};
+  return {
+    boards: typed,
+    boards_removed: shown.filter(({ id }) => !typed.some((board) => board.id === id)).map(({ id }) => id),
+  };
+}
+
+/** What the boxes of a form for a project hold before anyone types. */
+export const projectBoxes = (project: Project) => ({
+  name: project.name,
+  status: project.status,
+  parent_id: project.parent?.id ?? null,
+  client_id: project.client?.id ?? null,
+  team_id: project.team?.id ?? null,
+  owner_id: project.owner.id,
+  start_on: project.start_on,
+  due_on: project.due_on,
+  is_billable: project.is_billable,
+  boards: project.boards.map(({ id, name }) => ({ id, name })),
+});
+
+/** The same for a task. */
+export const taskBoxes = (task: Task) => ({
+  title: task.title,
+  description: task.description,
+  board_id: task.board?.id ?? null,
+  type_id: task.type_id,
+  assignee_id: task.assignee.id,
+  priority: task.priority,
+  start_on: task.start_on,
+  due_on: task.due_on,
+  estimate_min: hoursToMinutes(minutesToHours(task.estimate_min)) ?? null,
+  labels: task.labels,
+  is_billable: task.is_billable,
+});
 
 /** One line of a task's history: what the person did, after their name. */
 export function change({ field, was, now_is }: Change, { task }: Words, today: string) {

@@ -31,14 +31,15 @@ async function together(work: (one: Query, two: Query, waits: () => Promise<unkn
   }
 }
 
-/** Signs the Super Admin of Demo Exports in, for one transaction. */
-async function signedIn(query: Query) {
+/** Signs someone of Demo Exports in, for one transaction. */
+async function signedIn(query: Query, base = "super_admin") {
   const signIn = randomUUID();
   await query("insert into auth.users (id, email) values ($1, $2)", [signIn, `${signIn}@sign-in.example`]);
   await query("insert into auth.sessions (id, user_id) values ($1, $1)", [signIn]);
   const [owner] = await query(
     `select u.id from public.users u join public.roles r on r.id = u.role_id
-     where u.entity_id = ${demo} and r.base = 'super_admin'`,
+     where u.entity_id = ${demo} and r.base = $1 and u.has_work_login limit 1`,
+    [base],
   );
   await query("update public.user_logins set auth_user_id = $1 where user_id = $2", [signIn, owner!.id]);
   await query(
@@ -220,6 +221,42 @@ describe("two people who add a task at the same moment", () => {
       await two("rollback");
       // The second one took the first one's numbers back, so they are free again.
       expect(`${start}${String((await number)[0]!.number).padStart(project ? 3 : 4, "0")}`).toBe(first);
+    });
+  });
+});
+
+describe("two parents that are set at the same moment", () => {
+  const free = {
+    projects: "parent_id is null",
+    tasks:
+      "project_id is null and parent_id is null and not exists (select from public.tasks s where s.parent_id = one.id)",
+  };
+  it.each([
+    [
+      "projects",
+      "public.project_save",
+      "select pg_advisory_xact_lock(hashtextextended('project parents ' || $1, 0)), $2::uuid",
+    ],
+    ["tasks", "public.task_save", "select from public.tasks where id = $2 and entity_id = $1 for no key update"],
+  ] as const)("of %s wait for each other instead of failing", async (kind, save, hold) => {
+    await together(async (one, other, waits) => {
+      const [first, second] = (await other(
+        `select one.id from public.${kind} one where entity_id = ${demo} and ${free[kind]} order by id limit 2`,
+      )) as [{ id: string }, { id: string }];
+      const [mine, theirs] = [await signedIn(one, "admin"), await signedIn(other)];
+      const under = (query: Query, signIn: string, id: string, parent: string) =>
+        as(query, signIn, () => query(`select ${save}($1, $2, false)`, [id, { parent_id: parent }]));
+      const [customer] = await other(`select ${demo} as id`);
+      await other(hold, [customer!.id, first.id]);
+      const late = under(one, mine, second.id, first.id);
+      await waits();
+      await other("set local lock_timeout = '1s'");
+      await under(other, theirs, first.id, second.id);
+      await other("rollback");
+      await late;
+      expect(await one(`select parent_id from public.${kind} where id = $1`, [second.id])).toEqual([
+        { parent_id: first.id },
+      ]);
     });
   });
 });

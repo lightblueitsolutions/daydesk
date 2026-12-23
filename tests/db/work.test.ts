@@ -56,6 +56,16 @@ const addTask = async (query: Query, person: Person, changes: Row = {}) => {
 const boardOf = async (query: Query, project: string) =>
   (await query<{ id: string }>("select id from public.boards where project_id = $1 order by place", [project]))[0]!.id;
 
+/** Opens the whole company to a person who sees by scope. */
+async function seesAll(query: Query, a: Customer, person: Person) {
+  const [scope] = await query("insert into public.scope_sets (entity_id) values ($1) returning id", [a.id]);
+  await query("update public.users set scope_set_id = $1 where id = $2", [scope!.id, person.id]);
+  await query(
+    "insert into public.scope_items (entity_id, scope_set_id, side, kind) values ($1, $2, 'include', 'all')",
+    [a.id, scope!.id],
+  );
+}
+
 type TasksPage = { found: number; tasks: { code: string }[] };
 const tasksSeen = async (query: Query, person: Person, show = "all", project: string | null = null) =>
   (await asked<TasksPage>(query, person, "public.tasks_page($1, $2)", [show, project])).tasks.map((task) => task.code);
@@ -90,6 +100,14 @@ describe("task IDs", () => {
       expect(await query("select count(*)::int as n from public.tasks where entity_id = $1", [a.id])).toEqual([
         { n: 2 },
       ]);
+      const again = (changes: Row) => [id, newTask(a.people.employee, changes), true];
+      expect(await asked(query, a.people.employee, saveTask, again({ title: "Call the other printer" }))).toBe(code);
+      expect(await asked(query, a.people.employee, "public.task_page($1)", [code])).toMatchObject({
+        title: "Call the other printer",
+      });
+      expect(await refused(query, a.people.employee, saveTask, again({ project_id: a.projects.desk }))).toBe(
+        "already_added",
+      );
       // Someone else can't find out that the number is taken.
       expect(await refused(query, a.people.outsider, saveTask, [id, newTask(a.people.outsider), true])).toBe(
         "not_found",
@@ -196,7 +214,7 @@ describe("a project", () => {
   it("keeps its boards in order, and one that holds tasks stays", async () => {
     await start(async (query, a) => {
       const { desk } = a.projects;
-      const boards = (list: Row[]) => [desk, { boards: list }, false];
+      const boards = (list: Row[], removed: unknown[] = []) => [desk, { boards: list, boards_removed: removed }, false];
       await asked(
         query,
         a.people.lead,
@@ -207,15 +225,61 @@ describe("a project", () => {
         { name: "First" },
         { name: "Renamed" },
       ]);
-      const save = (list: Row[]) => refused(query, a.people.lead, saveProject, boards(list));
-      expect(await save([{ name: "Other" }])).toBe("in_use: boards");
+      const save = (list: Row[], removed?: unknown[]) =>
+        refused(query, a.people.lead, saveProject, boards(list, removed));
+      expect(await save([{ name: "Other" }], [a.boards.desk])).toBe("in_use: boards");
       expect(await save([])).toBe("invalid: boards");
       expect(await save([{ id: a.boards.desk, name: "Same" }, { name: "same" }])).toBe("duplicate: boards");
       expect(await save([{ id: a.boards.sales, name: "Not ours" }])).toBe("invalid: boards");
-      await asked(query, a.people.lead, saveProject, boards([{ id: a.boards.desk, name: "Renamed" }]));
+      const first = await boardOf(query, desk);
+      await asked(query, a.people.lead, saveProject, boards([{ id: a.boards.desk, name: "Renamed" }], [first]));
       expect(await query("select name from public.boards where project_id = $1", [desk])).toEqual([
         { name: "Renamed" },
       ]);
+    });
+  });
+
+  it("keeps a board that someone else added while the form was open", async () => {
+    await start(async (query, a) => {
+      const { desk } = a.projects;
+      await query("insert into public.boards (entity_id, project_id, name, place) values ($1, $2, 'Theirs', 2)", [
+        a.id,
+        desk,
+      ]);
+      const save = (list: Row[]) => refused(query, a.people.lead, saveProject, [desk, { boards: list }, false]);
+      const mine = { id: a.boards.desk, name: "Main" };
+      expect(await save([mine, { name: "theirs" }])).toBe("duplicate: boards");
+      expect(await save([{ name: "Mine" }, mine])).toBeUndefined();
+      expect(await query("select name from public.boards where project_id = $1 order by place", [desk])).toEqual([
+        { name: "Mine" },
+        { name: "Main" },
+        { name: "Theirs" },
+      ]);
+    });
+  });
+
+  it("says that it has a parent to someone who can't see that one, and keeps it", async () => {
+    await start(async (query, a) => {
+      const { admin, lead } = a.people;
+      const above = await addProject(query, a, admin, { team_id: null });
+      await asked(query, admin, saveProject, [a.projects.desk, { parent_id: above.id }, false]);
+      const page = (person: Person) => asked(query, person, "public.project_page('P001')");
+      expect(await page(admin)).toMatchObject({ parent: { code: above.code }, has_hidden_parent: false });
+      expect(await page(lead)).toMatchObject({ parent: null, has_hidden_parent: true });
+      await asked(query, lead, saveProject, [a.projects.desk, { name: "Desk move" }, false]);
+      expect(await page(admin)).toMatchObject({ name: "Desk move", parent: { code: above.code } });
+    });
+  });
+
+  it("takes what was typed last when a form is sent again", async () => {
+    await start(async (query, a) => {
+      const { admin } = a.people;
+      const { id, code } = await addProject(query, a, admin);
+      const again = (changes: Row) => [id, newProject(a, changes), true];
+      expect(await asked(query, admin, saveProject, again({ code, name: "Summer catalogue" }))).toBe(code);
+      expect(await asked(query, admin, "public.project_page($1)", [code])).toMatchObject({ name: "Summer catalogue" });
+      expect(await refused(query, admin, saveProject, again({ code: "P099" }))).toBe("already_added");
+      expect(await refused(query, a.people.manager, saveProject, again({}))).toBe("not_found");
     });
   });
 
@@ -262,12 +326,7 @@ describe("who sees what", () => {
       expect(await projectsSeen(query, employee)).toEqual(["P001"]);
       expect(await projectsSeen(query, outsider)).toEqual([]);
 
-      const [scope] = await query("insert into public.scope_sets (entity_id) values ($1) returning id", [a.id]);
-      await query("update public.users set scope_set_id = $1 where id = $2", [scope!.id, auditor.id]);
-      await query(
-        "insert into public.scope_items (entity_id, scope_set_id, side, kind) values ($1, $2, 'include', 'all')",
-        [a.id, scope!.id],
-      );
+      await seesAll(query, a, auditor);
       expect(await tasksSeen(query, auditor)).toEqual(all);
       expect(await projectsSeen(query, auditor)).toEqual(["P001", "P002"]);
     });
@@ -308,23 +367,45 @@ describe("who sees what", () => {
     await withTasks(async (query, a) => {
       await addTask(query, a.people.lead, { project_id: a.projects.desk });
       const [mine] = (await asked<{ projects: Row[] }>(query, a.people.employee, "public.projects_page(1)")).projects;
-      expect(mine).toMatchObject({ code: "P001", tasks: 1, boards: 1, client: "Buyer", team: "Desk" });
+      expect(mine).toMatchObject({ code: "P001", tasks: 1, boards: 1, team: "Desk" });
       const [theirs] = (await asked<{ projects: Row[] }>(query, a.people.lead, "public.projects_page(1)")).projects;
-      expect(theirs).toMatchObject({ code: "P001", tasks: 2 });
+      expect(theirs).toMatchObject({ code: "P001", tasks: 2, client: "Buyer" });
     });
   });
 
-  it("opens for a watcher and for the one who made the task", async () => {
+  it("names the client only to people who run projects or may open clients", async () => {
     await withTasks(async (query, a) => {
-      const { admin, outsider } = a.people;
+      const { admin, lead, employee, auditor } = a.people;
+      await seesAll(query, a, auditor);
+      const seen = async (person: Person) => {
+        const list = await asked<{ shows_clients: boolean; projects: Row[] }>(query, person, "public.projects_page(1)");
+        const page = await asked<Row>(query, person, "public.project_page('P001')");
+        return [list.shows_clients, list.projects[0]!.client, page.client && (page.client as Row).name];
+      };
+      for (const person of [admin, lead, auditor]) expect(await seen(person)).toEqual([true, "Buyer", "Buyer"]);
+      expect(await seen(employee)).toEqual([false, null, null]);
+    });
+  });
+
+  it("opens for the one who made the task, and for nobody because they watch it", async () => {
+    await withTasks(async (query, a) => {
+      const { admin, lead, employee, outsider } = a.people;
       await query("insert into public.task_watchers (entity_id, task_id, person_id) values ($1, $2, $3)", [
         a.id,
         a.task,
         outsider.id,
       ]);
-      expect(await tasksSeen(query, outsider)).toEqual(["P001-TSK-001", "TSK-0001"]);
-      await asked(query, outsider, "public.task_watch($1, false)", [a.task]);
       expect(await tasksSeen(query, outsider)).toEqual(["TSK-0001"]);
+      expect(await refused(query, outsider, "public.task_watch($1, true)", [a.task])).toBe("not_found");
+      // The page names only watchers who can still see it.
+      await asked(query, employee, "public.task_watch($1, true)", [a.task]);
+      const watchers = async () =>
+        (await asked<{ watchers: Row[] }>(query, lead, "public.task_page('P001-TSK-001')")).watchers
+          .map((one) => one.name)
+          .sort();
+      expect(await watchers()).toEqual(["employee Test", "lead Test"]);
+      await asked(query, lead, saveTask, [a.task, { assignee_id: lead.id }, false]);
+      expect(await watchers()).toEqual(["lead Test"]);
       const mine = await addTask(query, outsider);
       await asked(query, admin, saveTask, [mine.id, { assignee_id: a.people.employee.id }, false]);
       expect(await tasksSeen(query, outsider)).toEqual(["TSK-0001", "TSK-0002"]);
@@ -399,10 +480,43 @@ describe("a task", () => {
         labels: ["Export", "samples"],
         assignee: { id: employee.id, name: "employee Test" },
         may_edit: true,
+        // Whoever makes a task watches it.
+        watchers: [{ id: lead.id, name: "lead Test" }],
       });
       expect(await newestAudit(query, a)).toMatchObject({
         action: "Task added",
         detail: "P001-TSK-002 Pack the samples",
+      });
+    });
+  });
+
+  it("can be due in a number of days, counted where the person is", async () => {
+    await start(async (query, a) => {
+      const { employee } = a.people;
+      const save = (due_in: unknown) =>
+        refused(query, employee, saveTask, [randomUUID(), newTask(employee, { due_in }), true]);
+      expect(await save("soon")).toBe("invalid: due_in");
+      expect(await save("1000")).toBe("invalid: due_in");
+      const { id } = await addTask(query, employee, { due_in: "3" });
+      expect(
+        await query(
+          "select due_on = (now() at time zone 'Asia/Kolkata')::date + 3 as is_right from public.tasks where id = $1",
+          [id],
+        ),
+      ).toEqual([{ is_right: true }]);
+    });
+  });
+
+  it("says that it is a subtask to someone who can't see its parent", async () => {
+    await start(async (query, a) => {
+      const { lead, employee } = a.people;
+      const above = await addTask(query, lead, { project_id: a.projects.desk });
+      await asked(query, lead, saveTask, [a.task, { parent_id: above.id }, false]);
+      const page = (person: Person) => asked(query, person, "public.task_page('P001-TSK-001')");
+      expect(await page(lead)).toMatchObject({ parent: { code: above.code }, has_hidden_parent: false });
+      expect(await page(employee)).toMatchObject({ parent: null, has_hidden_parent: true, can_be_parent: [] });
+      expect(await asked(query, lead, "public.task_page($1)", [above.code])).toMatchObject({
+        has_hidden_parent: false,
       });
     });
   });
@@ -434,6 +548,8 @@ describe("a task", () => {
       expect(await save({ assignee_id: a.people.outsider.id })).toBe("invalid: assignee");
       expect(await save({ assignee_id: null })).toBe("invalid: assignee");
       expect(await save({ assignee_id: b.people.lead.id })).toBe("invalid: assignee");
+      // Someone who may only look could never finish it.
+      expect(await save({ assignee_id: a.people.auditor.id }, a.people.admin)).toBe("invalid: assignee");
       expect(await save({ labels: ["x".repeat(31)] })).toBe("invalid: labels");
       expect(await save({ assignee_id: a.people.lead.id }, a.people.employee)).toBe("invalid: assignee");
       expect(await save({ project_id: a.projects.sales }, a.people.employee)).toBe("invalid: project");
@@ -449,13 +565,7 @@ describe("a task", () => {
       const { owner, admin, manager, lead, employee, outsider, auditor } = a.people;
       for (const person of [owner, admin, manager, lead, employee]) expect(await change(person)).toBeUndefined();
       expect(await change(outsider)).toBe("not_found");
-      for (const person of [outsider, auditor])
-        await query("insert into public.task_watchers (entity_id, task_id, person_id) values ($1, $2, $3)", [
-          a.id,
-          a.task,
-          person.id,
-        ]);
-      expect(await change(outsider)).toBe("not_yours");
+      await seesAll(query, a, auditor);
       expect(await change(auditor)).toBe("not_yours");
       expect(await refused(query, auditor, saveTask, [randomUUID(), newTask(auditor), true])).toBe("not_yours");
       expect(await refused(query, auditor, comment, [randomUUID(), a.task, "Hello", []])).toBe("not_yours");
@@ -577,8 +687,8 @@ describe("a comment", () => {
       const id = randomUUID();
       const words = "@lead please look, @outsider and @employee too";
       const values = [id, a.task, words, [lead.id, outsider.id, b.people.lead.id, employee.id]];
-      await asked(query, employee, comment, values);
-      await asked(query, employee, comment, values);
+      expect(await asked(query, employee, comment, values)).toBe(1);
+      expect(await asked(query, employee, comment, values)).toBe(1);
       const told = await query(
         "select person_id, event, facts, link from public.notifications where event = 'mentioned'",
       );
@@ -604,7 +714,7 @@ describe("a comment", () => {
   it("ignores a mention whose name isn't in the words", async () => {
     await start(async (query, a) => {
       const { employee, lead } = a.people;
-      await asked(query, employee, comment, [randomUUID(), a.task, "Nothing here", [lead.id]]);
+      expect(await asked(query, employee, comment, [randomUUID(), a.task, "Nothing here", [lead.id]])).toBe(0);
       expect(await query("select from public.notifications where event = 'mentioned'")).toEqual([]);
     });
   });
@@ -616,6 +726,47 @@ describe("a comment", () => {
       expect(await query("select person_id from public.notifications where event = 'mentioned'")).toEqual([
         { person_id: manager.id },
       ]);
+    });
+  });
+
+  it("tells nobody when a name could mean two people, unless one was picked", async () => {
+    await start(async (query, a) => {
+      const { employee, lead, outsider } = a.people;
+      const name = (person: Person, first: string, last: string) =>
+        query("update public.users set first_name = $2, last_name = $3 where id = $1", [person.id, first, last]);
+      await name(lead, "Meera", "Nair");
+      await name(outsider, "Meera", "Das");
+      const told = async (words: string, picked: string[] = []) => {
+        await query("delete from public.notifications");
+        await asked(query, employee, comment, [randomUUID(), a.task, words, picked]);
+        return (await query("select person_id from public.notifications")).map((row) => row.person_id);
+      };
+      expect(await told("@Meera please look")).toEqual([]);
+      expect(await told("@Meera please look", [lead.id])).toEqual([lead.id]);
+      expect(await told("@meera nair please look")).toEqual([lead.id]);
+      // The full name is someone who can't see the task. The other Meera isn't meant.
+      expect(await told("@Meera Das please look")).toEqual([]);
+      expect(await told("@Meera Das please look", [lead.id])).toEqual([]);
+      expect(await told("@Meera Nairobi office")).toEqual([]);
+      expect(await told("(@Meera Nair) and @manager's team")).toHaveLength(2);
+    });
+  });
+
+  it("takes the words that were sent last, and tells only the people they add", async () => {
+    await start(async (query, a) => {
+      const { employee, manager } = a.people;
+      const id = randomUUID();
+      await asked(query, employee, comment, [id, a.task, "Ask @manager", []]);
+      expect(await asked(query, employee, comment, [id, a.task, "Ask @manager and @lead", []])).toBe(2);
+      expect((await page(query, employee)).comments.map((one) => one.words)).toEqual([
+        "Start here",
+        "Ask @manager and @lead",
+      ]);
+      const toManager = await query("select from public.notifications where event = 'mentioned' and person_id = $1", [
+        manager.id,
+      ]);
+      expect(toManager).toHaveLength(1);
+      expect(await refused(query, a.people.lead, comment, [id, a.task, "Not mine", []])).toBe("not_found");
     });
   });
 
@@ -697,8 +848,25 @@ describe("the bell", () => {
       await addTask(query, employee);
       expect((await bell(query, employee)).waiting).toBe(1);
       expect(await bell(query, lead)).toEqual({ waiting: 0, notices: [] });
-      await asked(query, employee, "public.bell_seen()");
-      expect(await bell(query, employee)).toMatchObject({ waiting: 0, notices: [{ event: "task_assigned" }] });
+      // One that came after the page last looked stays new.
+      const [{ at }] = (await bell(query, employee)).notices as [{ at: string }];
+      await addTask(query, lead, { assignee_id: employee.id, title: "Came later" });
+      await asked(query, employee, "public.bell_seen($1)", [at]);
+      expect(await bell(query, employee)).toMatchObject({ waiting: 1, notices: [{ seen: false }, { seen: true }] });
+      const [newest] = (await bell(query, employee)).notices as [{ at: string }];
+      await asked(query, employee, "public.bell_seen($1)", [newest.at]);
+      expect(await bell(query, employee)).toMatchObject({
+        waiting: 0,
+        notices: [{ seen: true }, { event: "task_assigned" }],
+      });
+    });
+  });
+
+  it("says that the session ended, instead of showing nothing", async () => {
+    await start(async (query, a) => {
+      const { employee } = a.people;
+      await query("delete from public.sessions where user_id = $1", [employee.id]);
+      expect(await refused(query, employee, "public.bell()")).toBe("forbidden");
     });
   });
 
@@ -736,6 +904,7 @@ describe("what the pop-ups offer", () => {
 
   it("a Manager gets their own people and teams, and the next code", async () => {
     await start(async (query, a) => {
+      expect(names((await choices(query, a.people.admin)).people)).not.toContain("auditor Test");
       const offered = await choices(query, a.people.lead);
       expect(names(offered.people)).toEqual(["employee Test", "lead Test"]);
       expect(names(offered.teams)).toEqual(["Desk", "Sales"]);

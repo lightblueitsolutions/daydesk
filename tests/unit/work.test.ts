@@ -1,6 +1,15 @@
 import { expect, test } from "vitest";
 import { noticeWords } from "@/modules/notices/bell";
-import { change, fileSizeWords, hoursToMinutes, nearDay, projectCode, taskCode } from "@/modules/work/work";
+import {
+  boardsAsSent,
+  change,
+  fileSizeWords,
+  hoursToMinutes,
+  nearDay,
+  onlyChanged,
+  projectCode,
+  taskCode,
+} from "@/modules/work/work";
 import { ownWords, productWords } from "@/modules/words/words";
 
 const today = "2026-12-22";
@@ -94,4 +103,29 @@ test("each notification says what happened and opens its page", () => {
   ).toMatchObject({ title: "@mention on P001-TSK-004", detail: 'Karthik Iyer: "Hi @Meera"', at: "20 Dec 09:48" });
   // One that a newer version sent, read by a page that is still open.
   expect(noticeWords({ ...one, event: "something_new", facts: {} }, told)).toBeUndefined();
+});
+
+test("a form sends only what the person changed", () => {
+  const shown = { title: "Book", due_on: null, labels: ["a", "b"], is_billable: false };
+  expect(onlyChanged({ ...shown, labels: ["a", "b"] }, shown)).toEqual({});
+  expect(onlyChanged({ ...shown, title: "Book two", labels: ["a"] }, shown)).toEqual({
+    title: "Book two",
+    labels: ["a"],
+  });
+});
+
+test("boards are sent when they changed, with those that were taken away", () => {
+  const shown = [
+    { id: "1", name: "Main" },
+    { id: "2", name: "Payment" },
+  ];
+  expect(boardsAsSent(shown, shown)).toEqual({});
+  expect(boardsAsSent([shown[1]!, { id: null, name: "New" }], shown)).toEqual({
+    boards: [
+      { id: "2", name: "Payment" },
+      { id: null, name: "New" },
+    ],
+    boards_removed: ["1"],
+  });
+  expect(boardsAsSent([{ id: "1", name: "First" }, shown[1]!], shown).boards_removed).toEqual([]);
 });

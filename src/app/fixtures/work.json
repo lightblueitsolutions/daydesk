@@ -131,6 +131,7 @@
     "team": { "id": "sales", "name": "Sales" },
     "owner": { "id": "40128375", "name": "Rahul Varma" },
     "parent": null,
+    "has_hidden_parent": false,
     "children": [{ "code": "P009", "name": "Dubai order — documents" }],
     "boards": [
       { "id": "Booking", "name": "Booking", "tasks": 5 },
@@ -1014,6 +1015,7 @@
     "project": { "id": "P001", "code": "P001", "name": "Container booking — Dubai order" },
     "board": { "id": "Payment", "name": "Payment" },
     "parent": null,
+    "has_hidden_parent": false,
     "watchers": [{ "id": "40128375", "name": "Rahul Varma" }],
     "files": [
       {

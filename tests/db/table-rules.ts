@@ -46,7 +46,7 @@ const openToSignedIn = [
   "audit_list(text,uuid,integer)",
   "auto_sign_out_save(integer,time without time zone)",
   "bell()",
-  "bell_seen()",
+  "bell_seen(timestamp with time zone)",
   "capture_list()",
   "capture_remove(text,text)",
   "capture_save(text,text,integer,boolean,boolean,boolean)",

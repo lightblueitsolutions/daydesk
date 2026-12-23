@@ -215,7 +215,7 @@ export function AppFrame({
   ...frame
 }: Omit<FrameProps, "menu" | "place" | "settings" | "notices"> &
   MenuFacts & {
-    bell: Bell;
+    bell: Bell | undefined;
     /** What to say once, right after the sign-in. */
     arrived?: string;
     children: ReactNode;

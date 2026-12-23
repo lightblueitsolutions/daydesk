@@ -9,7 +9,7 @@ import { Pager } from "@/ui/pager";
 import { EmptyState } from "@/ui/states";
 import { Table } from "@/ui/table";
 import { ProjectPopup } from "./project-popup";
-import { nearDay, onAPage, projectStatuses, type Choices, type ProjectsPage } from "./work";
+import { nearDay, onAPage, projectStatuses, type Choices, type ProjectLine, type ProjectsPage } from "./work";
 
 /** `choices` is given to people who may create projects. */
 export function ProjectsHead({ choices }: { choices?: Choices }) {
@@ -63,7 +63,7 @@ export function ProjectList({ list, page, today, choices }: Props) {
               </>
             ),
           },
-          { head: "Client", cell: (one) => one.client ?? "—" },
+          ...(list.shows_clients ? [{ head: "Client", cell: (one: ProjectLine) => one.client ?? "—" }] : []),
           { head: "Owner", cell: (one) => one.owner },
           { head: team.One, cell: (one) => one.team ?? "—" },
           { head: "Boards", cell: (one) => one.boards, number: true },

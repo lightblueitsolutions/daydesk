@@ -6,7 +6,7 @@ import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { FormPopup, SelectField, TextField, TickBox, useMistake } from "@/ui/form";
 import { addProject, saveProject } from "./actions";
-import { optionsOf, projectStatuses, type Choices, type Named, type Project } from "./work";
+import { optionsOf, projectBoxes, projectStatuses, type Choices, type Named, type Project } from "./work";
 
 /** The things to pick from, with the one that is there now even when it could no longer be picked. */
 export const pick = (offered: Named[], now?: Named | null, none?: string) => [
@@ -17,7 +17,9 @@ export const pick = (offered: Named[], now?: Named | null, none?: string) => [
 
 /** Makes a project, or changes the one that is given. */
 export function ProjectPopup(props: { choices: Choices; project?: Project; onClose: () => void }) {
-  const { choices, project, onClose } = props;
+  const { choices, onClose } = props;
+  // As it was when the form opened, also when the page behind it is renewed.
+  const [project] = useState(props.project);
   const terms = useTerms();
   const router = useRouter();
   const added = useRef("");
@@ -31,6 +33,7 @@ export function ProjectPopup(props: { choices: Choices; project?: Project; onClo
     <SelectField
       name="parent"
       label={`Parent ${terms.project.one} (optional)`}
+      hint={project?.has_hidden_parent ? "It has a parent that you can't see." : undefined}
       options={pick(parents, parent, "— none —")}
       defaultValue={parent?.id}
     />
@@ -39,7 +42,7 @@ export function ProjectPopup(props: { choices: Choices; project?: Project; onClo
     <FormPopup
       title={project ? `Edit ${terms.project.one}` : `New ${terms.project.one}`}
       save={async (typed) => {
-        if (project) return saveProject(id, project.code, typed);
+        if (project) return saveProject(id, project.code, projectBoxes(project), typed);
         const answer = await addProject(id, typed);
         if (answer.ok) added.current = answer.code;
         return answer;

@@ -44,7 +44,7 @@ export function TabBar<Key extends string>({ label, tabs, open, choose, id }: Ba
   );
 }
 
-/** Parts of a panel that take turns. */
+/** Parts of a panel that take turns. One that was opened stays, out of sight, with what was typed in it. */
 export function Tabs<Key extends string>({
   label,
   tabs,
@@ -54,6 +54,7 @@ export function Tabs<Key extends string>({
 }) {
   const id = useId();
   const [open, setOpen] = useState(tabs[0]![0]);
+  const [opened, setOpened] = useState([open]);
   return (
     <>
       <TabBar
@@ -61,10 +62,19 @@ export function Tabs<Key extends string>({
         label={label}
         tabs={tabs.map(([key, words, , count]) => [key, words, count] as const)}
         open={open}
-        choose={setOpen}
+        choose={(key) => {
+          setOpen(key);
+          if (!opened.includes(key)) setOpened([...opened, key]);
+        }}
       />
       <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${open}`}>
-        {tabs.find(([key]) => key === open)![2]}
+        {tabs
+          .filter(([key]) => opened.includes(key))
+          .map(([key, , part]) => (
+            <div key={key} hidden={key !== open}>
+              {part}
+            </div>
+          ))}
       </div>
     </>
   );

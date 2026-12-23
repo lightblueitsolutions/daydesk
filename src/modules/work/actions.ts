@@ -7,7 +7,7 @@ import { getWords } from "@/modules/company/mine";
 import { change } from "@/modules/settings/server";
 import { failed, wayBack, words } from "@/modules/sign-in/server";
 import type { SaveResult } from "@/ui/form";
-import { hoursToMinutes, type Status } from "./work";
+import { boardsAsSent, hoursToMinutes, onlyChanged, type projectBoxes, type Status, type taskBoxes } from "./work";
 
 type Refusals = NonNullable<Parameters<typeof change>[3]>;
 
@@ -32,6 +32,7 @@ async function projectRefusals(): Promise<Refusals> {
     "invalid: boards": { fields: { boards: "Give each board a name of up to 60 letters." } },
     "duplicate: boards": { fields: { boards: "Two boards have the same name." } },
     "in_use: boards": { fields: { boards: "A board that isn't empty can't be removed." } },
+    already_added: { problem: `This ${project.one} was created already, with its first code. Close this to see it.` },
     not_yours: { problem: `Your role can't change this ${project.one}.` },
   };
 }
@@ -51,6 +52,11 @@ async function taskRefusals(): Promise<Refusals> {
     "invalid: estimate": { fields: { estimate: "Enter hours, such as 2 or 1.5." } },
     "invalid: labels": { fields: { labels: "Use up to 20 labels of up to 30 letters each." } },
     "invalid: parent": { fields: { parent: `This can't be the parent now. Pick another.` } },
+    "invalid: due_in": { fields: { due_in: "Enter a number of days, such as 3." } },
+    // words-ok: a code of the database
+    already_added: {
+      problem: `This ${task.one} was created already, in its first ${project.one}. Close this to see it.`,
+    },
     not_yours: { problem: `Your role can't change this ${task.one}.` },
   };
 }
@@ -79,9 +85,15 @@ export async function addProject(id: string, typed: FormData): Promise<Added> {
   return saved.ok ? { ok: true, code: saved.answer } : saved;
 }
 
-export async function saveProject(id: string, code: string, typed: FormData): Promise<SaveResult> {
+/** Changes a project. `shown` is what the form held at first: only what differs from it is saved. */
+export async function saveProject(
+  id: string,
+  code: string,
+  shown: ReturnType<typeof projectBoxes>,
+  typed: FormData,
+): Promise<SaveResult> {
   const ids = typed.getAll("board_id").map(String);
-  const names = typed.getAll("board").map((name) => String(name).trim());
+  const boards = typed.getAll("board").map((name, place) => ({ id: ids[place] || null, name: String(name).trim() }));
   const saved = await change(
     `/project-${code}`,
     "project_save",
@@ -89,16 +101,21 @@ export async function saveProject(id: string, code: string, typed: FormData): Pr
       project_id: id,
       is_new: false,
       typed: {
-        name: words(typed, "name"),
-        status: words(typed, "status"),
-        parent_id: picked(typed, "parent"),
-        client_id: picked(typed, "client"),
-        team_id: picked(typed, "team"),
-        owner_id: picked(typed, "owner"),
-        start_on: picked(typed, "start_on"),
-        due_on: picked(typed, "due_on"),
-        is_billable: typed.has("is_billable"),
-        boards: names.map((name, place) => ({ id: ids[place] || null, name })),
+        ...onlyChanged(
+          {
+            name: words(typed, "name"),
+            status: words(typed, "status"),
+            parent_id: picked(typed, "parent"),
+            client_id: picked(typed, "client"),
+            team_id: picked(typed, "team"),
+            owner_id: picked(typed, "owner"),
+            start_on: picked(typed, "start_on"),
+            due_on: picked(typed, "due_on"),
+            is_billable: typed.has("is_billable"),
+          },
+          shown,
+        ),
+        ...boardsAsSent(boards, shown.boards),
       },
     },
     await projectRefusals(),
@@ -138,7 +155,7 @@ export async function addTask(id: string, typed: FormData): Promise<Added> {
         type_id: picked(typed, "type"),
         assignee_id: picked(typed, "assignee"),
         priority: words(typed, "priority"),
-        due_on: picked(typed, "due_on"),
+        due_in: picked(typed, "due_in"),
         estimate_min: estimate,
       },
     },
@@ -162,7 +179,13 @@ export async function addSubtask(
   return saved.ok ? { ok: true } : saved.fields ? { ok: false, problem: Object.values(saved.fields)[0] } : saved;
 }
 
-export async function saveTask(id: string, code: string, typed: FormData): Promise<SaveResult> {
+/** Changes a task, in the same way as a project. */
+export async function saveTask(
+  id: string,
+  code: string,
+  shown: ReturnType<typeof taskBoxes>,
+  typed: FormData,
+): Promise<SaveResult> {
   const estimate = hoursToMinutes(words(typed, "estimate"));
   if (estimate === undefined) return wrongEstimate;
   const labels = words(typed, "labels")
@@ -175,19 +198,23 @@ export async function saveTask(id: string, code: string, typed: FormData): Promi
     {
       task_id: id,
       is_new: false,
-      typed: {
-        title: words(typed, "title"),
-        description: words(typed, "description"),
-        board_id: picked(typed, "board"),
-        type_id: picked(typed, "type"),
-        assignee_id: picked(typed, "assignee"),
-        priority: words(typed, "priority"),
-        start_on: picked(typed, "start_on"),
-        due_on: picked(typed, "due_on"),
-        estimate_min: estimate,
-        labels,
-        is_billable: typed.has("is_billable"),
-      },
+      typed: onlyChanged(
+        {
+          title: words(typed, "title"),
+          // A browser sends each new line as two letters.
+          description: words(typed, "description").replaceAll("\r\n", "\n") || null,
+          board_id: picked(typed, "board"),
+          type_id: picked(typed, "type"),
+          assignee_id: picked(typed, "assignee"),
+          priority: words(typed, "priority"),
+          start_on: picked(typed, "start_on"),
+          due_on: picked(typed, "due_on"),
+          estimate_min: estimate,
+          labels,
+          is_billable: typed.has("is_billable"),
+        },
+        shown,
+      ),
     },
     await taskRefusals(),
   );
@@ -208,19 +235,22 @@ export const watchTask = async (id: string, code: string, watching: boolean) =>
 export const archiveTask = async (id: string, code: string, archived: boolean) =>
   changeTask(code, "task_archive", { task_id: id, archived });
 
+/** Adds a comment, and says how many people it told. */
 export async function addComment(
   id: string,
   task: { id: string; code: string },
   said: string,
   mentioned: string[],
 ): Promise<SaveResult> {
-  const saved = await change(
+  const saved = await change<number>(
     `/task-${task.code}`,
     "comment_add",
     { comment_id: id, task_id: task.id, words: said, mentioned },
     { "invalid: words": { problem: "Shorten the comment to 5,000 letters." } },
   );
-  return saved.ok ? { ok: true } : saved;
+  if (!saved.ok) return saved;
+  if (saved.answer) return { ok: true, done: "Comment posted · mentioned people are notified" };
+  return { ok: true, done: /@\p{L}/u.test(said) ? "Comment posted · nobody was notified" : "Comment posted" };
 }
 
 const noStore = "Files aren't available on preview links.";

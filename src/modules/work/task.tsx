@@ -25,6 +25,7 @@ import {
   optionsOf,
   priorities,
   statuses,
+  taskBoxes,
   type Choices,
   type Status,
   type Task,
@@ -39,6 +40,7 @@ type Props = {
 
 export function OneTask({ task, timeZone, choices }: Props) {
   const terms = useTerms();
+  const { comments, history } = task;
   return (
     <>
       <Head task={task} />
@@ -60,17 +62,12 @@ export function OneTask({ task, timeZone, choices }: Props) {
                         <p className="muted small">No description.</p>
                       )}
                     </Panel>
-                    {!task.parent && <Subtasks task={task} choices={choices} />}
+                    {!task.parent && !task.has_hidden_parent && <Subtasks task={task} choices={choices} />}
                     <Files task={task} timeZone={timeZone} />
                   </div>,
                 ],
-                [
-                  "comments",
-                  "Comments",
-                  <Comments key="comments" task={task} timeZone={timeZone} />,
-                  task.comments.length,
-                ],
-                ["history", "History", <History key="history" task={task} timeZone={timeZone} />, task.history.length],
+                ["comments", "Comments", <Comments key="comments" task={task} timeZone={timeZone} />, comments.length],
+                ["history", "History", <History key="history" task={task} timeZone={timeZone} />, history.length],
               ]}
             />
           </div>
@@ -160,13 +157,18 @@ function Archived({ task }: { task: Task }) {
 function Subtasks({ task, choices }: Pick<Props, "task" | "choices">) {
   const [saving, save] = useSaving();
   const [title, setTitle] = useState("");
+  // Kept until it is saved, so that pressing twice adds one.
+  const [id, setId] = useState(() => crypto.randomUUID());
   const add = () => {
     if (!title.trim()) return showToast("Type a subtask first");
     // The person who has the task gets its parts too, unless they are out of reach for whoever adds them.
     const assignee = choices!.people.find((person) => person.id === task.assignee.id)?.id ?? choices!.me;
     save(async () => {
-      const answer = await addSubtask(crypto.randomUUID(), task, assignee, title.trim());
-      if (answer.ok) setTitle("");
+      const answer = await addSubtask(id, task, assignee, title.trim());
+      if (answer.ok) {
+        setTitle("");
+        setId(crypto.randomUUID());
+      }
       return answer;
     }, "Subtask added");
   };
@@ -286,7 +288,9 @@ function Fields({ task, choices }: Pick<Props, "task" | "choices">) {
                   </Link>,
                 ] satisfies [string, React.ReactNode],
               ]
-            : []),
+            : task.has_hidden_parent
+              ? [["Parent", "Not open to you"] satisfies [string, string]]
+              : []),
           [
             "Labels",
             task.labels.length > 0 && (
@@ -324,7 +328,7 @@ function Fields({ task, choices }: Pick<Props, "task" | "choices">) {
           <Button small onClick={() => setOpen("edit")}>
             Edit
           </Button>
-          {(task.parent || task.can_be_parent.length > 0) && (
+          {!task.has_hidden_parent && (task.parent || task.can_be_parent.length > 0) && (
             <Button small onClick={() => setOpen("parent")}>
               Set parent
             </Button>
@@ -403,7 +407,9 @@ function ParentPopup({ task, onClose }: { task: Task; onClose: () => void }) {
   );
 }
 
-function EditPopup({ task, choices, onClose }: { task: Task; choices: Choices; onClose: () => void }) {
+function EditPopup({ choices, onClose, ...props }: { task: Task; choices: Choices; onClose: () => void }) {
+  // As it was when the form opened, also when the page behind it is renewed.
+  const [task] = useState(props.task);
   const { task: word } = useTerms();
   const boards = choices.projects.find((one) => one.id === task.project?.id)?.boards ?? [];
   return (
@@ -411,7 +417,7 @@ function EditPopup({ task, choices, onClose }: { task: Task; choices: Choices; o
       title={`Edit ${word.one}`}
       note={task.code}
       wide
-      save={(typed) => saveTask(task.id, task.code, typed)}
+      save={(typed) => saveTask(task.id, task.code, taskBoxes(task), typed)}
       done="Saved"
       onClose={onClose}
     >
