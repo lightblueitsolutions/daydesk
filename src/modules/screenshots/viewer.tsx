@@ -21,11 +21,13 @@ type Props = {
   mayBlur: boolean;
   /** Whether the reader may read the text on it. */
   mayRead: boolean;
+  /** Asks what to export. Without the right for it there is no button. */
+  onExport?: () => void;
   onClose: () => void;
 };
 
 /** One screenshot at full size, or a whole hour of them one after the other. */
-export function Viewer({ first, replay, timeZone, mayBlur, mayRead, onClose, ...given }: Props) {
+export function Viewer({ first, replay, timeZone, mayBlur, mayRead, onExport, onClose, ...given }: Props) {
   // The hour as it was when this opened: the list below can change with a refresh.
   const [shots] = useState(given.shots);
   const [place, setPlace] = useState(() =>
@@ -167,6 +169,11 @@ export function Viewer({ first, replay, timeZone, mayBlur, mayRead, onClose, ...
             }}
           >
             {playing ? "Pause" : isLast ? "Play again" : "Play"}
+          </Button>
+        )}
+        {onExport && !playing && (
+          <Button icon="download" onClick={onExport}>
+            Export
           </Button>
         )}
         <Button look="main" onClick={onClose}>

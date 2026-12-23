@@ -1,7 +1,12 @@
 import { once } from "node:events";
 import { createDeflateRaw, crc32 } from "node:zlib";
 
-export type ZipEntry = { name: string; parts: AsyncIterable<string | Uint8Array> };
+export type ZipEntry = {
+  name: string;
+  parts: AsyncIterable<string | Uint8Array>;
+  /** Packed already, such as a picture. It is only copied. */
+  packed?: boolean;
+};
 
 // Sizes and the checksum stand behind each file, because they aren't known before it. Names are in UTF-8.
 const FLAGS = 0x0808;
@@ -26,7 +31,7 @@ export async function* zipFile(entries: AsyncIterable<ZipEntry>): AsyncGenerator
     written += part.length;
     return part;
   };
-  for await (const { name, parts } of entries) {
+  for await (const { name, parts, packed } of entries) {
     const start = written;
     const called = Buffer.from(name);
     yield told(
@@ -39,7 +44,7 @@ export async function* zipFile(entries: AsyncIterable<ZipEntry>): AsyncGenerator
     let sum = 0;
     let size = 0;
     const before = written;
-    const press = createDeflateRaw();
+    const press = createDeflateRaw(packed ? { level: 0 } : {});
     const fill = async () => {
       for await (const part of parts) {
         const bytes = typeof part === "string" ? Buffer.from(part) : part;

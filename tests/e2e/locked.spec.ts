@@ -108,12 +108,9 @@ for (const theme of ["light", "dark"] as const)
         }
       });
 
-/** Exporting comes with its own milestone, and the way back to the prototype is a way out here. */
+/** The way back to the prototype is a way out here. */
 async function likeTheProduct(prototype: Page) {
   await prototype.evaluate(() => {
-    document.querySelector('[data-act="lock-export"]')?.remove();
-    const note = document.querySelector(".cb .muted");
-    if (note) note.textContent = "Contact DayDesk to pay.";
     const back = [...document.querySelectorAll(".cb .btn span")].find((words) =>
       words.textContent!.includes("Back to the prototype"),
     );

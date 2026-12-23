@@ -15,6 +15,8 @@ test("a PC's screenshots can be looked at hour by hour, opened, replayed and blu
   const customer = await newCustomer("Picture Traders");
   const owner = await customer.add("super_admin", { firstName: "Omana" });
   const person = await customer.add("employee", { firstName: "Asha" });
+  // First in the list of people, so that every step below has to remember whose pictures these are.
+  await customer.add("employee", { firstName: "Aadi" });
   const pc = await newPc(customer, person);
   await tell(pc, "upload-batch", {
     batchId: randomUUID(),
@@ -39,7 +41,8 @@ test("a PC's screenshots can be looked at hour by hour, opened, replayed and blu
   await signIn(page, owner.username);
   await page.waitForURL(/mon-home/);
   await page.goto(`/person-${who!.user_number}`);
-  await page.getByRole("link", { name: "Screenshots" }).last().click();
+  // Theirs, not the one in the menu, which is there earlier and opens the first person.
+  await page.locator("main").getByRole("link", { name: "Screenshots" }).click();
   await expect(page.getByRole("heading", { name: /^Asha Test · .* · 10:00–11:00$/ })).toBeVisible();
   await expect(page.getByText("2 screenshots · PC-001")).toBeVisible();
   await expect(shown(page)).toHaveCount(2);

@@ -5,10 +5,12 @@ import { fileStore, fileStorePort } from "./stand-ins.ts";
 
 type Method = Parameters<typeof signedLink>[0]["method"];
 const files = new Map<string, { type: string; body: Buffer }>();
+/** The pieces of files that are still coming in. */
+const uploads = new Map<string, { type: string; pieces: Map<number, Buffer> }>();
 const pairs = {
   [fileStore.CLOUDFLARE_R2_ACCESS_KEY_ID]: {
     secret: fileStore.CLOUDFLARE_R2_SECRET_ACCESS_KEY,
-    may: ["GET", "HEAD", "PUT"],
+    may: ["GET", "HEAD", "PUT", "POST"],
   },
   [fileStore.CLOUDFLARE_R2_CLEANUP_ACCESS_KEY_ID]: {
     secret: fileStore.CLOUDFLARE_R2_CLEANUP_SECRET_ACCESS_KEY,
@@ -53,10 +55,42 @@ createServer(async (request, response) => {
   if (method === "OPTIONS") return answer(204);
   if (link.pathname === "/") return answer(200);
   if (!isRight(method, link, request.headers)) return answer(403);
-  if (method === "PUT") {
-    const pieces: Buffer[] = [];
-    for await (const piece of request) pieces.push(piece);
-    files.set(link.pathname, { type: request.headers["content-type"] ?? "", body: Buffer.concat(pieces) });
+  if (method === "PUT" || method === "POST") {
+    const received: Buffer[] = [];
+    for await (const piece of request) received.push(piece);
+    const body = Buffer.concat(received);
+    const type = request.headers["content-type"] ?? "";
+    if (link.searchParams.has("uploads")) {
+      const id = `upload-${uploads.size + 1}`;
+      uploads.set(id, { type, pieces: new Map() });
+      return void response.end(
+        `<InitiateMultipartUploadResult><UploadId>${id}</UploadId></InitiateMultipartUploadResult>`,
+      );
+    }
+    const uploadId = link.searchParams.get("uploadId");
+    if (uploadId) {
+      const upload = uploads.get(uploadId);
+      if (!upload) return answer(404);
+      if (method === "PUT") {
+        const number = Number(link.searchParams.get("partNumber"));
+        upload.pieces.set(number, body);
+        response.setHeader("ETag", `"piece-${number}"`);
+        return answer(200);
+      }
+      const named = [...body.toString().matchAll(/<PartNumber>(\d+)<\/PartNumber><ETag>"piece-(\d+)"<\/ETag>/g)];
+      const pieces = named.map(([, number, tag]) => (number === tag ? upload.pieces.get(Number(number)) : undefined));
+      // The real store wants pieces of 5 MB and more, all of one size. Only the last may be smaller.
+      const [first] = pieces;
+      const right = pieces.every(
+        (piece, at) =>
+          piece && (at === pieces.length - 1 || (piece.length === first!.length && piece.length >= 5 * 1024 * 1024)),
+      );
+      if (!first || !right) return answer(400);
+      files.set(link.pathname, { type: upload.type, body: Buffer.concat(pieces as Buffer[]) });
+      uploads.delete(uploadId);
+      return void response.end("<CompleteMultipartUploadResult/>");
+    }
+    files.set(link.pathname, { type, body });
     return answer(200);
   }
   if (method === "DELETE") {

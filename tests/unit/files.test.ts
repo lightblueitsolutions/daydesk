@@ -6,6 +6,8 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import readExcelFile from "read-excel-file/node";
 import { expect, test } from "vitest";
 import type { Cell } from "../../src/lib/files/cell";
+import sharp from "sharp";
+import { contactSheet } from "../../src/lib/files/contact-sheet";
 import { excelFile } from "../../src/lib/files/excel";
 import { pdfFile } from "../../src/lib/files/pdf";
 import { zipFile } from "../../src/lib/files/zip";
@@ -27,6 +29,7 @@ test("a zip file holds what went in, with its names", async () => {
       each([
         { name: "a/नाम.txt", parts: each(["Hello ", Buffer.from("there"), "!".repeat(100_000)]) },
         { name: "empty.txt", parts: each<string>([]) },
+        { name: "packed.jpg", parts: each(["Hello ", "!".repeat(100_000)]), packed: true },
       ]),
     ),
   );
@@ -38,7 +41,11 @@ test("a zip file holds what went in, with its names", async () => {
   expect(JSON.parse(execFileSync("python3", ["-I", "-c", read, place], { encoding: "utf8" }))).toEqual([
     ["a/नाम.txt", "Hello there!", 100_011],
     ["empty.txt", "", 0],
+    ["packed.jpg", "Hello !!!!!!", 100_006],
   ]);
+  // What is packed already is only copied: to press it again takes time and saves nothing.
+  expect(file.length).toBeGreaterThan(100_000);
+  expect(file.length).toBeLessThan(102_000);
 });
 
 const columns = [
@@ -176,3 +183,29 @@ test("a hundred thousand rows take little memory and time", async () => {
   ).toBeGreaterThan(100_000);
   expect(Date.now() - started).toBeLessThan(30_000);
 }, 40_000);
+
+test("a contact sheet has each picture with its words, 12 on a page, and says which one is gone", async () => {
+  const jpeg = await sharp({ create: { width: 32, height: 18, channels: 3, background: "#c33" } })
+    .jpeg()
+    .toBuffer();
+  const file = await whole(
+    contactSheet({
+      title: "Screenshots",
+      line: "Asha Rao · 21 Dec 2026",
+      foot: "Demo Exports",
+      pictures: each(
+        Array.from({ length: 14 }, (_, n) => ({ words: `10:${n + 10}`, jpeg: n === 3 ? undefined : jpeg })),
+      ),
+    }),
+  );
+  const pages = await pagesOf(file);
+  expect(pages).toHaveLength(2);
+  expect(pages[0]).toContain("Screenshots");
+  expect(pages[0]).toContain("Asha Rao · 21 Dec 2026");
+  expect(pages[0]).toContain("10:21");
+  expect(pages[0]).not.toContain("10:22");
+  expect(pages[0]!.match(/Not in the file store/g)).toHaveLength(1);
+  expect(pages[1]).toContain("10:23");
+  expect(pages[1]).toContain("Page 2");
+  expect(file.toString("latin1").match(/\/Subtype \/Image/g)!.length).toBe(13);
+});

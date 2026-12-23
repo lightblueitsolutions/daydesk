@@ -7,7 +7,7 @@ import { expectSamePart } from "../pictures/compare";
 
 type Look = {
   /** Brings the prototype to what is built: pages that come later, and made-up numbers that nobody can call. */
-  change?: (prototype: Page) => Promise<unknown>;
+  change?: (prototype: Page, page: Page) => Promise<unknown>;
   /** Takes away what other tests did in the same company meanwhile, which the prototype can't have. */
   tidy?: (page: Page) => Promise<unknown>;
   parts: Record<string, string>;
@@ -37,6 +37,7 @@ const looks: Record<string, Look> = {
           "work-fields",
           "set-templates",
           "set-notifications",
+          "set-retention",
         ];
         for (const entry of document.querySelectorAll<HTMLAnchorElement>(".setitem"))
           if (!built.includes(entry.hash.slice(1))) entry.remove();
@@ -59,7 +60,6 @@ const looks: Record<string, Look> = {
         const facts = document.querySelectorAll("dd");
         facts[3]!.textContent = "32ABCDE1234F1Z5";
         facts[5]!.textContent = "+91 484 000 1100";
-        document.querySelector(".setrow")!.remove();
       }),
     parts: { title: ".page-head", panels: "main .grid" },
     popups: ["Edit"],
@@ -127,6 +127,20 @@ const looks: Record<string, Look> = {
       }),
     parts: { title: ".page-head", panels: "main .grid" },
   },
+  // The size and the names are those of a real export: each report has its own file, and the lists are there too.
+  "set-export": {
+    change: async (prototype, page) => {
+      await expect(page.locator("main dd").first()).toContainText("part");
+      const real = await page.locator("main dd, main pre").allTextContents();
+      await prototype.evaluate((texts) => {
+        document.querySelectorAll("main dd, main pre").forEach((place, at) => (place.textContent = texts[at]!));
+      }, real);
+    },
+    parts: { title: ".page-head", panels: "main .split" },
+  },
+  "set-retention": {
+    parts: { title: ".page-head", heading: "main .card .ch", kinds: "main .card" },
+  },
   // A pop-up's look is the same everywhere. The example names nobody, and a setting can be taken away.
   // Teams stand in the order of the alphabet, each with its buttons. The daily total and the Change button are new, and
   // each location has a learned window.
@@ -183,10 +197,10 @@ for (const theme of ["light", "dark"] as const)
       for (const [address, { change, tidy, parts, popups = [] }] of Object.entries(looks)) {
         const prototype = await openPrototype(browser, address, { theme, viewport: sizes[size] });
         await prototype.addStyleTag({ content: ".topban, #toast { display: none !important }" });
-        await change?.(prototype);
         await page.goto(`/${address}`);
         await expectEasyToUse(page, address);
         await tidy?.(page);
+        await change?.(prototype, page);
         await expectSame(page, prototype, size, parts);
         for (const popup of popups) {
           await page.locator("main").getByRole("button", { name: popup, exact: true }).first().click();
