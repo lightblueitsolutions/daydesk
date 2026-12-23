@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { box, codeIn, newCustomer, newestEmailTo, password, signIn, sql } from "./people";
+import { box, codeIn, emailsTo, newCustomer, newestEmailTo, password, signIn, sql } from "./people";
 
 type Customer = Awaited<ReturnType<typeof newCustomer>>;
 const dialog = (page: Page) => page.getByRole("dialog");
@@ -278,6 +278,9 @@ test.describe("One person", () => {
     expect(await sql("select email from public.user_logins where user_id = $1", [person.id])).toEqual([
       { email: address },
     ]);
+    const told = await newestEmailTo(person.email);
+    expect(told.subject).toBe("Your DayDesk email address was changed");
+    expect(told.text).not.toContain(address);
   });
 
   test("gets their sign-in back from an Admin: a new link, two-factor and a new password", async ({ page }) => {
@@ -292,10 +295,29 @@ test.describe("One person", () => {
     await edit(page, "Nila Test");
     await expect(dialog(page)).toContainText("Not sent yet");
     await press(page, "Send invitation");
-    await expect(toast(page)).toHaveText("Invitation emailed. The link before it has stopped working.");
+    await expect(toast(page)).toHaveText(
+      `Invitation emailed to ${invited.email}. The link before it has stopped working.`,
+    );
     expect((await newestEmailTo(invited.email)).text).toMatch(/\/invite\//);
     await expect(dialog(page)).toContainText(/The link works until \d\d /);
-    await press(page, "Cancel");
+
+    // A corrected address: nothing goes to the old one, and saving sends the link to the new one.
+    const right = `${fresh()}@mail.test`;
+    await field(page, "Email").fill(right);
+    await press(page, "Send a new invitation");
+    await expect(toast(page)).toHaveText("The email address isn't saved yet. Save, and the invitation goes there.");
+    await press(page, "Save");
+    await expect(toast(page)).toHaveText(`Saved · invitation emailed to ${right}`);
+    expect((await newestEmailTo(right)).text).toMatch(/\/invite\//);
+    expect(await emailsTo(invited.email)).toHaveLength(1);
+
+    // When the email service fails, it says so until it is closed.
+    await edit(page, "Nila Test");
+    await field(page, "Email").fill(`nowhere.${fresh()}@mail.test`);
+    await press(page, "Save");
+    await expect(dialog(page).last()).toContainText("Everything is saved, but the invitation couldn't be emailed to");
+    await dialog(page).locator(".bf").getByRole("button", { name: "Close" }).click();
+    await expect(dialog(page)).toHaveCount(0);
 
     await edit(page, "Meera Test");
     await expect(dialog(page)).toContainText("Emailed code");
@@ -309,6 +331,21 @@ test.describe("One person", () => {
     expect(await sql("select force_password_reset from public.user_logins where user_id = $1", [person.id])).toEqual([
       { force_password_reset: true },
     ]);
+    await press(page, "Cancel");
+
+    // They forgot the old one, and choose a new one with an emailed code.
+    await page.context().clearCookies();
+    await page.goto("/sign-in");
+    await page.getByRole("link", { name: "Forgot password?" }).click();
+    await expect(page.getByRole("heading", { name: "Forgot password" })).toBeVisible();
+    await box(page, "Username or email").fill(person.username);
+    await page.getByRole("button", { name: "Send code" }).click();
+    await box(page, "Code").fill(codeIn(await newestEmailTo(person.email, 2)));
+    await box(page, "New password").fill("Brand-new-1");
+    await page.getByRole("button", { name: "Save password" }).click();
+    await page.waitForURL(/\/sign-in/);
+    await signIn(page, person.username, "Brand-new-1");
+    await page.waitForURL("/me-profile");
   });
 });
 
@@ -337,6 +374,33 @@ test.describe("Leaving", () => {
     await press(page, "Reactivate");
     await expect(toast(page)).toHaveText("Reactivated");
     await expect(page.getByText("No users match.")).toBeVisible();
+  });
+
+  test("whose place is gone meanwhile comes back to another one", async ({ page }) => {
+    const customer = await customerWithSeats();
+    const person = await customer.add("employee", { firstName: "Meera" });
+    await sql(
+      `with place as (
+         insert into public.locations (entity_id, name, short_name) values ($1, 'Old Branch', 'OB') returning id
+       ), area as (
+         insert into public.areas (entity_id, location_id, name) select $1, id, 'Desk' from place returning id, location_id
+       )
+       update public.users u set area_id = area.id, home_location_id = area.location_id from area where u.id = $2`,
+      [customer.id, person.id],
+    );
+    await sql("update public.users set status = 'deactivated' where id = $1", [person.id]);
+    await sql("update public.locations set is_active = false where entity_id = $1 and name = 'Old Branch'", [
+      customer.id,
+    ]);
+    await openAs(page, "admin", customer);
+    await page.getByRole("button", { name: "Deactivated", exact: true }).click();
+    await view(page, "Meera Test");
+    await press(page, "Reactivate");
+    await expect(dialog(page).last()).toContainText("Old Branch › Desk isn't in use any more.");
+    await press(page, "Reactivate");
+    await expect(toast(page)).toHaveText("Reactivated");
+    await page.getByRole("button", { name: "Active", exact: true }).click();
+    await expect(row(page, "Meera Test")).toContainText("Head Office › Sales");
   });
 
   test("is refused for the only Super Admin", async ({ page }) => {

@@ -25,7 +25,7 @@ export type ScopePreview = {
 export function itemWords({ kind, label, places }: ScopeItem, { location, area, team }: Words) {
   if (kind === "all") return "Whole company";
   const word = { location, area, same_area: area, team, person: { One: "", one: "person" } }[kind];
-  if (label === null) return `A ${word.one} you can't see`;
+  if (label === null) return `One ${word.one} you can't see`;
   if (kind === "same_area") return `${label} in ${places?.join(", ")}`;
   return kind === "person" ? label : `${word.One}: ${label}`;
 }

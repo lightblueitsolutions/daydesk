@@ -9,7 +9,7 @@ import { getMyCompany, getWords } from "@/modules/company/mine";
 import { getMe } from "@/modules/me/data";
 import { change } from "@/modules/settings/server";
 import { siteAddress } from "@/modules/sign-in/addresses";
-import { invitationEmail, newAddressEmail, twoFactorResetEmail } from "@/modules/sign-in/emails";
+import { invitationEmail, newAddressEmail, oldAddressEmail, twoFactorResetEmail } from "@/modules/sign-in/emails";
 import { failed, fingerprint, later, makeSignIn, newCode, secret, wayBack, words } from "@/modules/sign-in/server";
 import { passwordProblem, usernameProblem } from "@/modules/sign-in/words";
 import type { SaveResult } from "@/ui/form";
@@ -98,7 +98,9 @@ function mistakesIn(typed: FormData, needsLogin: "work" | "sign-in" | undefined)
 
 const newLink = () => randomBytes(32).toString("base64url");
 
-async function sendInvitation(to: { email: string; first_name: string; company: string }, link: string) {
+type Invited = { email: string; first_name: string; company: string };
+
+async function sendInvitation(to: Invited, link: string) {
   const address = `${siteAddress("monitor", await siteHost())}/invite/${link}`;
   await sendEmail(invitationEmail({ email: to.email, name: to.first_name }, to.company, address));
 }
@@ -133,6 +135,7 @@ export async function addUser(typed: FormData): Promise<SaveResult> {
     ok: true,
     done: ["Added", `User ID ${user_number}`, more].filter(Boolean).join(" · "),
   });
+  const { first_name } = rest;
   if (!email) return say();
   if (ownPassword) {
     try {
@@ -146,7 +149,10 @@ export async function addUser(typed: FormData): Promise<SaveResult> {
       return say("they can sign in now");
     } catch (error) {
       failed(error, "");
-      return say("couldn't set the password. Open the person to send an invitation.");
+      return {
+        ok: true,
+        unfinished: `${first_name} is added, but the password couldn't be set, so it won't work. Open ${first_name} here and press "Send a new invitation".`,
+      };
     }
   }
   try {
@@ -154,7 +160,10 @@ export async function addUser(typed: FormData): Promise<SaveResult> {
     return say("invitation emailed");
   } catch (error) {
     failed(error, "");
-    return say("couldn't email the invitation. Open the person to send it again.");
+    return {
+      ok: true,
+      unfinished: `${first_name} is added, but the invitation couldn't be emailed. Open ${first_name} here and press "Send a new invitation".`,
+    };
   }
 }
 
@@ -164,23 +173,38 @@ export async function saveUser(
 ): Promise<SaveResult> {
   const mistakes = mistakesIn(typed, typed.has("has_work_login") ? "work" : has_login ? "sign-in" : undefined);
   if (mistakes) return mistakes;
-  return change(
+  const link = newLink();
+  const saved = await change<Invited | null>(
     page,
     "user_update",
-    { person: id, typed: readForm(typed, { first_name, last_name }) },
+    { person: id, typed: readForm(typed, { first_name, last_name }), link_hash: fingerprint(link) },
     await refusals(),
   );
+  // Whoever gets an address before they have ever signed in is invited there.
+  if (!saved.ok || !saved.answer) return saved;
+  const to = saved.answer;
+  try {
+    await sendInvitation(to, link);
+    return { ok: true, done: `Saved · invitation emailed to ${to.email}` };
+  } catch (error) {
+    failed(error, "");
+    return {
+      ok: true,
+      unfinished: `Everything is saved, but the invitation couldn't be emailed to ${to.email}. Open ${to.first_name} here and press "Send a new invitation".`,
+    };
+  }
 }
 
 export const deactivateUser = async (person: string): Promise<SaveResult> =>
   change(page, "user_deactivate", { person }, await refusals());
 
-export const reactivateUser = async (person: string): Promise<SaveResult> =>
-  change(page, "user_reactivate", { person }, await refusals());
+/** With a place when their own is gone. */
+export const reactivateUser = async (person: string, new_area?: string): Promise<SaveResult> =>
+  change(page, "user_reactivate", { person, new_area: new_area ?? null }, await refusals());
 
 export async function inviteUser(person: string): Promise<SaveResult> {
   const link = newLink();
-  const made = await change<{ email: string; first_name: string; company: string }>(
+  const made = await change<Invited>(
     page,
     "invite_send",
     { person, link_hash: fingerprint(link) },
@@ -192,7 +216,7 @@ export async function inviteUser(person: string): Promise<SaveResult> {
   if (!made.ok) return made;
   try {
     await sendInvitation(made.answer, link);
-    return { ok: true };
+    return { ok: true, done: `Invitation emailed to ${made.answer.email}. The link before it has stopped working.` };
   } catch (error) {
     return { ok: false, problem: failed(error, "Couldn't email the invitation. Try again later.").problem };
   }
@@ -247,12 +271,16 @@ export async function finishNewEmail(person: string, typed: FormData): Promise<S
   const code = words(typed, "code").replaceAll(/\s/g, "");
   if (!/^\d{6}$/.test(code)) return { ok: false, fields: { code: "Enter the 6-digit code." } };
   const all = await refusals();
-  const right = await change<boolean>(
+  const changed = await change<{ old_email: string; first_name: string } | null>(
     page,
     "user_email_finish",
     { person, code_hash: fingerprint(code) },
     { ...all, "duplicate: email": { problem: "Someone else took this email meanwhile. Use another email." } },
   );
-  if (!right.ok) return right;
-  return right.answer ? { ok: true } : { ok: false, fields: { code: "Code incorrect or too old." } };
+  if (!changed.ok) return changed;
+  if (!changed.answer) return { ok: false, fields: { code: "Code incorrect or too old." } };
+  const { old_email, first_name } = changed.answer;
+  const [me, company] = await Promise.all([getMe(), getMyCompany()]);
+  later(() => sendEmail(oldAddressEmail({ email: old_email, name: first_name }, me.name, company.name)));
+  return { ok: true };
 }

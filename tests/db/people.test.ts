@@ -145,6 +145,17 @@ describe("User Master", () => {
         a.people.lead.id,
       ]);
       expect(seen.scope.map((item) => item.label)).toEqual([null, null]);
+
+      await asked(query, a.people.admin, update, [
+        a.people.lead.id,
+        await asTheyAre(query, a.people.lead, {
+          scope: [{ side: "include", kind: "same_area", target_id: a.areas.sales, location_ids: [a.locations.branch] }],
+        }),
+      ]);
+      const places = async (reader: Person) =>
+        (await asked<{ scope: Row[] }>(query, reader, "public.user_details($1)", [a.people.lead.id])).scope;
+      expect(await places(a.people.admin)).toMatchObject([{ label: "Sales", places: ["Branch"] }]);
+      expect(await places(a.people.manager)).toMatchObject([{ label: null, places: null }]);
     });
   });
 });
@@ -429,9 +440,12 @@ describe("changing a person", () => {
       const { id } = await asked<Made>(query, a.people.admin, create, [typed, link]);
       const person = { id, signIn: "" };
       const changes = { username: "lakshmi.rao", email: "lakshmi@example.com" };
-      await asked(query, a.people.admin, update, [id, await asTheyAre(query, person, changes)]);
+      const invited = await asked<Row>(query, a.people.admin, "public.user_update($1, $2, $3)", [
+        id,
+        await asTheyAre(query, person, changes),
+        link,
+      ]);
       expect(await one(query, "select status from public.users where id = $1", [id])).toBe("active");
-      const invited = await asked<Row>(query, a.people.admin, "public.invite_send($1, $2)", [id, link]);
       expect(invited).toEqual({ email: "lakshmi@example.com", first_name: "Lakshmi", company: expect.any(String) });
     });
   });
@@ -460,11 +474,11 @@ describe("an email address", () => {
         email: "new@example.com",
       });
       expect(await mail(query, employee)).toBe(was);
-      expect(await asked(query, owner, finish, [employee.id, hash("000000")])).toBe(false);
-      expect(await asked(query, owner, finish, [employee.id, hash("123456")])).toBe(true);
+      expect(await asked(query, owner, finish, [employee.id, hash("000000")])).toBeNull();
+      expect(await asked(query, owner, finish, [employee.id, hash("123456")])).not.toBeNull();
       expect(await mail(query, employee)).toBe("new@example.com");
       expect(await newestAudit(query, a)).toMatchObject({ action: "Email changed", detail: "employee Test" });
-      expect(await asked(query, owner, finish, [employee.id, hash("123456")])).toBe(false);
+      expect(await asked(query, owner, finish, [employee.id, hash("123456")])).toBeNull();
     });
   });
 
@@ -482,7 +496,7 @@ describe("an email address", () => {
       );
       await asked(query, owner, begin, [employee.id, "new@example.com", hash("123456")]);
       expect(await open()).toBe(2);
-      expect(await asked(query, owner, finish, [employee.id, hash("123456")])).toBe(true);
+      expect(await asked(query, owner, finish, [employee.id, hash("123456")])).not.toBeNull();
       expect(await open()).toBe(0);
     });
   });
@@ -496,17 +510,43 @@ describe("an email address", () => {
       expect(await refused(query, owner, begin, [employee.id, "nobody", hash("1")])).toBe("invalid: email");
       await asked(query, owner, begin, [employee.id, "new@example.com", hash("123456")]);
       for (const code of ["1", "2", "3", "123456"])
-        expect(await asked(query, owner, finish, [employee.id, hash(code)])).toBe(false);
+        expect(await asked(query, owner, finish, [employee.id, hash(code)])).toBeNull();
     });
   });
 
-  it("of someone who never signed in is simply changed, and the old link stops", async () => {
+  it("that changes tells the old one, and ends an invitation that went there", async () => {
+    await start(async (query, a) => {
+      const { owner, employee } = a.people;
+      const was = await mail(query, employee);
+      await query("select app.create_invitation($1, $2, $3)", [employee.id, link, owner.id]);
+      await asked(query, owner, begin, [employee.id, "new@example.com", hash("123456")]);
+      expect(await asked(query, owner, finish, [employee.id, hash("123456")])).toEqual({
+        old_email: was,
+        first_name: "employee",
+      });
+      expect(
+        await query("select 1 from public.invitations where user_id = $1 and cancelled_at is null", [employee.id]),
+      ).toEqual([]);
+    });
+  });
+
+  it("of someone who never signed in is simply changed: the old link stops, and a new one goes out", async () => {
     await start(async (query, a) => {
       const { id } = await asked<Made>(query, a.people.admin, create, [await newPerson(query, a), link]);
       const typed = await asTheyAre(query, { id, signIn: "" }, { email: "right@example.com" });
-      await asked(query, a.people.admin, update, [id, typed]);
+      const opens = (code: string) => asServer(query, () => call(query, "public.invite_open($1)", [code]));
+      expect(await refused(query, a.people.admin, update, [id, typed])).toBe("invalid: link");
+      expect(await asked(query, a.people.admin, "public.user_update($1, $2, $3)", [id, typed, hash("next")])).toEqual({
+        email: "right@example.com",
+        first_name: "Lakshmi",
+        company: "Customer A",
+      });
       expect(await mail(query, { id, signIn: "" })).toBe("right@example.com");
-      expect(await asServer(query, () => call(query, "public.invite_open($1)", [link]))).toBeNull();
+      expect(await opens(link)).toBeNull();
+      expect(await opens(hash("next"))).not.toBeNull();
+      // Nothing goes out when the address stays.
+      expect(await asked(query, a.people.admin, "public.user_update($1, $2, $3)", [id, typed, hash("x")])).toBeNull();
+      expect(await opens(hash("next"))).not.toBeNull();
     });
   });
 });
@@ -603,6 +643,74 @@ describe("a sign-in", () => {
     });
   });
 
+  it("has its two-factor choices changed only by someone who may reset it, and never by themselves", async () => {
+    await start(async (query, a) => {
+      const { admin, manager, employee, owner } = a.people;
+      const choices = async (person: Person, on: boolean) => [
+        person.id,
+        await asTheyAre(query, person, { two_factor_on: on, two_factor_locked: on }),
+      ];
+      await query(
+        "insert into public.role_permissions (entity_id, role_id, permission) values ($1, $2, 'screenshots.view')",
+        [a.id, await roleOf(query, a, "manager")],
+      );
+      await query("update public.user_logins set two_factor_on = true, two_factor_locked = true where entity_id = $1", [
+        a.id,
+      ]);
+      expect(await refused(query, admin, update, await choices(manager, false))).toBe("not_held");
+      expect(await refused(query, admin, update, await choices(admin, false))).toBe("own_settings");
+      expect(await refused(query, owner, update, await choices(owner, false))).toBe("own_settings");
+      expect(await refused(query, admin, update, await choices(manager, true))).toBe(undefined);
+      expect(await refused(query, admin, update, await choices(employee, false))).toBe(undefined);
+    });
+  });
+
+  it("isn't left open to a copied one while a new password is asked for", async () => {
+    await start(async (query, a) => {
+      const { admin, employee } = a.people;
+      const open = () => query("select 1 from auth.sessions where user_id = $1", [employee.signIn]);
+      await query("insert into auth.sessions (id, user_id) values (gen_random_uuid(), $1)", [employee.signIn]);
+      expect(await open()).not.toEqual([]);
+      await asked(query, admin, "public.user_new_password($1)", [employee.id]);
+      // Without this, whoever holds it could choose the new password at the sign-in service.
+      expect(await open()).toEqual([]);
+    });
+  });
+
+  it("can be won back with an emailed code for a day after an Admin asked, whoever chose the password", async () => {
+    await start(async (query, a) => {
+      const { admin, employee } = a.people;
+      const username = await one(query, "select username from public.user_logins where user_id = $1", [employee.id]);
+      const codeSent = async () => {
+        await query("delete from app.limits");
+        return asServer(query, () =>
+          call<Row | null>(query, "public.code_request($1, 'reset', $2, null)", [username, hash("1")]),
+        );
+      };
+      await query("update public.user_logins set password_set_by = 'admin' where user_id = $1", [employee.id]);
+      expect(await codeSent()).toBeNull();
+      await asked(query, admin, "public.user_new_password($1)", [employee.id]);
+      expect(await codeSent()).not.toBeNull();
+
+      // The mailbox alone opens an account with emailed codes only because an Admin has just said so.
+      await query(
+        "update public.roles set two_factor = 'mandatory', two_factor_from = now(), two_factor_app = false where id = $1",
+        [await roleOf(query, a, "employee")],
+      );
+      await query("insert into public.two_factor_methods (entity_id, user_id, kind) values ($1, $2, 'email')", [
+        a.id,
+        employee.id,
+      ]);
+      expect(await codeSent()).not.toBeNull();
+      await query("update public.user_logins set reset_until = now() where user_id = $1", [employee.id]);
+      expect(await codeSent()).toBeNull();
+
+      await asked(query, admin, "public.user_new_password($1)", [employee.id]);
+      await query("update auth.users set encrypted_password = 'new' where id = $1", [employee.signIn]);
+      expect(await codeSent()).toBeNull();
+    });
+  });
+
   it("asks for a new password next time, without anyone else learning it", async () => {
     await start(async (query, a) => {
       const { admin, employee } = a.people;
@@ -667,8 +775,8 @@ describe("a person who leaves", () => {
     });
   });
 
-  it("comes back as they were, unless their location is gone", async () => {
-    await start(async (query, a) => {
+  it("comes back as they were, and picks another place when theirs is gone", async () => {
+    await start(async (query, a, b) => {
       const { admin, employee, outsider } = a.people;
       await asked(query, admin, leave, [employee.id]);
       await asked(query, admin, back, [employee.id]);
@@ -678,6 +786,12 @@ describe("a person who leaves", () => {
       await asked(query, admin, leave, [outsider.id]);
       await query("update public.locations set is_active = false where id = $1", [a.locations.branch]);
       expect(await refused(query, admin, back, [outsider.id])).toBe("invalid: place");
+      const elsewhere = "public.user_reactivate($1, $2)";
+      expect(await refused(query, admin, elsewhere, [outsider.id, b.areas.sales])).toBe("invalid: area");
+      await asked(query, admin, elsewhere, [outsider.id, a.areas.stores]);
+      expect(
+        await query("select status, area_id, home_location_id from public.users where id = $1", [outsider.id]),
+      ).toEqual([{ status: "active", area_id: a.areas.stores, home_location_id: a.locations.head }]);
     });
   });
 });

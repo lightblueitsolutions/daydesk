@@ -17,7 +17,7 @@ export function useSaving() {
         unstable_rethrow(error);
         return { ok: false, problem: "Couldn't save. Try again." };
       });
-      showToast(result.ok ? done : (result.problem ?? "Couldn't save. Try again."));
+      showToast(result.ok ? (result.done ?? done) : (result.problem ?? "Couldn't save. Try again."));
     });
   return [saving, save] as const;
 }

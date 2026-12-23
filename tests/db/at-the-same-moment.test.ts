@@ -110,6 +110,54 @@ describe("seats", () => {
     });
   });
 
+  it("someone who joins and an Admin who saves their details don't stop each other", async () => {
+    await together(async (admin, joining, waits) => {
+      const signIn = await signedIn(admin);
+      const [person] = await admin(
+        `select u.id, to_jsonb(u) || to_jsonb(l) || jsonb_build_object('manager_id', u.reporting_manager_id) as typed
+         from public.users u join public.user_logins l on l.user_id = u.id
+         where u.entity_id = ${demo} and l.username = 'rahul.v'`,
+      );
+      // The order in which joining and signing in take them.
+      await joining("select from public.user_logins where user_id = $1 for update", [person!.id]);
+      const saved = as(admin, signIn, () => admin("select public.user_update($1, $2)", [person!.id, person!.typed]));
+      await waits();
+      await joining("set local lock_timeout = '1s'");
+      await joining("update public.users set last_active_at = now() where id = $1", [person!.id]);
+      await joining("rollback");
+      await saved;
+    });
+  });
+
+  it.each(["invite_finish($1, $2)", "user_first_password($1, $2, true)"])(
+    "an invitation that is taken back at that moment lets nobody in: %s",
+    async (join) => {
+      const link = randomUUID();
+      const person = "(select user_id from public.user_logins where username = 'rahul.v')";
+      await pool.query(
+        `insert into public.invitations (entity_id, user_id, token_hash, invited_by) values (${demo}, ${person}, $1, ${person})`,
+        [link],
+      );
+      try {
+        await together(async (joining, admin, waits) => {
+          const signIn = randomUUID();
+          await joining("insert into auth.users (id, email) values ($1, $2)", [signIn, `${signIn}@sign-in.example`]);
+          await admin(`select from public.user_logins where user_id = ${person} for update`);
+          await admin("update public.invitations set cancelled_at = now() where token_hash = $1", [link]);
+          const joined = joining(`select public.${join}`, [link, signIn]).then(
+            () => "in",
+            (error: Error) => error.message,
+          );
+          await waits();
+          await admin("commit");
+          expect(await joined).toBe("expired");
+        });
+      } finally {
+        await pool.query("delete from public.invitations where token_hash = $1", [link]);
+      }
+    },
+  );
+
   it("fewer seats and someone who leaves don't stop each other", async () => {
     await together(async (leaving, fewer, waits) => {
       await paySeats(fewer, "pc_seats");

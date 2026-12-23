@@ -11,6 +11,7 @@ import { Popup } from "@/ui/dialog";
 import { FormPopup, PasswordField, SelectField, SettingRow, TextField, TickBox, type SaveResult } from "@/ui/form";
 import { StatusMark } from "@/ui/marks";
 import { useSaving } from "@/ui/saving";
+import { showToast } from "@/ui/toast";
 import {
   addUser,
   askNewPassword,
@@ -122,7 +123,7 @@ export function AddUser(props: { users: ListedPerson[]; choices: FormChoices; re
   );
 }
 
-type Asking = "deactivate" | "email" | "two-factor" | "password";
+type Asking = "deactivate" | "place" | "email" | "two-factor" | "password";
 
 export function EditUser(props: {
   person: PersonDetails;
@@ -171,15 +172,18 @@ export function EditUser(props: {
       : result;
   };
 
+  const placeGone = areaOptions(choices).every((option) => option.value !== person.area_id);
   const leave = gone ? (
     <Button
       disabled={saving}
       onClick={() =>
-        save(async () => {
-          const result = await reactivateUser(person.id);
-          if (result.ok) onClose();
-          return result;
-        }, "Reactivated")
+        placeGone
+          ? setAsking("place")
+          : save(async () => {
+              const result = await reactivateUser(person.id);
+              if (result.ok) onClose();
+              return result;
+            }, "Reactivated")
       }
     >
       Reactivate
@@ -384,6 +388,19 @@ export function EditUser(props: {
             </ul>
           </FormPopup>
         ))}
+      {asking === "place" && (
+        <FormPopup
+          title={`Reactivate ${person.name}`}
+          save={(typed) => reactivateUser(person.id, String(typed.get("area_id")))}
+          saveLabel="Reactivate"
+          done="Reactivated"
+          onClose={() => setAsking(undefined)}
+          onSaved={onClose}
+        >
+          <p style={{ marginBottom: 12 }}>{person.area} isn&apos;t in use any more. Pick where they belong now.</p>
+          <SelectField name="area_id" label={`Home ${area.one}`} options={areaOptions(choices)} />
+        </FormPopup>
+      )}
       {asking === "email" && (
         <NewEmail
           person={person}
@@ -422,8 +439,9 @@ export function EditUser(props: {
           onClose={() => setAsking(undefined)}
         >
           <p>
-            They are signed out everywhere. They sign in with the password they have, and then choose a new one that
-            nobody else knows.
+            They are signed out everywhere. At their next sign-in they choose a new password that nobody else knows. If
+            they forgot the one they have, &quot;Forgot password?&quot; on the sign-in page emails them a code. That
+            works for 24 hours, so first make sure that it is really them who asks.
           </p>
         </FormPopup>
       )}
@@ -505,13 +523,16 @@ function SignInPart({
           <Button
             small
             disabled={saving}
-            onClick={() =>
+            onClick={(event) => {
+              const typed = new FormData(event.currentTarget.form!).get("email");
+              if (typed !== person.email)
+                return showToast("The email address isn't saved yet. Save, and the invitation goes there.");
               save(async () => {
                 const result = await inviteUser(person.id);
                 onChanged();
                 return result;
-              }, "Invitation emailed. The link before it has stopped working.")
-            }
+              }, "Invitation emailed");
+            }}
           >
             {invited_until ? "Send a new invitation" : "Send invitation"}
           </Button>,

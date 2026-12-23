@@ -28,6 +28,18 @@ export const newAddressEmail = (to: Email["to"], by: string, company: string, co
   ].join("\n\n"),
 });
 
+/** To the address that was replaced, whose reader may know nothing of it. */
+export const oldAddressEmail = (to: Email["to"], by: string, company: string): Email => ({
+  to,
+  subject: "Your DayDesk email address was changed",
+  text: [
+    `Hello ${to.name},`,
+    `${by} of ${company} changed the address you sign in to DayDesk with. This one no longer works.`,
+    "If you didn't ask for this, tell your company's Super Admin at once.",
+    "DayDesk",
+  ].join("\n\n"),
+});
+
 export const twoFactorResetEmail = (to: Email["to"], by: string): Email => ({
   to,
   subject: "Your DayDesk two-factor was reset",

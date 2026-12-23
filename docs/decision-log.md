@@ -187,6 +187,12 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M0.7 | The same area picked in several locations is one label | One pick, one label to remove | A label for each location |
 | 2026-12-23 | M0.7 | Minutes of private time left aren't shown yet | Nothing counts them before the program does | A made-up number |
 | 2026-12-23 | M0.7 | On a phone, the boxes and labels of the scope picker are 44 px high | The smallest size for a finger in the standard rules | The prototype's sizes |
+| 2026-12-23 | M0.7 | After an Admin asks for a new password, "Forgot password?" works for that person for 24 hours, also with a password an Admin chose, and with emailed codes as the second step | Someone who forgot such a password had no way back | The Admin choosing a password that both know |
+| 2026-12-23 | M0.7 | Saving an email address for someone who has never signed in sends the invitation there | The old link stops, and nobody has to remember a second button | Waiting for "Send a new invitation" |
+| 2026-12-23 | M0.7 | An Admin can't move someone out of a role that has a right the Admin lacks | The same as in Role Master: nobody gives or takes a right they don't hold | Letting them, though they couldn't undo it |
+| 2026-12-23 | M0.7 | Someone whose location was deleted picks another place when they come back | Their username and employee ID would be lost to them otherwise | Adding them again as someone new |
+| 2026-12-23 | M0.7 | What is saved but not finished, such as an email that couldn't be sent, stays on the screen until it is closed | A short message is gone in 2 seconds, and here someone has to act | The short message |
+| 2026-12-23 | M0.7 | Work seats used show in User Master to whoever may see the plan | The same as on All PCs | Showing them to every Admin |
 | 2026-12-23 | M9 | PCs get seats in the order of their numbers, and a PC that has one keeps it until seats are taken away. Then the highest numbers wait first | The outcome is the same each time, and a working PC doesn't lose its seat to a new one | The PC that was seen last |
 | 2026-12-23 | M9 | A PC gets a free seat by itself, in the same moment that seats rise or another PC leaves | Nobody has to press anything after an approval | An Admin giving out seats |
 | 2026-12-23 | M9 | Seats and prices show to the Super Admin only. Others see that a PC waits, and whom to ask | The rights to the subscription are the Super Admin's | The prototype's line with prices for everyone who opens All PCs |

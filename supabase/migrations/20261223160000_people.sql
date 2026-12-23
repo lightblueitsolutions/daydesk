@@ -133,6 +133,15 @@ begin
     select from public.role_permissions g where g.role_id = role and not app.can(g.permission));
 end $$;
 
+-- What is taken before a person, in the order that everything else takes them: giving out a PC holds the seats first, and
+-- signing in and joining hold the sign-in first. So two of them never wait for each other.
+create function app.hold_before_person(me public.users, person uuid) returns void
+language plpgsql volatile set search_path = '' as $$
+begin
+  perform app.hold_seats(me.entity_id);
+  perform from public.user_logins l where l.user_id = person and l.entity_id = me.entity_id for update;
+end $$;
+
 -- A person of the caller's company who hasn't left, held until the change is made. Only the Super Admin changes the
 -- Super Admin.
 create function app.person_to_edit(me public.users, person uuid) returns public.users
@@ -140,8 +149,7 @@ language plpgsql volatile set search_path = '' as $$
 declare
   found_one public.users;
 begin
-  -- Before the person: whoever gives them a PC holds the seats first, and then the person.
-  perform app.hold_seats(me.entity_id);
+  perform app.hold_before_person(me, person);
   select u.* into found_one from public.users u
     where u.id = person and u.entity_id = me.entity_id and u.status <> 'deactivated' for update;
   if found_one.id is null then
@@ -171,11 +179,13 @@ begin
   return found_one;
 end $$;
 
--- Signs a person out everywhere, at once. Their links and codes stop working too.
+-- Signs a person out everywhere, at once, also at the sign-in service, where a copied sign-in could otherwise choose a new
+-- password. Their links and codes stop working too.
 create function app.end_access(person uuid) returns void
 language plpgsql volatile set search_path = '' as $$
 begin
   update public.sessions set ended_at = now() where user_id = person and ended_at is null;
+  delete from auth.sessions s using public.user_logins l where l.user_id = person and s.user_id = l.auth_user_id;
   delete from public.remembered_computers where user_id = person;
   update public.invitations set cancelled_at = now() where user_id = person and used_at is null and cancelled_at is null;
   update public.sign_in_codes set used_at = now() where user_id = person and used_at is null;
@@ -279,14 +289,15 @@ begin
       'two_factor_locked', l.two_factor_locked,
       'scope', coalesce((
         select jsonb_agg(jsonb_build_object('side', i.side, 'kind', i.kind, 'target_id', i.target_id,
-          'location_ids', i.location_ids, 'places', app.item_places(i), 'label', case when case i.kind
+          'location_ids', i.location_ids, 'places', case when seen then app.item_places(i) end,
+          'label', case when seen then app.item_words(i) end) order by i.created_at)
+        from public.scope_items i, lateral (select case i.kind
             when 'location' then i.target_id = any (app.my_location_ids())
             when 'team' then i.target_id = any (app.my_team_ids())
             when 'person' then i.target_id = any (app.my_person_ids())
             when 'area' then i.target_id = any (app.my_area_ids())
-            when 'same_area' then i.location_ids <@ app.my_location_ids() end then app.item_words(i) end)
-          order by i.created_at)
-        from public.scope_items i where i.scope_set_id = u.scope_set_id), '[]'))
+            when 'same_area' then i.location_ids <@ app.my_location_ids() end) one (seen)
+        where i.scope_set_id = u.scope_set_id), '[]'))
     from public.users u
     join public.roles r on r.id = u.role_id
     left join public.user_logins l on l.user_id = u.id
@@ -359,7 +370,8 @@ begin
     then
       raise exception 'invalid: role';
     end if;
-    if not app.holds_all_of(now_is.role_id) then
+    -- Neither gives nor takes a right that they don't hold.
+    if not app.holds_all_of(now_is.role_id) or (not is_new and not app.holds_all_of(was.role_id)) then
       raise exception 'not_held';
     end if;
   end if;
@@ -395,6 +407,14 @@ begin
   -- Whoever reads that mailbox gets every right of the role.
   if opens_account and not app.holds_all_of(now_is.role_id) then
     raise exception 'not_held';
+  end if;
+  -- Two-factor is a lock on the account, so changing it needs what resetting it needs.
+  if not is_new and login.user_id is not null and (
+      coalesce((typed ->> 'two_factor_on')::boolean, login.two_factor_on),
+      coalesce((typed ->> 'two_factor_locked')::boolean, login.two_factor_locked))
+    is distinct from (login.two_factor_on, login.two_factor_locked)
+  then
+    perform app.sign_in_to_edit(me, was.id);
   end if;
   if now_is.has_work_login and (is_new or not was.has_work_login) and not app.work_seat_free(me.entity_id) then
     raise exception 'seat_needed';
@@ -504,7 +524,7 @@ begin
   if made.status = 'invited' then
     perform app.create_invitation(made.id, link_hash, me.id);
   end if;
-  perform app.write_audit(me.entity_id, me.id, 'User added', 'user', made.id, null, jsonb_strip_nulls(app.person_facts(made.id)),
+  perform app.write_audit(me.entity_id, me.id, 'User added', 'user', made.id, null, jsonb_strip_nulls(app.person_facts(made.id) - array['email', 'mobile']),
     app.full_name(made));
   return jsonb_build_object('id', made.id, 'user_number', made.user_number, 'first_name', made.first_name,
     'email', (select l.email from public.user_logins l where l.user_id = made.id),
@@ -514,7 +534,9 @@ exception when unique_violation then
   raise exception '%', app.taken_box(rule);
 end $$;
 
-create function public.user_update(person uuid, typed jsonb) returns void
+-- Someone who hasn't signed in yet and gets an email address, or another one, is invited there. Then this answers whom to
+-- write to, and `link_hash` is the fingerprint of the link.
+create function public.user_update(person uuid, typed jsonb, link_hash text default null) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   me constant public.users := app.need_right('masters.manage');
@@ -522,6 +544,8 @@ declare
   before constant jsonb := app.person_facts(person);
   after jsonb;
   checked boolean;
+  had_email constant text := (select l.email from public.user_logins l where l.user_id = person);
+  login public.user_logins;
   rule text;
 begin
   perform app.save_person(me, was, typed);
@@ -536,6 +560,15 @@ begin
       jsonb_build_object('task_check_on', was.task_check_on), jsonb_build_object('task_check_on', checked),
       after ->> 'name');
   end if;
+  select l.* into login from public.user_logins l where l.user_id = person;
+  if login.auth_user_id is not null or login.email is not distinct from had_email then
+    return null;
+  end if;
+  perform app.need(link_hash is not null, 'link');
+  perform app.create_invitation(person, link_hash, me.id);
+  perform app.write_audit(me.entity_id, me.id, 'Invitation sent', 'user', person, null, null, after ->> 'name');
+  return jsonb_build_object('email', login.email, 'first_name', typed ->> 'first_name',
+    'company', (select e.name from public.entities e where e.id = me.entity_id));
 exception when unique_violation then
   get stacked diagnostics rule = constraint_name;
   raise exception '%', app.taken_box(rule);
@@ -564,12 +597,38 @@ begin
     'company', (select e.name from public.entities e where e.id = me.entity_id));
 end $$;
 
+-- The invitation behind a link, as it stands once nobody else is changing its person.
+create function app.held_invitation(link_hash text) returns public.invitations
+language plpgsql volatile set search_path = '' as $$
+begin
+  perform from public.user_logins l
+    where l.user_id = (select i.user_id from public.invitations i where i.token_hash = link_hash) for update;
+  return app.open_invitation(link_hash);
+end $$;
+
+-- As before, with the invitation held.
+create or replace function public.invite_finish(link_hash text, new_auth_user_id uuid) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  invitation constant public.invitations := app.held_invitation(link_hash);
+begin
+  update public.user_logins set auth_user_id = new_auth_user_id, password_set_by = 'user', force_password_reset = false
+    where user_id = invitation.user_id and auth_user_id is null;
+  if not found then
+    raise exception 'expired';
+  end if;
+  update public.users set status = 'active' where id = invitation.user_id;
+  update public.invitations set used_at = now() where id = invitation.id;
+  perform app.write_audit(
+    invitation.entity_id, invitation.user_id, 'Invitation accepted', 'user', invitation.user_id, null, null);
+end $$;
+
 -- When the Admin chose the password: ties the new sign-in to the person. The server proves with the invitation, which it
 -- didn't send to anyone, that the Admin was allowed to add this person.
 create function public.user_first_password(link_hash text, new_auth_user_id uuid, must_change boolean) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 declare
-  invitation constant public.invitations := app.open_invitation(link_hash);
+  invitation constant public.invitations := app.held_invitation(link_hash);
 begin
   update public.user_logins l set auth_user_id = new_auth_user_id, password_set_by = 'admin',
       force_password_reset = coalesce(must_change, true)
@@ -584,14 +643,91 @@ begin
     (select app.full_name(u) from public.users u where u.id = invitation.user_id));
 end $$;
 
--- The person chooses a new password after their next sign-in. Nobody else learns it.
+-- For someone who forgot their password: until when an emailed code lets them choose a new one, whoever chose the last.
+alter table public.user_logins add column reset_until timestamptz;
+
+-- As before, and an Admin can open the way.
+create or replace function public.code_request(identifier text, code_purpose text, new_code_hash text, from_ip text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  typed constant text := lower(trim(identifier));
+  login public.user_logins;
+  answer app.hit_answer;
+  role public.roles;
+  asked_by_admin boolean;
+begin
+  if from_ip is not null then
+    answer := app.hit('codes address:' || app.scrambled(from_ip), 30, '10 minutes', '10 minutes');
+    if answer.wait_seconds > 0 then
+      return null;
+    end if;
+  end if;
+  login := app.find_login(typed);
+  answer := app.hit('codes:' || coalesce(login.user_id::text, app.scrambled(typed)), 3, '5 minutes', '5 minutes');
+  if answer.wait_seconds > 0 then
+    return null;
+  end if;
+  delete from app.limits where key = 'code tries:' || code_purpose || app.scrambled(typed);
+  -- An Admin who asked for a new password has made sure whose mailbox it is.
+  asked_by_admin := code_purpose = 'reset' and coalesce(login.reset_until > now(), false);
+  -- A password that an Admin chose is reset by an Admin.
+  if login.user_id is null
+    or (code_purpose = 'reset' and login.password_set_by is distinct from 'user' and not asked_by_admin)
+  then
+    return null;
+  end if;
+  -- When the second step is an emailed code, a mailbox alone would open everything.
+  role := app.role_of(login.user_id);
+  if not asked_by_admin and app.two_factor_applies(login.user_id, role) and (app.method_of(login.user_id) = 'email'
+    or (code_purpose = 'sign_in' and not role.two_factor_app))
+  then
+    return null;
+  end if;
+  update public.sign_in_codes set used_at = now()
+    where entity_id = login.entity_id and user_id = login.user_id and purpose = code_purpose and used_at is null;
+  insert into public.sign_in_codes (entity_id, user_id, purpose, code_hash)
+    values (login.entity_id, login.user_id, code_purpose, new_code_hash);
+  return (
+    select jsonb_build_object('email', login.email, 'first_name', first_name) from public.users where id = login.user_id);
+end $$;
+
+-- As before, and the way closes with the new password.
+create or replace function app.sign_in_changed() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  login public.user_logins;
+begin
+  select * into login from public.user_logins where auth_user_id = new.id;
+  if login.user_id is null then
+    return new;
+  end if;
+  if new.email is distinct from old.email then
+    raise exception 'forbidden';
+  end if;
+  if new.encrypted_password is distinct from old.encrypted_password then
+    if not login.force_password_reset and coalesce(login.new_password_until <= now(), true) then
+      raise exception 'forbidden';
+    end if;
+    update public.user_logins set password_set_by = 'user', force_password_reset = false, new_password_until = null,
+        reset_until = null
+      where user_id = login.user_id;
+    update public.sessions set ended_at = now() where user_id = login.user_id and ended_at is null;
+    delete from public.remembered_computers where user_id = login.user_id;
+    perform app.forget_tries(login);
+    perform app.write_audit(login.entity_id, login.user_id, 'Password changed', 'user', login.user_id, null, null);
+  end if;
+  return new;
+end $$;
+
+-- The person chooses a new password after their next sign-in, or with a code sent to them within a day. Nobody else learns it.
 create function public.user_new_password(person uuid) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   me constant public.users := app.need_right('masters.manage');
   asked constant public.users := app.sign_in_to_edit(me, person);
 begin
-  update public.user_logins l set force_password_reset = true where l.user_id = asked.id and l.auth_user_id is not null;
+  update public.user_logins l set force_password_reset = true, reset_until = now() + interval '1 day'
+    where l.user_id = asked.id and l.auth_user_id is not null;
   if not found then
     raise exception 'not_joined';
   end if;
@@ -609,8 +745,7 @@ declare
 begin
   delete from public.two_factor_methods m where m.user_id = asked.id;
   delete from public.backup_codes b where b.user_id = asked.id;
-  update public.sessions s set ended_at = now() where s.user_id = asked.id and s.ended_at is null;
-  delete from public.remembered_computers c where c.user_id = asked.id;
+  perform app.end_access(asked.id);
   perform app.write_audit(me.entity_id, me.id, 'Two-factor reset', 'user', asked.id, null, null, app.full_name(asked));
   return (select jsonb_build_object('email', l.email, 'first_name', asked.first_name)
     from public.user_logins l where l.user_id = asked.id);
@@ -654,13 +789,15 @@ begin
   return jsonb_build_object('first_name', asked.first_name, 'email', wanted);
 end $$;
 
--- Answers false for a wrong or an old code. An error would also undo the counting.
-create function public.user_email_finish(person uuid, code_hash text) returns boolean
+-- Answers nothing for a wrong or an old code, because an error would also undo the counting. Otherwise it says where the
+-- news goes: the old address, whose reader may know nothing of it.
+create function public.user_email_finish(person uuid, code_hash text) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   me constant public.users := app.need_right('masters.manage');
   asked public.users;
   sent public.sign_in_codes;
+  old_email text;
 begin
   if app.my_role_base() <> 'super_admin' then
     raise exception 'not_held';
@@ -670,13 +807,16 @@ begin
     where c.user_id = asked.id and c.purpose = 'new_email' and c.used_at is null and c.expires_at > now()
     returning c.* into sent;
   if sent.id is null or sent.tries > 3 or sent.code_hash <> user_email_finish.code_hash then
-    return false;
+    return null;
   end if;
   -- This code, and any that went to the old address.
   update public.sign_in_codes c set used_at = now() where c.user_id = asked.id and c.used_at is null;
+  update public.invitations i set cancelled_at = now()
+    where i.user_id = asked.id and i.used_at is null and i.cancelled_at is null;
+  select l.email into old_email from public.user_logins l where l.user_id = asked.id;
   update public.user_logins l set email = sent.new_email where l.user_id = asked.id;
   perform app.write_audit(me.entity_id, me.id, 'Email changed', 'user', asked.id, null, null, app.full_name(asked));
-  return true;
+  return jsonb_build_object('old_email', old_email, 'first_name', asked.first_name);
 exception when unique_violation then
   raise exception 'duplicate: email';
 end $$;
@@ -707,13 +847,15 @@ begin
   perform app.write_audit(me.entity_id, me.id, 'User deactivated', 'user', leaving.id, null, null, app.full_name(leaving));
 end $$;
 
-create function public.user_reactivate(person uuid) returns void
+-- `new_area` is for someone whose own place is gone.
+create function public.user_reactivate(person uuid, new_area uuid default null) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   me constant public.users := app.need_right('masters.manage');
   back public.users;
+  place public.areas;
 begin
-  perform app.hold_seats(me.entity_id);
+  perform app.hold_before_person(me, person);
   select u.* into back from public.users u
     where u.id = person and u.entity_id = me.entity_id and u.status = 'deactivated' for update;
   if back.id is null then
@@ -725,7 +867,15 @@ begin
   if back.has_work_login and not app.work_seat_free(me.entity_id) then
     raise exception 'seat_needed';
   end if;
-  update public.users u set status = case when exists (
+  if new_area is not null then
+    select a.* into place from public.areas a where a.id = new_area and a.entity_id = me.entity_id;
+    if place.id is null then
+      raise exception 'invalid: area';
+    end if;
+    back.area_id := place.id;
+    back.home_location_id := place.location_id;
+  end if;
+  update public.users u set area_id = back.area_id, home_location_id = back.home_location_id, status = case when exists (
       select from public.user_logins l where l.user_id = u.id and l.auth_user_id is null) then 'invited' else 'active' end
     where u.id = back.id;
   perform app.write_audit(me.entity_id, me.id, 'User reactivated', 'user', back.id, null, null, app.full_name(back));
@@ -824,7 +974,7 @@ end $$;
 
 grant execute on function
   public.users_list(), public.user_details(uuid), public.roles_to_give(), public.user_create(jsonb, text),
-  public.user_update(uuid, jsonb), public.user_deactivate(uuid), public.user_reactivate(uuid),
+  public.user_update(uuid, jsonb, text), public.user_deactivate(uuid), public.user_reactivate(uuid, uuid),
   public.invite_send(uuid, text), public.user_new_password(uuid), public.two_factor_reset(uuid),
   public.user_email_start(uuid, text, text), public.user_email_finish(uuid, text), public.scope_preview(jsonb),
   public.checklist(), public.checklist_tick(text), public.audit_list(text, uuid, int), public.audit_download(text)

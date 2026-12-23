@@ -19,9 +19,10 @@ import { Popup } from "./dialog";
 import { StatusMark } from "./marks";
 import { showToast } from "./toast";
 
-/** What saving answers: done, with a message of its own if it has one, or what to fix, field by field in words that say
+/** What saving answers: done, with a message of its own if it has one and with what still needs doing, or what to fix, field by field in words that say
  * how. */
-export type SaveResult = { ok: true; done?: string } | { ok: false; problem?: string; fields?: Record<string, string> };
+export type SaveResult =
+  { ok: true; done?: string; unfinished?: string } | { ok: false; problem?: string; fields?: Record<string, string> };
 
 /** What a form's own action answers. `typed` goes back into the boxes; a password never does. */
 export type FormAnswer = {
@@ -282,6 +283,7 @@ export function FormPopup(props: {
   const [saving, startSaving] = useTransition();
   const [typed, setTyped] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [unfinished, setUnfinished] = useState<{ words: string; data: FormData }>();
   const form = useRef<HTMLFormElement>(null);
   const lastField = useRef<HTMLElement>(null);
 
@@ -300,6 +302,8 @@ export function FormPopup(props: {
     lastField.current?.focus();
   };
 
+  const finish = (data: FormData) => (props.onSaved ? props.onSaved(data) : props.onClose());
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -313,12 +317,30 @@ export function FormPopup(props: {
       });
       // Shown when the boxes can be used again, not a moment before.
       if (!result.ok) return startSaving(() => setFailure(result));
-      if (props.onSaved) props.onSaved(data);
-      else props.onClose();
+      // It stays until it is closed, because someone has to do something about it.
+      const words = result.unfinished;
+      if (words) return startSaving(() => setUnfinished({ words, data }));
+      finish(data);
       showToast(result.done ?? (typeof props.done === "string" ? props.done : props.done(data)));
     });
   };
 
+  if (unfinished)
+    return (
+      <Popup key="unfinished" title={props.title} onClose={() => finish(unfinished.data)}>
+        <div className="bb">
+          <div className="ban" role="alert">
+            <StatusMark kind="warning" />
+            <span className="sp">{unfinished.words}</span>
+          </div>
+        </div>
+        <div className="bf">
+          <Button autoFocus onClick={() => finish(unfinished.data)}>
+            Close
+          </Button>
+        </div>
+      </Popup>
+    );
   return (
     <Popup title={props.title} note={props.note} wide={props.wide} onClose={close}>
       <form

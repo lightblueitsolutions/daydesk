@@ -91,6 +91,7 @@ export function ScopePicker({ name, start, choices, note, readOnly, counted }: P
               small
               look="quiet"
               icon="plus"
+              aria-label={one === "include" ? "Add someone to include" : "Add someone to leave out"}
               aria-expanded={adding === one}
               onClick={() => open(adding === one ? undefined : one)}
             >
