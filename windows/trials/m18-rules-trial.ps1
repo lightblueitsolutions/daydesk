@@ -148,6 +148,8 @@ try {
         Start-Process $chrome -ArgumentList ($common + "--user-data-dir=$env:TEMP\one" + "http://${slow}:8099/prices.html")
         Wait-For { (Get-Title) -like 'Orders*' } 20 | Out-Null
         $facts["later-$time"] = Wait-For { (Get-Title) -notlike 'Orders*' } 100
+        # The site hears of one try a minute for each rule (docs/device-messages.md), so the next one comes after it.
+        if ($time -eq 1) { Start-Sleep -Seconds 65 }
     }
     Wait-For { @(Get-Fires 'later').Count -ge 2 } 150 | Out-Null
     $facts.later = @(Get-Fires 'later' | ForEach-Object block)
