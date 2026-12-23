@@ -126,8 +126,8 @@ export function SummaryPage({ summary, day, today, team, page, children }: Props
                   value: productive === null ? "—" : `${productive}%`,
                   note: "of worked time, average",
                 },
-                // words-ok: the name of a flag, whatever a company calls its tasks
                 {
+                  // words-ok: the name of a flag, whatever a company calls its tasks
                   label: "Off-task flags",
                   mark: "danger",
                   value: flags?.found ?? "—",
