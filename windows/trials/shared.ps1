@@ -70,16 +70,27 @@ function Remove-Program {
     )
 }
 # What the stand-in server answers to a check-in, and what it was sent.
-function Set-Answer([int] $Version, [bool] $Record, $Screenshots = $null, $Commands = @(), [switch] $Interactive) {
+function Set-Answer([int] $Version, [bool] $Record, $Screenshots = $null, $Commands = @(), [switch] $Interactive, $Rules = $null, [int] $IdleAfter = 5) {
     $settings = @{ version = $Version; record = $Record }
     if ($Record) {
         $settings += @{
-            idleAfterMinutes = 5; company = $company; noticeVersion = 1; wholePcSignals = $true; accounts = @()
+            idleAfterMinutes = $IdleAfter; company = $company; noticeVersion = 1; wholePcSignals = $true; accounts = @()
             clipboard = [bool]$Interactive; privateMinutes = 60
             otherAccounts = @{ record = $true; mode = if ($Interactive) { 'interactive' } else { 'background' }; privateTime = [bool]$Interactive; screenshots = $Screenshots }
         }
+        if ($Rules) { $settings.otherAccounts.rules = @($Rules) }
     }
-    @{ settings = $settings; commands = @($Commands) } | ConvertTo-Json -Depth 6 | Out-File $answers -Encoding ascii
+    @{ settings = $settings; commands = @($Commands) } | ConvertTo-Json -Depth 8 | Out-File $answers -Encoding ascii
+}
+# Without the questions that Firefox asks the first time.
+function New-FirefoxProfile {
+    $fresh = Join-Path $env:TEMP 'three'
+    New-Item -ItemType Directory -Force $fresh | Out-Null
+    Set-Content (Join-Path $fresh 'user.js') @(
+        'termsofuse.bypassNotification', 'browser.shell.didSkipDefaultBrowserCheckOnFirstRun' | ForEach-Object { "user_pref(`"$_`", true);" }
+        'browser.preonboarding.enabled', 'browser.aboutwelcome.enabled', 'browser.shell.checkDefaultBrowser', 'datareporting.policy.dataSubmissionEnabled' |
+            ForEach-Object { "user_pref(`"$_`", false);" })
+    return $fresh
 }
 # PowerShell hands one thing back as itself, not as a list of one, so wrap each call in @( ) before counting.
 function Get-Uploads([string] $Part) { @(Get-Messages 'upload-batch' | ForEach-Object { $_.body.$Part } | Where-Object { $_ }) }

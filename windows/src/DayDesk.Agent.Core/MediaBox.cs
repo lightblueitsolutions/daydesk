@@ -23,7 +23,8 @@ public enum ShotReason
 /// <param name="Seconds">How long a clip is.</param>
 /// <param name="TextBytes">How long the text is that was read on it, or null when it wasn't read.</param>
 /// <param name="Print">The print job that a page is of.</param>
-/// <param name="After">The part of the outbox with that print job. The site must have it first.</param>
+/// <param name="After">The part of an outbox with that print job, or with the news that the rule fired. The site must have it first.</param>
+/// <param name="Fire">The time that a rule fired, when one asked for it.</param>
 public sealed record MediaItem(
     Guid Id,
     MediaKind Kind,
@@ -39,7 +40,8 @@ public sealed record MediaItem(
     long? TextBytes = null,
     Guid? Print = null,
     int Page = 0,
-    string? After = null);
+    string? After = null,
+    Guid? Fire = null);
 
 /// <summary>
 /// Pictures and clips that wait for the site, encrypted like the activity. When there is no room, the

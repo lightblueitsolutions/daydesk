@@ -37,6 +37,12 @@ public static class Words
         return text.ToString();
     }
 
+    /// <summary>Whether these words were read, in any capitals. Where a line ends, or how wide a gap is, says nothing.</summary>
+    public static bool AreIn(IEnumerable<string> lines, string words) =>
+        OnOneLine(words) is { Length: > 0 } wanted && OnOneLine(string.Join(' ', lines)).Contains(wanted, StringComparison.OrdinalIgnoreCase);
+
+    private static string OnOneLine(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
     /// <summary>What was copied, with its lines. Null when there is nothing to read in it.</summary>
     public static string? OfCopy(string? text, int longest)
     {

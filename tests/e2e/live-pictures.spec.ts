@@ -125,6 +125,8 @@ test("a tile that can't be opened says why", async ({ page }) => {
   await expect(tile("PC-001")).toBeEnabled();
   await expect(tile("PC-002")).toContainText("Can't be watched right now");
   await expect(tile("PC-002")).toBeDisabled();
+  await expect(tile("PC-004")).toContainText("Not monitored");
+  await expect(tile("PC-004")).toBeDisabled();
   await expect(tile("PC-012")).toContainText("Offline");
   await expect(tile("PC-012")).toBeDisabled();
   await expect(page.getByText("25 of 25 open in your company")).toBeVisible();

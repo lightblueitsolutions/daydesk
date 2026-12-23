@@ -10,6 +10,9 @@ public enum HelperEnd
 
     /// <summary>Windows is signing the person out.</summary>
     SigningOut,
+
+    /// <summary>An antivirus didn't let it start.</summary>
+    HeldBack,
 }
 
 /// <summary>
@@ -37,7 +40,7 @@ public sealed class HelperCare(TimeProvider time)
     public bool Ended(HelperEnd how)
     {
         _endedAt = time.GetTimestamp();
-        if (how != HelperEnd.Trouble)
+        if (how is not (HelperEnd.Trouble or HelperEnd.HeldBack))
         {
             _troubles = 0;
             _rest = TimeSpan.Zero;
@@ -47,6 +50,6 @@ public sealed class HelperCare(TimeProvider time)
         _troubles = time.GetElapsedTime(_startedAt) >= RanWell ? 1 : _troubles + 1;
         var rest = FirstRest * Math.Pow(2, Math.Min(_troubles - 1, 10));
         _rest = rest < LongestRest ? rest : LongestRest;
-        return _troubles >= TroubleUntilReported;
+        return how == HelperEnd.HeldBack || _troubles >= TroubleUntilReported;
     }
 }

@@ -36,7 +36,8 @@ internal sealed class AgentService : ServiceBase
         var facts = new PcFacts(Environment.MachineName, Environment.OSVersion.Version.ToString(), version, BootId());
         _server = new HttpServerConnection(new Uri(store.Server ?? Folders.DefaultServer));
         var outbox = new Outbox(Folders.Waiting, store.OutboxKey);
-        _loop = new AgentLoop(_server, store, TimeProvider.System, facts, store.EnrolmentCode ?? string.Empty, outbox);
+        var ruleNews = new Outbox(Folders.RuleNews, store.OutboxKey);
+        _loop = new AgentLoop(_server, store, TimeProvider.System, facts, store.EnrolmentCode ?? string.Empty, outbox, ruleNews);
         var logs = new LogDesk(TimeProvider.System, _loop.Clock, outbox);
         _loop.IsPrivate = logs.IsPrivate;
         try
@@ -52,13 +53,26 @@ internal sealed class AgentService : ServiceBase
         var recorder = _recorder = new Recorder(TimeProvider.System, loop.Clock, outbox);
         var pictures = new MediaBox(Folders.Pictures, store.OutboxKey);
         var desk = new CaptureDesk(TimeProvider.System, loop.Clock, pictures);
-        var sender = new MediaSender(_server, pictures, TimeProvider.System, loop.KeyFor, outbox.Has);
-        var prints = new PrintDesk(TimeProvider.System, loop.Clock, outbox, pictures);
+        var rules = new RuleDesk(TimeProvider.System, loop.Clock, ruleNews, TimeZones.Of) { Capture = desk.Ask, Said = _heartbeat.Nudge };
+        var talk = new AlertDesk(TimeProvider.System, loop.Clock, ruleNews)
+        {
+            Said = () =>
+            {
+                // Whoever says something waits for the answer.
+                loop.Hurry();
+                _heartbeat.Nudge();
+            },
+        };
+        loop.DisputesSent = talk.Sent;
+        var sender = new MediaSender(
+            _server, pictures, TimeProvider.System, loop.KeyFor, part => outbox.Has(part) || rules.IsPending(part) || ruleNews.Has(part));
+        var prints = new PrintDesk(TimeProvider.System, loop.Clock, outbox, pictures) { Used = rules.Used };
+        logs.Used = rules.Used;
         var live = new LiveDesk(TimeProvider.System, loop.Clock);
         var shower = new LiveSender(_server, live, TimeProvider.System, () => loop.IsCancelled ? null : store.DeviceKey);
         var wake = new WakeListener(() => loop.Wake, _heartbeat.Nudge);
-        var supervisor = _supervisor = new Supervisor(loop, recorder, desk, prints, logs, live, SiteLinks.Of(store.Server ?? Folders.DefaultServer), _heartbeat, _sending, _saying, _showing);
-        var watch = _watch = new PcWatch(loop, logs);
+        var supervisor = _supervisor = new Supervisor(loop, recorder, desk, prints, logs, rules, talk, live, store.Server ?? Folders.DefaultServer, SiteLinks.Of(store.Server ?? Folders.DefaultServer), _heartbeat, _sending, _saying, _showing);
+        var watch = _watch = new PcWatch(loop, logs, rules);
         loop.OldestPicture = () => pictures.Waiting().Min(i => (DateTimeOffset?)i.At);
         var farewell = new Farewell(
             _server, loop, TimeProvider.System, () => store.DeviceKey,
@@ -91,7 +105,7 @@ internal sealed class AgentService : ServiceBase
             Task.Run(() => _showing.RunAsync(stop => LiveAsync(shower.ShowAsync, stop), _stop.Token)),
             Task.Run(() => wake.RunAsync(_stop.Token)),
             Task.Run(() => watch.RunAsync(_stop.Token)),
-            Task.Run(() => TickAsync(loop, recorder, desk, prints, logs, watch, live, wake, supervisor, _saying, _showing, _stop.Token)));
+            Task.Run(() => TickAsync(loop, recorder, desk, prints, logs, rules, talk, watch, live, wake, supervisor, _saying, _showing, _stop.Token)));
     }
 
     /// <summary>Someone signed in or out, locked the PC, or another account came to the front.</summary>
@@ -204,7 +218,7 @@ internal sealed class AgentService : ServiceBase
         return TimeSpan.FromMinutes(1);
     }
 
-    private static async Task TickAsync(AgentLoop loop, Recorder recorder, CaptureDesk desk, PrintDesk prints, LogDesk logs, PcWatch watch, LiveDesk live, WakeListener wake, Supervisor supervisor, Pacer saying, Pacer showing, CancellationToken stop)
+    private static async Task TickAsync(AgentLoop loop, Recorder recorder, CaptureDesk desk, PrintDesk prints, LogDesk logs, RuleDesk rules, AlertDesk talk, PcWatch watch, LiveDesk live, WakeListener wake, Supervisor supervisor, Pacer saying, Pacer showing, CancellationToken stop)
     {
         using var second = new PeriodicTimer(TimeSpan.FromSeconds(1));
         var told = new Dictionary<string, string?>();
@@ -217,7 +231,9 @@ internal sealed class AgentService : ServiceBase
                 logs.Tick();
                 desk.Follow(loop.Asked, loop.RulesFor);
                 live.Follow(loop.Asked);
-                if (desk.Tick() | live.Tick())
+                rules.Follow(loop.Asked);
+                talk.Follow(loop.Asked);
+                if (rules.Tick() | talk.Tick() | desk.Tick() | live.Tick())
                 {
                     supervisor.LookAgain();
                 }
@@ -236,6 +252,8 @@ internal sealed class AgentService : ServiceBase
                 Tell("pictures", desk.Problem);
                 Tell("printing", prints.Problem);
                 Tell("logs of the PC", logs.Problem);
+                Tell("rules", rules.Problem);
+                Tell("alerts", talk.Problem);
                 Tell("watching the PC", watch.Problem);
                 Tell("live view", live.Problem);
                 Tell("wake-up", wake.Problem);
@@ -332,6 +350,9 @@ internal static class Folders
 
     /// <summary>What waits for the site.</summary>
     public static string Waiting { get; } = Path.Combine(Data, "waiting");
+
+    /// <summary>What rules did, which goes to the site on its own.</summary>
+    public static string RuleNews { get; } = Path.Combine(Data, "waiting-rules");
 
     public static string Pictures { get; } = Path.Combine(Data, "waiting-pictures");
 }

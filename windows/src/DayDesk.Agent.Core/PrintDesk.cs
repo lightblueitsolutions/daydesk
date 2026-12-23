@@ -23,6 +23,9 @@ public sealed class PrintDesk(TimeProvider time, ServerClock clock, Outbox outbo
     /// <summary>For the program's own log: what went wrong last.</summary>
     public string? Problem { get; private set; }
 
+    /// <summary>Called when a print job was noted. A rule may be about it.</summary>
+    public Action<WindowsAccount, UsbKind, string>? Used { get; set; }
+
     /// <param name="isPrivate">Whether a moment was in Private time.</param>
     public void Take(WindowsAccount account, PrintNews news, Func<DateTimeOffset, bool>? isPrivate = null)
     {
@@ -66,6 +69,7 @@ public sealed class PrintDesk(TimeProvider time, ServerClock clock, Outbox outbo
             {
                 jobsAt.Enqueue(time.GetTimestamp());
                 _jobs[news.Job] = new Job(account, print, part, time.GetTimestamp());
+                Used?.Invoke(account, UsbKind.Printing, print.Printer);
             }
         }
     }

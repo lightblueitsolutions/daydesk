@@ -13,7 +13,9 @@ internal enum BrowserKind
 /// What a browser's window shows. Address is null while it isn't known. IsPrivate is null when the browser
 /// doesn't say it for sure: then its title stays out.
 /// </summary>
-internal sealed record Page(string? Address, bool? IsPrivate);
+/// <param name="HasBox">Whether its address box was found.</param>
+/// <param name="IsEmpty">It is a blank page.</param>
+internal sealed record Page(string? Address, bool? IsPrivate, bool HasBox, bool IsEmpty = false);
 
 /// <summary>
 /// Reads the address and whether a window is private through Windows' own way for screen readers
@@ -86,7 +88,7 @@ internal sealed class Browsers
             }
 
             // The address of one page never stands beside the title of another for longer than a moment.
-            return known.Page is { } page && known.PageTitle != title && Since(known.ReadAt) > IsFresh ? page with { Address = null } : known.Page;
+            return known.Page is { } page && known.PageTitle != title && Since(known.ReadAt) > IsFresh ? page with { Address = null, IsEmpty = false } : known.Page;
         }
     }
 
@@ -131,10 +133,46 @@ internal sealed class Browsers
 
         // Asked each time. A name that says nothing for sure, because the title changes just now, changes nothing.
         known.IsPrivate = (known.Root is null ? null : PrivateWindow.Says(known.Root.Get(Property.Name) as string, title)) ?? known.IsPrivate;
-        var address = known.Address is null
-            ? null
-            : known.Box.Read(known.Address.Get(Property.Value) as string, known.Address.Get(Property.HasKeyboardFocus) is true, title);
-        return new Page(address, known.IsPrivate);
+        if (known.Address is not { } box)
+        {
+            return new Page(null, known.IsPrivate, HasBox: false);
+        }
+
+        var (text, hasFocus) = (box.Get(Property.Value) as string, box.Get(Property.HasKeyboardFocus) is true);
+        var address = known.Box.Read(text, hasFocus, title);
+        return new Page(address, known.IsPrivate, HasBox: true, IsEmpty: AddressBox.IsBlank(address, text, hasFocus, title));
+    }
+
+    /// <summary>
+    /// Opens another page in the tab in front, as a person would: the address goes into the address box, and then
+    /// Enter. Enter is pressed only when that box has the keyboard.
+    /// </summary>
+    public void Open(nint window, string address)
+    {
+        const int value = 10002;
+        IUIAutomationElement? box;
+        lock (_gate)
+        {
+            box = _known.GetValueOrDefault(window)?.Address;
+        }
+
+        if (box is null)
+        {
+            return;
+        }
+
+        box.SetFocus();
+        ((IUIAutomationValuePattern)box.GetCurrentPattern(value)).SetValue(address);
+        for (var tries = 0; tries < 10; tries++)
+        {
+            if (Front.GetForegroundWindow() == window && !Keyboard.IsHeld() && box.Get(Property.HasKeyboardFocus) is true && box.Get(Property.Value) as string == address)
+            {
+                Keyboard.PressEnter();
+                return;
+            }
+
+            Thread.Sleep(50);
+        }
     }
 
     /// <summary>Walks through the browser's own buttons and bars.</summary>
@@ -291,6 +329,25 @@ internal interface IUIAutomationElement
 
     [return: MarshalAs(UnmanagedType.Struct)]
     object? GetCurrentPropertyValue(int property);
+
+    void GetCurrentPropertyValueEx();
+
+    void GetCachedPropertyValue();
+
+    void GetCachedPropertyValueEx();
+
+    void GetCurrentPatternAs();
+
+    void GetCachedPatternAs();
+
+    [return: MarshalAs(UnmanagedType.IUnknown)]
+    object GetCurrentPattern(int pattern);
+}
+
+[ComImport, Guid("a94cd8b1-0844-4cd6-9d2d-640537ab39e9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IUIAutomationValuePattern
+{
+    void SetValue([MarshalAs(UnmanagedType.BStr)] string value);
 }
 
 [ComImport, Guid("14314595-b4bc-4055-95f2-58f2e42c9855"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

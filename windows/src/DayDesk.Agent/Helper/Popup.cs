@@ -10,7 +10,6 @@ internal class Popup : Form
     private const int Side = 12;
     private const int HeadHeight = 38;
     private const int FootHeight = 48;
-    private const int BoxHeight = 30;
     private const int UnderItsName = 6;
 
     private readonly int _width;
@@ -47,12 +46,28 @@ internal class Popup : Form
 
     protected Look Look { get; }
 
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            const int onTop = 0x00000008; // WS_EX_TOPMOST
+            var made = base.CreateParams;
+            if (ShowWithoutActivation)
+            {
+                // Windows Forms' own TopMost would take the keyboard all the same.
+                made.ExStyle |= onTop;
+            }
+
+            return made;
+        }
+    }
+
     protected float Zoom { get; private set; }
 
     protected Label AddText(string text, int before = 8, bool bold = false, Color? colour = null, bool isPoint = false)
     {
         var label = NewLabel(text, bold, colour);
-        _texts.Add(new Paragraph(label, before, bold, isPoint ? NewLabel("•", bold, colour) : null, Box: null));
+        _texts.Add(new Paragraph(label, before, bold, isPoint ? NewLabel("•", bold, colour) : null, Field: null));
         return label;
     }
 
@@ -61,7 +76,7 @@ internal class Popup : Form
     {
         var text = new MixedText();
         Take(text, bold: false, colour);
-        _texts.Add(new Paragraph(text, before, Bold: false, Point: null, Box: null));
+        _texts.Add(new Paragraph(text, before, Bold: false, Point: null, Field: null));
         text.Rescale(Zoom);
         return text;
     }
@@ -85,15 +100,22 @@ internal class Popup : Form
     }
 
     /// <summary>The prototype's field: a small label, and a box of 30 pixels under it.</summary>
-    protected ConsoleBox AddBox(string name, int longest)
+    /// <param name="isProse">For words. Without it the box is for a number or a code.</param>
+    protected ConsoleBox AddBox(string name, int longest, bool isProse = false)
     {
-        var box = new ConsoleBox(Look, name, longest);
-        box.Rescale(Zoom);
-        _body.Controls.Add(box);
         var label = NewLabel(name, bold: false, Look.InkMuted);
         label.Font = NameFont();
-        _texts.Add(new Paragraph(label, 12, Bold: false, Point: null, box));
-        return box;
+        return AddField(new ConsoleBox(Look, name, longest, isProse), before: 12, label);
+    }
+
+    /// <param name="name">A small label above it, or null.</param>
+    protected T AddField<T>(T field, int before, Label? name = null)
+        where T : IField
+    {
+        field.Rescale(Zoom);
+        _body.Controls.Add(field.Control);
+        _texts.Add(new Paragraph(name, before, Bold: false, Point: null, field));
+        return field;
     }
 
     protected Button AddButton(string text, bool primary, Action pressed)
@@ -154,9 +176,20 @@ internal class Popup : Form
             right -= Px(8);
         }
 
-        AccessibleDescription = string.Join('\n', _texts.Where(t => t.Label.Text.Length > 0 && !(t.Box is { } box && _away.Contains(box))).Select(t => t.Label.Text));
+        AccessibleDescription = string.Join('\n', _texts.Where(IsWanted).Select(t => t.Label?.Text).OfType<string>());
         ResumeLayout();
         Invalidate();
+    }
+
+    /// <summary>For a window that stands on the taskbar: its foot stays where it is.</summary>
+    protected void ArrangeUpwards()
+    {
+        var foot = Bottom;
+        Arrange();
+        if (IsHandleCreated && Visible)
+        {
+            Top += foot - Bottom;
+        }
     }
 
     /// <summary>The window came to a screen with another scale, or the scale of this one was changed.</summary>
@@ -165,14 +198,18 @@ internal class Popup : Form
         Zoom = scale;
         foreach (var text in _texts)
         {
-            text.Label.Font = text.Box is null ? FontOf(text.Bold) : NameFont();
-            (text.Label as MixedText)?.Rescale(scale);
-            if (text.Point is { } point)
+            if (text.Label is { } label)
             {
-                point.Font = text.Label.Font;
+                label.Font = text.Field is null ? FontOf(text.Bold) : NameFont();
+                (label as MixedText)?.Rescale(scale);
             }
 
-            text.Box?.Rescale(scale);
+            if (text.Point is { } point)
+            {
+                point.Font = FontOf(text.Bold);
+            }
+
+            text.Field?.Rescale(scale);
         }
 
         foreach (var button in _buttons)
@@ -253,31 +290,41 @@ internal class Popup : Form
     private int PlaceTexts(int inside)
     {
         var y = 0;
-        foreach (var (label, before, _, point, box) in _texts)
+        foreach (var text in _texts)
         {
-            label.Visible = label.Text.Length > 0 && (box is null || !_away.Contains(box));
-            if (label.Text.Length == 0 || (box is not null && _away.Contains(box)))
+            var (label, before, _, point, field) = text;
+            var isWanted = IsWanted(text);
+            label?.Visible = isWanted;
+            if (!isWanted)
             {
                 continue;
             }
 
             var left = Px(Side + (point is null ? 0 : 24));
             var room = inside - left - Px(Side);
-            var height = (label as MixedText)?.HeightFor(room) ?? TextRenderer.MeasureText(
-                label.Text, label.Font, new Size(room, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
             y += Px(before);
-            label.SetBounds(left, y, room, height);
-            point?.SetBounds(left - Px(10), y, Px(10), height);
-            y += height;
-            if (box is not null)
+            if (label is not null)
             {
-                box.SetBounds(left, y + Px(UnderItsName), room, Px(BoxHeight));
-                y += Px(UnderItsName + BoxHeight);
+                var height = (label as MixedText)?.HeightFor(room) ?? TextRenderer.MeasureText(
+                    label.Text, label.Font, new Size(room, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
+                label.SetBounds(left, y, room, height);
+                point?.SetBounds(left - Px(10), y, Px(10), height);
+                y += height + (field is null ? 0 : Px(UnderItsName));
+            }
+
+            if (field is not null)
+            {
+                var height = field.HeightFor(room);
+                field.Control.SetBounds(left, y, room, height);
+                y += height;
             }
         }
 
         return y + Px(Side);
     }
+
+    /// <summary>A text without words takes no place, and neither does a field that isn't needed now.</summary>
+    private bool IsWanted(Paragraph text) => text.Field is { } field ? !_away.Contains(field.Control) : text.Label?.Text.Length > 0;
 
     protected int Px(float pixels) => (int)Math.Round(pixels * Zoom);
 
@@ -327,7 +374,7 @@ internal class Popup : Form
         }
     }
 
-    private sealed record Paragraph(Label Label, int Before, bool Bold, Label? Point, ConsoleBox? Box);
+    private sealed record Paragraph(Label? Label, int Before, bool Bold, Label? Point, IField? Field);
 }
 
 /// <summary>The prototype's button: square corners, a thin border, and a ring when the keyboard is on it.</summary>

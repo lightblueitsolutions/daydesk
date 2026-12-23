@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Text.Json;
 
 namespace DayDesk.Agent.Core;
@@ -141,9 +142,13 @@ public sealed class HttpServerConnection : IServerConnection, IDisposable
         catch (Exception problem) when (problem is HttpRequestException or JsonException
             || (problem is TaskCanceledException && !cancel.IsCancellationRequested))
         {
-            throw new ServerUnreachableException("The server could not be reached.", problem);
+            throw new ServerUnreachableException("The server could not be reached.", problem) { IsHeldBack = IsHeldBack(problem) };
         }
     }
+
+    /// <summary>Windows says "access denied" to a program that its firewall doesn't let out, and to no other.</summary>
+    public static bool IsHeldBack(Exception? problem) =>
+        problem is SocketException { SocketErrorCode: SocketError.AccessDenied } || (problem?.InnerException is { } inner && IsHeldBack(inner));
 
     /// <summary>Says each time when the next part of the file is fetched.</summary>
     private sealed class WatchedStream(Stream file, Action goesOn) : Stream

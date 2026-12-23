@@ -12,14 +12,15 @@ internal sealed class PcWatch : IDisposable
 
     private readonly AgentLoop _loop;
     private readonly LogDesk _logs;
+    private readonly RuleDesk _rules;
     private readonly UsbStorage _storage = new();
     private readonly SignInWatch _signIns;
     private (SignInFailure What, long At)? _last;
     private string? _problem;
 
-    public PcWatch(AgentLoop loop, LogDesk logs)
+    public PcWatch(AgentLoop loop, LogDesk logs, RuleDesk rules)
     {
-        (_loop, _logs) = (loop, logs);
+        (_loop, _logs, _rules) = (loop, logs, rules);
         _signIns = new SignInWatch(SignInFailed);
     }
 
@@ -74,6 +75,9 @@ internal sealed class PcWatch : IDisposable
             _last = (what, now);
         }
 
-        _logs.SignInFailed(what.KnownName, _loop.AccountInUse is not null, _loop.MayNoteSignIns);
+        if (_logs.SignInFailed(what.KnownName, _loop.AccountInUse is not null, _loop.MayNoteSignIns))
+        {
+            _rules.SignInFailed();
+        }
     }
 }

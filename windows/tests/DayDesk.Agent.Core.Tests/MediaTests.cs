@@ -463,6 +463,205 @@ public sealed class MediaTests : IDisposable
 
     // ---- on the PC
 
+    // ---- what rules ask for (M17)
+
+    private static RuleCapture Of(RuleDo what, string? after = "part") => new(Asha, Guid.NewGuid(), what, after);
+
+    private List<MediaItem> OfRule(Guid fire) => [.. _box.Waiting().Where(i => i.Fire == fire)];
+
+    [Fact]
+    public void A_rule_has_one_picture_of_each_screen_or_one_each_minute()
+    {
+        _desk.SetFront(At(Asha), Every5);
+        Live(10, Asha);
+        var (one, more) = (Of(new RuleDo(Screenshot: true)), Of(new RuleDo(Screenshots: 3), after: null));
+        _desk.Ask(one);
+        _desk.Ask(more);
+        Live(600, Asha);
+        var first = OfRule(one.Fire);
+        Assert.Equal([1, 2], first.Select(s => s.Screen));
+        Assert.All(first, s => Assert.Equal((ShotReason.Rule, "part"), (s.Reason, s.After)));
+        Assert.InRange(first[0].At, Start.AddSeconds(11), Start.AddSeconds(12));
+        var others = OfRule(more.Fire);
+        Assert.Equal((6, null), (others.Count, others[0].After));
+        Assert.True(others[^1].At - others[0].At is { TotalSeconds: >= 110 and <= 130 });
+
+        // The scheduled ones go on as before.
+        Assert.Equal(6, _box.Waiting().Count(i => i.Reason == ShotReason.Schedule));
+    }
+
+    [Fact]
+    public void A_picture_for_a_rule_that_doesnt_come_is_tried_again_and_only_of_that_person()
+    {
+        _desk.SetFront(At(Asha), Every5);
+        Live(10, Asha);
+        var ask = Of(new RuleDo(Screenshot: true));
+        _desk.Ask(ask);
+        Live(25, Asha, brings: false);
+        Live(1, Asha);
+        Assert.Equal(2, OfRule(ask.Fire).Count);
+
+        var late = Of(new RuleDo(Screenshots: 2, Record: 1));
+        _desk.SetFront(At(Ravi), Every5);
+        _desk.Ask(late);
+        Live(300, Ravi);
+        _desk.SetFront(At(Asha), Every5);
+        Live(60, Asha);
+        Assert.Empty(OfRule(late.Fire));
+        Assert.Null(_desk.OrdersFor(Asha).Clip);
+    }
+
+    [Fact]
+    public void A_picture_that_was_asked_for_and_that_of_a_rule_come_one_after_the_other()
+    {
+        _desk.SetFront(At(Asha), Every5);
+        Live(10, Asha);
+        var command = new AgentCommand(AgentCommand.CaptureNow, Guid.NewGuid(), Screen: 1);
+        var ask = Of(new RuleDo(Screenshot: true));
+        _desk.Ask(ask);
+        Hear(command);
+        var orders = new List<ShotOrder>();
+        for (var i = 0; i < 20; i++)
+        {
+            // The helper takes 3 seconds for each.
+            Live(1, Asha, brings: false);
+            if (_desk.OrdersFor(Asha).Shot is { } order && orders.LastOrDefault() != order)
+            {
+                orders.Add(order);
+            }
+
+            if (i % 3 == 2 && orders.LastOrDefault() is { } old)
+            {
+                _desk.Take(Asha, new TakenPicture(old.Id, 1, false, WebP(), WebP(500)));
+            }
+        }
+
+        Assert.InRange(orders.Count, 2, 3);
+        Assert.Single(_box.Waiting(), i => i.Id == command.Id);
+        Assert.Single(OfRule(ask.Fire));
+    }
+
+    [Theory]
+    [InlineData("off")]
+    [InlineData("Private time")]
+    public void A_rule_takes_nothing_where_nothing_may_be_taken(string why)
+    {
+        _desk.SetFront(At(Asha), why == "off" ? Off : Every5);
+        _desk.Ask(Of(new RuleDo(Screenshots: 5, Record: 2)));
+        if (why != "off")
+        {
+            _desk.Forget(Asha);
+        }
+
+        Live(10, Asha);
+        _desk.SetFront(At(Asha), Every5);
+        Live(100, Asha, brings: why == "off");
+        Assert.Null(_desk.OrdersFor(Asha).Clip);
+        Assert.DoesNotContain(_box.Waiting(), i => i.Reason == ShotReason.Rule && why != "off");
+    }
+
+    [Fact]
+    public void A_clip_for_a_rule_has_an_id_of_its_own_and_the_screen_that_the_helper_names()
+    {
+        _desk.SetFront(At(Asha), Every5);
+        var ask = Of(new RuleDo(Record: 2));
+        _desk.Ask(ask);
+        Live(1, Asha);
+        var order = _desk.OrdersFor(Asha).Clip!;
+        Assert.Equal((0, 120), (order.Screen, order.Seconds));
+        Assert.NotEqual(ask.Fire, order.Id);
+        _desk.Take(Asha, new ClipNews(order.Id, Began: true, Screen: 2));
+        Live(120, Asha);
+        _desk.Take(Asha, new ClipNews(order.Id, Bytes: [1, 2], IsLast: true, Seconds: 120));
+        var clip = Assert.Single(OfRule(ask.Fire), i => i.Kind == MediaKind.Clip);
+        Assert.Equal((2, 120, ShotReason.Rule, "part"), (clip.Screen, clip.Seconds, clip.Reason, clip.After));
+        Live(30, Asha);
+        Assert.Null(_desk.OrdersFor(Asha).Clip);
+    }
+
+    [Theory]
+    [InlineData(200, 40, 30, 90)]
+    [InlineData(200, 12, 12, 72)]
+    [InlineData(200, 0, 0, 60)]
+    public void A_clip_about_words_begins_half_a_minute_before_them_when_there_are_pictures(int after, int held, int before, int seconds)
+    {
+        _desk.SetFront(At(Asha), Every5);
+        Live(after, Asha);
+        var ask = Of(new RuleDo(Record: 1)) with { Before = 30 };
+        _desk.Ask(ask);
+        Live(1, Asha);
+        var order = _desk.OrdersFor(Asha).Clip!;
+        Assert.Equal((60, 30), (order.Seconds, order.Before));
+        var began = _time.GetUtcNow();
+        _desk.Take(Asha, new ClipNews(order.Id, Began: true, Screen: 1, Before: held));
+        Live(60, Asha);
+        _desk.Take(Asha, new ClipNews(order.Id, Bytes: [1, 2], IsLast: true, Seconds: 60 + before));
+        var clip = Assert.Single(OfRule(ask.Fire), i => i.Kind == MediaKind.Clip);
+        Assert.Equal((began.AddSeconds(-before), seconds), (clip.At, clip.Seconds));
+    }
+
+    [Fact]
+    public void Nothing_from_the_minute_in_which_this_person_came_or_screenshots_began_opens_a_clip()
+    {
+        // The site refuses a clip that touches a minute of someone else, or of Private time.
+        _desk.SetFront(At(Ravi), Every5);
+        Live(100, Ravi);
+        _desk.SetFront(At(Asha), Off);
+        Live(100, Asha);
+        _desk.SetFront(At(Asha), Every5);
+        var came = _time.GetUtcNow();
+        var whole = 60 - came.Second;
+        Live(whole + 9, Asha);
+        _desk.Ask(Of(new RuleDo(Record: 1)) with { Before = 30 });
+        Live(1, Asha);
+        Assert.Equal(10, _desk.OrdersFor(Asha).Clip!.Before);
+
+        _desk.SetFront(At(Ravi), Every5);
+        Live(1, Ravi);
+        _desk.SetFront(At(Ravi), Every5);
+        _desk.Ask(new RuleCapture(Ravi, Guid.NewGuid(), new RuleDo(Record: 1), null, Before: 30));
+        Live(1, Ravi);
+        Assert.Equal(0, _desk.OrdersFor(Ravi).Clip?.Before ?? 0);
+    }
+
+    [Theory]
+    [InlineData(40, true)]
+    [InlineData(110, false)]
+    public void A_clip_for_a_rule_waits_for_the_one_before_it_as_long_as_the_site_takes_it(int seconds, bool isMade)
+    {
+        Begin();
+        _desk.Ask(Of(new RuleDo(Record: 1)));
+        Live(seconds, Asha);
+        Hear(_record with { Stop = true });
+        Live(1, Asha);
+        Bring(seconds, "all");
+        Live(2, Asha);
+        Assert.Equal(isMade, _desk.OrdersFor(Asha).Clip is not null);
+    }
+
+    [Fact]
+    public async Task What_a_rule_asked_for_names_the_fire_and_goes_after_it()
+    {
+        _desk.SetFront(At(Asha), Every5);
+        var ask = Of(new RuleDo(Screenshot: true, Record: 1));
+        _desk.Ask(ask);
+        Live(1, Asha);
+        var order = _desk.OrdersFor(Asha).Clip!;
+        _desk.Take(Asha, new ClipNews(order.Id, Began: true, Screen: 1));
+        Live(60, Asha);
+        _desk.Take(Asha, new ClipNews(order.Id, Bytes: [1, 2], IsLast: true, Seconds: 60));
+        Assert.Equal(3, OfRule(ask.Fire).Count);
+        var waits = true;
+        var sender = new MediaSender(_server, _box, _time, _ => StandInServer.IssuedKey, part => part == "part" && waits);
+        await sender.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(3, _box.Waiting().Count);
+        waits = false;
+        await sender.RunOnceAsync(CancellationToken.None);
+        Assert.Empty(_box.Waiting());
+        Assert.Equal(2, _server.LinksAsked.OfType<UploadLinkRequest>().Count(r => r.Fire == ask.Fire && r.Reason == ShotReason.Rule));
+        Assert.Equal(ask.Fire, Assert.Single(_server.LinksAsked.OfType<ClipLinkRequest>()).Fire);
+    }
+
     [Fact]
     public void What_waits_can_only_be_read_with_the_programs_key_and_only_whole()
     {

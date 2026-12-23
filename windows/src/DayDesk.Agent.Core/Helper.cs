@@ -9,7 +9,8 @@ public sealed record SignedIn(int Session, WindowsAccount Account, bool InFront,
 /// </summary>
 public sealed record HelperOrders(
     bool Capture, NoticeOrder? Notice, ShotOrder? Shot = null, ClipOrder? Clip = null, IReadOnlyList<LiveOrder>? Live = null,
-    bool Prints = false, bool Clipboard = false, bool Scans = false, bool Tray = false, PrivateOrder? Private = null, SiteLinks? Links = null);
+    bool Prints = false, bool Clipboard = false, bool Scans = false, bool Tray = false, PrivateOrder? Private = null, SiteLinks? Links = null,
+    RuleOrders? Rules = null, TalkOrders? Talk = null);
 
 /// <summary>For the window about Private time. Minutes is how long it was on today, and Most what the company allows in a day.</summary>
 public sealed record PrivateOrder(bool IsOn, int Minutes, int? Most);
@@ -23,8 +24,8 @@ public sealed record ScanNews(string Scanner, string? App = null, string? File =
 /// <summary>Take one picture of this screen, or of each screen when it is 0. It is an order once for each id.</summary>
 public sealed record ShotOrder(Guid Id, int Screen, bool Blur);
 
-/// <summary>Make a clip of this screen that becomes so long in all. When the order goes away the clip ends, and what there is counts.</summary>
-public sealed record ClipOrder(Guid Id, int Screen, int Seconds, bool Blur);
+/// <summary>Make a clip of this screen, or of the one with the window in front when it is 0, that becomes so long in all. When the order goes away the clip ends, and what there is counts. Before is how many seconds from before it may open with, when there are pictures of them.</summary>
+public sealed record ClipOrder(Guid Id, int Screen, int Seconds, bool Blur, int Before = 0);
 
 /// <summary>
 /// Let this screen be seen for as long as the order is there, as video or as fresh pictures. A new OfferNo is
@@ -54,10 +55,10 @@ public sealed record PrintedPage(Guid Job, int Page, byte[] Picture);
 /// <summary>
 /// How the clip of this order goes. Began comes first. Then, once it is over, its bytes come in pieces from
 /// number 0 on, and the last one says how long it is and what could be read on it. Failed means that there will be none,
-/// and Problem says why, for the program's own log.
+/// and Problem says why, for the program's own log. Began names the screen that it is of, and Before says how many seconds it opens with from before that moment.
 /// </summary>
 public sealed record ClipNews(Guid Order, bool Began = false, bool Failed = false, int Number = 0, byte[]? Bytes = null, bool IsLast = false, int Seconds = 0, string? Problem = null,
-    string? Text = null);
+    string? Text = null, int Screen = 0, int Before = 0);
 
 /// <summary>
 /// What the helper tells the service. One part is filled in each time, or none: then it only says
@@ -78,4 +79,10 @@ public sealed record HelperReport(
     PrintedPage? Page = null,
     CopyNews? Copied = null,
     ScanNews? Scan = null,
-    bool? Private = null);
+    bool? Private = null,
+    BlockNews? Block = null,
+    WordNews? Word = null,
+    WarnAnswer? Warned = null,
+    AlertNews? Alert = null,
+    IdleNews? Idle = null,
+    SteadyNews? Steady = null);

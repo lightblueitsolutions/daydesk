@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using DayDesk.Agent.Core;
 
 namespace DayDesk.Agent.Helper;
 
@@ -21,6 +22,7 @@ internal sealed partial class InputCounter : NativeWindow, IDisposable
     /// <summary>Only to count a key that stays down once: Windows repeats it many times a second.</summary>
     private readonly HashSet<int> _down = [];
     private readonly Lock _gate = new();
+    private readonly SteadyWatch? _steady;
     private int _keys;
     private int _clicks;
     private bool _mouse;
@@ -31,8 +33,10 @@ internal sealed partial class InputCounter : NativeWindow, IDisposable
     private bool _isUnheard;
     private bool _isOn;
 
-    public InputCounter()
+    /// <param name="steady">Hears when something was moved, clicked or pressed, to notice a pace that no hand has.</param>
+    public InputCounter(SteadyWatch? steady = null)
     {
+        _steady = steady;
         const nint messagesOnly = -3;
         CreateHandle(new CreateParams { Parent = messagesOnly });
     }
@@ -86,6 +90,8 @@ internal sealed partial class InputCounter : NativeWindow, IDisposable
             _isUnheard = false;
             if (isUnheard)
             {
+                // It can have been a key.
+                _steady?.Pressed(Now());
                 // Windows doesn't say what is typed into a window with administrator rights, only that
                 // someone is there. One key a minute says so too, and never makes a typing speed.
                 if (place != _lastPlace)
@@ -120,14 +126,24 @@ internal sealed partial class InputCounter : NativeWindow, IDisposable
             var size = LargestMessage;
             if (GetRawInputData(m.LParam, contents, bytes, ref size, HeaderSize) > HeaderSize)
             {
-                Count(new ReadOnlySpan<byte>(bytes, LargestMessage));
+                Count(new ReadOnlySpan<byte>(bytes, LargestMessage), WhenSent());
             }
         }
 
         base.WndProc(ref m);
     }
 
-    internal void Count(ReadOnlySpan<byte> message)
+    /// <summary>On the stopwatch by which the pace is judged.</summary>
+    public static TimeSpan Now() => TimeSpan.FromMilliseconds(Environment.TickCount64);
+
+    /// <summary>When the message on hand was sent. This thread can be busy for a while before it reads one.</summary>
+    private static TimeSpan WhenSent()
+    {
+        var now = Environment.TickCount64;
+        return TimeSpan.FromMilliseconds(now - Math.Max(0, unchecked((int)now - GetMessageTime())));
+    }
+
+    internal void Count(ReadOnlySpan<byte> message, TimeSpan at = default)
     {
         const int mouse = 0;
         const int keyboard = 1;
@@ -140,10 +156,27 @@ internal sealed partial class InputCounter : NativeWindow, IDisposable
                 case mouse:
                     // Left, right, middle and the two at the side, each as it goes down.
                     const int goingDown = 0x1 | 0x4 | 0x10 | 0x40 | 0x100;
-                    _clicks += int.PopCount(BitConverter.ToUInt16(body[4..]) & goingDown);
+                    var clicks = int.PopCount(BitConverter.ToUInt16(body[4..]) & goingDown);
+                    _clicks += clicks;
+                    if (clicks > 0)
+                    {
+                        _steady?.Clicked(at);
+                    }
+
+                    if (BitConverter.ToInt32(body[12..]) != 0 || BitConverter.ToInt32(body[16..]) != 0)
+                    {
+                        _steady?.Moved(at);
+                    }
+
                     _mouse |= BitConverter.ToInt32(body[12..]) != 0 || BitConverter.ToInt32(body[16..]) != 0 || BitConverter.ToUInt16(body[4..]) != 0;
                     break;
                 case keyboard:
+                    if ((BitConverter.ToUInt16(body[2..]) & 1) == 0)
+                    {
+                        // Any key, also one that types nothing.
+                        _steady?.Pressed(at);
+                    }
+
                     CountKey(BitConverter.ToUInt16(body), BitConverter.ToUInt16(body[2..]), BitConverter.ToUInt16(body[6..]));
                     break;
             }
@@ -178,6 +211,9 @@ internal sealed partial class InputCounter : NativeWindow, IDisposable
         var info = new LastInputInfo { Size = Marshal.SizeOf<LastInputInfo>() };
         return GetLastInputInfo(ref info) ? info.Tick : 0;
     }
+
+    [LibraryImport("user32.dll")]
+    private static partial int GetMessageTime();
 
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using DayDesk.Agent.Core;
 using DayDesk.Agent.Helper;
 using SkiaSharp;
@@ -101,7 +102,7 @@ public sealed class PicturesTests
             }
 
             return Task.CompletedTask;
-        });
+        }, new LastPictures());
         var order = new ClipOrder(Guid.NewGuid(), Screen: 1, Seconds: 60, Blur: false);
         maker.Follow(order);
         await Task.Delay(2500, TestContext.Current.CancellationToken);
@@ -120,6 +121,53 @@ public sealed class PicturesTests
     }
 
     [Fact]
+    public async Task A_clip_about_words_opens_with_what_was_on_the_screen_before()
+    {
+        using var last = new LastPictures();
+        last.Take(isWanted: true);
+        await Task.Delay(5000, TestContext.Current.CancellationToken);
+        last.Take(isWanted: false);
+        Assert.InRange(last.Of(1, TimeSpan.FromSeconds(30)).Count, 3, 6);
+        Assert.Empty(last.Of(2, TimeSpan.FromSeconds(30)));
+        var oldest = last.Of(1, TimeSpan.FromSeconds(30))[0].TakenAt;
+        long begunAt = 0;
+
+        var (begun, all) = await MakeAsync(new ClipOrder(Guid.NewGuid(), Screen: 1, Seconds: 2, Blur: true, Before: 30));
+        // Everything since the oldest picture, however long this PC takes to begin a film.
+        var since = (int)Math.Ceiling(Stopwatch.GetElapsedTime(oldest, begunAt).TotalSeconds);
+        Assert.InRange(since, 4, 30);
+        Assert.InRange(begun.Before, since - 1, since);
+        Assert.InRange(all.Seconds, begun.Before + 1, begun.Before + 3);
+        Assert.Equal(0, (await MakeAsync(new ClipOrder(Guid.NewGuid(), Screen: 1, Seconds: 1, Blur: false))).Began.Before);
+        last.Forget();
+        Assert.Empty(last.Of(1, TimeSpan.FromSeconds(30)));
+
+        async Task<(ClipNews Began, ClipNews Last)> MakeAsync(ClipOrder order)
+        {
+            var news = new ConcurrentQueue<ClipNews>();
+            var over = new TaskCompletionSource();
+            new ClipMaker(n =>
+            {
+                if (n.Began && begunAt == 0)
+                {
+                    begunAt = Stopwatch.GetTimestamp();
+                }
+
+                news.Enqueue(n);
+                if (n.IsLast || n.Failed)
+                {
+                    over.TrySetResult();
+                }
+
+                return Task.CompletedTask;
+            }, last).Follow(order);
+            await over.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+            Assert.All(news, n => Assert.False(n.Failed, n.Problem));
+            return (news.First(), news.Last());
+        }
+    }
+
+    [Fact]
     public async Task A_clip_of_a_screen_that_isnt_there_fails_and_says_so()
     {
         var said = new TaskCompletionSource<ClipNews>();
@@ -127,7 +175,7 @@ public sealed class PicturesTests
         {
             said.TrySetResult(n);
             return Task.CompletedTask;
-        }).Follow(new ClipOrder(Guid.NewGuid(), Screen: 9, Seconds: 2, Blur: false));
+        }, new LastPictures()).Follow(new ClipOrder(Guid.NewGuid(), Screen: 9, Seconds: 2, Blur: false));
         Assert.True((await said.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).Failed);
     }
 

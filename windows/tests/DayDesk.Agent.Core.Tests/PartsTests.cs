@@ -78,6 +78,22 @@ public sealed class PartsTests
         care.Started();
         time.Advance(TimeSpan.FromMinutes(30));
         Assert.False(care.Ended(HelperEnd.Trouble));
+
+        // An antivirus that holds it back is no trouble of its own.
+        Assert.True(care.Ended(HelperEnd.HeldBack));
+        Assert.False(care.MayStart);
+        time.Advance(TimeSpan.FromSeconds(20));
+        Assert.True(care.MayStart);
+    }
+
+    [Theory]
+    [InlineData(System.Net.Sockets.SocketError.AccessDenied, true)]
+    [InlineData(System.Net.Sockets.SocketError.HostUnreachable, false)]
+    [InlineData(System.Net.Sockets.SocketError.TimedOut, false)]
+    public void Only_a_firewall_says_that_the_program_may_not_go_out(System.Net.Sockets.SocketError why, bool isHeldBack)
+    {
+        var problem = new HttpRequestException("No way out.", new System.Net.Sockets.SocketException((int)why));
+        Assert.Equal(isHeldBack, HttpServerConnection.IsHeldBack(problem));
     }
 
     [Fact]

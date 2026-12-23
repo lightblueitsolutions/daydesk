@@ -595,7 +595,13 @@ type Wall = {
   all: number;
   found: number;
   places: { id: string; name: string }[];
-  pcs: { number: string; who: string | null; mayWatch: boolean; shot: { thumb_path: string } | null }[];
+  pcs: {
+    number: string;
+    who: string | null;
+    mayWatch: boolean;
+    notMonitored: boolean;
+    shot: { thumb_path: string } | null;
+  }[];
 };
 describe("the wall", () => {
   const wall = (query: Query, by: Person, place: string | null = null) =>
@@ -645,6 +651,24 @@ describe("the wall", () => {
       expect(await shared(owner)).toMatchObject({ shot: { thumb_path: "b.webp" } });
       await signedIn(query, a, a.pcs.stores, "other", outsider);
       expect(await shared(lead)).toMatchObject({ who: null, mayWatch: false });
+    });
+  });
+
+  it("says when whoever is at a PC isn't monitored, only to a reader who sees them", async () => {
+    await withCustomer(async (query, a) => {
+      const { owner, lead, employee } = a.people;
+      await allow(query, lead, "live.start");
+      const of = async (by: Person, number: string) => (await wall(query, by)).pcs.find((pc) => pc.number === number);
+      expect(await of(owner, "PC-001")).toMatchObject({ mayWatch: true, notMonitored: false });
+      await query("update public.users set is_monitored = false where id = $1", [employee.id]);
+      expect(await of(owner, "PC-001")).toMatchObject({ mayWatch: false, notMonitored: true });
+
+      await forSeveral(query, a);
+      expect(await of(owner, "PC-002")).toMatchObject({ notMonitored: false });
+      await signedIn(query, a, a.pcs.stores, "asha", employee);
+      expect(await of(owner, "PC-002")).toMatchObject({ who: null, mayWatch: false, notMonitored: true });
+      await query("delete from public.team_members where user_id = $1", [employee.id]);
+      expect((await wall(query, lead)).pcs.filter((pc) => pc.notMonitored)).toEqual([]);
     });
   });
 

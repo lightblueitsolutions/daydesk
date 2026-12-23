@@ -7,6 +7,8 @@ export type WallPc = Pc & {
   who: string | null;
   /** Whether the reader may see whoever is at the PC now. */
   mayWatch: boolean;
+  /** The reader sees whoever is at the PC, and that person isn't monitored. */
+  notMonitored: boolean;
   /** Screenshots are off for whoever is there. */
   shotsOff: boolean;
   shot: {

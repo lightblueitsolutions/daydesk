@@ -119,14 +119,15 @@ public sealed record PcLogs(
     IReadOnlyList<Copied>? Clipboard = null,
     IReadOnlyList<Connection>? Network = null,
     IReadOnlyList<FailedSignIn>? SignIns = null,
-    IReadOnlyList<PrivateSpan>? PrivateTimes = null)
+    IReadOnlyList<PrivateSpan>? PrivateTimes = null,
+    IReadOnlyList<SteadyInput>? Steady = null)
 {
     /// <summary>So many of each list go in one batch.</summary>
     public const int Most = 500;
 
     [JsonIgnore]
     public IEnumerable<IPcLog> All =>
-        ((IEnumerable<IPcLog>?[])[Prints, Usb, Scans, Clipboard, Network, SignIns, PrivateTimes]).SelectMany(list => list ?? []);
+        ((IEnumerable<IPcLog>?[])[Prints, Usb, Scans, Clipboard, Network, SignIns, PrivateTimes, Steady]).SelectMany(list => list ?? []);
 
     public PcLogs Moved(TimeSpan by) => new(
         Each(Prints, p => p with { At = p.At + by }),
@@ -135,11 +136,12 @@ public sealed record PcLogs(
         Each(Clipboard, c => c with { At = c.At + by }),
         Each(Network, n => n with { From = n.From + by, To = n.To + by }),
         Each(SignIns, s => s with { At = s.At + by }),
-        Each(PrivateTimes, p => p with { From = p.From + by, To = p.To + by }));
+        Each(PrivateTimes, p => p with { From = p.From + by, To = p.To + by }),
+        Each(Steady, s => s with { From = s.From + by, To = s.To + by }));
 
     public PcLogs With(PcLogs other) => new(
         Both(Prints, other.Prints), Both(Usb, other.Usb), Both(Scans, other.Scans), Both(Clipboard, other.Clipboard),
-        Both(Network, other.Network), Both(SignIns, other.SignIns), Both(PrivateTimes, other.PrivateTimes));
+        Both(Network, other.Network), Both(SignIns, other.SignIns), Both(PrivateTimes, other.PrivateTimes), Both(Steady, other.Steady));
 
     private static List<T>? Each<T>(IReadOnlyList<T>? list, Func<T, T> change) => list is null ? null : [.. list.Select(change)];
 

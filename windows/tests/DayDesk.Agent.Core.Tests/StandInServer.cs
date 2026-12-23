@@ -16,7 +16,12 @@ internal sealed class StandInServer : IServerConnection
     public bool LoseNextReply { get; set; }
     public bool LoseNextEnrolReply { get; set; }
     public bool UploadsBroken { get; set; }
+
+    public bool BusyWithRules { get; set; }
+    /// <summary>A firewall on the PC lets nothing out.</summary>
+    public bool IsHeldBack { get; set; }
     public Guid? BadPart { get; set; }
+    public Guid? RefusesDispute { get; set; }
     public string? RefusesApp { get; set; }
     public bool IsBusy { get; set; }
     public int Uploads { get; private set; }
@@ -80,7 +85,7 @@ internal sealed class StandInServer : IServerConnection
             throw new ServerUnreachableException();
         }
 
-        if (IsBusy)
+        if (IsBusy || (BusyWithRules && batch.RuleFires is not null))
         {
             throw new ServerBusyException();
         }
@@ -90,7 +95,7 @@ internal sealed class StandInServer : IServerConnection
             throw new BatchRefusedException();
         }
 
-        if (batch.Events.Any(e => e.Id == BadPart) || batch.Notices?.Any(n => n.Id == BadPart) == true)
+        if (batch.Events.Any(e => e.Id == BadPart) || batch.Notices?.Any(n => n.Id == BadPart) == true || batch.Disputes?.Any(d => d.Id == BadPart) == true)
         {
             throw new BatchRefusedException();
         }
@@ -103,7 +108,8 @@ internal sealed class StandInServer : IServerConnection
             throw new ServerUnreachableException();
         }
 
-        var refused = batch.Notices?.Where(n => !_known.Contains(n.Account)).Select(n => n.Id).ToList();
+        var refused = (batch.Notices?.Where(n => !_known.Contains(n.Account)).Select(n => n.Id) ?? [])
+            .Concat(batch.Disputes?.Where(d => d.Id == RefusesDispute).Select(d => d.Id) ?? []).ToList();
         return Task.FromResult(new UploadReply(refused is { Count: > 0 } ? refused : null));
     }
 
@@ -304,6 +310,11 @@ internal sealed class StandInServer : IServerConnection
 
     private void ThrowIfOffline()
     {
+        if (IsHeldBack)
+        {
+            throw new ServerUnreachableException { IsHeldBack = true };
+        }
+
         if (!IsOnline)
         {
             throw new ServerUnreachableException();

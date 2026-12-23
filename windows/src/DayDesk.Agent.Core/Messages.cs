@@ -28,7 +28,8 @@ public sealed record CheckInReply(
     AgentSettings? Settings,
     IReadOnlyList<AgentCommand>? Commands = null,
     string? WakeChannel = null,
-    string? WakeAddress = null)
+    string? WakeAddress = null,
+    bool? TimerRunning = null)
 {
     public override string ToString() => $"CheckInReply {{ ServerTime = {ServerTime:O} }}";
 }
@@ -47,12 +48,19 @@ public sealed record AgentCommand(
     bool Sound = false,
     int OfferNo = 0,
     string? Offer = null,
-    IReadOnlyList<RelayServer>? Servers = null)
+    IReadOnlyList<RelayServer>? Servers = null,
+    string? Type = null,
+    RuleDo? Do = null,
+    DateTimeOffset? At = null,
+    string? Title = null,
+    string? Text = null)
 {
     public const string Record = "record";
     public const string CaptureNow = "capture_now";
     public const string LiveStart = "live_start";
     public const string Uninstall = "uninstall";
+    public const string Rule = "rule";
+    public const string Alert = "alert";
 }
 
 /// <summary>A server that carries video between a PC and a browser that can't reach each other. ToString never shows the password.</summary>
@@ -66,7 +74,8 @@ public sealed record RelayServer(IReadOnlyList<string> Urls, string? Username = 
 /// and only for as long as the site would say it again.
 /// </summary>
 /// <param name="At">When it was heard, on the PC's own stopwatch.</param>
-public sealed record Asked(IReadOnlyList<AgentCommand> Commands, WindowsAccount? Of, long At)
+/// <param name="TimerRunning">Whether this person's task timer runs, or null when no rule needs to know.</param>
+public sealed record Asked(IReadOnlyList<AgentCommand> Commands, WindowsAccount? Of, long At, bool? TimerRunning = null)
 {
     public static readonly Asked Nothing = new([], null, 0);
 }
@@ -76,7 +85,16 @@ public enum AgentEventKind
     Tamper,
 }
 
-public sealed record AgentEvent(Guid Id, AgentEventKind Kind, DateTimeOffset At);
+public enum TamperHow
+{
+    Stopped,
+
+    /// <summary>An antivirus or a firewall held the program back.</summary>
+    Blocked,
+}
+
+/// <param name="How">Left out for Stopped.</param>
+public sealed record AgentEvent(Guid Id, AgentEventKind Kind, DateTimeOffset At, TamperHow? How = null);
 
 public sealed record UploadBatch(
     Guid BatchId,
@@ -91,16 +109,21 @@ public sealed record UploadBatch(
     IReadOnlyList<Copied>? Clipboard = null,
     IReadOnlyList<Connection>? Network = null,
     IReadOnlyList<FailedSignIn>? SignIns = null,
-    IReadOnlyList<PrivateSpan>? PrivateTimes = null);
+    IReadOnlyList<PrivateSpan>? PrivateTimes = null,
+    IReadOnlyList<RuleFire>? RuleFires = null,
+    IReadOnlyList<RuleAnswer>? RuleAnswers = null,
+    IReadOnlyList<Dispute>? Disputes = null,
+    IReadOnlyList<IdleTold>? IdleAnswers = null,
+    IReadOnlyList<SteadyInput>? SteadyInput = null);
 
 /// <summary>Both lists name what the server would not accept. Null means all was accepted.</summary>
 public sealed record UploadReply(IReadOnlyList<Guid>? Refused, IReadOnlyList<DateTimeOffset>? RefusedMinutes = null);
 
 /// <summary>Asks where a picture may go. Kind is always "screenshot".</summary>
 public sealed record UploadLinkRequest(
-    Guid Id, MediaKind Kind, DateTimeOffset At, string Account, int Screen, long Bytes, long SmallBytes, bool Blurred, ShotReason Reason);
+    Guid Id, MediaKind Kind, DateTimeOffset At, string Account, int Screen, long Bytes, long SmallBytes, bool Blurred, ShotReason Reason, Guid? Fire = null);
 
-public sealed record ClipLinkRequest(Guid Id, DateTimeOffset At, string Account, int Seconds, int Screen, long Bytes);
+public sealed record ClipLinkRequest(Guid Id, DateTimeOffset At, string Account, int Seconds, int Screen, long Bytes, Guid? Fire = null);
 
 /// <summary>Asks where the image of one printed page may go. The site must know the print job already.</summary>
 public sealed record PageLinkRequest(Guid Id, Guid Print, int Page, long Bytes);
@@ -267,6 +290,9 @@ public class ServerUnreachableException : Exception
         : base(message, inner)
     {
     }
+
+    /// <summary>Something on this PC, such as a firewall, doesn't let the program out.</summary>
+    public bool IsHeldBack { get; init; }
 }
 
 /// <summary>The server took as much from this PC as it takes in an hour.</summary>

@@ -11,6 +11,15 @@ internal static partial class Screens
     public static IEnumerable<Screen> InOrder() =>
         Screen.AllScreens.OrderByDescending(s => s.Primary).ThenBy(s => s.DeviceName, StringComparer.Ordinal).Take(16);
 
+    /// <summary>The number of the screen with the window in front.</summary>
+    public static int InFront()
+    {
+        var name = Screen.FromHandle(Front.GetForegroundWindow()).DeviceName;
+        return Math.Max(0, InOrder().ToList().FindIndex(s => s.DeviceName == name)) + 1;
+    }
+
+    public static Rectangle? PlaceOf(int screen) => InOrder().ElementAtOrDefault(screen - 1)?.Bounds;
+
     public static IReadOnlyList<Display> Now() =>
     [
         .. InOrder()

@@ -273,6 +273,31 @@ describe("the idle question", () => {
       expect(await kept(query, a)).toEqual([]);
     }));
 
+  it("isn't asked for on someone's own PC while another Windows account is used there too, as no answer is taken then", () =>
+    atThePc(async (query, a) => {
+      const idleAfter = (name: string) =>
+        as(query, null, async () => {
+          const [row] = await query<{ reply: { settings: Row } }>(
+            `select public.device_check_in(device_key => $1, settings_version => null, program_version => '0.3.0', pc_clock => now(),
+               account => $2) as reply`,
+            [keyOf("7302948156", "employee"), JSON.stringify({ name, fingerprint: printOf(name) })],
+          );
+          return row!.reply.settings.idleAfterMinutes;
+        });
+      const [company] = await query<{ minutes: number }>(
+        "select idle_after_minutes as minutes from public.entities where id = $1",
+        [a.id],
+      );
+      expect(await idleAfter("someone")).toBe(company!.minutes);
+      await idleAfter("colleague");
+      expect(await idleAfter("someone")).toBeNull();
+      await query(
+        "update public.pc_accounts set last_used_at = now() - interval '8 days' where pc_id = $1 and name = 'colleague'",
+        [a.pcs.employee],
+      );
+      expect(await idleAfter("someone")).toBe(company!.minutes);
+    }));
+
   it("isn't for people in Background mode, for a Shared PC or for someone who isn't monitored", () =>
     atThePc(async (query, a) => {
       const shared = answer("10:00", "10:30", { account: printOf("counter") });

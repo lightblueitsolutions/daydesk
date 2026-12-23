@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using DayDesk.Agent.Core;
+using SkiaSharp;
 
 namespace DayDesk.Agent.Helper;
 
 /// <summary>Makes one clip at a time of one screen, for as long as the service has it on order.</summary>
-internal sealed class ClipMaker(Func<ClipNews, Task> tell)
+/// <param name="last">What a clip about words opens with.</param>
+internal sealed class ClipMaker(Func<ClipNews, Task> tell, LastPictures last)
 {
     /// <summary>What fits in one message to the service.</summary>
     private const int PieceSize = 500_000;
@@ -65,7 +67,8 @@ internal sealed class ClipMaker(Func<ClipNews, Task> tell)
     private (byte[] Clip, int Seconds, string? Text) Record(ClipOrder order)
     {
         var words = new ClipText(order.Blur);
-        var place = PlaceOf(order.Screen) ?? throw new InvalidOperationException("There is no such screen.");
+        var which = order.Screen > 0 ? order.Screen : Screens.InFront();
+        var place = Screens.PlaceOf(which) ?? throw new InvalidOperationException("There is no such screen.");
         var camera = new Camera(place);
         try
         {
@@ -73,9 +76,19 @@ internal sealed class ClipMaker(Func<ClipNews, Task> tell)
             using var sample = Pictures.Fit(first, Pictures.LongestSide, order.Blur);
             var (width, height) = (sample.Width, sample.Height);
             using var film = new Film(width, height);
-            tell(new ClipNews(order.Id, Began: true)).Wait();
-            var clock = Stopwatch.StartNew();
-            var last = TimeSpan.FromSeconds(-1);
+            var opens = order.Before > 0 ? last.Of(which, TimeSpan.FromSeconds(order.Before)) : [];
+            var (clock, began) = (Stopwatch.StartNew(), Stopwatch.GetTimestamp());
+            var before = opens.Count > 0 ? Math.Min(order.Before, (int)Math.Ceiling(Stopwatch.GetElapsedTime(opens[0].TakenAt, began).TotalSeconds)) : 0;
+            tell(new ClipNews(order.Id, Began: true, Screen: which, Before: before)).Wait();
+            foreach (var past in opens)
+            {
+                // The first one stands for all of that second.
+                var at = past == opens[0] ? TimeSpan.Zero : TimeSpan.FromSeconds(before) - Stopwatch.GetElapsedTime(past.TakenAt, began);
+                using var picture = SKBitmap.Decode(past.Jpeg);
+                Add(picture, at);
+            }
+
+            var length = TimeSpan.FromSeconds(-1);
             for (var number = 0; ; number++)
             {
                 Pace.Until(TimeSpan.FromSeconds((double)number / Film.PicturesASecond), clock);
@@ -88,7 +101,7 @@ internal sealed class ClipMaker(Func<ClipNews, Task> tell)
 
                 try
                 {
-                    if (PlaceOf(order.Screen) is { } newPlace && newPlace != place)
+                    if (Screens.PlaceOf(which) is { } newPlace && newPlace != place)
                     {
                         // The screen got another size. The film keeps its own.
                         var other = new Camera(newPlace);
@@ -97,11 +110,8 @@ internal sealed class ClipMaker(Func<ClipNews, Task> tell)
                     }
 
                     using var screen = camera.Take(withPointer: true);
-                    using var fitting = Pictures.Fit(screen, Pictures.LongestSide, order.Blur);
-                    using var picture = fitting.Width == width && fitting.Height == height ? null : Pictures.Resize(fitting, width, height);
-                    film.Add(picture ?? fitting, now);
-                    words.See(screen, now);
-                    last = now;
+                    length = now + TimeSpan.FromSeconds(before);
+                    Add(screen, length);
                 }
                 catch (System.ComponentModel.Win32Exception)
                 {
@@ -112,19 +122,25 @@ internal sealed class ClipMaker(Func<ClipNews, Task> tell)
                 number = Math.Max(number, (int)(clock.Elapsed.TotalSeconds * Film.PicturesASecond));
             }
 
-            if (last < TimeSpan.Zero)
+            if (length < TimeSpan.Zero)
             {
-                film.Add(sample, last = TimeSpan.Zero);
+                film.Add(sample, length = TimeSpan.FromSeconds(before));
             }
 
             // Up to the last picture: a PC that slept meanwhile filmed nothing.
-            return (film.Finish(), Math.Max(1, (int)Math.Round(last.TotalSeconds + (1.0 / Film.PicturesASecond))), words.Finish(atOnce: _isLeaving));
+            return (film.Finish(), Math.Max(1, (int)Math.Round(length.TotalSeconds + (1.0 / Film.PicturesASecond))), words.Finish(atOnce: _isLeaving));
+
+            void Add(SKBitmap screen, TimeSpan at)
+            {
+                using var fitting = Pictures.Fit(screen, Pictures.LongestSide, order.Blur);
+                using var picture = fitting.Width == width && fitting.Height == height ? null : Pictures.Resize(fitting, width, height);
+                film.Add(picture ?? fitting, at);
+                words.See(screen, at);
+            }
         }
         finally
         {
             camera.Dispose();
         }
     }
-
-    private static Rectangle? PlaceOf(int screen) => Screens.InOrder().ElementAtOrDefault(screen - 1)?.Bounds;
 }

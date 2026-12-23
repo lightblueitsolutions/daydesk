@@ -6,7 +6,7 @@ namespace DayDesk.Agent;
 /// Keeps one helper running in each Windows account that DayDesk records, and none in any other.
 /// It looks every few seconds, and at once when Windows says that something changed.
 /// </summary>
-internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk desk, PrintDesk prints, LogDesk logs, LiveDesk live, SiteLinks links, Pacer heartbeat, Pacer sending, Pacer saying, Pacer showing) : IDisposable
+internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk desk, PrintDesk prints, LogDesk logs, RuleDesk rulesOfPc, AlertDesk talk, LiveDesk live, string server, SiteLinks links, Pacer heartbeat, Pacer sending, Pacer saying, Pacer showing) : IDisposable
 {
     private static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan TimeToSignOut = TimeSpan.FromSeconds(10);
@@ -61,8 +61,12 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
         var people = Sessions.Now();
         var inFront = people.FirstOrDefault(p => p.InFront);
         var rules = inFront is null ? null : loop.RulesFor(inFront);
-        logs.SetFront(inFront?.Account, inFront is not null && loop.MayNotePc(inFront.Account));
         var isPrivate = inFront is not null && logs.IsPrivate(inFront.Account);
+
+        // Before the logs: what was plugged in with nobody there is noted for who comes now, and their rules have to know them.
+        rulesOfPc.SetFront(inFront, inFront is null ? loop.RulesForNobody : rules, isPrivate);
+        talk.SetFront(inFront, rules, isPrivate, loop.IdleAfterMinutes);
+        logs.SetFront(inFront?.Account, inFront is not null && loop.MayNotePc(inFront.Account));
         recorder.SetFront(rules is null ? null : inFront, isPrivate);
         desk.SetFront(rules is null || isPrivate ? null : inFront, rules);
         live.SetFront(inFront, rules, loop.WhyNotShown(inFront), loop.MayHear);
@@ -158,7 +162,8 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
             catch (Exception problem)
             {
                 Log.Write($"The helper could not start: {problem.GetType().Name}");
-                Report(helper.Care.Ended(HelperEnd.Trouble));
+                var isHeldBack = HelperProcess.IsHeldBack(problem);
+                Report(helper.Care.Ended(isHeldBack ? HelperEnd.HeldBack : HelperEnd.Trouble), isHeldBack ? TamperHow.Blocked : null);
                 return;
             }
         }
@@ -189,6 +194,17 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
 
         orders = orders.Tray ? orders with { Links = links } : orders;
 
+        // Private time pauses the recording, not what the company blocks.
+        if (orders.Notice is null && person is { InFront: true, IsLocked: false } && rulesOfPc.OrdersFor(person.Account) is { } rules)
+        {
+            orders = orders with { Rules = rules with { Site = server, IsOnline = loop.IsOnline } };
+        }
+
+        if (orders.Tray && person.InFront)
+        {
+            orders = orders with { Talk = talk.OrdersFor(person.Account) };
+        }
+
         helper.Process.Tell(orders);
     }
 
@@ -214,11 +230,11 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
         Report(helper.Care.Ended(how));
     }
 
-    private void Report(bool mustBeHeard)
+    private void Report(bool mustBeHeard, TamperHow? how = null)
     {
         if (mustBeHeard)
         {
-            loop.HelperEnded();
+            loop.HelperEnded(how);
             heartbeat.Nudge();
         }
     }
@@ -246,6 +262,8 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
         if (report.Seen is { } sample && !logs.IsPrivate(helper.Account))
         {
             recorder.Seen(helper.Account, sample);
+            rulesOfPc.Seen(helper.Account, sample);
+            talk.Seen(helper.Account, sample);
         }
 
         if (report.Picture is { } picture)
@@ -283,11 +301,45 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
         if (report.Copied is { } copy && loop.MayNoteClipboard(helper.Account))
         {
             logs.Take(helper.Account, copy);
+            rulesOfPc.Copied(helper.Account, copy.Text);
         }
 
         if (report.Scan is { } scan && loop.MayNotePc(helper.Account))
         {
             logs.Take(helper.Account, scan);
+        }
+
+        if (report.Word is { } word)
+        {
+            rulesOfPc.Take(helper.Account, word);
+        }
+
+        if (report.Block is { } block)
+        {
+            rulesOfPc.Take(helper.Account, block);
+        }
+
+        if (report.Warned is { } answer)
+        {
+            rulesOfPc.Answer(helper.Account, answer);
+        }
+
+        if (report.Alert is { } alert)
+        {
+            talk.Take(helper.Account, alert);
+            LookAgain();
+        }
+
+        if (report.Idle is { } answered)
+        {
+            talk.Take(helper.Account, answered);
+            LookAgain();
+        }
+
+        // It can have ended because Private time began.
+        if (report.Steady is { } steady && loop.MayKeep(new SignedIn(0, helper.Account, InFront: true, IsLocked: false)))
+        {
+            logs.Take(helper.Account, steady);
         }
 
         if (report.Live is { } told)

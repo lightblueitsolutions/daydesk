@@ -49,9 +49,11 @@ function Tile(props: { pc: WallPc; when: When; mayOpenShots: boolean; onOpen: ()
         ? taken
           ? `Offline · last screenshot ${taken}`
           : "Offline"
-        : !pc.mayWatch
-          ? "Can't be watched right now"
-          : noShotWords(pc, props.mayOpenShots);
+        : pc.notMonitored
+          ? "Not monitored"
+          : !pc.mayWatch
+            ? "Can't be watched right now"
+            : noShotWords(pc, props.mayOpenShots);
   return (
     <button
       type="button"

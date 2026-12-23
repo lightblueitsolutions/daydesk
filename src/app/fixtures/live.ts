@@ -31,6 +31,7 @@ const onTheWall = inFront
       screens: twoScreens.includes(number) ? 2 : 1,
       who: first[number] ?? pc.person,
       mayWatch: pc.doing !== "not_in_account",
+      notMonitored: false,
       shotsOff: false,
       shot: {
         at: number === "PC-012" ? pc.lastSeenAt! : "2026-12-22T11:40:00+05:30",
@@ -50,8 +51,9 @@ export const demoWall: Wall = {
   found: onTheWall.length,
   pcs: onTheWall,
 };
-const [one, two, three, , , , , , , , , off] = onTheWall as [WallPc, WallPc, WallPc, ...WallPc[]];
-/** What the prototype doesn't show: a PC without a picture, one that the reader may not watch now, blur, and a second page. */
+const [one, two, three, four, , , , , , , , off] = onTheWall as [WallPc, WallPc, WallPc, WallPc, ...WallPc[]];
+/** What the prototype doesn't show: a PC without a picture, one that the reader may not watch now, someone who
+ * isn't monitored, blur, and a second page. */
 export const oddWall: Wall = {
   ...demoWall,
   open: 25,
@@ -60,6 +62,7 @@ export const oddWall: Wall = {
     { ...one, shot: null },
     { ...two, mayWatch: false },
     { ...three, shot: { ...three.shot!, blurred: true, app: null } },
+    { ...four, mayWatch: false, notMonitored: true },
     { ...off!, shot: null },
   ],
 };
