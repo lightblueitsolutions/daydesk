@@ -750,6 +750,7 @@ language sql stable set search_path = '' as $$
   select case job
     when 'subscription' then last_done < app.last_time('06:00', at)
     when 'usage' then last_done < app.last_time('03:00', at)
+    when 'retention' then last_done < app.last_time('01:00', at)
     when 'usual_lunch' then last_done < app.last_time('04:00', at) or exists (select from app.lunches_to_learn)
     when 'slices' then last_done <= at - interval '1 day'
     when 'notifications' then last_done <= at - interval '1 day'
@@ -800,3 +801,19 @@ begin
       order by e.happened_at) f;
   end if;
 end $$;
+
+/* Flags are kept as long as the activity that they are about. */
+create or replace function app.captured_tables() returns table (kind text, name text, moment text, has_files boolean)
+language sql immutable set search_path = '' as $$
+  values ('screenshot', 'screenshots', 'taken_at', true), ('recording', 'recordings', 'asked_at', true),
+    ('page', 'print_pages', null, true),
+    ('activity', 'activity_minutes', 'minute_at', false), ('activity', 'app_usage', 'started_at', false),
+    ('activity', 'daily_summaries', 'day', false), ('activity', 'idle_answers', 'started_at', false),
+    ('activity', 'private_time', 'started_at', false), ('activity', 'pc_events', 'happened_at', false),
+    ('activity', 'alerts', 'fired_at', false), ('activity', 'rule_fires', 'fired_at', false),
+    ('activity', 'anomaly_flags', 'day', false),
+    ('clipboard', 'clipboard_events', 'happened_at', false),
+    ('log', 'usb_events', 'happened_at', false), ('log', 'scan_events', 'happened_at', false),
+    ('log', 'network_events', 'started_at', false), ('log', 'failed_signins', 'happened_at', false),
+    ('log', 'location_snapshots', 'happened_at', false), ('log', 'print_jobs', 'printed_at', false);
+$$;
