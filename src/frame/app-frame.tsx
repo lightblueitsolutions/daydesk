@@ -30,7 +30,7 @@ const places: Record<(typeof appPages)[number], Place> = {
     menu: "settings",
   },
   "/set-checklist": { trail: [], title: "First-login checklist", menu: "mon" },
-  "/set-audit": { trail: ["Settings"], title: "Audit Trail", menu: "settings" },
+  "/set-audit": { trail: ["Settings", "Audit Trail"], title: "Audit Trail", menu: "settings" },
 };
 
 const notFound: Place = { trail: [], title: "Not found", menu: "me" };

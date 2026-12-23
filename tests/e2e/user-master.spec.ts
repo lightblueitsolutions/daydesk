@@ -175,6 +175,45 @@ test.describe("One person", () => {
     ]);
   });
 
+  test("takes the same area in several locations as one pick, and teams, and never loses a tick by accident", async ({
+    page,
+  }) => {
+    const customer = await newCustomer();
+    const person = await customer.add("manager", { firstName: "Rahul" });
+    const [branch] = await sql<{ id: string }>(
+      "insert into public.locations (entity_id, name, short_name) values ($1, 'Mumbai', 'MUM') returning id",
+      [customer.id],
+    );
+    await sql("insert into public.areas (entity_id, location_id, name) values ($1, $2, 'sales')", [
+      customer.id,
+      branch!.id,
+    ]);
+    await sql("insert into public.teams (entity_id, name, manager_id) values ($1, 'Night', $2)", [
+      customer.id,
+      person.id,
+    ]);
+    await openAs(page, "admin", customer);
+    await edit(page, "Rahul Test");
+    await field(page, "Night").check();
+    const scope = dialog(page).locator(".scope");
+    await scope.getByRole("button", { name: "Add" }).first().click();
+    await scope.getByRole("button", { name: "Same area in several" }).click();
+    await scope.getByRole("checkbox", { name: "Head Office" }).check();
+    await scope.getByRole("checkbox", { name: "Mumbai" }).check();
+    await press(page, "Save");
+    await expect(
+      dialog(page).getByText("You ticked something but didn't add it. Add it, or press Cancel there."),
+    ).toBeVisible();
+    await scope.getByRole("button", { name: "Add to Include" }).click();
+    await expect(scope).toContainText("Sales in Head Office, Mumbai");
+    await press(page, "Save");
+    await expect(toast(page)).toHaveText("Saved");
+    await expect(row(page, "Rahul Test")).toContainText("Night");
+    await edit(page, "Rahul Test");
+    await expect(scope).toContainText("Sales in Head Office, Mumbai");
+    await expect(field(page, "Night")).toBeChecked();
+  });
+
   test("doesn't let an Admin change their own role and monitoring, or the Super Admin", async ({ page }) => {
     const customer = await newCustomer();
     await customer.add("super_admin", { firstName: "Arjun" });

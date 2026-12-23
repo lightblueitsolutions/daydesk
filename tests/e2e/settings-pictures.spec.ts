@@ -3,6 +3,7 @@ import { openPrototype } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
 import { openAsDemoPerson } from "./people";
 import { expectSame, sizes, type Size } from "./same-picture";
+import { expectSamePart } from "../pictures/compare";
 
 type Look = {
   /** Brings the prototype to what is built: pages that come later, and made-up numbers that nobody can call. */
@@ -16,11 +17,21 @@ const looks: Record<string, Look> = {
   "set-home": {
     change: (prototype) =>
       prototype.evaluate(() => {
-        const built = ["set-org", "set-locations", "set-roles", "set-terms", "set-teams", "set-security"];
+        const built = [
+          "set-org",
+          "set-locations",
+          "set-roles",
+          "set-terms",
+          "set-teams",
+          "set-security",
+          "set-users",
+          "set-audit",
+        ];
         for (const entry of document.querySelectorAll<HTMLAnchorElement>(".setitem"))
           if (!built.includes(entry.hash.slice(1))) entry.remove();
         for (const card of document.querySelectorAll(".setcard")) if (!card.querySelector(".setitem")) card.remove();
-        const [company, places, , , teams] = document.querySelectorAll(".setitem p");
+        const about = (page: string) => document.querySelector(`.setitem[href="#${page}"] p`);
+        const [company, places, teams] = ["set-org", "set-locations", "set-teams"].map(about);
         company!.textContent = "Name, Organisation ID, GSTIN, sites and handover";
         places!.textContent = "Locations and the areas inside them";
         teams!.textContent = "The manager, people and places of each team";
@@ -53,6 +64,31 @@ const looks: Record<string, Look> = {
     parts: { title: ".page-head", roles: "main .stack > .row", heading: "main .card .ch" },
     popups: ["New role (copy of…)", "Rename", "Delete"],
   },
+  "set-users": {
+    change: (prototype) =>
+      prototype.evaluate(() => {
+        document.querySelector(".page-head .btn")!.remove();
+      }),
+    parts: { title: ".page-head", filters: "main .stack > .row", heading: "main .card .ch" },
+    popups: ["Add a user", "Edit"],
+  },
+  "set-checklist": {
+    change: (prototype) =>
+      prototype.evaluate(() => {
+        const [, , , users, profile] = document.querySelectorAll(".check");
+        users!.querySelector(".sp")!.textContent = "Add users";
+        profile!.querySelector(".btn")!.remove();
+      }),
+    parts: { title: ".page-head", steps: "main .card" },
+  },
+  "set-audit": {
+    change: (prototype) =>
+      prototype.evaluate(() => {
+        for (const when of document.querySelectorAll("main td .mono"))
+          when.textContent = when.textContent!.replace(/^(\d\d \w+) /, "$1 2026, ");
+      }),
+    parts: { title: ".page-head", filters: "main .stack > .row", entries: "main .card" },
+  },
 };
 
 for (const theme of ["light", "dark"] as const)
@@ -79,3 +115,36 @@ for (const theme of ["light", "dark"] as const)
         await prototype.context().close();
       }
     });
+
+for (const theme of ["light", "dark"] as const)
+  test(`The form of a person, ${theme}`, async ({ page, browser }) => {
+    test.setTimeout(60_000);
+    // High enough for the whole form.
+    const viewport = { width: 1280, height: 1100 };
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ colorScheme: theme });
+    await openAsDemoPerson(page, "arjun.m", "/set-users");
+    const prototype = await openPrototype(browser, "set-users", { theme, viewport });
+    await prototype.locator('[data-act="user-edit"][data-id="40128375"]').click();
+    await page
+      .locator("main tbody tr")
+      .filter({ hasText: "Rahul Varma" })
+      .getByRole("button", { name: "Edit" })
+      .click();
+    await expect(page.locator(".scope")).toContainText("Applies to 4 people on 4 PCs");
+    // Made-up numbers that nobody can call, and what comes with later milestones.
+    await prototype.locator('[name="phone"]').fill("");
+    await prototype.evaluate(() => {
+      const box = document.querySelector<HTMLInputElement>('[name="priv"]')!;
+      box.parentElement!.lastChild!.textContent = " Private time allowed (Interactive only)";
+      const teams = document.querySelector('[name^="t_"]')!.closest(".scopebox")!;
+      teams.append(...[...teams.children].sort((a, b) => a.textContent!.localeCompare(b.textContent!)));
+    });
+    for (const row of [0, 1, 2, 3, 4])
+      await expectSamePart(page, prototype, `row ${row + 1}`, `.ov .grid >> nth=${row}`);
+    await expectSamePart(page, prototype, "scope picker", ".scope");
+    await page.locator(".scope").getByRole("button", { name: "Add" }).first().click();
+    await prototype.locator('[data-act="sc-open"][data-row="inc"]').click();
+    await expectSamePart(page, prototype, "scope picker, open", ".scope");
+    await prototype.context().close();
+  });

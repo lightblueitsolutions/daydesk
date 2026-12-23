@@ -217,6 +217,23 @@ button.li:last-child {
   .tabs button {
     min-width: 44px;
   }
+  /* Many tabs scroll sideways. */
+  .tabs button {
+    flex: none;
+  }
+  .scopebox label,
+  .sc-chip {
+    min-height: 44px;
+  }
+  .sc-chip {
+    padding-right: 0;
+  }
+  .sc-chip button {
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+  }
   label.row:has(> [type="checkbox"]) {
     min-height: 44px;
   }

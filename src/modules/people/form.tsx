@@ -457,6 +457,7 @@ function TickList({
         ))}
         {options.length === 0 && <span className="small muted">Nothing here yet.</span>}
       </div>
+      <span className="hint" />
     </div>
   );
 }
