@@ -582,7 +582,7 @@ Types are in plain form. "→" means it points to that table. Every table also h
 | `device_keys` | `pc_id`, `key_hash`, `issued_at`, `cancelled_at`, `cancelled_by`, `last_used_at` |
 | `activity_minutes` | `pc_id`, `person_id`, `location_id`, `area_id`, `minute_at`, `state` (active / idle / private / locked), `keys`, `clicks`, `mouse_active`. Unique: PC + minute + person |
 | `app_usage` | `pc_id`, `person_id`, `started_at`, `ended_at`, `app_name`, `window_title`, `site_host`, `site_address`, `is_private_window` |
-| `daily_summaries` | `day`, `person_id` or `pc_id`, `first_at`, `last_at`, `worked_min`, `idle_min`, `break_min`, `private_min`, `productive_min`, `neutral_min`, `unproductive_min`, `extra_min`, `keys`, `typing_min`, `clicks`, `shift_id`, `is_late`, `state` (complete / partial / no_data) |
+| `daily_summaries` | `day`, `person_id` or `pc_id`, `first_at`, `last_at`, `worked_min`, `idle_min`, `break_min`, `private_min`, `productive_min`, `neutral_min`, `unproductive_min`, `extra_min`, `keys`, `typing_min`, `clicks`, `shifts`, `shift_from`, `shift_to`, `is_late`, `state` (complete / partial / no_data) |
 | `screenshots` | `pc_id`, `person_id`, `taken_at`, `screen_no`, `file_path`, `thumb_path`, `bytes`, `reason` (schedule / rule / on_demand), `rule_id`, `is_blurred`, `blur_reason`, `screen_text` (searchable) |
 | `recordings` | `pc_id`, `person_id`, `started_at`, `seconds`, `screen_no`, `file_path`, `bytes`, `reason`, `rule_id`, `state` |
 | `rules` | `name`, `type` (web / word / idle / late / hours / usb / signin / priv / offline / pattern / tamper / clip), `trigger` (settings for that type), `scope_set_id`, `valid_mode` (always / until / while), `valid_until`, `conditions`, `window`, `actions`, `is_on`, `last_fired_at` |

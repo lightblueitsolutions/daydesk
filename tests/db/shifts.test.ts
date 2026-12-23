@@ -129,6 +129,19 @@ describe("the shift of a day", () => {
     });
   });
 
+  it("is chosen again when an upload shows an earlier start, from the shifts there were on that day", async () => {
+    await withPcs(async (query, a) => {
+      await add(query, a, a.teams.desk, "08:00", "17:00", "Early");
+      await add(query, a, a.teams.desk, "14:00", "23:00", "Late");
+      await work(query, "14:00", "k".repeat(30));
+      expect(await dayOf(query, a)).toMatchObject({ shift: "14:00-23:00", is_late: false });
+      await query("delete from public.shifts where entity_id = $1", [a.id]);
+      await add(query, a, a.teams.desk, "08:30", "12:00", "New");
+      await work(query, "08:30", "k".repeat(30));
+      expect(await dayOf(query, a)).toMatchObject({ shift: "08:00-17:00", is_late: true, extra_min: 0 });
+    });
+  });
+
   it("isn't given to a day that was over before the team had any", async () => {
     await withPcs(async (query, a) => {
       await work(query, "10:30", "k".repeat(10));
@@ -158,6 +171,31 @@ describe("overnight work", () => {
       await work(query, "23:55", "k".repeat(10), dayBefore(1));
       expect(await dayOf(query, a, dayBefore(1))).toMatchObject({ worked_min: 10 });
       expect(await dayOf(query, a)).toBeUndefined();
+    });
+  });
+
+  it.each(
+    [
+      [["06:00", "14:00"], ["22:00", "06:00"]],
+      [["09:00", "18:00"], ["22:00", "07:00"]],
+      [["08:00", "20:30"], ["20:00", "08:30"]],
+      [["06:00", "14:30"], ["14:00", "22:30"], ["22:00", "06:30"]],
+      [["09:30", "18:30"], ["22:00", "06:00"]],
+      [["00:30", "08:30"], ["12:00", "20:00"]],
+    ].map((shifts) => [shifts]), // prettier-ignore
+  )("each of the shifts %j counts on the date it starts", async (shifts) => {
+    await withPcs(async (query, a) => {
+      for (const [starts, ends] of shifts) await add(query, a, a.teams.desk, starts!, ends!);
+      for (const [starts, ends] of shifts) {
+        const [row] = await query("select app.day_of($1, null, $2)::text as day", [
+          a.people.employee.id,
+          at(starts!, yesterday),
+        ]);
+        expect([starts, row!.day]).toEqual([starts, yesterday]);
+        await query("delete from public.activity_minutes where person_id = $1", [a.people.employee.id]);
+        await work(query, starts!, "k".repeat(10));
+        expect(await dayOf(query, a)).toMatchObject({ shift: `${starts}-${ends}`, extra_min: 0, is_late: false });
+      }
     });
   });
 
@@ -192,6 +230,73 @@ describe("overnight work", () => {
         [a.people.employee.id, at("00:00", today)],
       );
       expect(days).toBe(1);
+    });
+  });
+
+  it.each([
+    ["17:00", "02:00", "09:30"],
+    ["19:00", "04:00", "11:30"],
+    ["09:30", "18:30", "02:00"],
+  ])("a shift %s to %s that is added during the day leaves its start where it was", async (starts, ends, next) => {
+    await withPcs(async (query, a) => {
+      const today = dayBefore(-1);
+      const tomorrow = dayBefore(-2);
+      await query(
+        `insert into public.daily_summaries (entity_id, person_id, day, state, worked_min, neutral_min, time_zone, day_from, day_to)
+         values ($1, $2, $3, 'partial', 60, 60, 'Asia/Kolkata', $4, $5)`,
+        [a.id, a.people.employee.id, today, at("00:00", today), at("00:00", tomorrow)],
+      );
+      await add(query, a, a.teams.desk, starts, ends);
+      expect(await hours(query, a, today)).toBe(`${today} 00:00 ${tomorrow} ${next}`);
+      expect(await hours(query, a, tomorrow)).toBe(`${tomorrow} ${next} ${dayBefore(-3)} ${next}`);
+      expect(await hours(query, a)).toBe(`${yesterday} ${next} ${today} 00:00`);
+      // Without the shift again, the day doesn't end before what it already holds.
+      await query("update public.daily_summaries set day_to = $2 where person_id = $1", [
+        a.people.employee.id,
+        at(next, tomorrow),
+      ]);
+      await query("delete from public.shifts where entity_id = $1", [a.id]);
+      expect(await hours(query, a, today)).toBe(`${today} 00:00 ${tomorrow} ${next}`);
+    });
+  });
+
+  it("what waits to be worked out while shifts, teams or places change is worked out in the days beside it too", async () => {
+    await withPcs(async (query, a) => {
+      const today = dayBefore(-1);
+      const waiting = async () => {
+        const rows = await query<{ day: string }>(
+          "select distinct day::text from app.days_to_sum where person_id = $1 order by day",
+          [a.people.employee.id],
+        );
+        return rows.map(({ day }) => day);
+      };
+      const all = [yesterday, today, dayBefore(-2)];
+      const changes = [
+        () => add(query, a, a.teams.desk, "17:00", "02:00"),
+        () => query("delete from public.team_members where user_id = $1", [a.people.employee.id]),
+        () =>
+          query("insert into public.team_members (entity_id, team_id, user_id) values ($1, $2, $3)", [
+            a.id,
+            a.teams.sales,
+            a.people.employee.id,
+          ]),
+        () =>
+          query("update public.users set home_location_id = $2, area_id = $3 where id = $1", [
+            a.people.employee.id,
+            a.locations.branch,
+            a.areas.branchSales,
+          ]),
+      ];
+      for (const change of changes) {
+        await query("delete from app.days_to_sum");
+        await query("insert into app.days_to_sum (entity_id, person_id, day) values ($1, $2, $3)", [
+          a.id,
+          a.people.employee.id,
+          today,
+        ]);
+        await change();
+        expect(await waiting()).toEqual(all);
+      }
     });
   });
 
@@ -326,6 +431,60 @@ describe("breaks", () => {
       await work(query, "13:40", "k".repeat(30));
       await dayOf(query, a);
       expect(await alerts(query, a)).toEqual([]);
+    });
+  });
+
+  it("the alert goes with the work, when that turns out to be of another day", async () => {
+    await withPcs(async (query, a) => {
+      await window(query, a, "13:05", "13:50");
+      await lunch(query, 100);
+      await dayOf(query, a);
+      expect(await alerts(query, a)).toHaveLength(1);
+      await query("delete from public.activity_minutes where person_id = $1", [a.people.employee.id]);
+      await query("select app.sum_day($1, $2, null, $3)", [a.id, a.people.employee.id, yesterday]);
+      expect(await alerts(query, a)).toEqual([]);
+    });
+  });
+
+  it("the windows are learned place by place each night, and one that fails stops neither the others nor other jobs", async () => {
+    await withPcs(async (query, a) => {
+      const places = [a.locations.head, a.locations.branch];
+      await query("update app.jobs set last_done_at = now(), failed_times = 0");
+      await query("delete from app.lunches_to_learn");
+      await query("alter table public.lunch_windows add constraint broken check (from_minute <> 780) not valid");
+      for (const [n, person] of [a.people.employee, a.people.lead].entries()) {
+        await query("update public.users set home_location_id = $2, area_id = $3 where id = $1", [
+          person.id,
+          places[n],
+          [a.areas.sales, a.areas.branchSales][n],
+        ]);
+        await query("delete from public.daily_summaries where person_id = $1", [person.id]);
+        await query(
+          `insert into public.daily_summaries (entity_id, person_id, day, state, away)
+           select $1, $2, $3::date - n, 'complete', tstzmultirange(tstzrange(
+             ($3::date - n + $4::time) at time zone 'Asia/Kolkata', ($3::date - n + $4::time + interval '40 minutes') at time zone 'Asia/Kolkata'))
+           from generate_series(1, 12) n`,
+          [a.id, person.id, yesterday, ["13:00", "12:30"][n]],
+        );
+      }
+      const due = "update app.jobs set last_done_at = now() - interval '2 days' where name = 'usual_lunch'";
+      await query(due);
+      await query("select public.jobs_run()");
+      const learned = () =>
+        query("select location_id, from_minute, to_minute from public.lunch_windows where location_id = any ($1)", [
+          places,
+        ]);
+      expect(await learned()).toEqual([{ location_id: a.locations.branch, from_minute: 750, to_minute: 790 }]);
+      expect(await query("select from app.lunches_to_learn")).toEqual([]);
+      const [job] = await query(
+        "select failed_times, last_done_at = now() as done from app.jobs where name = 'usual_lunch'",
+      );
+      expect(job).toEqual({ failed_times: 0, done: true });
+
+      await query("alter table public.lunch_windows drop constraint broken");
+      await query(due);
+      await query("select public.jobs_run()");
+      expect(await learned()).toHaveLength(2);
     });
   });
 

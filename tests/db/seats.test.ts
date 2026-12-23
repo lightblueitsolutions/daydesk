@@ -589,7 +589,6 @@ describe("the scheduled jobs", () => {
         "day_close",
         "files",
         "live",
-        "lunch",
         "notifications",
         "recordings",
         "recurring",
@@ -599,6 +598,7 @@ describe("the scheduled jobs", () => {
         "summaries",
         "uninstalls",
         "usage",
+        "usual_lunch",
         "verdicts",
       ]);
     });

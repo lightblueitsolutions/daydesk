@@ -64,7 +64,7 @@ create policy lunch_windows_read on public.lunch_windows for select to authentic
 grant select on public.shifts, public.break_policies, public.lunch_windows to authenticated;
 
 alter table public.daily_summaries
-  add column shift_id uuid,
+  add column shifts jsonb not null default '[]',
   add column shift_from timestamptz,
   add column shift_to timestamptz,
   add column late_after timestamptz,
@@ -72,11 +72,10 @@ alter table public.daily_summaries
   add column extra_min int not null default 0 check (extra_min between 0 and worked_min),
   add column away tstzmultirange not null default '{}',
   add column breaks tstzmultirange not null default '{}',
-  add foreign key (entity_id, shift_id) references public.shifts (entity_id, id) on delete set null (shift_id),
   -- A lunch break with the PC locked or off is a break too, and no idle time.
   drop constraint daily_summaries_check3;
-create index daily_summaries_shift on public.daily_summaries (entity_id, shift_id);
-comment on column public.daily_summaries.shift_from is 'The shift as it was on that day. Changing or removing the shift later changes no day that is over.';
+comment on column public.daily_summaries.shifts is
+  'The shifts that were permitted on that day. Changing or removing one later changes no day that is over.';
 comment on column public.daily_summaries.extra_min is 'The part of the worked time that lies outside the shift.';
 comment on column public.daily_summaries.away is 'Each time away of 20 to 120 minutes. The usual lunch window is learned from these.';
 
@@ -100,65 +99,71 @@ language sql stable set search_path = '' as $$
   select coalesce(round(sum(extract(epoch from upper(t) - lower(t))) / 60), 0)::int from unnest(times) t;
 $$;
 
--- How many minutes after midnight a person's day begins; before midnight it is less than 0. It lies in the middle of the
--- longest time in which none of their shifts runs, so that work before and after a shift stays with it. Where shifts
--- follow each other around the clock, it is the end of the one that runs over midnight. Without shifts it is midnight.
+-- How many minutes after midnight a person's day begins; before midnight it is less than 0. Every shift counts on the date
+-- it starts, so a day begins in the free time before the earliest start: in the middle between the end of the last shift
+-- of the day before and that start, so that work a little before or after a shift stays with it. Where there is no free
+-- time, because shifts follow each other around the clock, it begins with the earliest start. Without shifts it is midnight.
 create function app.day_starts(customer uuid, teams uuid[]) returns int
 language sql stable set search_path = '' as $$
   with mine as (
-    select distinct app.minute_of(s.starts) as starts,
-      (app.minute_of(s.ends) - app.minute_of(s.starts) + 1440) % 1440 as length
+    select app.minute_of(s.starts) as starts,
+      app.minute_of(s.ends) + case when s.ends < s.starts then 0 else -1440 end as ends_before
     from public.shifts s where s.entity_id = customer and s.team_id = any (teams)
-  ),
-  ends as (
-    select (m.starts + m.length) % 1440 as at, m.starts + m.length > 1440 as over_midnight,
-      exists (select from mine o where (m.starts + m.length - o.starts + 1440) % 1440 between 1 and o.length - 1) as during_another,
-      (select min((o.starts - m.starts - m.length + 2880) % 1440) from mine o) as free
-    from mine m
-  ),
-  cut as (
-    select (e.at + case when e.during_another then 0 else e.free / 2 end) % 1440 as at from ends e
-    order by e.during_another, e.free desc, e.over_midnight desc, e.at limit 1
   )
-  select coalesce((select case when exists (select from mine m where m.starts >= c.at) then c.at else c.at - 1440 end from cut c), 0);
+  select coalesce(floor((least(max(m.ends_before), min(m.starts)) + min(m.starts)) / 2.0)::int, 0) from mine m;
 $$;
 
--- A day that has ended, as it was worked out. Nothing for one that goes on or that nobody has worked out.
-create function app.day_over(customer uuid, person uuid, pc uuid, day date) returns public.daily_summaries
+-- A day as it was worked out last. Nothing for one that nobody has worked out.
+create function app.day_known(customer uuid, person uuid, pc uuid, day date) returns public.daily_summaries
 language sql stable set search_path = '' as $$
   select d from public.daily_summaries d
-  where person is not null and d.entity_id = customer and d.person_id = person and d.day = day_over.day and d.day_to <= now()
+  where person is not null and d.entity_id = customer and d.person_id = person and d.day = day_known.day and d.day_from is not null
   union all
   select d from public.daily_summaries d
-  where person is null and d.entity_id = customer and d.pc_id = pc and d.day = day_over.day and d.day_to <= now();
+  where person is null and d.entity_id = customer and d.pc_id = pc and d.day = day_known.day and d.day_from is not null;
 $$;
 
--- The hours of a day. One that is over keeps those it had, and the days beside it begin and end there, so that after a
--- move or a change of shifts no minute counts twice or gets lost.
+-- The same for a day that has ended. Nothing for one that goes on.
+create function app.day_over(customer uuid, person uuid, pc uuid, day date) returns public.daily_summaries
+language sql stable set search_path = '' as $$
+  select k from app.day_known(customer, person, pc, day) k where k.day_to <= now();
+$$;
+
+-- The hours of a day. One that is over keeps those it had, and the days beside it begin and end there. One that goes on
+-- keeps its start and doesn't get a shorter end. So after a move or a change of shifts no minute counts twice or gets lost.
 create or replace function app.hours_of(person uuid, pc uuid, day date) returns tstzrange
 language plpgsql stable set search_path = '' as $$
 declare
   customer constant uuid := coalesce((select u.entity_id from public.users u where u.id = person),
     (select p.entity_id from public.pcs p where p.id = pc));
   zone constant text := coalesce(app.zone_of(person, pc), 'Asia/Kolkata');
-  known public.daily_summaries := app.day_over(customer, person, pc, day);
+  known public.daily_summaries := app.day_known(customer, person, pc, day);
+  beside public.daily_summaries;
   starts interval;
   from_at timestamptz;
   to_at timestamptz;
 begin
-  if known.day_from is not null then
+  if known.day_to <= now() then
     return tstzrange(known.day_from, known.day_to);
   end if;
   starts := app.day_starts(customer, app.teams_of(customer, person)) * interval '1 minute';
   from_at := (day + starts) at time zone zone;
   to_at := (day + 1 + starts) at time zone zone;
-  known := app.day_over(customer, person, pc, day - 1);
-  if known.day_to < to_at then
-    from_at := known.day_to;
+  if known.day_from is not null then
+    from_at := known.day_from;
+    to_at := greatest(to_at, known.day_to);
+  else
+    beside := app.day_known(customer, person, pc, day - 1);
+    if beside.day_to > now() then
+      beside.day_to := greatest(beside.day_to, from_at);
+    end if;
+    if beside.day_to < to_at then
+      from_at := beside.day_to;
+    end if;
   end if;
-  known := app.day_over(customer, person, pc, day + 1);
-  if known.day_from > from_at then
-    to_at := known.day_from;
+  beside := app.day_known(customer, person, pc, day + 1);
+  if beside.day_from > from_at then
+    to_at := beside.day_from;
   end if;
   return tstzrange(from_at, to_at);
 end $$;
@@ -193,17 +198,24 @@ end $$;
 
 ----------------------------------------------------------------------------------------------- the shift and the breaks
 
--- Of the shifts that a person's teams permit, the one whose start is nearest to their first activity.
-create function app.nearest_shift(customer uuid, teams uuid[], zone text, hours tstzrange, day date, first_at timestamptz)
-returns table (id uuid, from_at timestamptz, to_at timestamptz, late_after timestamptz)
+-- The shifts that a person's teams permit, as a day keeps them.
+create function app.permitted_shifts(customer uuid, teams uuid[]) returns jsonb
 language sql stable set search_path = '' as $$
-  select s.id, w.from_at, (o.day + s.starts + case when s.ends > s.starts then s.ends - s.starts
-      else s.ends - s.starts + interval '1 day' end) at time zone zone, w.from_at + s.grace_minutes * interval '1 minute'
-  from public.shifts s
+  select coalesce(jsonb_agg(distinct jsonb_build_object('starts', s.starts, 'ends', s.ends, 'grace', s.grace_minutes)), '[]')
+  from public.shifts s where s.entity_id = customer and s.team_id = any (teams);
+$$;
+
+-- Of these, the one whose start is nearest to the first activity.
+create function app.nearest_shift(shifts jsonb, zone text, hours tstzrange, day date, first_at timestamptz)
+returns table (from_at timestamptz, to_at timestamptz, late_after timestamptz)
+language sql stable set search_path = '' as $$
+  select w.from_at, (o.day + s.starts + case when s.ends > s.starts then s.ends - s.starts
+      else s.ends - s.starts + interval '1 day' end) at time zone zone, w.from_at + s.grace * interval '1 minute'
+  from jsonb_to_recordset(shifts) s (starts time, ends time, grace int)
   cross join (values (nearest_shift.day - 1), (nearest_shift.day), (nearest_shift.day + 1)) o (day)
   cross join lateral (select (o.day + s.starts) at time zone zone as from_at) w
-  where first_at is not null and s.entity_id = customer and s.team_id = any (teams) and w.from_at <@ hours
-  order by abs(extract(epoch from w.from_at - first_at)), w.from_at, s.ends, s.id limit 1;
+  where first_at is not null and w.from_at <@ hours
+  order by abs(extract(epoch from w.from_at - first_at)), w.from_at, s.ends, s.grace desc limit 1;
 $$;
 
 create function app.break_rule(customer uuid, hours tstzrange) returns public.break_policies
@@ -295,11 +307,14 @@ language sql set search_path = '' as $$
     join public.daily_summaries d on d.entity_id = p.entity_id and d.person_id = u.id and d.day >= current_date - 30
     cross join lateral unnest(d.away) a
   ),
+  -- Each time away, cut into the slots of 5 minutes that begin in it.
+  slots as (
+    select t.minute, g.day, count(*) as people
+    from gone g cross join lateral generate_series((g.starts + 4) / 5 * 5, least(g.ends - 1, 1435), 5) t (minute)
+    group by t.minute, g.day
+  ),
   busiest as (
-    select t.minute from generate_series(0, 1435, 5) t (minute)
-    join gone g on t.minute >= g.starts and t.minute < g.ends
-    group by t.minute having count(distinct g.day) >= 10
-    order by count(*) desc, t.minute limit 1
+    select s.minute from slots s group by s.minute having count(*) >= 10 order by sum(s.people) desc, s.minute limit 1
   ),
   usual as (
     select (round(percentile_cont(0.5) within group (order by g.starts) / 5) * 5)::int as starts,
@@ -329,8 +344,9 @@ declare
   hours constant tstzrange := frame.hours;
   teams constant uuid[] := frame.teams;
   zone constant text := frame.zone;
-  -- A day that is over keeps the shift that it had.
+  -- A day that is over keeps the shifts that it had.
   was constant public.daily_summaries := app.day_over(customer, person, pc, day);
+  shifts constant jsonb := case when was.id is null then app.permitted_shifts(customer, teams) else was.shifts end;
   breaks_allowed constant public.break_policies := app.break_rule(customer, hours);
   day_state text := case when now() < upper(hours) then 'partial' else 'complete' end;
   rule record;
@@ -380,6 +396,7 @@ begin
     then
       delete from public.daily_summaries d where d.entity_id = customer and d.day = sum_day.day
         and d.person_id is not distinct from person and d.pc_id is not distinct from pc;
+      delete from public.alerts a where a.entity_id = customer and a.person_id = person and a.day = sum_day.day and a.type = 'over_break';
       return;
     end if;
     day_state := 'no_data';
@@ -406,11 +423,7 @@ begin
     into split from mine m
     join app.judge_ids(customer, teams, (select array_agg(n.id) from mine n)) j on j.id = m.id;
 
-  if was.worked_min > 0 then
-    select was.shift_id as id, was.shift_from as from_at, was.shift_to as to_at, was.late_after into shift;
-  else
-    select * into shift from app.nearest_shift(customer, teams, zone, hours, day, s.first_at);
-  end if;
+  select * into shift from app.nearest_shift(shifts, zone, hours, day, s.first_at);
   select * into rests from app.breaks_of(customer, person, pc, zone, day, breaks_allowed,
     tstzmultirange(tstzrange(s.first_at, s.last_at)) - coalesce(s.at_work, '{}') - coalesce(s.private_time, '{}'));
 
@@ -418,14 +431,14 @@ begin
     and d.person_id is not distinct from person and d.pc_id is not distinct from pc;
   insert into public.daily_summaries (entity_id, day, person_id, pc_id, area_id, state, first_at, last_at, worked_min, idle_min,
       private_min, productive_min, neutral_min, unproductive_min, keys, typing_keys, typing_min, clicks, mouse_min, idle_discarded,
-      time_zone, day_from, day_to, team_ids, apps, app_min, shift_id, shift_from, shift_to, late_after, is_late, extra_min,
+      time_zone, day_from, day_to, team_ids, apps, app_min, shifts, shift_from, shift_to, late_after, is_late, extra_min,
       away, breaks, break_min)
     values (customer, sum_day.day, person, pc,
       case when pc is not null then coalesce(s.area_id, (select p.area_id from public.pcs p where p.id = pc)) end, day_state,
       app.rounded(s.first_at, rule.rounding_minutes, zone), app.rounded(s.last_at, rule.rounding_minutes, zone), s.worked, s.idle, s.private,
       split.productive, s.worked - split.productive - split.unproductive, split.unproductive, s.keys, s.typing_keys, s.typing, s.clicks,
       s.mouse, rule.discard_idle, zone, lower(hours), upper(hours), teams, split.apps, split.minutes,
-      shift.id, shift.from_at, shift.to_at, shift.late_after,
+      shifts, shift.from_at, shift.to_at, shift.late_after,
       -- Late by the real time and by the rounded one, so rounding never makes someone late.
       least(s.first_at, app.rounded(s.first_at, rule.rounding_minutes, zone)) > shift.late_after,
       case when shift.from_at is null then 0
@@ -576,20 +589,41 @@ begin
   return problem;
 end $$;
 
--- Learns the usual lunch window of each location, once a night.
-create function app.job_lunch() returns text
-language sql set search_path = '' as $$
-  select app.learn_lunch(l.id) from public.locations l join public.entities e on e.id = l.entity_id
-    where l.is_active and e.status <> 'cancelled';
-  select null::text;
-$$;
-insert into app.jobs (name) values ('lunch');
+-- Learns the usual lunch window of each location, once a night. They wait in a list and are learned one by one, so that
+-- one that fails or a long list stops nothing else. It runs after the summaries, in what they leave of the time.
+create table app.lunches_to_learn (location_id uuid primary key references public.locations (id) on delete cascade);
+create function app.job_usual_lunch() returns text
+language plpgsql set search_path = '' as $$
+declare
+  place uuid;
+  problem text;
+begin
+  if (select j.last_done_at is null or j.last_done_at < app.last_time('04:00', now()) from app.jobs j where j.name = 'usual_lunch') then
+    insert into app.lunches_to_learn (location_id)
+      select l.id from public.locations l join public.entities e on e.id = l.entity_id where l.is_active and e.status <> 'cancelled'
+      on conflict do nothing;
+  end if;
+  while clock_timestamp() < statement_timestamp() + interval '4 seconds' loop
+    delete from app.lunches_to_learn t where t.location_id = (select n.location_id from app.lunches_to_learn n limit 1)
+      returning t.location_id into place;
+    exit when place is null;
+    begin
+      perform app.learn_lunch(place);
+    exception when query_canceled or others then
+      problem := sqlstate;
+      -- The time that the site allows is over.
+      exit when sqlstate = '57014';
+    end;
+  end loop;
+  return problem;
+end $$;
+insert into app.jobs (name) values ('usual_lunch');
 create or replace function app.job_is_due(job text, last_done timestamptz, at timestamptz) returns boolean
 language sql stable set search_path = '' as $$
   select case job
     when 'subscription' then last_done < app.last_time('06:00', at)
     when 'usage' then last_done < app.last_time('03:00', at)
-    when 'lunch' then last_done < app.last_time('04:00', at)
+    when 'usual_lunch' then last_done < app.last_time('04:00', at) or exists (select from app.lunches_to_learn)
     when 'slices' then last_done <= at - interval '1 day'
     when 'notifications' then last_done <= at - interval '1 day'
     when 'rollout' then last_done <= at - interval '15 minutes'
@@ -630,14 +664,39 @@ begin
     'may_change', app.can('rules.manage'));
 end $$;
 
--- What is still going on is worked out again. A day that is over keeps what it had, so one too many does no harm.
-create function app.redo_today(customer uuid, team uuid default null) returns void
+-- What is still going on is worked out again, for some people or for everyone and every PC of a customer. A day that is
+-- over keeps what it had, so one too many does no harm. What waits may belong to the day before or after by now.
+create function app.redo_today(customer uuid, people uuid[] default null) returns void
 language sql set search_path = '' as $$
   insert into app.days_to_sum (entity_id, person_id, pc_id, day)
     select d.entity_id, d.person_id, d.pc_id, d.day from public.daily_summaries d
-    where d.entity_id = customer and d.day >= (now() at time zone 'UTC')::date - 1
-      and (team is null or team = any (app.teams_of(customer, d.person_id)));
+    where d.entity_id = customer and d.day >= (now() at time zone 'UTC')::date - 1 and (people is null or d.person_id = any (people))
+    union
+    select w.entity_id, w.person_id, w.pc_id, w.day + n from app.days_to_sum w cross join generate_series(-1, 1) n
+    where w.entity_id = customer and w.day >= (now() at time zone 'UTC')::date - 1 and (people is null or w.person_id = any (people));
 $$;
+
+create function app.redo_team(customer uuid, team uuid) returns void
+language sql set search_path = '' as $$
+  select app.redo_today(customer, array(select m.user_id from public.team_members m where m.entity_id = customer and m.team_id = team));
+$$;
+
+-- Another team or place can mean another shift, today already.
+create function app.member_changed() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  perform app.redo_today(coalesce(new.entity_id, old.entity_id), array[coalesce(new.user_id, old.user_id)]);
+  return null;
+end $$;
+create trigger redo_today after insert or delete on public.team_members for each row execute function app.member_changed();
+create function app.place_changed() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  perform app.redo_today(new.entity_id, array[new.id]);
+  return null;
+end $$;
+create trigger redo_today after update of home_location_id on public.users for each row
+  when (old.home_location_id is distinct from new.home_location_id) execute function app.place_changed();
 
 create function app.shift_words(s public.shifts) returns text
 language sql immutable set search_path = '' as $$
@@ -694,7 +753,7 @@ begin
     update public.shifts s set name = now_is.name, starts = now_is.starts, ends = now_is.ends, grace_minutes = grace
       where s.id = was.id;
   end if;
-  perform app.redo_today(me.entity_id, now_is.team_id);
+  perform app.redo_team(me.entity_id, now_is.team_id);
   perform app.write_audit(me.entity_id, me.id, case when was.id is null then 'Shift added' else 'Shift changed' end, 'shift',
     now_is.id, case when was.id is not null then jsonb_build_object('shift', app.shift_words(was)) end,
     jsonb_build_object('shift', app.shift_words(now_is)), (select t.name from public.teams t where t.id = now_is.team_id));
@@ -713,7 +772,7 @@ begin
   if was.id is null then
     raise exception 'not_found';
   end if;
-  perform app.redo_today(me.entity_id, was.team_id);
+  perform app.redo_team(me.entity_id, was.team_id);
   perform app.write_audit(me.entity_id, me.id, 'Shift removed', 'shift', was.id,
     jsonb_build_object('shift', app.shift_words(was)), null, (select t.name from public.teams t where t.id = was.team_id));
 end $$;
