@@ -63,6 +63,7 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/work-tasks": { trail: [], title: `All ${task.many}`, menu: "work" },
   "/work-recurring": { trail: [], title: "Recurring and checklists", menu: "work" },
   "/work-templates": { trail: [], title: "Templates", menu: "work" },
+  "/work-check": { trail: [], title: `${task.One} vs activity`, menu: "work" },
   "/work-org": { trail: [], title: "Org chart and archive", menu: "work" },
   "/work-fields": {
     trail: ["Settings", "Master Settings", "Work"],
@@ -243,6 +244,21 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
                     ]
                   : [];
               }),
+            },
+          ]
+        : []),
+      ...(facts.work?.flags != null
+        ? [
+            {
+              label: "Time",
+              links: [
+                {
+                  href: "/work-check",
+                  label: `${task.One} vs activity`,
+                  icon: "compare" as const,
+                  count: facts.work.flags,
+                },
+              ],
             },
           ]
         : []),

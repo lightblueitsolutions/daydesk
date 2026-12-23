@@ -49,7 +49,8 @@ import {
   type Task,
 } from "./work";
 import { IdlePanel, TaskTimer, WorkHead } from "./timer-parts";
-import { correctTime } from "./timer-actions";
+import { EditTime, type Edited } from "./edit-time";
+import { ExpectedOnTask, FlagsOnTask } from "./expected";
 
 type Props = {
   task: Task;
@@ -108,6 +109,7 @@ export function OneTask({ task, timeZone, choices }: Props) {
                 mayEdit={task.may_edit && !task.is_archived}
               />
             )}
+            {task.expected && <ExpectedOnTask task={task} />}
           </div>
         </div>
       </div>
@@ -193,30 +195,8 @@ function StoppedByItself({ task, timeZone }: Pick<Props, "task" | "timeZone">) {
           Edit time with reason
         </Button>
       )}
-      {open && <EditTime task={task} time={stopped} onClose={() => setOpen(false)} />}
+      {open && <EditTime code={task.code} time={stopped} onClose={() => setOpen(false)} />}
     </div>
-  );
-}
-
-type Edited = Pick<Task["time"]["entries"][number], "id" | "who" | "minutes">;
-
-function EditTime({ task, time, onClose }: { task: Task; time: Edited; onClose: () => void }) {
-  return (
-    <FormPopup
-      title="Edit tracked time"
-      note={`${task.code} · ${time.who}`}
-      save={(typed) => correctTime(time.id, task.code, typed)}
-      done="Time corrected · reason logged"
-      onClose={onClose}
-    >
-      <TextField name="time" label="Correct time" defaultValue={duration(time.minutes)} maxLength={20} />
-      <TextField
-        name="reason"
-        label="Reason (logged)"
-        placeholder="e.g. Render ran overnight, confirmed by phone"
-        maxLength={500}
-      />
-    </FormPopup>
   );
 }
 
@@ -272,7 +252,12 @@ function TimeOnTask({ task, timeZone }: Pick<Props, "task" | "timeZone">) {
           ]}
         />
       </div>
-      {edited && <EditTime task={task} time={edited} onClose={() => setEdited(undefined)} />}
+      {task.flags && task.flags.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <FlagsOnTask flags={task.flags} timeZone={timeZone} />
+        </div>
+      )}
+      {edited && <EditTime code={task.code} time={edited} onClose={() => setEdited(undefined)} />}
     </Panel>
   );
 }

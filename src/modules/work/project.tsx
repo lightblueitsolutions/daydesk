@@ -14,6 +14,7 @@ import { EmptyState } from "@/ui/states";
 import { TabBar } from "@/ui/tabs";
 import { archiveProject, deleteProject } from "./actions";
 import { ProjectPopup } from "./project-popup";
+import { ExpectedOnProject } from "./expected";
 import { Removable } from "./removable";
 import { templateFromProject } from "./setup-actions";
 import { NewTask } from "./task-popup";
@@ -47,18 +48,21 @@ export function OneProject({ project, board, look, list, choices, makesTemplates
       <Head project={project} board={board} choices={choices} makesTemplates={makesTemplates} />
       <div className="stack">
         {project.is_archived && <Archived project={project} />}
-        {project.idle_pause && (
+        {(project.expected || project.idle_pause) && (
           <div className="grid g3">
-            <IdlePanel
-              title={`${terms.task.One} timer when PC is idle`}
-              kind="project"
-              record={project}
-              chosen={project.idle_pause}
-              inherits="Company default"
-              note={`Company default: ${project.company_pauses ? "pause" : "don't pause"}. ${terms.task.Many} can override this. ${terms.task.One} time only; worked time still follows monitoring.`}
-              done={`Idle rule saved for ${project.code}`}
-              mayEdit={project.may_edit && !project.is_archived}
-            />
+            {project.expected && <ExpectedOnProject project={project} />}
+            {project.idle_pause && (
+              <IdlePanel
+                title={`${terms.task.One} timer when PC is idle`}
+                kind="project"
+                record={project}
+                chosen={project.idle_pause}
+                inherits="Company default"
+                note={`Company default: ${project.company_pauses ? "pause" : "don't pause"}. ${terms.task.Many} can override this. ${terms.task.One} time only; worked time still follows monitoring.`}
+                done={`Idle rule saved for ${project.code}`}
+                mayEdit={project.may_edit && !project.is_archived}
+              />
+            )}
           </div>
         )}
         {project.children.length > 0 && (

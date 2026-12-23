@@ -13,8 +13,7 @@ const desktop = { width: 1280, height: 1100 };
 const phone = { width: 360, height: 740 };
 
 /**
- * The prototype without what later milestones add: expected apps (M24) and budgets (M26). It also has a
- * "Blocked" status, which the plan doesn't.
+ * The prototype without budgets, which come with M26. It also has a "Blocked" status, which the plan doesn't.
  */
 async function openPrototypePage(
   browser: Browser,
@@ -30,13 +29,11 @@ async function openPrototypePage(
   if (view) await page.locator(".seg button", { hasText: view }).click();
   await page.evaluate(() => {
     const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
-    for (const card of all(".stack > .grid.g3 .card"))
-      if (/^(Budget|Expected apps)/.test(card.textContent!)) card.remove();
+    for (const card of all(".stack > .grid.g3 .card")) if (/^Budget/.test(card.textContent!)) card.remove();
     document.querySelector(".kcol:nth-child(5)")?.remove();
     // Their words take two lines there, and are cut off below the first.
     for (const choice of all(".grid.g3 .seg button"))
       Object.assign(choice.style, { padding: "0 5px", whiteSpace: "nowrap" });
-    for (const card of all(".split .card")) if (/^Expected apps/.test(card.textContent!)) card.remove();
     // The prototype's own way out of a page that it shows empty on purpose.
     for (const button of all(".empty .btn")) if (button.textContent === "Back to normal view") button.remove();
     // A note to the people who build it, about lists that exist now.
@@ -51,7 +48,9 @@ async function openPrototypePage(
       words.textContent = words
         .textContent!.replace(" Retry.", "")
         // My Work has a sentence of its own for a page that doesn't load.
-        .replace("Couldn't start the timer. Check your connection.", "Couldn't load this page.");
+        .replace("Couldn't start the timer. Check your connection.", "Couldn't load this page.")
+        // The empty page of Task vs activity says this one, for the situation that it is about.
+        .replace("Check not available: no PC assigned.", "Couldn't load this page.");
   });
   return page;
 }
@@ -63,10 +62,13 @@ const withoutExtras = (page: Page) =>
       if (button.textContent === "Edit" || (button.closest(".split") && button.textContent === "Archive"))
         button.remove();
     for (const extra of document.querySelectorAll(".split a.li, .kcard :is(.sr, .inp)")) extra.remove();
+    // A day to choose and limits to change, which 03-screens.md asks for, and a way to take a name off a list.
+    for (const extra of document.querySelectorAll(".page-head select, .page-head .btn, p .btn"))
+      if (extra.matches("select, p *") || extra.textContent === "Change limits") extra.remove();
     // A box for the checklist under the one for subtasks, and a way to change what a list holds.
     document.querySelector('[aria-label="New checklist item"]')?.closest("form")!.remove();
     for (const button of document.querySelectorAll(".li > .btn, td > .btn"))
-      if (/^Edit/.test(button.getAttribute("aria-label") ?? button.textContent!)) {
+      if (/^Edit(?! time with reason)/.test(button.getAttribute("aria-label") ?? button.textContent!)) {
         button.remove();
       }
     // A column of buttons that has none left.
@@ -90,6 +92,7 @@ for (const theme of ["light", "dark"] as const) {
       ["tasks", "work-tasks", "All tasks"],
       ["project", "project-P001", "One project"],
       ["task", "task-P001-TSK-004", "One task"],
+      ["checks", "work-check", "Task vs activity"],
       ["recurring", "work-recurring", "Recurring and checklists"],
       ["templates", "work-templates", "Templates"],
       ["fields", "work-fields", "Fields, types and skills"],
@@ -166,14 +169,10 @@ for (const theme of ["light", "dark"] as const) {
       const prototype = await openPrototypePage(browser, "task-P001-TSK-004", { theme });
       await openScene(page, "task", theme, desktop);
       for (const one of [page, prototype]) await one.getByRole("tab", { name: "Time" }).click();
-      // Those come with the check of tasks against activity (M24).
-      await prototype
-        .locator(".split .card .card", { hasText: "Task-vs-activity flags" })
-        .evaluate((flags) => flags.parentElement!.remove());
       await expectEasyToUse(page, "Time");
       await withoutExtras(page);
       await expectSamePart(page, prototype, "Time", ".split .card");
-      await expectSameWords(page, prototype, ".split .stack:first-child :is(.kpi, th, td)");
+      await expectSameWords(page, prototype, ".split .stack:first-child :is(.kpi, th, td, .li)");
     });
 
     test("A running timer, and one that stopped by itself", async ({ page, browser }) => {
@@ -261,6 +260,12 @@ for (const scene of [
   "task-done",
   "task-stopped",
   "task-full",
+  "checks",
+  "checks-all",
+  "checks-empty",
+  "checks-no-list",
+  "checks-no-pc",
+  "checks-closed",
   "recurring",
   "recurring-empty",
   "templates",

@@ -33,6 +33,7 @@ export const appPages = [
   "/work-tasks",
   "/work-recurring",
   "/work-templates",
+  "/work-check",
   "/work-org",
   "/work-fields",
   "/search",

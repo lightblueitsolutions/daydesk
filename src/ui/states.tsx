@@ -45,7 +45,7 @@ export function LoadingState() {
 }
 
 /** One line saying what is missing, and the one button that fixes it, if there is one. */
-export function EmptyState({ text, children }: { text: string; children?: ReactNode }) {
+export function EmptyState({ text, children }: { text: ReactNode; children?: ReactNode }) {
   return (
     <div className="card">
       <div className="empty">

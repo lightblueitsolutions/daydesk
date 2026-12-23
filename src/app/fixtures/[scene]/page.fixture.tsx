@@ -33,7 +33,11 @@ import {
   quietHome,
   demoProject,
   demoProjects,
+  allChecks,
+  demoChecks,
   demoTask,
+  noChecks,
+  noLists,
   demoTimer,
   forgotten,
   stoppedTask,
@@ -60,6 +64,8 @@ import { RecurringHead, RecurringList } from "@/modules/work/recurring";
 import type { RecurringPage, TemplatesPage } from "@/modules/work/setup";
 import { TemplateList, TemplatesHead } from "@/modules/work/templates";
 import { ProjectList, ProjectsHead } from "@/modules/work/projects";
+import { Checks, ChecksHead, NotForEmployees } from "@/modules/work/checks-page";
+import type { ChecksPage, Shown } from "@/modules/work/checks";
 import { OneTask } from "@/modules/work/task";
 import { AllTasksHead } from "@/modules/work/tasks";
 import { Home, HomeHead } from "@/modules/work/home";
@@ -324,6 +330,17 @@ const recurring = (list?: RecurringPage, state?: ReactNode) =>
       {list && <RecurringList list={list} page={1} />}
     </>,
   );
+const checksOf = (found: ChecksPage | undefined, show: Shown = "open", state?: ReactNode) => {
+  const look = { ...demoDay, show, page: 1 };
+  return workPage(
+    "Task vs activity",
+    "/work-check",
+    <>
+      <ChecksHead look={look} found={found} />
+      {state ?? (found && <Checks look={look} found={found} timeZone="Asia/Kolkata" />)}
+    </>,
+  );
+};
 const templates = (list?: TemplatesPage, state?: ReactNode) =>
   workPage(
     "Templates",
@@ -560,6 +577,14 @@ const scenes: Record<string, Scene> = {
     </>,
     "Task",
   ),
+  checks: checksOf(demoChecks),
+  "checks-all": checksOf(allChecks, "all"),
+  "checks-loading": checksOf(undefined, "open", <LoadingState />),
+  "checks-empty": checksOf(noChecks),
+  "checks-no-list": checksOf(noLists),
+  "checks-no-pc": checksOf({ ...noChecks, has_pcs: false }),
+  "checks-error": checksOf(undefined, "open", <FailedState />),
+  "checks-closed": workPage("Task vs activity", "/work-check", <NotForEmployees />),
   recurring: recurring(demoRecurring),
   "recurring-loading": recurring(undefined, <LoadingState />),
   "recurring-empty": recurring(noRecurring),

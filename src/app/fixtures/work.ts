@@ -20,6 +20,7 @@ import type {
   Template,
   TemplatesPage,
 } from "@/modules/work/setup";
+import type { CheckLine, ChecksPage } from "@/modules/work/checks";
 import type { TimeLine, TimerNow } from "@/modules/work/timer";
 import { daysAfter } from "@/modules/activity/day";
 import made from "./work.json";
@@ -38,11 +39,16 @@ export const demoProject = {
   ...made.project,
   idle_pause: "inherit",
   company_pauses: true,
+  expected: {
+    names: ["Microsoft Outlook", "Microsoft Excel", "Microsoft Word", "mail.demoexports.example"],
+    may_edit: true,
+  },
 } as Project;
 export const newProject: Project = {
   ...demoProject,
   children: [],
   boards: demoProject.boards.map((board) => ({ ...board, tasks: 0 })),
+  expected: { names: [], may_edit: true },
 };
 
 const page = (all: unknown[], size = all.length): TasksPage => {
@@ -99,11 +105,85 @@ const ran = (from: string, to: string, minutes: number, more: Partial<TimeLine> 
   ...more,
 });
 
+/** What the check found in one timer, on 21 December in India. */
+const flag = (
+  who: string,
+  code: string,
+  [from, to]: [string, string],
+  app: string | null,
+  minutes: number,
+  tier: CheckLine["tier"],
+  more: Partial<CheckLine> = {},
+): CheckLine => ({
+  id: `${code} ${app}`,
+  who,
+  code,
+  title: made.tasks.find((one) => one.code === code)?.title ?? "",
+  from: `2026-12-21T${from}:00+05:30`,
+  to: `2026-12-21T${to}:00+05:30`,
+  app,
+  minutes,
+  tier,
+  state: "open",
+  is_work_account: false,
+  decided_by: null,
+  may_add: true,
+  ...more,
+});
+const openFlags = [
+  flag("Karthik Iyer", "P001-TSK-004", ["14:05", "15:40"], "youtube.com", 6, "not_allowed"),
+  flag("Karthik Iyer", "P001-TSK-004", ["14:05", "15:40"], "web.whatsapp.com", 14, "allowed_not_expected"),
+  flag("Reshma Krishnan", "P003-TSK-001", ["10:10", "12:55"], "Google Chrome", 18, "allowed_not_expected"),
+  flag("Anjali Thomas", "P009-TSK-003", ["15:00", "16:20"], "instagram.com", 3, "not_allowed"),
+  flag("Sanjay Patil", "P003-TSK-004", ["11:30", "13:10"], "shopping.example", 4, "not_allowed", {
+    is_work_account: true,
+  }),
+  flag("Aditya Rao", "P004-TSK-019", ["09:42", "19:42"], null, 600, "stopped"),
+];
+const checks = (lines: CheckLine[], more: Partial<ChecksPage> = {}): ChecksPage => ({
+  open: openFlags.length,
+  found: lines.length,
+  any: true,
+  long: 10,
+  short: 2,
+  is_on: true,
+  off_for: 1,
+  has_pcs: true,
+  no_list: 0,
+  may_decide: true,
+  may_edit_time: true,
+  lines,
+  ...more,
+});
+export const demoChecks = checks(openFlags);
+/** Every kind of result, as someone sees them who may only look. */
+export const allChecks = checks(
+  [
+    ...openFlags.slice(2),
+    flag("Meera Pillai", "P001-TSK-003", ["09:40", "11:15"], "Microsoft Teams", 12, "allowed_not_expected", {
+      state: "accepted_once",
+      decided_by: "Rahul Varma",
+    }),
+    flag("Meera Pillai", "P001-TSK-003", ["09:40", "11:15"], "Microsoft Excel", 41, "expected", { state: "fine" }),
+    flag("Meera Pillai", "P001-TSK-003", ["09:40", "11:15"], "Private time", 15, "private", { state: "fine" }),
+  ],
+  { may_decide: false, may_edit_time: false, found: 120, no_list: 3 },
+);
+export const noChecks = checks([], { open: 0, any: false });
+/** Nobody has said yet what is expected. */
+export const noLists: ChecksPage = { ...noChecks, no_list: 4 };
+
 export const demoTask = {
   ...made.task,
   idle_pause: "inherit",
   tells_idle: true,
   safety_hours: 10,
+  expected: {
+    from_project: ["icegate.gov.in", "dgft.gov.in", "Adobe Acrobat", "Microsoft Word"],
+    own: ["Adobe Acrobat"],
+    may_edit: true,
+  },
+  flags: openFlags.slice(0, 2),
   may_start: true,
   time: { may_edit: true, entries: [ran("09:42", "11:15", 93), ran("14:05", "15:40", 95)], stopped: null },
   feedback: null,
@@ -180,6 +260,8 @@ export const doneTask: Task = {
   may_start: false,
   logged_min: null,
   time: { may_edit: false, entries: [], stopped: null },
+  expected: null,
+  flags: null,
   may_comment: false,
   can_be_mentioned: [],
   can_be_parent: [],
