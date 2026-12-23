@@ -6,7 +6,7 @@ namespace DayDesk.Agent;
 /// Keeps one helper running in each Windows account that DayDesk records, and none in any other.
 /// It looks every few seconds, and at once when Windows says that something changed.
 /// </summary>
-internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk desk, LiveDesk live, Pacer heartbeat, Pacer sending, Pacer saying, Pacer showing) : IDisposable
+internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk desk, PrintDesk prints, LiveDesk live, Pacer heartbeat, Pacer sending, Pacer saying, Pacer showing) : IDisposable
 {
     private static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan TimeToSignOut = TimeSpan.FromSeconds(10);
@@ -164,7 +164,7 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
         if (orders.Capture)
         {
             var (shot, clip) = desk.OrdersFor(person.Account);
-            orders = orders with { Shot = shot, Clip = clip, Live = live.OrdersFor(person.Account) };
+            orders = orders with { Shot = shot, Clip = clip, Live = live.OrdersFor(person.Account), Prints = loop.MayNotePrints(person.Account) };
         }
 
         helper.Process.Tell(orders);
@@ -233,6 +233,17 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
             {
                 sending.Nudge();
             }
+        }
+
+        if (report.Print is { } print && loop.MayNotePrints(helper.Account))
+        {
+            prints.Take(helper.Account, print);
+        }
+
+        if (report.Page is { } page && loop.MayNotePrints(helper.Account))
+        {
+            prints.Take(helper.Account, page);
+            sending.Nudge();
         }
 
         if (report.Live is { } told)

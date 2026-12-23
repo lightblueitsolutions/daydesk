@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 
 namespace DayDesk.Agent.Core;
@@ -6,6 +7,9 @@ public enum MediaKind
 {
     Screenshot,
     Clip,
+
+    /// <summary>The image of one printed page.</summary>
+    Page,
 }
 
 public enum ShotReason
@@ -15,7 +19,11 @@ public enum ShotReason
     OnDemand,
 }
 
-/// <summary>A screenshot or a clip that waits for the site. Only a screenshot has a small copy, and only a clip a length.</summary>
+/// <summary>A screenshot, a clip or the image of a printed page that waits for the site. Only a screenshot has a small copy.</summary>
+/// <param name="Seconds">How long a clip is.</param>
+/// <param name="TextBytes">How long the text is that was read on it, or null when it wasn't read.</param>
+/// <param name="Print">The print job that a page is of.</param>
+/// <param name="After">The part of the outbox with that print job. The site must have it first.</param>
 public sealed record MediaItem(
     Guid Id,
     MediaKind Kind,
@@ -27,7 +35,11 @@ public sealed record MediaItem(
     bool Blurred = false,
     ShotReason Reason = ShotReason.Schedule,
     int Seconds = 0,
-    TimeGuess? Guess = null);
+    TimeGuess? Guess = null,
+    long? TextBytes = null,
+    Guid? Print = null,
+    int Page = 0,
+    string? After = null);
 
 /// <summary>
 /// Pictures and clips that wait for the site, encrypted like the activity. When there is no room, the
@@ -38,6 +50,7 @@ public sealed class MediaBox
     private const string Listed = ".item";
     private const string Whole = ".whole";
     private const string Small = ".small";
+    private const string Text = ".text";
     private const string HalfWritten = ".new";
 
     /// <summary>What is kept without internet: docs/04-architecture.md section 3.4.</summary>
@@ -100,15 +113,25 @@ public sealed class MediaBox
         }
     }
 
-    public void PutShot(MediaItem item, ReadOnlySpan<byte> picture, ReadOnlySpan<byte> small)
+    /// <param name="text">What was read on it, or null when it wasn't read.</param>
+    public void PutShot(MediaItem item, ReadOnlySpan<byte> picture, ReadOnlySpan<byte> small, string? text = null) =>
+        Put(item with { SmallBytes = small.Length }, picture, small, text);
+
+    public void PutPage(MediaItem item, ReadOnlySpan<byte> picture) => Put(item with { Kind = MediaKind.Page }, picture, [], null);
+
+    private void Put(MediaItem item, ReadOnlySpan<byte> picture, ReadOnlySpan<byte> small, string? text)
     {
         MakeRoom(picture.Length + small.Length);
         BeginToWrite(item.Id);
         try
         {
             Write(item.Id, Whole, picture);
-            Write(item.Id, Small, small);
-            List(item with { Bytes = picture.Length, SmallBytes = small.Length });
+            if (small.Length > 0)
+            {
+                Write(item.Id, Small, small);
+            }
+
+            List(item with { Bytes = picture.Length, TextBytes = WriteText(item.Id, text) });
         }
         finally
         {
@@ -143,6 +166,25 @@ public sealed class MediaBox
             return new SealedReader(PathOf(item.Id, ending), _key, NameOf(item.Id, ending), small ? item.SmallBytes : item.Bytes);
         }
         catch (Exception problem) when (problem is FileNotFoundException or DirectoryNotFoundException or InvalidDataException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>What was read on it. Null when it wasn't read, or when that is damaged.</summary>
+    public string? TextOf(MediaItem item)
+    {
+        if (item.TextBytes is not { } length)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var file = new StreamReader(new SealedReader(PathOf(item.Id, Text), _key, NameOf(item.Id, Text), length));
+            return file.ReadToEnd();
+        }
+        catch (Exception problem) when (problem is FileNotFoundException or InvalidDataException)
         {
             return null;
         }
@@ -285,7 +327,7 @@ public sealed class MediaBox
     private void DeleteFiles(Guid id)
     {
         // The list entry first: without it the rest is rubbish.
-        foreach (var ending in (string[])[Listed, Listed + HalfWritten, Whole, Small])
+        foreach (var ending in (string[])[Listed, Listed + HalfWritten, Whole, Small, Text])
         {
             Quietly(() => File.Delete(PathOf(id, ending)));
         }
@@ -296,6 +338,18 @@ public sealed class MediaBox
         using var file = new SealedWriter(PathOf(id, ending), _key, NameOf(id, ending));
         file.Append(bytes);
         file.Finish();
+    }
+
+    private long? WriteText(Guid id, string? text)
+    {
+        if (text is null)
+        {
+            return null;
+        }
+
+        var bytes = Encoding.UTF8.GetBytes(text);
+        Write(id, Text, bytes);
+        return bytes.Length;
     }
 
     private void List(MediaItem item)
@@ -366,10 +420,10 @@ public sealed class MediaBox
             Length += bytes.Length;
         }
 
-        public void Finish(MediaItem item)
+        public void Finish(MediaItem item, string? text = null)
         {
             _file.Finish();
-            _box.List(item with { Id = _id, Kind = MediaKind.Clip, Bytes = Length });
+            _box.List(item with { Id = _id, Kind = MediaKind.Clip, Bytes = Length, TextBytes = _box.WriteText(_id, text) });
         }
 
         /// <summary>Without Finish, what there is goes away.</summary>

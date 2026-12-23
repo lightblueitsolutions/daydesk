@@ -94,6 +94,21 @@ public sealed class MediaTests : IDisposable
         return reader.ReadToEnd();
     }
 
+    // ---- the text on a picture (M13)
+
+    [Theory]
+    [InlineData(false, "Invoice 12\n\u0001Invoice 12\nTotal", "Invoice 12\nTotal")]
+    [InlineData(false, null, null)]
+    [InlineData(true, "Invoice 12", null)]
+    public void The_text_of_a_picture_is_kept_but_never_that_of_a_blurred_one(bool blur, string? read, string? kept)
+    {
+        _desk.SetFront(At(Asha), blur ? Blurred : Every5);
+        Live(1, Asha, brings: false);
+        var order = _desk.OrdersFor(Asha).Shot!;
+        _desk.Take(Asha, Picture(order) with { Text = read });
+        Assert.Equal(kept, _box.TextOf(_box.Waiting().Single()));
+    }
+
     // ---- when
 
     [Fact]

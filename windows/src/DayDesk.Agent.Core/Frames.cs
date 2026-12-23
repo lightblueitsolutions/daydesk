@@ -9,7 +9,7 @@ namespace DayDesk.Agent.Core;
 /// </summary>
 public sealed class Frames(Stream stream)
 {
-    private const int Longest = 1_000_000;
+    private const int Longest = 1_500_000;
     private readonly SemaphoreSlim _writing = new(1, 1);
 
     public async Task WriteAsync<T>(T message, CancellationToken cancel)
