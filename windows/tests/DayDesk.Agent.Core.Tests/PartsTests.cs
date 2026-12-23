@@ -83,7 +83,7 @@ public sealed class PartsTests
     [Fact]
     public async Task The_heartbeat_waits_its_time_and_goes_at_once_when_asked_but_at_most_every_two_seconds()
     {
-        var time = new FakeTimeProvider();
+        var time = new WatchedTime();
         var pacer = new Pacer(time);
         var start = time.GetUtcNow();
         var rounds = new List<double>();
@@ -97,8 +97,10 @@ public sealed class PartsTests
             stop.Token);
 
         await Pass(time, 61);
+        var waits = time.Waits;
         pacer.Nudge();
         pacer.Nudge();
+        await Until(() => time.Waits > waits);
         await Pass(time, 10);
         await stop.CancelAsync();
         await running;
@@ -110,7 +112,7 @@ public sealed class PartsTests
     [Fact]
     public async Task Something_asked_during_a_round_gets_a_round_of_its_own()
     {
-        var time = new FakeTimeProvider();
+        var time = new WatchedTime();
         var pacer = new Pacer(time);
         var rounds = 0;
         using var stop = new CancellationTokenSource();
@@ -126,6 +128,7 @@ public sealed class PartsTests
             },
             stop.Token);
 
+        await Until(() => time.Waits == 2); // The minute, and then the two seconds.
         await Pass(time, 3);
         await stop.CancelAsync();
         await running;
@@ -133,14 +136,78 @@ public sealed class PartsTests
         Assert.Equal(2, rounds);
     }
 
-    private static async Task Pass(FakeTimeProvider time, int seconds)
+    /// <summary>Lets time go on only once the heartbeat waits for it, however busy the machine is.</summary>
+    private static async Task Pass(WatchedTime time, int seconds)
     {
         for (var second = 0; second < seconds; second++)
         {
-            await Task.Delay(5, TestContext.Current.CancellationToken);
+            await Until(() => time.IsWaitedFor);
             time.Advance(TimeSpan.FromSeconds(1));
         }
 
-        await Task.Delay(5, TestContext.Current.CancellationToken);
+        await Until(() => time.IsWaitedFor);
+    }
+
+    private static async Task Until(Func<bool> done)
+    {
+        for (var tries = 0; !done(); tries++)
+        {
+            Assert.True(tries < 2000, "The heartbeat didn't get there in 10 seconds.");
+            await Task.Delay(tries < 20 ? 0 : 5, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>Knows how many waits were begun, and whether one is still going on.</summary>
+    private sealed class WatchedTime : FakeTimeProvider
+    {
+        private int _begun;
+        private int _over;
+
+        public int Waits => Volatile.Read(ref _begun);
+
+        public bool IsWaitedFor => Volatile.Read(ref _begun) > Volatile.Read(ref _over);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var wait = new Wait(this);
+            wait.Timer = base.CreateTimer(
+                given =>
+                {
+                    wait.End();
+                    callback(given);
+                },
+                state, dueTime, period);
+            Interlocked.Increment(ref _begun);
+            return wait;
+        }
+
+        private sealed class Wait(WatchedTime time) : ITimer
+        {
+            private int _ended;
+
+            public ITimer? Timer { get; set; }
+
+            public void End()
+            {
+                if (Interlocked.Exchange(ref _ended, 1) == 0)
+                {
+                    Interlocked.Increment(ref time._over);
+                }
+            }
+
+            public bool Change(TimeSpan dueTime, TimeSpan period) => Timer!.Change(dueTime, period);
+
+            public void Dispose()
+            {
+                End();
+                Timer!.Dispose();
+            }
+
+            public async ValueTask DisposeAsync()
+            {
+                End();
+                await Timer!.DisposeAsync();
+            }
+        }
     }
 }

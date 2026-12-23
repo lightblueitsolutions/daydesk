@@ -128,7 +128,8 @@ jobs:
           $result = Get-Content "$env:RUNNER_TEMP\trial\m2\result.json" -Raw
           Write-Output $result
           if (($result | ConvertFrom-Json).verdict -ne 'PASS') { exit 1 }
-      - name: Pictures in the log (temporary)
+      # For whoever can read the log but not download the files. Everything on these pictures is made up.
+      - name: Pictures as text
         if: always()
         shell: powershell
         run: |
