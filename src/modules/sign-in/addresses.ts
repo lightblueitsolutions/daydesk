@@ -4,11 +4,14 @@ export type Site = "monitor" | "work";
 export const appPages = [
   "/me-profile",
   "/me-day",
+  "/me-alerts",
   "/mon-home",
   "/mon-now",
+  "/mon-alerts",
   "/mon-pcs",
   "/mon-live",
   "/mon-people",
+  "/mon-targets",
   "/mon-input",
   "/mon-recordings",
   "/mon-shots",
@@ -37,6 +40,7 @@ export const appPages = [
   "/set-checklist",
   "/set-audit",
   "/mon-capture",
+  "/mon-alertrules",
   "/mon-shifts",
   "/work-home",
   "/work-my",
@@ -54,6 +58,8 @@ export const appPages = [
   "/work-budgets",
   "/work-org",
   "/work-fields",
+  "/rep-list",
+  "/rep-scorecard",
   "/search",
 ] as const;
 
@@ -65,6 +71,8 @@ export const recordPages = {
   "/person-": "/person/",
   "/project-": "/project/",
   "/task-": "/task/",
+  "/report-": "/report/",
+  "/rep-file-": "/rep-file/",
   "/tpl-": "/tpl/",
 } as const;
 

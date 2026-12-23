@@ -2,7 +2,7 @@
   "about": "What the Windows program sends and is told once a PC is set up (M2, M3 and M5). The site's tests send these messages to the real addresses. docs/device-messages.md explains each part. All values are made up.",
   "notInTheProgramYet": {
     "about": "Parts that the site takes and the Windows program doesn't send yet. Whoever adds a part to the site's side names it here. Whoever builds it into the program takes it out.",
-    "uploadBatch": ["prints", "usb", "scans", "network"]
+    "uploadBatch": ["prints", "usb", "scans", "network", "disputes", "idleAnswers"]
   },
   "checkIn": {
     "request": {
@@ -142,6 +142,24 @@
           "to": "2026-12-22T06:09:30+00:00",
           "kind": "drop"
         }
+      ],
+      "disputes": [
+        {
+          "id": "0d5a3f0e-9f55-4d0e-9a29-0a8b1f1f3c01",
+          "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+          "alert": "7c0b9e1a-4d2f-4b63-9e57-2a1f6c8d0e44",
+          "comment": "I was at the bank for the company deposit."
+        }
+      ],
+      "idleAnswers": [
+        {
+          "id": "0d5a3f0e-9f55-4d0e-9a29-0a8b1f1f3c02",
+          "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+          "from": "2026-12-22T05:22:00+00:00",
+          "to": "2026-12-22T05:36:00+00:00",
+          "answer": "meeting",
+          "note": "Weekly stock review"
+        }
       ]
     },
     "replyWhenAllIsKept": {
@@ -181,6 +199,15 @@
       "screen": 1,
       "seconds": 120,
       "stop": false
+    }
+  },
+  "alert": {
+    "command": {
+      "name": "alert",
+      "id": "7c0b9e1a-4d2f-4b63-9e57-2a1f6c8d0e44",
+      "at": "2026-12-22T06:12:00+00:00",
+      "title": "Long idle",
+      "text": "Idle for 40 minutes (limit 30)"
     }
   },
   "clipLink": {

@@ -8,6 +8,8 @@ import { expectSamePart } from "../pictures/compare";
 type Look = {
   /** Brings the prototype to what is built: pages that come later, and made-up numbers that nobody can call. */
   change?: (prototype: Page) => Promise<unknown>;
+  /** Takes away what other tests did in the same company meanwhile, which the prototype can't have. */
+  tidy?: (page: Page) => Promise<unknown>;
   parts: Record<string, string>;
   /** Pop-ups to open, by the button that opens them. */
   popups?: string[];
@@ -100,6 +102,11 @@ const looks: Record<string, Look> = {
         for (const when of document.querySelectorAll("main td .mono"))
           when.textContent = when.textContent!.replace(/^(\d\d \w+) /, "$1 2026, ");
       }),
+    // The audit trail keeps everything, so a download made by the reports tests can't be deleted after them.
+    tidy: (page) =>
+      page.locator("main tbody tr", { hasText: "Report downloaded" }).evaluateAll((all) => {
+        for (const row of all) row.remove();
+      }),
     parts: { title: ".page-head", filters: "main .stack > .row", entries: "main .card" },
   },
   // Team lists stand in the order of the alphabet, and names apart from their groups.
@@ -173,12 +180,13 @@ for (const theme of ["light", "dark"] as const)
       await page.setViewportSize(sizes[size]);
       await page.emulateMedia({ colorScheme: theme });
       await openAsDemoPerson(page, "arjun.m", "/set-home");
-      for (const [address, { change, parts, popups = [] }] of Object.entries(looks)) {
+      for (const [address, { change, tidy, parts, popups = [] }] of Object.entries(looks)) {
         const prototype = await openPrototype(browser, address, { theme, viewport: sizes[size] });
         await prototype.addStyleTag({ content: ".topban, #toast { display: none !important }" });
         await change?.(prototype);
         await page.goto(`/${address}`);
         await expectEasyToUse(page, address);
+        await tidy?.(page);
         await expectSame(page, prototype, size, parts);
         for (const popup of popups) {
           await page.locator("main").getByRole("button", { name: popup, exact: true }).first().click();

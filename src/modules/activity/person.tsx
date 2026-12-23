@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { duration, grouped } from "@/lib/formats";
 import { ownershipWords, stateOf, usedAs, type When } from "@/modules/pcs/pc";
+import { DownloadButton } from "@/modules/reports/download";
 import { shotsAddress } from "@/modules/screenshots/shots";
 import { useTerms } from "@/modules/words/context";
 import { ButtonLink } from "@/ui/button";
@@ -19,6 +20,7 @@ import {
   dateIn,
   dayLabel,
   hoursShown,
+  idleAnswerWords,
   known,
   modeWords,
   productiveShare,
@@ -33,7 +35,14 @@ import { Axis, DayBar, HourColumns, Legend, PcBar } from "./timeline";
 const looks: Partial<Record<Day["apps"][number]["verdict"], Mark>> = { productive: "success", unproductive: "danger" };
 
 /** One person's day. `today` is the reader's own date, and the times are those of the person's location. */
-export function PersonDay(props: { person: Day; day: string; today: string; when: When; opensShots?: boolean }) {
+export function PersonDay(props: {
+  person: Day;
+  day: string;
+  today: string;
+  when: When;
+  opensShots?: boolean;
+  mayDownload?: boolean;
+}) {
   const { person, day, today, when } = props;
   const { team } = useTerms();
   const figures = known(person.day);
@@ -68,6 +77,9 @@ export function PersonDay(props: { person: Day; day: string; today: string; when
               <ButtonLink icon="capture" href={shotsAddress(person.number, day)}>
                 Screenshots
               </ButtonLink>
+            )}
+            {props.mayDownload && (
+              <DownloadButton name="person" title={`Activity ${person.name}`} asked={{ person: person.number, day }} />
             )}
           </>
         }
@@ -169,6 +181,30 @@ export function PersonDay(props: { person: Day; day: string; today: string; when
             ]}
           />
         </Panel>
+        {person.answers.length > 0 && (
+          <Panel title="What they said about idle time" flush>
+            <Table
+              rows={person.answers}
+              rowKey={(row) => `${row.from} ${row.to}`}
+              empty=""
+              columns={[
+                {
+                  head: "Idle",
+                  cell: ({ from, to }) => (
+                    <span className="mono">{`${clockIn(from, person.time_zone)}–${clockIn(to, person.time_zone)}`}</span>
+                  ),
+                },
+                {
+                  head: "Time",
+                  number: true,
+                  cell: ({ from, to }) => time((Date.parse(to) - Date.parse(from)) / 1000),
+                },
+                { head: "What they were doing", cell: ({ answer }) => idleAnswerWords[answer] },
+                { head: "Note", wrap: true, cell: ({ note }) => note ?? "—" },
+              ]}
+            />
+          </Panel>
+        )}
         <div className="split">
           <Panel title="Apps and websites" flush>
             <Table

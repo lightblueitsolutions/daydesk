@@ -1,0 +1,126 @@
+import type { Cell } from "@/lib/files/cell";
+import { duration } from "@/lib/formats";
+import {
+  known,
+  modeWords,
+  nowWords,
+  productiveShare,
+  typingSpeed,
+  verdictWords,
+  type Figures,
+  type Listed,
+  type PersonDay,
+} from "@/modules/activity/day";
+import { statusWords, type Summary } from "@/modules/overview/overview";
+import type { Words } from "@/modules/words/words";
+import { clock, count, minutes, personColumn, share, text, type AnyColumn, type ReportColumn } from "./columns";
+
+/** One person's week, as the database answers it. */
+export type ScoreLine = {
+  number: string;
+  person: string;
+  title: string | null;
+  days: number;
+  worked: number | null;
+  productive: number | null;
+  late: number | null;
+  /** Nothing for a reader without Work. */
+  done: number | null;
+  on_time: number | null;
+  /** Nothing for a reader who may not see what the check found, and about themselves. */
+  flags: number | null;
+};
+export type Scorecard = { week: string; found: number; rows: ScoreLine[] };
+export const scoresOnAPage = 50;
+
+export const scoreColumns = ({ task }: Words): ReportColumn<ScoreLine>[] => [
+  {
+    ...personColumn,
+    detail: { head: "Designation", cell: ({ title }) => text(title) },
+  },
+  { head: "Days", number: true, cell: ({ days }) => count(days) },
+  { head: "Worked", number: true, cell: ({ worked }) => minutes(worked) },
+  { head: "Productive", number: true, cell: ({ worked, productive }) => share(productive, worked) },
+  { head: "Late", number: true, cell: ({ late }) => count(late) },
+  { head: `${task.Many} done`, number: true, cell: ({ done }) => count(done) },
+  { head: "On time", number: true, cell: ({ done, on_time }) => share(on_time, done) },
+  { head: "Flags", number: true, cell: ({ flags }) => count(flags) },
+];
+
+const person = <Row extends { name: string; title: string | null }>(): ReportColumn<Row>[] => [
+  { head: "Person", cell: (row) => text(row.name) },
+  { head: "Designation", cell: (row) => text(row.title) },
+];
+/** A figure of a day that has any. */
+const figure = (day: Figures | null, cell: (figures: Figures) => Cell) => {
+  const figures = known(day);
+  return figures ? cell(figures) : text(null);
+};
+
+type SummaryRow = Summary["rows"][number];
+/** The list on Yesterday's summary, without the bars. */
+export const summaryColumns = ({ area }: Words): AnyColumn[] =>
+  [
+    ...person<SummaryRow>(),
+    { head: area.One, cell: (row) => text(row.area) },
+    { head: "First", cell: (row) => clock(row.day?.first_at, row.time_zone) },
+    { head: "Last", cell: (row) => clock(row.day?.last_at, row.time_zone) },
+    { head: "Worked", number: true, cell: (row) => figure(row.day, ({ worked }) => minutes(worked)) },
+    { head: "Idle", number: true, cell: (row) => figure(row.day, ({ idle }) => minutes(idle)) },
+    { head: "Productive", number: true, cell: (row) => figure(row.day, (day) => share(day.productive, day.worked)) },
+    { head: "Status", cell: ({ status }) => text(statusWords[status]?.[1]) },
+  ] satisfies ReportColumn<SummaryRow>[];
+
+/** The list of People. `isToday` when the day isn't over. */
+export const peopleColumns = ({ location, area }: Words, isToday: boolean): AnyColumn[] =>
+  [
+    ...person<Listed>(),
+    { head: "Mode", cell: (row) => text(modeWords[row.mode] + (row.own_mode ? " · own" : "")) },
+    { head: location.One, cell: (row) => text(row.location) },
+    { head: area.One, cell: (row) => text(row.area) },
+    { head: "PCs", number: true, cell: ({ pcs }) => count(pcs) },
+    {
+      head: "Worked",
+      number: true,
+      cell: (row) =>
+        figure(row.day, ({ worked, state }) => {
+          const cell = minutes(worked);
+          return state === "partial" && !isToday ? text(`${cell.words} so far`) : cell;
+        }),
+    },
+    { head: "Idle", number: true, cell: (row) => figure(row.day, ({ idle }) => minutes(idle)) },
+    { head: "Private", number: true, cell: (row) => figure(row.day, (day) => minutes(day.private || null)) },
+    { head: "Productive", number: true, cell: (row) => figure(row.day, (day) => share(day.productive, day.worked)) },
+    { head: "Typing", number: true, cell: (row) => figure(row.day, (day) => count(typingSpeed(day), " WPM")) },
+    { head: "Now", cell: ({ now }) => text(nowWords[now][1]) },
+  ] satisfies ReportColumn<Listed>[];
+
+/** The last row may be the sum of what didn't fit, which is in no group. */
+type AppRow = Omit<PersonDay["apps"][number], "verdict"> & { verdict: PersonDay["apps"][number]["verdict"] | null };
+/** The apps and websites of one person's day. */
+export const personColumns: AnyColumn[] = [
+  { head: "App or website", cell: ({ name }) => text(name) },
+  { head: "Group", cell: ({ verdict }) => text(verdict && verdictWords[verdict]) },
+  { head: "Window / address", wrap: true, cell: ({ detail }) => text(detail) },
+  { head: "Time", number: true, cell: ({ seconds }) => minutes(seconds / 60) },
+] satisfies ReportColumn<AppRow>[];
+
+/** The figures at the top of one person's day. */
+export const personFacts = ({ day, location, area, teams }: PersonDay, words: Words): string[] => {
+  const figures = known(day);
+  return [
+    `${location} › ${area} · ${words.team.Many}: ${teams.join(", ") || "—"}`,
+    ...(figures
+      ? [
+          [
+            `Worked ${duration(figures.worked)}`,
+            figures.idle !== null && `idle ${duration(figures.idle)}`,
+            `productive ${productiveShare(figures) ?? "—"}`,
+            figures.private > 0 && `Private time ${duration(figures.private)}`,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        ]
+      : ["No data for this day"]),
+  ];
+};

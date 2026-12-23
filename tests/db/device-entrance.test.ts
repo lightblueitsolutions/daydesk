@@ -133,6 +133,9 @@ describe("the messages of a PC that is set up", () => {
     const later = (time: string) => new Date(Date.parse(time) + move).toISOString();
     const batch = {
       ...example,
+      // Those come from an Interactive person, and this PC is Shared.
+      disputes: undefined,
+      idleAnswers: undefined,
       minutes: example.minutes.map((minute) => ({ ...minute, at: later(minute.at) })),
       apps: example.apps.map((app) => ({ ...app, from: later(app.from), to: later(app.to) })),
       notices: example.notices.map((notice) => ({ ...notice, at: later(notice.at) })),
@@ -291,6 +294,49 @@ describe("the messages of a PC that is set up", () => {
     expect((await send(uploadBatch, { ...batch, minutes: "many" }, key)).status).toBe(400);
     expect((await send(checkIn, { ...captured.checkIn.request, account: "asha" }, key)).status).toBe(400);
   });
+});
+
+it("the PC of an Interactive person shows their alert, and sends a dispute and an answer, in the agreed words", async () => {
+  const key = await joined();
+  await send(checkIn, captured.checkIn.request, key);
+  const { rows } = await pool.query<{ pc: string; person: string }>(
+    `with place as (insert into public.locations (entity_id, name, short_name) values ($1, 'Yard', 'Yard') returning id),
+       area as (insert into public.areas (entity_id, location_id, name) select $1, id, 'Desk' from place returning id, location_id)
+     insert into public.users (entity_id, user_number, first_name, role_id, home_location_id, area_id, status, is_monitored, mode_override)
+       select $1, app.new_user_number(), 'Asha', r.id, area.location_id, area.id, 'active', true, 'interactive'
+       from public.roles r, area where r.entity_id = $1 and r.base = 'employee'
+       returning id as person, (select pc_id from public.device_keys where key_hash = app.fingerprint($2)) as pc`,
+    [customer, key],
+  );
+  const { pc, person } = rows[0]!;
+  await pool.query(
+    `update public.pcs p set seat_state = 'ok', pc_use = 'personal', ownership = 'company', person_id = u.id,
+       location_id = u.home_location_id, area_id = u.area_id from public.users u where p.id = $1 and u.id = $2`,
+    [pc, person],
+  );
+  await pool.query("update public.pc_assignments set starts_at = now() - interval '9 days' where pc_id = $1", [pc]);
+  const { command } = captured.alert;
+  await pool.query(
+    `insert into public.alerts (id, entity_id, person_id, type, fired_at, detail)
+     values ($1, $2, $3, 'long_idle', $4, '{"minutes": 40, "limit": 30}')`,
+    [command.id, customer, person, command.at],
+  );
+  const told = (await (await send(checkIn, captured.checkIn.request, key)).json()) as { commands: unknown[] };
+  expect(told.commands).toEqual([command]);
+
+  const { disputes, idleAnswers } = captured.uploadBatch.request;
+  const recent = idleAnswers.map((one) => ({
+    ...one,
+    from: new Date(Date.now() - 1_800_000).toISOString(),
+    to: new Date(Date.now() - 960_000).toISOString(),
+  }));
+  const batch = { batchId: randomUUID(), events: [], disputes, idleAnswers: recent };
+  expect(await (await send(uploadBatch, batch, key)).json()).toEqual(captured.uploadBatch.replyWhenAllIsKept);
+  const kept = async (columns: string, table: string) =>
+    (await pool.query(`select ${columns} from public.${table} where entity_id = $1`, [customer])).rows;
+  expect(await kept("comment, state", "alert_disputes")).toEqual([{ comment: disputes[0]!.comment, state: "waiting" }]);
+  expect(await kept("answer, note", "idle_answers")).toEqual([{ answer: "meeting", note: "Weekly stock review" }]);
+  expect((await (await send(checkIn, captured.checkIn.request, key)).json()) as object).not.toHaveProperty("commands");
 });
 
 it("a PC that is chosen for an update is told so when it checks in, in the agreed words", async () => {

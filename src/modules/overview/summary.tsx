@@ -7,6 +7,7 @@ import { clockIn, dateIn, dayLabel, known, productiveShare, type Figures as Day 
 import { DayBar, Legend } from "@/modules/activity/timeline";
 import { whenOf, momentWords } from "@/modules/pcs/pc";
 import { day as dateWords, count, duration, weekdayOf } from "@/lib/formats";
+import { DownloadButton } from "@/modules/reports/download";
 import { checksAddress } from "@/modules/work/checks";
 import { useTerms } from "@/modules/words/context";
 import { Button, ButtonLink } from "@/ui/button";
@@ -23,7 +24,13 @@ import { Table } from "@/ui/table";
 import { addressOf, boardPage, onAPage, slotsOf, statusWords, summaryPage, type Summary } from "./overview";
 
 /** Without `people` while it isn't known how many there are. */
-export function SummaryHead({ day, people }: { day?: string; people?: number }) {
+export function SummaryHead(props: {
+  day?: string;
+  people?: number;
+  /** The team that the page shows, for someone who may download it. */
+  file?: { team?: string };
+}) {
+  const { day, people, file } = props;
   const { team, location } = useTerms();
   return (
     <PageHead
@@ -33,9 +40,12 @@ export function SummaryHead({ day, people }: { day?: string; people?: number }) 
         team.many
       } and viewing scope · shift times use each ${location.one}'s time zone`}
       actions={
-        <ButtonLink look="main" icon="clock" href={boardPage}>
-          Working now
-        </ButtonLink>
+        <>
+          {file && <DownloadButton name="summary" title="Daily summary" asked={file} />}
+          <ButtonLink look="main" icon="clock" href={boardPage}>
+            Working now
+          </ButtonLink>
+        </>
       }
     />
   );
@@ -48,13 +58,14 @@ type Props = {
   today: string;
   team?: string;
   page: number;
+  mayDownload: boolean;
   /** Stands above everything until the company is set up. */
   children?: ReactNode;
 };
 
 const everyone = "all";
 
-export function SummaryPage({ summary, day, today, team, page, children }: Props) {
+export function SummaryPage({ summary, day, today, team, page, mayDownload, children }: Props) {
   const router = useRouter();
   const words = useTerms();
   const [, start] = useTransition();
@@ -64,7 +75,7 @@ export function SummaryPage({ summary, day, today, team, page, children }: Props
   const personPage = (number: string) => `/person-${number}?day=${day}`;
   return (
     <>
-      <SummaryHead day={day} people={people} />
+      <SummaryHead day={day} people={people} file={mayDownload && !summary.quiet ? { team } : undefined} />
       <div className="stack">
         {children}
         {summary.manages_no_team && (

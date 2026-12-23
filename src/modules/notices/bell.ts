@@ -1,9 +1,10 @@
 import { dayOf, shortMomentOf } from "@/lib/dates";
 import { count as many, money } from "@/lib/formats";
 import type { Notice } from "@/frame/types";
-import { alertText, alertTitle, type AlertFacts } from "@/modules/alerts/alerts";
+import { alertText, alertTitle, nameOf, type AlertFacts } from "@/modules/alerts/alerts";
 import { payBy, seatWords, type LateInvoice, type Seats } from "@/modules/messages/facts";
 import type { Words } from "@/modules/words/words";
+import { reportTitle } from "@/modules/reports/reports";
 import { weekWords } from "@/modules/work/reconcile";
 import { minutesToHours, nearDay } from "@/modules/work/work";
 
@@ -41,9 +42,9 @@ const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: 
     `${words.task.One} over its estimate: ${code}`,
     `${title ? `${title} · ` : ""}${percent}% or more over ${minutesToHours(Number(estimate_min))}h`,
   ],
-  over_budget: ({ code, name, budget_min, budget_amount, currency }, { words }) => [
-    `${words.project.One} over its budget: ${code}`,
-    `${name} · all of ${budget_min ? `${minutesToHours(Number(budget_min))}h` : money(Number(budget_amount), String(currency))} is used`,
+  over_budget: ({ code, name, budget_min, budget_amount, currency, percent }, { words }) => [
+    `${words.project.One} ${percent ? "near" : "over"} its budget: ${code}`,
+    `${name} · ${percent ? `${percent}%` : "all"} of ${budget_min ? `${minutesToHours(Number(budget_min))}h` : money(Number(budget_amount), String(currency))} is used`,
   ],
   timesheet_waiting: ({ who, week }, { today }) => [
     "Timesheet to approve",
@@ -53,9 +54,32 @@ const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: 
     `Timesheet ${state === "approved" ? "approved" : "rejected"}`,
     `Week ${weekWords(String(week), today)}${note ? ` · "${note}"` : ""}`,
   ],
+  report_ready: ({ name }, { words }) => [
+    "Your report is ready",
+    `${reportTitle(String(name), words)} · open it within 24 hours`,
+  ],
+  report_failed: ({ name }, { words }) => [
+    "Couldn't make your report",
+    `${reportTitle(String(name), words)} · open it and ask again`,
+  ],
   alert_raised: (facts, { words }) => {
     const alert = facts as unknown as AlertFacts;
     return [alertTitle(alert, words), alertText(alert, words)];
+  },
+  my_alert: (facts, { words }) => {
+    const alert = facts as unknown as AlertFacts;
+    return [`Your alert: ${nameOf(alert, words)}`, alertText(alert, words)];
+  },
+  dispute_opened: (facts, { words }) => [
+    `Dispute from ${facts.who}: ${nameOf(facts as unknown as AlertFacts, words)}`,
+    `"${facts.comment}"`,
+  ],
+  dispute_decided: (facts, { words }) => {
+    const alert = facts as unknown as AlertFacts;
+    return [
+      `Your dispute was ${facts.state === "accepted" ? "accepted" : "rejected"}`,
+      `${nameOf(alert, words)} · ${alertText(alert, words)}`,
+    ];
   },
   two_factor_required: ({ from }, { timeZone }) => [
     "Set up two-factor sign-in",
@@ -74,7 +98,6 @@ const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: 
   ],
   task_due: ({ code, title }, { words }) => [`${words.task.One} due tomorrow: ${code}`, `${title}`],
   export_ready: () => ["Your export is ready", "Open it to save the file"],
-  report_ready: ({ name }) => ["Report ready", `${name}`],
   mentioned: ({ code, by, words }) => [`@mention on ${code}`, `${by}: "${words}"`],
 };
 

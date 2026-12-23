@@ -199,7 +199,7 @@ const emails: [string, string, object, string, string[]][] = [
     "Your people on 21 Dec 2026",
     ["28", "164h 30m", "1 late start", "5 alerts"],
   ],
-  ["report_ready", "report.scheduled", { name: "Attendance" }, "Attendance is ready", []],
+  ["report_ready", "report.scheduled", { name: "tasktime" }, "Task time is ready", []],
   ["export_ready", "export.ready", {}, "Your DayDesk export is ready", []],
   [
     "timesheet_decided",
@@ -207,6 +207,13 @@ const emails: [string, string, object, string, string[]][] = [
     { state: "returned", week: "2026-12-14", note: "Friday is missing" },
     "Your timesheet for 14–20 Dec was rejected",
     ["Friday is missing"],
+  ],
+  [
+    "dispute_decided",
+    "dispute.decided",
+    { type: "long_idle", at, zone: "Asia/Kolkata", detail: { minutes: 40, limit: 30 }, state: "accepted" },
+    "Your dispute was accepted",
+    ["Your dispute about Long idle was accepted. Idle for 40 minutes (limit 30)."],
   ],
   [
     "mentioned",
@@ -219,8 +226,16 @@ const emails: [string, string, object, string, string[]][] = [
     "over_budget",
     "project.over_budget",
     { code: "P002", name: "Diwali", budget_min: null, budget_amount: 50000, currency: "INR" },
-    "P002 Diwali is over its budget",
-    ["₹50,000"],
+    "P002 Diwali: all of ₹50,000 is used",
+    ["all of ₹50,000 is used"],
+  ],
+  // The company wants to hear it earlier.
+  [
+    "over_budget",
+    "project.over_budget",
+    { code: "P002", name: "Diwali", budget_min: 600, budget_amount: null, currency: "INR", percent: 80 },
+    "P002 Diwali: 80% of 10h is used",
+    ["80% of 10h is used"],
   ],
 ];
 
@@ -367,7 +382,8 @@ describe("the bell", () => {
       ["Task due tomorrow: P001-TSK-004", "Confirm"],
     ],
     ["export_ready", {}, ["Your export is ready", "Open it to save the file"]],
-    ["report_ready", { name: "Attendance" }, ["Report ready", "Attendance"]],
+    ["report_ready", { name: "prints" }, ["Your report is ready", "Print jobs · open it within 24 hours"]],
+    ["report_failed", { name: "prints" }, ["Couldn't make your report", "Print jobs · open it and ask again"]],
   ])("knows %s", (event, facts, words) => expect(said(event, facts)).toEqual(words));
 });
 

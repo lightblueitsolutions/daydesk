@@ -105,18 +105,17 @@ const looks: Record<string, Look> = {
     address: "set-notifications",
     change: (prototype) =>
       prototype.evaluate(() => {
-        document.querySelectorAll("main .split > .card tbody tr").forEach((row) => row.remove());
+        // Comes with its alert, in M19.
+        [...document.querySelectorAll("main .split > .card tbody tr")]
+          .find((row) => row.textContent!.includes("Possible other user"))!
+          .remove();
         const about = document.querySelector(".page-head .muted")!;
         about.innerHTML = about.innerHTML.replace(
           "Background-mode people never receive any monitoring email, notification or pop-up.",
           "People in Background mode never get an email, notification or pop-up about their own monitoring.",
         );
       }),
-    narrow: (page) =>
-      page.evaluate(() => {
-        document.querySelectorAll("main .split > .card tbody tr").forEach((row) => row.remove());
-      }),
-    parts: { title: ".page-head", other: "main .split > .card:last-child" },
+    parts: { title: ".page-head", alerts: "main .split > .card:first-child", other: "main .split > .card:last-child" },
   },
 };
 

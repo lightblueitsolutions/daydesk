@@ -153,6 +153,15 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     );
   }
   await query(
+    `with wrong as (update public.alerts set state = 'disputed' where entity_id = $1 and person_id = $2 returning entity_id, id)
+     insert into public.alert_disputes (entity_id, sequence, alert_id, comment) select entity_id, 900, id, 'I was at the bank' from wrong`,
+    [id, people.employee.id],
+  );
+  await query(
+    "insert into public.alert_silences (entity_id, location_id, day, silenced_by) values ($1, $2, current_date - 30, $3)",
+    [id, locations.head, people.admin.id],
+  );
+  await query(
     `insert into public.payments
        (entity_id, subscription_id, invoice_number, amount, currency, due_on, covers_until, status, paid_on, reference)
      values ($1, $2, 'TEST-1', 5500, 'INR', current_date - 33, current_date + 20, 'paid', current_date - 35, 'NEFT 1')`,
@@ -234,6 +243,11 @@ export async function createCustomer(query: Query, name: string, orgId: string):
        values ($1, $2, $3, $4, $5, gen_random_uuid(), now() - interval '9 days', ${value})`,
       [...ofEmployee, ...inStores],
     );
+  await query(
+    `insert into public.idle_answers (entity_id, pc_id, person_id, location_id, area_id, sent_id, started_at, ended_at, answer)
+     values ($1, $2, $3, $4, $5, gen_random_uuid(), now() - interval '9 days', now() - interval '8 days 23 hours', 'meeting')`,
+    [...ofEmployee, ...inStores],
+  );
   await query(
     `insert into public.location_snapshots (entity_id, pc_id, person_id, location_id, area_id, happened_at, place)
      values ($1, $2, $3, $4, $5, now() - interval '9 days', 'Test')`,
@@ -438,6 +452,16 @@ export async function createCustomer(query: Query, name: string, orgId: string):
   await query(
     "insert into public.budgets (entity_id, project_id, place, minutes, created_by) values ($1, $2, 1, 60000, $3)",
     [id, projects.desk, people.owner.id],
+  );
+  await query(
+    `insert into public.targets (entity_id, level, person_id, worked_min, starts_on, created_by)
+     values ($1, 'person', $2, 2400, current_date - 9, $3)`,
+    [id, people.outsider.id, people.owner.id],
+  );
+  await query(
+    `insert into public.export_jobs (id, entity_id, asked_by, report, state)
+     values (gen_random_uuid(), $1, $2, 'prints', 'ended')`,
+    [id, people.owner.id],
   );
   // Each says the same as without it, so that it changes nothing for a test.
   await query(

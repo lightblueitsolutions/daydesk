@@ -71,7 +71,16 @@ export type PersonDay = Omit<Listed, "pcs" | "now"> & {
         last_seen_at: string | null;
       }[]
     | null;
+  /** What an Interactive person said they were doing while the PC was idle. */
+  answers: { from: string; to: string; answer: IdleAnswer; note: string | null }[];
   week: { day: string; worked: number | null; productive: number | null }[];
+};
+export type IdleAnswer = "meeting" | "phone_call" | "break" | "away";
+export const idleAnswerWords: Record<IdleAnswer, string> = {
+  meeting: "Meeting",
+  phone_call: "Phone call",
+  break: "Break",
+  away: "Away from desk for work",
 };
 
 export { modeWords } from "@/modules/pcs/pc";

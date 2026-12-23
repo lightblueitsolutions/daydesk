@@ -89,9 +89,22 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `checklist`, `checklist_tick` | With `masters.manage`: the set-up steps |
 | `messages_page`, `channel_switch`, `template_message_save`, `template_message_reset`, `deliveries_page` | Template Master, with `masters.manage`. Security messages, invitations, codes and payment reminders can't be switched off by email. The email about 3 wrong passwords also needs `company.manage`, as on Security and sign-in. Whoever may not see money doesn't see messages about budgets in the log. Words may hold only the placeholders of their event, and are sent as plain text. Changes are written to the audit trail |
 | `notifications_page`, `work_push_save`, `alert_rule_switch` | The first two with `company.manage`, switching an alert on or off with `rules.manage`. Written to the audit trail |
+| `alerts_page`, `alert_counts` | The alerts and disputes of those whom the caller sees, with `alerts.view`. Nobody sees an alert or a dispute about themselves here. An alert about a PC alone goes by its place. One about a budget's money is only for those who see clients |
+| `alert_review`, `dispute_decide` | With `alerts.decide`, for an alert that the caller sees. A disputed alert is decided, not marked as resolved, and only once. Written to the audit trail |
+| `alerts_silence_today`, `alerts_silence_undo` | With `alerts.decide`, for a location that the caller sees, until midnight there. Only late, silent and idle alerts are held back. Written to the audit trail |
+| `alert_rules_page`, `alert_rule_save` | Seeing the rules needs `rules.view`, changing them `rules.manage`, which only Admin and Super Admin can have. Only known roles, ways and limits are taken. Written to the audit trail |
+| `my_alerts`, `dispute_open` | The caller's own alerts, and saying once of each that it is wrong. Only in Interactive mode |
 | `my_notifications`, `notification_save` | The caller's own choices |
 | `push_allow`, `push_remove`, `push_here` | The caller's own browser. Twenty browsers for each person at most. Someone who signs in on a browser that another person used takes it over, so nobody gets the messages of the one before |
 | `audit_list`, `audit_download` | With `audit.view` and `audit.export`. A download is written to the audit trail before the file leaves |
+| `targets_page` | With the right to monitoring. A target of a team or a role shows only to someone who sees everybody in it, and hours only of those whom the caller sees |
+| `target_save` | Sets what is expected of a person, a team or a role from today on. Super Admin and Admin for everyone they see; Managers for their own people and the teams they run; nobody for themselves. Written to the audit trail with the value before and after |
+| `report_run` | One of the 18 reports, 50 rows at a time on the page and 25,000 in a file, also only some of its days. Needs the right to reports and the right of the page that shows the same: monitoring, screen text for scans, the audit trail for the Live view log, the right to budgets, and so on. It shows only whom the caller sees, and at most a year. Someone who may not read rates is never told that a budget's money is used up |
+| `report_choices` | The reports that the caller may open, and the people, teams, places, projects and tasks to filter by: only what they see |
+| `scorecard_page` | The last whole week of those whom the caller sees. Flags need the right to see them, and nobody sees how many are about themselves |
+| `report_downloaded` | Writes a download to the audit trail, before the file leaves. It takes only names of reports that the caller may open |
+| `report_make` | Has a report of more than 100,000 rows made in the background. 3 may wait at once for each person. In the audit trail |
+| `export_open` | Where a finished file is, for the person who asked for it only, for 24 hours, while they still may open that report |
 | `subscription`, `seats_request` | The plan, prices, seats and seat requests of the caller's own company, and asking for more. Super Admin only. At most 5 requests wait at once, and a repeated one counts once |
 | `support_access_open`, `support_access_close` | Super Admin only. Lets DayDesk's support open the company's screenshots and recordings for 24 hours at most, or ends it at once. Both are written to the audit trail |
 | `notices` | The banners meant for the caller's own company, and for its Super Admin a late invoice |
@@ -109,10 +122,14 @@ A person's mobile number isn't readable from `users`. A checked function gives i
 
 `jobs_run`, which the scheduler starts each minute and which answers only with the names of failing jobs, and `sign_in_start`, `code_request`, `code_use`, `invite_open`, `invite_claim`, `invite_finish`, `user_first_password` and `username_free`. Codes and links are stored as fingerprints only. A code works once, for 10 minutes, with 3 tries, and 3 can be asked for in 5 minutes. 10 wrong codes in a day stop them for a day.
 
+For large reports the scheduler's step runs `export_take`, `export_rows` and `export_done`. The first gives out one report that waits, for 5 minutes. The second reads its rows, some days at a time, as the person who asked, with the rights and the scope that they have at that moment. The third takes only the place that the first one chose, and tells the person.
+
 For the second step it also runs `two_factor_send`, `two_factor_code_use`, `two_factor_save`, `two_factor_app_start`, `two_factor_app_finish`, `backup_codes_save`, `backup_code_use` and `handover_start`. The server names the session, and the database takes the person from it. An authenticator secret is encrypted with `TOTP_ENCRYPTION_KEY`, tied to its person, before the database sees it, so a copy of the database opens no account. A code from the app works once.
 The console's functions are here too: `console_...`, `customer_...`, `invoice_add`, `payment_record`, `prices_save`, `seats_decide`, `banner_...` and `rollout_...`. The next section says what they check.
 
 `messages_take` hands the waiting messages to the scheduler's tick, each with today's address or browsers, `message_done` says how it went, and `message_direct` and `message_note` do the same for a code that someone waits for. Only someone who is still active gets one. A browser gets messages only while the sign-in that allowed them is open. A message to a made-up `.example` address never leaves. The delivery log has the event, the person and the result, never the words.
+
+A PC shows alerts only to the Interactive person who is at it, and only their own. `app.shown_to` decides that at the moment of the check-in, from the Windows account in front, so a private account and a Shared PC get nothing. Activity on someone's own PC counts as theirs in every Windows account, so while a second account is in use there nothing is shown at all. A dispute or an answer to the idle question that a PC sends counts as that same person's. What a PC may send of them is limited in number and length.
 
 `screenshot_blurred` puts a blurred copy in the place of a screenshot, once, and writes the reason to the audit trail. Only the server may call it, so nobody can put another picture there. `files_to_delete` and `files_deleted` tell the scheduler's tick which files nothing points to any more, and take them off the list. Only that tick and the blur use the key that can delete files.
 
