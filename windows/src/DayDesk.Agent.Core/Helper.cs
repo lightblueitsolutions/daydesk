@@ -13,4 +13,5 @@ public sealed record HelperOrders(bool Capture, NoticeOrder? Notice);
 public sealed record HelperReport(
     NoticeOrder? NoticeConfirmed = null,
     IReadOnlyList<Display>? Displays = null,
-    bool SigningOut = false);
+    bool SigningOut = false,
+    Sample? Seen = null);

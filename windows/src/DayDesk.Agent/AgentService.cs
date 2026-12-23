@@ -12,6 +12,7 @@ internal sealed class AgentService : ServiceBase
     private AgentLoop? _loop;
     private HttpServerConnection? _server;
     private Supervisor? _supervisor;
+    private Recorder? _recorder;
     private Task _work = Task.CompletedTask;
 
     public AgentService()
@@ -29,7 +30,8 @@ internal sealed class AgentService : ServiceBase
         var version = typeof(AgentService).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
         var facts = new PcFacts(Environment.MachineName, Environment.OSVersion.Version.ToString(), version, BootId());
         _server = new HttpServerConnection(new Uri(store.Server ?? Folders.DefaultServer));
-        _loop = new AgentLoop(_server, store, TimeProvider.System, facts, store.EnrolmentCode ?? string.Empty);
+        var outbox = new Outbox(Folders.Waiting, store.OutboxKey);
+        _loop = new AgentLoop(_server, store, TimeProvider.System, facts, store.EnrolmentCode ?? string.Empty, outbox);
         try
         {
             _loop.Started();
@@ -40,10 +42,12 @@ internal sealed class AgentService : ServiceBase
         }
 
         var loop = _loop;
-        var supervisor = _supervisor = new Supervisor(loop, _heartbeat);
+        var recorder = _recorder = new Recorder(TimeProvider.System, loop.Clock, outbox);
+        var supervisor = _supervisor = new Supervisor(loop, recorder, _heartbeat);
         _work = Task.WhenAll(
             Task.Run(() => _heartbeat.RunAsync(stop => RoundAsync(loop, supervisor, stop), _stop.Token)),
-            Task.Run(() => supervisor.RunAsync(_stop.Token)));
+            Task.Run(() => supervisor.RunAsync(_stop.Token)),
+            Task.Run(() => TickAsync(recorder, _stop.Token)));
     }
 
     /// <summary>Someone signed in or out, locked the PC, or another account came to the front.</summary>
@@ -88,10 +92,45 @@ internal sealed class AgentService : ServiceBase
         return wait;
     }
 
+    private static async Task TickAsync(Recorder recorder, CancellationToken stop)
+    {
+        using var second = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        string? told = null;
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                await second.WaitForNextTickAsync(stop).ConfigureAwait(false);
+                recorder.Tick();
+                Tell(recorder.Problem);
+            }
+            catch (OperationCanceledException)
+            {
+                // The program is stopping.
+            }
+            catch (Exception problem)
+            {
+                Tell(problem.GetType().Name);
+            }
+        }
+
+        // Said once, not each second. What couldn't be written now is written with the next minute.
+        void Tell(string? problem)
+        {
+            if (problem is not null && problem != told)
+            {
+                Log.Write($"Activity could not be written: {problem}");
+            }
+
+            told = problem;
+        }
+    }
+
     private void End(StopReason reason)
     {
         _stop.Cancel();
         _work.Wait(TimeSpan.FromSeconds(10));
+        _recorder?.Stop();
         _supervisor?.Dispose();
         _loop?.Stopped(reason);
         _server?.Dispose();
@@ -144,6 +183,9 @@ internal static class Folders
 
     public static string Data { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "DayDesk");
+
+    /// <summary>What waits for the site.</summary>
+    public static string Waiting { get; } = Path.Combine(Data, "waiting");
 }
 
 internal static class Log

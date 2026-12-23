@@ -140,6 +140,7 @@ internal static partial class Installer
         {
             // A PC whose key was cancelled joins again with the new code.
             AgentLoop.PrepareToJoinAgain(store);
+            DeleteFolder(Folders.Waiting);
             store.EnrolmentCode = code;
         }
 

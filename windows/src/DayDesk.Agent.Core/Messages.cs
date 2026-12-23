@@ -33,10 +33,12 @@ public sealed record UploadBatch(
     Guid BatchId,
     IReadOnlyList<AgentEvent> Events,
     HardwareFacts? Hardware = null,
-    IReadOnlyList<NoticeConfirmation>? Notices = null);
+    IReadOnlyList<NoticeConfirmation>? Notices = null,
+    IReadOnlyList<MinuteRow>? Minutes = null,
+    IReadOnlyList<AppPiece>? Apps = null);
 
-/// <summary>Refused lists what the server would not accept. Null means all was accepted.</summary>
-public sealed record UploadReply(IReadOnlyList<Guid>? Refused);
+/// <summary>Both lists name what the server would not accept. Null means all was accepted.</summary>
+public sealed record UploadReply(IReadOnlyList<Guid>? Refused, IReadOnlyList<DateTimeOffset>? RefusedMinutes = null);
 
 public enum StopReason
 {
@@ -80,13 +82,16 @@ public interface IAgentStore
 
     List<NoticeConfirmation> WaitingNotices { get; }
 
+    /// <summary>How far ahead the PC's clock was at the last check-in. Used until the next one.</summary>
+    TimeSpan ClockOffset { get; set; }
+
     /// <summary>A batch already tried once. It keeps its number, so a repeat is saved once.</summary>
     UploadBatch? BatchInFlight { get; set; }
 
     void Save();
 }
 
-public sealed class ServerUnreachableException : Exception
+public class ServerUnreachableException : Exception
 {
     public ServerUnreachableException()
     {
@@ -97,6 +102,9 @@ public sealed class ServerUnreachableException : Exception
     {
     }
 }
+
+/// <summary>The server took as much from this PC as it takes in an hour.</summary>
+public sealed class ServerBusyException : ServerUnreachableException;
 
 public sealed class DeviceKeyRefusedException : Exception;
 

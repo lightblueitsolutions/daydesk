@@ -139,6 +139,85 @@ public sealed class WindowsPartsTests
     }
 
     [Fact]
+    public void Keys_and_clicks_are_counted_and_nothing_else()
+    {
+        OnScreenThread(() =>
+        {
+            using var input = new InputCounter();
+            input.Count(Key(30, down: true)); // One key that Windows repeats while it is held down.
+            input.Count(Key(30, down: true));
+            input.Count(Key(31, down: true)); // The next goes down before it is up, as in fast typing.
+            input.Count(Key(30, down: false));
+            input.Count(Key(31, down: false));
+            input.Count(Key(30, down: true));
+            input.Count(Key(42, down: true, key: 0x10)); // Shift.
+            Assert.Equal(new InputCount(3, 0, false), input.Take());
+
+            input.Count(Mouse(buttons: 0x1));
+            input.Count(Mouse(buttons: 0x2)); // Going up again is no click.
+            input.Count(Mouse(buttons: 0x4));
+            Assert.Equal(new InputCount(0, 2, true), input.Take());
+            input.Count(Mouse(x: 4));
+            Assert.Equal(new InputCount(0, 0, true), input.Take());
+        });
+
+        static byte[] Key(ushort place, bool down, ushort key = 0x41)
+        {
+            var message = new byte[128];
+            message[0] = 1;
+            BitConverter.TryWriteBytes(message.AsSpan(24), place);
+            BitConverter.TryWriteBytes(message.AsSpan(26), (ushort)(down ? 0 : 1));
+            BitConverter.TryWriteBytes(message.AsSpan(30), key);
+            return message;
+        }
+
+        static byte[] Mouse(ushort buttons = 0, int x = 0)
+        {
+            var message = new byte[128];
+            BitConverter.TryWriteBytes(message.AsSpan(28), buttons);
+            BitConverter.TryWriteBytes(message.AsSpan(36), x);
+            return message;
+        }
+    }
+
+    [Theory]
+    [InlineData("chrome", "Chrome_WidgetWin_1", true)]
+    [InlineData("MSEDGE", "Chrome_WidgetWin_1", true)]
+    [InlineData("zen", "MozillaWindowClass", true)]
+    [InlineData("thunderbird", "MozillaWindowClass", false)]
+    [InlineData("Teams", "Chrome_WidgetWin_1", false)]
+    [InlineData("notepad", "Notepad", false)]
+    public void Browsers_are_known_from_other_programs(string file, string windowClass, bool isBrowser) =>
+        Assert.Equal(isBrowser, Browsers.KindOf(file, windowClass) is not null);
+
+    [Fact]
+    public void A_window_that_isnt_a_browsers_never_says_that_it_isnt_private()
+    {
+        OnScreenThread(() =>
+        {
+            using var window = new Form { Text = "Secret - Google Chrome" };
+            window.Show();
+            var browsers = new Browsers();
+            Page? page = null;
+            for (var i = 0; i < 100 && page is null; i++)
+            {
+                page = browsers.Ask(window.Handle, BrowserKind.Chromium, window.Text);
+                Application.DoEvents();
+                Thread.Sleep(50);
+            }
+
+            Assert.Equal(new Page(null, null), page);
+        });
+    }
+
+    [Fact]
+    public void A_program_is_called_by_the_name_that_people_know()
+    {
+        Assert.Equal("Notepad", Front.NameOf(Path.Combine(Environment.SystemDirectory, "notepad.exe")));
+        Assert.Equal("nowhere", Front.NameOf(@"C:\none\nowhere.exe"));
+    }
+
+    [Fact]
     public void An_account_that_is_in_use_is_not_taken_for_a_locked_one()
     {
         using var here = Process.GetCurrentProcess();
