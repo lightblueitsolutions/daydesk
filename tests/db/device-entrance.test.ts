@@ -5,6 +5,7 @@ import { POST as checkIn } from "@/app/api/device/check-in/route";
 import { POST as enrol } from "@/app/api/device/enrol/route";
 import { POST as mediaDone } from "@/app/api/device/media-done/route";
 import { POST as uploadBatch } from "@/app/api/device/upload-batch/route";
+import { POST as clipLink } from "@/app/api/device/clip-link/route";
 import { POST as uploadLink } from "@/app/api/device/upload-link/route";
 import captured from "../../windows/messages/captured-data.json";
 import messages from "../../windows/messages/messages.json";
@@ -163,6 +164,25 @@ describe("the messages of a PC that is set up", () => {
       captured.mediaDone.replyWhenGivenUp,
     );
     expect((await send(uploadLink, { ...shot, id: randomUUID(), screen: "first" }, key)).status).toBe(400);
+
+    // Someone pressed Record a moment before.
+    const clip = { ...captured.clipLink.request, at: new Date().toISOString() };
+    await pool.query(
+      `insert into public.recordings (id, entity_id, sequence, pc_id, location_id, area_id, screen_no, wanted_seconds, reason)
+       select $2, entity_id, 1, id, location_id, area_id, 1, 120, 'rule' from public.pcs where id = $1`,
+      [pc.id, clip.id],
+    );
+    const hears = (await (await send(checkIn, captured.checkIn.request, key)).json()) as { commands: unknown[] };
+    expect(hears.commands).toEqual([captured.record.command]);
+    const clipPlace = (await (await send(clipLink, clip, key)).json()) as typeof captured.clipLink.reply;
+    expect(Object.keys(clipPlace)).toEqual(Object.keys(captured.clipLink.reply));
+    expect(clipPlace.type).toBe(captured.clipLink.reply.type);
+    expect(new URL(clipPlace.clip).pathname).toMatch(/\.mp4$/);
+    expect(await (await send(mediaDone, { id: clip.id }, key)).json()).toEqual(captured.mediaDone.reply);
+    expect(await kept("state, seconds, bytes", "recordings")).toEqual([
+      { state: "saved", seconds: 120, bytes: 11_534_336 },
+    ]);
+    expect(await (await send(clipLink, clip, key)).json()).toEqual(captured.clipLink.replyWhenItIsThere);
     expect((await send(uploadLink, { ...shot, id: randomUUID(), kind: "page" }, key)).status).toBe(400);
     expect((await send(mediaDone, { id: shot.id }, "wrong")).status).toBe(401);
 

@@ -10,7 +10,7 @@ No table. A function that must be open is added to `openToVisitors` in `tests/db
 |---|---|
 | `sign_in_start(name, address)` | A preview link has no server key, so it asks this way. For a visitor it knows Demo Exports' people only, and answers with the random address of their sign-in and the tries left. Everyone else looks like an unknown name, and these tries are counted apart from the site's own |
 
-The Windows program calls these five:
+The Windows program calls these six:
 
 | Function | Who calls it | What it checks first | What a stranger could do |
 |---|---|---|---|
@@ -18,9 +18,10 @@ The Windows program calls these five:
 | `device_check_in` | The Windows program, each minute | The PC's own key. Only its fingerprint is kept | Nothing without the key. With a copied one: report for that one PC and read its settings, which name the company and the PC's matched or chosen Windows accounts. An Admin cancels the key |
 | `device_upload_batch` | The Windows program | The PC's own key | The same: add events, minutes, apps, hardware and notices for that one PC, in at most 120 batches an hour. It reads nothing back, and can't change what was saved before |
 | `device_upload_link` | The Windows program, for each screenshot | The PC's own key, that the PC may record, that the moment and the account belong to someone monitored, that it isn't Private time, and the capture settings | The same: ask for a place for a picture of that one PC, 10 MB each, and 10 minutes' wait after 1,500. The answer is a path that nobody can guess. Nothing can be read. For the 5 minutes that a link works, the PC could replace its own picture |
-| `device_media_done` | The Windows program, after sending a picture | The PC's own key, and that the place was given to that PC | The same: say that a picture arrived. It is believed, so a false one shows as a picture that can't be loaded |
+| `device_clip_link` | The Windows program, for a recording that was asked for | The PC's own key, that someone asked this PC for this clip, that it was made then, and as for a screenshot | The same: ask for a place for that one clip, of 200 MB at most |
+| `device_media_done` | The Windows program, after sending a picture or a clip | The PC's own key, and that the place was given to that PC | The same: say that a picture arrived. It is believed, so a false one shows as a picture that can't be loaded |
 
-They run as a visitor because the Windows program has no sign-in and the server key must not be used for it (04-architecture.md AD-11). The customer and the PC come from the code or the key, never from the message. A cancelled customer is refused by all five. The program calls `/api/device/...` on the site, which only translates the message and is closed on previews.
+They run as a visitor because the Windows program has no sign-in and the server key must not be used for it (04-architecture.md AD-11). The customer and the PC come from the code or the key, never from the message. A cancelled customer is refused by all six. The program calls `/api/device/...` on the site, which only translates the message and is closed on previews.
 
 ## Open to signed-in people
 
@@ -49,6 +50,8 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `capture_save`, `capture_remove` | Makes, changes or takes away one capture setting. Needs the right to change them, which only Admin and Super Admin have. Never for the caller, their role, their PC or a PC with their Windows account. A PC's setting ends when its person or its use changes, and nobody ties their own Windows account to a PC that has one, so nobody can prepare a setting and then give themselves the PC. Written to the audit trail with the values before and after |
 | `shots_day`, `media_link` | One hour of screenshots of one person whom the caller sees, or of a PC's pictures that belong to nobody and were taken in a place in the caller's scope, and where the whole pictures are. Both need the rights to monitoring and to screenshots. The answer has places in the file store, which open nothing without the server's keys: the server turns them into links for 5 minutes. Pictures from Private time and those past 3 years are left out |
 | `screenshot_blur` | Super Admin only, with a reason. It starts a blur and answers with new places that the database chose. The picture changes only when the server has put the blurred copy there |
+| `record_start`, `record_stop` | The right to live view, and to see whoever is at the PC at that moment. The PC must be online and recording. Written to the audit trail. Only the one who started a clip can end it early |
+| `recordings_list`, `recording_open` | The clips of those whom the caller sees, with the right to recordings. The second says where one file is, and writes that opening to the audit trail |
 | `pc_assign`, `pc_account_match` | Sets up a PC (its use, owner, person or Area), and ties one Windows account of a Multi-user PC to a person. Both need the right to manage PCs, and both the PC and the person must be in the caller's own view |
 | `pc_key_cancel`, `enrolment_code_renew` | Cancels a PC's key, and makes a new company code for the installer. Both need the right to manage PCs. The new code shows once, to the person who made it |
 | `users_list`, `user_details` | With `masters.view`: the people the caller sees, also those who left. A scope that names a place, team or person the caller doesn't see says so without the name |

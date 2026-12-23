@@ -40,7 +40,13 @@ async function readMessage(request: Request): Promise<Values | Response> {
  * decides everything, so this only translates. It never uses the server key (AD-11), and never logs a key or a code.
  */
 export function deviceEntrance(entrance: {
-  runs: "device_enrol" | "device_check_in" | "device_upload_batch" | "device_upload_link" | "device_media_done";
+  runs:
+    | "device_enrol"
+    | "device_check_in"
+    | "device_upload_batch"
+    | "device_upload_link"
+    | "device_clip_link"
+    | "device_media_done";
   needsKey: boolean;
   values: (message: Values) => Values;
   reply: (result: Values, message: Values) => Values;

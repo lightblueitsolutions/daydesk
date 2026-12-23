@@ -1,0 +1,382 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, describe, expect, it } from "vitest";
+import { as, call, createPool, refusal, trial, type Query } from "./client";
+import { account, orgA, upload } from "./device-data";
+import { createCustomer, createTwoCustomers, keyOf, printOf, type Customer, type Person } from "./two-customers";
+
+const pool = createPool();
+afterAll(() => pool.end());
+
+/** Customer A, with someone signed in on the employee's PC and on the Shared one, both online. */
+const withCustomer = (work: (query: Query, a: Customer) => Promise<void>) =>
+  trial(pool, async (query) => {
+    const a = await createCustomer(query, "Customer A", orgA);
+    await query("delete from public.recordings where entity_id = $1", [a.id]);
+    for (const [pc, name] of [
+      [a.pcs.employee, "someone"],
+      [a.pcs.stores, "counter"],
+    ] as const)
+      await query("update public.pcs set signed_in_account_id = $2, last_seen_at = now() where id = $1", [
+        pc,
+        await account(query, a, pc, name),
+      ]);
+    await work(query, a);
+  });
+
+const allow = (query: Query, person: Person, ...rights: string[]) =>
+  query(
+    `insert into public.role_permissions (entity_id, role_id, permission)
+     select entity_id, role_id, unnest($2::text[]) from public.users where id = $1`,
+    [person.id, rights],
+  );
+
+type Started = { id: string; number: string; seconds: number };
+const startCall = "public.record_start($1, $2, $3)";
+const start = (query: Query, by: Person, pc: string, seconds = 120, screen = 1) =>
+  as(query, by.signIn, () => call<Started>(query, startCall, [pc, screen, seconds]));
+const startRefusal = (query: Query, by: Person, pc: string, seconds: number | null = 120, screen = 1) =>
+  as(query, by.signIn, () => refusal(query, `select ${startCall}`, [pc, screen, seconds]));
+const stop = (query: Query, by: Person, id: string) =>
+  as(query, by.signIn, () => query("select public.record_stop($1)", [id]));
+/** As if it had been asked for that long ago. */
+const ago = (query: Query, id: string, time: string) =>
+  query(
+    "update public.recordings set asked_at = asked_at - $2::interval, stopped_at = stopped_at - $2::interval where id = $1",
+    [id, time],
+  );
+const told = (query: Query, pc: string) =>
+  call<unknown[]>(query, "(select app.commands_for(p) from public.pcs p where p.id = $1)", [pc]);
+
+type Clip = Partial<{ at: Date; account: string; seconds: number; screen: number; bytes: number }>;
+const linkCall = "public.device_clip_link($1, $2, $3, $4, $5, $6, $7)";
+const linkValues = (pc: string, id: string, clip: Clip) => [
+  keyOf(orgA, pc),
+  id,
+  clip.at ?? new Date(),
+  printOf(clip.account ?? (pc === "stores" ? "counter" : "someone")),
+  clip.seconds ?? 118,
+  clip.screen ?? 1,
+  clip.bytes ?? 9_000_000,
+];
+const link = (query: Query, pc: string, id: string, clip: Clip = {}) =>
+  as(query, null, () => call<{ done: boolean; path?: string }>(query, linkCall, linkValues(pc, id, clip)));
+const linkRefusal = (query: Query, pc: string, id: string, clip: Clip = {}) =>
+  as(query, null, () => refusal(query, `select ${linkCall}`, linkValues(pc, id, clip)));
+const done = (query: Query, pc: string, id: string) =>
+  as(query, null, () =>
+    call<{ saved: boolean }>(query, "public.device_media_done($1, $2)", [keyOf(orgA, pc), id]).then((it) => it.saved),
+  );
+
+type Listed = {
+  id: string;
+  number: string;
+  at: string;
+  time_zone: string;
+  pc: string;
+  person: string | null;
+  seconds: number | null;
+  state: string;
+  pc_offline: boolean;
+  reason: string;
+  by: string | null;
+};
+const list = (query: Query, by: Person, page = 1) =>
+  as(query, by.signIn, () => call<{ found: number; clips: Listed[] }>(query, "public.recordings_list($1)", [page]));
+const open = (query: Query, by: Person, id: string) =>
+  as(query, by.signIn, () => call<string>(query, "public.recording_open($1)", [id]));
+const openRefusal = (query: Query, by: Person, id: string) =>
+  as(query, by.signIn, () => refusal(query, "select public.recording_open($1)", [id]));
+const waiting = async (query: Query) =>
+  (await query<{ path: string }>("select path from app.old_files order by path")).map(({ path }) => path);
+
+describe("Record", () => {
+  it("tells the PC once, until the clip is there, and writes to the audit trail", async () => {
+    await withCustomer(async (query, a) => {
+      const clip = await start(query, a.people.owner, a.pcs.employee, 120, 2);
+      expect(clip).toEqual({ id: expect.any(String), number: expect.stringMatching(/^REC-\d{3}$/), seconds: 120 });
+      const command = { name: "record", id: clip.id, screen: 2, seconds: 120, stop: false };
+      expect(await told(query, a.pcs.employee)).toEqual([command]);
+      expect(await told(query, a.pcs.stores)).toEqual([]);
+      const checkIn = await as(query, null, () =>
+        call<{ commands: unknown[] }>(
+          query,
+          "public.device_check_in(device_key => $1, settings_version => null, program_version => '0.2.0', pc_clock => now(), account => null)",
+          [keyOf(orgA, "employee")],
+        ),
+      );
+      expect(checkIn.commands).toEqual([command]);
+      const [entry] = await query(
+        "select actor_id, detail from public.audit_log where entity_id = $1 and action = 'Recording'",
+        [a.id],
+      );
+      expect(entry).toEqual({ actor_id: a.people.owner.id, detail: `Recorded PC-001 from live view (${clip.number})` });
+      expect((await list(query, a.people.owner)).clips).toMatchObject([
+        { number: clip.number, state: "asked", seconds: null, person: "employee Test", by: "owner Test" },
+      ]);
+
+      expect(await link(query, "employee", clip.id)).toEqual({
+        done: false,
+        path: expect.stringMatching(new RegExp(`^${a.id}/${a.pcs.employee}/\\d{4}-\\d{2}/[0-9a-f-]{36}\\.mp4$`)),
+      });
+      expect(await done(query, "employee", clip.id)).toBe(true);
+      expect(await done(query, "employee", clip.id)).toBe(true);
+      expect(await link(query, "employee", clip.id)).toEqual({ done: true });
+      expect(await told(query, a.pcs.employee)).toEqual([]);
+      expect(await list(query, a.people.owner)).toMatchObject({
+        found: 1,
+        clips: [
+          {
+            number: clip.number,
+            state: "saved",
+            seconds: 118,
+            pc: "PC-001",
+            person: "employee Test",
+            reason: "live_view",
+            by: "owner Test",
+            time_zone: "Asia/Kolkata",
+          },
+        ],
+      });
+    });
+  });
+
+  it("makes one clip for two triggers at once, of 10 minutes at most", async () => {
+    await withCustomer(async (query, a) => {
+      await allow(query, a.people.lead, "live.start");
+      const first = await start(query, a.people.owner, a.pcs.employee);
+      await ago(query, first.id, "90 seconds");
+      expect(await start(query, a.people.lead, a.pcs.employee)).toEqual({ ...first, seconds: 210 });
+      // A shorter one doesn't cut it short.
+      expect((await start(query, a.people.owner, a.pcs.employee, 10)).seconds).toBe(210);
+      await ago(query, first.id, "100 seconds");
+      expect((await start(query, a.people.owner, a.pcs.employee, 600)).seconds).toBe(600);
+      expect(await told(query, a.pcs.employee)).toMatchObject([{ id: first.id, seconds: 600 }]);
+      // When it is over, the next one is a new clip.
+      await ago(query, first.id, "8 minutes");
+      const next = await start(query, a.people.owner, a.pcs.employee);
+      expect(next.id).not.toBe(first.id);
+      expect(await told(query, a.pcs.employee)).toMatchObject([{ id: next.id, seconds: 120 }]);
+    });
+  });
+
+  it("can be ended by the one who started it, and the PC is told", async () => {
+    await withCustomer(async (query, a) => {
+      await allow(query, a.people.lead, "live.start");
+      const clip = await start(query, a.people.owner, a.pcs.employee);
+      await stop(query, a.people.lead, clip.id);
+      expect(await told(query, a.pcs.employee)).toMatchObject([{ id: clip.id, stop: false }]);
+      await stop(query, a.people.owner, clip.id);
+      expect(await told(query, a.pcs.employee)).toMatchObject([{ id: clip.id, stop: true }]);
+      expect((await start(query, a.people.owner, a.pcs.employee)).id).not.toBe(clip.id);
+      expect(await link(query, "employee", clip.id, { seconds: 9 })).toMatchObject({ done: false });
+      expect(await done(query, "employee", clip.id)).toBe(true);
+    });
+  });
+
+  it("needs the right to live view, someone whom the caller sees, and a PC that is online and records", async () => {
+    await withCustomer(async (query, a) => {
+      const { owner, admin, lead } = a.people;
+      expect(await startRefusal(query, admin, a.pcs.employee)).toBe("forbidden");
+      await allow(query, lead, "live.start");
+      expect((await start(query, lead, a.pcs.employee)).number).toMatch(/^REC-/);
+      await query("delete from public.team_members where user_id = $1", [a.people.employee.id]);
+      expect(await startRefusal(query, lead, a.pcs.employee)).toBe("not_found");
+      for (const [seconds, screen] of [
+        [0, 1],
+        [601, 1],
+        [null, 1],
+        [120, 17],
+      ] as const)
+        expect(await startRefusal(query, owner, a.pcs.employee, seconds, screen)).toBe("invalid");
+      expect(await startRefusal(query, owner, randomUUID())).toBe("not_found");
+      expect(await startRefusal(query, owner, a.pcs.unassigned)).toBe("not_found");
+      await query("update public.pcs set last_seen_at = now() - interval '3 minutes' where id = $1", [a.pcs.stores]);
+      expect(await startRefusal(query, owner, a.pcs.stores)).toBe("offline");
+      await query("update public.users set is_monitored = false where id = $1", [a.people.employee.id]);
+      expect(await startRefusal(query, owner, a.pcs.employee)).toBe("not_found");
+    });
+  });
+});
+
+describe("a clip from a PC", () => {
+  it("must be one that was asked for, about that long, and made then", async () => {
+    await withCustomer(async (query, a) => {
+      const { id } = await start(query, a.people.owner, a.pcs.employee);
+      expect(await linkRefusal(query, "employee", randomUUID())).toBe("invalid");
+      expect(await linkRefusal(query, "stores", id)).toBe("invalid");
+      const wrong: Clip[] = [
+        { seconds: 0 },
+        { seconds: 611 },
+        { screen: 0 },
+        { bytes: 0 },
+        { bytes: 200_000_001 },
+        { at: new Date(Date.now() - 120_000) },
+        { at: new Date(Date.now() + 720_000) },
+      ];
+      for (const clip of wrong)
+        expect(await linkRefusal(query, "employee", id, clip), JSON.stringify(clip)).toBe("invalid");
+    });
+  });
+
+  it("fails when the PC goes offline, and is still saved when it arrives later", async () => {
+    await withCustomer(async (query, a) => {
+      const { id } = await start(query, a.people.owner, a.pcs.employee);
+      const stateAfter = async (time: string) => {
+        await ago(query, id, time);
+        await query("select app.job_recordings()");
+        const [clip] = (await list(query, a.people.owner)).clips;
+        return [clip!.state, clip!.pc_offline];
+      };
+      await query("update public.pcs set last_seen_at = now() - interval '14 minutes' where id = $1", [a.pcs.employee]);
+      expect(await stateAfter("13 minutes")).toEqual(["asked", false]);
+      expect(await stateAfter("2 minutes")).toEqual(["failed", true]);
+      expect(await told(query, a.pcs.employee)).toEqual([]);
+      expect(await openRefusal(query, a.people.owner, id)).toBe("not_found");
+      await link(query, "employee", id, { at: new Date(Date.now() - 14 * 60_000) });
+      expect(await done(query, "employee", id)).toBe(true);
+      expect((await list(query, a.people.owner)).clips[0]).toMatchObject({ state: "saved", pc_offline: false });
+    });
+  });
+
+  it("fails without a word about the internet when the PC was there all the time", async () => {
+    await withCustomer(async (query, a) => {
+      const { id } = await start(query, a.people.owner, a.pcs.employee);
+      await ago(query, id, "15 minutes");
+      await query("select app.job_recordings()");
+      expect((await list(query, a.people.owner)).clips[0]).toMatchObject({ state: "failed", pc_offline: false });
+    });
+  });
+
+  it("isn't kept when a minute of it was Private time, whichever arrives first", async () => {
+    await withCustomer(async (query, a) => {
+      const [early, late] = [
+        await start(query, a.people.owner, a.pcs.employee),
+        await start(query, a.people.owner, a.pcs.stores),
+      ];
+      const from = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 10 * 60_000);
+      for (const { id } of [early, late]) await ago(query, id, "10 minutes");
+      const clip = { at: new Date(from.getTime() + 30_000), seconds: 90 };
+      const place = await link(query, "employee", early.id, clip);
+      expect(await done(query, "employee", early.id)).toBe(true);
+      const second = (name: string) => [
+        {
+          at: new Date(from.getTime() + 60_000).toISOString(),
+          account: printOf(name),
+          state: "private",
+          keys: 0,
+          clicks: 0,
+          mouse: false,
+        },
+      ];
+      await upload(query, "employee", { minutes: second("someone") });
+      const [gone] = await query("select state, file_path from public.recordings where id = $1", [early.id]);
+      expect(gone).toEqual({ state: "failed", file_path: null });
+      expect(await waiting(query)).toEqual([place.path]);
+      expect(await linkRefusal(query, "employee", early.id, clip)).toBe("invalid");
+
+      await link(query, "stores", late.id, clip);
+      await upload(query, "stores", { minutes: second("counter") });
+      expect(await linkRefusal(query, "stores", late.id, clip)).toBe("invalid");
+      expect(
+        await as(query, null, () =>
+          refusal(query, "select public.device_media_done($1, $2)", [keyOf(orgA, "stores"), late.id]),
+        ),
+      ).toBe("invalid");
+      // The minute after it doesn't touch it.
+      expect((await link(query, "stores", late.id, { ...clip, seconds: 30 })).done).toBe(false);
+    });
+  });
+
+  it("that never came gives its place back", async () => {
+    await withCustomer(async (query, a) => {
+      const { id } = await start(query, a.people.owner, a.pcs.employee);
+      const place = await link(query, "employee", id);
+      await query("update app.uploads set started_at = started_at - interval '25 hours'");
+      await query("select app.job_files()");
+      expect(await waiting(query)).toEqual([place.path]);
+      expect(await done(query, "employee", id)).toBe(false);
+    });
+  });
+});
+
+describe("the list of recordings", () => {
+  /** A clip that has arrived. */
+  const make = async (query: Query, a: Customer, pc: "employee" | "stores") => {
+    const { id } = await start(query, a.people.owner, a.pcs[pc]);
+    await link(query, pc, id);
+    await done(query, pc, id);
+    return id;
+  };
+
+  it("needs its own right, and shows only whom the reader may see", async () => {
+    await withCustomer(async (query, a) => {
+      const { owner, admin, lead } = a.people;
+      const [own, shared] = [await make(query, a, "employee"), await make(query, a, "stores")];
+      await allow(query, admin, "screenshots.view", "live.start");
+      expect(await as(query, admin.signIn, () => refusal(query, "select public.recordings_list()"))).toBe("forbidden");
+      expect(await openRefusal(query, admin, own)).toBe("forbidden");
+      expect((await list(query, owner)).clips.map(({ person }) => person).sort()).toEqual(
+        ["employee Test", null].sort(),
+      );
+      await allow(query, lead, "recordings.view");
+      await query(`create or replace function app.my_scope_area_ids() returns uuid[] language sql stable
+        as $$ select case when app.my_user_id() = '${lead.id}' then '{}'::uuid[]
+          else array(select id from public.areas) end $$`);
+      const rows = () => as(query, lead.signIn, () => query("select id from public.recordings"));
+      expect(await list(query, lead)).toMatchObject({ found: 1, clips: [{ id: own }] });
+      expect(await rows()).toEqual([{ id: own }]);
+      expect(await openRefusal(query, lead, shared)).toBe("not_found");
+      await query("delete from public.team_members where user_id = $1", [a.people.employee.id]);
+      expect(await list(query, lead)).toEqual({ found: 0, clips: [] });
+      expect(await openRefusal(query, lead, own)).toBe("not_found");
+      expect(await rows()).toEqual([]);
+    });
+  });
+
+  it("writes each opening to the audit trail", async () => {
+    await withCustomer(async (query, a) => {
+      const id = await make(query, a, "employee");
+      expect(await open(query, a.people.owner, id)).toMatch(/\.mp4$/);
+      const [clip] = (await list(query, a.people.owner)).clips;
+      expect(
+        await query(
+          "select actor_id, detail from public.audit_log where entity_id = $1 and action = 'Recording viewed'",
+          [a.id],
+        ),
+      ).toEqual([{ actor_id: a.people.owner.id, detail: clip!.number }]);
+    });
+  });
+
+  it("shows 50 at a time, and none older than 6 months", async () => {
+    await withCustomer(async (query, a) => {
+      const id = await make(query, a, "employee");
+      await query(
+        `insert into public.recordings (entity_id, sequence, pc_id, person_id, location_id, area_id, screen_no, asked_at,
+           wanted_seconds, state, reason, by_user)
+         select entity_id, 500 + n, pc_id, person_id, location_id, area_id, 1, asked_at - n * interval '1 hour', 120, 'failed',
+           reason, by_user from public.recordings, generate_series(1, 54) n where id = $1`,
+        [id],
+      );
+      const first = await list(query, a.people.owner);
+      expect([first.found, first.clips.length, first.clips[0]!.id]).toEqual([55, 50, id]);
+      expect((await list(query, a.people.owner, 2)).clips.map(({ number }) => number)).toEqual(
+        [50, 51, 52, 53, 54].map((n) => `REC-${500 + n}`),
+      );
+      await query("update public.recordings set asked_at = asked_at - interval '7 months' where entity_id = $1", [
+        a.id,
+      ]);
+      expect(await list(query, a.people.owner)).toEqual({ found: 0, clips: [] });
+      expect(await openRefusal(query, a.people.owner, id)).toBe("not_found");
+    });
+  });
+
+  it("can't reach another customer", async () => {
+    await trial(pool, async (query) => {
+      const { a, b } = await createTwoCustomers(query);
+      const [theirs] = await query<{ id: string }>("select id from public.recordings where entity_id = $1", [b.id]);
+      expect(await openRefusal(query, a.people.owner, theirs!.id)).toBe("not_found");
+      expect(await startRefusal(query, a.people.owner, b.pcs.employee)).toBe("not_found");
+      expect((await list(query, a.people.owner)).clips.map(({ id }) => id)).not.toContain(theirs!.id);
+    });
+  });
+});

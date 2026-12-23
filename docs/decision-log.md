@@ -260,3 +260,11 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M5 | Demo Exports has no screenshots on the live site | A database change can't put files into the store | Made-up pictures in the site's code |
 | 2026-12-23 | M5 | Someone who left isn't in the list of Screenshots, but the button on their own page still opens theirs | A Super Admin must be able to blur an old picture | Not found |
 | 2026-12-23 | M5 | The site believes a PC that says a picture arrived | Asking the store for each picture would double the calls, and only a copied device key could lie | Checking each file |
+| 2026-12-23 | M5 | A clip is asked for on the site, and the PC hears it at its next check-in, or at once when it is woken (M6) | One way for all commands | A second channel |
+| 2026-12-23 | M5 | A second Record during a clip makes that clip longer, up to 10 minutes, on the screen it already shows | "One clip covering both" in the PRD, and 10 minutes is the longest in 04-architecture.md section 21 | Two clips |
+| 2026-12-23 | M5 | A clip failed when it isn't there 10 minutes after it should have ended. It is still saved when it arrives later | The page must say something, and a PC can be offline for days | Waiting for days without a word |
+| 2026-12-23 | M5 | A clip that touches a minute of Private time isn't kept at all | It shows less | Cutting it, which the site can't do |
+| 2026-12-23 | M5 | Recordings shows "Recording now" and "Recording failed" in the place of Play | 03-screens.md has the words, the prototype shows neither | Leaving those clips out |
+| 2026-12-23 | M5 | Until rules exist (M13), a rule's clip says "Rule" and the button "Open rules" on the empty page is left out. Export comes with M28 | A button that leads nowhere misleads | Showing them |
+| 2026-12-23 | M5 | The player has its own button and bar, as in the prototype, and starts by itself | There is no sound to surprise anyone | The browser's own controls, which look different in each browser |
+| 2026-12-23 | M5 | Demo Exports has no recordings on the live site | As with screenshots, a database change can't put files into the store | Clips that can't be played |
