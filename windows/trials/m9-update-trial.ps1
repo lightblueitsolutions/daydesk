@@ -50,9 +50,14 @@ try {
 
     # 2. The right file, but the new version never reaches the site and is ended twice, as one that crashes is.
     Set-Offer $right '0.2.0'
+    # The program goes by the answer it had, up to a minute old. With the note gone too early it would refuse the wrong one again.
+    $heard = @(Get-VersionsHeard).Count
+    Wait-For { @(Get-VersionsHeard).Count -ge $heard + 2 } 150 | Out-Null
     $first = Get-ServicePid
     Remove-Item "$notes\failed.txt"
     $facts.secondsToFirstTry = Wait-For { (Get-InstalledVersion) -eq '0.2.0' -and (Get-Service $service).Status -eq 'Running' -and (Get-ServicePid) -ne $first } 240
+    $checks.'the new version takes the place of the one before' = $null -ne $facts.secondsToFirstTry
+    if ($null -eq $facts.secondsToFirstTry) { throw 'The new version was never installed, so going back can not be tried.' }
     # What Windows does before anything else when it starts: each file, then its new place.
     $waiting = @((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager').PendingFileRenameOperations)
     $kept = @(0..($waiting.Count - 1) | Where-Object { $waiting[$_] -like '*\before.exe' -and $waiting[$_ + 1] -like '*\DayDesk\DayDeskDeviceManager.exe' -and (Test-Path $waiting[$_].Substring(4)) })
@@ -108,7 +113,8 @@ catch {
 }
 finally {
     $ErrorActionPreference = 'Continue'
-    if (Test-Path "$dataFolder\program.log") { $facts.programLog = @(Get-Content "$dataFolder\program.log" | Select-Object -Last 20) }
+    if (Test-Path "$dataFolder\program.log") { $facts.programLog = @(Get-Content "$dataFolder\program.log" | Select-Object -Last 20 | ForEach-Object { "$_" }) }
+    $facts.fetches = @(Get-Fetches | ForEach-Object { "$($_.at)" })
     $left = @(Remove-Program) + @(Get-ChildItem $env:ProgramFiles -Filter 'DayDesk-update-*' -Directory | ForEach-Object FullName)
     $checks.'the updated program can be removed' = $left.Count -eq 0
     $facts.left = $left
