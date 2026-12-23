@@ -96,10 +96,14 @@ internal sealed class HelperApp : ApplicationContext
 
     private void TakePictures(ShotOrder order)
     {
-        var number = 0;
-        foreach (var place in Screens.InOrder().Select(s => s.Bounds).ToList())
+        var places = Screens.InOrder().Select(s => s.Bounds).ToList();
+        if (order.Screen > places.Count)
         {
-            number++;
+            Tell(new HelperReport(PictureProblem: "there is no such screen"));
+        }
+
+        for (var number = 1; number <= places.Count; number++)
+        {
             if (order.Screen != 0 && order.Screen != number)
             {
                 continue;
@@ -108,14 +112,15 @@ internal sealed class HelperApp : ApplicationContext
             try
             {
                 PictureLibrary.LoadFrom(AppContext.BaseDirectory);
-                using var camera = new Camera(place);
+                using var camera = new Camera(places[number - 1]);
                 using var screen = camera.Take();
                 var (picture, small) = Pictures.Write(screen, order.Blur);
                 Tell(new HelperReport(Picture: new TakenPicture(order.Id, number, order.Blur, picture, small)));
             }
-            catch (Exception)
+            catch (Exception problem)
             {
                 // Windows shows a screen of its own just now, or this one was unplugged. The service asks again.
+                Tell(new HelperReport(PictureProblem: $"{problem.GetType().Name} {problem.HResult:X8} {problem.Message}"));
             }
         }
     }

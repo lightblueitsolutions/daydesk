@@ -24,7 +24,8 @@ public sealed record ClipNews(Guid Order, bool Began = false, bool Failed = fals
 
 /// <summary>
 /// What the helper tells the service. One part is filled in each time, or none: then it only says
-/// that it is still there. NoticeConfirmed is the notice as it was shown.
+/// that it is still there. NoticeConfirmed is the notice as it was shown. PictureProblem says why a picture
+/// could not be taken, for the program's own log.
 /// </summary>
 public sealed record HelperReport(
     NoticeOrder? NoticeConfirmed = null,
@@ -32,4 +33,5 @@ public sealed record HelperReport(
     bool SigningOut = false,
     Sample? Seen = null,
     TakenPicture? Picture = null,
-    ClipNews? Clip = null);
+    ClipNews? Clip = null,
+    string? PictureProblem = null);

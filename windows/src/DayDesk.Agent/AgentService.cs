@@ -105,7 +105,7 @@ internal sealed class AgentService : ServiceBase
             {
                 pictures.Clear();
             }
-            else
+            else if (loop.Clock.Base.IsSure)
             {
                 pictures.Clean(loop.Clock.ServerNow());
             }
@@ -134,7 +134,7 @@ internal sealed class AgentService : ServiceBase
             {
                 await second.WaitForNextTickAsync(stop).ConfigureAwait(false);
                 recorder.Tick();
-                desk.Follow(loop.Commands, loop.RulesFor);
+                desk.Follow(loop.Asked, loop.RulesFor);
                 if (desk.Tick())
                 {
                     supervisor.LookAgain();

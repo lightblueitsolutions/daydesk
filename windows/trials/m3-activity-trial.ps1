@@ -25,6 +25,9 @@ public static class Hands {
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern bool LockWorkStation();
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
+    public static int InFront() { int process; GetWindowThreadProcessId(GetForegroundWindow(), out process); return process; }
     static void Send(Input one) { SendInput(1, new[] { one }, Marshal.SizeOf(typeof(Input))); }
     static void Press(ushort key, bool up) { Send(new Input { Kind = 1, B = new Body { K = new Key { Code = key, Flags = up ? 2u : 0u } } }); }
     // Each letter in turn. "held" says how often Windows repeats it before it goes up.
@@ -100,6 +103,9 @@ try {
         @($edge, ($common + "--user-data-dir=$env:TEMP\two" + '--inprivate' + $quiet)), @($edge, ($common + "--user-data-dir=$env:TEMP\two" + $url)),
         @($firefox, @('-profile', $fresh, '-private-window', $quiet)), @($firefox, @('-profile', $fresh, $url)))) {
         Start-Process $visit[0] -ArgumentList $visit[1]
+        # A browser that starts for the first time takes its time. The visit counts from when its window is there.
+        $file = [IO.Path]::GetFileNameWithoutExtension($visit[0])
+        Wait-For { (Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).ProcessName -eq $file } 40 | Out-Null
         Start-Sleep -Seconds 12
         $pictures++
         Save-Screen "browser-$pictures.png"

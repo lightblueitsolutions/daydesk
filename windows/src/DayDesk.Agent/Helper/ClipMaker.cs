@@ -87,16 +87,16 @@ internal sealed class ClipMaker(Func<ClipNews, Task> tell)
                     break;
                 }
 
-                if (PlaceOf(order.Screen) is { } newPlace && newPlace != place)
-                {
-                    // The screen got another size. The film keeps its own.
-                    place = newPlace;
-                    camera.Dispose();
-                    camera = new Camera(place);
-                }
-
                 try
                 {
+                    if (PlaceOf(order.Screen) is { } newPlace && newPlace != place)
+                    {
+                        // The screen got another size. The film keeps its own.
+                        var other = new Camera(newPlace);
+                        camera.Dispose();
+                        (camera, place) = (other, newPlace);
+                    }
+
                     using var screen = camera.Take(withPointer: true);
                     using var fitting = Pictures.Fit(screen, Pictures.LongestSide, order.Blur);
                     using var picture = fitting.Width == width && fitting.Height == height ? null : Pictures.Resize(fitting, width, height);
@@ -114,10 +114,11 @@ internal sealed class ClipMaker(Func<ClipNews, Task> tell)
 
             if (last < TimeSpan.Zero)
             {
-                film.Add(sample, TimeSpan.Zero);
+                film.Add(sample, last = TimeSpan.Zero);
             }
 
-            return (film.Finish(), Math.Max(1, (int)Math.Round(clock.Elapsed.TotalSeconds)));
+            // Up to the last picture: a PC that slept meanwhile filmed nothing.
+            return (film.Finish(), Math.Max(1, (int)Math.Round(last.TotalSeconds + (1.0 / Film.PicturesASecond))));
         }
         finally
         {

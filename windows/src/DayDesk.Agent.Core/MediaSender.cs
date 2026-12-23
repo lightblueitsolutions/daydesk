@@ -12,6 +12,11 @@ public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProv
     private static readonly TimeSpan LongestRetry = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan BusyWait = TimeSpan.FromMinutes(10);
 
+    /// <summary>So many in a row are the store's fault, not that of one file.</summary>
+    private const int MostFailures = 3;
+    private static readonly TimeSpan LongestAside = TimeSpan.FromHours(1);
+
+    private readonly Dictionary<Guid, (TimeSpan For, long Since)> _aside = [];
     private TimeSpan _nextRetry = FirstRetry;
     private long _failedAt;
     private TimeSpan _wait;
@@ -32,13 +37,31 @@ public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProv
         try
         {
             // The list is read anew after each one: something may have been asked for meanwhile.
-            var skipped = new HashSet<Guid>();
-            while (box.Waiting().FirstOrDefault(i => !skipped.Contains(i.Id) && keyFor(i.Account) is not null) is { } item)
+            var failures = 0;
+            foreach (var gone in _aside.Keys.Where(id => !box.Has(id)).ToList())
+            {
+                _aside.Remove(gone);
+            }
+
+            while (box.Waiting().FirstOrDefault(i => !IsAside(i.Id) && keyFor(i.Account) is not null) is { } item)
             {
                 cancel.ThrowIfCancellationRequested();
-                if (keyFor(item.Account) is { } key && !await SendAsync(key, item, cancel).ConfigureAwait(false))
+                if (keyFor(item.Account) is not { } key)
                 {
-                    skipped.Add(item.Id);
+                    continue;
+                }
+
+                if (await SendAsync(key, item, cancel).ConfigureAwait(false))
+                {
+                    failures = 0;
+                    continue;
+                }
+
+                // The others don't wait for one that doesn't get through.
+                PutAside(item.Id);
+                if (++failures == MostFailures)
+                {
+                    return Later(NextRetry());
                 }
             }
 
@@ -51,9 +74,7 @@ public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProv
         }
         catch (ServerUnreachableException)
         {
-            var wait = _nextRetry;
-            _nextRetry = wait * 2 < LongestRetry ? wait * 2 : LongestRetry;
-            return Later(wait);
+            return Later(NextRetry());
         }
         catch (DeviceKeyRefusedException)
         {
@@ -68,7 +89,22 @@ public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProv
         }
     }
 
-    /// <summary>False when it has to wait for the next round.</summary>
+    private TimeSpan NextRetry()
+    {
+        var wait = _nextRetry;
+        _nextRetry = wait * 2 < LongestRetry ? wait * 2 : LongestRetry;
+        return wait;
+    }
+
+    private bool IsAside(Guid id) => _aside.TryGetValue(id, out var aside) && time.GetElapsedTime(aside.Since) < aside.For;
+
+    private void PutAside(Guid id)
+    {
+        var wait = _aside.TryGetValue(id, out var before) ? before.For * 2 : LookEvery;
+        _aside[id] = (wait < LongestAside ? wait : LongestAside, time.GetTimestamp());
+    }
+
+    /// <summary>False when it has to wait.</summary>
     private async Task<bool> SendAsync(string key, MediaItem item, CancellationToken cancel)
     {
         const int tries = 2;
@@ -88,7 +124,13 @@ public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProv
                         key,
                         new UploadLinkRequest(item.Id, MediaKind.Screenshot, item.At, item.Account, item.Screen, item.Bytes, item.SmallBytes, item.Blurred, item.Reason),
                         cancel).ConfigureAwait(false);
-                if (link.Done || (await PutAllAsync(item, link, cancel).ConfigureAwait(false)
+                var put = link.Done ? PutAnswer.Saved : await PutAllAsync(item, link, cancel).ConfigureAwait(false);
+                if (put == PutAnswer.Failed)
+                {
+                    return false;
+                }
+
+                if (link.Done || (put == PutAnswer.Saved
                     && (await server.MediaDoneAsync(key, new MediaDoneRequest(item.Id), cancel).ConfigureAwait(false)).Saved))
                 {
                     box.Remove(item.Id);
@@ -111,15 +153,19 @@ public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProv
         }
     }
 
-    private async Task<bool> PutAllAsync(MediaItem item, LinkReply link, CancellationToken cancel) =>
-        await PutAsync(item, link, link.Clip ?? link.Picture, small: false, cancel).ConfigureAwait(false)
-        && (item.Kind == MediaKind.Clip || await PutAsync(item, link, link.Small, small: true, cancel).ConfigureAwait(false));
+    private async Task<PutAnswer> PutAllAsync(MediaItem item, LinkReply link, CancellationToken cancel)
+    {
+        var whole = await PutAsync(item, link, link.Clip ?? link.Picture, small: false, cancel).ConfigureAwait(false);
+        return whole != PutAnswer.Saved || item.Kind == MediaKind.Clip
+            ? whole
+            : await PutAsync(item, link, link.Small, small: true, cancel).ConfigureAwait(false);
+    }
 
-    private async Task<bool> PutAsync(MediaItem item, LinkReply link, string? place, bool small, CancellationToken cancel)
+    private async Task<PutAnswer> PutAsync(MediaItem item, LinkReply link, string? place, bool small, CancellationToken cancel)
     {
         if (place is null || link.Type is null || box.Open(item, small) is not { } file)
         {
-            return false;
+            return PutAnswer.Failed;
         }
 
         await using (file.ConfigureAwait(false))

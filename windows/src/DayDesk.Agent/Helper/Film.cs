@@ -106,7 +106,7 @@ internal sealed unsafe partial class Film : IDisposable
     public byte[] Finish()
     {
         Check(((delegate* unmanaged[Stdcall]<nint, int>)Table(_writer)[11])(_writer));
-        return Mp4.IndexFirst(_memory.ToArray());
+        return Mp4.IndexFirst(_memory.TakeAll());
     }
 
     public void Dispose()
@@ -234,13 +234,16 @@ internal sealed unsafe partial class Film : IDisposable
 internal sealed class FilmInMemory : IStream
 {
     private readonly Lock _gate = new();
-    private readonly MemoryStream _all = new();
+    private MemoryStream _all = new();
 
-    public byte[] ToArray()
+    /// <summary>Lets go of its own copy: on a small PC a clip shouldn't be there more often than needed.</summary>
+    public byte[] TakeAll()
     {
         lock (_gate)
         {
-            return _all.ToArray();
+            var film = _all.ToArray();
+            _all = new MemoryStream();
+            return film;
         }
     }
 

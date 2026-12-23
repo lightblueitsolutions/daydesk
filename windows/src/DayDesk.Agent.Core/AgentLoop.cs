@@ -46,8 +46,7 @@ public sealed class AgentLoop(
     /// <summary>False until the server's settings say otherwise: an Unassigned PC records nothing.</summary>
     public bool MayRecord => !store.KeyRefused && store.Settings is { Record: true };
 
-    /// <summary>What the site asked for at the last check-in.</summary>
-    public IReadOnlyList<AgentCommand> Commands { get; private set; } = [];
+    public Asked Asked { get; private set; } = Asked.Nothing;
 
     /// <summary>The PC's key was cancelled, so it belongs to no company now.</summary>
     public bool IsCancelled => store.KeyRefused;
@@ -216,7 +215,7 @@ public sealed class AgentLoop(
                 store.Save();
             }
 
-            Commands = [];
+            Asked = Asked.Nothing;
 
             // The PC belongs to no company now, so what it kept for one goes away.
             outbox?.Clear();
@@ -267,7 +266,7 @@ public sealed class AgentLoop(
             store.Settings = reply.Settings ?? store.Settings;
 
             // After the settings, so that nobody carries a command out by older ones.
-            Commands = reply.Commands ?? [];
+            Asked = new Asked(reply.Commands ?? [], account, asked);
             if (reply.Settings is not null || refused)
             {
                 store.Save();

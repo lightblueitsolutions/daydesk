@@ -77,6 +77,11 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
             }
             else if (helper.Process is { } process)
             {
+                if (desk.IsStuck(helper.Account))
+                {
+                    process.EndStuck();
+                }
+
                 helper.SilentLooks = process.WasHeard() ? 0 : helper.SilentLooks + 1;
                 if (helper.SilentLooks > MostSilentLooks)
                 {
@@ -197,6 +202,11 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
         {
             desk.Take(helper.Account, picture);
             sending.Nudge();
+        }
+
+        if (report.PictureProblem is { } problem)
+        {
+            desk.PictureFailed(problem);
         }
 
         if (report.Clip is { } news)

@@ -110,6 +110,9 @@ internal sealed class StandInServer : IServerConnection
     public bool LinksHaveEnded { get; set; }
     public bool GaveUp { get; set; }
     public Guid? NeverTakes { get; set; }
+    public bool StoreIsDown { get; set; }
+    public HashSet<Guid> NeverGetsThere { get; } = [];
+    public int Puts { get; private set; }
     public List<object> LinksAsked { get; } = [];
     public Dictionary<string, (string Type, byte[] Bytes)> Files { get; } = [];
     public List<Guid> MediaThere { get; } = [];
@@ -122,19 +125,24 @@ internal sealed class StandInServer : IServerConnection
         Task.FromResult(LinkFor(deviceKey, request.Id, request) ? new LinkReply(true)
             : new LinkReply(false, "video/mp4", Clip: $"{request.Id}/{request.Bytes}/clip"));
 
-    public async Task<bool> PutAsync(string link, string type, Stream file, CancellationToken cancel)
+    public async Task<PutAnswer> PutAsync(string link, string type, Stream file, CancellationToken cancel)
     {
-        ThrowIfOffline();
+        Puts++;
+        if (!IsOnline || StoreIsDown || NeverGetsThere.Any(id => link.StartsWith($"{id}", StringComparison.Ordinal)))
+        {
+            return PutAnswer.Failed;
+        }
+
         using var copy = new MemoryStream();
         await file.CopyToAsync(copy, cancel);
         var parts = link.Split('/');
         if (LinksHaveEnded || long.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) != copy.Length)
         {
-            return false;
+            return PutAnswer.Refused;
         }
 
         Files[$"{parts[0]}/{parts[2]}"] = (type, copy.ToArray());
-        return true;
+        return PutAnswer.Saved;
     }
 
     public Task<MediaDoneReply> MediaDoneAsync(string deviceKey, MediaDoneRequest request, CancellationToken cancel)

@@ -227,7 +227,12 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
         }
 
         _shares = [];
-        outbox.Clean(Now());
+        if (_time.IsSure)
+        {
+            // A PC clock that jumped days ahead must not delete what waits.
+            outbox.Clean(Now());
+        }
+
         SaveSoFar();
     }
 

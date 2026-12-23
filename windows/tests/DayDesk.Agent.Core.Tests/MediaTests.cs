@@ -47,12 +47,27 @@ public sealed class MediaTests : IDisposable
 
     private static TakenPicture Picture(ShotOrder order, int screen = 1) => new(order.Id, screen, order.Blur, WebP(), WebP(300));
 
+    private AgentCommand[] _heard = [];
+    private bool _isOnline = true;
+
+    /// <summary>What a check-in brings while Asha is at the PC. The site says it again each minute.</summary>
+    private void Hear(params AgentCommand[] commands)
+    {
+        _heard = commands;
+        _desk.Follow(new Asked(commands, Asha, _time.GetTimestamp()));
+    }
+
     /// <summary>Lives through some seconds. A helper with two screens brings each picture at once.</summary>
     private void Live(int seconds, WindowsAccount who, bool brings = true)
     {
         for (var i = 0; i < seconds; i++)
         {
             _time.Advance(TimeSpan.FromSeconds(1));
+            if (_time.GetUtcNow().Second == 30 && _isOnline)
+            {
+                Hear(_heard);
+            }
+
             _desk.Tick();
             if (brings && _desk.OrdersFor(who).Shot is { } order)
             {
@@ -167,7 +182,7 @@ public sealed class MediaTests : IDisposable
         var command = new AgentCommand(AgentCommand.CaptureNow, Guid.NewGuid(), Screen: 2);
         _desk.SetFront(At(Asha), Every5);
         Live(30, Asha);
-        _desk.Follow([command, new AgentCommand("something_new", Guid.NewGuid())]);
+        Hear(command, new AgentCommand("something_new", Guid.NewGuid()));
         Live(30, Asha, brings: false); // The first time nothing comes, so it is tried again.
         Live(30, Asha);
 
@@ -179,6 +194,56 @@ public sealed class MediaTests : IDisposable
         Assert.DoesNotContain(_box.Waiting(), s => s.Id == command.Id);
     }
 
+    [Fact]
+    public void Each_try_for_a_picture_is_a_new_order_so_that_the_helper_doesnt_take_it_for_the_last_one()
+    {
+        var command = new AgentCommand(AgentCommand.CaptureNow, Guid.NewGuid(), Screen: 1);
+        _desk.SetFront(At(Asha), Every5);
+        Live(30, Asha);
+        Hear(command);
+        var orders = new HashSet<Guid>();
+        for (var i = 0; i < 30; i++)
+        {
+            Live(1, Asha, brings: false);
+            orders.Add(_desk.OrdersFor(Asha).Shot!.Id);
+        }
+
+        Assert.InRange(orders.Count, 3, 5);
+        _desk.PictureFailed("Win32Exception\nfaked line");
+        Assert.Equal("no picture could be taken: Win32Exceptionfaked line", _desk.Problem);
+        Live(1, Asha);
+        Assert.Equal(command.Id, _box.Waiting()[0].Id);
+    }
+
+    [Fact]
+    public void A_scheduled_picture_has_its_turn_after_one_that_was_asked_for()
+    {
+        _desk.SetFront(At(Asha), Every5);
+        Live(1, Asha, brings: false);
+        Hear(new AgentCommand(AgentCommand.CaptureNow, Guid.NewGuid(), Screen: 1));
+        Live(5, Asha);
+        Assert.Equal([ShotReason.OnDemand, ShotReason.Schedule, ShotReason.Schedule], _box.Waiting().Select(i => i.Reason));
+    }
+
+    /// <summary>The site asked for Asha. Without internet it can't say that this is over.</summary>
+    [Fact]
+    public void What_was_asked_for_is_for_that_person_only_and_not_for_hours_later()
+    {
+        Hear(_record, new AgentCommand(AgentCommand.CaptureNow, Guid.NewGuid(), Screen: 1));
+        _desk.SetFront(At(Ravi), Every5);
+        Live(10, Ravi);
+        Assert.Null(_desk.OrdersFor(Ravi).Clip);
+        Assert.All(_box.Waiting(), i => Assert.Equal(ShotReason.Schedule, i.Reason));
+
+        _desk.SetFront(At(Asha, locked: true), Every5);
+        _isOnline = false;
+        Live(180, Asha);
+        _desk.SetFront(At(Asha), Every5);
+        Live(10, Asha);
+        Assert.Null(_desk.OrdersFor(Asha).Clip);
+        Assert.All(_box.Waiting(), i => Assert.Equal(ShotReason.Schedule, i.Reason));
+    }
+
     // ---- clips
 
     private readonly AgentCommand _record = new(AgentCommand.Record, Guid.NewGuid(), Screen: 1, Seconds: 120);
@@ -186,7 +251,7 @@ public sealed class MediaTests : IDisposable
     private ClipOrder Begin(AccountRules? rules = null)
     {
         _desk.SetFront(At(Asha), rules ?? Every5);
-        _desk.Follow([_record]);
+        Hear(_record);
         Live(1, Asha);
         var order = _desk.OrdersFor(Asha).Clip!;
         _desk.Take(Asha, new ClipNews(order.Id, Began: true));
@@ -222,11 +287,11 @@ public sealed class MediaTests : IDisposable
     public void A_clip_gets_longer_and_shorter_and_ends_when_it_is_told_to()
     {
         Begin();
-        _desk.Follow([_record with { Seconds = 240 }]);
+        Hear(_record with { Seconds = 240 });
         Live(1, Asha);
         Assert.Equal(240, _desk.OrdersFor(Asha).Clip!.Seconds);
         Live(30, Asha);
-        _desk.Follow([_record with { Stop = true }]);
+        Hear(_record with { Stop = true });
         Live(1, Asha);
         Assert.Null(_desk.OrdersFor(Asha).Clip);
         Live(3, Asha);
@@ -267,7 +332,7 @@ public sealed class MediaTests : IDisposable
     public void No_clip_is_made_when_screenshots_are_off_and_a_blurred_one_when_they_are_blurred()
     {
         _desk.SetFront(At(Asha), Off);
-        _desk.Follow([_record]);
+        Hear(_record);
         Live(5, Asha);
         Assert.Null(_desk.OrdersFor(Asha).Clip);
 
@@ -279,20 +344,60 @@ public sealed class MediaTests : IDisposable
     public void A_command_never_goes_by_older_settings_than_those_it_came_with()
     {
         _desk.SetFront(At(Asha), Every5);
-        _desk.Follow([_record, new AgentCommand(AgentCommand.CaptureNow, Guid.NewGuid(), Screen: 1)], person => person.Account == Asha ? Blurred : null);
+        _desk.Follow(
+            new Asked([_record, new AgentCommand(AgentCommand.CaptureNow, Guid.NewGuid(), Screen: 1)], Asha, _time.GetTimestamp()),
+            person => person.Account == Asha ? Blurred : null);
         _time.Advance(TimeSpan.FromSeconds(1));
         Assert.True(_desk.Tick());
         Assert.Equal((true, true), (_desk.OrdersFor(Asha).Clip!.Blur, _desk.OrdersFor(Asha).Shot!.Blur));
 
-        _desk.Follow([_record], _ => null);
+        _desk.Follow(new Asked([_record], Asha, _time.GetTimestamp()), _ => null);
         Assert.Equal((null, null), _desk.OrdersFor(Asha));
+    }
+
+    [Theory]
+    [InlineData("locked")]
+    [InlineData("stopped")]
+    public void A_clip_that_is_over_before_it_began_isnt_made_whatever_the_helper_brings(string why)
+    {
+        _desk.SetFront(At(Asha), Every5);
+        Hear(_record);
+        Live(2, Asha);
+        if (why == "locked")
+        {
+            _desk.SetFront(At(Asha, locked: true), Every5);
+        }
+        else
+        {
+            Hear(_record with { Stop = true });
+        }
+
+        Live(2, Asha);
+        _desk.Take(Asha, new ClipNews(_record.Id, Began: true));
+        Bring(1, "a picture");
+        _desk.SetFront(At(Asha), Every5);
+        Live(2, Asha);
+        Assert.Equal((null, null), (TheClip(), _desk.OrdersFor(Asha).Clip));
+    }
+
+    [Fact]
+    public void A_helper_that_begins_no_clip_gets_a_new_start_once()
+    {
+        _desk.SetFront(At(Asha), Every5);
+        Hear(_record);
+        Live(20, Asha);
+        Assert.False(_desk.IsStuck(Asha));
+        Live(20, Asha);
+        Assert.False(_desk.IsStuck(Ravi));
+        Assert.True(_desk.IsStuck(Asha));
+        Assert.False(_desk.IsStuck(Asha));
     }
 
     [Fact]
     public void A_clip_that_cant_be_made_isnt_tried_again_and_the_log_says_why_in_one_line()
     {
         _desk.SetFront(At(Asha), Every5);
-        _desk.Follow([_record]);
+        Hear(_record);
         Live(2, Asha);
         var order = _desk.OrdersFor(Asha).Clip!;
         _desk.Take(Asha, new ClipNews(order.Id, Failed: true, Problem: "No encoder\r\nfaked line " + new string('x', 500)));
@@ -308,13 +413,13 @@ public sealed class MediaTests : IDisposable
         var second = _record with { Id = Guid.NewGuid() };
         var never = _record with { Id = Guid.NewGuid(), Stop = true };
         _desk.SetFront(At(Asha), Every5);
-        _desk.Follow([never, _record, second]);
+        Hear(never, _record, second);
         Live(1, Asha);
         Assert.Equal(_record.Id, _desk.OrdersFor(Asha).Clip!.Id);
         _desk.Take(Asha, new ClipNews(_record.Id, Began: true));
         Live(30, Asha);
         Bring(30, "all");
-        _desk.Follow([never with { Stop = false }, second]);
+        Hear(never with { Stop = false }, second);
         Live(1, Asha);
 
         Assert.Equal(second.Id, _desk.OrdersFor(Asha).Clip!.Id);
@@ -332,7 +437,7 @@ public sealed class MediaTests : IDisposable
         Assert.Null(TheClip());
 
         var other = _record with { Id = Guid.NewGuid() };
-        _desk.Follow([other]);
+        Hear(other);
         Live(1, Asha);
         _desk.Take(Asha, new ClipNews(other.Id, Began: true));
         _desk.Take(Asha, new ClipNews(other.Id, Number: 0, Bytes: [1]));
@@ -400,7 +505,7 @@ public sealed class MediaTests : IDisposable
             var item = new MediaItem(Guid.NewGuid(), kind, Start.AddMinutes(minute), Asha.Fingerprint, 1, 0);
             if (kind == MediaKind.Clip)
             {
-                using var clip = box.StartClip(item.Id);
+                using var clip = box.StartClip(item.Id, 10);
                 clip.Append(new byte[1000]);
                 clip.Finish(item);
             }
@@ -418,6 +523,40 @@ public sealed class MediaTests : IDisposable
 
         var full = new MediaBox(Path.Combine(_folder, "full"), _key, leaveFree: 1000, free: () => 900);
         Assert.Throws<IOException>(() => full.PutShot(clip with { Kind = MediaKind.Screenshot }, new byte[10], new byte[10]));
+    }
+
+    [Fact]
+    public void When_deleting_wouldnt_help_nothing_is_deleted()
+    {
+        var free = 10_000L;
+        var box = new MediaBox(Path.Combine(_folder, "filled"), _key, leaveFree: 5000, free: () => free);
+        MediaItem Shot() => new(Guid.NewGuid(), MediaKind.Screenshot, Start, Asha.Fingerprint, 1, 0);
+        for (var i = 0; i < 5; i++)
+        {
+            box.PutShot(Shot(), new byte[100], new byte[10]);
+        }
+
+        free = 1000;
+        Assert.Throws<IOException>(() => box.PutShot(Shot(), new byte[100], new byte[10]));
+        Assert.Throws<IOException>(() => box.StartClip(Guid.NewGuid(), 60));
+        Assert.Equal(5, box.Waiting().Count);
+    }
+
+    [Fact]
+    public void What_couldnt_be_written_whole_or_deleted_is_swept_away_but_not_what_is_being_written()
+    {
+        var kept = Keep(Start);
+        var half = new MediaItem(Guid.NewGuid(), MediaKind.Screenshot, Start, Asha.Fingerprint, 1, 0);
+        Directory.CreateDirectory(Path.Combine(_folder, $"{half.Id:N}.small")); // Nothing can be written there.
+        Assert.ThrowsAny<Exception>(() => _box.PutShot(half, WebP(), WebP(300)));
+        Assert.DoesNotContain(Directory.GetFiles(_folder), f => f.Contains($"{half.Id:N}", StringComparison.Ordinal));
+
+        File.WriteAllText(Path.Combine(_folder, $"{Guid.NewGuid():N}.whole"), "left over");
+        using var clip = _box.StartClip(Guid.NewGuid(), 10);
+        clip.Append(new byte[10]);
+        _box.Clean(Start);
+        Assert.Equal(4, Directory.GetFiles(_folder).Length); // Three of the picture and the clip.
+        Assert.Equal(kept, Assert.Single(_box.Waiting()));
     }
 
     [Fact]
@@ -497,11 +636,60 @@ public sealed class MediaTests : IDisposable
         await sender.RunOnceAsync(CancellationToken.None);
         Assert.Equal(item, Assert.Single(_box.Waiting()));
 
+        _time.Advance(TimeSpan.FromMinutes(1));
         _server.LinksHaveEnded = false;
         _server.GaveUp = true; // The site waited for a day. It is sent again from the start.
         await sender.RunOnceAsync(CancellationToken.None);
         Assert.Equal([item.Id], _server.MediaThere);
         Assert.Empty(_box.Waiting());
+    }
+
+    [Fact]
+    public async Task One_that_never_gets_there_holds_up_no_other()
+    {
+        var never = Keep(Start, ShotReason.OnDemand);
+        var others = Enumerable.Range(1, 10).Select(i => Keep(Start.AddMinutes(i)).Id).ToList();
+        _server.NeverGetsThere.Add(never.Id);
+        var sender = Sender();
+        for (var minute = 0; minute < 600; minute++)
+        {
+            await sender.RunOnceAsync(CancellationToken.None);
+            _time.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        Assert.Equal(others, _server.MediaThere);
+        Assert.InRange(_server.Puts - 20, 10, 20); // It is still tried, but less and less often.
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task When_the_store_takes_nothing_it_isnt_asked_for_each_picture(bool isDown)
+    {
+        for (var i = 0; i < 50; i++)
+        {
+            Keep(Start.AddSeconds(i));
+        }
+
+        (_server.StoreIsDown, _server.LinksHaveEnded) = (isDown, !isDown);
+        var sender = Sender();
+        Assert.Equal(TimeSpan.FromSeconds(10), await sender.RunOnceAsync(CancellationToken.None));
+        Assert.InRange(_server.LinksAsked.Count, 3, 6);
+        for (var second = 0; second < 3600; second++)
+        {
+            _time.Advance(TimeSpan.FromSeconds(1));
+            await sender.RunOnceAsync(CancellationToken.None);
+        }
+
+        Assert.InRange(_server.LinksAsked.Count, 10, 80);
+        (_server.StoreIsDown, _server.LinksHaveEnded) = (false, false);
+        for (var minute = 0; minute < 90; minute++)
+        {
+            _time.Advance(TimeSpan.FromMinutes(1));
+            await sender.RunOnceAsync(CancellationToken.None);
+        }
+
+        Assert.Equal(50, _server.MediaThere.Count);
     }
 
     [Fact]

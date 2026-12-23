@@ -14,7 +14,10 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
     private const long MostClip = 200_000_000;
     private const int LongestClip = 610;
 
-    private static readonly TimeSpan PictureTakes = TimeSpan.FromSeconds(20);
+    /// <summary>The site says a command again at each check-in, so one that wasn't heard for so long is over.</summary>
+    private static readonly TimeSpan CommandHolds = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan PicturesTake = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan OnePictureTakes = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan ClipBeginsWithin = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ClipArrivesWithin = TimeSpan.FromMinutes(2);
 
@@ -24,11 +27,12 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
     private readonly Dictionary<string, long> _lastSlot = [];
     private readonly HashSet<Guid> _done = [];
     private TimeBase _time = clock.Base;
-    private IReadOnlyList<AgentCommand> _commands = [];
+    private Asked _asked = Asked.Nothing;
     private SignedIn? _front;
     private AccountRules? _rules;
     private Shot? _shot;
     private Clip? _clip;
+    private WindowsAccount? _stuck;
 
     /// <summary>For the program's own log: what went wrong last.</summary>
     public string? Problem { get; private set; }
@@ -43,11 +47,11 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
     }
 
     /// <param name="rulesFor">The settings as they are now: they may have come together with these commands.</param>
-    public void Follow(IReadOnlyList<AgentCommand> commands, Func<SignedIn, AccountRules?>? rulesFor = null)
+    public void Follow(Asked asked, Func<SignedIn, AccountRules?>? rulesFor = null)
     {
         lock (_gate)
         {
-            _commands = commands;
+            _asked = asked;
             if (_front is { } person && rulesFor is not null)
             {
                 Allow(person, rulesFor(person));
@@ -67,15 +71,25 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
     /// <summary>Call it each second. Says whether there is something new to tell a helper.</summary>
     public bool Tick()
     {
+        Action? putRight;
+        bool isNew;
         lock (_gate)
         {
-            LearnTime();
+            putRight = LearnTime();
             var (shot, clip) = (_shot?.Order, _clip is { IsOver: false } running ? running.Order : null);
             GoOnWithClip();
             NextClip();
             NextShot();
-            return shot != _shot?.Order || clip != (_clip is { IsOver: false } now ? now.Order : null);
+            isNew = shot != _shot?.Order || clip != (_clip is { IsOver: false } now ? now.Order : null);
         }
+
+        // After days without internet there can be many of them, and who is in front must not wait for that.
+        if (putRight is not null)
+        {
+            Try(putRight);
+        }
+
+        return isNew;
     }
 
     public void Take(WindowsAccount account, TakenPicture picture)
@@ -92,14 +106,22 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
             }
 
             var item = new MediaItem(
-                shot.Reason == ShotReason.OnDemand ? shot.Order.Id : Guid.NewGuid(), MediaKind.Screenshot, shot.At, account.Fingerprint, picture.Screen, 0,
+                shot.Command ?? Guid.NewGuid(), MediaKind.Screenshot, shot.At, account.Fingerprint, picture.Screen, 0,
                 Blurred: picture.Blurred, Reason: shot.Reason, Guess: shot.Guess);
             Try(() => box.PutShot(item, picture.Picture, picture.Small));
-            if (shot.Reason == ShotReason.OnDemand)
+            if (shot.Command is { } command)
             {
-                _done.Add(shot.Order.Id);
+                _done.Add(command);
                 _shot = null;
             }
+        }
+    }
+
+    public void PictureFailed(string problem)
+    {
+        lock (_gate)
+        {
+            Problem = $"no picture could be taken: {Plain(problem)}";
         }
     }
 
@@ -114,8 +136,7 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
 
             if (news.Failed)
             {
-                // A helper wrote this, so only a short line of plain letters goes into the log.
-                Drop($"no clip could be made: {new string([.. (news.Problem ?? "").Where(c => c is >= ' ' and <= '~').Take(120)])}");
+                Drop($"no clip could be made: {Plain(news.Problem ?? "")}");
             }
             else if (news.Began)
             {
@@ -130,7 +151,7 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
                 clip.HeardAt = time.GetTimestamp();
                 if (!Try(() =>
                 {
-                    clip.File ??= box.StartClip(clip.Order.Id);
+                    clip.File ??= box.StartClip(clip.Order.Id, longest);
                     clip.File.Append(bytes);
                     if (news.IsLast)
                     {
@@ -168,6 +189,20 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
         }
     }
 
+    /// <summary>
+    /// True once when the helper there began no clip, or never brought it. Whatever holds it up would hold up
+    /// each later one too, so it needs a new start.
+    /// </summary>
+    public bool IsStuck(WindowsAccount account)
+    {
+        lock (_gate)
+        {
+            var isIt = _stuck == account;
+            _stuck = isIt ? null : _stuck;
+            return isIt;
+        }
+    }
+
     private TimeGuess? Guess => _time.IsSure ? null : clock.Guess;
 
     private void Allow(SignedIn? person, AccountRules? rules)
@@ -184,26 +219,30 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
         }
     }
 
-    private void LearnTime()
+    /// <summary>Answers with what is left to do about it: the pictures that wait were noted with a guessed time.</summary>
+    private Action? LearnTime()
     {
         var latest = clock.Base;
         if (latest == _time)
         {
-            return;
+            return null;
         }
 
         var by = latest.Then - (_time.Then + time.GetElapsedTime(_time.At, latest.At));
         var wasGuessed = !_time.IsSure;
         _time = latest;
-        if (wasGuessed)
+        if (!wasGuessed)
         {
-            if (_shot is { } shot)
-            {
-                (shot.At, shot.Guess) = (shot.At + by, null);
-            }
-
-            Try(() => box.LearnTime(clock.Guess, clock.Offset, clock.GuessedStart + by));
+            return null;
         }
+
+        if (_shot is { } shot)
+        {
+            (shot.At, shot.Guess) = (shot.At + by, null);
+        }
+
+        var (guess, offset, start) = (clock.Guess, clock.Offset, clock.GuessedStart + by);
+        return () => box.LearnTime(guess, offset, start);
     }
 
     private void GoOnWithClip()
@@ -213,12 +252,16 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
             return;
         }
 
-        var command = _commands.FirstOrDefault(c => c.Name == AgentCommand.Record && c.Id == clip.Order.Id);
+        var command = _asked.Commands.FirstOrDefault(c => c.Name == AgentCommand.Record && c.Id == clip.Order.Id);
         if (!clip.IsOver && command is not null)
         {
             if (command.Stop)
             {
                 End(clip);
+                if (_clip is null)
+                {
+                    return;
+                }
             }
             else if (command.Seconds is >= 1 and <= LongestClip)
             {
@@ -228,6 +271,7 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
 
         if (clip.BeganAt is null && time.GetElapsedTime(clip.OrderedAt) > ClipBeginsWithin)
         {
+            _stuck = clip.Account;
             Drop("the clip never began");
         }
         else if (clip.BeganAt is { } began && !clip.IsOver && time.GetElapsedTime(began).TotalSeconds > clip.Order.Seconds + 5)
@@ -236,6 +280,7 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
         }
         else if (clip.IsOver && time.GetElapsedTime(clip.HeardAt) > ClipArrivesWithin)
         {
+            _stuck = clip.Account;
             Drop("the clip never came");
         }
     }
@@ -243,18 +288,18 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
     private void NextClip()
     {
         // One that is stopped before it began isn't made.
-        foreach (var stopped in _commands.Where(c => c is { Name: AgentCommand.Record, Stop: true } && c.Id != _clip?.Order.Id))
+        foreach (var stopped in _asked.Commands.Where(c => c is { Name: AgentCommand.Record, Stop: true } && c.Id != _clip?.Order.Id))
         {
             _done.Add(stopped.Id);
         }
 
         // A clip is a kept picture of the screen. So what the settings promise about screenshots, none or blurred, holds here too.
-        if (_clip is not null || _front is not { } person || _rules?.Screenshots is not { } how)
+        if (_clip is not null || _front is not { } person || _rules?.Screenshots is not { } how || !IsMeantFor(person))
         {
             return;
         }
 
-        var next = _commands.FirstOrDefault(c =>
+        var next = _asked.Commands.FirstOrDefault(c =>
             c is { Name: AgentCommand.Record, Screen: >= 1 and <= MostScreens, Seconds: >= 1 and <= LongestClip } && !_done.Contains(c.Id) && !box.Has(c.Id));
         if (next is not null)
         {
@@ -265,7 +310,7 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
 
     private void NextShot()
     {
-        if (_shot is { } old && time.GetElapsedTime(old.OrderedAt) > PictureTakes)
+        if (_shot is { } old && time.GetElapsedTime(old.OrderedAt) > (old.Command is null ? PicturesTake : OnePictureTakes))
         {
             // What was asked for is tried again for as long as the site asks. A scheduled one waits for the next time.
             _shot = null;
@@ -276,27 +321,41 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
             return;
         }
 
-        var asked = _commands.FirstOrDefault(c =>
+        var slot = (_time.Now(time) - _later).UtcTicks / TimeSpan.FromMinutes(Math.Max(1, how.EveryMinutes)).Ticks;
+        var which = $"{person.Account.Fingerprint} {how.EveryMinutes}";
+        var asked = !IsMeantFor(person) ? null : _asked.Commands.FirstOrDefault(c =>
             c is { Name: AgentCommand.CaptureNow, Screen: >= 1 and <= MostScreens } && !_done.Contains(c.Id) && !box.Has(c.Id));
-        if (asked is not null && _shot?.Reason != ShotReason.OnDemand)
+        if (asked is not null && _shot?.Command is null)
         {
-            _shot = new Shot(person.Account, new ShotOrder(asked.Id, asked.Screen, how.Blur), ShotReason.OnDemand, _time.Now(time), Guess, time.GetTimestamp());
+            if (_shot is { Screens.Count: 0 })
+            {
+                // The scheduled one that didn't come yet has its turn afterwards.
+                _lastSlot.Remove(which);
+            }
+
+            // Each try has an id of its own, or the helper would take it for one that it did already.
+            _shot = new Shot(person.Account, new ShotOrder(Guid.NewGuid(), asked.Screen, how.Blur), asked.Id, _time.Now(time), Guess, time.GetTimestamp());
             return;
         }
 
         // Someone who comes back in the middle of a stretch has their picture then, and not only at the next one.
-        var slot = (_time.Now(time) - _later).UtcTicks / TimeSpan.FromMinutes(Math.Max(1, how.EveryMinutes)).Ticks;
-        var which = $"{person.Account.Fingerprint} {how.EveryMinutes}";
         if (_shot is null && (!_lastSlot.TryGetValue(which, out var last) || last != slot))
         {
             _lastSlot[which] = slot;
-            _shot = new Shot(person.Account, new ShotOrder(Guid.NewGuid(), 0, how.Blur), ShotReason.Schedule, _time.Now(time), Guess, time.GetTimestamp());
+            _shot = new Shot(person.Account, new ShotOrder(Guid.NewGuid(), 0, how.Blur), null, _time.Now(time), Guess, time.GetTimestamp());
         }
     }
 
+    private bool IsMeantFor(SignedIn person) => _asked.Of == person.Account && time.GetElapsedTime(_asked.At) < CommandHolds;
+
+    /// <summary>One that didn't begin yet isn't made at all.</summary>
     private void End(Clip clip)
     {
-        if (!clip.IsOver)
+        if (clip.BeganAt is null)
+        {
+            Drop(null);
+        }
+        else if (!clip.IsOver)
         {
             clip.EndedAt = clip.HeardAt = time.GetTimestamp();
         }
@@ -324,16 +383,22 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
         }
     }
 
+    /// <summary>A helper wrote it, so only a short line of plain letters goes into the log.</summary>
+    private static string Plain(string text) => new([.. text.Where(c => c is >= ' ' and <= '~').Take(120)]);
+
     private static bool IsWebP(byte[] file, int longest) =>
         file.Length > 12 && file.Length <= longest && file.AsSpan(0, 4).SequenceEqual("RIFF"u8) && file.AsSpan(8, 4).SequenceEqual("WEBP"u8);
 
-    private sealed class Shot(WindowsAccount account, ShotOrder order, ShotReason reason, DateTimeOffset at, TimeGuess? guess, long orderedAt)
+    private sealed class Shot(WindowsAccount account, ShotOrder order, Guid? command, DateTimeOffset at, TimeGuess? guess, long orderedAt)
     {
         public WindowsAccount Account => account;
 
         public ShotOrder Order => order;
 
-        public ShotReason Reason => reason;
+        /// <summary>Of the site, or null when it is a scheduled one.</summary>
+        public Guid? Command => command;
+
+        public ShotReason Reason => command is null ? ShotReason.Schedule : ShotReason.OnDemand;
 
         public DateTimeOffset At { get; set; } = at;
 

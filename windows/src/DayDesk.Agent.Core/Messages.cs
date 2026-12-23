@@ -32,6 +32,16 @@ public sealed record AgentCommand(string Name, Guid Id = default, int Screen = 0
     public const string CaptureNow = "capture_now";
 }
 
+/// <summary>
+/// What the site asked for at a check-in. It is meant for the person in the account that this check-in named,
+/// and only for as long as the site would say it again.
+/// </summary>
+/// <param name="At">When it was heard, on the PC's own stopwatch.</param>
+public sealed record Asked(IReadOnlyList<AgentCommand> Commands, WindowsAccount? Of, long At)
+{
+    public static readonly Asked Nothing = new([], null, 0);
+}
+
 public enum AgentEventKind
 {
     Tamper,
@@ -72,6 +82,17 @@ public enum StopReason
     ServiceStoppedByPerson,
 }
 
+public enum PutAnswer
+{
+    Saved,
+
+    /// <summary>The link has ended, so a new one is needed.</summary>
+    Refused,
+
+    /// <summary>It didn't get there.</summary>
+    Failed,
+}
+
 public interface IServerConnection
 {
     Task<EnrolReply> EnrolAsync(EnrolRequest request, CancellationToken cancel);
@@ -84,8 +105,8 @@ public interface IServerConnection
 
     Task<LinkReply> ClipLinkAsync(string deviceKey, ClipLinkRequest request, CancellationToken cancel);
 
-    /// <summary>Sends a file straight to the file store. False when its link has ended: then new ones are needed.</summary>
-    Task<bool> PutAsync(string link, string type, Stream file, CancellationToken cancel);
+    /// <summary>Sends a file straight to the file store. Throws only when it is told to stop.</summary>
+    Task<PutAnswer> PutAsync(string link, string type, Stream file, CancellationToken cancel);
 
     Task<MediaDoneReply> MediaDoneAsync(string deviceKey, MediaDoneRequest request, CancellationToken cancel);
 }

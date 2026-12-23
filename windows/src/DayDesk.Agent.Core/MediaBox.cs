@@ -50,6 +50,7 @@ public sealed class MediaBox
     private readonly long _leaveFree;
     private readonly Lock _gate = new();
     private readonly Dictionary<Guid, MediaItem> _items = [];
+    private readonly HashSet<Guid> _beingWritten = [];
 
     /// <param name="folder">Only Windows itself and administrators may open the folder that it is in.</param>
     /// <param name="key">32 bytes.</param>
@@ -78,14 +79,7 @@ public sealed class MediaBox
                 });
             }
 
-            // What was left half-done, or whose list entry can't be read, belongs to nothing.
-            foreach (var path in Directory.GetFiles(folder))
-            {
-                if (!Guid.TryParse(Path.GetFileNameWithoutExtension(path), out var id) || !_items.ContainsKey(id) || path.EndsWith(HalfWritten, StringComparison.Ordinal))
-                {
-                    Quietly(() => File.Delete(path));
-                }
-            }
+            Sweep();
         });
     }
 
@@ -109,16 +103,35 @@ public sealed class MediaBox
     public void PutShot(MediaItem item, ReadOnlySpan<byte> picture, ReadOnlySpan<byte> small)
     {
         MakeRoom(picture.Length + small.Length);
-        Write(item.Id, Whole, picture);
-        Write(item.Id, Small, small);
-        List(item with { Bytes = picture.Length, SmallBytes = small.Length });
+        BeginToWrite(item.Id);
+        try
+        {
+            Write(item.Id, Whole, picture);
+            Write(item.Id, Small, small);
+            List(item with { Bytes = picture.Length, SmallBytes = small.Length });
+        }
+        finally
+        {
+            EndWriting(item.Id);
+        }
     }
 
     /// <summary>A clip arrives piece by piece. It counts once Finish was called.</summary>
-    public ClipFile StartClip(Guid id)
+    /// <param name="seconds">How long it is at most. A second takes about 100,000 bytes, and there is room for twice that.</param>
+    public ClipFile StartClip(Guid id, int seconds)
     {
-        MakeRoom(200_000_000);
-        return new ClipFile(this, id);
+        const long perSecond = 200_000;
+        MakeRoom(seconds * perSecond);
+        BeginToWrite(id);
+        try
+        {
+            return new ClipFile(this, id);
+        }
+        catch
+        {
+            EndWriting(id);
+            throw;
+        }
     }
 
     /// <summary>The picture or the clip itself, or null when it is damaged or gone. Throws when Windows doesn't let it be opened now.</summary>
@@ -142,11 +155,7 @@ public sealed class MediaBox
             _items.Remove(id);
         }
 
-        // The list entry first: without it the rest is rubbish that goes away at the next start.
-        foreach (var ending in (string[])[Listed, Whole, Small])
-        {
-            Quietly(() => File.Delete(PathOf(id, ending)));
-        }
+        DeleteFiles(id);
     }
 
     public void Clean(DateTimeOffset now)
@@ -155,6 +164,8 @@ public sealed class MediaBox
         {
             Remove(item.Id);
         }
+
+        Quietly(Sweep);
     }
 
     public void Clear()
@@ -203,21 +214,80 @@ public sealed class MediaBox
         }
 
         var items = All();
-        var used = items.Sum(i => i.Bytes + i.SmallBytes);
-        foreach (var oldest in items.OrderBy(i => i.Kind).ThenBy(i => i.At))
+        var (used, free, freed) = (items.Sum(SizeOf), _free(), 0L);
+        var toGo = new List<Guid>();
+        foreach (var oldest in items.OrderBy(i => i.Kind).ThenBy(i => i.At).TakeWhile(_ => !Fits()))
         {
-            if (used + needed <= _most && _free() - needed >= _leaveFree)
+            toGo.Add(oldest.Id);
+            freed += SizeOf(oldest);
+        }
+
+        // When even that isn't enough, someone else fills the disk. Then nothing is deleted in vain.
+        if (!Fits())
+        {
+            throw new IOException("There is no room for it on this disk.");
+        }
+
+        toGo.ForEach(Remove);
+
+        bool Fits() => used - freed + needed <= _most && free + freed - needed >= _leaveFree;
+
+        static long SizeOf(MediaItem item) => item.Bytes + item.SmallBytes;
+    }
+
+    /// <summary>What was left half-done, whose list entry can't be read or what couldn't be deleted belongs to nothing.</summary>
+    private void Sweep()
+    {
+        const int id = 32;
+        if (!Directory.Exists(_folder))
+        {
+            return;
+        }
+
+        foreach (var path in Directory.GetFiles(_folder))
+        {
+            var name = Path.GetFileName(path);
+            lock (_gate)
+            {
+                if (name.Length > id && Guid.TryParseExact(name[..id], "N", out var known) && (_items.ContainsKey(known) || _beingWritten.Contains(known)))
+                {
+                    continue;
+                }
+            }
+
+            Quietly(() => File.Delete(path));
+        }
+    }
+
+    private void BeginToWrite(Guid id)
+    {
+        lock (_gate)
+        {
+            _beingWritten.Add(id);
+        }
+    }
+
+    /// <summary>What didn't become part of the list is swept away.</summary>
+    private void EndWriting(Guid id)
+    {
+        lock (_gate)
+        {
+            _beingWritten.Remove(id);
+            if (_items.ContainsKey(id))
             {
                 return;
             }
-
-            Remove(oldest.Id);
-            used -= oldest.Bytes + oldest.SmallBytes;
         }
 
-        if (needed > _most || _free() - needed < _leaveFree)
+        DeleteFiles(id);
+    }
+
+    private void DeleteFiles(Guid id)
+    {
+        // The list entry first: without it the rest is rubbish.
+        foreach (var ending in (string[])[Listed, Listed + HalfWritten, Whole, Small])
         {
-            throw new IOException("There is no room for it on this disk.");
+            Quietly(() => File.Delete(PathOf(id, ending)));
         }
     }
 
@@ -272,7 +342,7 @@ public sealed class MediaBox
         }
         catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
         {
-            // What can't be deleted now goes at the next start.
+            // What can't be deleted now goes later.
         }
     }
 
@@ -281,7 +351,6 @@ public sealed class MediaBox
         private readonly MediaBox _box;
         private readonly Guid _id;
         private readonly SealedWriter _file;
-        private bool _isFinished;
 
         internal ClipFile(MediaBox box, Guid id)
         {
@@ -301,17 +370,13 @@ public sealed class MediaBox
         {
             _file.Finish();
             _box.List(item with { Id = _id, Kind = MediaKind.Clip, Bytes = Length });
-            _isFinished = true;
         }
 
         /// <summary>Without Finish, what there is goes away.</summary>
         public void Dispose()
         {
             _file.Dispose();
-            if (!_isFinished)
-            {
-                Quietly(() => File.Delete(_box.PathOf(_id, Whole)));
-            }
+            _box.EndWriting(_id);
         }
     }
 }

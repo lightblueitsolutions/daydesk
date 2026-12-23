@@ -8,8 +8,8 @@ namespace DayDesk.Agent.Core;
 /// <summary>Talks to the upload entrance, the only door the program can use.</summary>
 public sealed class HttpServerConnection : IServerConnection, IDisposable
 {
-    /// <summary>Sending a clip over a slow line takes a while.</summary>
-    private static readonly TimeSpan LongestFile = TimeSpan.FromMinutes(20);
+    /// <summary>Sending a clip over a slow line takes a while. It may, as long as it goes on.</summary>
+    private static readonly TimeSpan LongestHalt = TimeSpan.FromMinutes(2);
 
     private readonly HttpClient _http;
 
@@ -30,7 +30,7 @@ public sealed class HttpServerConnection : IServerConnection, IDisposable
             BaseAddress = server,
             Timeout = TimeSpan.FromSeconds(30),
         };
-        _files = new HttpClient(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = LongestFile };
+        _files = new HttpClient(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
         _isStandIn = server.IsLoopback;
     }
 
@@ -52,31 +52,30 @@ public sealed class HttpServerConnection : IServerConnection, IDisposable
     public async Task<MediaDoneReply> MediaDoneAsync(string deviceKey, MediaDoneRequest request, CancellationToken cancel) =>
         await PostAsync<MediaDoneReply>("api/device/media-done", deviceKey, request, cancel).ConfigureAwait(false);
 
-    public async Task<bool> PutAsync(string link, string type, Stream file, CancellationToken cancel)
+    public async Task<PutAnswer> PutAsync(string link, string type, Stream file, CancellationToken cancel)
     {
         if (!Uri.TryCreate(link, UriKind.Absolute, out var place) || (place.Scheme != Uri.UriSchemeHttps && !(_isStandIn && place.IsLoopback)))
         {
-            throw new ServerUnreachableException();
+            return PutAnswer.Failed;
         }
 
-        using var message = new HttpRequestMessage(HttpMethod.Put, place) { Content = new StreamContent(file) };
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        patience.CancelAfter(LongestHalt);
+        var watched = new WatchedStream(file, () => patience.CancelAfter(LongestHalt));
+        using var message = new HttpRequestMessage(HttpMethod.Put, place) { Content = new StreamContent(watched) };
         message.Content.Headers.ContentType = new MediaTypeHeaderValue(type);
         message.Content.Headers.ContentLength = file.Length;
         try
         {
-            using var reply = await _files.SendAsync(message, cancel).ConfigureAwait(false);
-            if (reply.StatusCode is HttpStatusCode.Forbidden)
-            {
-                return false;
-            }
-
-            reply.EnsureSuccessStatusCode();
-            return true;
+            using var reply = await _files.SendAsync(message, patience.Token).ConfigureAwait(false);
+            return reply.IsSuccessStatusCode ? PutAnswer.Saved
+                : reply.StatusCode is HttpStatusCode.Forbidden ? PutAnswer.Refused
+                : PutAnswer.Failed;
         }
         catch (Exception problem) when (problem is HttpRequestException or IOException
-            || (problem is TaskCanceledException && !cancel.IsCancellationRequested))
+            || (problem is OperationCanceledException && !cancel.IsCancellationRequested))
         {
-            throw new ServerUnreachableException("The file store could not be reached.", problem);
+            return PutAnswer.Failed;
         }
     }
 
@@ -125,5 +124,41 @@ public sealed class HttpServerConnection : IServerConnection, IDisposable
         {
             throw new ServerUnreachableException("The server could not be reached.", problem);
         }
+    }
+
+    /// <summary>Says each time when the next part of the file is fetched.</summary>
+    private sealed class WatchedStream(Stream file, Action goesOn) : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => file.Length;
+
+        public override long Position { get => file.Position; set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            goesOn();
+            return file.Read(buffer, offset, count);
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            goesOn();
+            return file.ReadAsync(buffer, cancellationToken);
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }
