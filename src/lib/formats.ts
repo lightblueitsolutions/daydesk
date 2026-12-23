@@ -10,5 +10,12 @@ export function day(date: string) {
 export const money = (amount: number, currency: string) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency, trailingZeroDisplay: "stripIfInteger" }).format(amount);
 
+/** 470 minutes as "7h 50m". */
+export function duration(minutes: number) {
+  const whole = Math.round(minutes);
+  const hours = Math.floor(whole / 60);
+  return hours ? `${hours}h ${String(whole % 60).padStart(2, "0")}m` : `${whole}m`;
+}
+
 /** 1 PC, 4 PCs. The word for several is given when it isn't the word for one and an s. */
 export const count = (number: number, one: string, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;

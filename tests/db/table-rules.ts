@@ -51,6 +51,8 @@ const openToSignedIn = [
   "pc_account_match(uuid,uuid)",
   "pc_assign(uuid,text,text,uuid,uuid,text[])",
   "pc_key_cancel(uuid)",
+  "people_day(date,text,integer)",
+  "person_day(text,date)",
   "places_list()",
   "role_delete(uuid)",
   "role_duplicate(uuid,text)",

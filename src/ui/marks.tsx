@@ -14,6 +14,13 @@ export function Badge({ kind, children }: { kind: Mark; children: string }) {
   );
 }
 
-export function Tag({ children }: { children: string }) {
-  return <span className="tag">{children}</span>;
+/** A group that is neither good nor bad, so it has no shape beside it. */
+export const Neutral = ({ children }: { children: string }) => <span className="badge neutral">{children}</span>;
+
+export function Tag({ children, accent, about }: { children: string; accent?: boolean; about?: string }) {
+  return (
+    <span className={accent ? "tag accent" : "tag"} title={about}>
+      {children}
+    </span>
+  );
 }

@@ -71,6 +71,22 @@ export async function holdStill(page: Page) {
   if (await clock.count()) await expect(clock).toHaveText(/^\d\d:\d\d/);
 }
 
+/** Opens a made-up page of the product at the prototype's moment. */
+export async function openScene(page: Page, scene: string, theme: Theme, viewport: { width: number; height: number }) {
+  await page.setViewportSize(viewport);
+  await page.emulateMedia({ colorScheme: theme });
+  await page.clock.setFixedTime(prototypeNow);
+  await page.goto(`/fixtures/${scene}`);
+  await holdStill(page);
+}
+
+/** A picture can hide a wrong word, so every word is compared too. */
+export async function expectSameWords(page: Page, prototype: Page, part: string) {
+  const words = async (of: Page) =>
+    (await of.locator(part).allInnerTexts()).map((text) => text.replace(/\s+/g, " ").trim());
+  expect(await words(page)).toEqual(await words(prototype));
+}
+
 /** Fails if more than 2% of any part of the picture differs (04-architecture.md section 23). */
 export async function expectSamePicture(product: Page, prototype: Page, parts: Record<string, string>) {
   const shots = {

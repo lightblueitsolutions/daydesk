@@ -1,12 +1,13 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { pcNumber } from "@/modules/pcs/pc";
 import { settingsFor, settingsHome } from "@/modules/settings/pages";
 import { appPages, forgetArrival } from "@/modules/sign-in/addresses";
 import { showToast } from "@/ui/toast";
 import { Frame } from "./frame";
+import { RecordNameContext } from "./record-name";
 import type { FrameProps, Menu } from "./types";
 
 type Place = { trail: string[]; title: string; menu: "me" | "mon" | "settings"; link?: string };
@@ -16,6 +17,7 @@ const master = (title: string): Place => ({ trail: ["Settings", "Master Settings
 const places: Record<(typeof appPages)[number], Place> = {
   "/me-profile": { trail: [], title: "My profile", menu: "me" },
   "/mon-pcs": { trail: [], title: "All PCs", menu: "mon" },
+  "/mon-people": { trail: [], title: "People", menu: "mon" },
   "/set-home": { trail: [], title: "Settings", menu: "settings" },
   "/set-org": master("Organisation Profile"),
   "/set-locations": master("Location Master"), // words-ok: menu label
@@ -38,6 +40,7 @@ function placeOf(path: string): Place {
   if (listed) return { ...listed, link: path };
   const pc = pcNumber(/^\/pc[-/](.+)$/i.exec(path)?.[1] ?? "");
   if (pc) return { trail: ["All PCs"], title: pc, menu: "mon", link: "/mon-pcs" };
+  if (/^\/person[-/]\d+$/i.test(path)) return { trail: ["People"], title: "Person", menu: "mon", link: "/mon-people" };
   return notFound;
 }
 
@@ -48,6 +51,7 @@ type MenuFacts = Pick<FrameProps, "home" | "modules" | "module"> & {
   rights: string[];
   username: string;
   userNumber: string;
+  monitors: boolean;
   /** Given to people who may open the PCs. */
   pcsToSettle?: Promise<number>;
 };
@@ -84,7 +88,15 @@ const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
     title: "Monitoring",
     note: "monitor.daydesk.in",
     sections: [
-      { label: "PCs", links: [{ href: "/mon-pcs", label: "All PCs", icon: "screen", count: pcsToSettle }] },
+      { label: "People", links: [{ href: "/mon-people", label: "People", icon: "users" }] },
+      ...(pcsToSettle
+        ? [
+            {
+              label: "PCs",
+              links: [{ href: "/mon-pcs", label: "All PCs", icon: "screen" as const, count: pcsToSettle }],
+            },
+          ]
+        : []),
       { label: "Account", links: [{ href: "/me-profile", label: "My profile", icon: "user" }] },
     ],
   }),
@@ -94,6 +106,7 @@ const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
 export function AppFrame({
   username,
   userNumber,
+  monitors,
   pcsToSettle,
   rights,
   fullName,
@@ -106,9 +119,12 @@ export function AppFrame({
     arrived?: string;
     children: ReactNode;
   }) {
-  const asked = placeOf(usePathname());
+  const path = usePathname();
+  const [record, setRecord] = useState<{ path: string; name: string }>();
+  const asked = placeOf(path);
   // The page then says that it doesn't exist, and the menu around it mustn't say otherwise.
-  const place = asked.menu === "mon" && !pcsToSettle ? notFound : asked;
+  const closed = asked.menu === "mon" && !(asked.link === "/mon-pcs" ? pcsToSettle : monitors);
+  const place = closed ? notFound : { ...asked, title: record?.path === path ? record.name : asked.title };
   useEffect(() => {
     if (!arrived) return;
     showToast(arrived);
@@ -120,9 +136,9 @@ export function AppFrame({
       settings={settingsFor(rights).length ? settingsHome : undefined}
       reminders={frame.reminders?.filter((reminder) => reminder.href !== place.link)}
       place={place}
-      menu={menus[place.menu]({ username, userNumber, pcsToSettle, rights, fullName, ...frame })}
+      menu={menus[place.menu]({ username, userNumber, monitors, pcsToSettle, rights, fullName, ...frame })}
     >
-      {children}
+      <RecordNameContext value={setRecord}>{children}</RecordNameContext>
     </Frame>
   );
 }

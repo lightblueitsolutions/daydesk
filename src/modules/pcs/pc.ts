@@ -72,17 +72,17 @@ export function startOfDay({ now, timeZone }: When) {
   return new Date(Math.min(...starts.filter((start) => wallClock(new Date(start), timeZone).day === day)));
 }
 
-export const isOnline = (pc: Pc, { now }: When) =>
+export const isOnline = (pc: Pick<Pc, "lastSeenAt">, { now }: When) =>
   pc.lastSeenAt !== null && Date.parse(now) - Date.parse(pc.lastSeenAt) <= ONLINE_FOR;
 
 /** Whole days since a PC was last seen, by the calendar. 0 when it was seen today, or never. */
-export function daysOffline(pc: Pc, when: When) {
+export function daysOffline(pc: Pick<Pc, "lastSeenAt">, when: When) {
   if (!pc.lastSeenAt || isOnline(pc, when)) return 0;
   const day = (moment: string) => wallClock(new Date(moment), when.timeZone).day;
   return Math.round((day(when.now) - day(pc.lastSeenAt)) / DAY);
 }
 
-export function stateOf(pc: Pc, when: When): [Mark, string] {
+export function stateOf(pc: Pick<Pc, "seat" | "lastSeenAt">, when: When): [Mark, string] {
   if (pc.seat === "waiting") return ["warning", "Waiting for seat"];
   if (isOnline(pc, when)) return ["success", "Online"];
   const days = daysOffline(pc, when);
