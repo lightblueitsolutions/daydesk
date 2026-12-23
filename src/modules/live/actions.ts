@@ -117,7 +117,11 @@ export async function startRecording(view: View, screen: number): Promise<Answer
     "record_start",
     { pc: view.pcId, screen_no: screen },
     "Couldn't save the recording.",
-    { offline: "Recording failed: PC went offline.", not_found: "This PC can't be recorded right now." },
+    {
+      offline: "Recording failed: PC went offline.",
+      not_found: "This PC can't be recorded right now.",
+      "invalid: off": shotsOffWords,
+    },
   );
   if (started.ok) later(() => wakePcs([view.pcId]));
   return started;

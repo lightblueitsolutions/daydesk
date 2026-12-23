@@ -7,9 +7,13 @@ namespace DayDesk.Agent.Helper;
 /// <summary>The screens that this person sees, the main one first.</summary>
 internal static partial class Screens
 {
+    /// <summary>In the order of their numbers: the first is screen 1.</summary>
+    public static IEnumerable<Screen> InOrder() =>
+        Screen.AllScreens.OrderByDescending(s => s.Primary).ThenBy(s => s.DeviceName, StringComparer.Ordinal).Take(16);
+
     public static IReadOnlyList<Display> Now() =>
     [
-        .. Screen.AllScreens.OrderByDescending(s => s.Primary).ThenBy(s => s.DeviceName, StringComparer.Ordinal).Take(16)
+        .. InOrder()
             .Select(s => new Display(Inches(s.DeviceName), s.Bounds.Width, s.Bounds.Height)),
     ];
 

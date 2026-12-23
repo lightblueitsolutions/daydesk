@@ -9,6 +9,7 @@ internal sealed class AgentService : ServiceBase
 {
     private readonly CancellationTokenSource _stop = new();
     private readonly Pacer _heartbeat = new(TimeProvider.System);
+    private readonly Pacer _sending = new(TimeProvider.System);
     private AgentLoop? _loop;
     private HttpServerConnection? _server;
     private Supervisor? _supervisor;
@@ -43,11 +44,15 @@ internal sealed class AgentService : ServiceBase
 
         var loop = _loop;
         var recorder = _recorder = new Recorder(TimeProvider.System, loop.Clock, outbox);
-        var supervisor = _supervisor = new Supervisor(loop, recorder, _heartbeat);
+        var pictures = new MediaBox(Folders.Pictures, store.OutboxKey);
+        var desk = new CaptureDesk(TimeProvider.System, loop.Clock, pictures);
+        var sender = new MediaSender(_server, pictures, TimeProvider.System, loop.KeyFor);
+        var supervisor = _supervisor = new Supervisor(loop, recorder, desk, _heartbeat, _sending);
         _work = Task.WhenAll(
             Task.Run(() => _heartbeat.RunAsync(stop => RoundAsync(loop, supervisor, stop), _stop.Token)),
             Task.Run(() => supervisor.RunAsync(_stop.Token)),
-            Task.Run(() => TickAsync(recorder, _stop.Token)));
+            Task.Run(() => _sending.RunAsync(stop => SendAsync(loop, sender, pictures, stop), _stop.Token)),
+            Task.Run(() => TickAsync(loop, recorder, desk, supervisor, _stop.Token)));
     }
 
     /// <summary>Someone signed in or out, locked the PC, or another account came to the front.</summary>
@@ -92,7 +97,34 @@ internal sealed class AgentService : ServiceBase
         return wait;
     }
 
-    private static async Task TickAsync(Recorder recorder, CancellationToken stop)
+    private static async Task<TimeSpan> SendAsync(AgentLoop loop, MediaSender sender, MediaBox pictures, CancellationToken stop)
+    {
+        try
+        {
+            if (loop.IsCancelled)
+            {
+                pictures.Clear();
+            }
+            else
+            {
+                pictures.Clean(loop.Clock.ServerNow());
+            }
+
+            return await sender.RunOnceAsync(stop).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // The program is stopping.
+        }
+        catch (Exception problem)
+        {
+            Log.Write($"Sending pictures failed: {problem.GetType().Name}");
+        }
+
+        return TimeSpan.FromMinutes(1);
+    }
+
+    private static async Task TickAsync(AgentLoop loop, Recorder recorder, CaptureDesk desk, Supervisor supervisor, CancellationToken stop)
     {
         using var second = new PeriodicTimer(TimeSpan.FromSeconds(1));
         string? told = null;
@@ -102,7 +134,13 @@ internal sealed class AgentService : ServiceBase
             {
                 await second.WaitForNextTickAsync(stop).ConfigureAwait(false);
                 recorder.Tick();
-                Tell(recorder.Problem);
+                desk.Follow(loop.Commands);
+                if (desk.Tick())
+                {
+                    supervisor.LookAgain();
+                }
+
+                Tell(recorder.Problem ?? desk.Problem);
             }
             catch (OperationCanceledException)
             {
@@ -119,7 +157,7 @@ internal sealed class AgentService : ServiceBase
         {
             if (problem is not null && problem != told)
             {
-                Log.Write($"Activity could not be written: {problem}");
+                Log.Write($"Something could not be kept: {problem}");
             }
 
             told = problem;
@@ -186,6 +224,8 @@ internal static class Folders
 
     /// <summary>What waits for the site.</summary>
     public static string Waiting { get; } = Path.Combine(Data, "waiting");
+
+    public static string Pictures { get; } = Path.Combine(Data, "waiting-pictures");
 }
 
 internal static class Log

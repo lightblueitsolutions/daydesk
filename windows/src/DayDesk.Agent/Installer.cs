@@ -132,6 +132,7 @@ internal static partial class Installer
     private static void CopyProgramAndSettings(string? code, string? server)
     {
         Directory.CreateDirectory(Folders.Program);
+        PictureLibrary.LayBeside(Folders.Program);
         ReplaceProgram(Environment.ProcessPath!, InstalledProgram);
 
         var store = FileStore.Open(Folders.Data);
@@ -141,6 +142,7 @@ internal static partial class Installer
             // A PC whose key was cancelled joins again with the new code.
             AgentLoop.PrepareToJoinAgain(store);
             DeleteFolder(Folders.Waiting);
+            DeleteFolder(Folders.Pictures);
             store.EnrolmentCode = code;
         }
 

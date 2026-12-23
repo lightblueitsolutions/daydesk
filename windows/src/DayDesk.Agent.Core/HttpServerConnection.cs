@@ -8,7 +8,14 @@ namespace DayDesk.Agent.Core;
 /// <summary>Talks to the upload entrance, the only door the program can use.</summary>
 public sealed class HttpServerConnection : IServerConnection, IDisposable
 {
+    /// <summary>Sending a clip over a slow line takes a while.</summary>
+    private static readonly TimeSpan LongestFile = TimeSpan.FromMinutes(20);
+
     private readonly HttpClient _http;
+
+    /// <summary>For the file store. It never carries the device key.</summary>
+    private readonly HttpClient _files;
+    private readonly bool _isStandIn;
 
     public HttpServerConnection(Uri server, HttpMessageHandler? handler = null)
     {
@@ -23,6 +30,8 @@ public sealed class HttpServerConnection : IServerConnection, IDisposable
             BaseAddress = server,
             Timeout = TimeSpan.FromSeconds(30),
         };
+        _files = new HttpClient(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = LongestFile };
+        _isStandIn = server.IsLoopback;
     }
 
     public async Task<EnrolReply> EnrolAsync(EnrolRequest request, CancellationToken cancel) =>
@@ -34,7 +43,48 @@ public sealed class HttpServerConnection : IServerConnection, IDisposable
     public async Task<UploadReply> UploadAsync(string deviceKey, UploadBatch batch, CancellationToken cancel) =>
         await PostAsync<UploadReply>("api/device/upload-batch", deviceKey, batch, cancel).ConfigureAwait(false);
 
-    public void Dispose() => _http.Dispose();
+    public async Task<LinkReply> UploadLinkAsync(string deviceKey, UploadLinkRequest request, CancellationToken cancel) =>
+        await PostAsync<LinkReply>("api/device/upload-link", deviceKey, request, cancel).ConfigureAwait(false);
+
+    public async Task<LinkReply> ClipLinkAsync(string deviceKey, ClipLinkRequest request, CancellationToken cancel) =>
+        await PostAsync<LinkReply>("api/device/clip-link", deviceKey, request, cancel).ConfigureAwait(false);
+
+    public async Task<MediaDoneReply> MediaDoneAsync(string deviceKey, MediaDoneRequest request, CancellationToken cancel) =>
+        await PostAsync<MediaDoneReply>("api/device/media-done", deviceKey, request, cancel).ConfigureAwait(false);
+
+    public async Task<bool> PutAsync(string link, string type, Stream file, CancellationToken cancel)
+    {
+        if (!Uri.TryCreate(link, UriKind.Absolute, out var place) || (place.Scheme != Uri.UriSchemeHttps && !(_isStandIn && place.IsLoopback)))
+        {
+            throw new ServerUnreachableException();
+        }
+
+        using var message = new HttpRequestMessage(HttpMethod.Put, place) { Content = new StreamContent(file) };
+        message.Content.Headers.ContentType = new MediaTypeHeaderValue(type);
+        message.Content.Headers.ContentLength = file.Length;
+        try
+        {
+            using var reply = await _files.SendAsync(message, cancel).ConfigureAwait(false);
+            if (reply.StatusCode is HttpStatusCode.Forbidden)
+            {
+                return false;
+            }
+
+            reply.EnsureSuccessStatusCode();
+            return true;
+        }
+        catch (Exception problem) when (problem is HttpRequestException or IOException
+            || (problem is TaskCanceledException && !cancel.IsCancellationRequested))
+        {
+            throw new ServerUnreachableException("The file store could not be reached.", problem);
+        }
+    }
+
+    public void Dispose()
+    {
+        _http.Dispose();
+        _files.Dispose();
+    }
 
     private async Task<T> PostAsync<T>(string path, string? key, object body, CancellationToken cancel)
     {
@@ -55,7 +105,7 @@ public sealed class HttpServerConnection : IServerConnection, IDisposable
                 throw key is null ? new ServerRefusedException("expired") : new DeviceKeyRefusedException();
             }
 
-            if (body is UploadBatch && reply.StatusCode is HttpStatusCode.BadRequest
+            if (body is UploadBatch or UploadLinkRequest or ClipLinkRequest or MediaDoneRequest && reply.StatusCode is HttpStatusCode.BadRequest
                 or HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.UnprocessableEntity)
             {
                 throw new BatchRefusedException();

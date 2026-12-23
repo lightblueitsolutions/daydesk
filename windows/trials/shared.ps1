@@ -65,15 +65,15 @@ function Remove-Program {
     )
 }
 # What the stand-in server answers to a check-in, and what it was sent.
-function Set-Answer([int] $Version, [bool] $Record) {
+function Set-Answer([int] $Version, [bool] $Record, $Screenshots = $null, $Commands = @()) {
     $settings = @{ version = $Version; record = $Record }
     if ($Record) {
         $settings += @{
             idleAfterMinutes = 5; company = $company; noticeVersion = 1; wholePcSignals = $true; accounts = @()
-            otherAccounts = @{ record = $true; mode = 'background'; privateTime = $false; screenshots = $null }
+            otherAccounts = @{ record = $true; mode = 'background'; privateTime = $false; screenshots = $Screenshots }
         }
     }
-    @{ settings = $settings } | ConvertTo-Json -Depth 6 | Out-File $answers -Encoding ascii
+    @{ settings = $settings; commands = @($Commands) } | ConvertTo-Json -Depth 6 | Out-File $answers -Encoding ascii
 }
 # PowerShell hands one thing back as itself, not as a list of one, so wrap each call in @( ) before counting.
 function Get-Uploads([string] $Part) { @(Get-Messages 'upload-batch' | ForEach-Object { $_.body.$Part } | Where-Object { $_ }) }

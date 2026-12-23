@@ -46,6 +46,30 @@ public sealed class AgentLoop(
     /// <summary>False until the server's settings say otherwise: an Unassigned PC records nothing.</summary>
     public bool MayRecord => !store.KeyRefused && store.Settings is { Record: true };
 
+    /// <summary>What the site asked for at the last check-in.</summary>
+    public IReadOnlyList<AgentCommand> Commands { get; private set; } = [];
+
+    /// <summary>The PC's key was cancelled, so it belongs to no company now.</summary>
+    public bool IsCancelled => store.KeyRefused;
+
+    /// <summary>The key with which something of this account may be sent now, or null while the site wouldn't take it.</summary>
+    public string? KeyFor(string account)
+    {
+        lock (_gate)
+        {
+            return Clock.Base.IsSure && !store.KeyRefused && store.AccountsNamed.Contains(account) ? store.DeviceKey : null;
+        }
+    }
+
+    /// <summary>What to do in this account now, or null when nothing of it may be kept.</summary>
+    public AccountRules? RulesFor(SignedIn person)
+    {
+        lock (_gate)
+        {
+            return MayKeep(person) ? store.Settings?.For(person.Account) : null;
+        }
+    }
+
     /// <summary>What the server would never accept, for the program's own log.</summary>
     public int Refused { get; private set; }
 
@@ -192,6 +216,8 @@ public sealed class AgentLoop(
                 store.Save();
             }
 
+            Commands = [];
+
             // The PC belongs to no company now, so what it kept for one goes away.
             outbox?.Clear();
             return RefusedRetry;
@@ -234,6 +260,7 @@ public sealed class AgentLoop(
         var reply = await server.CheckInAsync(key, request, cancel).ConfigureAwait(false);
         LearnTime(reply.ServerTime, time.GetElapsedTime(asked));
         _settingsAsked = true;
+        Commands = reply.Commands ?? [];
         lock (_gate)
         {
             if (reply.Settings is not null || store.KeyRefused)

@@ -217,8 +217,9 @@ The file is an MP4 with H.264 video and **no sound track**. It is made for watch
 
 - One clip at a time. A second one waits until the first has ended, and then has its full length. One that is stopped before it began isn't made.
 - A clip shows one person. It ends when another Windows account comes to the front, when someone signs out and when the screen locks. The site refuses a clip that ends with someone else at the PC, and throws one away when the minutes sent later show someone else in the middle of it.
+- When `screenshots` is empty for the account, no clip is made of it. With `blur` on, each picture of the clip is blurred. A clip ends when either is switched on meanwhile.
 - During Private time no clip is made. When Private time begins, the clip ends and is thrown away: the site refuses a clip that touches a minute of Private time.
-- A clip that couldn't be sent stays on the PC and goes later, for up to 10 days. In the meantime the site says that it failed.
+- A clip that couldn't be sent stays on the PC and goes later, for up to 7 days. In the meantime the site says that it failed.
 - **400** means that the site will never take this clip. Delete it. The other answers are as for a screenshot.
 
 ## `page-link`, for the image of a printed page

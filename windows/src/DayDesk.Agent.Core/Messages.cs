@@ -19,8 +19,18 @@ public sealed record CheckInRequest(
     DateTimeOffset PcClock,
     WindowsAccount? Account = null);
 
-/// <summary>Settings is null when nothing changed.</summary>
-public sealed record CheckInReply(DateTimeOffset ServerTime, AgentSettings? Settings);
+/// <summary>Settings is null when nothing changed, and Commands when there is nothing to do.</summary>
+public sealed record CheckInReply(DateTimeOffset ServerTime, AgentSettings? Settings, IReadOnlyList<AgentCommand>? Commands = null);
+
+/// <summary>
+/// Something to do now. The site says it at each check-in until it is done. Which parts are there goes by the
+/// name, and a name that isn't known is left alone.
+/// </summary>
+public sealed record AgentCommand(string Name, Guid Id = default, int Screen = 0, int Seconds = 0, bool Stop = false)
+{
+    public const string Record = "record";
+    public const string CaptureNow = "capture_now";
+}
 
 public enum AgentEventKind
 {
@@ -40,6 +50,20 @@ public sealed record UploadBatch(
 /// <summary>Both lists name what the server would not accept. Null means all was accepted.</summary>
 public sealed record UploadReply(IReadOnlyList<Guid>? Refused, IReadOnlyList<DateTimeOffset>? RefusedMinutes = null);
 
+/// <summary>Asks where a picture may go. Kind is always "screenshot".</summary>
+public sealed record UploadLinkRequest(
+    Guid Id, MediaKind Kind, DateTimeOffset At, string Account, int Screen, long Bytes, long SmallBytes, bool Blurred, ShotReason Reason);
+
+public sealed record ClipLinkRequest(Guid Id, DateTimeOffset At, string Account, int Seconds, int Screen, long Bytes);
+
+/// <summary>Where the file goes and what kind it is. Done means that it is there already.</summary>
+public sealed record LinkReply(bool Done, string? Type = null, string? Picture = null, string? Small = null, string? Clip = null);
+
+/// <summary>Text is null when it wasn't read.</summary>
+public sealed record MediaDoneRequest(Guid Id, string? Text = null);
+
+public sealed record MediaDoneReply(bool Saved);
+
 public enum StopReason
 {
     WindowsShutdown,
@@ -55,6 +79,15 @@ public interface IServerConnection
     Task<CheckInReply> CheckInAsync(string deviceKey, CheckInRequest request, CancellationToken cancel);
 
     Task<UploadReply> UploadAsync(string deviceKey, UploadBatch batch, CancellationToken cancel);
+
+    Task<LinkReply> UploadLinkAsync(string deviceKey, UploadLinkRequest request, CancellationToken cancel);
+
+    Task<LinkReply> ClipLinkAsync(string deviceKey, ClipLinkRequest request, CancellationToken cancel);
+
+    /// <summary>Sends a file straight to the file store. False when its link has ended: then new ones are needed.</summary>
+    Task<bool> PutAsync(string link, string type, Stream file, CancellationToken cancel);
+
+    Task<MediaDoneReply> MediaDoneAsync(string deviceKey, MediaDoneRequest request, CancellationToken cancel);
 }
 
 /// <summary>What must survive a restart. Save() is called after every change.</summary>
@@ -108,7 +141,7 @@ public sealed class ServerBusyException : ServerUnreachableException;
 
 public sealed class DeviceKeyRefusedException : Exception;
 
-/// <summary>The server will never accept this batch as it is.</summary>
+/// <summary>The server will never accept this batch, picture or clip as it is.</summary>
 public sealed class BatchRefusedException : Exception;
 
 public sealed class ServerRefusedException(string code) : Exception(code)
