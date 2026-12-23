@@ -148,6 +148,7 @@ describe("what the PC is told to watch for", () => {
           sites: expect.arrayContaining(["amazon.in", "flipkart.com"]),
           minutes: 2,
           // Location and messages are the site's work.
+          zone: "Asia/Kolkata",
           do: { screenshots: 5, record: 2, warn: true, block: true, lock: true },
         },
       ]);
@@ -625,6 +626,189 @@ describe("whom a rule tells", () => {
         ["rule.RL-01", "sent"],
         ["rule.RL-01", "sent"],
       ]);
+    }));
+});
+
+describe("a site that a rule blocks", () => {
+  const ways = async (query: Query) =>
+    (await queue(query)).map(({ channel, user_id, outside_email }) => [channel, user_id ?? outside_email]);
+  const site = (more: Row) => ({ trigger: { what: "movies.example", minutes: 0 }, ...more });
+
+  it.each(["interactive", "background"])("doesn't open in %s mode, and the chosen people are told at once", (mode) =>
+    atThePc(async (query, a) => {
+      await setMode(query, a.people.employee, mode);
+      await opensBrowser(query, a.people.manager);
+      const actions = { block: true, push_manager: true, email_to: [{ email: "ca@example.org" }] };
+      const made = await rule(query, a, site({ actions }));
+      expect(await told(query)).toMatchObject([{ minutes: 0, sites: ["movies.example"], do: { block: true } }]);
+      await send(query, { ruleFires: [fire(made, { what: "www.movies.example", block: "done" })] });
+      expect((await alerts(query, a)).map(({ detail }) => detail)).toMatchObject([
+        { what: "www.movies.example", block: "done" },
+      ]);
+      expect(await ways(query)).toEqual([
+        ["email", "ca@example.org"],
+        ["push", a.people.manager.id],
+      ]);
+      // The program shows nothing of its own in Background mode, so the page is never asked for there.
+      expect(await bell(query, a.people.employee)).toHaveLength(mode === "interactive" ? 1 : 0);
+    }),
+  );
+
+  it("opens with an alert at once where it is only watched", () =>
+    atThePc(async (query, a) => {
+      const made = await rule(query, a, site({ actions: { email_manager: true } }));
+      expect((await told(query))[0]!.do).toEqual({});
+      await send(query, { ruleFires: [fire(made, { what: "movies.example", block: "done" })] });
+      const [alert] = await alerts(query, a);
+      // Only a rule that blocks can say that it did.
+      expect(alert!.detail).not.toHaveProperty("block");
+      expect(await ways(query)).toEqual([["email", a.people.manager.id]]);
+    }));
+
+  it("tells the reporting manager when it couldn't be blocked and the rule names nobody", () =>
+    atThePc(async (query, a) => {
+      await opensBrowser(query, a.people.manager);
+      const made = await rule(query, a, site({ actions: { block: true, push_employee: true } }));
+      const tried = (block: string, what = "movies.example") =>
+        send(query, { ruleFires: [fire(made, { what, block })] });
+      await tried("done");
+      expect((await ways(query)).filter(([, who]) => who === a.people.manager.id)).toEqual([]);
+      // Within the same 10 minutes, and still an alert of its own.
+      await tried("failed");
+      expect((await alerts(query, a)).map(({ detail }) => detail.block)).toEqual(["done", "failed"]);
+      expect((await ways(query)).filter(([, who]) => who === a.people.manager.id)).toEqual([
+        ["email", a.people.manager.id],
+        ["push", a.people.manager.id],
+      ]);
+      expect((await bell(query, a.people.manager)).map(({ event }) => event)).toEqual(["rule_fired"]);
+      await tried("failed");
+      await tried("again");
+      expect((await alerts(query, a)).map(({ detail, count }) => [detail.block, count]).sort()).toEqual([
+        ["done", 2],
+        ["failed", 2],
+      ]);
+    }));
+
+  it("tells only the chosen people when the rule names them", () =>
+    atThePc(async (query, a) => {
+      const made = await rule(query, a, site({ actions: { block: true, email_to: [{ email: "ca@example.org" }] } }));
+      await send(query, { ruleFires: [fire(made, { what: "movies.example", block: "failed" })] });
+      expect(await ways(query)).toEqual([["email", "ca@example.org"]]);
+    }));
+
+  it("names the app when another browser or a VPN hides the site", () =>
+    atThePc(async (query, a) => {
+      const made = await rule(query, a, site({ actions: { block: true } }));
+      await send(query, { ruleFires: [fire(made, { what: "Tor Browser", block: "unseen" })] });
+      expect((await alerts(query, a)).map(({ detail }) => detail)).toMatchObject([
+        { what: "Tor Browser", block: "unseen" },
+      ]);
+      expect(await ways(query)).toEqual([["email", a.people.manager.id]]);
+      // Anything else that isn't the rule's own site stays out of the alert.
+      await query("delete from public.alerts where entity_id = $1", [a.id]);
+      await send(query, { ruleFires: [fire(made, { what: "A private page - Browser", block: "failed" })] });
+      expect((await alerts(query, a))[0]!.detail).not.toHaveProperty("what");
+    }));
+
+  it("tells the Admins in the app when there is no reporting manager", () =>
+    atThePc(async (query, a) => {
+      await query("update public.users set reporting_manager_id = null where id = $1", [a.people.employee.id]);
+      const made = await rule(query, a, site({ actions: { block: true } }));
+      await send(query, { ruleFires: [fire(made, { what: "movies.example", block: "failed" })] });
+      expect(await queue(query)).toEqual([]);
+      expect((await bell(query, a.people.admin)).map(({ event }) => event)).toEqual(["rule_fired"]);
+    }));
+
+  it.each(["has left", "is the person themselves, in Background mode"])(
+    "tells the reporting manager when the only one whom the rule names %s",
+    (why) =>
+      atThePc(async (query, a) => {
+        const isGone = why === "has left";
+        const { lead, employee, manager } = a.people;
+        const named = isGone ? lead.id : employee.id;
+        const actions = { block: true, push_users: [named], email_to: [{ user: named }] };
+        const made = await rule(query, a, site({ actions }));
+        if (isGone) await query("update public.users set status = 'deactivated' where id = $1", [lead.id]);
+        else await setMode(query, employee, "background");
+        await send(query, { ruleFires: [fire(made, { what: "movies.example", block: "failed" })] });
+        expect(await ways(query)).toEqual([["email", manager.id]]);
+        expect((await bell(query, manager)).map(({ event }) => event)).toEqual(["rule_fired"]);
+        expect(await bell(query, employee)).toHaveLength(isGone ? 1 : 0);
+      }),
+  );
+
+  it("takes a firing that doesn't say how the block went for one that failed", () =>
+    atThePc(async (query, a) => {
+      const made = await rule(query, a, site({ actions: { block: true } }));
+      await settled(query, a);
+      await send(query, { ruleFires: [fire(made, { what: "movies.example" })] });
+      expect((await alerts(query, a)).map(({ detail }) => detail.block)).toEqual(["failed"]);
+      expect(await ways(query)).toEqual([["email", a.people.manager.id]]);
+    }));
+
+  it("keeps what the PC said when the rule stopped blocking since", () =>
+    atThePc(async (query, a) => {
+      const made = await rule(query, a, site({ actions: { push_manager: true } }));
+      const sent = { at: new Date(Date.now() - 30 * 60_000).toISOString(), what: "movies.example" };
+      await query("update public.rules set active_since = created_at where id = $1", [made.id]);
+      await send(query, { ruleFires: [fire(made, { ...sent, block: "done" })] });
+      expect((await alerts(query, a)).map(({ detail }) => detail.block)).toEqual(["done"]);
+    }));
+
+  it.each([
+    ["an address", "Seat unpaid, see https://evil.example/pay"],
+    ["a site", "evil.example"],
+    ["a long text", "x".repeat(61)],
+  ])("repeats only the name of an app, never %s", (_, what) =>
+    atThePc(async (query, a) => {
+      const made = await rule(query, a, site({ actions: { block: true } }));
+      await send(query, { ruleFires: [fire(made, { what, block: "unseen" })] });
+      const [alert] = await alerts(query, a);
+      expect(alert!.detail.block).toBe("unseen");
+      expect(alert!.detail).not.toHaveProperty("what");
+    }),
+  );
+
+  it("knows of no hidden site when an app is blocked", () =>
+    atThePc(async (query, a) => {
+      const actions = { block: true };
+      const made = await rule(query, a, { trigger: { what: "Solitaire", minutes: 0 }, actions });
+      await settled(query, a);
+      await send(query, { ruleFires: [fire(made, { what: "Pay at once", block: "unseen" })] });
+      const [alert] = await alerts(query, a);
+      expect(alert!.detail).toMatchObject({ block: "failed" });
+      expect(alert!.detail).not.toHaveProperty("what");
+    }));
+
+  it("says when the day ends for a block that begins after some minutes", () =>
+    atThePc(async (query, a) => {
+      await rule(query, a, { trigger: { what: "movies.example", minutes: 30 }, actions: { block: true } });
+      expect(await told(query)).toMatchObject([{ minutes: 30, zone: "Asia/Kolkata" }]);
+    }));
+
+  it("has a message in Template Master, also when it names nobody", () =>
+    atThePc(async (query, a) => {
+      await rule(query, a, site({ actions: { block: true } }));
+      const { events } = await asked<{ events: Row[] }>(query, a.people.admin, "public.messages_page()");
+      expect(events.find(({ key }) => key === "rule.RL-01")).toMatchObject({
+        on: { push: true, email: true, sms: false },
+      });
+    }));
+
+  it("works for one team", () =>
+    atThePc(async (query, a) => {
+      const [team] = await query<{ id: string }>(
+        "insert into public.teams (entity_id, name, manager_id) values ($1, 'Blocked team', $2) returning id",
+        [a.id, a.people.manager.id],
+      );
+      await rule(query, a, site({ actions: { block: true }, scope: [pick("team", team!.id)] }));
+      expect(await told(query)).toEqual([]);
+      await query("insert into public.team_members (entity_id, team_id, user_id) values ($1, $2, $3)", [
+        a.id,
+        team!.id,
+        a.people.employee.id,
+      ]);
+      expect(await told(query)).toMatchObject([{ do: { block: true } }]);
     }));
 });
 

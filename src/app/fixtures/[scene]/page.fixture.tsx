@@ -17,6 +17,8 @@ import { PeopleHead } from "@/modules/activity/head";
 import { PeopleList } from "@/modules/activity/people";
 import { PeriodPicker } from "@/modules/activity/period-picker";
 import { PersonDay } from "@/modules/activity/person";
+import { InsightsHead, InsightsPage } from "@/modules/insights/page";
+import { allowedOnly, crowdedInsights, demoInsights, noInsights, readInsights } from "../insights";
 import { TypingHead, TypingList } from "@/modules/activity/typing";
 import {
   demoBoard,
@@ -358,6 +360,18 @@ const typing = (state: ReactNode): Scene => ({
   page: (
     <>
       <TypingHead actions={<PeriodPicker period={demoPeriod} today={demoDay.today} />} />
+      {state}
+    </>
+  ),
+});
+
+const insights = (state: ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "Anomalies and risk", link: "/mon-insights" },
+  page: (
+    <>
+      <InsightsHead />
       {state}
     </>
   ),
@@ -959,6 +973,13 @@ const scenes: Record<string, Scene> = {
   "pc-own": onePc("PC-025"),
   "pc-unassigned": onePc("PC-028"),
   "pc-waiting": onePc("PC-029"),
+  insights: insights(<InsightsPage {...demoInsights} page={1} today={demoDay.today} />),
+  "insights-crowded": insights(<InsightsPage {...crowdedInsights} page={1} today={demoDay.today} />),
+  "insights-read": insights(<InsightsPage {...readInsights} page={1} today={demoDay.today} />),
+  "insights-empty": insights(<InsightsPage {...noInsights} page={1} today={demoDay.today} />),
+  "insights-allowed": insights(<InsightsPage {...allowedOnly} page={1} today={demoDay.today} />),
+  "insights-loading": insights(<LoadingState />),
+  "insights-error": insights(<FailedState text="Couldn't load this page." />),
   typing: typing(<TypingList {...demoTyped} period={demoPeriod} page={1} />),
   "typing-mouse-only": typing(<TypingList {...onlyClicked} period={demoPeriod} page={1} />),
   "typing-loading": typing(<LoadingState />),

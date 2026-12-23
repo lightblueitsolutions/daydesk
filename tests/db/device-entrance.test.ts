@@ -68,7 +68,7 @@ afterAll(async () => {
   // Only the database's owner can lift the audit trail's guard. Here that is the test, on the temporary database.
   await pool.query(`begin;
     alter table public.audit_log disable trigger add_only;
-    ${["audit_log", "rule_fires", "alerts", "notifications", "message_log", "recordings", "rules", "scope_items", "scope_sets", "pcs", "user_logins", "users", "roles", "subscriptions", "enrolment_codes", "areas", "locations"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
+    ${["audit_log", "anomaly_flags", "risk_scores", "rule_fires", "alerts", "notifications", "message_log", "recordings", "rules", "scope_items", "scope_sets", "pcs", "user_logins", "users", "roles", "subscriptions", "enrolment_codes", "areas", "locations"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
     delete from app.old_files where path like '${customer}/%';
     delete from public.entities where id = '${customer}';
     alter table public.audit_log enable always trigger add_only;
@@ -140,6 +140,8 @@ describe("the messages of a PC that is set up", () => {
       // No rule covers it.
       ruleFires: undefined,
       ruleAnswers: undefined,
+      // Nobody knows whose input it is.
+      steadyInput: undefined,
       minutes: example.minutes.map((minute) => ({ ...minute, at: later(minute.at) })),
       apps: example.apps.map((app) => ({ ...app, from: later(app.from), to: later(app.to) })),
       notices: example.notices.map((notice) => ({ ...notice, at: later(notice.at) })),
@@ -321,7 +323,7 @@ async function atWork(key: string) {
   return { pc, person };
 }
 
-it("the PC of an Interactive person shows their alert, and sends a dispute and an answer, in the agreed words", async () => {
+it("the PC of an Interactive person shows their alert, and sends a dispute, an answer and steady input, in the agreed words", async () => {
   const key = await joined();
   await send(checkIn, captured.checkIn.request, key);
   const { person } = await atWork(key);
@@ -334,18 +336,30 @@ it("the PC of an Interactive person shows their alert, and sends a dispute and a
   const told = (await (await send(checkIn, captured.checkIn.request, key)).json()) as { commands: unknown[] };
   expect(told.commands).toEqual([command]);
 
-  const { disputes, idleAnswers } = captured.uploadBatch.request;
+  const { disputes, idleAnswers, steadyInput } = captured.uploadBatch.request;
   const recent = idleAnswers.map((one) => ({
     ...one,
     from: new Date(Date.now() - 1_800_000).toISOString(),
     to: new Date(Date.now() - 960_000).toISOString(),
   }));
-  const batch = { batchId: randomUUID(), events: [], disputes, idleAnswers: recent };
+  const steady = steadyInput.map((one) => ({
+    ...one,
+    from: new Date(Date.now() - 6_300_000).toISOString(),
+    to: new Date(Date.now() - 3_600_000).toISOString(),
+  }));
+  const batch = { batchId: randomUUID(), events: [], disputes, idleAnswers: recent, steadyInput: steady };
   expect(await (await send(uploadBatch, batch, key)).json()).toEqual(captured.uploadBatch.replyWhenAllIsKept);
   const kept = async (columns: string, table: string) =>
     (await pool.query(`select ${columns} from public.${table} where entity_id = $1`, [customer])).rows;
   expect(await kept("comment, state", "alert_disputes")).toEqual([{ comment: disputes[0]!.comment, state: "waiting" }]);
   expect(await kept("answer, note", "idle_answers")).toEqual([{ answer: "meeting", note: "Weekly stock review" }]);
+  expect(await kept("kind, app, detail", "anomaly_flags")).toEqual([
+    {
+      kind: "steady_input",
+      app: "Mouse Jiggler",
+      detail: { gap: 30, minutes: 45, input: "moves", app: "Notepad", tool: "Mouse Jiggler" },
+    },
+  ]);
   expect((await (await send(checkIn, captured.checkIn.request, key)).json()) as object).not.toHaveProperty("commands");
 });
 
@@ -373,7 +387,7 @@ it("a PC hears of its rules, says that one fired and what the person answered, a
     const named = (apps as { app?: string; sites?: string[] }[] | undefined)?.map((one) => one.app ?? one.sites![0]);
     const what = (sites as string[] | undefined)?.[0] ?? app ?? words;
     const trigger = { what, minutes, tries, from, to, kinds, apps: named?.join(", ") };
-    const { screenshot: shot1, screenshots: shots, record: rec, warn, lock } = asks;
+    const { screenshot: shot1, screenshots: shots, record: rec, warn, block, lock } = asks;
     await pool.query(
       `with scope as (insert into public.scope_sets (entity_id) values ($2) returning id),
          everyone as (insert into public.scope_items (entity_id, scope_set_id, side, kind) select $2, id, 'include', 'all' from scope)
@@ -390,7 +404,7 @@ it("a PC hears of its rules, says that one fired and what the person answered, a
         conditions[n] ? "while" : example.until ? "until" : "always",
         example.until ? "2026-12-31" : null,
         conditions[n] ?? {},
-        { shot1, shots, rec, warn, lock, ...(!Object.keys(asks).length && { push_manager: true }) },
+        { shot1, shots, rec, warn, block, lock, ...(!Object.keys(asks).length && { push_manager: true }) },
       ],
     );
   }
@@ -409,10 +423,10 @@ it("a PC hears of its rules, says that one fired and what the person answered, a
   const batch = { batchId: randomUUID(), events: [], ruleFires: ruleFires.map((one) => ({ ...one, at })), ruleAnswers };
   expect(await (await send(uploadBatch, batch, key)).json()).toEqual(captured.uploadBatch.replyWhenAllIsKept);
   const { rows } = await pool.query(
-    "select detail ->> 'what' as what, detail ->> 'work_note' as note from public.alerts where entity_id = $1 and type = 'rule'",
+    "select detail ->> 'what' as what, detail ->> 'block' as block, detail ->> 'work_note' as note from public.alerts where entity_id = $1 and type = 'rule'",
     [customer],
   );
-  expect(rows).toEqual([{ what: "shop.example", note: "Boxes for the samples" }]);
+  expect(rows).toEqual([{ what: "shop.example", block: "failed", note: "Boxes for the samples" }]);
   const shot = { ...captured.uploadLink.requestOfARule, at: new Date().toISOString() };
   expect((await send(uploadLink, shot, key)).status).toBe(200);
   const clip = { ...captured.clipLink.requestOfARule, at };

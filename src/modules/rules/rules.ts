@@ -271,11 +271,16 @@ export const validWords = ({ valid_mode, valid_until }: Pick<Rule, "valid_mode" 
 
 /** What happened when a rule fired, to follow a person's name. A word that was seen or copied is never in it. */
 export function firedWords({ detail = {} }: Pick<AlertFacts, "detail">) {
-  const { rule_type, what, minutes, part, from, to, tries } = detail;
+  const { rule_type, what, minutes, part, from, to, tries, block } = detail;
   const phrases: Record<RuleType, () => string> = {
     web: () => {
       const site = what ?? "a site or app that this rule names";
-      return Number(minutes) ? `used ${site} for ${minutes} min` : `opened ${site}`;
+      const did = Number(minutes) ? `used ${site} for ${minutes} min` : `opened ${site}`;
+      if (block === "unseen")
+        return `used ${what ?? "a browser or VPN"}, where blocked sites can't be seen, so this alert was sent instead`;
+      if (block === "failed") return `opened ${site}, which couldn't be blocked there, so this alert was sent instead`;
+      if (block === "again" || (block && !Number(minutes))) return `tried to open ${site}, which is blocked`;
+      return block ? `${did}, and it was blocked then` : did;
     },
     word: () => "had a word on screen that this rule watches for",
     idle: () => `was idle for more than ${minutes} min`,
@@ -319,8 +324,13 @@ export function startOf(type: RuleType, privateLimit: number): Trigger {
 const isBetween = (number: number | undefined, least: number, most: number) =>
   Number.isInteger(number) && number! >= least && number! <= most;
 
-function triggerProblem(type: RuleType, { what, minutes, from, to, kinds, tries }: Trigger) {
+function triggerProblem(type: RuleType, { what, minutes, from, to, kinds, tries }: Trigger, blocks?: boolean) {
   if (type === "web" || type === "word") if (!what?.trim()) return "Fill in what triggers it";
+  if (type === "web" && blocks) {
+    // A word of one or two letters is in the name of nearly every app.
+    if (what!.trim().length < 3) return "Type at least 3 letters of an app that is blocked";
+    if (/(^|[/.])daydesk\.in(\/|$)|^daydesk/i.test(what!.trim())) return "DayDesk itself can't be blocked";
+  }
   if (type === "clip" && !what?.trim()) return "Type the word or number to watch for";
   if (type === "usb" && !kinds?.length) return "Tick at least one device kind";
   if (type === "tamper" && !kinds?.length) return "Tick at least one thing to watch for";
@@ -353,7 +363,7 @@ export function problemsIn(name: string, rule: RuleWords, open: { left: string; 
   const left = !isAddress(typed) && typed;
   const problems: [number, string | false | undefined][] = [
     [1, !type && "Pick a type"],
-    [2, type && triggerProblem(type, rule.trigger)],
+    [2, type && triggerProblem(type, rule.trigger, actions.block)],
     [3, open.waiting && "You ticked something but didn't add it. Add it, or press Cancel there"],
     [3, !open.waiting && !scope.some(({ side }) => side === "include") && "Add who it applies to"],
     [4, validProblem(rule)],

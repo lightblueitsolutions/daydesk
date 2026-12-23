@@ -62,7 +62,7 @@ For an account: `record` (false: capture nothing there), `mode` (`interactive` s
 | `type` | `web`, `word`, `idle`, `hours`, `usb`, `signin` or `clip`, see the next table |
 | `during`, `outside` | Working hours, as a list of `days` (Monday is 1), `from` and `to` (`HH:MM`). The rule counts only inside one of them, or only outside all of them. When `to` is earlier than `from`, they end on the next day |
 | `days` | The rule counts only on these days |
-| `zone` | The time zone of `during`, `outside`, `days` and of the hours of an `hours` rule, such as `Asia/Kolkata` |
+| `zone` | The time zone of `during`, `outside`, `days`, of the hours of an `hours` rule and of the midnight at which a block ends, such as `Asia/Kolkata` |
 | `until` | The moment at which the rule is over |
 | `noTimer` | The rule counts only while the last check-in said `timerRunning: false` |
 | `whenApp` | The rule counts only while this is in front: `sites` or `app`, as for `web` |
@@ -82,9 +82,25 @@ All parts from `during` to `whenApp` that are there must hold at the same time.
 
 A rule that has fired fires again only after what it watches for was over. Nothing fires during Private time.
 
-`do` says what happens on the PC: `screenshot: true` (one, of each screen), `screenshots` (one each minute, for so many minutes), `record` (a clip of so many minutes, of the screen with the window in front), `warn: true` (Interactive mode only: the warning window of 03-screens.md section 12), `block: true` (with `web` only, comes with M18) and `lock: true` (locks Windows). Everything else that a rule does, such as telling people or noting where the PC is, is the site's work.
+`do` says what happens on the PC: `screenshot: true` (one, of each screen), `screenshots` (one each minute, for so many minutes), `record` (a clip of so many minutes, of the screen with the window in front), `warn: true` (Interactive mode only: the warning window of 03-screens.md section 12), `block: true` (with `web` only, see "Blocking a site or an app") and `lock: true` (locks Windows). Everything else that a rule does, such as telling people or noting where the PC is, is the site's work.
 
 **A `word` rule** starts its clip half a minute before the word was read, when the program still holds that. The words themselves are never sent.
+
+### Blocking a site or an app
+
+A `web` rule with `block: true` keeps its sites or its app closed, in both modes, also without internet:
+
+- **When.** With `minutes: 0` they never open. With more minutes they are closed when the rule fires, and stay closed until midnight in `zone`, by the corrected time. When a condition of the rule no longer holds, or the rule goes, they open again at once.
+- **Where.** Only in the Windows account that the rule is for, by acting on the browser or the app that is open. Never with a setting of the whole PC, such as its hosts file, its firewall or a browser's policies: others use the same PC, and nothing may stay behind when the rule goes, the program stops or it is removed.
+- **A site, `interactive`:** the tab goes to `/blocked?site=` with the name of the site, at the same address as these messages (`https://monitor.daydesk.in/blocked?site=movies.example`). It says that the company blocks the site, and names DayDesk. Without internet the program shows a page of its own with the same words.
+- **An app, `interactive`:** it is asked to close, and a small window says "This app is blocked by your company." and names DayDesk.
+- **`background`:** the site doesn't open, or the app is asked to close, and nothing is shown.
+- **An app is never ended by force,** because work could be lost. It gets the same request as from the X of its window, so its own question about unsaved work can be answered. When it is still open after 60 seconds, that is `failed`, and the program asks again only when the app comes to the front again. Only apps with a window of their own count, never services.
+- **Never blocked,** whatever a rule says: DayDesk's own sites and program, and the parts of Windows itself (such as its desktop, Settings, Task Manager and sign-in).
+- **What can't be held back.** Some browsers can't, and some don't tell which site is open. The program never weakens the security of a browser or of Windows for this. The site then opens, `ruleFires` says so, and people are told at once.
+- **Private time.** What is blocked stays blocked: the program compares the name of the site or app in memory, and keeps and sends nothing of it, not even that it was tried. A rule with minutes doesn't count them then.
+
+Each try is one of the `ruleFires`, at most one a minute for each rule, and its `block` says how it went.
 
 ### Commands in the reply
 
@@ -120,6 +136,7 @@ All parts but `batchId` and `events` may be left out. At most 120 batches an hou
 | `usb`, `scans`, `clipboard`, `network`, `signIns`, `privateTimes` | 500 each | What happened on the PC, see "The other logs". At most 2,000 an hour from one PC, all six together |
 | `disputes`, `idleAnswers` | 50, 100 | What an Interactive person said on the PC, see "Alerts and the idle question" |
 | `ruleFires`, `ruleAnswers` | 100 each | What rules did, see "When a rule fired" |
+| `steadyInput` | 50 | Input that is too regular to come from a hand, see "Input that is too regular" |
 
 **Times** are server time: the program corrects its own clock with the `serverTime` of the last check-in. A minute or an app older than 10 days, or in the future, is refused. So is what comes after 10,000 apps from one PC in a day.
 
@@ -242,12 +259,35 @@ The program does its part at once, also without internet, and says so in the nex
 | `account` | The fingerprint of the account in use |
 | `at` | When it fired |
 | `what` | For `web` the site or the app that it was, for `usb` the device. Left out otherwise: a word that was seen or copied is never sent |
+| `block` | For each firing of a rule with `block`. `done`: it didn't open, or was closed now. `again`: a rule with minutes closed it before, and it was tried again. `failed`: it couldn't be blocked, so it is open. `unseen`: see below. Without it the site takes the firing for `failed` |
+
+**`unseen`** is for a rule with `block` and `sites`, never for one about an app. It says that a browser that doesn't tell which site is open came to the front, or a VPN app from the program's own short list. That list has well-known VPNs for home use, not the ones that companies use for work, nor the one of Windows. `what` is then the app's name as people know it, at most 60 characters, never the title of its window. It is sent once until that app was closed, and for the first such rule only.
 
 At most 100 in a batch, and 300 an hour from one PC. After that the whole batch gets 429, so send them in a batch without anything else: then only they wait. The site refuses one that can't be right: the rule doesn't cover that person, it was off or over, or it was Private time. Several within 10 minutes are one alert.
 
 **"This is for work"** on the warning goes in `ruleAnswers`: `id`, `account`, `fire` (the `id` above) and `note` (at most 200 characters, left out when it is empty). At most 100 in a batch. The alert then says so.
 
 **What the site judged** comes as the command `rule`: `id`, `type` and `do`. The program does what `do` says, once for each `id`, and names that `id` as `fire`. It comes for 10 minutes. It sends no `ruleFires` for it. During Private time it takes no picture and no clip for it, and does only `warn` and `lock`.
+
+### Input that is too regular
+
+A small program or a gadget can move the mouse at a fixed pace, so that a PC looks busy. The program notices the pace, never what was typed or clicked. While moves or clicks keep coming with **the same gap, within 0.2 second, and no key is pressed**, it remembers when that began. After 30 minutes it sends an entry in `steadyInput`, once more with the same `id` and a later `to` in each upload while it goes on, and a last time when it ends.
+
+| Part | What it is |
+|---|---|
+| `id` | An id of its own, the same each time it is sent |
+| `account` | The fingerprint of the account in use |
+| `from`, `to` | The first and the last such input so far: 30 minutes at least, a day at most |
+| `gap` | The usual gap in seconds, with one decimal: from 1 to 600 for moves, from 0.1 to 600 for clicks. Moves less than a second apart are one move, as a hand makes them. Clicks faster than every 0.1 second are sent as 0.1 |
+| `input` | `moves` or `clicks` |
+| `app` | The program that was in front for most of it, named as in `apps` |
+| `tool` | A program that was running and is known to move or click by itself: its name has one of the parts in `windows/messages/input-tools.json` in it, in small or capital letters. Left out when none was. No other running program is named |
+
+It ends at a key press, at a gap that differs by more than 0.2 second, at a lock and when Private time begins. Input that Windows marks as made by a program (`LLMHF_INJECTED`) counts like any other, because remote support makes it too.
+
+The site makes a flag of it for a person to look at (Anomalies and risk). Nothing happens on the PC, and nobody's hours change. An accessibility tool can be allowed on the site; the program sends its input all the same. The site refuses what is shorter, what overlaps another entry, what falls in Private time or in a minute with key presses, and what comes from a Shared PC, where nobody knows whose it is. When the minutes with key presses come later, the flag goes.
+
+The monitoring notice names this (DC-3), in both modes: input that is too regular to come from a person, and typing, clicks or hours that are unlike what is usual for that person.
 
 ## `upload-link` and `media-done`, for each screenshot
 

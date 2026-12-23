@@ -514,6 +514,15 @@ export async function createCustomer(query: Query, name: string, orgId: string):
      values ($1, $2, $3, gen_random_uuid(), $4, $5, now() - interval '40 days')`,
     [id, rule, pcs.stores, locations.head, areas.stores],
   );
+  await query(
+    `insert into public.anomaly_flags (entity_id, person_id, pc_id, kind, day, started_at, app)
+     values ($1, $2, $3, 'steady_input', current_date - 40, now() - interval '40 days', 'Dwell Clicker')`,
+    [id, people.employee.id, pcs.employee],
+  );
+  await query("insert into public.allowed_input_apps (entity_id, name, allowed_by) values ($1, 'Dwell Clicker', $2)", [
+    id,
+    people.owner.id,
+  ]);
   for (const person of [people.employee, people.owner]) {
     await query(
       `insert into public.saved_views (entity_id, person_id, name, layout, show)

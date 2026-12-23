@@ -503,3 +503,30 @@ it("two ticks at once never take the same message", async () => {
     }
   });
 });
+
+it("two flags about one person at the same moment both count in their risk score", async () => {
+  const { rows } = await pool.query(
+    `select u.id from public.users u where u.entity_id = ${demo} and not exists (select from public.risk_scores r where r.person_id = u.id)
+     order by u.user_number limit 1`,
+  );
+  const person = rows[0]!.id;
+  const flag = (query: Query, kind: string) =>
+    query(
+      `insert into public.anomaly_flags (entity_id, person_id, kind, day, mark, started_at, detail)
+       values (${demo}, $1, $2, current_date - 1, 'together', now(), '{}')`,
+      [person, kind],
+    );
+  try {
+    await together(async (one, two, waits) => {
+      await flag(two, "other_user");
+      const late = flag(one, "steady_input");
+      await waits();
+      await two("commit");
+      await late;
+      expect(await one("select score from public.risk_scores where person_id = $1", [person])).toEqual([{ score: 65 }]);
+    });
+  } finally {
+    await pool.query("delete from public.anomaly_flags where mark = 'together'");
+    await pool.query("delete from public.risk_scores where person_id = $1", [person]);
+  }
+});
