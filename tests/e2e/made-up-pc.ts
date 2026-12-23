@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
+import sharp from "sharp";
 import { sql } from "./people";
 import { sitePort } from "./stand-ins";
 
@@ -46,4 +47,33 @@ export const tell = async (pc: { key: string }, address: string, message: object
 /** Puts a file in its place in the store. */
 export async function send(link: string, type: string, file: Buffer<ArrayBuffer>) {
   expect((await fetch(link, { method: "PUT", body: file, headers: { "Content-Type": type } })).status).toBe(200);
+}
+
+/** Black lines on white, as sharp as text. */
+export const picture = async (width: number) => {
+  const height = Math.round((width * 9) / 16);
+  const raw = Buffer.from(Array.from({ length: width * height }, (_, n) => (Math.floor(n / width) % 8 < 4 ? 20 : 250)));
+  return sharp(raw, { raw: { width, height, channels: 1 } })
+    .webp()
+    .toBuffer();
+};
+/** Does all that the Windows program does for one screenshot. Without `text` it couldn't read what stands on it. */
+export async function take(pc: { key: string }, time: string, more: object = {}, text?: string) {
+  const [whole, small] = await Promise.all([picture(1280), picture(320)]);
+  const id = randomUUID();
+  const place = await tell(pc, "upload-link", {
+    id,
+    kind: "screenshot",
+    at: at(time),
+    account: hash("someone"),
+    screen: 1,
+    bytes: whole.length,
+    smallBytes: small.length,
+    blurred: false,
+    reason: "schedule",
+    ...more,
+  });
+  await send(place.picture, place.type, whole);
+  await send(place.small, place.type, small);
+  expect(await tell(pc, "media-done", { id, text })).toEqual({ saved: true });
 }

@@ -1,41 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import sharp from "sharp";
 import { signedLink } from "@/lib/file-store/sign";
-import { at, hash, newPc, send, tell } from "./made-up-pc";
+import sharp from "sharp";
+import { at, hash, newPc, take, tell } from "./made-up-pc";
 import { box, newCustomer, signIn, sql } from "./people";
 import { fileStore } from "./stand-ins";
 
 // From the PC to the screen: the addresses of the Windows program, the file store's stand-in and the page.
-
-/** Black lines on white, as sharp as text. */
-const picture = async (width: number) => {
-  const height = Math.round((width * 9) / 16);
-  const raw = Buffer.from(Array.from({ length: width * height }, (_, n) => (Math.floor(n / width) % 8 < 4 ? 20 : 250)));
-  return sharp(raw, { raw: { width, height, channels: 1 } })
-    .webp()
-    .toBuffer();
-};
-/** Does all that the Windows program does for one screenshot. */
-async function take(pc: { key: string }, time: string, more: object = {}) {
-  const [whole, small] = await Promise.all([picture(1280), picture(320)]);
-  const id = randomUUID();
-  const place = await tell(pc, "upload-link", {
-    id,
-    kind: "screenshot",
-    at: at(time),
-    account: hash("someone"),
-    screen: 1,
-    bytes: whole.length,
-    smallBytes: small.length,
-    blurred: false,
-    reason: "schedule",
-    ...more,
-  });
-  await send(place.picture, place.type, whole);
-  await send(place.small, place.type, small);
-  expect(await tell(pc, "media-done", { id })).toEqual({ saved: true });
-}
 
 const shown = (page: Page) => page.locator("main .shots > button img");
 const loaded = (image: HTMLImageElement) => image.complete && image.naturalWidth > 0;

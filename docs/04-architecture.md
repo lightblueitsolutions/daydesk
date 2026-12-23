@@ -584,7 +584,9 @@ Types are in plain form. "→" means it points to that table. Every table also h
 | `app_usage` | `pc_id`, `person_id`, `started_at`, `ended_at`, `app_name`, `window_title`, `site_host`, `site_address`, `is_private_window` |
 | `daily_summaries` | `day`, `person_id` or `pc_id`, `first_at`, `last_at`, `worked_min`, `idle_min`, `break_min`, `private_min`, `productive_min`, `neutral_min`, `unproductive_min`, `extra_min`, `keys`, `typing_min`, `clicks`, `shifts`, `shift_from`, `shift_to`, `is_late`, `marks` (a letter for each 10 minutes of a day that is over), `state` (complete / partial / no_data) |
 | `screenshots` | `pc_id`, `person_id`, `taken_at`, `screen_no`, `file_path`, `thumb_path`, `bytes`, `reason` (schedule / rule / on_demand), `rule_id`, `is_blurred`, `blur_reason`, `screen_text` (searchable) |
-| `recordings` | `pc_id`, `person_id`, `started_at`, `seconds`, `screen_no`, `file_path`, `bytes`, `reason`, `rule_id`, `state` |
+| `recordings` | `pc_id`, `person_id`, `started_at`, `seconds`, `screen_no`, `file_path`, `bytes`, `reason`, `rule_id`, `state`, `screen_text` (searchable) |
+| `print_jobs` | `pc_id`, `person_id`, `sent_id`, `printed_at`, `document`, `printer`, `pages`, `copies`, `is_colour`, `app_name`, `has_images`. Unique: one `sent_id` for each PC |
+| `print_pages` | `print_job_id`, `page_no`, `file_path`, `bytes`. Unique: one for each page of a job |
 | `rules` | `name`, `type` (web / word / idle / late / hours / usb / signin / priv / offline / pattern / tamper / clip), `trigger` (settings for that type), `scope_set_id`, `valid_mode` (always / until / while), `valid_until`, `conditions`, `window`, `actions`, `is_on`, `last_fired_at` |
 | `email_recipients` | `rule_id` or `report_schedule_id` (exactly one), `user_id` or `outside_email` (exactly one, lowercase); the same recipient can't be added twice |
 | `alerts` | `type`, `rule_id`, `pc_id`, `person_id`, `fired_at`, `count` (repeats within 10 minutes), `detail`, `state` (new / reviewed / dismissed), `reviewed_by` |
@@ -786,8 +788,8 @@ All 98 version 1 stories. "Screen" is the page name in the prototype source. The
 | C4 | Screenshots at 4 levels | `mon-capture` | capture_settings, screenshots | capture_save, device_media_done |
 | C5 | Blur or screenshots off | `mon-capture` | capture_settings | capture_save |
 | C6 | Recordings | `mon-recordings` | recordings | record_start, device_media_done |
-| C7 | Screen text (OCR) | `mon-ocr` | screenshots | device_media_done |
-| C8 | Print jobs with page images | `mon-print` | print_jobs, print_pages | device_upload_batch |
+| C7 | Screen text (OCR) | `mon-ocr` | screenshots, recordings | device_media_done, screen_text_search, screen_text_of |
+| C8 | Print jobs with page images | `mon-print` | print_jobs, print_pages | device_upload_batch, device_page_link, prints_page, print_pages_of |
 | C9 | Scans, USB, clipboard | `mon-devices` | scan_events, usb_events, clipboard_events | device_upload_batch |
 | C10 | Network history | `mon-network` | network_events | device_upload_batch |
 | C11 | Location snapshots | `mon-location` | location_snapshots | device_upload_batch |

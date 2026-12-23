@@ -8,6 +8,7 @@ import { Popup } from "@/ui/dialog";
 import { FormPopup, TextField } from "@/ui/form";
 import { StatusMark, Tag } from "@/ui/marks";
 import { blurShot, openShots } from "./actions";
+import { TextOf } from "@/modules/screen-text/text";
 import { Picture } from "./picture";
 import { barOf, type Shot } from "./shots";
 
@@ -18,11 +19,13 @@ type Props = {
   replay?: boolean;
   timeZone: string;
   mayBlur: boolean;
+  /** Whether the reader may read the text on it. */
+  mayRead: boolean;
   onClose: () => void;
 };
 
 /** One screenshot at full size, or a whole hour of them one after the other. */
-export function Viewer({ first, replay, timeZone, mayBlur, onClose, ...given }: Props) {
+export function Viewer({ first, replay, timeZone, mayBlur, mayRead, onClose, ...given }: Props) {
   // The hour as it was when this opened: the list below can change with a refresh.
   const [shots] = useState(given.shots);
   const [place, setPlace] = useState(() =>
@@ -36,6 +39,7 @@ export function Viewer({ first, replay, timeZone, mayBlur, onClose, ...given }: 
   const [problem, setProblem] = useState(false);
   const [tries, setTries] = useState(0);
   const [blurring, setBlurring] = useState(false);
+  const [reading, setReading] = useState(false);
   const [, start] = useTransition();
   const shot = shots[place]!;
   const link = links[shot.id];
@@ -127,11 +131,17 @@ export function Viewer({ first, replay, timeZone, mayBlur, onClose, ...given }: 
             </span>
           )}
         </div>
+        {reading && !playing && <TextOf key={shot.id} of={{ kind: "screenshot", id: shot.id }} />}
       </div>
       <div className="bf">
         {mayBlur && !shot.blurred && !playing && link && !isMissing && (
           <Button look="danger" icon="eye-off" onClick={() => setBlurring(true)}>
             Blur this screenshot
+          </Button>
+        )}
+        {mayRead && !playing && !reading && (
+          <Button icon="search" onClick={() => setReading(true)}>
+            Screen text
           </Button>
         )}
         <span className="sp" />

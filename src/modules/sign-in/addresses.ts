@@ -12,6 +12,8 @@ export const appPages = [
   "/mon-input",
   "/mon-recordings",
   "/mon-shots",
+  "/mon-ocr",
+  "/mon-print",
   "/mon-uninstall",
   "/set-home",
   "/set-org",

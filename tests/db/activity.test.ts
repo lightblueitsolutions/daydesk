@@ -735,6 +735,7 @@ describe("the background jobs", () => {
             randomUUID(),
             JSON.stringify(minutes("10:00", "k")),
             "[]",
+            "{}",
           ]),
         );
         expect(sent[0]!.reply).toEqual({ refused: [], refused_minutes: [] });
