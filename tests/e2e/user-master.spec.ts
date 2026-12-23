@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { box, codeIn, emailsTo, newCustomer, newestEmailTo, password, signIn, sql } from "./people";
+import { box, codeIn, emailsTo, newCustomer, newestEmailTo, password, signIn, sql, startOf } from "./people";
 
 type Customer = Awaited<ReturnType<typeof newCustomer>>;
 const dialog = (page: Page) => page.getByRole("dialog");
@@ -27,7 +27,7 @@ async function openAs(page: Page, base: string, here?: Customer, address = "/set
   const person = await customer.add(base, { firstName: "Omana" });
   await page.context().clearCookies();
   await signIn(page, person.username);
-  await page.waitForURL("/me-profile");
+  await page.waitForURL(startOf(base));
   await page.goto(address);
   return { customer, person };
 }
@@ -345,7 +345,7 @@ test.describe("One person", () => {
     await page.getByRole("button", { name: "Save password" }).click();
     await page.waitForURL(/\/sign-in/);
     await signIn(page, person.username, "Brand-new-1");
-    await page.waitForURL("/me-profile");
+    await page.waitForURL(startOf("employee"));
   });
 });
 

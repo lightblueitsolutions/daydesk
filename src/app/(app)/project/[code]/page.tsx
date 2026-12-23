@@ -4,7 +4,7 @@ import { getWords } from "@/modules/company/mine";
 import { firstPage } from "@/modules/sign-in/addresses";
 import { getChoices, getProject, getTasks, openWork } from "@/modules/work/data";
 import { OneProject } from "@/modules/work/project";
-import { filterOf, projectCode, type Filter } from "@/modules/work/work";
+import { filterOf, projectCode, viewOf, type Look } from "@/modules/work/work";
 import { NotFound } from "@/ui/not-found";
 import { PageHead } from "@/ui/page";
 import { pageOf } from "@/ui/pager";
@@ -12,7 +12,7 @@ import { LoadingState } from "@/ui/states";
 
 type Props = {
   params: Promise<{ code: string }>;
-  searchParams: Promise<Partial<Record<"board" | "show" | "page", string | string[]>>>;
+  searchParams: Promise<Partial<Record<"board" | "view" | "show" | "page", string | string[]>>>;
 };
 
 export const instant = false;
@@ -36,15 +36,23 @@ export default async function ProjectPage({ params, searchParams }: Props) {
         </>
       }
     >
-      <One code={code} board={String(asked.board)} show={filterOf(asked.show)} page={pageOf(asked.page)} />
+      <One
+        code={code}
+        look={{
+          board: String(asked.board),
+          view: viewOf(asked.view),
+          show: filterOf(asked.show),
+          page: pageOf(asked.page),
+        }}
+      />
     </Suspense>
   );
 }
 
-async function One({ code, board, ...asked }: { code: string; board: string; show: Filter; page: number }) {
+async function One({ code, look }: { code: string; look: Look }) {
   const [project, choices] = await Promise.all([getProject(code), getChoices()]);
   if (!project) return <NotFound home="/work-projects" />;
-  const open = (project.boards.find((one) => one.id === board) ?? project.boards[0]!).id;
-  const list = await getTasks({ ...asked, project: project.id, board: open });
-  return <OneProject {...asked} project={project} board={open} list={list} choices={choices} />;
+  const open = (project.boards.find((one) => one.id === look.board) ?? project.boards[0]!).id;
+  const list = await getTasks({ ...look, project: project.id, board: open });
+  return <OneProject project={project} board={open} look={look} list={list} choices={choices} />;
 }

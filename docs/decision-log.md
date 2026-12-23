@@ -317,3 +317,14 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M5 | Until rules exist (M13), a rule's clip says "Rule" and the button "Open rules" on the empty page is left out. Export comes with M28 | A button that leads nowhere misleads | Showing them |
 | 2026-12-23 | M5 | The player has its own button and bar, as in the prototype, and starts by itself | There is no sound to surprise anyone | The browser's own controls, which look different in each browser |
 | 2026-12-23 | M5 | Demo Exports has no recordings on the live site | As with screenshots, a database change can't put files into the store | Clips that can't be played |
+| 2026-12-23 | M21 | People who monitor start on My profile until their summary exists (M11). Everyone else with Work starts on My Work | Each lands on a page with something for them | My profile for everyone |
+| 2026-12-23 | M21 | Board is the view that opens first, on every page that lists tasks | As in the prototype | List |
+| 2026-12-23 | M21 | There is no "Blocked" column | The build plan has four statuses. The prototype shows a fifth | Adding a status |
+| 2026-12-23 | M21 | Board and Gantt show open tasks first. The board holds 200 a page, the other views 50 | Finished work must not push open work off the page | One long board |
+| 2026-12-23 | M21 | The Gantt view keeps the prototype's 14 columns of 3 days, from two weeks ago. A task beyond them stays at the edge, and its bar says its dates | As in the prototype | Columns that grow with the longest task |
+| 2026-12-23 | M21 | A Gantt bar goes from the start to the due date. A missing one comes from the estimate, at 8 hours a day. A task without either says "No dates" | The prototype has no start dates | Leaving such tasks out |
+| 2026-12-23 | M21 | "Start" on a task sets it to In progress. The timer joins it in M23, with the Logged and Timer columns, today's task time and the running bar | A button for a timer that isn't there misleads | Leaving Start out |
+| 2026-12-23 | M21 | Saved views are the person's own, 30 at most. Saving under a name that exists replaces that view. An open one has "Remove view" in place of "Save view" | The plan asks for saved views and the prototype only has the button | Views for a whole team |
+| 2026-12-23 | M21 | The dashboard lists 50 projects, and 8 tasks each that are due or late, with a link to all | It stays fast and fits the page | Everything on one page |
+| 2026-12-23 | M21 | Search shows 12 people, PCs and tasks each. Employees find tasks only, those they can see | It shows less | Colleagues' names for Employees |
+| 2026-12-23 | M21 | Browser notifications are switched on in My profile, for one browser, and arrive while DayDesk is open there. The bell then also looks when the window is behind others | Messages to a closed browser come with M15 | Asking everyone at sign-in |

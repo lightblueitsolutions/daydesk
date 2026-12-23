@@ -62,7 +62,7 @@ test("fewer than 5 typing minutes show no speed, and an Employee finds no such p
 
   await page.context().clearCookies();
   await signIn(page, employee.username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "My Work" })).toBeVisible();
   await page.goto("/mon-input");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await expect(page.locator(".tree")).not.toContainText("Typing and mouse");

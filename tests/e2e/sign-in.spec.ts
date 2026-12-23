@@ -22,7 +22,9 @@ test.describe("signing in", () => {
   }) => {
     const person = await (await newCustomer()).add("employee");
     await signIn(page, person.username.toUpperCase());
-    await expect(page).toHaveURL("/me-profile");
+    await expect(page).toHaveURL("/work-my");
+    await expect(page.getByRole("heading", { level: 1, name: "My Work" })).toBeVisible();
+    await page.goto("/me-profile");
     await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
     await expect(page.getByText(person.email)).toBeVisible();
     const cookies = await context.cookies();
@@ -41,7 +43,7 @@ test.describe("signing in", () => {
     await expect(page).toHaveURL(/\/sign-in\?/);
 
     await signIn(page, person.email);
-    await expect(page).toHaveURL("/me-profile");
+    await expect(page).toHaveURL("/work-my");
   });
 
   test("three wrong passwords mean a 15-minute wait and an email to the owner", async ({ page }) => {
@@ -122,14 +124,14 @@ test.describe("signing in", () => {
   test("when the session has ended the page says so, and signing in returns to it", async ({ page }) => {
     const person = await (await newCustomer()).add("employee");
     await signIn(page, person.username);
-    await expect(page).toHaveURL("/me-profile");
+    await expect(page).toHaveURL("/work-my");
     await sql("update public.sessions set ended_at = now() where user_id = $1", [person.id]);
     await page.reload();
     await expect(page.getByText("You've been signed out. Sign in again.")).toBeVisible();
     await box(page, "Username or email").fill(person.username);
     await box(page, "Password").fill(password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page).toHaveURL("/me-profile");
+    await expect(page).toHaveURL("/work-my");
   });
 
   test("works before the page's scripts have loaded, and the password never goes into the address", async ({
@@ -141,7 +143,7 @@ test.describe("signing in", () => {
     const addresses: string[] = [];
     page.on("request", (request) => addresses.push(request.url()));
     await signIn(page, person.username);
-    await expect(page).toHaveURL("/me-profile");
+    await expect(page).toHaveURL("/work-my");
     expect(addresses.join()).not.toContain(password);
     await context.close();
   });
@@ -149,9 +151,9 @@ test.describe("signing in", () => {
   test("someone who is signed in already skips the form", async ({ page }) => {
     const person = await (await newCustomer()).add("employee");
     await signIn(page, person.username);
-    await expect(page).toHaveURL("/me-profile");
+    await expect(page).toHaveURL("/work-my");
     await page.goto("/sign-in");
-    await expect(page).toHaveURL("/me-profile");
+    await expect(page).toHaveURL("/work-my");
   });
 });
 
@@ -218,7 +220,7 @@ test.describe("a forgotten password", () => {
     await expect(page).toHaveURL(/\/sign-in/);
     await expect(page.getByText("Password changed. Sign in with the new one.")).toBeVisible();
     await signIn(page, person.username, "Another-2");
-    await expect(page).toHaveURL("/me-profile");
+    await expect(page).toHaveURL("/work-my");
 
     await page.context().clearCookies();
     await page.goto("/forgot-password");
@@ -256,7 +258,7 @@ test("an emailed code signs the person in without a password", async ({ page }) 
   expect(email.text).not.toMatch(/password/i);
   await box(page, "Code").fill(codeIn(email));
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/work-my");
 });
 
 test("a password that must be changed comes first, before anything else opens", async ({ page }) => {
@@ -278,7 +280,7 @@ test("a password that must be changed comes first, before anything else opens", 
   await page.getByRole("button", { name: "Save password" }).click();
   await expect(page).toHaveURL("/me-profile");
   await page.goto("/change-password");
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/work-my");
 });
 
 test("someone who has to change their password can sign out instead", async ({ page }) => {
@@ -306,7 +308,7 @@ test("a password change that comes a day after signing in asks for the sign-in a
   await box(page, "New password").fill("Another-2");
   await box(page, "New password again").fill("Another-2");
   await page.getByRole("button", { name: "Save password" }).click();
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/work-my");
 });
 
 test.describe("an invitation", () => {
@@ -369,6 +371,8 @@ test("a person changes their own username", async ({ page }) => {
   const taken = await customer.add("employee");
   const person = await customer.add("employee");
   await signIn(page, person.username);
+  await page.waitForURL("/work-my");
+  await page.goto("/me-profile");
   const username = box(page, "Username");
   await expect(username).toHaveValue(person.username);
   await username.fill(taken.username);
@@ -381,13 +385,14 @@ test("a person changes their own username", async ({ page }) => {
   await expect(page.locator(".toast.on")).toHaveText("Username changed");
   await page.context().clearCookies();
   await signIn(page, chosen);
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/work-my");
 });
 
 test("changing a username after the session has ended leads to the sign-in", async ({ page }) => {
   const person = await (await newCustomer()).add("employee");
   await signIn(page, person.username);
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/work-my");
+  await page.goto("/me-profile");
   await sql("update public.sessions set ended_at = now() where user_id = $1", [person.id]);
   await box(page, "Username").fill(`new.${person.username}`.slice(0, 30));
   await page.getByRole("button", { name: "Change" }).click();

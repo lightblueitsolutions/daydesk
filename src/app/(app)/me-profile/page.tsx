@@ -4,6 +4,7 @@ import { ChecklistReminder } from "@/modules/checklist/reminder";
 import { getMe } from "@/modules/me/data";
 import { UsernameForm } from "@/modules/me/username";
 import { mySessions } from "@/modules/sessions/data";
+import { BrowserAlertsRow } from "@/modules/notices/browser-alerts-row";
 import { MySessions } from "@/modules/sessions/panels";
 import { getTwoFactor } from "@/modules/two-factor/data";
 import { TwoFactorRows } from "@/modules/two-factor/panel";
@@ -40,6 +41,7 @@ export default async function MyProfilePage() {
           </Panel>
           <Panel title="Sign-in">
             <TwoFactorRows mine={twoFactor} />
+            <BrowserAlertsRow />
           </Panel>
         </div>
         <MySessions sessions={sessions} timeZone={me.time_zone} />

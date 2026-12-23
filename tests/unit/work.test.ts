@@ -1,14 +1,19 @@
 import { expect, test } from "vitest";
 import { noticeWords } from "@/modules/notices/bell";
+import { untold } from "@/modules/notices/browser-alerts";
 import {
+  barOf,
   boardsAsSent,
   change,
+  dayRange,
   fileSizeWords,
+  ganttDates,
   hoursToMinutes,
   nearDay,
   onlyChanged,
   projectCode,
   taskCode,
+  tasksAddress,
 } from "@/modules/work/work";
 import { ownWords, productWords } from "@/modules/words/words";
 
@@ -128,4 +133,57 @@ test("boards are sent when they changed, with those that were taken away", () =>
     boards_removed: ["1"],
   });
   expect(boardsAsSent([{ id: "1", name: "First" }, shown[1]!], shown).boards_removed).toEqual([]);
+});
+
+test("the days of a week, in as few words as they need", () => {
+  expect(dayRange("2026-12-22", 6)).toBe("22–28 Dec");
+  expect(dayRange("2026-12-28", 6)).toBe("28 Dec–3 Jan");
+});
+
+test("an address of a list of tasks holds only what differs from the first view", () => {
+  const start = { view: "board", show: "all" } as const;
+  expect(tasksAddress("/work-tasks", start)).toBe("/work-tasks");
+  expect(tasksAddress("/work-tasks", { view: "gantt", show: "overdue", page: 2 })).toBe(
+    "/work-tasks?view=gantt&show=overdue&page=2",
+  );
+  expect(tasksAddress("/project-P001", { ...start, board: "b1" })).toBe("/project-P001?board=b1");
+});
+
+const dated = (start_on: string | null, due_on: string | null, estimate_min: number | null = null) => ({
+  start_on,
+  due_on,
+  estimate_min,
+});
+
+test("the Gantt view has 14 columns of 3 days, from two weeks ago", () => {
+  const dates = ganttDates(today);
+  expect(dates).toHaveLength(14);
+  expect([dates[0], dates[1], dates[13]]).toEqual(["2026-12-08", "2026-12-11", "2027-01-16"]);
+});
+
+test("a bar goes from the start to the due date, and a missing one comes from the estimate, at 8 hours a day", () => {
+  const bar = (...task: Parameters<typeof dated>) => barOf(dated(...task), today);
+  expect(bar("2026-12-08", "2026-12-14")).toMatchObject({ column: 0, columns: 3 });
+  expect(bar(null, "2026-12-22")).toMatchObject({ from: "2026-12-22", column: 4, columns: 1 });
+  expect(bar(null, "2026-12-22", 2400)).toMatchObject({ from: "2026-12-18", column: 3, columns: 2 });
+  expect(bar("2026-12-22", null, 960)).toMatchObject({ from: "2026-12-22", to: "2026-12-23" });
+  expect(bar(null, null, 960)).toBeUndefined();
+});
+
+test("a bar that goes beyond the Gantt view stays at its edge, and keeps its own dates", () => {
+  const bar = (...task: Parameters<typeof dated>) => barOf(dated(...task), today);
+  expect(bar("2026-08-01", "2026-10-02")).toEqual({ from: "2026-08-01", to: "2026-10-02", column: 0, columns: 1 });
+  expect(bar("2026-11-20", "2026-12-24")).toMatchObject({ from: "2026-11-20", column: 0, columns: 6 });
+  expect(bar(null, "2027-03-31")).toMatchObject({ to: "2027-03-31", column: 13, columns: 1 });
+});
+
+test("the browser tells of what came since the last message and wasn't looked at, the oldest first", () => {
+  const notice = (id: string, at: string, seen = false) => ({ id, at, seen, event: "mentioned", facts: {}, link: "/" });
+  const notices = [
+    notice("newest", "2026-12-22T06:20:00Z"),
+    notice("seen", "2026-12-22T06:15:00Z", true),
+    notice("new", "2026-12-22T06:10:00.5+00:00"),
+    notice("told", "2026-12-22T06:10:00Z"),
+  ];
+  expect(untold(notices, "2026-12-22T06:10:00Z").map(({ id }) => id)).toEqual(["new", "newest"]);
 });

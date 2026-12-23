@@ -127,15 +127,37 @@
     "due_on": "2027-01-05",
     "is_billable": true,
     "is_archived": false,
-    "client": { "id": "CL-01", "name": "Gulf Harbour Foods LLC" },
-    "team": { "id": "sales", "name": "Sales" },
-    "owner": { "id": "40128375", "name": "Rahul Varma" },
+    "client": {
+      "id": "CL-01",
+      "name": "Gulf Harbour Foods LLC"
+    },
+    "team": {
+      "id": "sales",
+      "name": "Sales"
+    },
+    "owner": {
+      "id": "40128375",
+      "name": "Rahul Varma"
+    },
     "parent": null,
     "has_hidden_parent": false,
-    "children": [{ "code": "P009", "name": "Dubai order — documents" }],
+    "children": [
+      {
+        "code": "P009",
+        "name": "Dubai order — documents"
+      }
+    ],
     "boards": [
-      { "id": "Booking", "name": "Booking", "tasks": 5 },
-      { "id": "Payment", "name": "Payment", "tasks": 4 }
+      {
+        "id": "Booking",
+        "name": "Booking",
+        "tasks": 5
+      },
+      {
+        "id": "Payment",
+        "name": "Payment",
+        "tasks": 4
+      }
     ],
     "may_edit": true,
     "may_add": true
@@ -149,12 +171,14 @@
       "assignee": "Meera Pillai",
       "status": "done",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-10",
       "estimate_min": 180,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P001-TSK-002",
@@ -164,12 +188,14 @@
       "assignee": "Karthik Iyer",
       "status": "done",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-13",
       "estimate_min": 240,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P001-TSK-003",
@@ -179,12 +205,14 @@
       "assignee": "Meera Pillai",
       "status": "in_progress",
       "priority": "urgent",
+      "start_on": null,
       "due_on": "2026-12-23",
       "estimate_min": 300,
       "labels": ["design"],
       "comments": 0,
-      "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks": 3,
+      "subtasks_done": 1,
+      "may_edit": true
     },
     {
       "id": "P001-TSK-004",
@@ -194,12 +222,14 @@
       "assignee": "Karthik Iyer",
       "status": "in_review",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-22",
       "estimate_min": 180,
       "labels": ["urgent-buyer"],
       "comments": 3,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P001-TSK-005",
@@ -209,12 +239,14 @@
       "assignee": "Fathima Noor",
       "status": "in_progress",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-25",
       "estimate_min": 120,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P001-TSK-006",
@@ -224,12 +256,14 @@
       "assignee": "Nikhil Das",
       "status": "todo",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2026-12-27",
       "estimate_min": 120,
       "labels": ["finance"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P001-TSK-007",
@@ -239,12 +273,14 @@
       "assignee": "Meera Pillai",
       "status": "todo",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2026-12-28",
       "estimate_min": 60,
       "labels": ["print"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P001-TSK-008",
@@ -254,12 +290,14 @@
       "assignee": "Karthik Iyer",
       "status": "todo",
       "priority": "low",
+      "start_on": null,
       "due_on": "2026-12-31",
       "estimate_min": 60,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P001-TSK-009",
@@ -269,12 +307,14 @@
       "assignee": "Fathima Noor",
       "status": "todo",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2027-01-05",
       "estimate_min": 60,
       "labels": ["finance"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P009-TSK-001",
@@ -284,12 +324,14 @@
       "assignee": "Anjali Thomas",
       "status": "in_progress",
       "priority": "urgent",
+      "start_on": null,
       "due_on": "2026-12-24",
       "estimate_min": 180,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P009-TSK-002",
@@ -299,12 +341,14 @@
       "assignee": "Ravi Shankar",
       "status": "todo",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-26",
       "estimate_min": 120,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P009-TSK-003",
@@ -314,12 +358,14 @@
       "assignee": "Anjali Thomas",
       "status": "in_review",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-23",
       "estimate_min": 120,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P009-TSK-004",
@@ -329,12 +375,14 @@
       "assignee": "Deepak Nambiar",
       "status": "todo",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-27",
       "estimate_min": 180,
       "labels": ["finance"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P009-TSK-005",
@@ -344,12 +392,14 @@
       "assignee": "Ravi Shankar",
       "status": "done",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2026-12-20",
       "estimate_min": 120,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P002-TSK-001",
@@ -359,12 +409,14 @@
       "assignee": "Vishnu Prasad",
       "status": "done",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-07",
       "estimate_min": 360,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P002-TSK-002",
@@ -374,12 +426,14 @@
       "assignee": "Lakshmi Menon",
       "status": "in_progress",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-24",
       "estimate_min": 300,
       "labels": ["q1"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P002-TSK-003",
@@ -389,12 +443,14 @@
       "assignee": "Sameer Khan",
       "status": "in_progress",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2026-12-26",
       "estimate_min": 480,
       "labels": ["q1"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P002-TSK-004",
@@ -404,12 +460,14 @@
       "assignee": "Vishnu Prasad",
       "status": "todo",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-29",
       "estimate_min": 240,
       "labels": ["q1"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P002-TSK-005",
@@ -419,12 +477,14 @@
       "assignee": "Lakshmi Menon",
       "status": "todo",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2026-12-30",
       "estimate_min": 120,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P002-TSK-006",
@@ -434,12 +494,14 @@
       "assignee": "Sneha Kurian",
       "status": "todo",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-31",
       "estimate_min": 180,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P002-TSK-007",
@@ -449,12 +511,14 @@
       "assignee": "Vishnu Prasad",
       "status": "todo",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2026-12-21",
       "estimate_min": 120,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P003-TSK-001",
@@ -464,12 +528,14 @@
       "assignee": "Reshma Krishnan",
       "status": "in_progress",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-25",
       "estimate_min": 360,
       "labels": ["finance"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P003-TSK-002",
@@ -479,12 +545,14 @@
       "assignee": "Joseph Antony",
       "status": "todo",
       "priority": "high",
+      "start_on": null,
       "due_on": "2027-01-01",
       "estimate_min": 240,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P003-TSK-003",
@@ -494,12 +562,14 @@
       "assignee": "Reshma Krishnan",
       "status": "todo",
       "priority": "high",
+      "start_on": null,
       "due_on": "2027-01-03",
       "estimate_min": 300,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P003-TSK-004",
@@ -509,12 +579,14 @@
       "assignee": "Sanjay Patil",
       "status": "in_progress",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2026-12-24",
       "estimate_min": 180,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P003-TSK-005",
@@ -524,12 +596,14 @@
       "assignee": "Thomas Mathew",
       "status": "todo",
       "priority": "urgent",
+      "start_on": null,
       "due_on": "2027-01-09",
       "estimate_min": 120,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P003-TSK-006",
@@ -539,12 +613,14 @@
       "assignee": "Joseph Antony",
       "status": "in_review",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2026-12-23",
       "estimate_min": 240,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-001",
@@ -554,12 +630,14 @@
       "assignee": "Aditya Rao",
       "status": "in_review",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-22",
       "estimate_min": 600,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-002",
@@ -569,12 +647,14 @@
       "assignee": "Aditya Rao",
       "status": "in_progress",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-28",
       "estimate_min": 960,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-003",
@@ -584,12 +664,14 @@
       "assignee": "Neha Bhat",
       "status": "in_progress",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2026-12-27",
       "estimate_min": 720,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-004",
@@ -599,12 +681,14 @@
       "assignee": "Aditya Rao",
       "status": "todo",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2027-01-01",
       "estimate_min": 360,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-005",
@@ -614,12 +698,14 @@
       "assignee": "Neha Bhat",
       "status": "todo",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2027-01-03",
       "estimate_min": 480,
       "labels": ["finance"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-006",
@@ -629,12 +715,14 @@
       "assignee": "Neha Bhat",
       "status": "done",
       "priority": "low",
+      "start_on": null,
       "due_on": "2026-12-16",
       "estimate_min": 120,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-007",
@@ -644,12 +732,14 @@
       "assignee": "Neha Bhat",
       "status": "todo",
       "priority": "low",
+      "start_on": null,
       "due_on": "2027-01-11",
       "estimate_min": 360,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-008",
@@ -659,12 +749,14 @@
       "assignee": "Rahul Varma",
       "status": "todo",
       "priority": "high",
+      "start_on": null,
       "due_on": "2027-01-12",
       "estimate_min": 60,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-009",
@@ -674,12 +766,14 @@
       "assignee": "Meera Pillai",
       "status": "todo",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2027-01-05",
       "estimate_min": 120,
       "labels": ["finance"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-010",
@@ -689,12 +783,14 @@
       "assignee": "Shalini Raj",
       "status": "done",
       "priority": "low",
+      "start_on": null,
       "due_on": "2026-12-19",
       "estimate_min": 60,
       "labels": ["finance"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-011",
@@ -704,12 +800,14 @@
       "assignee": "Shalini Raj",
       "status": "todo",
       "priority": "low",
+      "start_on": null,
       "due_on": "2027-01-06",
       "estimate_min": 60,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-012",
@@ -719,12 +817,14 @@
       "assignee": "Neha Bhat",
       "status": "in_progress",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2026-12-25",
       "estimate_min": 240,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-013",
@@ -734,12 +834,14 @@
       "assignee": "Aditya Rao",
       "status": "in_progress",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-29",
       "estimate_min": 840,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-014",
@@ -749,12 +851,14 @@
       "assignee": "Neha Bhat",
       "status": "todo",
       "priority": "low",
+      "start_on": null,
       "due_on": "2027-01-09",
       "estimate_min": 60,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-015",
@@ -764,12 +868,14 @@
       "assignee": "Neha Bhat",
       "status": "todo",
       "priority": "low",
+      "start_on": null,
       "due_on": "2027-01-07",
       "estimate_min": 120,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-016",
@@ -779,12 +885,14 @@
       "assignee": "Shalini Raj",
       "status": "todo",
       "priority": "low",
+      "start_on": null,
       "due_on": "2027-01-13",
       "estimate_min": 60,
       "labels": ["print"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-017",
@@ -794,12 +902,14 @@
       "assignee": "Aditya Rao",
       "status": "todo",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2027-01-10",
       "estimate_min": 120,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-018",
@@ -809,12 +919,14 @@
       "assignee": "Aditya Rao",
       "status": "done",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2026-12-12",
       "estimate_min": 60,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P004-TSK-019",
@@ -824,12 +936,14 @@
       "assignee": "Aditya Rao",
       "status": "in_progress",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2026-12-26",
       "estimate_min": 540,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P005-TSK-001",
@@ -839,12 +953,14 @@
       "assignee": "Suresh Babu",
       "status": "done",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-19",
       "estimate_min": 120,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P005-TSK-002",
@@ -854,12 +970,14 @@
       "assignee": "Suresh Babu",
       "status": "in_progress",
       "priority": "urgent",
+      "start_on": null,
       "due_on": "2026-12-22",
       "estimate_min": 360,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P005-TSK-003",
@@ -869,12 +987,14 @@
       "assignee": "Biju George",
       "status": "in_review",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-22",
       "estimate_min": 240,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P005-TSK-004",
@@ -884,15 +1004,305 @@
       "assignee": "Anjali Thomas",
       "status": "todo",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-24",
       "estimate_min": 120,
       "labels": ["q1"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
+    },
+    {
+      "id": "P005-TSK-005",
+      "code": "P005-TSK-005",
+      "title": "Send pre-alert to buyer",
+      "type": "Task",
+      "assignee": "Faizal Rahman",
+      "status": "todo",
+      "priority": "normal",
+      "start_on": null,
+      "due_on": "2026-12-25",
+      "estimate_min": 60,
+      "labels": ["print"],
+      "comments": 0,
+      "subtasks": 0,
+      "subtasks_done": 0,
+      "may_edit": true
+    },
+    {
+      "id": "P005-TSK-006",
+      "code": "P005-TSK-006",
+      "title": "Weighbridge slips upload",
+      "type": "Task",
+      "assignee": "Deepak Nambiar",
+      "status": "in_progress",
+      "priority": "normal",
+      "start_on": null,
+      "due_on": "2026-12-23",
+      "estimate_min": 60,
+      "labels": ["q1"],
+      "comments": 0,
+      "subtasks": 0,
+      "subtasks_done": 0,
+      "may_edit": true
+    },
+    {
+      "id": "P006-TSK-001",
+      "code": "P006-TSK-001",
+      "title": "List top 20 accounts by revenue",
+      "type": "Task",
+      "assignee": "Ayesha Siddiqui",
+      "status": "done",
+      "priority": "high",
+      "start_on": null,
+      "due_on": "2026-12-17",
+      "estimate_min": 180,
+      "labels": ["print"],
+      "comments": 0,
+      "subtasks": 0,
+      "subtasks_done": 0,
+      "may_edit": true
+    },
+    {
+      "id": "P006-TSK-002",
+      "code": "P006-TSK-002",
+      "title": "Visit plan for January",
+      "type": "Task",
+      "assignee": "Rohan Kulkarni",
+      "status": "in_progress",
+      "priority": "normal",
+      "start_on": null,
+      "due_on": "2026-12-26",
+      "estimate_min": 240,
+      "labels": ["print"],
+      "comments": 0,
+      "subtasks": 0,
+      "subtasks_done": 0,
+      "may_edit": true
+    },
+    {
+      "id": "P006-TSK-003",
+      "code": "P006-TSK-003",
+      "title": "Quarterly price revision letters",
+      "type": "Task",
+      "assignee": "Ayesha Siddiqui",
+      "status": "todo",
+      "priority": "high",
+      "start_on": null,
+      "due_on": "2026-12-30",
+      "estimate_min": 180,
+      "labels": ["urgent-buyer"],
+      "comments": 0,
+      "subtasks": 0,
+      "subtasks_done": 0,
+      "may_edit": true
+    },
+    {
+      "id": "P006-TSK-004",
+      "code": "P006-TSK-004",
+      "title": "Collect pending C-forms",
+      "type": "Task",
+      "assignee": "Sanjay Patil",
+      "status": "todo",
+      "priority": "normal",
+      "start_on": null,
+      "due_on": "2027-01-01",
+      "estimate_min": 120,
+      "labels": ["export"],
+      "comments": 0,
+      "subtasks": 0,
+      "subtasks_done": 0,
+      "may_edit": true
+    },
+    {
+      "id": "P006-TSK-005",
+      "code": "P006-TSK-005",
+      "title": "Reception: courier tracker",
+      "type": "Task",
+      "assignee": "Pooja Shetty",
+      "status": "in_progress",
+      "priority": "low",
+      "start_on": null,
+      "due_on": "2026-12-24",
+      "estimate_min": 60,
+      "labels": ["q1"],
+      "comments": 0,
+      "subtasks": 0,
+      "subtasks_done": 0,
+      "may_edit": true
+    },
+    {
+      "id": "P006-TSK-006",
+      "code": "P006-TSK-006",
+      "title": "Samples dispatch to Singapore",
+      "type": "Task",
+      "assignee": "Rohan Kulkarni",
+      "status": "todo",
+      "priority": "normal",
+      "start_on": null,
+      "due_on": "2026-12-28",
+      "estimate_min": 120,
+      "labels": ["urgent-buyer"],
+      "comments": 0,
+      "subtasks": 0,
+      "subtasks_done": 0,
+      "may_edit": true
+    },
+    {
+      "id": "P007-TSK-001",
+      "code": "P007-TSK-001",
+      "title": "Count stores bin by bin",
+      "type": "Task",
+      "assignee": "Manoj Kumar",
+      "status": "done",
+      "priority": "normal",
+      "start_on": null,
+      "due_on": "2026-11-22",
+      "estimate_min": 600,
+      "labels": ["design"],
+      "comments": 0,
+      "subtasks": 0,
+      "subtasks_done": 0,
+      "may_edit": true
+    },
+    {
+      "id": "P007-TSK-002",
+      "code": "P007-TSK-002",
+      "title": "Variance report",
+      "type": "Task",
+      "assignee": "Sameer Khan",
+      "status": "done",
+      "priority": "normal",
+      "start_on": null,
+      "due_on": "2026-11-27",
+      "estimate_min": 240,
+      "labels": ["export"],
+      "comments": 0,
+      "subtasks": 0,
+      "subtasks_done": 0,
+      "may_edit": true
+    },
+    {
+      "id": "P007-TSK-003",
+      "code": "P007-TSK-003",
+      "title": "Write-off approval",
+      "type": "Task",
+      "assignee": "Faizal Rahman",
+      "status": "done",
+      "priority": "low",
+      "start_on": null,
+      "due_on": "2026-11-28",
+      "estimate_min": 60,
+      "labels": ["design"],
+      "comments": 0,
+      "subtasks": 0,
+      "subtasks_done": 0,
+      "may_edit": true
+    },
+    {
+      "id": "P008-TSK-001",
+      "code": "P008-TSK-001",
+      "title": "List eligible shipping bills",
+      "type": "Task",
+      "assignee": "Joseph Antony",
+      "status": "todo",
+      "priority": "normal",
+      "start_on": null,
+      "due_on": "2027-01-16",
+      "estimate_min": 240,
+      "labels": ["export"],
+      "comments": 0,
+      "subtasks": 0,
+      "subtasks_done": 0,
+      "may_edit": true
+    },
+    {
+      "id": "P008-TSK-002",
+      "code": "P008-TSK-002",
+      "title": "Prepare claim on DGFT portal",
+      "type": "Task",
+      "assignee": "Reshma Krishnan",
+      "status": "todo",
+      "priority": "normal",
+      "start_on": null,
+      "due_on": "2027-01-31",
+      "estimate_min": 360,
+      "labels": ["docs"],
+      "comments": 0,
+      "subtasks": 0,
+      "subtasks_done": 0,
+      "may_edit": true
+    },
+    {
+      "id": "TSK-0017",
+      "code": "TSK-0017",
+      "title": "Renew office internet plan",
+      "type": "Task",
+      "assignee": "Divya Nair",
+      "status": "todo",
+      "priority": "normal",
+      "start_on": null,
+      "due_on": "2026-12-26",
+      "estimate_min": 60,
+      "labels": ["admin"],
+      "comments": 0,
+      "subtasks": 0,
+      "subtasks_done": 0,
+      "may_edit": true
+    },
+    {
+      "id": "TSK-0018",
+      "code": "TSK-0018",
+      "title": "Collect Diwali bonus vouchers list",
+      "type": "Task",
+      "assignee": "Shalini Raj",
+      "status": "done",
+      "priority": "low",
+      "start_on": null,
+      "due_on": "2026-11-12",
+      "estimate_min": 60,
+      "labels": ["admin"],
+      "comments": 0,
+      "subtasks": 0,
+      "subtasks_done": 0,
+      "may_edit": true
+    },
+    {
+      "id": "TSK-0019",
+      "code": "TSK-0019",
+      "title": "Update company letterhead",
+      "type": "Task",
+      "assignee": "Neha Bhat",
+      "status": "in_progress",
+      "priority": "low",
+      "start_on": null,
+      "due_on": "2026-12-25",
+      "estimate_min": 120,
+      "labels": ["admin"],
+      "comments": 0,
+      "subtasks": 0,
+      "subtasks_done": 0,
+      "may_edit": true
+    },
+    {
+      "id": "TSK-0020",
+      "code": "TSK-0020",
+      "title": "Fire safety drill notice",
+      "type": "Task",
+      "assignee": "Divya Nair",
+      "status": "todo",
+      "priority": "normal",
+      "start_on": null,
+      "due_on": "2026-12-30",
+      "estimate_min": 60,
+      "labels": ["admin"],
+      "comments": 0,
+      "subtasks": 0,
+      "subtasks_done": 0,
+      "may_edit": true
     }
   ],
-  "found": 67,
   "board": [
     {
       "id": "P001-TSK-001",
@@ -902,12 +1312,14 @@
       "assignee": "Meera Pillai",
       "status": "done",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-10",
       "estimate_min": 180,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P001-TSK-003",
@@ -917,12 +1329,14 @@
       "assignee": "Meera Pillai",
       "status": "in_progress",
       "priority": "urgent",
+      "start_on": null,
       "due_on": "2026-12-23",
       "estimate_min": 300,
       "labels": ["design"],
       "comments": 0,
-      "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks": 3,
+      "subtasks_done": 1,
+      "may_edit": true
     },
     {
       "id": "P001-TSK-005",
@@ -932,12 +1346,14 @@
       "assignee": "Fathima Noor",
       "status": "in_progress",
       "priority": "high",
+      "start_on": null,
       "due_on": "2026-12-25",
       "estimate_min": 120,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P001-TSK-007",
@@ -947,12 +1363,14 @@
       "assignee": "Meera Pillai",
       "status": "todo",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2026-12-28",
       "estimate_min": 60,
       "labels": ["print"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     },
     {
       "id": "P001-TSK-009",
@@ -962,12 +1380,14 @@
       "assignee": "Fathima Noor",
       "status": "todo",
       "priority": "normal",
+      "start_on": null,
       "due_on": "2027-01-05",
       "estimate_min": 60,
       "labels": ["finance"],
       "comments": 0,
       "subtasks": 0,
-      "subtasks_done": 0
+      "subtasks_done": 0,
+      "may_edit": true
     }
   ],
   "task": {
@@ -975,7 +1395,11 @@
     "code": "P001-TSK-004",
     "title": "Prepare proforma invoice PI-2291",
     "type": "Task",
-    "assignee": { "id": "40128634", "name": "Karthik Iyer", "title": null },
+    "assignee": {
+      "id": "40128634",
+      "name": "Karthik Iyer",
+      "title": null
+    },
     "status": "in_review",
     "priority": "high",
     "due_on": "2026-12-22",
@@ -987,14 +1411,26 @@
         "by": "Rahul Varma",
         "at": "2026-12-21T16:20:00+05:30",
         "words": "@Karthik please use the new Jan price list and add the reefer surcharge line.",
-        "mentions": [{ "id": "Karthik", "name": "Karthik", "said": "Karthik" }]
+        "mentions": [
+          {
+            "id": "Karthik",
+            "name": "Karthik",
+            "said": "Karthik"
+          }
+        ]
       },
       {
         "id": "c1",
         "by": "Karthik Iyer",
         "at": "2026-12-21T17:05:00+05:30",
         "words": "Done. Sent for review. @Meera can you check the HS codes?",
-        "mentions": [{ "id": "Meera", "name": "Meera", "said": "Meera" }]
+        "mentions": [
+          {
+            "id": "Meera",
+            "name": "Meera",
+            "said": "Meera"
+          }
+        ]
       },
       {
         "id": "c2",
@@ -1012,11 +1448,23 @@
     "is_billable": true,
     "is_archived": false,
     "type_id": "Task",
-    "project": { "id": "P001", "code": "P001", "name": "Container booking — Dubai order" },
-    "board": { "id": "Payment", "name": "Payment" },
+    "project": {
+      "id": "P001",
+      "code": "P001",
+      "name": "Container booking — Dubai order"
+    },
+    "board": {
+      "id": "Payment",
+      "name": "Payment"
+    },
     "parent": null,
     "has_hidden_parent": false,
-    "watchers": [{ "id": "40128375", "name": "Rahul Varma" }],
+    "watchers": [
+      {
+        "id": "40128375",
+        "name": "Rahul Varma"
+      }
+    ],
     "files": [
       {
         "id": "f1",
@@ -1041,34 +1489,132 @@
         "was": "in_progress",
         "now_is": "in_review"
       },
-      { "at": "2026-12-22T09:50:00+05:30", "by": "Meera Pillai", "field": "description", "was": null, "now_is": null }
+      {
+        "at": "2026-12-22T09:50:00+05:30",
+        "by": "Meera Pillai",
+        "field": "description",
+        "was": null,
+        "now_is": null
+      }
     ],
     "may_edit": true,
     "may_comment": true,
     "i_watch": false,
     "can_be_mentioned": [
-      { "id": "40128301", "name": "Arjun Menon", "first": "Arjun", "title": "Managing Director" },
-      { "id": "40128338", "name": "Divya Nair", "first": "Divya", "title": "Office Admin" },
-      { "id": "40128375", "name": "Rahul Varma", "first": "Rahul", "title": "Sales Manager" },
-      { "id": "40128412", "name": "Sneha Kurian", "first": "Sneha", "title": "Purchase Manager" },
-      { "id": "40128449", "name": "Thomas Mathew", "first": "Thomas", "title": "Accounts Manager" },
-      { "id": "40128486", "name": "Faizal Rahman", "first": "Faizal", "title": "Logistics Manager" },
-      { "id": "40128523", "name": "Priya Deshpande", "first": "Priya", "title": "Branch Manager, Mumbai" },
-      { "id": "40128560", "name": "Anil Joseph", "first": "Anil", "title": "Internal Auditor" },
-      { "id": "40128597", "name": "Meera Pillai", "first": "Meera", "title": "Senior Sales Executive" },
-      { "id": "40128634", "name": "Karthik Iyer", "first": "Karthik", "title": "Sales Executive" },
-      { "id": "40128671", "name": "Nikhil Das", "first": "Nikhil", "title": "Sales Executive" },
-      { "id": "40128708", "name": "Fathima Noor", "first": "Fathima", "title": "Sales Executive" }
+      {
+        "id": "40128301",
+        "name": "Arjun Menon",
+        "first": "Arjun",
+        "title": "Managing Director"
+      },
+      {
+        "id": "40128338",
+        "name": "Divya Nair",
+        "first": "Divya",
+        "title": "Office Admin"
+      },
+      {
+        "id": "40128375",
+        "name": "Rahul Varma",
+        "first": "Rahul",
+        "title": "Sales Manager"
+      },
+      {
+        "id": "40128412",
+        "name": "Sneha Kurian",
+        "first": "Sneha",
+        "title": "Purchase Manager"
+      },
+      {
+        "id": "40128449",
+        "name": "Thomas Mathew",
+        "first": "Thomas",
+        "title": "Accounts Manager"
+      },
+      {
+        "id": "40128486",
+        "name": "Faizal Rahman",
+        "first": "Faizal",
+        "title": "Logistics Manager"
+      },
+      {
+        "id": "40128523",
+        "name": "Priya Deshpande",
+        "first": "Priya",
+        "title": "Branch Manager, Mumbai"
+      },
+      {
+        "id": "40128560",
+        "name": "Anil Joseph",
+        "first": "Anil",
+        "title": "Internal Auditor"
+      },
+      {
+        "id": "40128597",
+        "name": "Meera Pillai",
+        "first": "Meera",
+        "title": "Senior Sales Executive"
+      },
+      {
+        "id": "40128634",
+        "name": "Karthik Iyer",
+        "first": "Karthik",
+        "title": "Sales Executive"
+      },
+      {
+        "id": "40128671",
+        "name": "Nikhil Das",
+        "first": "Nikhil",
+        "title": "Sales Executive"
+      },
+      {
+        "id": "40128708",
+        "name": "Fathima Noor",
+        "first": "Fathima",
+        "title": "Sales Executive"
+      }
     ],
     "can_be_parent": [
-      { "id": "P001-TSK-001", "code": "P001-TSK-001", "title": "Confirm order quantity with buyer" },
-      { "id": "P001-TSK-002", "code": "P001-TSK-002", "title": "Get freight quotes from 3 forwarders" },
-      { "id": "P001-TSK-003", "code": "P001-TSK-003", "title": "Book 2 × 40 ft reefer containers" },
-      { "id": "P001-TSK-005", "code": "P001-TSK-005", "title": "Collect 30% advance payment" },
-      { "id": "P001-TSK-006", "code": "P001-TSK-006", "title": "Arrange cargo insurance" },
-      { "id": "P001-TSK-007", "code": "P001-TSK-007", "title": "Confirm stuffing date with warehouse" },
-      { "id": "P001-TSK-008", "code": "P001-TSK-008", "title": "Send shipment schedule to buyer" },
-      { "id": "P001-TSK-009", "code": "P001-TSK-009", "title": "Follow up balance payment" }
+      {
+        "id": "P001-TSK-001",
+        "code": "P001-TSK-001",
+        "title": "Confirm order quantity with buyer"
+      },
+      {
+        "id": "P001-TSK-002",
+        "code": "P001-TSK-002",
+        "title": "Get freight quotes from 3 forwarders"
+      },
+      {
+        "id": "P001-TSK-003",
+        "code": "P001-TSK-003",
+        "title": "Book 2 × 40 ft reefer containers"
+      },
+      {
+        "id": "P001-TSK-005",
+        "code": "P001-TSK-005",
+        "title": "Collect 30% advance payment"
+      },
+      {
+        "id": "P001-TSK-006",
+        "code": "P001-TSK-006",
+        "title": "Arrange cargo insurance"
+      },
+      {
+        "id": "P001-TSK-007",
+        "code": "P001-TSK-007",
+        "title": "Confirm stuffing date with warehouse"
+      },
+      {
+        "id": "P001-TSK-008",
+        "code": "P001-TSK-008",
+        "title": "Send shipment schedule to buyer"
+      },
+      {
+        "id": "P001-TSK-009",
+        "code": "P001-TSK-009",
+        "title": "Follow up balance payment"
+      }
     ]
   },
   "choices": {
@@ -1082,122 +1628,670 @@
         "code": "P001",
         "name": "Container booking — Dubai order",
         "boards": [
-          { "id": "Booking", "name": "Booking" },
-          { "id": "Payment", "name": "Payment" }
+          {
+            "id": "Booking",
+            "name": "Booking"
+          },
+          {
+            "id": "Payment",
+            "name": "Payment"
+          }
         ]
       },
       {
         "id": "P009",
         "code": "P009",
         "name": "Dubai order — documents",
-        "boards": [{ "id": "Documents", "name": "Documents" }]
+        "boards": [
+          {
+            "id": "Documents",
+            "name": "Documents"
+          }
+        ]
       },
       {
         "id": "P002",
         "code": "P002",
         "name": "Supplier onboarding — spice growers",
-        "boards": [{ "id": "Onboarding", "name": "Onboarding" }]
+        "boards": [
+          {
+            "id": "Onboarding",
+            "name": "Onboarding"
+          }
+        ]
       },
       {
         "id": "P003",
         "code": "P003",
         "name": "Monthly GST filing — December",
-        "boards": [{ "id": "Filing", "name": "Filing" }]
+        "boards": [
+          {
+            "id": "Filing",
+            "name": "Filing"
+          }
+        ]
       },
       {
         "id": "P004",
         "code": "P004",
         "name": "Trade fair catalogue 2027",
         "boards": [
-          { "id": "Design", "name": "Design" },
-          { "id": "Print", "name": "Print" }
+          {
+            "id": "Design",
+            "name": "Design"
+          },
+          {
+            "id": "Print",
+            "name": "Print"
+          }
         ]
       },
       {
         "id": "P005",
         "code": "P005",
         "name": "Rotterdam shipment — cashew lot 14",
-        "boards": [{ "id": "Shipment", "name": "Shipment" }]
+        "boards": [
+          {
+            "id": "Shipment",
+            "name": "Shipment"
+          }
+        ]
       },
       {
         "id": "P006",
         "code": "P006",
         "name": "Mumbai key accounts — Q1 plan",
-        "boards": [{ "id": "Accounts", "name": "Accounts" }]
+        "boards": [
+          {
+            "id": "Accounts",
+            "name": "Accounts"
+          }
+        ]
       },
       {
         "id": "P007",
         "code": "P007",
         "name": "Warehouse stock audit — Q3",
-        "boards": [{ "id": "Audit", "name": "Audit" }]
+        "boards": [
+          {
+            "id": "Audit",
+            "name": "Audit"
+          }
+        ]
       },
       {
         "id": "P008",
         "code": "P008",
         "name": "Export incentive claims (RoDTEP)",
-        "boards": [{ "id": "Claims", "name": "Claims" }]
+        "boards": [
+          {
+            "id": "Claims",
+            "name": "Claims"
+          }
+        ]
       }
     ],
     "people": [
-      { "id": "40128301", "name": "Arjun Menon" },
-      { "id": "40128338", "name": "Divya Nair" },
-      { "id": "40128375", "name": "Rahul Varma" },
-      { "id": "40128412", "name": "Sneha Kurian" },
-      { "id": "40128449", "name": "Thomas Mathew" },
-      { "id": "40128486", "name": "Faizal Rahman" },
-      { "id": "40128523", "name": "Priya Deshpande" },
-      { "id": "40128560", "name": "Anil Joseph" },
-      { "id": "40128597", "name": "Meera Pillai" },
-      { "id": "40128634", "name": "Karthik Iyer" },
-      { "id": "40128671", "name": "Nikhil Das" },
-      { "id": "40128708", "name": "Fathima Noor" },
-      { "id": "40128745", "name": "Ayesha Siddiqui" },
-      { "id": "40128782", "name": "Rohan Kulkarni" },
-      { "id": "40128819", "name": "Vishnu Prasad" },
-      { "id": "40128856", "name": "Lakshmi Menon" },
-      { "id": "40128893", "name": "Sameer Khan" },
-      { "id": "40128930", "name": "Joseph Antony" },
-      { "id": "40128967", "name": "Reshma Krishnan" },
-      { "id": "40129004", "name": "Sanjay Patil" },
-      { "id": "40129041", "name": "Anjali Thomas" },
-      { "id": "40129078", "name": "Ravi Shankar" },
-      { "id": "40129115", "name": "Suresh Babu" },
-      { "id": "40129189", "name": "Biju George" },
-      { "id": "40129226", "name": "Shalini Raj" },
-      { "id": "40129263", "name": "Aditya Rao" },
-      { "id": "40129300", "name": "Neha Bhat" },
-      { "id": "40129337", "name": "Pooja Shetty" },
-      { "id": "40129374", "name": "Deepak Nambiar" }
+      {
+        "id": "40128301",
+        "name": "Arjun Menon"
+      },
+      {
+        "id": "40128338",
+        "name": "Divya Nair"
+      },
+      {
+        "id": "40128375",
+        "name": "Rahul Varma"
+      },
+      {
+        "id": "40128412",
+        "name": "Sneha Kurian"
+      },
+      {
+        "id": "40128449",
+        "name": "Thomas Mathew"
+      },
+      {
+        "id": "40128486",
+        "name": "Faizal Rahman"
+      },
+      {
+        "id": "40128523",
+        "name": "Priya Deshpande"
+      },
+      {
+        "id": "40128560",
+        "name": "Anil Joseph"
+      },
+      {
+        "id": "40128597",
+        "name": "Meera Pillai"
+      },
+      {
+        "id": "40128634",
+        "name": "Karthik Iyer"
+      },
+      {
+        "id": "40128671",
+        "name": "Nikhil Das"
+      },
+      {
+        "id": "40128708",
+        "name": "Fathima Noor"
+      },
+      {
+        "id": "40128745",
+        "name": "Ayesha Siddiqui"
+      },
+      {
+        "id": "40128782",
+        "name": "Rohan Kulkarni"
+      },
+      {
+        "id": "40128819",
+        "name": "Vishnu Prasad"
+      },
+      {
+        "id": "40128856",
+        "name": "Lakshmi Menon"
+      },
+      {
+        "id": "40128893",
+        "name": "Sameer Khan"
+      },
+      {
+        "id": "40128930",
+        "name": "Joseph Antony"
+      },
+      {
+        "id": "40128967",
+        "name": "Reshma Krishnan"
+      },
+      {
+        "id": "40129004",
+        "name": "Sanjay Patil"
+      },
+      {
+        "id": "40129041",
+        "name": "Anjali Thomas"
+      },
+      {
+        "id": "40129078",
+        "name": "Ravi Shankar"
+      },
+      {
+        "id": "40129115",
+        "name": "Suresh Babu"
+      },
+      {
+        "id": "40129189",
+        "name": "Biju George"
+      },
+      {
+        "id": "40129226",
+        "name": "Shalini Raj"
+      },
+      {
+        "id": "40129263",
+        "name": "Aditya Rao"
+      },
+      {
+        "id": "40129300",
+        "name": "Neha Bhat"
+      },
+      {
+        "id": "40129337",
+        "name": "Pooja Shetty"
+      },
+      {
+        "id": "40129374",
+        "name": "Deepak Nambiar"
+      }
     ],
     "types": [
-      { "id": "Task", "name": "Task" },
-      { "id": "Subtask", "name": "Subtask" },
-      { "id": "Milestone", "name": "Milestone" },
-      { "id": "Shipment", "name": "Shipment" },
-      { "id": "Document", "name": "Document" }
+      {
+        "id": "Task",
+        "name": "Task"
+      },
+      {
+        "id": "Subtask",
+        "name": "Subtask"
+      },
+      {
+        "id": "Milestone",
+        "name": "Milestone"
+      },
+      {
+        "id": "Shipment",
+        "name": "Shipment"
+      },
+      {
+        "id": "Document",
+        "name": "Document"
+      }
     ],
     "clients": [
-      { "id": "CL-01", "name": "Gulf Harbour Foods LLC" },
-      { "id": "CL-02", "name": "Van der Berg Imports BV" },
-      { "id": "CL-03", "name": "Pacific Spice Traders Pte Ltd" },
-      { "id": "CL-04", "name": "Demo Exports (internal)" }
+      {
+        "id": "CL-01",
+        "name": "Gulf Harbour Foods LLC"
+      },
+      {
+        "id": "CL-02",
+        "name": "Van der Berg Imports BV"
+      },
+      {
+        "id": "CL-03",
+        "name": "Pacific Spice Traders Pte Ltd"
+      },
+      {
+        "id": "CL-04",
+        "name": "Demo Exports (internal)"
+      }
     ],
     "teams": [
-      { "id": "leadership", "name": "Leadership" },
-      { "id": "sales", "name": "Sales" },
-      { "id": "purchase", "name": "Purchase" },
-      { "id": "accounts", "name": "Accounts" },
-      { "id": "logistics", "name": "Logistics" },
-      { "id": "mumbai", "name": "Mumbai" },
-      { "id": "creative", "name": "Creative" }
+      {
+        "id": "leadership",
+        "name": "Leadership"
+      },
+      {
+        "id": "sales",
+        "name": "Sales"
+      },
+      {
+        "id": "purchase",
+        "name": "Purchase"
+      },
+      {
+        "id": "accounts",
+        "name": "Accounts"
+      },
+      {
+        "id": "logistics",
+        "name": "Logistics"
+      },
+      {
+        "id": "mumbai",
+        "name": "Mumbai"
+      },
+      {
+        "id": "creative",
+        "name": "Creative"
+      }
     ],
     "owners": [
-      { "id": "40128375", "name": "Rahul Varma" },
-      { "id": "40128412", "name": "Sneha Kurian" },
-      { "id": "40128449", "name": "Thomas Mathew" },
-      { "id": "40128486", "name": "Faizal Rahman" },
-      { "id": "40128523", "name": "Priya Deshpande" }
+      {
+        "id": "40128375",
+        "name": "Rahul Varma"
+      },
+      {
+        "id": "40128412",
+        "name": "Sneha Kurian"
+      },
+      {
+        "id": "40128449",
+        "name": "Thomas Mathew"
+      },
+      {
+        "id": "40128486",
+        "name": "Faizal Rahman"
+      },
+      {
+        "id": "40128523",
+        "name": "Priya Deshpande"
+      }
     ],
     "next_code": "P010"
+  },
+  "home": {
+    "today": "2026-12-22",
+    "projects": 9,
+    "active": 7,
+    "completed": 1,
+    "on_hold": 1,
+    "overdue_projects": 1,
+    "tasks": 67,
+    "done": 13,
+    "people": 27,
+    "due_this_week": 29,
+    "overdue": 1,
+    "listed": [
+      {
+        "code": "P001",
+        "name": "Container booking — Dubai order",
+        "is_sub": false,
+        "owner": "Rahul Varma",
+        "status": "active",
+        "tasks": 9,
+        "done": 2,
+        "due_on": "2027-01-05"
+      },
+      {
+        "code": "P009",
+        "name": "Dubai order — documents",
+        "is_sub": true,
+        "owner": "Faizal Rahman",
+        "status": "active",
+        "tasks": 5,
+        "done": 1,
+        "due_on": "2027-01-02"
+      },
+      {
+        "code": "P002",
+        "name": "Supplier onboarding — spice growers",
+        "is_sub": false,
+        "owner": "Sneha Kurian",
+        "status": "active",
+        "tasks": 7,
+        "done": 1,
+        "due_on": "2026-12-31"
+      },
+      {
+        "code": "P003",
+        "name": "Monthly GST filing — December",
+        "is_sub": false,
+        "owner": "Thomas Mathew",
+        "status": "active",
+        "tasks": 6,
+        "done": 0,
+        "due_on": "2027-01-11"
+      },
+      {
+        "code": "P004",
+        "name": "Trade fair catalogue 2027",
+        "is_sub": false,
+        "owner": "Rahul Varma",
+        "status": "active",
+        "tasks": 19,
+        "done": 3,
+        "due_on": "2027-01-15"
+      },
+      {
+        "code": "P005",
+        "name": "Rotterdam shipment — cashew lot 14",
+        "is_sub": false,
+        "owner": "Faizal Rahman",
+        "status": "active",
+        "tasks": 6,
+        "done": 1,
+        "due_on": "2026-12-28"
+      },
+      {
+        "code": "P006",
+        "name": "Mumbai key accounts — Q1 plan",
+        "is_sub": false,
+        "owner": "Priya Deshpande",
+        "status": "active",
+        "tasks": 6,
+        "done": 1,
+        "due_on": "2027-01-31"
+      },
+      {
+        "code": "P007",
+        "name": "Warehouse stock audit — Q3",
+        "is_sub": false,
+        "owner": "Faizal Rahman",
+        "status": "completed",
+        "tasks": 3,
+        "done": 3,
+        "due_on": "2026-11-30"
+      },
+      {
+        "code": "P008",
+        "name": "Export incentive claims (RoDTEP)",
+        "is_sub": false,
+        "owner": "Thomas Mathew",
+        "status": "on_hold",
+        "tasks": 2,
+        "done": 0,
+        "due_on": "2027-02-20"
+      }
+    ],
+    "upcoming": [
+      {
+        "code": "P001-TSK-004",
+        "title": "Prepare proforma invoice PI-2291",
+        "due_on": "2026-12-22",
+        "assignee": "Karthik Iyer"
+      },
+      {
+        "code": "P004-TSK-001",
+        "title": "Catalogue cover design",
+        "due_on": "2026-12-22",
+        "assignee": "Aditya Rao"
+      },
+      {
+        "code": "P005-TSK-002",
+        "title": "Container stuffing supervision",
+        "due_on": "2026-12-22",
+        "assignee": "Suresh Babu"
+      },
+      {
+        "code": "P005-TSK-003",
+        "title": "Quality check — cashew lot 14",
+        "due_on": "2026-12-22",
+        "assignee": "Biju George"
+      },
+      {
+        "code": "P001-TSK-003",
+        "title": "Book 2 × 40 ft reefer containers",
+        "due_on": "2026-12-23",
+        "assignee": "Meera Pillai"
+      },
+      {
+        "code": "P009-TSK-003",
+        "title": "Certificate of origin",
+        "due_on": "2026-12-23",
+        "assignee": "Anjali Thomas"
+      },
+      {
+        "code": "P003-TSK-006",
+        "title": "Bank reconciliation — December",
+        "due_on": "2026-12-23",
+        "assignee": "Joseph Antony"
+      },
+      {
+        "code": "P005-TSK-006",
+        "title": "Weighbridge slips upload",
+        "due_on": "2026-12-23",
+        "assignee": "Deepak Nambiar"
+      }
+    ],
+    "late": [
+      {
+        "code": "P002-TSK-007",
+        "title": "Supplier payment terms memo",
+        "due_on": "2026-12-21",
+        "assignee": "Vishnu Prasad"
+      }
+    ]
+  },
+  "mine": {
+    "found": 7,
+    "today": "2026-12-22",
+    "counts": {
+      "open": 7,
+      "watching": 0,
+      "favourites": 0,
+      "done": 1
+    },
+    "tasks": [
+      {
+        "id": "P004-TSK-003",
+        "code": "P004-TSK-003",
+        "title": "Write product descriptions",
+        "status": "in_progress",
+        "priority": "normal",
+        "due_on": "2026-12-27",
+        "project": "Trade fair catalogue 2027",
+        "is_favourite": false
+      },
+      {
+        "id": "P004-TSK-005",
+        "code": "P004-TSK-005",
+        "title": "Short product reel for social",
+        "status": "todo",
+        "priority": "normal",
+        "due_on": "2027-01-03",
+        "project": "Trade fair catalogue 2027",
+        "is_favourite": false
+      },
+      {
+        "id": "P004-TSK-007",
+        "code": "P004-TSK-007",
+        "title": "Translate catalogue to Arabic",
+        "status": "todo",
+        "priority": "low",
+        "due_on": "2027-01-11",
+        "project": "Trade fair catalogue 2027",
+        "is_favourite": false
+      },
+      {
+        "id": "P004-TSK-012",
+        "code": "P004-TSK-012",
+        "title": "Social media teaser posts",
+        "status": "in_progress",
+        "priority": "normal",
+        "due_on": "2026-12-25",
+        "project": "Trade fair catalogue 2027",
+        "is_favourite": false
+      },
+      {
+        "id": "P004-TSK-014",
+        "code": "P004-TSK-014",
+        "title": "Visitor feedback form",
+        "status": "todo",
+        "priority": "low",
+        "due_on": "2027-01-09",
+        "project": "Trade fair catalogue 2027",
+        "is_favourite": false
+      },
+      {
+        "id": "P004-TSK-015",
+        "code": "P004-TSK-015",
+        "title": "QR code landing page copy",
+        "status": "todo",
+        "priority": "low",
+        "due_on": "2027-01-07",
+        "project": "Trade fair catalogue 2027",
+        "is_favourite": false
+      },
+      {
+        "id": "TSK-0019",
+        "code": "TSK-0019",
+        "title": "Update company letterhead",
+        "status": "in_progress",
+        "priority": "low",
+        "due_on": "2026-12-25",
+        "project": null,
+        "is_favourite": false
+      }
+    ],
+    "projects": [
+      {
+        "code": "P004",
+        "name": "Trade fair catalogue 2027"
+      }
+    ]
+  },
+  "search": {
+    "people": {
+      "found": 8,
+      "listed": [
+        {
+          "name": "Rahul Varma",
+          "number": "40128375",
+          "title": "Sales Manager",
+          "is_monitored": true
+        },
+        {
+          "name": "Faizal Rahman",
+          "number": "40128486",
+          "title": "Logistics Manager",
+          "is_monitored": true
+        },
+        {
+          "name": "Priya Deshpande",
+          "number": "40128523",
+          "title": "Branch Manager, Mumbai",
+          "is_monitored": true
+        },
+        {
+          "name": "Meera Pillai",
+          "number": "40128597",
+          "title": "Senior Sales Executive",
+          "is_monitored": true
+        },
+        {
+          "name": "Vishnu Prasad",
+          "number": "40128819",
+          "title": "Purchase Executive",
+          "is_monitored": true
+        },
+        {
+          "name": "Ravi Shankar",
+          "number": "40129078",
+          "title": "Documentation Executive",
+          "is_monitored": true
+        },
+        {
+          "name": "Shalini Raj",
+          "number": "40129226",
+          "title": "Front Desk Executive",
+          "is_monitored": true
+        },
+        {
+          "name": "Aditya Rao",
+          "number": "40129263",
+          "title": "Graphic Designer",
+          "is_monitored": true
+        }
+      ]
+    },
+    "pcs": {
+      "found": 0,
+      "listed": []
+    },
+    "tasks": {
+      "found": 9,
+      "listed": [
+        {
+          "code": "P001-TSK-006",
+          "title": "Arrange cargo insurance"
+        },
+        {
+          "code": "P009-TSK-002",
+          "title": "Draft bill of lading"
+        },
+        {
+          "code": "P002-TSK-003",
+          "title": "Visit and grade samples"
+        },
+        {
+          "code": "P003-TSK-002",
+          "title": "GSTR-1 draft"
+        },
+        {
+          "code": "P003-TSK-004",
+          "title": "Mumbai branch invoices upload"
+        },
+        {
+          "code": "P004-TSK-007",
+          "title": "Translate catalogue to Arabic"
+        },
+        {
+          "code": "P004-TSK-010",
+          "title": "Trade fair badge list"
+        },
+        {
+          "code": "P004-TSK-017",
+          "title": "Brand colour check on proofs"
+        },
+        {
+          "code": "P006-TSK-005",
+          "title": "Reception: courier tracker"
+        }
+      ]
+    }
   }
 }

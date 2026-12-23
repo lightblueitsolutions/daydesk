@@ -119,14 +119,27 @@ function Head({ task }: { task: Task }) {
         ) : (
           task.may_edit &&
           !task.is_archived && (
-            <Button
-              look="main"
-              icon="check"
-              disabled={saving}
-              onClick={() => save(() => moveTask(task.id, task.code, "done"), `${task.code} completed`)}
-            >
-              Complete
-            </Button>
+            <>
+              {task.status === "todo" && (
+                <Button
+                  icon="play"
+                  disabled={saving}
+                  onClick={() =>
+                    save(() => moveTask(task.id, task.code, "in_progress"), `${task.code} → ${statuses.in_progress[0]}`)
+                  }
+                >
+                  Start
+                </Button>
+              )}
+              <Button
+                look="main"
+                icon="check"
+                disabled={saving}
+                onClick={() => save(() => moveTask(task.id, task.code, "done"), `${task.code} completed`)}
+              >
+                Complete
+              </Button>
+            </>
           )
         )
       }

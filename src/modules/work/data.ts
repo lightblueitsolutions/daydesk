@@ -3,7 +3,20 @@ import "server-only";
 import { cache } from "react";
 import { asPerson, run } from "@/lib/database/clients";
 import { getMe } from "@/modules/me/data";
-import type { Choices, Filter, Project, ProjectsPage, Task, TasksPage, WorkMenu } from "./work";
+import {
+  onABoard,
+  onAPage,
+  type Choices,
+  type Look,
+  type MyTab,
+  type MyWork,
+  type Project,
+  type ProjectsPage,
+  type Task,
+  type TasksPage,
+  type WorkHome,
+  type WorkMenu,
+} from "./work";
 
 /** What the Work menu holds. Nothing for someone without a Work login. */
 export const getWorkMenu = cache(async () => run<WorkMenu | null>(await asPerson(), "work_menu"));
@@ -19,15 +32,22 @@ export const getProjects = async (page: number) => run<ProjectsPage>(await asPer
 /** One project by its code. Nothing when the person may not see it. */
 export const getProject = async (called: string) => run<Project | null>(await asPerson(), "project_page", { called });
 
-export const getTasks = async (asked: { show: Filter; page: number; project?: string; board?: string }) =>
+export const getHome = async () => run<WorkHome>(await asPerson(), "work_home");
+
+export const getMyWork = async (asked: { tab: MyTab; page: number }) => run<MyWork>(await asPerson(), "my_work", asked);
+
+export const getTasks = async (asked: Look & { project?: string }) =>
   run<TasksPage>(await asPerson(), "tasks_page", {
     show: asked.show,
     page: asked.page,
     in_project: asked.project ?? null,
     on_board: asked.board ?? null,
+    per_page: asked.view === "board" ? onABoard : onAPage,
+    // Finished tasks would push the open ones off the first page, and stretch the dates of the Gantt view.
+    open_first: asked.view === "board" || asked.view === "gantt",
   });
 
 /** One task by its ID. Nothing when the person may not see it. */
 export const getTask = async (called: string) => run<Task | null>(await asPerson(), "task_page", { called });
 
-export const getChoices = async () => run<Choices>(await asPerson(), "work_choices");
+export const getChoices = cache(async () => run<Choices>(await asPerson(), "work_choices"));

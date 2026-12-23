@@ -44,7 +44,14 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         ]
       : []),
     ...(work
-      ? [{ key: "work", label: "Work", icon: "board" as const, href: `${siteAddress("work", host)}/work-projects` }]
+      ? [
+          {
+            key: "work",
+            label: "Work",
+            icon: "board" as const,
+            href: `${siteAddress("work", host)}${mayMonitor ? "/work-home" : "/work-my"}`,
+          },
+        ]
       : []),
   ];
   const reminders: FrameProps["reminders"] = [

@@ -1,8 +1,10 @@
 "use client";
 
+import { Icon, type IconName } from "./icon";
+
 type Props<Value extends string> = {
   label: string;
-  options: readonly (readonly [Value, string])[];
+  options: readonly (readonly [Value, string, IconName?])[];
   chosen: Value;
   choose: (value: Value) => void;
 };
@@ -10,7 +12,7 @@ type Props<Value extends string> = {
 type Choice<Value extends string> = Omit<Props<Value>, "chosen"> & { chosen: Value | undefined };
 
 const buttons = <Value extends string>({ options, chosen, choose }: Choice<Value>, chip = "") =>
-  options.map(([value, words]) => (
+  options.map(([value, words, icon]) => (
     <button
       key={value}
       type="button"
@@ -18,6 +20,8 @@ const buttons = <Value extends string>({ options, chosen, choose }: Choice<Value
       aria-pressed={value === chosen}
       onClick={() => choose(value)}
     >
+      {icon && <Icon name={icon} size={14} />}
+      {icon && " "}
       {words}
     </button>
   ));

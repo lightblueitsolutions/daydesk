@@ -28,7 +28,7 @@ test("everyone in a locked company sees the lock page and nothing else, until it
   const customer = await lockedCustomer();
   const person = await customer.add("employee");
   await signIn(page, person.username);
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/work-my");
   await customer.lock();
   for (const address of ["/me-profile", "/", "/sign-in"]) {
     await page.goto(address);
@@ -46,7 +46,7 @@ test("everyone in a locked company sees the lock page and nothing else, until it
   await expect(page).toHaveURL("/locked");
   await customer.unlock();
   await page.reload();
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/work-my");
 });
 
 test("someone inside DayDesk when the company is locked is led to the lock page by the next link", async ({ page }) => {

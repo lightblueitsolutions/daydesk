@@ -20,7 +20,17 @@ import { PersonDay } from "@/modules/activity/person";
 import { TypingHead, TypingList } from "@/modules/activity/typing";
 import {
   demoBoard,
+  allDemoTasks,
   demoChoices as workChoices,
+  demoFound,
+  demoHome,
+  demoMine,
+  emptyHome,
+  ganttTasks,
+  nothingFound,
+  noWork,
+  oddTasks,
+  quietHome,
   demoProject,
   demoProjects,
   demoTask,
@@ -33,7 +43,13 @@ import {
 import { OneProject } from "@/modules/work/project";
 import { ProjectList, ProjectsHead } from "@/modules/work/projects";
 import { OneTask } from "@/modules/work/task";
-import { AllTasksHead, TaskList } from "@/modules/work/tasks";
+import { AllTasksHead } from "@/modules/work/tasks";
+import { Home, HomeHead } from "@/modules/work/home";
+import { MyTasks, MyWorkHead } from "@/modules/work/mine";
+import { TaskViews } from "@/modules/work/views";
+import { Results, SearchHead } from "@/modules/search/results";
+import type { SearchResults } from "@/modules/search/search";
+import type { TasksPage, View } from "@/modules/work/work";
 import type { Wall } from "@/modules/live/live";
 import { LiveHead, LiveWall } from "@/modules/live/page";
 import { AllPcsHead } from "@/modules/pcs/head";
@@ -248,7 +264,45 @@ const task = (page: ReactNode, title = demoTask.code): Scene => ({
   page,
 });
 
-const inWork = { show: "all", page: 1, choices: workChoices } as const;
+const tasksAs = (view: View, list: TasksPage, show: "all" | "mine" = "all") =>
+  allTasks(<TaskViews list={list} look={{ view, show }} place={{ path: "/work-tasks" }} choices={workChoices} />);
+const inProject = { look: { view: "board", show: "all" }, choices: workChoices } as const;
+
+const workHome = (state: ReactNode, projects: number): Scene => ({
+  module: "work",
+  menu: "work",
+  place: { trail: [], title: "Work dashboard", link: "/work-home" },
+  page: (
+    <>
+      <HomeHead projects={projects} choices={workChoices} />
+      {state}
+    </>
+  ),
+});
+
+const myWork = (state: ReactNode, open: number): Scene => ({
+  module: "work",
+  menu: "work",
+  place: { trail: [], title: "My Work", link: "/work-my" },
+  page: (
+    <>
+      <MyWorkHead day="Tue 22 Dec" open={open} choices={workChoices} />
+      {state}
+    </>
+  ),
+});
+
+const search = (words: string, results: SearchResults, rights = ["monitoring.view"]): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "Search" },
+  page: (
+    <>
+      <SearchHead words={words} results={results} />
+      <Results results={results} rights={rights} />
+    </>
+  ),
+});
 
 const scenes: Record<string, Scene> = {
   subscription: {
@@ -343,26 +397,38 @@ const scenes: Record<string, Scene> = {
     place: { trail: ["Settings", "Master Settings"], title: "Teams", link: "/set-teams" },
     page: <Teams create={createTeam} />,
   },
-  work: {
-    module: "work",
-    menu: "work",
-    place: { trail: [], title: "Work dashboard", link: "/work-home" },
-    page: <PageHead title="Work dashboard" />,
-  },
+  work: workHome(<Home home={demoHome} choices={workChoices} />, demoHome.projects),
+  "work-loading": workHome(<LoadingState />, demoHome.projects),
+  "work-empty": workHome(<Home home={emptyHome} choices={workChoices} />, 0),
+  "work-quiet": workHome(<Home home={quietHome} />, 0),
+  "work-error": workHome(<FailedState text="Couldn't load the dashboard." />, demoHome.projects),
+  mine: myWork(<MyTasks mine={demoMine} tab="open" page={1} />, demoMine.counts.open),
+  "mine-loading": myWork(<LoadingState />, demoMine.counts.open),
+  "mine-empty": myWork(<MyTasks mine={noWork} tab="open" page={1} />, 0),
+  "mine-none": myWork(<MyTasks mine={{ ...demoMine, found: 0, tasks: [] }} tab="watching" page={1} />, 7),
+  "mine-error": myWork(<FailedState />, demoMine.counts.open),
+  search: search("ra", demoFound),
+  "search-none": search("no such thing", nothingFound),
+  "search-tasks": search("ra", { people: null, pcs: null, tasks: demoFound.tasks }, []),
   projects: projects(<ProjectList list={demoProjects} page={1} today="2026-12-22" choices={workChoices} />),
   "projects-loading": projects(<LoadingState />),
   "projects-empty": projects(<ProjectList list={noProjects} page={1} today="2026-12-22" choices={workChoices} />),
   "projects-error": projects(<FailedState text="Couldn't load projects." />, true),
-  tasks: allTasks(<TaskList {...inWork} list={demoTasks} place={{ path: "/work-tasks" }} />),
+  tasks: tasksAs("list", demoTasks),
+  "tasks-board": tasksAs("board", allDemoTasks),
+  "tasks-table": tasksAs("table", demoTasks),
+  "tasks-gantt": tasksAs("gantt", ganttTasks),
+  "tasks-odd-board": tasksAs("board", oddTasks),
+  "tasks-odd-gantt": tasksAs("gantt", oddTasks),
   "tasks-loading": allTasks(<LoadingState />),
-  "tasks-empty": allTasks(<TaskList {...inWork} list={noTasks} place={{ path: "/work-tasks" }} />),
-  "tasks-none-match": allTasks(<TaskList {...inWork} show="mine" list={noTasks} place={{ path: "/work-tasks" }} />),
+  "tasks-empty": tasksAs("board", noTasks),
+  "tasks-none-match": tasksAs("board", noTasks, "mine"),
   "tasks-error": allTasks(<FailedState text="Couldn't load tasks." />, true),
-  project: project(<OneProject {...inWork} project={demoProject} board="Booking" list={demoBoard} />),
-  "project-empty": project(<OneProject {...inWork} project={newProject} board="Booking" list={noTasks} />),
+  project: project(<OneProject {...inProject} project={demoProject} board="Booking" list={demoBoard} />),
+  "project-empty": project(<OneProject {...inProject} project={newProject} board="Booking" list={noTasks} />),
   "project-archived": project(
     <OneProject
-      {...inWork}
+      {...inProject}
       project={{ ...demoProject, is_archived: true, may_add: false }}
       board="Booking"
       list={demoBoard}

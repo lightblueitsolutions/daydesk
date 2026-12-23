@@ -7,7 +7,16 @@ import { getWords } from "@/modules/company/mine";
 import { change } from "@/modules/settings/server";
 import { failed, wayBack, words } from "@/modules/sign-in/server";
 import type { SaveResult } from "@/ui/form";
-import { boardsAsSent, hoursToMinutes, onlyChanged, type projectBoxes, type Status, type taskBoxes } from "./work";
+import {
+  boardsAsSent,
+  hoursToMinutes,
+  onlyChanged,
+  tasksAddress,
+  type Look,
+  type projectBoxes,
+  type Status,
+  type taskBoxes,
+} from "./work";
 
 type Refusals = NonNullable<Parameters<typeof change>[3]>;
 
@@ -157,6 +166,7 @@ export async function addTask(id: string, typed: FormData): Promise<Added> {
         priority: words(typed, "priority"),
         due_in: picked(typed, "due_in"),
         estimate_min: estimate,
+        ...(typed.has("status") && { status: words(typed, "status") }),
       },
     },
     await taskRefusals(),
@@ -234,6 +244,39 @@ export const watchTask = async (id: string, code: string, watching: boolean) =>
   changeTask(code, "task_watch", { task_id: id, watching });
 export const archiveTask = async (id: string, code: string, archived: boolean) =>
   changeTask(code, "task_archive", { task_id: id, archived });
+
+export const markFavourite = async (id: string, favourite: boolean): Promise<SaveResult> => {
+  const saved = await change("/work-my", "task_favourite", { task_id: id, favourite });
+  return saved.ok ? { ok: true } : saved;
+};
+
+/** Keeps the way a list of tasks looks now. The same name again takes the place of the older one. */
+export async function saveView(
+  id: string,
+  place: { path: string; project?: string },
+  { view, show, board }: Look,
+  typed: FormData,
+): Promise<SaveResult> {
+  const saved = await change(
+    tasksAddress(place.path, { view, show, board }),
+    "saved_view_save",
+    {
+      view_id: id,
+      typed: { name: words(typed, "name"), layout: view, show, project_id: place.project, board_id: board },
+    },
+    {
+      "invalid: name": { fields: { name: "Enter a name of up to 60 letters." } },
+      "invalid: board": { problem: "This board was removed. Reload the page." },
+      limit_reached: { problem: "You have 30 saved views, which is the most. Remove one first." },
+    },
+  );
+  return saved.ok ? { ok: true } : saved;
+}
+
+export async function removeView(id: string, path: string): Promise<SaveResult> {
+  const saved = await change(path, "saved_view_remove", { view_id: id });
+  return saved.ok ? { ok: true } : saved;
+}
 
 /** Adds a comment, and says how many people it told. */
 export async function addComment(
