@@ -12,19 +12,6 @@ $answers = Join-Path $OutFolder 'answers.json'
 $company = 'Trial Company Private Limited'
 $title = 'This PC is monitored'
 
-function Set-Answer([int] $Version, [bool] $Record) {
-    $settings = @{ version = $Version; record = $Record }
-    if ($Record) {
-        $settings += @{
-            idleAfterMinutes = 5; company = $company; noticeVersion = 1; wholePcSignals = $true; accounts = @()
-            otherAccounts = @{ record = $true; mode = 'background'; privateTime = $false; screenshots = $null }
-        }
-    }
-    @{ settings = $settings } | ConvertTo-Json -Depth 6 | Out-File $answers -Encoding ascii
-}
-# PowerShell hands one thing back as itself, not as a list of one, so wrap each call in @( ) before counting.
-function Get-Uploads([string] $Part) { @(Get-Messages 'upload-batch' | ForEach-Object { $_.body.$Part } | Where-Object { $_ }) }
-
 try {
     if (Get-Service $service -ErrorAction SilentlyContinue) { throw 'DayDesk is already on this machine.' }
     Set-Answer -Version 1 -Record $false

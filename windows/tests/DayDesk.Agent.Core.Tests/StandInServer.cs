@@ -17,6 +17,8 @@ internal sealed class StandInServer : IServerConnection
     public bool LoseNextEnrolReply { get; set; }
     public bool UploadsBroken { get; set; }
     public Guid? BadPart { get; set; }
+    public string? RefusesApp { get; set; }
+    public bool IsBusy { get; set; }
     public Dictionary<Guid, string> Pcs { get; } = [];
     public DateTimeOffset ServerTime { get; set; } = new(2027, 1, 4, 4, 0, 0, TimeSpan.Zero);
     public AgentSettings Settings { get; set; } = AgentSettings.RecordNothing(version: 1);
@@ -71,6 +73,16 @@ internal sealed class StandInServer : IServerConnection
             throw new ServerUnreachableException();
         }
 
+        if (IsBusy)
+        {
+            throw new ServerBusyException();
+        }
+
+        if (RefusesApp is not null && batch.Apps?.Any(a => a.App == RefusesApp) == true)
+        {
+            throw new BatchRefusedException();
+        }
+
         if (batch.Events.Any(e => e.Id == BadPart) || batch.Notices?.Any(n => n.Id == BadPart) == true)
         {
             throw new BatchRefusedException();
@@ -119,6 +131,7 @@ internal sealed class MemoryStore : IAgentStore
     public Dictionary<string, NoticeRead> NoticesConfirmed { get; init; } = [];
     public HashSet<string> AccountsNamed { get; init; } = [];
     public List<NoticeConfirmation> WaitingNotices { get; init; } = [];
+    public TimeSpan ClockOffset { get; set; }
     public UploadBatch? BatchInFlight { get; set; }
 
     public void Save() => _saved = JsonSerializer.Serialize(this);

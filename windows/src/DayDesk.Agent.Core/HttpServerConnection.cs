@@ -61,6 +61,11 @@ public sealed class HttpServerConnection : IServerConnection, IDisposable
                 throw new BatchRefusedException();
             }
 
+            if (reply.StatusCode is HttpStatusCode.TooManyRequests)
+            {
+                throw new ServerBusyException();
+            }
+
             reply.EnsureSuccessStatusCode();
             return await reply.Content.ReadFromJsonAsync<T>(Wire.Json, cancel).ConfigureAwait(false)
                 ?? throw new JsonException("Empty reply.");

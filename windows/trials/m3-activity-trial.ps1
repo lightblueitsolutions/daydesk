@@ -1,0 +1,134 @@
+# M3 and M4 trial: minutes, apps, websites, keys and clicks, with real browsers. For a throwaway machine only.
+param(
+    [Parameter(Mandatory)] [string] $Setup,
+    [Parameter(Mandatory)] [string] $StandIn,
+    [Parameter(Mandatory)] [string] $OutFolder
+)
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\shared.ps1"
+New-Item -ItemType Directory -Force $OutFolder | Out-Null
+$log = Join-Path $OutFolder 'server.jsonl'
+$answers = Join-Path $OutFolder 'answers.json'
+$company = 'Trial Company Private Limited'
+$title = 'This PC is monitored'
+$pages = $null
+
+Add-Type @'
+using System; using System.Runtime.InteropServices; using System.Threading;
+public static class Hands {
+    [StructLayout(LayoutKind.Sequential)] struct Input { public int Kind; public Body B; }
+    [StructLayout(LayoutKind.Explicit)] struct Body { [FieldOffset(0)] public Mouse M; [FieldOffset(0)] public Key K; }
+    [StructLayout(LayoutKind.Sequential)] struct Mouse { public int X, Y; public uint Data, Flags, Time; public IntPtr Extra; }
+    [StructLayout(LayoutKind.Sequential)] struct Key { public ushort Code, Place; public uint Flags, Time; public IntPtr Extra; }
+    [DllImport("user32.dll")] static extern uint SendInput(uint count, Input[] what, int size);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool LockWorkStation();
+    static void Send(Input one) { SendInput(1, new[] { one }, Marshal.SizeOf(typeof(Input))); }
+    static void Press(ushort key, bool up) { Send(new Input { Kind = 1, B = new Body { K = new Key { Code = key, Flags = up ? 2u : 0u } } }); }
+    // Each letter in turn. "held" says how often Windows repeats it before it goes up.
+    public static void Type(int presses, int held) {
+        for (int i = 0; i < presses; i++) { ushort key = (ushort)(0x41 + i % 26); for (int r = 0; r <= held; r++) Press(key, false); Press(key, true); Thread.Sleep(5); }
+    }
+    public static void Shift() { Press(0x10, false); Press(0x10, true); }
+    public static void Click(int times) {
+        for (int i = 0; i < times; i++) { Send(new Input { B = new Body { M = new Mouse { Flags = 2 } } }); Send(new Input { B = new Body { M = new Mouse { Flags = 4 } } }); Thread.Sleep(20); }
+    }
+    public static void Move() { Send(new Input { B = new Body { M = new Mouse { X = 3, Y = 3, Flags = 1 } } }); }
+}
+'@
+function Get-Total([string] $Part) { [int](Get-Uploads 'minutes' | Measure-Object $Part -Sum).Sum }
+# The parts are sent every few minutes. An update makes the program finish the one that it is at.
+function Send-Now {
+    $before = @(Get-Messages 'upload-batch' | Where-Object { $_.body.minutes -or $_.body.apps }).Count
+    Start-Process $Setup -ArgumentList '--quiet', '--server', 'http://localhost:5080' -Wait
+    Wait-For { @(Get-Messages 'upload-batch' | Where-Object { $_.body.minutes -or $_.body.apps }).Count -gt $before } 60 | Out-Null
+}
+function Get-App([string] $App, [bool] $Private) { @(Get-Uploads 'apps' | Where-Object { $_.app -eq $App -and $_.privateWindow -eq $Private }) }
+
+try {
+    if (Get-Service $service -ErrorAction SilentlyContinue) { throw 'DayDesk is already on this machine.' }
+    Set-Answer -Version 1 -Record $true
+    Start-StandIn $StandIn $answers
+    $web = Join-Path $OutFolder 'web'
+    New-Item -ItemType Directory -Force $web | Out-Null
+    Set-Content (Join-Path $web 'bill.html') '<title>Shipping bill 77120</title><h1>A made-up page</h1>'
+    $pages = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--directory', "`"$web`"" -PassThru -WindowStyle Hidden
+    Start-Process $Setup -ArgumentList '--quiet', '--code', 'DEMO-ENROL-CODE', '--server', 'http://localhost:5080' -Wait
+    Wait-For { Get-Window $title } 60 | Out-Null
+
+    # Before the notice is confirmed.
+    Start-Process notepad.exe
+    Start-Sleep -Seconds 2
+    [Hands]::Type(50, 0)
+    Start-Sleep -Seconds 65
+    $checks['before the notice is confirmed nothing is kept'] = -not (Get-ChildItem "$dataFolder\waiting" -ErrorAction SilentlyContinue)
+    Press-Button (Get-Window $title) 'I have read this'
+    Wait-For { @(Get-Uploads 'notices').Count -gt 0 } 20 | Out-Null
+    Start-Sleep -Seconds 3
+
+    $notepad = Get-Process notepad | Select-Object -First 1
+    [Hands]::SetForegroundWindow($notepad.MainWindowHandle) | Out-Null
+    $place = (Get-Window $notepad.MainWindowTitle).Current.BoundingRectangle
+    [Hands]::SetCursorPos($place.Left + $place.Width / 2, $place.Top + $place.Height / 2) | Out-Null
+    [Hands]::Move()
+    [Hands]::Type(1000, 0)
+    [Hands]::Type(1, 40)
+    [Hands]::Shift()
+    [Hands]::Click(25)
+    Start-Sleep -Seconds 3
+
+    $url = 'http://localhost:8099/bill.html?bill=77120'
+    $common = '--no-first-run', '--no-default-browser-check'
+    $chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+    $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+    $firefox = "$env:ProgramFiles\Mozilla Firefox\firefox.exe"
+    foreach ($visit in @(
+        @($chrome, ($common + "--user-data-dir=$env:TEMP\one" + $url)), @($chrome, ($common + "--user-data-dir=$env:TEMP\one" + '--incognito' + $url)),
+        @($edge, ($common + "--user-data-dir=$env:TEMP\two" + $url)), @($edge, ($common + "--user-data-dir=$env:TEMP\two" + '--inprivate' + $url)),
+        @($firefox, @($url)), @($firefox, @('-private-window', $url)))) {
+        Start-Process $visit[0] -ArgumentList $visit[1]
+        Start-Sleep -Seconds 12
+    }
+    Save-Screen 'browsers.png'
+    Send-Now
+
+    $facts.keys = Get-Total 'keys'
+    $facts.clicks = Get-Total 'clicks'
+    $checks['1,000 keys and one held down are 1,001'] = $facts.keys -eq 1001
+    $checks['25 clicks are 25'] = $facts.clicks -eq 25
+    $facts.minutes = @(Get-Uploads 'minutes')
+    $checks['each minute comes once'] = @($facts.minutes | Group-Object at | Where-Object Count -gt 1).Count -eq 0 -and $facts.minutes.Count -ge 1
+    $facts.apps = @(Get-Uploads 'apps' | ForEach-Object { "$($_.from.Substring(11, 8)) $($_.to.Substring(11, 8)) $($_.app) | $($_.title) | $($_.address) | $($_.privateWindow)" })
+    $checks['Notepad is there with its title'] = (Get-App 'Notepad' $false | Where-Object { $_.title -match 'Notepad' }).Count -ge 1
+    foreach ($browser in 'Google Chrome', 'Microsoft Edge', 'Firefox') {
+        $checks["$browser shows the page and its address"] =
+            @(Get-App $browser $false | Where-Object { $_.title -match 'Shipping bill' -and $_.address -match 'localhost:8099/bill.html\?bill=77120' }).Count -ge 1
+        $private = Get-App $browser $true
+        $checks["$browser in private shows its address and never a title"] =
+            @($private | Where-Object { $_.address -match 'localhost:8099' }).Count -ge 1 -and -not ($private | Where-Object { $_.title })
+    }
+    $times = @(Get-Uploads 'apps' | Sort-Object { [datetimeoffset]$_.from })
+    $overlaps = 0
+    for ($i = 1; $i -lt $times.Count; $i++) { if ([datetimeoffset]$times[$i].from -lt [datetimeoffset]$times[$i - 1].to) { $overlaps++ } }
+    $checks['no two apps at the same time'] = $overlaps -eq 0
+    # The letters were typed in the order of the alphabet, so any trace of them would show.
+    $checks['nowhere is it kept which keys they were'] = -not (Select-String -Path $log, "$dataFolder\program.log" -Pattern 'abcdef' -ErrorAction SilentlyContinue)
+
+    [Hands]::LockWorkStation() | Out-Null
+    Start-Sleep -Seconds 125
+    Send-Now
+    $checks['a locked screen is a locked minute'] = @(Get-Uploads 'minutes' | Where-Object { $_.state -eq 'locked' -and $_.keys -eq 0 }).Count -ge 1
+}
+catch {
+    $checks["stopped early: $_ $($_.ScriptStackTrace)"] = $false
+}
+finally {
+    $ErrorActionPreference = 'Continue'
+    Copy-Item "$dataFolder\program.log" $OutFolder -ErrorAction SilentlyContinue
+    $left = Remove-Program
+    $checks["nothing stays behind $left"] = -not $left
+    if ($server) { Stop-Process -Id $server.Id -ErrorAction SilentlyContinue }
+    if ($pages) { Stop-Process -Id $pages.Id -ErrorAction SilentlyContinue }
+    Write-Verdict
+}

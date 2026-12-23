@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace DayDesk.Agent.Core;
@@ -11,7 +13,8 @@ public sealed class AgentLoop(
     IAgentStore store,
     TimeProvider time,
     PcFacts facts,
-    string enrolmentCode)
+    string enrolmentCode,
+    Outbox? outbox = null)
 {
     private static readonly TimeSpan CheckInEvery = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan FirstRetry = TimeSpan.FromSeconds(10);
@@ -20,6 +23,10 @@ public sealed class AgentLoop(
     private const int MostEvents = 500;
     private const int MostNotices = 50;
     private static readonly TimeSpan RefusedRetry = TimeSpan.FromHours(1);
+    private static readonly TimeSpan BusyWait = TimeSpan.FromMinutes(10);
+    private const int MostMinutes = 1500;
+    private const int MostApps = 1000;
+    private const int MostParts = 60;
     private static readonly TimeSpan HelperEventsEvery = TimeSpan.FromMinutes(10);
 
     private TimeSpan _nextRetry = FirstRetry;
@@ -34,7 +41,10 @@ public sealed class AgentLoop(
     // The heartbeat, Windows' own messages and the helpers all touch the store.
     private readonly Lock _gate = new();
 
-    public ServerClock Clock { get; } = new(time);
+    public ServerClock Clock { get; } = new(time, store.ClockOffset);
+
+    /// <summary>Told once after a start, when the first check-in says how wrong the time was that was guessed until then.</summary>
+    public event Action<TimeSpan>? TimeLearned;
 
     /// <summary>False until the server's settings say otherwise: an Unassigned PC records nothing.</summary>
     public bool MayRecord => !store.KeyRefused && store.Settings is { Record: true };
@@ -82,7 +92,7 @@ public sealed class AgentLoop(
             }
 
             store.NoticesConfirmed[account.Fingerprint] = new NoticeRead(shown.Version, shown.IsOwnPc);
-            store.WaitingNotices.Add(new NoticeConfirmation(Guid.NewGuid(), account.Fingerprint, shown.Version, time.GetUtcNow()));
+            store.WaitingNotices.Add(new NoticeConfirmation(Guid.NewGuid(), account.Fingerprint, shown.Version, Clock.ServerNow()));
             store.Save();
             return true;
         }
@@ -137,6 +147,9 @@ public sealed class AgentLoop(
             store.Save();
         }
     }
+
+    /// <summary>Whether anything may be kept about this person: DayDesk records their account, and they confirmed the notice.</summary>
+    public bool MayKeep(SignedIn person) => OrdersFor(person) is { Notice: null };
 
     /// <summary>
     /// Forgets the old key so this PC joins again as a new one. The old settings go too: a new PC
@@ -219,7 +232,7 @@ public sealed class AgentLoop(
         var known = _settingsAsked ? store.Settings?.Version ?? 0 : 0;
         var request = new CheckInRequest(known, facts.ProgramVersion, time.GetUtcNow(), account);
         var reply = await server.CheckInAsync(key, request, cancel).ConfigureAwait(false);
-        Clock.Learn(reply.ServerTime);
+        LearnTime(reply.ServerTime);
         _settingsAsked = true;
         lock (_gate)
         {
@@ -245,9 +258,47 @@ public sealed class AgentLoop(
 
     private static TimeSpan Longer(TimeSpan wait) => wait * 2 < LongestRetry ? wait * 2 : LongestRetry;
 
-    /// <summary>The PC's own time is kept until the batch is made, when server time is known.</summary>
     private void AddTamperEvent() =>
-        store.WaitingEvents.Add(new AgentEvent(Guid.NewGuid(), AgentEventKind.Tamper, time.GetUtcNow()));
+        store.WaitingEvents.Add(new AgentEvent(Guid.NewGuid(), AgentEventKind.Tamper, Clock.ServerNow()));
+
+    /// <summary>
+    /// Until the first check-in after a start the time is a guess. Then everything that was noted since
+    /// the start is put right. Older things were noted at an earlier time, so they are left alone.
+    /// </summary>
+    private void LearnTime(DateTimeOffset serverTime)
+    {
+        TimeSpan? wrongBy;
+        lock (_gate)
+        {
+            var guessedStart = Clock.GuessedStart;
+            wrongBy = Clock.Learn(serverTime);
+            if (wrongBy is { } by)
+            {
+                for (var i = 0; i < store.WaitingEvents.Count; i++)
+                {
+                    var waiting = store.WaitingEvents[i];
+                    store.WaitingEvents[i] = waiting.At >= guessedStart ? waiting with { At = waiting.At + by } : waiting;
+                }
+
+                for (var i = 0; i < store.WaitingNotices.Count; i++)
+                {
+                    var waiting = store.WaitingNotices[i];
+                    store.WaitingNotices[i] = waiting.At >= guessedStart ? waiting with { At = waiting.At + by } : waiting;
+                }
+            }
+
+            if (wrongBy is not null || (Clock.Offset - store.ClockOffset).Duration() > TimeSpan.FromSeconds(2))
+            {
+                store.ClockOffset = Clock.Offset;
+                store.Save();
+            }
+        }
+
+        if (wrongBy is { } correction)
+        {
+            TimeLearned?.Invoke(correction);
+        }
+    }
 
     /// <summary>Has its own retry timing: a broken upload must not make a healthy PC look offline.</summary>
     private async Task UploadAsync(string key, CancellationToken cancel)
@@ -261,16 +312,82 @@ public sealed class AgentLoop(
         try
         {
             await SendWaitingAsync(key, cancel).ConfigureAwait(false);
+            await SendActivityAsync(key, cancel).ConfigureAwait(false);
             _nextUploadRetry = FirstRetry;
             _uploadFailedAt = null;
         }
-        catch (ServerUnreachableException)
+        catch (ServerUnreachableException problem)
         {
             _uploadFailedAt = time.GetTimestamp();
-            _uploadWait = _nextUploadRetry;
+            _uploadWait = problem is ServerBusyException ? BusyWait : _nextUploadRetry;
             _nextUploadRetry = Longer(_nextUploadRetry);
         }
     }
+
+    /// <summary>Sends what the recorder left, the oldest first, and as much of it at once as the site takes.</summary>
+    private async Task SendActivityAsync(string key, CancellationToken cancel)
+    {
+        var atOnce = MostParts;
+        while (outbox is not null && NextParts(outbox, atOnce) is { Names.Count: > 0 } next)
+        {
+            var batch = new UploadBatch(IdOf(next.Names), [], Minutes: next.Part.Minutes, Apps: next.Part.Apps);
+            try
+            {
+                var reply = await server.UploadAsync(key, batch, cancel).ConfigureAwait(false);
+                Refused += (reply.Refused?.Count ?? 0) + (reply.RefusedMinutes?.Count ?? 0);
+            }
+            catch (BatchRefusedException) when (next.Names.Count > 1)
+            {
+                // Too much at once, or one bad part. Halves find it.
+                atOnce = next.Names.Count / 2;
+                continue;
+            }
+            catch (BatchRefusedException)
+            {
+                Refused++;
+            }
+
+            foreach (var name in next.Names)
+            {
+                outbox.Remove(name);
+            }
+        }
+    }
+
+    private (List<string> Names, ActivityPart Part) NextParts(Outbox from, int atOnce)
+    {
+        var names = new List<string>();
+        var minutes = new List<MinuteRow>();
+        var apps = new List<AppPiece>();
+        foreach (var name in from.Waiting(Clock.ServerNow()))
+        {
+            if (names.Count >= atOnce)
+            {
+                break;
+            }
+
+            if (from.Read(name) is not { } part)
+            {
+                from.Remove(name);
+                continue;
+            }
+
+            if (names.Count > 0 && (minutes.Count + part.Minutes.Count > MostMinutes || apps.Count + part.Apps.Count > MostApps))
+            {
+                break;
+            }
+
+            names.Add(name);
+            minutes.AddRange(part.Minutes);
+            apps.AddRange(part.Apps);
+        }
+
+        return (names, new ActivityPart(minutes, apps));
+    }
+
+    /// <summary>The same parts always make the same batch, so one whose answer got lost is saved once.</summary>
+    private static Guid IdOf(IEnumerable<string> names) =>
+        new(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', names))).AsSpan(0, 16));
 
     private async Task SendWaitingAsync(string key, CancellationToken cancel)
     {
@@ -316,11 +433,9 @@ public sealed class AgentLoop(
             }
 
             var room = _sendOneByOne ? 1 : MostEvents + MostNotices + 1;
-            var events = store.WaitingEvents.Take(Math.Min(room, MostEvents))
-                .Select(e => e with { At = Clock.ToServerTime(e.At) }).ToList();
+            var events = store.WaitingEvents.Take(Math.Min(room, MostEvents)).ToList();
             room -= events.Count;
-            var notices = store.WaitingNotices.Where(n => store.AccountsNamed.Contains(n.Account)).Take(Math.Min(room, MostNotices))
-                .Select(n => n with { At = Clock.ToServerTime(n.At) }).ToList();
+            var notices = store.WaitingNotices.Where(n => store.AccountsNamed.Contains(n.Account)).Take(Math.Min(room, MostNotices)).ToList();
             room -= notices.Count;
             var hardware = room > 0 ? HardwareToSend() : null;
             if (events.Count + notices.Count == 0 && hardware is null)
@@ -364,21 +479,4 @@ public sealed class AgentLoop(
         var toSend = store.Settings!.WholePcSignals ? hardware : hardware.WindowsOnly();
         return JsonSerializer.Serialize(toSend, Wire.Json) == _hardwareSent ? null : toSend;
     }
-}
-
-/// <summary>Server time, worked out from the last check-in. The PC's own clock is never trusted.</summary>
-public sealed class ServerClock(TimeProvider time)
-{
-    private static readonly TimeSpan FlagAbove = TimeSpan.FromMinutes(5);
-
-    /// <summary>How far ahead the PC's clock is. Negative when it is behind.</summary>
-    public TimeSpan Offset { get; private set; }
-
-    public bool IsFlagged => Offset.Duration() > FlagAbove;
-
-    public DateTimeOffset ServerNow() => ToServerTime(time.GetUtcNow());
-
-    public DateTimeOffset ToServerTime(DateTimeOffset pcTime) => pcTime - Offset;
-
-    internal void Learn(DateTimeOffset serverTime) => Offset = time.GetUtcNow() - serverTime;
 }

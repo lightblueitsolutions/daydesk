@@ -6,7 +6,7 @@ namespace DayDesk.Agent;
 /// Keeps one helper running in each Windows account that DayDesk records, and none in any other.
 /// It looks every few seconds, and at once when Windows says that something changed.
 /// </summary>
-internal sealed class Supervisor(AgentLoop loop, Pacer heartbeat) : IDisposable
+internal sealed class Supervisor(AgentLoop loop, Recorder recorder, Pacer heartbeat) : IDisposable
 {
     private static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan TimeToSignOut = TimeSpan.FromSeconds(10);
@@ -51,7 +51,9 @@ internal sealed class Supervisor(AgentLoop loop, Pacer heartbeat) : IDisposable
     private void Look()
     {
         var people = Sessions.Now();
-        var inUse = people.FirstOrDefault(p => p.InFront)?.Account;
+        var inFront = people.FirstOrDefault(p => p.InFront);
+        recorder.SetFront(inFront is not null && loop.MayKeep(inFront) ? inFront : null);
+        var inUse = inFront?.Account;
         if (loop.AccountInUse != inUse)
         {
             loop.AccountInUse = inUse;
@@ -88,7 +90,7 @@ internal sealed class Supervisor(AgentLoop loop, Pacer heartbeat) : IDisposable
             }
         }
 
-        if (people.FirstOrDefault(p => p.InFront) is { } front && _helpers.GetValueOrDefault(front.Session)?.Displays is { } displays)
+        if (inFront is { } front && _helpers.GetValueOrDefault(front.Session)?.Displays is { } displays)
         {
             loop.Hardware = PcParts() with { Displays = displays };
         }
@@ -174,6 +176,11 @@ internal sealed class Supervisor(AgentLoop loop, Pacer heartbeat) : IDisposable
         {
             heartbeat.Nudge();
             LookAgain();
+        }
+
+        if (report.Seen is { } sample)
+        {
+            recorder.Seen(helper.Account, sample);
         }
 
         if (report.Displays is { Count: <= 16 } displays)
