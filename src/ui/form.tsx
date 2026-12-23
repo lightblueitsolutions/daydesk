@@ -126,6 +126,23 @@ export function TextField({
   );
 }
 
+export function TextArea({
+  name,
+  label,
+  hint,
+  defaultValue,
+  readOnly,
+  ...rest
+}: FieldProps & Omit<ComponentProps<"textarea">, "name">) {
+  return (
+    <Field {...{ name, label, hint }}>
+      {(control, typed) => (
+        <textarea defaultValue={typed ?? defaultValue} {...rest} {...control} readOnly={readOnly || control.readOnly} />
+      )}
+    </Field>
+  );
+}
+
 export function PasswordField({ name, label, hint, ...rest }: FieldProps & Omit<InputProps, "type">) {
   const [shown, setShown] = useState(false);
   const box = useRef<HTMLInputElement>(null);

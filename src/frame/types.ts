@@ -41,6 +41,9 @@ export type FrameProps = {
   };
   settings?: string;
   notices?: Notice[];
+  /** How many of them are new. Without it, all are. */
+  newNotices?: number;
+  onNoticesOpen?: () => void;
   person: { name: string; shownAs: string; role: string; profile?: string };
   /** `closed` holds the ids in this device's "closed-banners" cookie, so that a closed one is never drawn. */
   announcements?: { messages: { id: string; text: string }[]; closed: string[] };

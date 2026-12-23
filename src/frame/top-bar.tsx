@@ -46,7 +46,9 @@ export function TopBar(props: FrameProps & { zone: string; menuOpen: boolean; on
       {props.settings && (
         <ButtonLink look="quiet" icon="settings" title="Settings" aria-label="Settings" href={props.settings} />
       )}
-      {props.notices && <Bell notices={props.notices} />}
+      {props.notices && (
+        <Bell notices={props.notices} count={props.newNotices ?? props.notices.length} onOpen={props.onNoticesOpen} />
+      )}
       <Profile person={props.person} signOut={props.signOut} />
     </header>
   );
@@ -116,10 +118,12 @@ export function LocationChoice({
   );
 }
 
-function Bell({ notices }: { notices: Notice[] }) {
+function Bell({ notices, count, onOpen }: { notices: Notice[]; count: number; onOpen?: () => void }) {
   const [open, setOpen] = useState(false);
-  const [seen, setSeen] = useState<string[]>([]);
-  const waiting = notices.filter((notice) => !seen.includes(notice.id)).length;
+  // Opening the panel clears the count, until it changes.
+  const [seen, setSeen] = useState<number>();
+  if (seen !== undefined && seen !== count) setSeen(undefined);
+  const waiting = seen === undefined ? count : 0;
   return (
     <>
       <button
@@ -129,7 +133,8 @@ function Bell({ notices }: { notices: Notice[] }) {
         style={{ position: "relative" }}
         onClick={() => {
           setOpen(true);
-          setSeen(notices.map((notice) => notice.id));
+          setSeen(count);
+          onOpen?.();
         }}
       >
         <Icon name="bell" />

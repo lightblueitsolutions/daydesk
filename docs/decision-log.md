@@ -243,3 +243,22 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M5 | One PC says how often screenshots are taken, and which level says so, only to people who may open Capture Settings | It shows less to others | Showing it to View Only |
 | 2026-12-23 | M5 | Links to the file store are signed by a small module of our own, tested against Amazon's published example | One signature doesn't need a whole kit, and there is nothing to keep up to date | Amazon's S3 kit |
 | 2026-12-23 | M5 | An upload link works only for a file of exactly the size and kind that was asked for | A copied device key can't fill the store with something else | Checking after the file arrived |
+| 2026-12-23 | M20 | A task has four statuses: To do, In progress, In review, Done. There is no "Blocked" | 04-architecture.md lists four. What blocks a task comes with dependencies in M22 | The prototype's fifth status |
+| 2026-12-23 | M20 | Work opens for people with a Work login whose role has the work right. View Only never changes anything | A Work login is a paid seat | Opening it to everyone who can sign in |
+| 2026-12-23 | M20 | An Employee sees the tasks they have, made or watch, and the projects around them. A Manager or View Only also sees the projects of the teams in their scope and the tasks of the people in it. Admins see all | The rights table says Own, Team and All | Showing every project to everyone |
+| 2026-12-23 | M20 | A person changes the tasks they have. Managers also change the projects they run and the tasks in them. An Employee gives work only to themselves | The prototype does the same | Letting anyone assign anyone |
+| 2026-12-23 | M20 | A page of a project or task that a person may not see says "Page not found" | It must not show that the record exists | The prototype's "You don't have access" |
+| 2026-12-23 | M20 | A project's code is offered as the next number and can be typed over when it is made. After that it never changes | Task IDs carry it | A code that can be changed |
+| 2026-12-23 | M20 | A task never moves to another project | Its ID carries the project's code | Giving it a new ID |
+| 2026-12-23 | M20 | A subtask is a task of its own with a parent, in the same project and one level deep. The tick box beside it means Done | It can then have its own person, date and comments | Lines of text, which come as checklists in M22 |
+| 2026-12-23 | M20 | A board that has tasks can't be removed | Its tasks would have no place | Moving them silently |
+| 2026-12-23 | M20 | "@name" tells a person only when they can see the task and the name fits one person, or was picked from the list | A comment must not leak a task, or reach the wrong person | Telling everyone with that name |
+| 2026-12-23 | M20 | The history says that a description changed, not what it said | It would copy long texts each time | Keeping both versions |
+| 2026-12-23 | M20 | The bell and its table are built now, with "task assigned" and "mentioned". It looks for something new each minute while the page is in view, which doesn't count as using DayDesk | M20's first test needs them. Browser messages come in M21, emails and settings in M15 | Waiting for M15 |
+| 2026-12-23 | M20 | The clients' table is built now, with names only. Its page comes in M26 | Projects point at a client | A text box |
+| 2026-12-23 | M20 | One project and One task have an Edit button, and both can be archived and restored | The prototype has nowhere to correct a name or a date | Leaving mistakes in place |
+| 2026-12-23 | M20 | New project asks for a due date where the prototype asks for the day of the first task | Without a template there is no first task to count from | Both boxes |
+| 2026-12-23 | M20 | A date in Work has its year only when it is more than about half a year away | The prototype leaves the year out, and this keeps it clear | Always showing it |
+| 2026-12-23 | M20 | Lists hold 50 projects or tasks a page, in the order of their IDs | It stays fast with thousands of tasks | One long list |
+| 2026-12-23 | M20 | Views, saved views, templates, repeats, the timer, expected apps and budgets are left out until M21 to M26 build them | A control that does nothing misleads | Showing them greyed |
+| 2026-12-23 | M20 | Attachments always open as a download, and go from the browser straight to the file store | A file someone else added must not run on our address | Showing them in the page |

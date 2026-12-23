@@ -18,6 +18,22 @@ import { PeopleList } from "@/modules/activity/people";
 import { PeriodPicker } from "@/modules/activity/period-picker";
 import { PersonDay } from "@/modules/activity/person";
 import { TypingHead, TypingList } from "@/modules/activity/typing";
+import {
+  demoBoard,
+  demoChoices as workChoices,
+  demoProject,
+  demoProjects,
+  demoTask,
+  demoTasks,
+  doneTask,
+  newProject,
+  noProjects,
+  noTasks,
+} from "../work";
+import { OneProject } from "@/modules/work/project";
+import { ProjectList, ProjectsHead } from "@/modules/work/projects";
+import { OneTask } from "@/modules/work/task";
+import { AllTasksHead, TaskList } from "@/modules/work/tasks";
 import { AllPcsHead } from "@/modules/pcs/head";
 import { PcList } from "@/modules/pcs/list";
 import { OnePc } from "@/modules/pcs/one";
@@ -133,6 +149,46 @@ const personDay = (number: string) => {
   return onePerson(person.name, <PersonDay person={person} when={demoNow} {...demoDay} />);
 };
 
+const projects = (state: ReactNode, failed = false): Scene => ({
+  module: "work",
+  menu: "work",
+  place: { trail: [], title: "Projects", link: "/work-projects" },
+  page: (
+    <>
+      <ProjectsHead choices={failed ? undefined : workChoices} />
+      {state}
+    </>
+  ),
+});
+
+const allTasks = (state: ReactNode, failed = false): Scene => ({
+  module: "work",
+  menu: "work",
+  place: { trail: [], title: "All tasks", link: "/work-tasks" },
+  page: (
+    <>
+      <AllTasksHead choices={failed ? undefined : workChoices} />
+      {state}
+    </>
+  ),
+});
+
+const project = (page: ReactNode, title = demoProject.name): Scene => ({
+  module: "work",
+  menu: "work",
+  place: { trail: ["Projects"], title, link: "/project-P001" },
+  page,
+});
+
+const task = (page: ReactNode, title = demoTask.code): Scene => ({
+  module: "work",
+  menu: "work",
+  place: { trail: ["Tasks"], title, link: "/work-tasks" },
+  page,
+});
+
+const inWork = { show: "all", page: 1, choices: workChoices } as const;
+
 const scenes: Record<string, Scene> = {
   subscription: {
     module: "mon",
@@ -193,6 +249,41 @@ const scenes: Record<string, Scene> = {
     place: { trail: [], title: "Work dashboard", link: "/work-home" },
     page: <PageHead title="Work dashboard" />,
   },
+  projects: projects(<ProjectList list={demoProjects} page={1} today="2026-12-22" choices={workChoices} />),
+  "projects-loading": projects(<LoadingState />),
+  "projects-empty": projects(<ProjectList list={noProjects} page={1} today="2026-12-22" choices={workChoices} />),
+  "projects-error": projects(<FailedState text="Couldn't load projects." />, true),
+  tasks: allTasks(<TaskList {...inWork} list={demoTasks} place={{ path: "/work-tasks" }} />),
+  "tasks-loading": allTasks(<LoadingState />),
+  "tasks-empty": allTasks(<TaskList {...inWork} list={noTasks} place={{ path: "/work-tasks" }} />),
+  "tasks-none-match": allTasks(<TaskList {...inWork} show="mine" list={noTasks} place={{ path: "/work-tasks" }} />),
+  "tasks-error": allTasks(<FailedState text="Couldn't load tasks." />, true),
+  project: project(<OneProject {...inWork} project={demoProject} board="Booking" list={demoBoard} />),
+  "project-empty": project(<OneProject {...inWork} project={newProject} board="Booking" list={noTasks} />),
+  "project-archived": project(
+    <OneProject
+      {...inWork}
+      project={{ ...demoProject, is_archived: true, may_add: false }}
+      board="Booking"
+      list={demoBoard}
+    />,
+  ),
+  "project-error": project(
+    <>
+      <PageHead back={{ href: "/work-projects", label: "Projects" }} title="Project" />
+      <FailedState text="Couldn't load this project." />
+    </>,
+    "Project",
+  ),
+  task: task(<OneTask task={demoTask} timeZone="Asia/Kolkata" choices={workChoices} />),
+  "task-done": task(<OneTask task={doneTask} timeZone="Asia/Kolkata" />),
+  "task-error": task(
+    <>
+      <PageHead back={{ href: "/work-tasks", label: "All tasks" }} title="Task" />
+      <FailedState text="Couldn't load this task." />
+    </>,
+    "Task",
+  ),
   loading: locationMaster(<LoadingState />),
   empty: locationMaster(
     <EmptyState text="No locations yet. Add your first branch.">

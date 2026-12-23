@@ -6,11 +6,13 @@ import type { FrameProps } from "@/frame/types";
 import { dayOf } from "@/lib/dates";
 import { countStepsLeft } from "@/modules/checklist/data";
 import { getMe } from "@/modules/me/data";
+import { getBell } from "@/modules/notices/bell-data";
 import { getNotices } from "@/modules/notices/data";
 import { countPcsToSettle } from "@/modules/pcs/data";
 import { mayOpenPcs } from "@/modules/pcs/pc";
 import { signOut } from "@/modules/sign-in/actions";
 import { arrivedCookie, firstPage, siteAddress, stepPage, steps } from "@/modules/sign-in/addresses";
+import { getWorkMenu } from "@/modules/work/data";
 import { WordsProvider } from "@/modules/words/context";
 import { getMyCompany, getWords } from "@/modules/company/mine";
 
@@ -18,13 +20,15 @@ import { getMyCompany, getWords } from "@/modules/company/mine";
 export const instant = false;
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const [me, host, jar, messages, company, words] = await Promise.all([
+  const [me, host, jar, messages, company, words, work, bell] = await Promise.all([
     getMe(),
     siteHost(),
     cookies(),
     getNotices(),
     getMyCompany(),
     getWords(),
+    getWorkMenu(),
+    getBell(),
   ]);
   const mayMonitor = me.rights.includes("monitoring.view");
   const seesPcs = mayOpenPcs(me.rights);
@@ -39,7 +43,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           },
         ]
       : []),
-    { key: "work", label: "Work", icon: "board", href: `${siteAddress("work", host)}${firstPage}` },
+    ...(work
+      ? [{ key: "work", label: "Work", icon: "board" as const, href: `${siteAddress("work", host)}/work-projects` }]
+      : []),
   ];
   const reminders: FrameProps["reminders"] = [
     ...(me.two_factor_by
@@ -72,35 +78,39 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   ];
   const arrived = jar.get(arrivedCookie)?.value;
   return (
-    <AppFrame
-      home={firstPage}
-      company={me.company}
-      modules={modules}
-      module={mayMonitor && !host.startsWith("work.") ? "mon" : "work"}
-      timeZone={me.time_zone}
-      person={{
-        name: me.name,
-        shownAs: [me.shown_as, me.employee_id].filter(Boolean).join(" · "),
-        role: me.role,
-        profile: "/me-profile",
-      }}
-      rights={me.rights}
-      fullName={company.name}
-      reminders={reminders}
-      announcements={{ messages, closed: (jar.get("closed-banners")?.value ?? "").split(",") }}
-      username={me.username}
-      userNumber={me.user_number}
-      monitors={mayMonitor}
-      // Not waited for: the page must not hang on a number in the menu.
-      pcsToSettle={seesPcs ? countPcsToSettle() : undefined}
-      stepsLeft={me.rights.includes("masters.manage") ? countStepsLeft() : undefined}
-      arrived={
-        arrived &&
-        `Signed in as ${me.name}${arrived === "work-instead" ? " · Monitoring is not part of this role, so Work opened" : ""}`
-      }
-      signOut={signOut}
-    >
-      <WordsProvider words={words}>{children}</WordsProvider>
-    </AppFrame>
+    <WordsProvider words={words}>
+      <AppFrame
+        home={firstPage}
+        company={me.company}
+        modules={modules}
+        module={mayMonitor && !host.startsWith("work.") ? "mon" : "work"}
+        timeZone={me.time_zone}
+        person={{
+          name: me.name,
+          shownAs: [me.shown_as, me.employee_id].filter(Boolean).join(" · "),
+          role: me.role,
+          profile: "/me-profile",
+        }}
+        rights={me.rights}
+        fullName={company.name}
+        reminders={reminders}
+        announcements={{ messages, closed: (jar.get("closed-banners")?.value ?? "").split(",") }}
+        username={me.username}
+        userNumber={me.user_number}
+        monitors={mayMonitor}
+        // Not waited for: the page must not hang on a number in the menu.
+        pcsToSettle={seesPcs ? countPcsToSettle() : undefined}
+        work={work}
+        bell={bell}
+        stepsLeft={me.rights.includes("masters.manage") ? countStepsLeft() : undefined}
+        arrived={
+          arrived &&
+          `Signed in as ${me.name}${arrived === "work-instead" ? " · Monitoring is not part of this role, so Work opened" : ""}`
+        }
+        signOut={signOut}
+      >
+        {children}
+      </AppFrame>
+    </WordsProvider>
   );
 }

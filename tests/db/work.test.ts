@@ -335,6 +335,7 @@ describe("who sees what", () => {
     await start(async (query, a) => {
       await query("update public.users set has_work_login = false where id = $1", [a.people.admin.id]);
       expect(await refused(query, a.people.admin, "public.projects_page(1)")).toBe("forbidden");
+      expect(await asked(query, a.people.admin, "public.work_menu()")).toBeNull();
       expect(await as(query, a.people.admin.signIn, () => query("select from public.tasks"))).toEqual([]);
     });
   });
@@ -723,7 +724,13 @@ describe("what the pop-ups offer", () => {
       expect(offered.projects).toMatchObject([{ code: "P001", boards: [{ name: "Main" }] }]);
       expect(names(offered.types)).toEqual(["Task", "Subtask", "Milestone"]);
       expect([offered.clients, offered.teams, offered.owners]).toEqual([[], [], []]);
-      expect(offered.may_create_projects).toBe(false);
+      expect(offered).toMatchObject({ may_create_projects: false, may_add: true });
+    });
+  });
+
+  it("a person who may only look is offered nothing to add", async () => {
+    await start(async (query, a) => {
+      expect(await choices(query, a.people.auditor)).toMatchObject({ may_create_projects: false, may_add: false });
     });
   });
 
@@ -745,6 +752,7 @@ it("the menu lists the projects the person sees, and how much of their own work 
     expect(await asked(query, a.people.lead, "public.work_menu()")).toEqual({
       projects: 2,
       my_open_tasks: 0,
+      totals: { active: 1, on_hold: 0, completed: 1 },
       listed: [
         { code: "P001", name: "P001 work", status: "active" },
         { code: "P002", name: "P002 work", status: "completed" },

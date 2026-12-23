@@ -1381,7 +1381,8 @@ declare
   people constant uuid[] := app.my_person_ids();
   teams constant uuid[] := app.my_team_ids();
 begin
-  return jsonb_build_object('me', me.id, 'may_create_projects', manages, 'today', app.my_day(me),
+  return jsonb_build_object('me', me.id, 'may_create_projects', manages,
+    'may_add', not app.is_view_only(me), 'today', app.my_day(me),
     'projects', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'code', p.code, 'name', p.name, 'boards', (
         select jsonb_agg(jsonb_build_object('id', b.id, 'name', b.name) order by b.place)
         from public.boards b where b.entity_id = me.entity_id and b.project_id = p.id)) order by app.code_order(p.code)), '[]')
@@ -1406,17 +1407,24 @@ begin
 end $$;
 
 -- What the Work menu shows. The website groups the projects by their status, 50 of each.
+-- For every page, so someone without a Work login gets nothing instead of a refusal.
 create function public.work_menu() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
-  me constant public.users := app.need_work();
+  me constant public.users := app.work_person(app.my_user_id());
 begin
+  if me.id is null then
+    return null;
+  end if;
   return (
     with seen as (
       select p.code, p.name, p.status, row_number() over (partition by p.status order by app.code_order(p.code)) as turn
       from public.projects p where p.archived_at is null and p.id in (select app.project_ids_seen_by(me.id))
     )
     select jsonb_build_object('projects', count(*),
+      'totals', jsonb_build_object('active', count(*) filter (where s.status = 'active'),
+        'on_hold', count(*) filter (where s.status = 'on_hold'),
+        'completed', count(*) filter (where s.status = 'completed')),
       'my_open_tasks', (select count(*) from public.tasks t left join public.projects p on p.id = t.project_id
         where t.entity_id = me.entity_id and t.assignee_id = me.id and t.status <> 'done' and t.archived_at is null
           and p.archived_at is null),
