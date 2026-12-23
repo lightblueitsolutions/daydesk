@@ -12,6 +12,7 @@ import {
   clipsOnAPage,
   failedWords,
   lengthWords,
+  onItsWay,
   recordingsPage,
   whenWords,
   whyWords,
@@ -73,7 +74,7 @@ export function Recordings({ found, clips, page, today, opensPcs }: Props) {
                 ) : clip.state === "failed" ? (
                   <Badge kind="danger">{failedWords(clip)}</Badge>
                 ) : (
-                  <Tag>Recording now</Tag>
+                  <Tag>{onItsWay[clip.state]}</Tag>
                 ),
             },
           ]}

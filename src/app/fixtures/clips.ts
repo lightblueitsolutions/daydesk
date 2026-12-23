@@ -28,7 +28,7 @@ export const demoClips: Clips = {
 export const oddClips: Clips = {
   found: 54,
   clips: [
-    clip(306, "22T11:39", "PC-008", "Karthik Iyer", 0, { state: "asked", seconds: null, by: "Divya Nair" }),
+    clip(306, "22T11:39", "PC-008", "Karthik Iyer", 0, { state: "running", seconds: null, by: "Divya Nair" }),
     clip(305, "22T11:02", "PC-023", "", 0, {
       state: "failed",
       seconds: null,

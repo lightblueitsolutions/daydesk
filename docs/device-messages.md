@@ -53,7 +53,7 @@ For an account: `record` (false: capture nothing there), `mode` (`interactive` s
 | Command | Parts | What the program does |
 |---|---|---|
 | `update` | `version`, `sha256` | Gets that version of the program and installs it, only when the file's SHA-256 is the same. It is done when a check-in carries that `programVersion` |
-| `record` | `id`, `screen`, `seconds`, `stop` | Makes one clip of that screen, `seconds` long from the moment it starts, and sends it with `clip-link`. When the same `id` comes again with more `seconds`, the clip that is running gets longer. With `stop: true` it ends at once, and what there is so far is sent |
+| `record` | `id`, `screen`, `seconds`, `stop` | Makes one clip of that screen, `seconds` long from the moment it starts, and sends it with `clip-link`. It comes again at each check-in until the clip should be over, and `seconds` can have become more or less: the clip that is running gets longer or shorter. With `stop: true` it ends at once, and what there is so far is sent |
 
 A PC hears of an update only when it is that PC's turn: 5% of the PCs first, all of them after a clean day. A PC that was told an hour ago and hasn't checked in since the first 10 minutes counts as silent, and too many of those stop the update for everyone. So the program checks in as soon as it runs again. It leaves a command that it doesn't know alone.
 
@@ -148,7 +148,7 @@ A clip goes the same way as a screenshot: ask for a link, send the file with a `
 | Part | What it is |
 |---|---|
 | `id` | The `id` of the `record` command |
-| `at` | When the clip starts, in server time. At most 11 minutes after it was asked for |
+| `at` | When the clip starts, in server time. At most 11 minutes after the PC first heard of it |
 | `account` | The fingerprint of the account in use when it starts |
 | `seconds` | How long it became: 1 to 610 |
 | `screen` | The number of the screen |
@@ -156,7 +156,8 @@ A clip goes the same way as a screenshot: ask for a link, send the file with a `
 
 The file is an MP4 with H.264 video and **no sound track**. It is made for watching in a browser, so the index stands at the front of the file.
 
-- One clip at a time. When a rule and the Record button ask for one at once, one clip covers both.
-- No clip is made while the screen is locked or during Private time. When Private time begins, the clip ends and is thrown away: the site refuses a clip that touches a minute of Private time.
+- One clip at a time. A second one waits until the first has ended.
+- A clip shows one person. It ends when another Windows account comes to the front, when someone signs out and when the screen locks. The site refuses a clip that ends with someone else at the PC, and throws one away when the minutes sent later show someone else in the middle of it.
+- During Private time no clip is made. When Private time begins, the clip ends and is thrown away: the site refuses a clip that touches a minute of Private time.
 - A clip that couldn't be sent stays on the PC and goes later, for up to 10 days. In the meantime the site says that it failed.
 - **400** means that the site will never take this clip. Delete it. The other answers are as for a screenshot.

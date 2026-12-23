@@ -47,7 +47,7 @@ test("a clip that was asked for is made by the PC, listed and played", async ({ 
   );
   await page.reload();
   const row = page.getByRole("row", { name: /REC-001/ });
-  await expect(row).toContainText("Recording now");
+  await expect(row).toContainText("Waiting for the PC");
   const { commands } = await tell(pc, "check-in", {
     settingsVersion: null,
     programVersion: "0.2.0",
@@ -56,6 +56,8 @@ test("a clip that was asked for is made by the PC, listed and played", async ({ 
   });
   expect(commands).toEqual([{ name: "record", id: expect.any(String), screen: 1, seconds: 3, stop: false }]);
   const clip = await film(page);
+  await page.reload();
+  await expect(row).toContainText("Being saved");
   const { id } = commands[0];
   const place = await tell(pc, "clip-link", {
     id,
@@ -85,20 +87,40 @@ test("a clip that was asked for is made by the PC, listed and played", async ({ 
   await expect(open.getByRole("button", { name: "Pause" })).toBeVisible();
   await expect(bar).toHaveValue("1");
   await expect(open.getByRole("button", { name: "Play" })).toBeVisible();
-  await expect(open).toContainText("0:0");
   await bar.focus();
   await page.keyboard.press("Home");
   await expect(bar).toHaveValue("0");
+  await expect(open).toContainText("0:00 / 0m 03s");
   await open.getByRole("button", { name: "Play" }).click();
   await expect(open.getByRole("button", { name: "Pause" })).toBeVisible();
+
+  // Its link runs out while it is paused. It gets a new one, and stays where it was.
+  await open.getByRole("button", { name: "Pause" }).click();
+  await bar.focus();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowRight");
+  await expect(bar).toHaveValue("1");
+  const video = open.locator("video");
+  const before = await video.getAttribute("src");
+  await video.evaluate((film) => {
+    const now = Date.now;
+    Date.now = () => now() + 290_000;
+    film.dispatchEvent(new Event("error"));
+  });
+  await expect(video).not.toHaveAttribute("src", before!);
+  await expect
+    .poll(() => video.evaluate((film: HTMLVideoElement) => [film.readyState > 0, film.currentTime]))
+    .toEqual([true, 1]);
+  await expect(bar).toHaveValue("1");
+  await expect(open.getByRole("button", { name: "Play" })).toBeVisible();
   await open.getByRole("button", { name: "Close" }).last().click();
   await expect(open).toHaveCount(0);
 
-  // Each opening is in the audit trail, also the one that couldn't be shown.
+  // Each opening is in the audit trail, also the one that couldn't be shown and the new link.
   const seen = await sql("select detail from public.audit_log where entity_id = $1 and action = 'Recording viewed'", [
     customer.id,
   ]);
-  expect(seen).toEqual([{ detail: "REC-001" }, { detail: "REC-001" }]);
+  expect(seen).toEqual([{ detail: "REC-001" }, { detail: "REC-001" }, { detail: "REC-001" }]);
 });
 
 test("an Admin without the right is told so, and sees a lock in the menu", async ({ page }) => {

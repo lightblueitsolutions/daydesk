@@ -19,6 +19,8 @@ export function Player({ clip, today, onClose }: { clip: Clip; today: string; on
   const [place, setPlace] = useState(0);
   const [, start] = useTransition();
   const since = useRef(0);
+  // Where to go on when the video gets a new link.
+  const wasAt = useRef({ place: 0, plays: true });
   const length = clip.seconds ?? 0;
 
   const load = () =>
@@ -41,8 +43,10 @@ export function Player({ clip, today, onClose }: { clip: Clip; today: string; on
 
   const failed = () => {
     // A long clip is still being fetched when its link ends. It goes on with a new one.
-    if (Date.now() - since.current > LINK_WORKS) load();
-    else {
+    if (Date.now() - since.current > LINK_WORKS) {
+      wasAt.current = { place, plays: playing };
+      load();
+    } else {
       setPlaying(false);
       setProblem(true);
     }
@@ -74,10 +78,10 @@ export function Player({ clip, today, onClose }: { clip: Clip; today: string; on
               src={link!}
               muted
               playsInline
-              autoPlay
               aria-label={`Recording ${clip.number}`}
               onLoadedMetadata={({ currentTarget }) => {
-                if (place) currentTarget.currentTime = place;
+                currentTarget.currentTime = wasAt.current.place;
+                if (wasAt.current.plays) void currentTarget.play().catch(() => {});
               }}
               onTimeUpdate={({ currentTarget }) => setPlace(currentTarget.currentTime)}
               onPlay={() => setPlaying(true)}
@@ -127,6 +131,7 @@ export function Player({ clip, today, onClose }: { clip: Clip; today: string; on
           <Button
             icon="refresh"
             onClick={() => {
+              wasAt.current = { place, plays: true };
               setProblem(false);
               setLink(undefined);
               load();
