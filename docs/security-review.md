@@ -87,6 +87,10 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `user_deactivate`, `user_reactivate` | With `masters.manage`. Leaving ends every session, link, code and remembered computer at once. History stays. The only Super Admin can't be deactivated |
 | `scope_preview` | With `masters.manage`: whom a picked scope covers and on how many PCs. It takes only places, teams and people of the caller's company |
 | `checklist`, `checklist_tick` | With `masters.manage`: the set-up steps |
+| `messages_page`, `channel_switch`, `template_message_save`, `template_message_reset`, `deliveries_page` | Template Master, with `masters.manage`. Security messages, invitations, codes and payment reminders can't be switched off by email. The email about 3 wrong passwords also needs `company.manage`, as on Security and sign-in. Whoever may not see money doesn't see messages about budgets in the log. Words may hold only the placeholders of their event, and are sent as plain text. Changes are written to the audit trail |
+| `notifications_page`, `work_push_save`, `alert_rule_switch` | The first two with `company.manage`, switching an alert on or off with `rules.manage`. Written to the audit trail |
+| `my_notifications`, `notification_save` | The caller's own choices |
+| `push_allow`, `push_remove`, `push_here` | The caller's own browser. Twenty browsers for each person at most. Someone who signs in on a browser that another person used takes it over, so nobody gets the messages of the one before |
 | `audit_list`, `audit_download` | With `audit.view` and `audit.export`. A download is written to the audit trail before the file leaves |
 | `targets_page` | With the right to monitoring. A target of a team or a role shows only to someone who sees everybody in it, and hours only of those whom the caller sees |
 | `target_save` | Sets what is expected of a person, a team or a role from today on. Super Admin and Admin for everyone they see; Managers for their own people and the teams they run; nobody for themselves. Written to the audit trail with the value before and after |
@@ -118,7 +122,7 @@ For large reports the scheduler's step runs `export_take`, `export_rows` and `ex
 For the second step it also runs `two_factor_send`, `two_factor_code_use`, `two_factor_save`, `two_factor_app_start`, `two_factor_app_finish`, `backup_codes_save`, `backup_code_use` and `handover_start`. The server names the session, and the database takes the person from it. An authenticator secret is encrypted with `TOTP_ENCRYPTION_KEY`, tied to its person, before the database sees it, so a copy of the database opens no account. A code from the app works once.
 The console's functions are here too: `console_...`, `customer_...`, `invoice_add`, `payment_record`, `prices_save`, `seats_decide`, `banner_...` and `rollout_...`. The next section says what they check.
 
-`emails_take` hands the waiting emails to the scheduler's tick, each with today's address, and `email_sent` takes one off the list. Only someone who is still active gets one.
+`messages_take` hands the waiting messages to the scheduler's tick, each with today's address or browsers, `message_done` says how it went, and `message_direct` and `message_note` do the same for a code that someone waits for. Only someone who is still active gets one. A browser gets messages only while the sign-in that allowed them is open. A message to a made-up `.example` address never leaves. The delivery log has the event, the person and the result, never the words.
 
 `screenshot_blurred` puts a blurred copy in the place of a screenshot, once, and writes the reason to the audit trail. Only the server may call it, so nobody can put another picture there. `files_to_delete` and `files_deleted` tell the scheduler's tick which files nothing points to any more, and take them off the list. Only that tick and the blur use the key that can delete files.
 
@@ -127,6 +131,8 @@ The console's functions are here too: `console_...`, `customer_...`, `invoice_ad
 `wake_channels` gives the names of the channels on which chosen PCs listen for "check in now". The site names a PC there only by something that the database has just accepted from that same person. Whoever knew a name could only make that PC check in.
 
 The website sends the server key itself with two requests more: signing in and renewing a sign-in at Supabase, so that Supabase limits each visitor by their own network address (`src/lib/database/sign-in-fetch.ts`).
+
+A browser's message address comes from the browser, so the site sends only to the message services of Google, Mozilla, Microsoft and Apple (`mayBePushedTo` in `src/modules/messages/push.ts`), and never follows a redirect. What it sends is locked with that browser's own key. `public/push.js` shows a message and opens the link that the server put in it. It keeps no page and sees no request.
 
 The server key skips row security, so a function it needs is granted to `service_role` by name, and tables never are.
 

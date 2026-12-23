@@ -817,6 +817,9 @@ describe("a large report", () => {
       expect(
         await query("select event, facts, link from public.notifications where person_id = $1", [lead.id]),
       ).toEqual([{ event: "report_ready", facts: { name: "prints" }, link: `/rep-file-${id}` }]);
+      expect(await query("select channel, message, link from app.outbox where user_id = $1", [lead.id])).toEqual([
+        { channel: "email", message: "report.scheduled", link: `/rep-file-${id}` },
+      ]);
       expect(await query("select action, detail from public.audit_log where actor_id = $1", [lead.id])).toEqual([
         { action: "Report downloaded", detail: "prints · xlsx" },
       ]);

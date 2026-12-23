@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
 import { noticeWords } from "@/modules/notices/bell";
-import { untold } from "@/modules/notices/browser-alerts";
 import {
   barOf,
   boardsAsSent,
@@ -217,15 +216,4 @@ test("a bar that goes beyond the Gantt view stays at its edge, and keeps its own
   expect(bar("2026-08-01", "2026-10-02")).toEqual({ from: "2026-08-01", to: "2026-10-02", column: 0, columns: 1 });
   expect(bar("2026-11-20", "2026-12-24")).toMatchObject({ from: "2026-11-20", column: 0, columns: 6 });
   expect(bar(null, "2027-03-31")).toMatchObject({ to: "2027-03-31", column: 13, columns: 1 });
-});
-
-test("the browser tells of what came since the last message and wasn't looked at, the oldest first", () => {
-  const notice = (id: string, at: string, seen = false) => ({ id, at, seen, event: "mentioned", facts: {}, link: "/" });
-  const notices = [
-    notice("newest", "2026-12-22T06:20:00Z"),
-    notice("seen", "2026-12-22T06:15:00Z", true),
-    notice("new", "2026-12-22T06:10:00.5+00:00"),
-    notice("told", "2026-12-22T06:10:00Z"),
-  ];
-  expect(untold(notices, "2026-12-22T06:10:00Z").map(({ id }) => id)).toEqual(["new", "newest"]);
 });

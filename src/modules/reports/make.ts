@@ -3,6 +3,7 @@ import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import { asServer, run } from "@/lib/database/clients";
 import { fileStoreIsSetUp, saveFile } from "@/lib/file-store/store";
+import { patiently } from "@/lib/patiently";
 import { ownWords, type OwnWord } from "@/modules/words/words";
 import { fileOf, reportTable, typeOf } from "./file";
 import type { Part } from "./parts";
@@ -42,14 +43,16 @@ export async function makeWaitingReports() {
 
 async function make({ id, report, path, time_zone, company, words, now, ...days }: Job) {
   const get = (page: number, size: number, part: Part = days) =>
-    run<Answer>(asServer(), "export_rows", {
-      ...{ job: id, page, per_page: size, part_from: part.from, part_to: part.to, known_by: now },
-    });
+    patiently(() =>
+      run<Answer>(asServer(), "export_rows", {
+        ...{ job: id, page, per_page: size, part_from: part.from, part_to: part.to, known_by: now },
+      }),
+    );
   const rows = async (...asked: Parameters<typeof get>) => (await get(...asked)).rows;
   const table = reportTable(report, await get(1, 200), ownWords(words), rows);
   const parts: Uint8Array[] = [];
   for await (const part of fileOf("xlsx", table, { company, timeZone: time_zone })) parts.push(part);
   const file = Buffer.concat(parts);
-  await saveFile(path, typeOf("xlsx"), file);
+  await patiently(() => saveFile(path, typeOf("xlsx"), file));
   await run(asServer(), "export_done", { job: id, path, bytes: file.length });
 }

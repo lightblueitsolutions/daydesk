@@ -1,4 +1,4 @@
-import { Suspense, type ReactNode } from "react";
+import { Suspense, type ComponentProps, type ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
 import type { SaveResult } from "@/ui/form";
 import { Button } from "@/ui/button";
@@ -131,8 +131,12 @@ import { FailedSignIns, SignInsHead } from "@/modules/pc-logs/sign-ins";
 import type { Prints } from "@/modules/printing/prints";
 import type { Found } from "@/modules/screen-text/found";
 import { Results as TextResults, ScreenTextHead, SearchBox } from "@/modules/screen-text/page";
+import { DeliveryLog, TemplateTabs } from "@/modules/messages/list";
+import { aboutTemplates } from "@/modules/messages/wording";
 import { UninstallHead, UninstallList } from "@/modules/uninstall/page";
 import type { UninstallRequests } from "@/modules/uninstall/uninstall";
+import { productWords } from "@/modules/words/words";
+import { demoDeliveries } from "../messages";
 import { demoUninstalls, myUninstalls, noUninstalls, oddUninstalls } from "../uninstall";
 import { Shots } from "@/modules/screenshots/page";
 import type { ShotsDay } from "@/modules/screenshots/shots";
@@ -385,6 +389,20 @@ const textResults = (found: Found, sees = true) =>
       </div>
     </>,
   );
+
+const deliveryLog = (list: ComponentProps<typeof DeliveryLog>["list"]): Scene => ({
+  module: "mon",
+  menu: "settings",
+  place: { trail: ["Settings", "Master Settings"], title: "Template Master", link: "/set-templates" },
+  page: (
+    <>
+      <PageHead title="Template Master" description={aboutTemplates(productWords, true)} />
+      <TemplateTabs open="log" events={25} templates={5}>
+        <DeliveryLog list={list} page={1} size={50} timeZone="Asia/Kolkata" />
+      </TemplateTabs>
+    </>
+  ),
+});
 
 const printing = (page: ReactNode): Scene => ({
   module: "mon",
@@ -1081,6 +1099,7 @@ const scenes: Record<string, Scene> = {
   "clients-empty": clientsOf(noClients),
   "clients-error": clientsOf(undefined, <FailedState />),
   "clients-odd": clientsOf(oddClients),
+  "delivery-log": deliveryLog(demoDeliveries),
   "clients-read": clientsOf({ ...oddClients, may_edit: false }),
   rates: ratesOf(demoRates),
   "rates-loading": ratesOf(undefined, <LoadingState />),

@@ -66,6 +66,8 @@ for (const theme of ["light", "dark"] as const)
         await page.emulateMedia({ colorScheme: theme });
         await openAsDemoPerson(page, "rahul.v");
         await expectEasyToUse(page, "My profile");
+        // 03-screens.md section 10.2 gives managers the daily summary, which the prototype has no row for.
+        await page.locator(".setrow", { hasText: "Daily summary" }).evaluate((row) => row.remove());
         await expectSame(page, prototype, size, { title: ".page-head", account: "main .card" });
       });
 

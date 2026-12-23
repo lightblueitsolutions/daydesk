@@ -45,6 +45,7 @@ test.describe("Settings", () => {
       "Location Master",
       "User Master",
       "Role Master",
+      "Template Master",
       "Terminology Master",
       "Teams",
       "Productivity Profiles",
@@ -52,6 +53,7 @@ test.describe("Settings", () => {
       "Rates and Currencies",
       "Company Defaults",
       "Security and Sign-in",
+      "Notifications",
       "Capture Settings",
       "Shifts and Breaks",
       "Audit Trail",
@@ -66,6 +68,7 @@ test.describe("Settings", () => {
     await expect(cards.locator("b")).toHaveText([
       "Company Defaults",
       "Security and Sign-in",
+      "Notifications",
       "Capture Settings",
       "Shifts and Breaks",
     ]);
@@ -82,7 +85,16 @@ test.describe("Settings", () => {
       "Capture Settings",
       "Shifts and Breaks",
     ]);
-    for (const closed of ["/set-org", "/set-roles", "/set-terms", "/set-company", "/set-security", "/work-rates"]) {
+    for (const closed of [
+      "/set-org",
+      "/set-roles",
+      "/set-terms",
+      "/set-company",
+      "/set-security",
+      "/set-templates",
+      "/set-notifications",
+      "/work-rates",
+    ]) {
       await page.goto(closed);
       await expect(page).toHaveURL("/set-home");
     }

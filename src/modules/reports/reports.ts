@@ -50,6 +50,8 @@ export const aboutReports = ({ project, task }: Words): Record<ReportName, [titl
   private: ["Private time", "Use vs daily limit"],
   pcs: ["PC health and inventory", "Status, versions, hardware"],
 });
+/** Under its name in the database, or as it is when it isn't one of these. */
+export const reportTitle = (name: string, words: Words) => aboutReports(words)[name as ReportName]?.[0] ?? name;
 
 export const filterKeys = ["person", "team", "location", "area", "project", "task", "from", "to"] as const;
 export type FilterKey = (typeof filterKeys)[number];

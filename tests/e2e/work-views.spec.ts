@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectEasyToUse } from "./easy-to-use";
 import { as, newProject, newTask, office, press, row, toast } from "./office";
-import { box, flip, signIn, sql } from "./people";
+import { box, signIn, sql } from "./people";
 
 const column = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 const card = (page: Page, title: string) => page.locator(".kcard").filter({ hasText: title });
@@ -264,67 +264,4 @@ test("search finds what the person sees, and says nothing of the rest", async ({
       "TasksNo tasks.",
     ]);
   }
-});
-
-test("a new task shows as a browser notification once it is allowed", async ({ browser }) => {
-  const { admin, employee } = await office();
-  const page = await as(browser, admin, "/work-tasks");
-  await newTask(page, "Before it was allowed", "Kiran Test");
-  const context = await browser.newContext();
-  // The browser of the tests shows no messages of its own, so this one notes them.
-  await context.addInitScript(() => {
-    const shown: string[] = [];
-    let allowed = localStorage.getItem("allowed") ?? "default";
-    class Message {
-      static get permission() {
-        return allowed;
-      }
-      static async requestPermission() {
-        localStorage.setItem("allowed", (allowed = "granted"));
-        return allowed;
-      }
-      constructor(title: string, { body }: { body: string }) {
-        shown.push(`${title}: ${body}`);
-      }
-    }
-    Object.assign(window, { Notification: Message, shown });
-  });
-  const theirs = await context.newPage();
-  const shown = () => theirs.evaluate(() => (window as unknown as { shown: string[] }).shown);
-  const look = async () => {
-    const answered = theirs.waitForResponse("**/api/bell");
-    await theirs.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
-    await answered;
-  };
-  // The clock of this PC is wrong. That mustn't cost anyone a message.
-  await theirs.clock.setFixedTime(Date.now() + 10 * 60_000);
-  await signIn(theirs, employee.username);
-  await expect(theirs).toHaveURL(/work-my/);
-  await theirs.goto("/me-profile");
-  const choice = theirs.getByRole("switch", { name: "Browser notifications" });
-  await expect(choice).not.toBeChecked();
-  await flip(choice);
-  await toast(theirs, "Browser notifications on");
-  await expect(choice).toBeChecked();
-
-  await newTask(page, "Renew the internet plan", "Kiran Test");
-  await look();
-  await expect.poll(shown).toHaveLength(1);
-  expect((await shown())[0]).toMatch(/^Task assigned: TSK-0002: Renew the internet plan · due /);
-  await look();
-  expect(await shown()).toHaveLength(1);
-  // What came while the page was closed is told when it opens, and only once.
-  await newTask(page, "Order new boxes", "Kiran Test");
-  await theirs.reload();
-  await expect.poll(shown).toHaveLength(1);
-  await theirs.reload();
-  await expect(choice).toBeChecked();
-  expect(await shown()).toEqual([]);
-
-  await flip(choice);
-  await toast(theirs, "Browser notifications off");
-  await newTask(page, "Water the plants", "Kiran Test");
-  await look();
-  expect(await shown()).toEqual([]);
-  await expect(theirs.getByRole("button", { name: "Notifications, 4 new" })).toBeVisible();
 });

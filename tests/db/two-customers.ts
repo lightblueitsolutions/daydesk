@@ -449,6 +449,25 @@ export async function createCustomer(query: Query, name: string, orgId: string):
      values (gen_random_uuid(), $1, $2, 'prints', 'ended')`,
     [id, people.owner.id],
   );
+  // Each says the same as without it, so that it changes nothing for a test.
+  await query(
+    "insert into public.notification_settings (entity_id, user_id, event, channel, is_on) values ($1, $2, 'summary', 'email', false), ($1, null, 'export.ready', 'push', true)",
+    [id, people.auditor.id],
+  );
+  await query(
+    `insert into public.message_templates (entity_id, event, channel, title, body)
+     values ($1, 'export.ready', 'push', 'Data export ready', 'Open DayDesk to download it.')`,
+    [id],
+  );
+  await query(
+    "insert into public.alert_rules (entity_id, type, send_to, delivery) values ($1, 'over_private', '{manager}', 'digest')",
+    [id],
+  );
+  await query(
+    `insert into public.message_log (entity_id, happened_at, event, channel, user_id, result)
+     values ($1, now() - interval '9 days', 'task.assigned', 'push', $2, 'not_allowed')`,
+    [id, people.employee.id],
+  );
   for (const person of [people.employee, people.owner]) {
     await query(
       `insert into public.saved_views (entity_id, person_id, name, layout, show)

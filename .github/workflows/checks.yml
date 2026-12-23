@@ -85,7 +85,7 @@ jobs:
       - name: Start the temporary database
         run: npx supabase start
       - run: npm run build:test
-      - run: npx playwright install --only-shell chromium
+      - run: npx playwright install chromium
       - run: npm run test:browser -- --shard=${{ matrix.part }}/2
       - uses: actions/upload-artifact@v6
         if: failure()

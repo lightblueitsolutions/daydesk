@@ -1,8 +1,10 @@
-import { shortMomentOf } from "@/lib/dates";
-import { money } from "@/lib/formats";
+import { dayOf, shortMomentOf } from "@/lib/dates";
+import { count as many, money } from "@/lib/formats";
 import type { Notice } from "@/frame/types";
+import { alertText, alertTitle, type AlertFacts } from "@/modules/alerts/alerts";
+import { payBy, seatWords, type LateInvoice, type Seats } from "@/modules/messages/facts";
 import type { Words } from "@/modules/words/words";
-import { aboutReports, type ReportName } from "@/modules/reports/reports";
+import { reportTitle } from "@/modules/reports/reports";
 import { weekWords } from "@/modules/work/reconcile";
 import { minutesToHours, nearDay } from "@/modules/work/work";
 
@@ -20,8 +22,6 @@ export type BellNotice = {
 export const emptyBell: Bell = { waiting: 0, notices: [] };
 
 type Told = { timeZone: string; now: Date; words: Words };
-
-const reportTitle = (name: unknown, words: Words) => aboutReports(words)[name as ReportName]?.[0] ?? "Report";
 
 const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: string }) => [string, string]> = {
   task_assigned: ({ code, title, due_on }, { words, today }) => [
@@ -56,12 +56,33 @@ const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: 
   ],
   report_ready: ({ name }, { words }) => [
     "Your report is ready",
-    `${reportTitle(name, words)} · open it within 24 hours`,
+    `${reportTitle(String(name), words)} · open it within 24 hours`,
   ],
   report_failed: ({ name }, { words }) => [
     "Couldn't make your report",
-    `${reportTitle(name, words)} · open it and ask again`,
+    `${reportTitle(String(name), words)} · open it and ask again`,
   ],
+  alert_raised: (facts, { words }) => {
+    const alert = facts as unknown as AlertFacts;
+    return [alertTitle(alert, words), alertText(alert, words)];
+  },
+  two_factor_required: ({ from }, { timeZone }) => [
+    "Set up two-factor sign-in",
+    `Your role needs it by ${dayOf(String(from), timeZone)}`,
+  ],
+  seat_waiting: ({ pc }) => [`${pc} waits for a seat`, "It records nothing until a seat is free"],
+  seats_approved: (facts) => [`Seat request ${facts.number} approved`, seatWords(facts as unknown as Seats, "more ")],
+  seats_declined: (facts) => [`Seat request ${facts.number} declined`, seatWords(facts as unknown as Seats)],
+  invoice_reminder: (facts) => [
+    `Invoice ${facts.number} is ${many(Number(facts.overdue_days), "day")} overdue`,
+    `Pay ${payBy(facts as unknown as LateInvoice)} to avoid a lock`,
+  ],
+  account_locked: ({ number, overdue_days }) => [
+    "DayDesk was locked",
+    `Invoice ${number} was ${many(Number(overdue_days), "day")} overdue`,
+  ],
+  task_due: ({ code, title }, { words }) => [`${words.task.One} due tomorrow: ${code}`, `${title}`],
+  export_ready: () => ["Your export is ready", "Open it to save the file"],
   mentioned: ({ code, by, words }) => [`@mention on ${code}`, `${by}: "${words}"`],
 };
 

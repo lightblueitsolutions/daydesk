@@ -55,6 +55,7 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/set-locations": master("Location Master"), // words-ok: menu label
   "/set-users": master("User Master"),
   "/set-roles": master("Role Master"),
+  "/set-templates": master("Template Master"),
   "/set-terms": master("Terminology Master"),
   "/set-teams": master("Teams"), // words-ok: menu label
   "/mon-profiles": {
@@ -64,6 +65,7 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   },
   "/set-company": { trail: ["Settings", "Rule Settings", "General"], title: "Company Defaults", menu: "settings" },
   "/set-security": { trail: ["Settings", "Rule Settings", "General"], title: "Security and Sign-in", menu: "settings" },
+  "/set-notifications": { trail: ["Settings", "Rule Settings", "General"], title: "Notifications", menu: "settings" },
   "/set-support": { trail: ["Settings", "Rule Settings", "General"], title: "Support Access", menu: "settings" },
   "/set-handover": {
     trail: ["Settings", "Master Settings", "Organisation Profile"],
@@ -120,6 +122,8 @@ function placeOf(path: string, words: Words): Place {
     };
   const report = reportNamed(/^\/report[-/](.+)$/i.exec(path)?.[1] ?? "");
   if (report) return { trail: ["Reports"], title: aboutReports(words)[report][0], menu: "module", link: reportsPage };
+  if (/^\/tpl[-/]/.test(path))
+    return { trail: ["Settings", "Template Master"], title: "Template", menu: "settings", link: "/set-templates" };
   const project = projectCode(/^\/project[-/](.+)$/i.exec(path)?.[1] ?? "");
   if (project) return { trail: [words.project.Many], title: project, menu: "work", link: `/project-${project}` };
   const task = taskCode(/^\/task[-/](.+)$/i.exec(path)?.[1] ?? "");

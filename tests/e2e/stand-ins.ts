@@ -1,3 +1,5 @@
+import { createECDH } from "node:crypto";
+
 /** Made-up settings for the automatic tests. None of them opens anything real. */
 export const errorCollectorPort = 4318;
 export const errorCollectorDsn = `http://public@127.0.0.1:${errorCollectorPort}/1`;
@@ -19,3 +21,13 @@ export const sitePort = 3100;
 export const previewPort = 3101;
 /** 32 bytes that are the same in every test, in the form TOTP_ENCRYPTION_KEY has. */
 export const testAuthenticatorKey = Buffer.alloc(32, "stand-in").toString("base64");
+
+export const pushPort = 4321;
+export const pushAddress = `http://127.0.0.1:${pushPort}`;
+/** A made-up pair for browser messages, worked out here so that no key stands in the repository. */
+const pair = createECDH("prime256v1");
+pair.setPrivateKey(Buffer.alloc(32, "stand-in"));
+export const pushKeys = {
+  NEXT_PUBLIC_VAPID_PUBLIC_KEY: pair.getPublicKey("base64url"),
+  VAPID_PRIVATE_KEY: pair.getPrivateKey("base64url"),
+};

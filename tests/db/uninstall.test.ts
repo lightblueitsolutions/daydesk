@@ -72,7 +72,14 @@ const alerts = async (query: Query, a: Customer) =>
       a.id,
     ])
   ).map(({ count }) => count);
-const emails = async (query: Query) => (await query("select 1 from app.emails where event = 'uninstall_tried'")).length;
+const emails = async (query: Query, a: Customer) =>
+  (
+    await query(
+      `select from app.outbox o join public.users u on u.id = o.user_id
+       where o.event = 'uninstall_tried' and o.channel = 'email' and u.entity_id = $1`,
+      [a.id],
+    )
+  ).length;
 const commands = (query: Query, pc: string) =>
   call<{ name: string; id: string }[]>(query, "(select app.commands_for(p) from public.pcs p where p.id = $1)", [pc]);
 
@@ -179,7 +186,7 @@ describe("removing DayDesk from a PC", () => {
         offline: null,
       });
       expect(await told(query, b)).toEqual([]);
-      expect(await query("select 1 from app.emails where event = 'uninstall_tried'")).toHaveLength(8);
+      expect(await emails(query, a)).toBe(8);
       expect(
         await query("select type, count from public.alerts where entity_id = $1 and type = 'uninstall'", [a.id]),
       ).toEqual([{ type: "uninstall", count: 4 }]);
@@ -202,7 +209,7 @@ describe("removing DayDesk from a PC", () => {
       expect(found).toBe(5);
       expect(requests.map(({ tries }) => tries).sort()).toEqual([1, 1, 1, 1, 2]);
       expect(await alerts(query, a)).toEqual([6]);
-      expect(await emails(query)).toBe(10);
+      expect(await emails(query, a)).toBe(10);
       expect((await audited(query, a)).filter((detail) => detail.endsWith("too many tries"))).toHaveLength(1);
       // Another PC has its own count.
       expect(await request(query, "stores", randomUUID(), number)).toMatchObject({ state: "code_sent" });
@@ -268,7 +275,7 @@ describe("removing DayDesk from a PC", () => {
       const first = { state: "code_sent", tries_left: 4 };
       expect(await request(query, "employee", id, number)).toEqual(first);
       expect(await request(query, "employee", id, number)).toEqual(first);
-      expect(await emails(query)).toBe(2);
+      expect(await emails(query, a)).toBe(2);
       for (let n = 0; n < 9; n++) await request(query, "employee", id, number);
       expect(await request(query, "employee", id, number)).toEqual({ state: "code_sent", tries_left: 3 });
       await query("update public.uninstall_requests set asked_at = now() - interval '2 minutes'");
@@ -419,7 +426,7 @@ describe("removing DayDesk from a PC", () => {
       await request(query, "employee", randomUUID(), "40128999", at);
       expect((await list(query, owner)).found).toBe(2);
       expect(await alerts(query, a)).toEqual([2]);
-      expect(await emails(query)).toBe(2);
+      expect(await emails(query, a)).toBe(2);
       // It doesn't count as one of this hour's tries.
       expect(await request(query, "employee", randomUUID(), number)).toMatchObject({ tries_left: 4 });
     });
