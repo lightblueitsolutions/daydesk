@@ -55,6 +55,7 @@ try {
     Press-Button (Get-OpenWindow $title) 'I have read this'
     Wait-For { @(Get-Uploads 'notices').Count -gt 0 } 20 | Out-Null
     Start-Sleep -Seconds 5
+    $begun = Get-Date
 
     # An app that closes, and one with a question about unsaved work.
     Start-Process charmap.exe
@@ -86,7 +87,10 @@ try {
         if ($file -ne 'chrome') { Get-Process $file -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Seconds 1 }
     }
 
-    # Words on the screen, the warning, and its answer.
+    # Words on the screen, the warning, and its answer. Their clip never shows the minute in which monitoring began, so
+    # there have to be 30 seconds after that one.
+    $rest = ($begun.AddSeconds(60 - $begun.Second + 35) - (Get-Date)).TotalSeconds
+    if ($rest -gt 0) { Start-Sleep -Seconds ([Math]::Ceiling($rest)) }
     Start-Process $chrome -ArgumentList ($common + "--user-data-dir=$env:TEMP\one" + 'http://localhost:8099/prices.html')
     $heads = "DayDesk $([char]0xB7) Heads up"
     $facts.warnedIn = Wait-For { Get-Window $heads } 40
