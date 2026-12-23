@@ -25,7 +25,7 @@ internal sealed class NoticeWindow : Popup
         AddText(NoticeWords.ListOpening(notice), before: 10);
         foreach (var line in NoticeWords.Recorded(notice))
         {
-            AddText("•  " + line, before: 4, indented: true);
+            AddText(line, before: 4, isPoint: true);
         }
 
         AddText(NoticeWords.LiveView, before: 10);

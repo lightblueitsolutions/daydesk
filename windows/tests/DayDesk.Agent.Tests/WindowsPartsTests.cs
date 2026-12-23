@@ -18,14 +18,14 @@ public sealed class WindowsPartsTests
     [Theory]
     [InlineData("light", 1f, false)]
     [InlineData("dark", 1f, false)]
-    [InlineData("light", 1.5f, true)]
+    [InlineData("light", 1.25f, true)]
     public void The_notice_shows_all_its_words_and_no_button_but_the_one(string name, float scale, bool ownPc)
     {
         OnScreenThread(() =>
         {
             var confirmed = 0;
             using var window = new NoticeWindow(
-                new NoticeOrder(1, Company, ownPc), () => confirmed++, name == "light" ? Look.Light : Look.Dark, scale, tallest: 2000, readFirst: TimeSpan.Zero);
+                new NoticeOrder(1, Company, ownPc), () => confirmed++, name == "light" ? Look.Light : Look.Dark, scale, tallest: 760, readFirst: TimeSpan.Zero);
             window.Show();
             Application.DoEvents();
             Save(window, $"notice-{name}-{scale.ToString(CultureInfo.InvariantCulture)}.png");
@@ -82,15 +82,15 @@ public sealed class WindowsPartsTests
     }
 
     [Theory]
-    [InlineData(1.5f, 1f)]
-    [InlineData(1f, 1.5f)]
+    [InlineData(1.25f, 1f)]
+    [InlineData(1f, 1.25f)]
     public void On_a_screen_with_another_scale_everything_is_placed_again(float from, float to)
     {
         OnScreenThread(() =>
         {
             var notice = new NoticeOrder(1, Company, IsOwnPc: false);
-            using var moved = new NoticeWindow(notice, () => { }, Look.Light, from, 2000, TimeSpan.Zero);
-            using var fresh = new NoticeWindow(notice, () => { }, Look.Light, to, 2000, TimeSpan.Zero);
+            using var moved = new NoticeWindow(notice, () => { }, Look.Light, from, 760, TimeSpan.Zero);
+            using var fresh = new NoticeWindow(notice, () => { }, Look.Light, to, 760, TimeSpan.Zero);
             moved.Show();
             moved.Rescale(to);
             fresh.Show();

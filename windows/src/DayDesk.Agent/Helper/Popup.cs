@@ -46,7 +46,14 @@ internal class Popup : Form
 
     protected float Zoom { get; private set; }
 
-    protected Label AddText(string text, int before = 8, bool bold = false, Color? colour = null, bool indented = false)
+    protected Label AddText(string text, int before = 8, bool bold = false, Color? colour = null, bool isPoint = false)
+    {
+        var label = NewLabel(text, bold, colour);
+        _texts.Add(new Paragraph(label, before, bold, isPoint ? NewLabel("•", bold, colour) : null));
+        return label;
+    }
+
+    private Label NewLabel(string text, bool bold, Color? colour)
     {
         var label = new Label
         {
@@ -58,7 +65,6 @@ internal class Popup : Form
             UseCompatibleTextRendering = false,
             Padding = Padding.Empty,
         };
-        _texts.Add(new Paragraph(label, before, bold, indented));
         _body.Controls.Add(label);
         return label;
     }
@@ -115,6 +121,10 @@ internal class Popup : Form
         foreach (var text in _texts)
         {
             text.Label.Font = FontOf(text.Bold);
+            if (text.Point is { } point)
+            {
+                point.Font = text.Label.Font;
+            }
         }
 
         foreach (var button in _buttons)
@@ -179,7 +189,7 @@ internal class Popup : Form
     private int PlaceTexts(int inside)
     {
         var y = 0;
-        foreach (var (label, before, _, indented) in _texts)
+        foreach (var (label, before, _, point) in _texts)
         {
             label.Visible = label.Text.Length > 0;
             if (label.Text.Length == 0)
@@ -187,12 +197,13 @@ internal class Popup : Form
                 continue;
             }
 
-            var left = Px(Side + (indented ? 14 : 0));
+            var left = Px(Side + (point is null ? 0 : 24));
             var room = inside - left - Px(Side);
             var height = TextRenderer.MeasureText(
                 label.Text, label.Font, new Size(room, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
             y += Px(before);
             label.SetBounds(left, y, room, height);
+            point?.SetBounds(left - Px(10), y, Px(10), height);
             y += height;
         }
 
@@ -247,7 +258,7 @@ internal class Popup : Form
         }
     }
 
-    private sealed record Paragraph(Label Label, int Before, bool Bold, bool Indented);
+    private sealed record Paragraph(Label Label, int Before, bool Bold, Label? Point);
 }
 
 /// <summary>The prototype's button: square corners, a thin border, and a ring when the keyboard is on it.</summary>
