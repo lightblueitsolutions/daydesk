@@ -671,6 +671,26 @@ describe("fields, types and skills", () => {
     });
   });
 
+  it("stay on the projects that an Admin without Work can't see", async () => {
+    await start(async (query, a) => {
+      const { admin } = a.people;
+      const id = randomUUID();
+      const save = (projects: string[], isNew = false) =>
+        asked(query, admin, "public.field_save($1, $2, $3)", [id, { name: "Seal no.", kind: "text", projects }, isNew]);
+      await save(["P001"], true);
+      await query("update public.users set has_work_login = false where id = $1", [admin.id]);
+      const shown = (await page(query, admin)).fields.find((field) => field.id === id);
+      expect(shown).toMatchObject({ is_everywhere: false, projects: [], other_projects: 1 });
+      await save([]);
+      expect(
+        await query(
+          "select p.code from public.custom_fields f join public.projects p on p.id = any (f.project_ids) where f.id = $1",
+          [id],
+        ),
+      ).toEqual([{ code: "P001" }]);
+    });
+  });
+
   it("keep Task, Subtask and Milestone, and whatever is in use", async () => {
     await start(async (query, a) => {
       const { admin, lead } = a.people;
