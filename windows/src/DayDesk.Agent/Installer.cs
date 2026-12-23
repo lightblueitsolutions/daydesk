@@ -50,6 +50,13 @@ internal static partial class Installer
             return;
         }
 
+        // Whoever could send the program elsewhere could answer in the site's place, and end the monitoring unseen.
+        var kept = FileStore.Open(Folders.Data);
+        if (!MayMove(kept.KeyRefused ? null : kept.DeviceKey, kept.Server ?? Folders.DefaultServer, server))
+        {
+            throw new InvalidOperationException("This PC already belongs to a company, so the address of DayDesk can't be changed.");
+        }
+
         StopService(StopReason.Update);
         try
         {
@@ -63,8 +70,64 @@ internal static partial class Installer
         }
     }
 
-    /// <summary>Removes everything. From M7 an approver's code is needed before this runs.</summary>
-    public static void Uninstall()
+    /// <summary>A PC of a company stays with the site that it joined.</summary>
+    internal static bool MayMove(string? key, string from, string? to) => key is null || to is null || new Uri(from) == new Uri(to);
+
+    /// <summary>Whether anything of the program is still on this PC. An empty folder that someone has open may stay for a while.</summary>
+    public static bool IsThere
+    {
+        get
+        {
+            using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+            using var entry = machine.OpenSubKey(InstalledProgramEntry.KeyPath);
+            return entry is not null || File.Exists(InstalledProgram);
+        }
+    }
+
+    /// <summary>
+    /// Someone at the company has to approve, unless the PC belongs to none, or the last removal stopped halfway.
+    /// The running program knows it. Only while it doesn't run, its file says it, which an administrator can open.
+    /// </summary>
+    public static bool NeedsApproval =>
+        ServiceExists() && !(Environment.IsPrivilegedProcess && (IsRunning() ? SaysItIsFree() : FileStore.Open(Folders.Data) is { KeyRefused: true } or { DeviceKey: null }));
+
+    public static void UninstallWithoutApproval()
+    {
+        if (NeedsApproval)
+        {
+            throw new InvalidOperationException(RemovalWords.NeedsApproval);
+        }
+
+        Uninstall();
+    }
+
+    /// <summary>Called by the service itself once a removal is approved. It ends when the copy stops the service.</summary>
+    public static void RemoveApproved() => StartCopy("uninstall-approved");
+
+    /// <summary>What that copy does.</summary>
+    public static void FinishApproved()
+    {
+        if (ServiceExists() && FileStore.Open(Folders.Data).Removal is null)
+        {
+            throw new InvalidOperationException(RemovalWords.NeedsApproval);
+        }
+
+        // Said first: whatever goes wrong below, this copy doesn't stay.
+        DeleteThisCopyAtNextStart();
+        try
+        {
+            Uninstall();
+        }
+        catch (Exception problem)
+        {
+            // Nobody sees this copy, so only the log can tell.
+            Log.Write($"The approved removal stopped halfway: {problem.GetType().Name}");
+            throw;
+        }
+    }
+
+    /// <summary>Removes everything.</summary>
+    private static void Uninstall()
     {
         if (ServiceExists())
         {
@@ -74,29 +137,50 @@ internal static partial class Installer
 
         Firewall("delete");
 
-        DeleteFolder(Folders.Data);
+        Clear(Folders.Data);
         if (!IsInstalledCopy)
         {
             DeleteProgramAndListEntry();
             return;
         }
 
-        // A running program can't delete its own file, so a copy finishes the job. It sits in
-        // Program Files, where only administrators can write.
+        StartCopy("uninstall-finish", Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// A running program can't delete its own file, so a copy finishes the job. It sits in Program Files,
+    /// where only administrators can write.
+    /// </summary>
+    private static void StartCopy(params string[] what)
+    {
         var helperFolder = Folders.Program + "-uninstall-" + Guid.NewGuid().ToString("N");
         PrivateFolder.Create(helperFolder);
-        var helper = Path.Combine(helperFolder, "DayDeskUninstall.exe");
-        File.Copy(InstalledProgram, helper);
-        Process.Start(new ProcessStartInfo(helper)
+        try
         {
-            ArgumentList = { "uninstall-finish", Environment.ProcessId.ToString(CultureInfo.InvariantCulture), "--quiet" },
-            UseShellExecute = false,
-            WorkingDirectory = helperFolder,
-        });
+            var helper = Path.Combine(helperFolder, "DayDeskUninstall.exe");
+            File.Copy(InstalledProgram, helper);
+            Process.Start(new ProcessStartInfo(helper, [.. what, "--quiet"])
+            {
+                UseShellExecute = false,
+                WorkingDirectory = Environment.SystemDirectory,
+            })?.Dispose();
+        }
+        catch
+        {
+            // It is tried again, and each try has a folder of its own.
+            DeleteFolder(helperFolder);
+            throw;
+        }
     }
 
     public static void FinishUninstall(int firstProcess)
     {
+        // The first part has removed the service. Whoever begins here has skipped that part, and its question.
+        if (NeedsApproval)
+        {
+            throw new InvalidOperationException(RemovalWords.NeedsApproval);
+        }
+
         try
         {
             using var first = Process.GetProcessById(firstProcess);
@@ -109,7 +193,11 @@ internal static partial class Installer
 
         DeleteProgramAndListEntry();
 
-        // This copy removes itself at the next Windows start.
+        DeleteThisCopyAtNextStart();
+    }
+
+    private static void DeleteThisCopyAtNextStart()
+    {
         DeleteAtNextStart(Environment.ProcessPath!);
         DeleteAtNextStart(Path.GetDirectoryName(Environment.ProcessPath)!);
     }
@@ -221,8 +309,7 @@ internal static partial class Installer
     /// <summary>The list entry goes last, so a removal that fails halfway can be tried again.</summary>
     private static void DeleteProgramAndListEntry()
     {
-        MoveOpenProgramsAway(Folders.Program);
-        DeleteFolder(Folders.Program);
+        Clear(Folders.Program);
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         machine.DeleteSubKeyTree(
             @"SYSTEM\CurrentControlSet\Services\EventLog\Application\" + ServiceIdentity.ServiceName,
@@ -230,15 +317,18 @@ internal static partial class Installer
         machine.DeleteSubKeyTree(InstalledProgramEntry.KeyPath, throwOnMissingSubKey: false);
     }
 
-    /// <summary>A program that someone still has open would keep its folder there. It goes at the next Windows start.</summary>
-    private static void MoveOpenProgramsAway(string folder)
+    /// <summary>
+    /// Deletes a folder with all that is in it. What someone still has open goes at the next Windows start, so
+    /// that nobody can stop a removal halfway by standing in a folder.
+    /// </summary>
+    internal static void Clear(string folder)
     {
         if (!Directory.Exists(folder))
         {
             return;
         }
 
-        foreach (var file in Directory.EnumerateFiles(folder))
+        foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
         {
             try
             {
@@ -253,6 +343,21 @@ internal static partial class Installer
                 DeleteAtNextStart(moved);
                 DeleteAtNextStart(away);
             }
+        }
+
+        try
+        {
+            WithRetries(() => Directory.Delete(folder, recursive: true), times: 6);
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+        {
+            // Windows deletes them in this order, and only when they are empty.
+            foreach (var inside in Directory.EnumerateDirectories(folder, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length))
+            {
+                DeleteAtNextStart(inside);
+            }
+
+            DeleteAtNextStart(folder);
         }
     }
 
@@ -271,6 +376,27 @@ internal static partial class Installer
 
     private static bool ServiceExists() =>
         Array.Exists(ServiceController.GetServices(), s => s.ServiceName == ServiceIdentity.ServiceName);
+
+    private static bool IsRunning()
+    {
+        using var service = new ServiceController(ServiceIdentity.ServiceName);
+        return service.Status == ServiceControllerStatus.Running;
+    }
+
+    /// <summary>A missing or damaged file proves nothing while the program itself can be asked.</summary>
+    private static bool SaysItIsFree() =>
+        Task.Run(async () =>
+        {
+            if (await RemovalPipe.ConnectAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false) is not { } pipe)
+            {
+                return false;
+            }
+
+            await using (pipe.ConfigureAwait(false))
+            {
+                return await RemovalPipe.AskAsync(new Frames(pipe), new RemovalAsk()).ConfigureAwait(false) is { Step: RemovalStep.Free };
+            }
+        }).GetAwaiter().GetResult();
 
     private static void StopService(StopReason reason)
     {

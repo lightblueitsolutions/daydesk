@@ -318,7 +318,7 @@ public sealed class WindowsPartsTests
         Assert.Equal(harmless, AccountEnvironment.IsHarmless(line));
     }
 
-    private static IEnumerable<Control> Everything(Control window) =>
+    internal static IEnumerable<Control> Everything(Control window) =>
         window.Controls.OfType<Control>().SelectMany(c => Everything(c).Prepend(c)).Where(c => c.Visible && c.Parent is not ScrollableControl { AutoScroll: true });
 
     private static void SendKey(Form window, int kind, Keys key)
@@ -330,7 +330,7 @@ public sealed class WindowsPartsTests
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern nint SendMessage(nint window, int message, nint first, nint second);
 
-    private static void Save(Form window, string name)
+    internal static void Save(Form window, string name)
     {
         if (Environment.GetEnvironmentVariable("PICTURES") is not { Length: > 0 } folder)
         {
@@ -344,7 +344,7 @@ public sealed class WindowsPartsTests
     }
 
     /// <summary>Windows' own windows need a thread of the old kind.</summary>
-    private static void OnScreenThread(Action test)
+    internal static void OnScreenThread(Action test)
     {
         Exception? problem = null;
         var thread = new Thread(() =>

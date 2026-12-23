@@ -59,6 +59,10 @@ internal sealed class FileStore : IAgentStore
 
     public UploadBatch? BatchInFlight { get => _contents.BatchInFlight; set => _contents.BatchInFlight = value; }
 
+    public Guid? Removal { get => _contents.Removal; set => _contents.Removal = value; }
+
+    public List<UninstallRequest> OfflineTries => _contents.OfflineTries;
+
     /// <summary>
     /// Opens the saved file, or the copy before it if that one is damaged. With neither, it
     /// starts empty, so the program still runs and a new install can join the PC again.
@@ -132,5 +136,9 @@ internal sealed class FileStore : IAgentStore
         public byte[]? OutboxKey { get; set; }
 
         public UploadBatch? BatchInFlight { get; set; }
+
+        public Guid? Removal { get; set; }
+
+        public List<UninstallRequest> OfflineTries { get; set; } = [];
     }
 }

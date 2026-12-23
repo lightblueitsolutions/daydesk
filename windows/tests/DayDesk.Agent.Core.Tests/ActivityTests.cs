@@ -721,6 +721,94 @@ public sealed class ActivityTests : IDisposable
         Assert.Single(_server.Batches);
     }
 
+    // ---- before the program goes for good
+
+    [Fact]
+    public void A_program_that_goes_for_good_sends_its_last_minute_too()
+    {
+        _recorder.SetFront(At(Asha));
+        Live(115, Asha, Excel, keys: 1);
+        _recorder.Stop(forGood: true);
+
+        var kept = InTheOutbox();
+        Assert.Equal([Start, Start.AddMinutes(1)], kept.Minutes.Select(m => m.At));
+        Assert.Equal(Start.AddSeconds(115), kept.Apps[^1].To);
+        Assert.Null(_outbox.TakeOpenMinute());
+    }
+
+    [Fact]
+    public async Task All_is_sent_only_when_nothing_waits_that_the_site_would_take()
+    {
+        KeepParts(2);
+        var loop = Loop();
+        Assert.False(loop.HasSentAll);
+        _server.UploadsBroken = true;
+        await loop.RunOnceAsync(CancellationToken.None);
+        Assert.False(loop.HasSentAll);
+
+        // The site would refuse what an account did of which it never heard.
+        _store.AccountsNamed.Clear();
+        Assert.True(loop.HasSentAll);
+        _store.WaitingEvents.Add(new AgentEvent(Guid.NewGuid(), AgentEventKind.Tamper, Start));
+        Assert.False(loop.HasSentAll);
+        _store.WaitingEvents.Clear();
+        _store.AccountsNamed.Add(Asha.Fingerprint);
+        _server.UploadsBroken = false;
+        loop.Hurry();
+        await loop.RunOnceAsync(CancellationToken.None);
+        Assert.True(loop.HasSentAll);
+        Assert.Equal(2, _server.Batches.Values.Sum(b => b.Minutes?.Count ?? 0));
+    }
+
+    /// <summary>After a start the time is a guess, and what was noted with a guess isn't counted as waiting yet.</summary>
+    [Fact]
+    public void Before_the_first_check_in_nobody_can_say_that_all_is_sent() => Assert.False(Loop().HasSentAll);
+
+    [Fact]
+    public async Task In_a_hurry_a_failed_upload_is_tried_again_at_once_but_a_busy_site_is_left_alone()
+    {
+        KeepParts(1);
+        _server.UploadsBroken = true;
+        var loop = Loop();
+        await loop.RunOnceAsync(CancellationToken.None);
+        await loop.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(1, _server.Uploads);
+        loop.Hurry();
+        await loop.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(2, _server.Uploads);
+
+        (_server.UploadsBroken, _server.IsBusy) = (false, true);
+        loop.Hurry();
+        await loop.RunOnceAsync(CancellationToken.None);
+        _server.IsBusy = false;
+        loop.Hurry();
+        await loop.RunOnceAsync(CancellationToken.None);
+        Assert.Empty(_server.Batches);
+    }
+
+    [Fact]
+    public async Task The_site_hears_how_old_the_oldest_activity_is()
+    {
+        KeepParts(2);
+        _server.UploadsBroken = true;
+        var loop = Loop();
+        await loop.RunOnceAsync(CancellationToken.None);
+        await loop.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(Start, _server.CheckIns[^1].UnsentSince);
+    }
+
+    /// <summary>Whoever tries again and again without internet must not hold up the work of the day.</summary>
+    [Fact]
+    public async Task Activity_goes_before_the_tries_that_were_made_without_internet()
+    {
+        KeepParts(1);
+        _store.OfflineTries.Add(new UninstallRequest(Guid.NewGuid(), "40999999", Offline: true, At: Start));
+        _server.RequestsAreBusy = true;
+        await Loop().RunOnceAsync(CancellationToken.None);
+        Assert.Single(_server.Batches);
+        Assert.Single(_store.OfflineTries);
+    }
+
     [Theory]
     [InlineData(-5 * 365 * 24 * 60)]
     [InlineData(17)]

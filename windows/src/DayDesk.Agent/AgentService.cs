@@ -53,7 +53,31 @@ internal sealed class AgentService : ServiceBase
         var shower = new LiveSender(_server, live, TimeProvider.System, () => loop.IsCancelled ? null : store.DeviceKey);
         var wake = new WakeListener(() => loop.Wake, _heartbeat.Nudge);
         var supervisor = _supervisor = new Supervisor(loop, recorder, desk, live, _heartbeat, _sending, _saying, _showing);
+        loop.OldestPicture = () => pictures.Waiting().Min(i => (DateTimeOffset?)i.At);
+        var farewell = new Farewell(
+            _server, loop, TimeProvider.System, () => store.DeviceKey,
+            stopRecording: () =>
+            {
+                supervisor.LookAgain();
+                recorder.Stop(forGood: true);
+            },
+            isAllSent: () => loop.HasSentAll && pictures.Waiting().All(i => loop.KeyFor(i.Account) is null),
+            sendNow: () =>
+            {
+                loop.Hurry();
+                sender.Hurry();
+                _heartbeat.Nudge();
+                _sending.Nudge();
+            },
+            remove: () =>
+            {
+                // The copy that removes the program reads the approval there.
+                store.Save();
+                Installer.RemoveApproved();
+            });
         _work = Task.WhenAll(
+            Task.Run(() => LeaveAsync(farewell, _stop.Token)),
+            Task.Run(() => RemovalPipe.ServeAsync(() => new RemovalTalk(_server, loop, TimeProvider.System, _heartbeat.Nudge), _stop.Token)),
             Task.Run(() => _heartbeat.RunAsync(stop => RoundAsync(loop, live, supervisor, stop), _stop.Token)),
             Task.Run(() => supervisor.RunAsync(_stop.Token)),
             Task.Run(() => _sending.RunAsync(stop => SendAsync(loop, sender, pictures, stop), _stop.Token)),
@@ -131,6 +155,28 @@ internal sealed class AgentService : ServiceBase
         }
 
         return TimeSpan.FromMinutes(1);
+    }
+
+    /// <summary>The removal ends this program. When it doesn't, something went wrong, and it is tried again.</summary>
+    private static async Task LeaveAsync(Farewell farewell, CancellationToken stop)
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                await farewell.RunAsync(stop).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromMinutes(5), stop).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // The program is stopping.
+            }
+            catch (Exception problem)
+            {
+                Log.Write($"The approved removal failed: {problem.GetType().Name}");
+                await Task.Delay(TimeSpan.FromMinutes(1), stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+        }
     }
 
     private static async Task<TimeSpan> LiveAsync(Func<CancellationToken, Task<TimeSpan>> round, CancellationToken stop)

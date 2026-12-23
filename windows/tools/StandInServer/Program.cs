@@ -19,6 +19,7 @@ var done = new HashSet<string>();
 
 var writing = new SemaphoreSlim(1, 1);
 var live = new LiveStandIn(port);
+var removal = new RemovalStandIn();
 
 using var listener = new HttpListener();
 listener.Prefixes.Add($"http://localhost:{port}/");
@@ -42,12 +43,20 @@ async Task AnswerAsync(HttpListenerContext context)
         return;
     }
 
+    if (context.Request.Url!.AbsolutePath == "/stand-in/approve")
+    {
+        removal.Approve();
+        await live.WakeAsync();
+        context.Response.Close();
+        return;
+    }
+
     using var reader = new StreamReader(context.Request.InputStream);
     var body = JsonNode.Parse(await reader.ReadToEndAsync());
     var path = context.Request.Url!.AbsolutePath;
     var allowed = path == "/api/device/enrol"
         ? (string?)body?["enrolmentCode"] == "DEMO-ENROL-CODE"
-        : context.Request.Headers["Authorization"] == $"Bearer {DemoKey}";
+        : context.Request.Headers["Authorization"] == $"Bearer {DemoKey}" && !removal.HasLeft;
 
     JsonNode reply = path switch
     {
@@ -62,6 +71,9 @@ async Task AnswerAsync(HttpListenerContext context)
         },
         "/api/device/live-answer" => live.Take(body!),
         "/api/device/live-pictures" => live.PlacesFor(body!),
+        "/api/device/uninstall-request" when allowed => removal.Request(body!),
+        "/api/device/uninstall-code" when allowed => removal.Enter(body!),
+        "/api/device/uninstall-done" when allowed => removal.Goodbye(),
         "/api/device/upload-link" => new JsonObject
         {
             ["done"] = false,
@@ -139,9 +151,12 @@ JsonArray Commands()
     JsonArray commands = answers is not null && File.Exists(answers) && JsonNode.Parse(File.ReadAllText(answers))!["commands"] is JsonArray all
         ? [.. all.Where(c => !done.Contains((string)c!["id"]!)).Select(c => c!.DeepClone())]
         : [];
-    if (live.Command() is { } watching)
+    foreach (var command in new[] { live.Command(), removal.Command() })
     {
-        commands.Add(watching);
+        if (command is not null)
+        {
+            commands.Add(command);
+        }
     }
 
     return commands;

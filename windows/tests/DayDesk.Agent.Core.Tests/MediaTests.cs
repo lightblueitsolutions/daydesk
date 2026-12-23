@@ -718,6 +718,37 @@ public sealed class MediaTests : IDisposable
         Assert.Empty(Directory.GetFiles(_folder));
     }
 
+    /// <summary>The program is about to go, and what isn't sent now is lost.</summary>
+    [Fact]
+    public async Task In_a_hurry_it_tries_again_at_once_but_a_busy_site_is_left_alone()
+    {
+        Keep(Start);
+        _server.HasNoStore = true;
+        var sender = Sender();
+        for (var i = 0; i < 8; i++)
+        {
+            _time.Advance(await sender.RunOnceAsync(CancellationToken.None));
+        }
+
+        Assert.Equal(15, (await sender.RunOnceAsync(CancellationToken.None)).TotalMinutes);
+        _server.HasNoStore = false;
+        _server.NeverGetsThere.Add(_box.Waiting()[0].Id);
+        sender.Hurry();
+        await sender.RunOnceAsync(CancellationToken.None);
+        _server.NeverGetsThere.Clear();
+        sender.Hurry();
+        await sender.RunOnceAsync(CancellationToken.None);
+        Assert.Empty(_box.Waiting());
+
+        Keep(Start);
+        _server.IsBusy = true;
+        await sender.RunOnceAsync(CancellationToken.None);
+        _server.IsBusy = false;
+        sender.Hurry();
+        await sender.RunOnceAsync(CancellationToken.None);
+        Assert.Single(_box.Waiting());
+    }
+
     [Fact]
     public async Task What_an_account_did_waits_until_the_site_has_heard_of_it()
     {

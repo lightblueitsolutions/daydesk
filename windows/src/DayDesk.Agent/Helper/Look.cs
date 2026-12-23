@@ -64,6 +64,9 @@ internal static partial class Typeface
 
     public static Font Bold(float pixels) => new(Family("Source Sans 3"), pixels, FontStyle.Bold, GraphicsUnit.Pixel);
 
+    /// <summary>For numbers and codes: the one of the prototype's list that every Windows has.</summary>
+    public static Font Mono(float pixels) => new("Consolas", pixels, FontStyle.Regular, GraphicsUnit.Pixel);
+
     private static FontFamily Family(string name) =>
         Array.Find(Families.Families, f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)) ?? SystemFonts.MessageBoxFont!.FontFamily;
 

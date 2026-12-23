@@ -196,6 +196,86 @@ internal sealed class StandInServer : IServerConnection
             : new LivePicturesReply(true, "image/webp", [.. request.Pictures.Select(p => new LivePlace(p.Screen, $"live {p.Screen}/{p.Bytes}/"))]);
     }
 
+    // ---- removal, as src/app/api/device/uninstall-request and its neighbours answer
+
+    public const string Approver = "40128338";
+    public const string UninstallCode = "271604";
+
+    public bool EmailIsDown { get; set; }
+    public bool RequestsAreBusy { get; set; }
+    public Guid? ApprovedAlready { get; set; }
+    public List<UninstallRequest> UninstallRequests { get; } = [];
+    public List<UninstallCode> UninstallCodes { get; } = [];
+    public List<Guid> UninstallsDone { get; } = [];
+    private int _wrongCodes;
+    private Guid? _codeFor;
+
+    public Task<UninstallReply> UninstallRequestAsync(string deviceKey, UninstallRequest request, CancellationToken cancel)
+    {
+        ThrowIfOffline();
+        ThrowIfKeyRefused(deviceKey);
+        if (RequestsAreBusy)
+        {
+            throw new ServerBusyException();
+        }
+
+        UninstallRequests.Add(request);
+        if (request.Offline == true)
+        {
+            return Task.FromResult(new UninstallReply(UninstallState.Refused));
+        }
+
+        if (LoseNextReply)
+        {
+            LoseNextReply = false;
+            throw new ServerUnreachableException();
+        }
+
+        if (ApprovedAlready is { } approved)
+        {
+            return Task.FromResult(new UninstallReply(UninstallState.Approved, Id: approved));
+        }
+
+        var tried = UninstallRequests.Count + UninstallCodes.Count;
+        if (tried > 5)
+        {
+            return Task.FromResult(new UninstallReply(UninstallState.TooMany, WaitSeconds: 3600));
+        }
+
+        if (request.Approver != Approver)
+        {
+            return Task.FromResult(new UninstallReply(UninstallState.Refused, 5 - tried));
+        }
+
+        (_codeFor, _wrongCodes) = (request.Id, 0);
+        return Task.FromResult(new UninstallReply(EmailIsDown ? UninstallState.NotSent : UninstallState.CodeSent, 5 - tried));
+    }
+
+    public Task<UninstallReply> UninstallCodeAsync(string deviceKey, UninstallCode code, CancellationToken cancel)
+    {
+        ThrowIfOffline();
+        ThrowIfKeyRefused(deviceKey);
+        if (code == new UninstallCode(_codeFor ?? Guid.Empty, UninstallCode))
+        {
+            return Task.FromResult(new UninstallReply(UninstallState.Approved));
+        }
+
+        UninstallCodes.Add(code);
+        _wrongCodes++;
+        var left = 5 - UninstallRequests.Count - UninstallCodes.Count;
+        return Task.FromResult(left < 0
+            ? new UninstallReply(UninstallState.TooMany, WaitSeconds: 3600)
+            : new UninstallReply(UninstallState.Refused, left, CodeTriesLeft: 3 - _wrongCodes));
+    }
+
+    public Task<UninstallDoneReply> UninstallDoneAsync(string deviceKey, UninstallDone done, CancellationToken cancel)
+    {
+        ThrowIfOffline();
+        ThrowIfKeyRefused(deviceKey);
+        UninstallsDone.Add(done.Id);
+        return Task.FromResult(new UninstallDoneReply(true));
+    }
+
     private bool LinkFor(string deviceKey, Guid id, object request)
     {
         ThrowIfOffline();
@@ -247,6 +327,8 @@ internal sealed class MemoryStore : IAgentStore
     public List<NoticeConfirmation> WaitingNotices { get; init; } = [];
     public TimeSpan ClockOffset { get; set; }
     public UploadBatch? BatchInFlight { get; set; }
+    public Guid? Removal { get; set; }
+    public List<UninstallRequest> OfflineTries { get; init; } = [];
 
     public void Save() => _saved = JsonSerializer.Serialize(this);
 

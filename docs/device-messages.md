@@ -335,7 +335,7 @@ It sends the `id` and the `code`. The reply is `approved`, `refused` with `tries
 
 ### `uninstall-done`, the last message
 
-After an approval, in this order: stop recording, send what is still kept, send `uninstall-done` with the `id`, delete what is kept and the key, remove the program. The reply is `done`. From then on the key answers 401, the PC's seat is free and the PC has left the list. If this message can't be sent, the program tries for up to 10 minutes and then removes itself anyway. The site takes a PC as removed when it hasn't been heard of for a day after the approval.
+After an approval, in this order: stop recording, send what is still kept, send `uninstall-done` with the `id`, delete what is kept and the key, remove the program. The reply is `done`. Sending what is still kept takes 10 minutes at most. From then on the key answers 401, the PC's seat is free and the PC has left the list. If this message can't be sent, the program tries for up to 10 minutes and then removes itself anyway. The site takes a PC as removed when it hasn't been heard of for a day after the approval.
 
 ### A try without internet
 
