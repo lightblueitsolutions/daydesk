@@ -6,6 +6,28 @@ namespace DayDesk.Agent.Tests;
 /// <summary>M3: which browser windows are private, and what in an address box is an address.</summary>
 public sealed class BrowserTests
 {
+    [Theory]
+    [InlineData("", false, "Mozilla Firefox", true)]
+    [InlineData("", false, "Shoe shop - Google Chrome", true)]
+
+    // Chrome and Firefox leave the keyboard in the box when a blank page opens.
+    [InlineData("about:blank", true, "about:blank - Google Chrome", true)]
+    [InlineData("about:blank", true, "about:blank - Profile 1 - Microsoft Edge", true)]
+    [InlineData("", true, "Mozilla Firefox", true)]
+
+    // Someone types, and the page is still there.
+    [InlineData("", true, "Shoe shop - Google Chrome", false)]
+    [InlineData("", true, "Shoe shop — Mozilla Firefox", false)]
+    [InlineData("about:blank", true, "Shoe shop - Google Chrome", false)]
+    [InlineData("shoes", true, "Mozilla Firefox", false)]
+    [InlineData(null, false, "Mozilla Firefox", false)]
+    public void A_blank_page_is_known_by_its_box_and_its_title(string? text, bool hasFocus, string title, bool isBlank) =>
+        Assert.Equal(isBlank, AddressBox.IsBlank(null, text, hasFocus, title));
+
+    [Fact]
+    public void A_page_whose_address_is_known_is_not_blank_whatever_it_calls_itself() =>
+        Assert.False(AddressBox.IsBlank("shop.example", "about:blank", hasFocus: true, "about:blank - Google Chrome"));
+
     private const string Bill = "Bill 7 - Google Chrome";
 
     // The endings are the ones that Chrome itself has for each language.

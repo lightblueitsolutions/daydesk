@@ -102,10 +102,10 @@ try {
     Press-Button (Get-OpenWindow 'Why is this for work?') 'Send'
     Wait-For { @(Get-Uploads 'ruleAnswers').Count } 60 | Out-Null
     $facts.answers = @(Get-Uploads 'ruleAnswers')
-    $checks['the answer goes to the site'] = $facts.answers.Count -eq 1 -and $facts.answers[0].note -eq 'For the buyer' -and $facts.answers[0].fire -eq (Get-Fires 'word')[0].id
+    $checks['the answer goes to the site'] = $facts.answers.Count -eq 1 -and $facts.answers[0].note -eq 'For the buyer' -and $facts.answers[0].fire -eq @(Get-Fires 'word')[0].id
     Set-Clipboard 'The secret recipe of the house'
-    Wait-For { (Get-Fires 'copy').Count } 100 | Out-Null
-    $checks['words that are copied fire, and are not in what is said of it'] = (Get-Fires 'copy').Count -eq 1 -and -not (Get-Fires 'copy')[0].what
+    Wait-For { @(Get-Fires 'copy').Count } 100 | Out-Null
+    $checks['words that are copied fire, and are not in what is said of it'] = @(Get-Fires 'copy').Count -eq 1 -and -not @(Get-Fires 'copy')[0].what
 
     # Unsaved work is never lost.
     Set-Answer -Version 2 -Record $true -Interactive -Screenshots @{ everyMinutes = 60; blur = $false }
@@ -122,10 +122,10 @@ try {
         @{ id = $rules.open; type = 'web'; minutes = 0; app = 'Notepad'; do = @{ block = $true } })
     $facts.askedIn = Wait-For { Get-Window 'DayDesk' } 130
     Save-Screen 'app-unsaved.png'
-    Wait-For { (Get-Fires 'open').Count } 150 | Out-Null
+    Wait-For { @(Get-Fires 'open').Count } 150 | Out-Null
     $facts.notepad = @(Get-Process notepad -ErrorAction SilentlyContinue).Count
     $checks['an app is never ended by force, and the site hears that it is open'] =
-        $facts.notepad -ge 1 -and (Get-Fires 'open').Count -eq 1 -and (Get-Fires 'open')[0].block -eq 'failed'
+        $facts.notepad -ge 1 -and @(Get-Fires 'open').Count -eq 1 -and @(Get-Fires 'open')[0].block -eq 'failed'
     Stop-Process -Name notepad -ErrorAction SilentlyContinue
 
     # Background mode: the same without a word on the PC. One site closes only after a minute, and then stays closed.
@@ -138,9 +138,10 @@ try {
     Start-Process $firefox -ArgumentList '-profile', $fresh, $shop
     Wait-For { (Get-Title) -like '*Mozilla Firefox' } 40 | Out-Null
     $facts.quietIn = Wait-For { @(Get-Fires 'site').Count -gt $before } 100
+    Start-Sleep -Seconds 2
     Save-Screen 'site-background.png'
     $facts.quietTitle = Get-Title
-    $checks['in Background mode the site goes without a word'] = $null -ne $facts.quietIn -and (Get-Fires 'site')[-1].block -eq 'done' -and
+    $checks['in Background mode the site goes without a word'] = $null -ne $facts.quietIn -and @(Get-Fires 'site')[-1].block -eq 'done' -and
         $facts.quietTitle -notmatch 'Shoe|blocked' -and -not (Get-Window 'DayDesk') -and -not (Get-Window $heads)
     Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force
     foreach ($time in 1, 2) {
@@ -174,11 +175,11 @@ try {
     $checks['no browser is taken for one that hides its site'] = @($facts.fires | Where-Object block -eq 'unseen').Count -eq 0
     $checks['fires come alone in their batch'] = @(Get-Messages 'upload-batch' | Where-Object { $_.body.ruleFires -and ($_.body.minutes -or $_.body.apps -or $_.body.clipboard) }).Count -eq 0
     $facts.pictures = @(Get-Messages 'upload-link' | ForEach-Object { "$($_.body.reason) $($_.body.fire)" })
-    $checks['the picture of a rule names what it is for'] = @(Get-Messages 'upload-link' | Where-Object { $_.body.reason -eq 'rule' -and $_.body.fire -eq (Get-Fires 'app')[0].id }).Count -eq 1
+    $checks['the picture of a rule names what it is for'] = @(Get-Messages 'upload-link' | Where-Object { $_.body.reason -eq 'rule' -and $_.body.fire -eq @(Get-Fires 'app')[0].id }).Count -eq 1
     $clips = @(Get-Messages 'clip-link')
     $facts.clips = @($clips | ForEach-Object body)
     # A minute, and the half minute before the words were read.
-    $checks['so does its clip, which opens with the half minute before'] = $clips.Count -eq 1 -and $clips[0].body.fire -eq (Get-Fires 'word')[0].id -and $clips[0].body.screen -eq 1 -and $clips[0].body.seconds -ge 80
+    $checks['so does its clip, which opens with the half minute before'] = $clips.Count -eq 1 -and $clips[0].body.fire -eq @(Get-Fires 'word')[0].id -and $clips[0].body.screen -eq 1 -and $clips[0].body.seconds -ge 80
     $checks['the words themselves are nowhere, nor is the reason in the log'] = -not ($facts.fires | ConvertTo-Json | Select-String -Pattern 'recipe|price') -and
         -not (Select-String -Path "$dataFolder\program.log" -Pattern 'recipe|price|buyer')
 

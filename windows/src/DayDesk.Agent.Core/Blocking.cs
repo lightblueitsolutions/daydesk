@@ -18,7 +18,7 @@ public enum BrowserSight
 /// <summary>The window in front, for as long as it takes to compare it with what is blocked.</summary>
 /// <param name="Window">The program's main window, also when a small one of the same program stands before it.</param>
 /// <param name="File">The program's file, without its ending.</param>
-/// <param name="IsEmpty">Its address box is empty and nobody is typing in it, as with a blank page.</param>
+/// <param name="IsEmpty">It shows a blank page.</param>
 /// <param name="CanClose">False while a question of its own stands before it, as its X can't be clicked then.</param>
 public sealed record InFront(long Window, int Process, string File, string App, string? Address, BrowserSight Sight, bool IsEmpty = false, bool CanClose = true);
 

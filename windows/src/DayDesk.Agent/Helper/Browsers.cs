@@ -14,7 +14,7 @@ internal enum BrowserKind
 /// doesn't say it for sure: then its title stays out.
 /// </summary>
 /// <param name="HasBox">Whether its address box was found.</param>
-/// <param name="IsEmpty">Nothing stands in that box, and nobody is typing in it.</param>
+/// <param name="IsEmpty">It is a blank page.</param>
 internal sealed record Page(string? Address, bool? IsPrivate, bool HasBox, bool IsEmpty = false);
 
 /// <summary>
@@ -139,7 +139,8 @@ internal sealed class Browsers
         }
 
         var (text, hasFocus) = (box.Get(Property.Value) as string, box.Get(Property.HasKeyboardFocus) is true);
-        return new Page(known.Box.Read(text, hasFocus, title), known.IsPrivate, HasBox: true, IsEmpty: text is { Length: 0 } && !hasFocus);
+        var address = known.Box.Read(text, hasFocus, title);
+        return new Page(address, known.IsPrivate, HasBox: true, IsEmpty: AddressBox.IsBlank(address, text, hasFocus, title));
     }
 
     /// <summary>

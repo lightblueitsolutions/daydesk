@@ -72,23 +72,37 @@ public sealed class RuleWindowsTests
             var answers = new List<WarnAnswer>();
             using var notes = new RuleNotes(answers.Add);
             var (first, second) = (new WarnOrder(Guid.NewGuid(), "youtube.com"), new WarnOrder(Guid.NewGuid(), "x.com"));
-            notes.Follow(first);
-            notes.Follow(first with { });
+            notes.Follow(first, mayShow: true);
+            notes.Follow(first with { }, mayShow: true);
             Press(Open(), "This is for work");
-            notes.Follow(second);
-            notes.Follow(null);
+            notes.Follow(second, mayShow: true);
+            notes.Follow(null, mayShow: true);
             var writing = Open();
             Assert.True(writing.IsAsking);
             Everything(writing).OfType<TextBox>().Single().Text = "For the buyer";
             Press(writing, "Send");
             Assert.Equal([new WarnAnswer(first.Fire, "For the buyer")], answers);
             Assert.Contains("x.com isn't allowed here at this time under your company's rules.", Shown(Open()));
-            notes.Follow(first with { Fire = Guid.NewGuid() });
+            notes.Follow(first with { Fire = Guid.NewGuid() }, mayShow: true);
             Assert.Contains("youtube.com isn't allowed here at this time under your company's rules.", Shown(Open()));
             Press(Open(), "OK, closing it");
             Assert.Empty(Application.OpenForms.OfType<WarnWindow>());
 
             static WarnWindow Open() => Assert.Single(Application.OpenForms.OfType<WarnWindow>());
+        });
+    }
+
+    [Fact]
+    public void Nothing_stays_open_when_the_account_changes_to_Background_mode()
+    {
+        OnScreenThread(() =>
+        {
+            using var notes = new RuleNotes(_ => { });
+            notes.Follow(new WarnOrder(Guid.NewGuid(), "youtube.com"), mayShow: true);
+            notes.AppIsBlocked("Steam");
+            Assert.Equal(2, Application.OpenForms.Count);
+            notes.Follow(null, mayShow: false);
+            Assert.Empty(Application.OpenForms.OfType<Form>());
         });
     }
 

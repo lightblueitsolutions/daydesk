@@ -51,6 +51,15 @@ async Task AnswerAsync(HttpListenerContext context)
         return;
     }
 
+    if (context.Request.Url!.AbsolutePath == "/blocked")
+    {
+        // A page as the site's own, for the tab of a blocked site.
+        context.Response.ContentType = "text/html; charset=utf-8";
+        await using var page = new StreamWriter(context.Response.OutputStream);
+        await page.WriteAsync("<title>Site blocked</title><h1>This site is blocked by your company.</h1>");
+        return;
+    }
+
     using var reader = new StreamReader(context.Request.InputStream);
     var body = JsonNode.Parse(await reader.ReadToEndAsync());
     var path = context.Request.Url!.AbsolutePath;

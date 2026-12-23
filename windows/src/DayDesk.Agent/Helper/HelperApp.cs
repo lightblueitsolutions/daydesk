@@ -137,7 +137,7 @@ internal sealed partial class HelperApp : ApplicationContext
 
         _blocker.Follow(orders.Rules, tells: orders.Capture);
         _words.Follow(orders.Capture ? orders.Rules?.Words : null);
-        _notes.Follow(orders.Rules?.Warn);
+        _notes.Follow(orders.Rules?.Warn, mayShow: orders.Tray);
         if (orders.Rules?.Lock is { } fire && fire != _lastLock)
         {
             _lastLock = fire;

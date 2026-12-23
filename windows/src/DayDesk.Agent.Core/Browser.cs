@@ -65,12 +65,31 @@ public static partial class PrivateWindow
 public sealed class AddressBox
 {
     private const int MostLeftBehind = 20;
+    private const string Blank = "about:blank";
 
     private readonly Queue<(string Text, string? Title)> _leftBehind = [];
     private string? _good;
     private string? _goodTitle;
     private bool _isTyping;
     private string? _typingTitle;
+
+    /// <summary>
+    /// Whether the open page is a blank one. Chrome and Firefox leave the keyboard in the box then, as if someone typed,
+    /// so the window's title has to say it.
+    /// </summary>
+    /// <param name="address">What Read answered.</param>
+    public static bool IsBlank(string? address, string? text, bool hasFocus, string? title)
+    {
+        if (address is not null || text is null)
+        {
+            return false;
+        }
+
+        var name = title ?? string.Empty;
+        return text.Length == 0
+            ? !hasFocus || !(name.Contains(" - ", StringComparison.Ordinal) || name.Contains(" — ", StringComparison.Ordinal))
+            : text == Blank && name.StartsWith(Blank, StringComparison.Ordinal);
+    }
 
     /// <summary>The address of the open page, or null while it isn't known.</summary>
     public string? Read(string? text, bool hasFocus, string? title)

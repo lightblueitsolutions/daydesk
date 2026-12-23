@@ -125,8 +125,15 @@ internal sealed class RuleNotes(Action<WarnAnswer> answer) : IDisposable
     private AppBlockedWindow? _blocked;
     private Guid? _last;
 
-    public void Follow(WarnOrder? order)
+    /// <param name="mayShow">False in Background mode. What is still open goes then.</param>
+    public void Follow(WarnOrder? order, bool mayShow)
     {
+        if (!mayShow)
+        {
+            Dispose();
+            return;
+        }
+
         if (order is null || order.Fire == _last)
         {
             return;

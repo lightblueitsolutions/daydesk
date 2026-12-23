@@ -69,7 +69,9 @@ internal sealed partial class Front
         var here = new InFront(main, process, file, _names.GetOrAdd(program, NameOf), null, BrowserSight.None, CanClose: IsWindowEnabled(main));
         if (Browsers.KindOf(file, windowClass) is not { } kind)
         {
-            return here with { Sight = IsRegistered(file) ? BrowserSight.Hides : BrowserSight.None };
+            // Firefox and its kin open with a small window that has no bars yet.
+            var isOfFirefox = windowClass.StartsWith("Mozilla", StringComparison.Ordinal) || file.Equals("firefox", StringComparison.OrdinalIgnoreCase);
+            return here with { Sight = !isOfFirefox && IsRegistered(file) ? BrowserSight.Hides : BrowserSight.None };
         }
 
         if (_browsers.Ask(window, kind, TitleOf(window)) is not { } page || main != window)
