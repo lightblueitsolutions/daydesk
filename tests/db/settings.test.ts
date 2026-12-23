@@ -24,7 +24,7 @@ const roleOf = async (query: Query, customer: Customer, base: string) =>
 const newestAudit = async (query: Query, customer: Customer) =>
   (
     await query<Row>(
-      "select action, detail, before_after from public.audit_log where entity_id = $1 order by created_at desc, ctid desc limit 1",
+      "select action, detail, before_after from public.audit_log where entity_id = $1 order by created_at desc, cmin::text::bigint desc limit 1",
       [customer.id],
     )
   )[0]!;
