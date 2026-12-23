@@ -20,6 +20,12 @@ export type Figures = {
   typing: number;
   clicks: number;
   mouse: number;
+  /** The part of the worked time outside the shift. */
+  extra: number;
+  /** Nothing without a shift. */
+  late: boolean | null;
+  shift_from: string | null;
+  shift_to: string | null;
 };
 
 type Mode = "background" | "interactive";

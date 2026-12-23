@@ -1,6 +1,7 @@
 import "server-only";
 
 import { asPerson, run } from "@/lib/database/clients";
+import type { Shift } from "@/modules/shifts/shifts";
 
 export type Team = {
   id: string;
@@ -11,6 +12,8 @@ export type Team = {
   /** Members and the places they work in, as far as the person who asks can see them. */
   members: number;
   locations: string[];
+  /** Nothing for a role that doesn't see them. */
+  shifts: Shift[] | null;
 };
 
 /** Someone who can run a team or approve. */

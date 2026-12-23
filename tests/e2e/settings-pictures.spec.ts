@@ -29,6 +29,7 @@ const looks: Record<string, Look> = {
           "set-users",
           "set-audit",
           "mon-capture",
+          "mon-shifts",
           "mon-profiles",
           "set-company",
           "work-fields",
@@ -37,18 +38,13 @@ const looks: Record<string, Look> = {
           if (!built.includes(entry.hash.slice(1))) entry.remove();
         for (const card of document.querySelectorAll(".setcard")) if (!card.querySelector(".setitem")) card.remove();
         const about = (page: string) => document.querySelector(`.setitem[href="#${page}"] p`);
-        const [company, places, teams, capture, fields] = [
-          "set-org",
-          "set-locations",
-          "set-teams",
-          "mon-capture",
-          "work-fields",
-        ].map(about);
+        const [company, places, capture, fields] = ["set-org", "set-locations", "mon-capture", "work-fields"].map(
+          about,
+        );
         about("set-company")!.textContent = "Idle, rounding, manager reach, live view sound";
         company!.textContent = "Name, Organisation ID, GSTIN, sites and handover";
         places!.textContent = "Locations and the areas inside them";
         capture!.textContent = "How often screenshots are taken, at 4 levels";
-        teams!.textContent = "The manager, people and places of each team";
         fields!.textContent = "Custom fields, neutral task types, skills";
       }),
     parts: { title: ".page-head", cards: ".setgrid" },
@@ -128,6 +124,32 @@ const looks: Record<string, Look> = {
   },
   // A pop-up's look is the same everywhere. The example names nobody, the clipboard and location switches come with M14,
   // and a setting can be taken away.
+  // Teams stand in the order of the alphabet, each with its buttons. The daily total and the Change button are new, and
+  // each location has a learned window.
+  "mon-shifts": {
+    change: (prototype) =>
+      prototype.evaluate(() => {
+        const policy = document.querySelectorAll("main .card")[1]!;
+        const rows = policy.querySelectorAll(".setrow");
+        const copy = (from: Element, title: string, detail: string, value: string) => {
+          const made = from.cloneNode(true) as Element;
+          made.querySelector("b")!.textContent = title;
+          made.querySelector(".tx span")!.textContent = detail;
+          made.querySelector(".mono")!.textContent = value;
+          return made;
+        };
+        rows[1]!.after(copy(rows[1]!, "Breaks in a day", "All together, with 15 minutes of grace", "60 min"));
+        for (const place of ["Warehouse", "Port Office", "Mumbai Branch"])
+          policy
+            .querySelector(".setrow:last-child")!
+            .after(
+              copy(rows[3]!, `Learned lunch window · ${place}`, "From the last 30 days of away time", "13:05–13:50"),
+            );
+        policy.querySelector(".ch")!.insertAdjacentHTML("beforeend", '<button class="btn sm">Change</button>');
+      }),
+    parts: { title: ".page-head", heading: "main .card .ch", policy: "main .grid > .card >> nth=1" },
+    popups: ["Add a shift", "Edit", "Change"],
+  },
   "mon-capture": {
     change: (prototype) =>
       prototype.evaluate(() => {

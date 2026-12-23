@@ -52,6 +52,7 @@ test.describe("Settings", () => {
       "Company Defaults",
       "Security and Sign-in",
       "Capture Settings",
+      "Shifts and Breaks",
       "Audit Trail",
     ]);
     const menu = page.getByRole("complementary", { name: "Settings pages" });
@@ -61,7 +62,12 @@ test.describe("Settings", () => {
     await box(page, "Find a setting").fill("rename");
     await expect(cards.locator("b")).toHaveText(["Terminology Master"]);
     await box(page, "Find a setting").fill("rule settings");
-    await expect(cards.locator("b")).toHaveText(["Company Defaults", "Security and Sign-in", "Capture Settings"]);
+    await expect(cards.locator("b")).toHaveText([
+      "Company Defaults",
+      "Security and Sign-in",
+      "Capture Settings",
+      "Shifts and Breaks",
+    ]);
     await box(page, "Find a setting").fill("zebra");
     await expect(page.getByText("No setting matches.")).toBeVisible();
 
@@ -73,12 +79,13 @@ test.describe("Settings", () => {
       "Productivity Profiles",
       "Fields, Task Types and Skills",
       "Capture Settings",
+      "Shifts and Breaks",
     ]);
     for (const closed of ["/set-org", "/set-roles", "/set-terms", "/set-company", "/set-security"]) {
       await page.goto(closed);
       await expect(page).toHaveURL("/set-home");
     }
-    for (const open of ["/set-locations", "/set-teams", "/mon-profiles", "/mon-capture"]) {
+    for (const open of ["/set-locations", "/set-teams", "/mon-profiles", "/mon-capture", "/mon-shifts"]) {
       await page.goto(open);
       await expect(page.locator("main h1")).toBeVisible();
       await expect(page.locator("main").getByRole("button")).toHaveCount(0);
