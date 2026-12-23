@@ -588,6 +588,7 @@ describe("the scheduled jobs", () => {
       expect(jobs.map((job) => job.name)).toEqual([
         "day_close",
         "files",
+        "notifications",
         "recordings",
         "rollout",
         "slices",

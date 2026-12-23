@@ -160,6 +160,43 @@ button.li:last-child {
   background: var(--surface-sunken);
 }
 
+/* A long name, such as a project's, ends in dots. */
+.topbar .crumb b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A person that a comment names. */
+.said {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.li .bd p.said {
+  color: var(--ink);
+  font-size: 13px;
+}
+.said mark {
+  background: none;
+  color: var(--accent);
+}
+
+/* The box to tick beside a subtask is small, so it can be pressed around it too. */
+button.cb {
+  position: relative;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+button.cb::before {
+  content: "";
+  position: absolute;
+  inset: -13px;
+}
+button.cb:disabled {
+  cursor: default;
+}
+
 .menu-tools {
   display: none;
 }
@@ -243,6 +280,10 @@ button.li:last-child {
   }
   .sw i {
     inset: 12px 5px;
+  }
+  /* The name of the page gives way to the buttons beside it. */
+  .topbar :is(.btn, .viewas) {
+    flex: none;
   }
   .topbar {
     gap: 0;
@@ -389,6 +430,12 @@ button.li:last-child {
   cursor: pointer;
 }
 .seek:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* "Attach a file" is a label around a box that can't be seen, so the ring goes around the label. */
+label.btn:has(input:focus-visible) {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }

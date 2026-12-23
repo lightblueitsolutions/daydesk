@@ -22,10 +22,17 @@ export const appPages = [
   "/set-checklist",
   "/set-audit",
   "/mon-capture",
+  "/work-projects",
+  "/work-tasks",
 ] as const;
 
 /** Pages for one record. The prototype's address, such as /pc-PC-001, leads to a page in a folder of its own. */
-export const recordPages = { "/pc-": "/pc/", "/person-": "/person/" } as const;
+export const recordPages = {
+  "/pc-": "/pc/",
+  "/person-": "/person/",
+  "/project-": "/project/",
+  "/task-": "/task/",
+} as const;
 
 /** Says how the sign-in went, until the next page has shown it. */
 export const arrivedCookie = "arrived";

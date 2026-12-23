@@ -11,6 +11,12 @@ export type Customer = {
   managerScope: string;
   /** One belongs to the employee, one is shared and stands in Stores, one has just joined. */
   pcs: Record<"employee" | "stores" | "unassigned", string>;
+  /** Desk is P001, run by the lead's team; Sales is P002, run by the manager's. */
+  projects: Record<"desk" | "sales", string>;
+  boards: Record<"desk" | "sales", string>;
+  /** P001-TSK-001, which the lead gave to the employee. */
+  task: string;
+  client: string;
 };
 
 /** Made-up secrets for the tests, one for each customer and PC. */
@@ -252,8 +258,62 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     "insert into public.capture_settings (entity_id, level, pc_use, shot_minutes) values ($1, 'company', 'multi_user', 5)",
     [id],
   );
+  const client = await one(
+    `insert into public.clients (entity_id, code, name, country, currency) values ($1, 'CL-01', 'Buyer', 'India', 'INR')
+     returning id`,
+    [id],
+  );
+  const project = (code: string, team: string, owner: Person) =>
+    one(
+      `insert into public.projects (entity_id, code, name, client_id, team_id, owner_id, last_task)
+       values ($1, $2, $2 || ' work', $3, $4, $5, 0) returning id`,
+      [id, code, client, team, owner.id],
+    );
+  const projects = {
+    desk: await project("P001", teams.desk, people.lead),
+    sales: await project("P002", teams.sales, people.manager),
+  };
+  await query("insert into app.counters (entity_id, kind, last) values ($1, 'project', 2)", [id]);
+  const board = (project: string) =>
+    one("insert into public.boards (entity_id, project_id, name, place) values ($1, $2, 'Main', 1) returning id", [
+      id,
+      project,
+    ]);
+  const boards = { desk: await board(projects.desk), sales: await board(projects.sales) };
+  const task = await one(
+    `insert into public.tasks (entity_id, project_id, board_id, sequence, code, type_id, title, assignee_id, created_by)
+     select $1, $2, $3, 1, 'P001-TSK-001', t.id, 'Count the boxes', $4, $5
+     from public.task_types t where t.entity_id = $1 and t.name = 'Task' returning id`,
+    [id, projects.desk, boards.desk, people.employee.id, people.lead.id],
+  );
+  await query("update public.projects set last_task = 1 where id = $1", [projects.desk]);
+  await query("insert into public.task_labels (entity_id, task_id, label) values ($1, $2, 'stock')", [id, task]);
+  await query("insert into public.task_watchers (entity_id, task_id, person_id) values ($1, $2, $3)", [
+    id,
+    task,
+    people.lead.id,
+  ]);
+  await query(
+    "insert into public.task_comments (entity_id, task_id, author_id, words) values ($1, $2, $3, 'Start here')",
+    [id, task, people.lead.id],
+  );
+  await query(
+    `insert into public.task_files (entity_id, task_id, added_by, name, kind, bytes, path, ready_at)
+     values ($1, $2, $3, 'list.pdf', 'application/pdf', 1000, 'test/' || gen_random_uuid(), now())`,
+    [id, task, people.lead.id],
+  );
+  await query(
+    "insert into public.task_history (entity_id, task_id, actor_id, actor_name, field) values ($1, $2, $3, 'lead Test', 'created')",
+    [id, task, people.lead.id],
+  );
+  for (const person of [people.employee, people.owner])
+    await query(
+      `insert into public.notifications (entity_id, person_id, event, facts, link)
+       values ($1, $2, 'task_assigned', '{"code":"P001-TSK-001","title":"Count the boxes"}', '/task-P001-TSK-001')`,
+      [id, person.id],
+    );
   await query("select app.write_audit($1, $2, 'Setting changed', 'entity', $1, null, null)", [id, people.owner.id]);
-  return { id, people, areas, locations, teams, managerScope, pcs };
+  return { id, people, areas, locations, teams, managerScope, pcs, projects, boards, task, client };
 }
 
 export const createTwoCustomers = async (query: Query) => ({

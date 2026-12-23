@@ -3,18 +3,23 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { pcNumber } from "@/modules/pcs/pc";
+import type { Bell } from "@/modules/notices/bell";
 import { settingsFor, settingsHome } from "@/modules/settings/pages";
 import { appPages, forgetArrival } from "@/modules/sign-in/addresses";
+import { useTerms } from "@/modules/words/context";
+import type { Words } from "@/modules/words/words";
+import { projectCode, projectStatuses, taskCode, type ProjectStatus, type WorkMenu } from "@/modules/work/work";
 import { showToast } from "@/ui/toast";
 import { Frame } from "./frame";
 import { RecordNameContext } from "./record-name";
 import type { FrameProps, Menu } from "./types";
+import { useBell } from "./use-bell";
 
-type Place = { trail: string[]; title: string; menu: "me" | "mon" | "settings"; link?: string };
+type Place = { trail: string[]; title: string; menu: "me" | "mon" | "work" | "settings"; link?: string };
 
 const master = (title: string): Place => ({ trail: ["Settings", "Master Settings"], title, menu: "settings" });
 
-const places: Record<(typeof appPages)[number], Place> = {
+const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], Place> => ({
   "/me-profile": { trail: [], title: "My profile", menu: "me" },
   "/mon-pcs": { trail: [], title: "All PCs", menu: "mon" },
   "/mon-people": { trail: [], title: "People", menu: "mon" },
@@ -39,17 +44,24 @@ const places: Record<(typeof appPages)[number], Place> = {
   "/set-checklist": { trail: [], title: "First-login checklist", menu: "mon" },
   "/set-audit": { trail: ["Settings", "Audit Trail"], title: "Audit Trail", menu: "settings" },
   "/mon-capture": { trail: ["Settings", "Rule Settings", "Monitoring"], title: "Capture Settings", menu: "settings" },
-};
+  "/work-projects": { trail: [], title: project.Many, menu: "work" },
+  "/work-tasks": { trail: [], title: `All ${task.many}`, menu: "work" },
+});
 
 const notFound: Place = { trail: [], title: "Not found", menu: "me" };
 
 /** Where a page is. The page of one record is named after it, and its list stays lit in the menu. */
-function placeOf(path: string): Place {
+function placeOf(path: string, words: Words): Place {
+  const places = placesFor(words);
   const listed = places[path as keyof typeof places];
   if (listed) return { ...listed, link: path };
   const pc = pcNumber(/^\/pc[-/](.+)$/i.exec(path)?.[1] ?? "");
   if (pc) return { trail: ["All PCs"], title: pc, menu: "mon", link: "/mon-pcs" };
   if (/^\/person[-/]\d+$/i.test(path)) return { trail: ["People"], title: "Person", menu: "mon", link: "/mon-people" };
+  const project = projectCode(/^\/project[-/](.+)$/i.exec(path)?.[1] ?? "");
+  if (project) return { trail: [words.project.Many], title: project, menu: "work", link: `/project-${project}` };
+  const task = taskCode(/^\/task[-/](.+)$/i.exec(path)?.[1] ?? "");
+  if (task) return { trail: [words.task.Many], title: task, menu: "work", link: "/work-tasks" };
   return notFound;
 }
 
@@ -65,9 +77,24 @@ type MenuFacts = Pick<FrameProps, "home" | "modules" | "module"> & {
   pcsToSettle?: Promise<number>;
   /** Given to people who may set the company up. */
   stepsLeft?: Promise<number>;
+  /** Given to people with a Work login. */
+  work?: WorkMenu | null;
 };
 
-const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
+/** The pages about the person and the company, which stand in both modules. */
+const account = ({ stepsLeft }: MenuFacts) => ({
+  label: "Account",
+  links: [
+    { href: "/me-profile", label: "My profile", icon: "user" as const },
+    ...(stepsLeft
+      ? [{ href: "/set-checklist", label: "Set-up checklist", icon: "checkbox" as const, count: stepsLeft }]
+      : []),
+  ],
+});
+
+const projectOrder: ProjectStatus[] = ["active", "completed", "on_hold"];
+
+const menus: Record<Place["menu"], (facts: MenuFacts, words: Words) => Menu> = {
   me: ({ username, userNumber }) => ({
     key: "me",
     title: "Me",
@@ -94,12 +121,12 @@ const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
       ...settingsFor(rights).map(({ label, pages }) => ({ label, links: pages })),
     ],
   }),
-  mon: ({ monitors, pcsToSettle, stepsLeft, rights }) => ({
+  mon: (facts) => ({
     key: "mon",
     title: "Monitoring",
     note: "monitor.daydesk.in",
     sections: [
-      ...(monitors
+      ...(facts.monitors
         ? [
             {
               label: "People",
@@ -115,34 +142,65 @@ const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
                   href: "/mon-shots",
                   label: "Screenshots",
                   // The page then says which right is missing.
-                  icon: rights.includes("screenshots.view") ? ("capture" as const) : ("lock" as const),
+                  icon: facts.rights.includes("screenshots.view") ? ("capture" as const) : ("lock" as const),
                 },
                 {
                   href: "/mon-recordings",
                   label: "Recordings",
-                  icon: rights.includes("recordings.view") ? ("record" as const) : ("lock" as const),
+                  icon: facts.rights.includes("recordings.view") ? ("record" as const) : ("lock" as const),
                 },
               ],
             },
           ]
         : []),
-      ...(pcsToSettle
+      ...(facts.pcsToSettle
         ? [
             {
               label: "PCs",
-              links: [{ href: "/mon-pcs", label: "All PCs", icon: "screen" as const, count: pcsToSettle }],
+              links: [{ href: "/mon-pcs", label: "All PCs", icon: "screen" as const, count: facts.pcsToSettle }],
             },
           ]
         : []),
+      account(facts),
+    ],
+  }),
+  work: (facts, { project, task }) => ({
+    key: "work",
+    title: "Work",
+    note: "work.daydesk.in",
+    sections: [
       {
-        label: "Account",
+        label: `${project.Many} and ${task.many}`,
         links: [
-          { href: "/me-profile", label: "My profile", icon: "user" },
-          ...(stepsLeft
-            ? [{ href: "/set-checklist", label: "Set-up checklist", icon: "checkbox" as const, count: stepsLeft }]
-            : []),
+          { href: "/work-projects", label: project.Many, icon: "folder", count: facts.work?.projects },
+          { href: "/work-tasks", label: `All ${task.many}`, icon: "list" },
         ],
       },
+      ...(facts.work?.listed.length
+        ? [
+            {
+              label: `${project.One} list`,
+              groups: projectOrder.flatMap((status) => {
+                const records = facts.work!.listed.filter((one) => one.status === status);
+                const [label, mark] = projectStatuses[status];
+                return records.length
+                  ? [
+                      {
+                        label,
+                        total: facts.work!.totals[status],
+                        records: records.map(({ code, name }) => ({
+                          href: `/project-${code}`,
+                          label: `${code} ${name}`,
+                          mark,
+                        })),
+                      },
+                    ]
+                  : [];
+              }),
+            },
+          ]
+        : []),
+      account(facts),
     ],
   }),
 };
@@ -154,27 +212,37 @@ export function AppFrame({
   monitors,
   pcsToSettle,
   stepsLeft,
+  work,
+  bell,
   rights,
   fullName,
   arrived,
   children,
   ...frame
-}: Omit<FrameProps, "menu" | "place" | "settings"> &
+}: Omit<FrameProps, "menu" | "place" | "settings" | "notices"> &
   MenuFacts & {
+    bell: Bell | undefined;
     /** What to say once, right after the sign-in. */
     arrived?: string;
     children: ReactNode;
   }) {
   const path = usePathname();
   const [record, setRecord] = useState<{ path: string; name: string }>();
-  const asked = placeOf(path);
+  const words = useTerms();
+  const notices = useBell(bell, frame.timeZone, words);
+  const asked = placeOf(path, words);
   // The page then says that it doesn't exist, and the menu around it mustn't say otherwise.
   const { link } = asked;
   const closed =
     link === "/set-audit"
       ? !rights.includes("audit.view")
-      : asked.menu === "mon" && !(link === "/mon-pcs" ? pcsToSettle : link === "/set-checklist" ? stepsLeft : monitors);
+      : asked.menu === "work"
+        ? !work
+        : asked.menu === "mon" &&
+          !(link === "/mon-pcs" ? pcsToSettle : link === "/set-checklist" ? stepsLeft : monitors);
   const place = closed ? notFound : { ...asked, title: record?.path === path ? record.name : asked.title };
+  // Monitor and Work share one address everywhere but on the live site, so the page itself says which one it is.
+  const inModule = place.menu === "work" || place.menu === "mon" ? place.menu : frame.module;
   useEffect(() => {
     if (!arrived) return;
     showToast(arrived);
@@ -183,19 +251,15 @@ export function AppFrame({
   return (
     <Frame
       {...frame}
+      {...notices}
+      module={inModule}
       settings={settingsFor(rights).length ? settingsHome : undefined}
       reminders={frame.reminders?.filter((reminder) => reminder.href !== place.link)}
       place={place}
-      menu={menus[place.menu]({
-        username,
-        userNumber,
-        monitors,
-        pcsToSettle,
-        stepsLeft,
-        rights,
-        fullName,
-        ...frame,
-      })}
+      menu={menus[place.menu](
+        { username, userNumber, monitors, pcsToSettle, stepsLeft, work, rights, fullName, ...frame, module: inModule },
+        words,
+      )}
     >
       <RecordNameContext value={setRecord}>{children}</RecordNameContext>
     </Frame>

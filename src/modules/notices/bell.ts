@@ -1,0 +1,45 @@
+import { shortMomentOf } from "@/lib/dates";
+import type { Notice } from "@/frame/types";
+import type { Words } from "@/modules/words/words";
+import { nearDay } from "@/modules/work/work";
+
+/** What the bell holds: 50 notifications at most, and how many haven't been looked at. */
+export type Bell = { waiting: number; notices: BellNotice[] };
+export type BellNotice = {
+  id: string;
+  at: string;
+  event: string;
+  facts: Record<string, string | null>;
+  link: string;
+  seen: boolean;
+};
+
+export const emptyBell: Bell = { waiting: 0, notices: [] };
+
+type Told = { timeZone: string; now: Date; words: Words };
+
+const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: string }) => [string, string]> = {
+  task_assigned: ({ code, title, due_on }, { words, today }) => [
+    `${words.task.One} assigned: ${code}`,
+    `${title}${due_on ? ` · due ${nearDay(due_on, today)}` : ""}`,
+  ],
+  mentioned: ({ code, by, words }) => [`@mention on ${code}`, `${by}: "${words}"`],
+};
+
+/** One notification in words. Nothing for one that only a newer version of the page knows. */
+export function noticeWords({ id, at, event, facts, link }: BellNotice, told: Told): Notice | undefined {
+  const { timeZone, now } = told;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone }).format(now);
+  const said = events[event]?.(facts, { ...told, today });
+  if (!said) return undefined;
+  const moment = shortMomentOf(at, timeZone, now);
+  const isToday = moment.startsWith(shortMomentOf(now.toISOString(), timeZone, now).slice(0, 6));
+  return {
+    id,
+    title: said[0],
+    detail: said[1],
+    href: link,
+    kind: "accent",
+    at: isToday ? moment.slice(-5) : moment,
+  };
+}
