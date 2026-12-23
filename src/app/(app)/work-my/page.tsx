@@ -18,11 +18,11 @@ export default async function MyWorkPage({ searchParams }: Props) {
   if (!mine) return <NotFound home={firstPage} />;
   return (
     <Suspense fallback={<LoadingState />}>
-      <Mine tab={myTabOf(asked.tab)} page={pageOf(asked.page)} />
+      <Mine tab={myTabOf(asked.tab)} page={pageOf(asked.page)} timeZone={mine.time_zone} />
     </Suspense>
   );
 }
 
-async function Mine(asked: { tab: MyTab; page: number }) {
-  return <MyTasks {...asked} mine={await getMyWork(asked)} />;
+async function Mine({ timeZone, ...asked }: { tab: MyTab; page: number; timeZone: string }) {
+  return <MyTasks {...asked} mine={await getMyWork(asked)} timeZone={timeZone} />;
 }

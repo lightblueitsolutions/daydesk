@@ -49,6 +49,7 @@ test("what was changed on a task, in words", () => {
   expect(said("archived", "false", "true")).toBe("archived the task");
   expect(said("archived", "true", "false")).toBe("brought the task back");
   expect(said("file", null, "Offer.pdf")).toBe("attached Offer.pdf");
+  expect(said("idle_pause", "inherit", "off")).toBe("changed timer when PC is idle Default → Don't pause");
   expect(said("title", "Old", "New")).toBe("changed title Old → New");
   const jobs = ownWords([{ word: "task", singular: "Job", plural: "Jobs" }]);
   expect(change({ field: "created", was: null, now_is: null }, jobs, today)).toBe("created the job");

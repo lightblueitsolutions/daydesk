@@ -4,19 +4,20 @@ import { useState } from "react";
 import { useTerms } from "@/modules/words/context";
 import { Button, ButtonLink } from "@/ui/button";
 import { Badge, Neutral } from "@/ui/marks";
-import { PageHead, Panel } from "@/ui/page";
+import { Panel } from "@/ui/page";
 import { Pager } from "@/ui/pager";
 import { EmptyState } from "@/ui/states";
 import { Table } from "@/ui/table";
 import { ProjectBadge } from "./marks";
 import { ProjectPopup } from "./project-popup";
 import { nearDay, onAPage, type Choices, type ProjectLine, type ProjectsPage } from "./work";
+import { WorkHead } from "./timer-parts";
 
 /** `choices` is given to people who may create projects. The others can look at the templates. */
 export function ProjectsHead({ choices }: { choices?: Choices }) {
   const { project, task } = useTerms();
   return (
-    <PageHead
+    <WorkHead
       title={project.Many}
       description={`${project.One} → board → ${task.one} → subtask. A ${project.one} can sit under a parent ${project.one}; a ${task.one} can also stand alone.`}
       actions={

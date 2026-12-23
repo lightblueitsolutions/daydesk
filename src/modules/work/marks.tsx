@@ -1,3 +1,4 @@
+import { duration } from "@/lib/formats";
 import { Badge, Tag } from "@/ui/marks";
 import {
   isLate,
@@ -11,6 +12,9 @@ import {
   type Status,
   type TaskLine,
 } from "./work";
+
+/** The time that was logged on a task. */
+export const loggedWords = (minutes: number | null) => (minutes === null ? "—" : duration(minutes));
 
 export const PriorityMark = ({ priority }: { priority: Priority }) =>
   priority === "urgent" || priority === "high" ? (

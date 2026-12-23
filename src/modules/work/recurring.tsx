@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { FormPopup, SelectField, TextField } from "@/ui/form";
-import { PageHead, Panel } from "@/ui/page";
+import { Panel } from "@/ui/page";
 import { Pager } from "@/ui/pager";
 import { EmptyState } from "@/ui/states";
 import { Table } from "@/ui/table";
@@ -12,6 +12,7 @@ import { Removable } from "./removable";
 import { repeats, repeatWords, type RecurringPage, type Repeats } from "./setup";
 import { saveRecurring, stopRecurring } from "./setup-actions";
 import { nearDay, onAPage, type TaskName } from "./work";
+import { WorkHead } from "./timer-parts";
 
 type Line = RecurringPage["recurring"][number];
 
@@ -21,7 +22,7 @@ export function RecurringHead({ canRepeat }: { canRepeat?: TaskName[] }) {
   const { task } = useTerms();
   return (
     <>
-      <PageHead
+      <WorkHead
         title={`Recurring ${task.many} and checklists`}
         description="Daily, weekly, monthly, yearly, or every N days after completion."
         actions={

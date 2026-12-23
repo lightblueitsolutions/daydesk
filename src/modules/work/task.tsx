@@ -3,14 +3,17 @@
 import Link from "next/link";
 import { useOptimistic, useState } from "react";
 import { shortMomentOf } from "@/lib/dates";
+import { duration } from "@/lib/formats";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { FormPopup, SelectField, TextArea, TextField, TickBox, type SaveResult } from "@/ui/form";
 import { Icon } from "@/ui/icon";
-import { Badge, Tag } from "@/ui/marks";
-import { Facts, PageHead, Panel } from "@/ui/page";
+import { Figures } from "@/ui/figures";
+import { Badge, StatusMark, Tag } from "@/ui/marks";
+import { Facts, Panel } from "@/ui/page";
 import { Person } from "@/ui/people";
 import { useSaving } from "@/ui/saving";
+import { Table } from "@/ui/table";
 import { Tabs } from "@/ui/tabs";
 import { showToast } from "@/ui/toast";
 import {
@@ -29,7 +32,7 @@ import {
 } from "./actions";
 import { Comments } from "./comments";
 import { Files } from "./files";
-import { Due, PriorityMark, StatusBadge } from "./marks";
+import { Due, loggedWords, PriorityMark, StatusBadge } from "./marks";
 import { pick } from "./project-popup";
 import { repeatWords } from "./setup";
 import {
@@ -45,6 +48,8 @@ import {
   type Status,
   type Task,
 } from "./work";
+import { IdlePanel, TaskTimer, WorkHead } from "./timer-parts";
+import { correctTime } from "./timer-actions";
 
 type Props = {
   task: Task;
@@ -61,6 +66,7 @@ export function OneTask({ task, timeZone, choices }: Props) {
       <Head task={task} />
       <div className="stack">
         {task.is_archived && <Archived task={task} />}
+        <StoppedByItself task={task} timeZone={timeZone} />
         <div className="split">
           <div className="stack">
             <Tabs
@@ -83,12 +89,25 @@ export function OneTask({ task, timeZone, choices }: Props) {
                   </div>,
                 ],
                 ["comments", "Comments", <Comments key="comments" task={task} timeZone={timeZone} />, comments.length],
+                ["time", "Time", <TimeOnTask key="time" task={task} timeZone={timeZone} />],
                 ["history", "History", <History key="history" task={task} timeZone={timeZone} />, history.length],
               ]}
             />
           </div>
           <div className="stack">
             <Fields task={task} choices={choices} />
+            {task.tells_idle && (
+              <IdlePanel
+                title="Timer when PC is idle"
+                kind="task"
+                record={task}
+                chosen={task.idle_pause}
+                inherits={task.project ? `From ${terms.project.one}` : "Company default"}
+                note={`For phone calls or site visits choose "Don't pause". Forgotten timers stop at ${task.safety_hours} hours.`}
+                done={`Saved for this ${terms.task.one}`}
+                mayEdit={task.may_edit && !task.is_archived}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -101,7 +120,7 @@ function Head({ task }: { task: Task }) {
   const [saving, save] = useSaving();
   const { project, board } = task;
   return (
-    <PageHead
+    <WorkHead
       back={
         project
           ? { href: `/project-${project.code}`, label: project.name }
@@ -136,17 +155,7 @@ function Head({ task }: { task: Task }) {
           task.may_edit &&
           !task.is_archived && (
             <>
-              {task.status === "todo" && (
-                <Button
-                  icon="play"
-                  disabled={saving}
-                  onClick={() =>
-                    save(() => moveTask(task.id, task.code, "in_progress"), `${task.code} → ${statuses.in_progress[0]}`)
-                  }
-                >
-                  Start
-                </Button>
-              )}
+              <TaskTimer task={task} />
               <Button
                 look="main"
                 icon="check"
@@ -160,6 +169,96 @@ function Head({ task }: { task: Task }) {
         )
       }
     />
+  );
+}
+
+/** A forgotten timer that the safety stop ended lately, until someone has put its time right. */
+function StoppedByItself({ task, timeZone }: Pick<Props, "task" | "timeZone">) {
+  const [open, setOpen] = useState(false);
+  const { stopped, may_edit } = task.time;
+  if (!stopped) return null;
+  const { is_mine, hours } = stopped;
+  return (
+    <div className="ban danger">
+      <StatusMark kind="danger" />
+      <span className="sp">
+        <b>Stopped automatically</b>
+        {` after ${hours} hours on ${shortMomentOf(stopped.at, timeZone)}. `}
+        {is_mine
+          ? `Your timer on ${task.code} stopped automatically after ${hours} hours.`
+          : "The employee sees this next time they open Work."}
+      </span>
+      {may_edit && !is_mine && (
+        <Button small onClick={() => setOpen(true)}>
+          Edit time with reason
+        </Button>
+      )}
+      {open && (
+        <FormPopup
+          title="Edit tracked time"
+          note={`${task.code} · ${stopped.who}`}
+          save={(typed) => correctTime(stopped.id, task.code, typed)}
+          done="Time corrected · reason logged"
+          onClose={() => setOpen(false)}
+        >
+          <TextField name="time" label="Correct time" defaultValue={duration(stopped.minutes)} maxLength={20} />
+          <TextField
+            name="reason"
+            label="Reason (logged)"
+            placeholder="e.g. Render ran overnight, confirmed by phone"
+            maxLength={500}
+          />
+        </FormPopup>
+      )}
+    </div>
+  );
+}
+
+/** How long timers ran on the task, against its estimate. */
+function TimeOnTask({ task, timeZone }: Pick<Props, "task" | "timeZone">) {
+  const { task: word } = useTerms();
+  const { estimate_min, logged_min } = task;
+  const share = estimate_min && logged_min !== null ? Math.round((logged_min / estimate_min) * 100) : undefined;
+  const at = (moment: string) => <span className="mono">{shortMomentOf(moment, timeZone)}</span>;
+  return (
+    <Panel title={`Time on this ${word.one}`}>
+      <Figures
+        figures={[
+          { label: "Estimate", icon: "clock", value: estimate_min === null ? "—" : `${minutesToHours(estimate_min)}h` },
+          {
+            label: task.tells_idle ? "Tracked" : "Logged",
+            mark: share !== undefined && share > 110 ? "danger" : "success",
+            value: loggedWords(logged_min),
+            note: share === undefined ? undefined : `${share}% of estimate`,
+          },
+        ]}
+      />
+      <div style={{ marginTop: 12 }}>
+        <Table
+          rows={task.time.entries}
+          rowKey={(one) => one.id}
+          empty="No time yet."
+          columns={[
+            { head: "Who", cell: (one) => one.who },
+            { head: "Start", cell: (one) => at(one.started_at) },
+            { head: "End", cell: (one) => (one.ended_at ? at(one.ended_at) : "now") },
+            { head: "Time", cell: (one) => duration(one.minutes), number: true },
+            { head: "Note", cell: (one) => <TimeNote time={one} /> },
+          ]}
+        />
+      </div>
+    </Panel>
+  );
+}
+
+function TimeNote({ time }: { time: Task["time"]["entries"][number] }) {
+  const byItself = time.stop_reason === "safety";
+  if (!byItself && !time.edit_reason) return "—";
+  return (
+    <span style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>
+      {byItself && <Badge kind="danger">Stopped automatically</Badge>}
+      {time.edit_reason && `${byItself ? " " : ""}Corrected by ${time.edited_by}: ${time.edit_reason}`}
+    </span>
   );
 }
 

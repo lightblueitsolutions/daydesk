@@ -30,6 +30,7 @@ export async function change<T = unknown>(
   name: string,
   values: Record<string, unknown>,
   refusals: Record<string, Refusal> = {},
+  problem = "Couldn't save. Try again.",
 ): Promise<Changed<T>> {
   try {
     const answer = await run<T>(await asPerson(), name, values);
@@ -40,7 +41,7 @@ export async function change<T = unknown>(
     const known: Record<string, Refusal> = { not_found: gone, ...refusals };
     const refusal = error instanceof DatabaseRefusal && (known[`${error.code}: ${error.detail}`] ?? known[error.code]);
     if (refusal) return { ok: false, ...refusal };
-    return { ok: false, problem: failed(error, "Couldn't save. Try again.").problem };
+    return { ok: false, problem: failed(error, problem).problem };
   }
 }
 

@@ -91,6 +91,7 @@ type CardProps = {
 };
 
 function Card({ task, today, status, move, onDrag }: CardProps) {
+  const parts = task.subtasks + task.checks;
   return (
     <div
       className="kcard"
@@ -120,10 +121,10 @@ function Card({ task, today, status, move, onDrag }: CardProps) {
             <span className="mono">{task.comments}</span>
           </>
         )}
-        {task.subtasks > 0 && (
+        {parts > 0 && (
           <>
             <Icon name="checkbox" size={14} />
-            <span className="mono">{`${task.subtasks_done}/${task.subtasks}`}</span>
+            <span className="mono">{`${task.subtasks_done + task.checks_done}/${parts}`}</span>
           </>
         )}
         <span className="sr">{task.assignee}</span>

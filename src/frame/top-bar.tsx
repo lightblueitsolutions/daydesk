@@ -6,6 +6,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { rememberOnDevice } from "@/lib/device-memory";
 import { Button, ButtonLink } from "@/ui/button";
 import { SidePanel } from "@/ui/dialog";
+import { TimerChip } from "@/modules/work/timer-parts";
 import { Icon } from "@/ui/icon";
 import { Avatar } from "@/ui/people";
 import { useRefresh, useSignOut } from "./actions";
@@ -43,6 +44,7 @@ export function TopBar(props: FrameProps & { zone: string; menuOpen: boolean; on
       {props.locations && <LocationChoice locations={props.locations} className="hide-sm" />}
       <Clock timeZone={props.zone} />
       <Button look="quiet" icon="refresh" title="Refresh" aria-label="Refresh" onClick={() => refresh("Refreshed")} />
+      <TimerChip />
       {props.settings && (
         <ButtonLink look="quiet" icon="settings" title="Settings" aria-label="Settings" href={props.settings} />
       )}

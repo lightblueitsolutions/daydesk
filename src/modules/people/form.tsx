@@ -385,6 +385,7 @@ export function EditUser(props: {
               <li>The seat frees at once and sign-in stops.</li>
               <li>Their data stays for the retention period.</li>
               <li>Their Personal PC moves to Unassigned.</li>
+              {person.has_work_login && <li>{`A running ${task.one} timer stops now.`}</li>}
             </ul>
           </FormPopup>
         ))}
