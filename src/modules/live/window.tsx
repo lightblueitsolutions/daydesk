@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback } from "react";
 import { stateOf, type When } from "@/modules/pcs/pc";
 import { Picture } from "@/modules/screenshots/picture";
 import { Button } from "@/ui/button";
@@ -126,6 +126,16 @@ export function FourWindow(
   );
 }
 
+function Playing({ stream, muted, label }: { stream: MediaStream; muted: boolean; label: string }) {
+  const connect = useCallback(
+    (video: HTMLVideoElement | null) => {
+      if (video) video.srcObject = stream;
+    },
+    [stream],
+  );
+  return <video ref={connect} autoPlay playsInline muted={muted} aria-label={label} />;
+}
+
 type OneProps = Common & {
   pc: WallPc;
   screens: number;
@@ -145,10 +155,6 @@ type OneProps = Common & {
 
 /** The window with one PC. */
 export function OneWindow({ pc, when, screen, pictures, ...props }: OneProps) {
-  const video = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    if (video.current) video.current.srcObject = props.stream ?? null;
-  }, [props.stream]);
   const screens = Array.from({ length: props.screens }, (_, n) => n + 1);
   const pictureOf = (one: number) => pictures.find((picture) => picture.screen === one);
   return (
@@ -212,7 +218,7 @@ export function OneWindow({ pc, when, screen, pictures, ...props }: OneProps) {
           {props.failed ? (
             <Still failed pc={pc} picture={pictureOf(screen)} when={when} />
           ) : props.stream ? (
-            <video ref={video} autoPlay playsInline muted={props.muted} aria-label={`Live video of ${pc.number}`} />
+            <Playing stream={props.stream} muted={props.muted} label={`Live video of ${pc.number}`} />
           ) : (
             <Picture bar={pc.number} note="Connecting to the PC…" />
           )}

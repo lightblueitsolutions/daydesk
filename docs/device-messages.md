@@ -1,6 +1,6 @@
 # What the Windows program and the site say to each other
 
-The program calls six addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a PC that is set up (M2, M3 and M5).
+The program calls eight addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a PC that is set up (M2, M3, M5 and M6).
 
 Every call but the first carries the PC's own key: `Authorization: Bearer <device key>`.
 
@@ -30,7 +30,7 @@ On an employee's own PC the site forgets every account that isn't a chosen work 
 
 ### Waking the PC
 
-`wakeChannel` in the reply is the name of a public channel on Supabase Realtime, which only this PC and DayDesk know. The program listens on it with the site's publishable key. When the event `check-in` arrives it checks in at once, and it does nothing else: the message is always empty, and what stands in it is never read. A stranger who found the name could only make the PC check in, so it does so at most once every 2 seconds. When the channel is down, the check-in of each minute covers it. The name changes with the PC's key.
+`wakeChannel` in the reply is the name of a public channel on Supabase Realtime, which only this PC and DayDesk know. The program listens on it with the site's publishable key. When the event `check-in` arrives it checks in at once, and it does nothing else: the message is always empty, and what stands in it is never read. A stranger who found the name could only make the PC check in, so it does so at most once every 2 seconds. A wake-up that comes sooner is put off to the end of those 2 seconds and never dropped, because something new may have been asked after the last check-in. When the channel is down, the check-in of each minute covers it. The name changes with the PC's key.
 
 ### Settings in the reply
 
@@ -170,7 +170,7 @@ The file is an MP4 with H.264 video and **no sound track**. It is made for watch
 
 ## Live view
 
-Someone with the right to it watches one screen as real video, or fresh screenshots. The monitoring notice has told the person that this can happen. Nothing shows on the PC when it does.
+Someone with the right to it watches one screen as real video, or fresh screenshots. The monitoring notice has told the person that this can happen. **Nothing is shown to anyone before that person has confirmed the notice:** the program answers `notice` instead. Nothing shows on the PC while someone watches.
 
 **A live view runs for as long as `live_start` with its `id` comes at a check-in.** `seconds` says how long it has left, and it can become more. When it is missing, or its time is over, the program stops at once. While one runs, the program checks in every 5 seconds. It also stops by itself when another Windows account comes to the front, when someone signs out, when the screen locks and when Private time begins, and says so with `live-answer`.
 
@@ -189,7 +189,7 @@ The browser and the PC talk to each other directly over WebRTC, or through the r
 | `id` | The live view's |
 | `account` | The fingerprint of the account in use |
 | `offerNo`, `answer` | Which offer it answers, and the PC's half (SDP), at most 20,000 characters |
-| `refused` | In the place of those two: `no_video` (this PC can't make video, so it is asked for screenshots), `private` or `locked` (the live view ends, and the viewer is told why) |
+| `refused` | In the place of those two: `no_video` (this PC can't make video, so it is asked for screenshots), or why nothing may be shown now, which ends the live view and is told to the viewer: `person` (another account is in front, or nobody is), `private`, `locked` or `notice` (the person has not confirmed the monitoring notice yet) |
 
 The reply is `goOn`. False means that the live view has ended.
 
@@ -203,4 +203,4 @@ Every 2 to 3 seconds the program takes a picture of `screen`, or of every screen
 | `sent` | The pictures that are in the store now: `screen`, and `at`, when it was taken |
 | `pictures` | The next ones: `screen` and `bytes`, at most 2,000,000 |
 
-The reply has `goOn`, `type` (`image/webp`) and `places`, each with a `screen` and `picture`, a link that works for 5 minutes for a file of exactly that size. A screen that isn't asked for gets no place. Each picture takes the place of the one before it, and all are deleted when the live view ends. They are blurred when the settings say blur, and are at most 1,280 pixels wide.
+The reply has `goOn`, `type` (`image/webp`) and `places`, each with a `screen` and `picture`, a link that works for 5 minutes for a file of exactly that size. A screen that isn't asked for gets no place. Each picture takes the place of the one before it, and all are deleted when the live view ends. `goOn` is false when the live view has ended, also because screenshots are off for this person. They are blurred when the settings say blur, and are at most 1,280 pixels wide.

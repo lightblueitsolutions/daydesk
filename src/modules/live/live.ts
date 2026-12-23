@@ -7,6 +7,8 @@ export type WallPc = Pc & {
   who: string | null;
   /** Whether the reader may see whoever is at the PC now. */
   mayWatch: boolean;
+  /** Screenshots are off for whoever is there. */
+  shotsOff: boolean;
   shot: {
     at: string;
     /** A link to the small picture, for 5 minutes. Nothing where the file store isn't set up. */
@@ -20,6 +22,8 @@ export type Wall = {
   /** Videos that are open in the whole company. */
   open: number;
   places: { id: string; name: string }[];
+  /** Whether the reader has the right to screenshots. Without it no tile has one. */
+  mayOpenShots: boolean;
   all: number;
   found: number;
   pcs: WallPc[];
@@ -28,7 +32,8 @@ export type Wall = {
 export type View = { id: string; pcId: string; sound: boolean; screens: number };
 export type Started = { views: View[]; servers: RelayServer[] };
 
-export type Ended = "viewer" | "time" | "gone" | "person" | "private" | "locked" | "offline";
+export type Ended =
+  "viewer" | "replaced" | "time" | "gone" | "person" | "private" | "locked" | "notice" | "off" | "offline";
 type Running = {
   ended?: undefined;
   secondsLeft: number;
@@ -63,6 +68,12 @@ export const wallAddress = (place?: string, page = 1) => {
 export const placeFrom = (asked: unknown) =>
   typeof asked === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(asked) ? asked : undefined;
 
+export const shotsOffWords = "Screenshots are off for this person.";
+
+/** What a tile says in the place of a picture. */
+export const noShotWords = ({ shot, shotsOff }: Pick<WallPc, "shot" | "shotsOff">, mayOpenShots: boolean) =>
+  shot ? undefined : !mayOpenShots ? "Click to watch" : shotsOff ? "Screenshots are off" : "No screenshot yet";
+
 export const barOfTile = ({ shot, number }: Pick<WallPc, "shot" | "number">) =>
   [shot?.app?.name ?? number, shot?.app?.title].filter(Boolean).join(" — ");
 
@@ -70,11 +81,14 @@ export const barOfTile = ({ shot, number }: Pick<WallPc, "shot" | "number">) =>
 export const endedWords = (why: Ended, pc: string) =>
   ({
     viewer: undefined,
+    replaced: `Live view of ${pc} ended, because you opened another one.`,
     time: `Live view of ${pc} ended after 5 minutes`,
     gone: `Live view of ${pc} ended, because this page didn't answer.`,
     person: `Live view of ${pc} ended, because the person there changed or left.`,
     private: `Private time is on at ${pc}. Nothing can be watched.`,
     locked: `The screen of ${pc} is locked. Try again later.`,
+    notice: `${pc} can't be watched until the person there has confirmed the monitoring notice.`,
+    off: `Live view of ${pc} ended, because screenshots are off for this person.`,
     offline: `${pc} went offline.`,
   })[why];
 

@@ -6,11 +6,11 @@ import { databaseUrl, publishableKey, serverKey } from "./database/keys";
 /**
  * Tells PCs "check in now" (04-architecture.md section 3.6). The message is always empty: what there is to do comes with the
  * check-in, for which the PC needs its own key. These are the only public channels in DayDesk. Without this a PC hears of it
- * within a minute. Previews don't have the key, so they leave PCs alone.
+ * within a minute. A PC is named by its id, or by that of a live view or a recording. Previews don't have the key, so they leave PCs alone.
  */
-export async function wakePcs(pcs: string[]) {
+export async function wakePcs(ids: string[]) {
   if (!serverKey()) return;
-  const channels = await run<string[]>(asServer(), "wake_channels", { pcs });
+  const channels = await run<string[]>(asServer(), "wake_channels", { ids });
   if (!channels.length) return;
   const answer = await fetch(`${databaseUrl()}/realtime/v1/api/broadcast`, {
     method: "POST",

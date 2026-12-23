@@ -32,12 +32,12 @@ export function openVideo(
     } else if (connection.connectionState === "failed") on.fails();
   };
 
+  /** Asked before the search begins: a second search says "complete" of the first one until it has begun. */
   const gathered = () =>
     new Promise<void>((done) => {
-      if (connection.iceGatheringState === "complete") return done();
       setTimeout(done, GATHER_FOR);
-      connection.addEventListener("icegatheringstatechange", () => {
-        if (connection.iceGatheringState === "complete") done();
+      connection.addEventListener("icecandidate", ({ candidate }) => {
+        if (candidate === null) done();
       });
     });
 
@@ -46,8 +46,10 @@ export function openVideo(
     async offer(renewed?: RelayServer[]) {
       waitsFor = 0;
       if (renewed) connection.setConfiguration({ iceServers: renewed });
-      await connection.setLocalDescription(await connection.createOffer({ iceRestart: Boolean(renewed) }));
-      await gathered();
+      const offer = await connection.createOffer({ iceRestart: Boolean(renewed) });
+      const allFound = gathered();
+      await connection.setLocalDescription(offer);
+      await allFound;
       return connection.localDescription!.sdp;
     },
     /** The number that the site gave the offer. The PC's answer carries it too. */

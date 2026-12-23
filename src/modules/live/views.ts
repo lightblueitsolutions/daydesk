@@ -17,10 +17,12 @@ type Options = {
   onLook?: (look: LiveLook) => void;
   /** The views have ended, or never began. */
   onOver: () => void;
+  /** The page was left while the window was open. */
+  onGone: () => void;
 };
 
 /** Starts views when their window opens, asks what is new every few seconds, and ends them when it closes. */
-export function useViews({ pcs, wall, onStarted, onLook, onOver }: Options) {
+export function useViews({ pcs, wall, onStarted, onLook, onOver, onGone }: Options) {
   const [views, setViews] = useState<View[]>([]);
   const [looks, setLooks] = useState<Look[]>([]);
   const [endsAt, setEndsAt] = useState<number>();
@@ -37,6 +39,7 @@ export function useViews({ pcs, wall, onStarted, onLook, onOver }: Options) {
     running.current = [];
   }
   function over(words?: string) {
+    if (stage.current === "closed") return;
     leave();
     if (words) showToast(words);
     onOver();
@@ -60,7 +63,11 @@ export function useViews({ pcs, wall, onStarted, onLook, onOver }: Options) {
     setEndsAt(Date.now() + roundSeconds * 1000);
     onStarted?.(started.answer);
   });
-  const leaveEvent = useEffectEvent(leave);
+  const leftPage = useEffectEvent(() => {
+    if (stage.current === "closed") return;
+    leave();
+    onGone();
+  });
   useEffect(() => {
     if (stage.current === "new") {
       stage.current = "open";
@@ -69,7 +76,7 @@ export function useViews({ pcs, wall, onStarted, onLook, onOver }: Options) {
     // React can take a page away and bring it straight back. Only when it stays away the views end.
     clearTimeout(leaving.current);
     return () => {
-      leaving.current = setTimeout(() => leaveEvent());
+      leaving.current = setTimeout(() => leftPage());
     };
   }, []);
   const look = useEffectEvent(async () => {
@@ -127,7 +134,7 @@ export function useViews({ pcs, wall, onStarted, onLook, onOver }: Options) {
     return kept.answer;
   }
 
-  return { views, looks, left, keep, leave, close: () => over() };
+  return { views, looks, left, keep, leave, over };
 }
 
 /** A picture that is already shown keeps its link, so it isn't fetched again. */

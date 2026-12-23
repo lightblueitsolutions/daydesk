@@ -28,12 +28,6 @@ begin
   return (select w.name from app.wake_channels w where w.pc_id = pc);
 end $$;
 
--- For DayDesk's server only. A PC that hasn't checked in yet has none.
-create function public.wake_channels(pcs uuid[]) returns text[]
-language sql stable security definer set search_path = '' as $$
-  select coalesce(array_agg(w.name), '{}') from app.wake_channels w where w.pc_id = any (pcs);
-$$;
-grant execute on function public.wake_channels(uuid[]) to service_role;
 
 -------------------------------------------------------------------------------------------------------- the sessions
 
@@ -50,7 +44,7 @@ create table public.live_view_sessions (
   started_at timestamptz not null default now(),
   ends_at timestamptz not null default now() + interval '5 minutes',
   ended_at timestamptz,
-  end_reason text check (end_reason in ('viewer', 'time', 'gone', 'person', 'private', 'locked', 'offline')),
+  end_reason text check (end_reason in ('viewer', 'replaced', 'time', 'gone', 'person', 'private', 'locked', 'notice', 'off', 'offline')),
   created_at timestamptz not null default now(),
   check ((ended_at is null) = (end_reason is null)),
   foreign key (entity_id, pc_id) references public.pcs (entity_id, id) on delete cascade,
@@ -71,6 +65,15 @@ alter table public.live_view_sessions enable row level security;
 create policy live_view_sessions_read on public.live_view_sessions for select to authenticated
   using (entity_id = (select app.my_entity_id()) and (select app.can('audit.view')));
 grant select on public.live_view_sessions to authenticated;
+
+-- For DayDesk's server only: of PCs, named by their own ids or by those of live views and recordings. A PC that hasn't checked in yet has none.
+create function public.wake_channels(ids uuid[]) returns text[]
+language sql stable security definer set search_path = '' as $$
+  select coalesce(array_agg(w.name), '{}') from app.wake_channels w
+    where w.pc_id = any (ids) or w.pc_id in (select s.pc_id from public.live_view_sessions s where s.id = any (ids)
+      union all select r.pc_id from public.recordings r where r.id = any (ids));
+$$;
+grant execute on function public.wake_channels(uuid[]) to service_role;
 
 -- What the browser and the PC need to find each other. It goes when the session ends.
 create table app.live_links (
@@ -192,14 +195,18 @@ begin
   delete from app.live_links l where l.session_id = live.id;
   perform app.write_audit(live.entity_id, live.viewer_id, 'Live view', 'pc', live.pc_id, null, null,
     format('Stopped watching %s after %s', (select p.number from public.pcs p where p.id = live.pc_id),
-      to_char(live.ended_at - live.started_at, 'MI:SS')));
-  if not exists (select from public.live_view_sessions s where s.entity_id = live.entity_id and s.pc_id = live.pc_id
-      and s.viewer_id = live.viewer_id and s.ended_at is null) then
-    perform app.stop_asking(a.recording_id, live.viewer_id) from app.recording_askers a
-      join public.recordings r on r.id = a.recording_id
-      where a.user_id = live.viewer_id and r.entity_id = live.entity_id and r.pc_id = live.pc_id and r.state = 'asked';
-  end if;
+      (select to_char(floor(t / 60), 'FM99900') || to_char(t % 60, '":"FM00') from floor(extract(epoch from live.ended_at - live.started_at)) t)));
+  -- A viewer has one view at a time.
+  perform app.stop_asking(a.recording_id, live.viewer_id) from app.recording_askers a
+    join public.recordings r on r.id = a.recording_id
+    where a.user_id = live.viewer_id and r.entity_id = live.entity_id and r.pc_id = live.pc_id and r.state = 'asked';
 end $$;
+
+-- Whether someone who sees these people and these places may watch it.
+create function app.may_watch(live public.live_view_sessions, people uuid[], places uuid[]) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(case when live.person_id is null then live.area_id = any (places) else live.person_id = any (people) end, false);
+$$;
 
 ------------------------------------------------------------------------------------------------------ for the viewer
 
@@ -210,7 +217,8 @@ language sql stable set search_path = '' as $$
     order by h.seen_from desc limit 1), 1)));
 $$;
 
--- One PC as video, or up to 4 as fresh screenshots. Of those 4 it leaves out the ones that can't be watched at this moment.
+-- One PC as video, or up to 4 as fresh screenshots, in the place of what the caller watched until now. Of those 4 it leaves
+-- out the ones that can't be watched at this moment, and people whose screenshots are off.
 create function public.live_start(pcs uuid[], wall boolean default false) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -229,9 +237,14 @@ begin
   elsif not coalesce(cardinality(pcs) between 1 and case when wall then 4 else 1 end, false) then
     raise exception 'invalid';
   end if;
+  -- One start at a time for each customer, so the 26th can't slip in beside the 25th.
+  perform pg_advisory_xact_lock(hashtextextended('live ' || me.entity_id, 0));
+  for live in select s.* from public.live_view_sessions s
+    where s.entity_id = me.entity_id and s.viewer_id = me.id and s.ended_at is null order by s.id
+  loop
+    perform app.end_live(live.id, 'replaced');
+  end loop;
   if not wall then
-    -- One at a time for each customer, so the 26th can't slip in beside the 25th.
-    perform pg_advisory_xact_lock(hashtextextended('live ' || me.entity_id, 0));
     if (select count(*) >= 25 from public.live_view_sessions s join app.live_links l on l.session_id = s.id
       where s.entity_id = me.entity_id and s.kind = 'video' and app.is_open(s, l)) then
       raise exception 'limit_reached';
@@ -246,7 +259,8 @@ begin
     problem := case
       when app.account_in(watched) is null or who.location_id is null or not app.may_record(watched)
         or not (case when who.person_id is null then who.area_id = any (places) else who.person_id = any (people) end) then 'not_found'
-      when coalesce(watched.last_seen_at < now() - interval '2 minutes', true) then 'offline' end;
+      when coalesce(watched.last_seen_at < now() - interval '2 minutes', true) then 'offline'
+      when wall and (app.capture_for(watched, who.person_id)).shots_off then 'off' end;
     if problem is not null then
       continue when wall;
       raise exception '%', problem;
@@ -273,11 +287,13 @@ create function app.my_live(session uuid) returns public.live_view_sessions
 language plpgsql volatile set search_path = '' as $$
 declare
   me constant public.users := app.need_right('live.start');
+  people constant uuid[] := app.my_person_ids();
+  places constant uuid[] := app.my_scope_area_ids();
   live public.live_view_sessions;
 begin
   select s.* into live from public.live_view_sessions s join app.live_links l on l.session_id = s.id
     where s.entity_id = me.entity_id and s.id = session and s.viewer_id = me.id and app.is_open(s, l) for update of s;
-  if live.id is null then
+  if live.id is null or not app.can('monitoring.view') or not app.may_watch(live, people, places) then
     raise exception 'expired';
   end if;
   return live;
@@ -307,6 +323,8 @@ declare
 begin
   if live.kind <> 'video' or not coalesce(live_show.screen_no between case when video then 1 else 0 end and 16, false) then
     raise exception 'invalid';
+  elsif not video and (app.capture_for((select p from public.pcs p where p.id = live.pc_id), live.person_id)).shots_off then
+    raise exception 'invalid' using detail = 'off';
   end if;
   update app.live_links l set screen_no = live_show.screen_no, is_video = video where l.session_id = live.id;
 end $$;
@@ -316,10 +334,13 @@ create function public.live_extend(sessions uuid[]) returns timestamptz
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   me constant public.users := app.need_right('live.start');
+  people constant uuid[] := app.my_person_ids();
+  places constant uuid[] := app.my_scope_area_ids();
   until_at timestamptz;
 begin
   update public.live_view_sessions s set ends_at = now() + interval '5 minutes' from app.live_links l
     where l.session_id = s.id and s.entity_id = me.entity_id and s.viewer_id = me.id and s.id = any (sessions) and app.is_open(s, l)
+      and app.may_watch(s, people, places)
     returning s.ends_at into until_at;
   if until_at is null then
     raise exception 'expired';
@@ -332,6 +353,8 @@ create function public.live_look(sessions uuid[]) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   me constant public.users := app.need_right('live.start');
+  people constant uuid[] := app.my_person_ids();
+  places constant uuid[] := app.my_scope_area_ids();
   live public.live_view_sessions;
   link app.live_links;
   watched public.pcs;
@@ -350,8 +373,9 @@ begin
       why := case when live.ends_at <= now() then 'time'
         when link.seen_at <= now() - interval '30 seconds' then 'gone'
         when coalesce(watched.last_seen_at < now() - interval '2 minutes', true) then 'offline'
-        when not app.may_record(watched) or app.account_in(watched) is null
-          or not app.is_still_there(watched.id, app.account_in(watched), now(), live.person_id, live.area_id) then 'person' end;
+        when not app.may_watch(live, people, places) or not app.may_record(watched) or app.account_in(watched) is null
+          or not app.is_still_there(watched.id, app.account_in(watched), now(), live.person_id, live.area_id) then 'person'
+        when not link.is_video and (app.capture_for(watched, live.person_id)).shots_off then 'off' end;
       if why is not null then
         perform app.end_live(live.id, why);
         live.end_reason := why;
@@ -378,7 +402,8 @@ begin
   return answers;
 end $$;
 
-create function public.live_end(sessions uuid[]) returns text[]
+-- Answers which of the caller's views ended now, and where their pictures are.
+create function public.live_end(sessions uuid[]) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   me constant public.users := app.need_right('live.start');
@@ -389,7 +414,7 @@ begin
     where s.entity_id = me.entity_id and s.viewer_id = me.id and s.id = any (sessions) and s.ended_at is null order by s.id);
   files := array(select p.file_path from app.live_pictures p where p.session_id = any (mine));
   perform app.end_live(m, 'viewer') from unnest(mine) m;
-  return files;
+  return jsonb_build_object('ended', to_jsonb(mine), 'files', to_jsonb(files));
 end $$;
 
 -- One screenshot of the screen that the caller watches, or one of each.
@@ -416,7 +441,8 @@ begin
   return asked;
 end $$;
 
--- The wall: the PCs that the caller sees, those that are on first, each with its last screenshot.
+-- The wall: the PCs that the caller sees, those that are on first, each with its last screenshot for those who have the right
+-- to screenshots.
 create function public.live_wall(place uuid default null, page int default 1) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -424,6 +450,7 @@ declare
   people constant uuid[] := app.my_person_ids();
   places constant uuid[] := app.my_scope_area_ids();
   my_pcs constant uuid[] := app.my_pc_ids();
+  may_shots constant boolean := app.can('screenshots.view');
 begin
   if not app.can('monitoring.view') then
     raise exception 'forbidden';
@@ -444,18 +471,20 @@ begin
         where s.entity_id = me.entity_id and s.kind = 'video' and app.is_open(s, l)),
       'places', (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name) order by lower(l.name)), '[]')
         from public.locations l where l.entity_id = me.entity_id and l.id in (select m.location_id from mine m)),
+      'mayOpenShots', may_shots,
       'all', (select count(*) from mine), 'found', (select count(*) from found),
       'pcs', (select coalesce(jsonb_agg(app.pc_card(s.pc, people) || jsonb_build_object(
           'screens', app.screens_of(s.pc),
           'who', (select trim(u.first_name || ' ' || coalesce(u.last_name, '')) from public.users u
             where u.id = coalesce((s.pc).person_id, s.person_now) and u.id = any (people)),
           'mayWatch', coalesce(s.may_watch, false),
+          'shotsOff', (app.capture_for(s.pc, s.person_now)).shots_off,
           'shot', (select jsonb_build_object('at', c.taken_at, 'thumb_path', c.thumb_path, 'blurred', c.is_blurred,
               'app', (select jsonb_build_object('name', coalesce(u.site_host, u.app_name), 'title', u.window_title)
                 from public.app_usage u where u.entity_id = c.entity_id and u.pc_id = c.pc_id and u.started_at <= c.taken_at
                   and u.started_at > c.taken_at - interval '1 hour' and u.ended_at > c.taken_at
                   and u.person_id is not distinct from c.person_id order by u.started_at desc limit 1))
-            from public.screenshots c where c.entity_id = me.entity_id and c.pc_id = s.id
+            from public.screenshots c where may_shots and c.entity_id = me.entity_id and c.pc_id = s.id
               and c.taken_at > app.kept_from('screenshot') and not app.is_private(c.pc_id, c.entity_id, c.taken_at)
               and case when c.person_id is null then c.area_id = any (places) else c.person_id = any (people) end
             order by c.taken_at desc, c.screen_no limit 1)) order by s.is_on desc, s.sequence), '[]')
@@ -476,6 +505,7 @@ declare
   live public.live_view_sessions;
 begin
   for live in select s.* from public.live_view_sessions s where s.entity_id = pc.entity_id and s.pc_id = pc.id and s.ended_at is null
+    order by s.id
   loop
     if not app.may_record(pc) or account is null or not app.is_still_there(pc.id, account, now(), live.person_id, live.area_id) then
       perform app.end_live(live.id, 'person');
@@ -495,9 +525,13 @@ begin
 end $$;
 
 create or replace function app.commands_for(pc public.pcs) returns jsonb
-language sql volatile set search_path = '' as $$
-  select app.update_command(pc) || app.record_commands(pc) || app.live_commands(pc);
-$$;
+language plpgsql volatile set search_path = '' as $$
+declare
+  -- First, because it locks a live view before its recording, as everything else does.
+  live constant jsonb := app.live_commands(pc);
+begin
+  return app.update_command(pc) || app.record_commands(pc) || live;
+end $$;
 
 -- As before, and with the name of the PC's channel.
 create or replace function public.device_check_in(
@@ -545,7 +579,7 @@ declare
 begin
   select s.* into live from public.live_view_sessions s join app.live_links l on l.session_id = s.id
     where s.entity_id = pc.entity_id and s.pc_id = pc.id and s.id = session and app.is_open(s, l) for update of s;
-  if live.id is not null and not (app.may_record(pc)
+  if live.id is not null and not (app.may_record(pc) and account is not null
     and app.is_still_there(pc.id, account, now(), live.person_id, live.area_id)) then
     perform app.end_live(live.id, 'person');
     return null;
@@ -562,19 +596,19 @@ declare
   pc constant public.pcs := app.pc_of_key(device_key);
   live public.live_view_sessions;
 begin
-  if (app.hit('live ' || pc.id, 5000, interval '1 hour', interval '10 minutes')).wait_seconds > 0 then
+  if (app.hit('live ' || pc.id, 20000, interval '1 hour', interval '10 minutes')).wait_seconds > 0 then
     raise exception 'limit_reached';
-  elsif refused is not null and refused not in ('private', 'locked', 'no_video')
+  elsif refused is not null and refused not in ('person', 'private', 'locked', 'notice', 'no_video')
     or refused is null and not coalesce(answer like 'v=0%' and char_length(answer) <= 20000 and offer_no > 0, false) then
     raise exception 'invalid';
   end if;
   live := app.live_of_pc(pc, session, account);
   if live.id is null then
     return '{"go_on": false}';
-  elsif refused in ('private', 'locked') then
+  elsif refused <> 'no_video' then
     perform app.end_live(live.id, refused);
     return '{"go_on": false}';
-  elsif refused = 'no_video' then
+  elsif refused is not null then
     update app.live_links l set no_video = true where l.session_id = live.id;
   else
     -- An answer to an offer that was replaced in the meantime is of no use.
@@ -594,7 +628,7 @@ declare
   live public.live_view_sessions;
   link app.live_links;
 begin
-  if (app.hit('live ' || pc.id, 5000, interval '1 hour', interval '10 minutes')).wait_seconds > 0 then
+  if (app.hit('live ' || pc.id, 20000, interval '1 hour', interval '10 minutes')).wait_seconds > 0 then
     raise exception 'limit_reached';
   end if;
   perform app.check_list(coalesce(sent, '[]'), 16, false);
@@ -610,10 +644,14 @@ begin
     perform app.end_live(live.id, 'private');
     return '{"go_on": false}';
   end if;
+  select * into link from app.live_links l where l.session_id = live.id;
+  if not link.is_video and (app.capture_for(pc, live.person_id)).shots_off then
+    perform app.end_live(live.id, 'off');
+    return '{"go_on": false}';
+  end if;
   update app.live_pictures p set taken_at = greatest(p.taken_at, least(now(), app.moment(s, 'at')))
     from jsonb_array_elements(coalesce(sent, '[]')) s
     where p.session_id = live.id and p.screen_no = app.whole_number(s, 'screen');
-  select * into link from app.live_links l where l.session_id = live.id;
   insert into app.live_pictures (session_id, screen_no, file_path)
     select distinct live.id, app.whole_number(p, 'screen'), app.new_path(pc.entity_id, pc.id, now(), 'webp')
     from (select distinct on (app.whole_number(p, 'screen')) p from jsonb_array_elements(coalesce(pictures, '[]')) p) d (p)
@@ -689,7 +727,8 @@ language plpgsql volatile set search_path = '' as $$
 begin
   perform app.end_live(s.id, case when s.ends_at <= now() and l.seen_at > s.ends_at - interval '30 seconds' then 'time' else 'gone' end)
     from public.live_view_sessions s join app.live_links l on l.session_id = s.id
-    where s.ended_at is null and not app.is_open(s, l);
+    where s.id in (select o.id from public.live_view_sessions o where o.ended_at is null order by o.id for update)
+      and not app.is_open(s, l);
   delete from app.asked_shots a where a.asked_at < now() - interval '11 days';
   return null;
 end $$;

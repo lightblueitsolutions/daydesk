@@ -81,6 +81,7 @@ Outside services or keys that are missing. Each is built and tested against a st
 - M6: sound is heard only with the company's switch on and after Unmute, comes from the speakers alone, and never from an employee's own PC.
 - M6: a live view ends when Private time begins, when the screen locks and when someone else signs in.
 - M6: with video blocked by the network, a fresh screenshot comes every 2 to 3 seconds.
+- M6: nothing is shown to a viewer before the person at the PC has confirmed the monitoring notice.
 - M9: a PC set up beyond the paid seats records nothing, and starts within a minute of a seat becoming free.
 - M9: a PC that is told to update gets the file, checks its fingerprint, installs it and reports the new version within 10 minutes. This part of the program isn't built yet.
 - M9: a program whose file has the wrong fingerprint isn't installed.

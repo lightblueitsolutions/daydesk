@@ -6,6 +6,7 @@ import {
   barOfTile,
   endedWords,
   nameOnTile,
+  noShotWords,
   placeFrom,
   secondsWords,
   timeWords,
@@ -35,7 +36,7 @@ describe("the wake-up call", () => {
     run.mockResolvedValue(["channel-1", "channel-2"]);
     send.mockResolvedValue(new Response(null, { status: 202 }));
     await wakePcs(["pc-1", "pc-2"]);
-    expect(run).toHaveBeenCalledWith("server", "wake_channels", { pcs: ["pc-1", "pc-2"] });
+    expect(run).toHaveBeenCalledWith("server", "wake_channels", { ids: ["pc-1", "pc-2"] });
     const [address, how] = send.mock.calls[0]!;
     expect(address).toBe("https://database.test/realtime/v1/api/broadcast");
     expect(how!.headers).toMatchObject({ apikey: "public" });
@@ -120,6 +121,14 @@ describe("the wall and its window", () => {
     expect(bar({ name: "Tally Prime", title: null })).toBe("Tally Prime");
     expect(bar(null)).toBe("PC-001");
     expect(barOfTile({ number: "PC-001", shot: null })).toBe("PC-001");
+  });
+
+  it("says why there is no picture", () => {
+    const shot = { at: "2026-12-22T06:00:00Z", small: null, blurred: false, app: null };
+    expect(noShotWords({ shot, shotsOff: true }, true)).toBeUndefined();
+    expect(noShotWords({ shot: null, shotsOff: false }, true)).toBe("No screenshot yet");
+    expect(noShotWords({ shot: null, shotsOff: true }, true)).toBe("Screenshots are off");
+    expect(noShotWords({ shot: null, shotsOff: true }, false)).toBe("Click to watch");
   });
 
   it("shows times as people read them", () => {

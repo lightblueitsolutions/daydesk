@@ -15,6 +15,7 @@ import {
   barOfTile,
   mostViews,
   nameOnTile,
+  noShotWords,
   pcsOnTheWall,
   wallAddress,
   type Wall as WallData,
@@ -37,7 +38,8 @@ const legend = [
   ["gap", "Offline (ring)"],
 ];
 
-function Tile({ pc, when, onOpen }: { pc: WallPc; when: When; onOpen: () => void }) {
+function Tile(props: { pc: WallPc; when: When; mayOpenShots: boolean; onOpen: () => void }) {
+  const { pc, when, onOpen } = props;
   const [mark, state] = stateOf(pc, when);
   const taken = pc.shot && momentWords(pc.shot.at, when);
   const note =
@@ -49,9 +51,7 @@ function Tile({ pc, when, onOpen }: { pc: WallPc; when: When; onOpen: () => void
           : "Offline"
         : !pc.mayWatch
           ? "Can't be watched right now"
-          : pc.shot
-            ? undefined
-            : "No screenshot yet";
+          : noShotWords(pc, props.mayOpenShots);
   return (
     <button
       type="button"
@@ -87,7 +87,7 @@ export function LiveWall({ wall, when, place, page }: { wall: WallData; when: Wh
   const [chosen, showChosen] = useOptimistic(place ?? "all");
   const [open, setOpen] = useState<Open>();
   const isOn = (pc: WallPc) => stateOf(pc, when)[0] !== "offline";
-  const toWatch = wall.pcs.filter((pc) => isOn(pc) && pc.mayWatch).slice(0, 4);
+  const toWatch = wall.pcs.filter((pc) => isOn(pc) && pc.mayWatch && !pc.shotsOff).slice(0, 4);
 
   useEffect(() => {
     if (open) return;
@@ -95,8 +95,9 @@ export function LiveWall({ wall, when, place, page }: { wall: WallData; when: Wh
     return () => clearInterval(timer);
   }, [open, router]);
 
+  const onGone = () => setOpen(undefined);
   const onOver = () => {
-    setOpen(undefined);
+    onGone();
     router.refresh();
   };
   return (
@@ -135,7 +136,13 @@ export function LiveWall({ wall, when, place, page }: { wall: WallData; when: Wh
           <>
             <div className="wall">
               {wall.pcs.map((pc) => (
-                <Tile key={pc.id} pc={pc} when={when} onOpen={() => setOpen({ one: pc })} />
+                <Tile
+                  key={pc.id}
+                  pc={pc}
+                  when={when}
+                  mayOpenShots={wall.mayOpenShots}
+                  onOpen={() => setOpen({ one: pc })}
+                />
               ))}
             </div>
             <Pager page={page} size={pcsOnTheWall} total={wall.found} address={(next) => wallAddress(place, next)} />
@@ -156,10 +163,17 @@ export function LiveWall({ wall, when, place, page }: { wall: WallData; when: Wh
           when={when}
           onBack={open.four && (() => setOpen({ four: open.four! }))}
           onOver={onOver}
+          onGone={onGone}
         />
       ) : (
         open && (
-          <WatchFour pcs={open.four} when={when} onOpen={(one) => setOpen({ one, four: open.four })} onOver={onOver} />
+          <WatchFour
+            pcs={open.four}
+            when={when}
+            onOpen={(one) => setOpen({ one, four: open.four })}
+            onOver={onOver}
+            onGone={onGone}
+          />
         )
       )}
     </>

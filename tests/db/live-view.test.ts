@@ -74,6 +74,21 @@ const show = (query: Query, pc: string, id: string, pictures: object[], sent: ob
     call<Places>(query, showCall, [keyOf(orgA, pc), id, printOf(who), JSON.stringify(sent), JSON.stringify(pictures)]),
   );
 
+/** Views of the PC that others opened. They last as long as real ones. */
+const openViews = (query: Query, viewer: Person, pc: string, many: number) =>
+  query(
+    `with s as (insert into public.live_view_sessions (entity_id, pc_id, person_id, location_id, area_id, viewer_id, kind)
+       select entity_id, id, person_id, location_id, area_id, $2, 'video' from public.pcs, generate_series(1, $3) where id = $1
+       returning id)
+     insert into app.live_links (session_id, is_video) select id, true from s`,
+    [pc, viewer.id, many],
+  );
+const screenshotsOff = (query: Query, a: Customer, person: Person) =>
+  query(
+    "insert into public.capture_settings (entity_id, level, person_id, shot_minutes, shots_off) values ($1, 'person', $2, 5, true)",
+    [a.id, person.id],
+  );
+
 const audit = async (query: Query, a: Customer) =>
   (
     await query<{ actor_id: string; detail: string }>(
@@ -148,6 +163,9 @@ describe("one PC as video", () => {
       expect((await checkIn(keyOf(orgA, "employee"))).wake_channel).toBe(first.wake_channel);
       const names = () => asServer(query, () => call<string[]>(query, "public.wake_channels($1)", [[a.pcs.employee]]));
       expect(await names()).toEqual([first.wake_channel]);
+      expect(await asServer(query, () => call(query, "public.wake_channels($1)", [[id]]))).toEqual([
+        first.wake_channel,
+      ]);
       expect(await askRefusal(query, a.people.owner, "public.wake_channels($1)", [a.pcs.employee])).toMatch(
         /permission denied/,
       );
@@ -241,7 +259,7 @@ describe("one PC as video", () => {
       // Only its own viewer has anything to say about it.
       expect(await looks(query, owner, [id])).toEqual([]);
       expect(await askRefusal(query, owner, "public.live_offer($1, $2)", id, offer)).toBe("expired");
-      expect(await ask(query, owner, "public.live_end($1)", [id])).toEqual([]);
+      expect(await ask(query, owner, "public.live_end($1)", [id])).toEqual({ ended: [], files: [] });
       expect((await look(query, lead, id)).ended).toBeUndefined();
 
       expect(await startRefusal(query, owner, [])).toBe("invalid");
@@ -252,27 +270,65 @@ describe("one PC as video", () => {
       expect(await startRefusal(query, owner, [a.pcs.stores])).toBe("offline");
       await query("delete from public.team_members where user_id = $1", [employee.id]);
       expect(await startRefusal(query, lead, [a.pcs.employee])).toBe("not_found");
+      // A view that is open ends as soon as its viewer may no longer see the person.
+      for (const call of [
+        "public.live_extend(array[$1::uuid])",
+        "public.capture_now($1)",
+        `public.live_offer($1, 'v=0')`,
+      ])
+        expect(await askRefusal(query, lead, call, id), call).toBe("expired");
+      expect(await look(query, lead, id)).toEqual({ id, ended: "person" });
+
+      const mine = await watch(query, owner, a.pcs.employee);
       await query("update public.users set is_monitored = false where id = $1", [employee.id]);
       expect(await startRefusal(query, owner, [a.pcs.employee])).toBe("not_found");
-      expect(await look(query, lead, id)).toEqual({ id, ended: "person" });
+      expect(await look(query, owner, mine)).toEqual({ id: mine, ended: "person" });
     });
   });
 
   it("the 26th of a company is refused, and the four-screen wall doesn't count", async () => {
     await withCustomer(async (query, a) => {
       const { owner } = a.people;
-      await start(query, owner, [a.pcs.employee], true);
-      for (let n = 0; n < 24; n++) await watch(query, owner, a.pcs.employee);
+      await openViews(query, a.people.employee, a.pcs.employee, 24);
       const last = await watch(query, owner, a.pcs.stores);
-      expect(await startRefusal(query, owner, [a.pcs.employee])).toBe("limit_reached");
       expect(await ask(query, owner, "public.live_wall()")).toMatchObject({ open: 25 });
-      expect(await start(query, owner, [a.pcs.employee], true)).toHaveLength(1);
-      await ask(query, owner, "public.live_end($1)", [last]);
-      await watch(query, owner, a.pcs.employee);
-      // Pages that were closed without a word don't count for long.
+      await openViews(query, a.people.employee, a.pcs.employee, 1);
       expect(await startRefusal(query, owner, [a.pcs.employee])).toBe("limit_reached");
+      expect((await look(query, owner, last)).ended).toBeUndefined();
+      expect(await start(query, owner, [a.pcs.employee], true)).toHaveLength(1);
+      expect(await startRefusal(query, owner, [a.pcs.employee])).toBe("limit_reached");
+      // Pages that were closed without a word don't count for long.
       await later(query, "31 seconds");
       await watch(query, owner, a.pcs.employee);
+    });
+  });
+
+  it("a viewer watches one thing at a time, and a refused start changes nothing", async () => {
+    await withCustomer(async (query, a) => {
+      const { owner } = a.people;
+      const first = await watch(query, owner, a.pcs.employee);
+      const clip = await ask<{ id: string }>(query, owner, "public.record_start($1)", a.pcs.employee);
+      await query("select app.commands_for(p) from public.pcs p where p.id = $1", [a.pcs.employee]);
+      expect(await startRefusal(query, owner, [a.pcs.unassigned])).toBe("not_found");
+      expect((await look(query, owner, first)).ended).toBeUndefined();
+      const [second] = await start(query, owner, [a.pcs.stores], true);
+      expect(await look(query, owner, first)).toEqual({ id: first, ended: "replaced" });
+      expect((await look(query, owner, second!.id)).ended).toBeUndefined();
+      expect(
+        await query("select stopped_at is not null as stopped from public.recordings where id = $1", [clip.id]),
+      ).toEqual([{ stopped: true }]);
+    });
+  });
+
+  it("the audit trail counts more than an hour in minutes", async () => {
+    await withCustomer(async (query, a) => {
+      const id = await watch(query, a.people.owner, a.pcs.employee);
+      await query(
+        "update public.live_view_sessions set started_at = now() - interval '65 minutes 9 seconds' where id = $1",
+        [id],
+      );
+      await ask(query, a.people.owner, "public.live_end($1)", [id]);
+      expect((await audit(query, a))[1]![1]).toBe("Stopped watching PC-001 after 65:09");
     });
   });
 
@@ -281,23 +337,34 @@ describe("one PC as video", () => {
       const { owner, employee } = a.people;
       await forSeveral(query, a);
       await signedIn(query, a, a.pcs.stores, "asha", employee);
-      const views = [];
-      for (let n = 0; n < 3; n++) {
+      const again = async () => {
+        await signedIn(query, a, a.pcs.stores, "asha", employee);
         const id = await watch(query, owner, a.pcs.stores);
         await send(query, owner, id);
-        views.push(id);
-      }
-      const [one, two, three] = views as [string, string, string];
+        return id;
+      };
+      const ended = async (id: string) => expect(await look(query, owner, id)).toEqual({ id, ended: "person" });
+      const one = await again();
       expect(await reply(query, "stores", { id: one, account: "counter", offerNo: 1, answer })).toBe(false);
-      expect(await look(query, owner, one)).toEqual({ id: one, ended: "person" });
+      await ended(one);
+      const two = await again();
       await signedIn(query, a, a.pcs.stores, "counter");
-      expect(await look(query, owner, two)).toEqual({ id: two, ended: "person" });
+      await ended(two);
+      const three = await again();
+      await signedIn(query, a, a.pcs.stores, "counter");
       expect(await told(query, a.pcs.stores)).toEqual([]);
-      expect(await look(query, owner, three)).toEqual({ id: three, ended: "person" });
+      await ended(three);
+      // Nobody is signed in.
+      await query("update public.pcs set pc_use = 'shared' where id = $1", [a.pcs.stores]);
+      const four = await again();
+      await as(query, null, () =>
+        call(query, showCall, [keyOf(orgA, "stores"), four, null, "[]", '[{"screen": 1, "bytes": 1000}]']),
+      );
+      await ended(four);
     });
   });
 
-  it.each(["private", "locked"])("the PC says no while it is %s", async (why) => {
+  it.each(["person", "private", "locked", "notice"])("the PC says no, and why: %s", async (why) => {
     await withCustomer(async (query, a) => {
       const id = await watch(query, a.people.owner, a.pcs.employee);
       await send(query, a.people.owner, id);
@@ -372,14 +439,9 @@ describe("fresh screenshots", () => {
       expect(shown!.pictures).toMatchObject([{ screen: 1, path }]);
       expect(Date.parse(shown!.pictures[0]!.at)).toBe(Date.parse(at));
 
-      expect(
-        await ask(
-          query,
-          owner,
-          "public.live_end($1)",
-          wall.map((it) => it.id),
-        ),
-      ).toEqual([path]);
+      const ids = wall.map((it) => it.id);
+      const ended = await ask<{ ended: string[] }>(query, owner, "public.live_end($1)", ids);
+      expect(ended).toEqual({ ended: [...ids].sort(), files: [path] });
       expect(await query("select path from app.old_files where path = $1", [path])).toHaveLength(1);
       expect(await show(query, "stores", id, [{ screen: 1, bytes: 80_000 }])).toEqual({ go_on: false });
       expect((await audit(query, a)).map(([, words]) => words)).toEqual([
@@ -413,6 +475,23 @@ describe("fresh screenshots", () => {
       expect((await show(query, "employee", id, two)).places).toMatchObject([{ screen: 1 }, { screen: 2 }]);
       expect(await askRefusal(query, owner, "public.live_show($1, $2, $3)", id, 0, true)).toBe("invalid");
       expect(await askRefusal(query, owner, "public.live_show($1, $2, $3)", id, 17, false)).toBe("invalid");
+    });
+  });
+
+  it("aren't sent of someone whose screenshots are off", async () => {
+    await withCustomer(async (query, a) => {
+      const { owner, employee } = a.people;
+      const pcs = [a.pcs.employee, a.pcs.stores];
+      const [open] = await start(query, owner, pcs, true);
+      await screenshotsOff(query, a, employee);
+      expect(await show(query, "employee", open!.id, [{ screen: 1, bytes: 1000 }])).toEqual({ go_on: false });
+      expect(await look(query, owner, open!.id)).toEqual({ id: open!.id, ended: "off" });
+      expect((await start(query, owner, pcs, true)).map(({ pcId }) => pcId)).toEqual([a.pcs.stores]);
+      // Video isn't a screenshot, but nothing takes its place.
+      const id = await watch(query, owner, a.pcs.employee);
+      for (const screen of [0, 1])
+        expect(await askRefusal(query, owner, "public.live_show($1, $2, false)", id, screen)).toBe("invalid: off");
+      expect((await look(query, owner, id)).ended).toBeUndefined();
     });
   });
 
@@ -492,10 +571,7 @@ describe("Screenshot in live view", () => {
   it("isn't taken of someone whose screenshots are off", async () => {
     await withCustomer(async (query, a) => {
       const id = await watch(query, a.people.owner, a.pcs.employee);
-      await query(
-        "insert into public.capture_settings (entity_id, level, person_id, shot_minutes, shots_off) values ($1, 'person', $2, 5, true)",
-        [a.id, a.people.employee.id],
-      );
+      await screenshotsOff(query, a, a.people.employee);
       expect(await askRefusal(query, a.people.owner, "public.capture_now($1)", id)).toBe("invalid: off");
       expect(await told(query, a.pcs.employee)).toEqual([]);
     });
@@ -526,7 +602,13 @@ describe("the wall", () => {
       ]);
       expect(await wall(query, owner, a.locations.branch)).toMatchObject({ all: 2, found: 0, pcs: [] });
 
+      await screenshotsOff(query, a, employee);
       await allow(query, lead, "live.start");
+      const theirs = await wall(query, lead);
+      // The pictures need the right to screenshots as well.
+      const mayOpenShots = await ask<boolean>(query, lead, "app.can('screenshots.view')");
+      expect(theirs).toMatchObject({ mayOpenShots, pcs: [{ shotsOff: true }] });
+      expect(Boolean(theirs.pcs[0]!.shot)).toBe(mayOpenShots);
       expect((await wall(query, lead)).pcs.map(({ number }) => number)).toEqual(["PC-001"]);
       await query("delete from public.team_members where user_id = $1", [employee.id]);
       expect(await wall(query, lead)).toMatchObject({ all: 0, pcs: [] });

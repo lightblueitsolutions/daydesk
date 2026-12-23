@@ -31,6 +31,7 @@ const onTheWall = inFront
       screens: twoScreens.includes(number) ? 2 : 1,
       who: first[number] ?? pc.person,
       mayWatch: pc.doing !== "not_in_account",
+      shotsOff: false,
       shot: {
         at: number === "PC-012" ? pc.lastSeenAt! : "2026-12-22T11:40:00+05:30",
         small,
@@ -43,6 +44,7 @@ const onTheWall = inFront
 /** The prototype's wall. */
 export const demoWall: Wall = {
   open: 22,
+  mayOpenShots: true,
   places: ["Head Office", "Port Office", "Warehouse", "Mumbai Branch"].map((name) => ({ id: name, name })),
   all: onTheWall.length,
   found: onTheWall.length,
@@ -61,5 +63,5 @@ export const oddWall: Wall = {
     { ...off!, shot: null },
   ],
 };
-export const noWall: Wall = { open: 0, places: [], all: 0, found: 0, pcs: [] };
+export const noWall: Wall = { open: 0, mayOpenShots: true, places: [], all: 0, found: 0, pcs: [] };
 export const demoFour = onTheWall.slice(0, 4);

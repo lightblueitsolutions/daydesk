@@ -5,22 +5,28 @@ import type { RelayServer } from "@/lib/relay";
 import type { When } from "@/modules/pcs/pc";
 import { showToast } from "@/ui/toast";
 import { sendOffer, showScreen, startRecording, stopRecording, takeShot } from "./actions";
-import { endedWords, type LiveLook, type View, type WallPc } from "./live";
+import { endedWords, shotsOffWords, type LiveLook, type View, type WallPc } from "./live";
 import { openVideo, type Video } from "./video";
 import { reach, useViews } from "./views";
 import { FourWindow, OneWindow } from "./window";
 
-type Props = { when: When; onOver: () => void };
+type Props = { when: When; onOver: () => void; onGone: () => void };
 
 /** Up to 4 PCs, each as a fresh screenshot every few seconds. */
-export function WatchFour({ pcs, when, onOpen, onOver }: Props & { pcs: WallPc[]; onOpen: (pc: WallPc) => void }) {
-  const live = useViews({ pcs, wall: true, onOver });
+export function WatchFour({
+  pcs,
+  when,
+  onOpen,
+  onOver,
+  onGone,
+}: Props & { pcs: WallPc[]; onOpen: (pc: WallPc) => void }) {
+  const live = useViews({ pcs, wall: true, onOver, onGone });
   return (
     <FourWindow
       when={when}
       left={live.left}
       onKeep={() => void live.keep(false)}
-      onClose={live.close}
+      onClose={() => live.over()}
       onOpen={(pc) => {
         live.leave();
         onOpen(pc);
@@ -39,7 +45,7 @@ export function WatchFour({ pcs, when, onOpen, onOver }: Props & { pcs: WallPc[]
 }
 
 /** One PC as video, or as fresh screenshots when video can't connect. */
-export function WatchOne({ pc, when, onBack, onOver }: Props & { pc: WallPc; onBack?: () => void }) {
+export function WatchOne({ pc, when, onBack, onOver, onGone }: Props & { pc: WallPc; onBack?: () => void }) {
   const [screen, setScreen] = useState(1);
   const [stream, setStream] = useState<MediaStream>();
   const [failed, setFailed] = useState(false);
@@ -49,12 +55,17 @@ export function WatchOne({ pc, when, onBack, onOver }: Props & { pc: WallPc; onB
   const [shots, setShots] = useState({ asked: 0, lost: 0 });
   const video = useRef<Video>(undefined);
   const servers = useRef<RelayServer[]>([]);
+  /** What the site and the PC have to show, and whether they are being told now. */
   const showing = useRef(1);
+  const hasFailed = useRef(false);
+  const asVideo = () => showing.current > 0 && !hasFailed.current;
+  const telling = useRef(0);
 
   const live = useViews({
     pcs: [pc],
     wall: false,
     onOver,
+    onGone,
     onStarted: ({ views, servers: relay }) => {
       servers.current = relay;
       void startVideo(views[0]!);
@@ -72,19 +83,33 @@ export function WatchOne({ pc, when, onBack, onOver }: Props & { pc: WallPc; onB
   const leave = useEffectEvent(endVideo);
   useEffect(() => () => leave(), []);
 
-  function fallBack(on: View) {
-    if (!video.current) return;
+  async function tell(on: View) {
+    telling.current++;
+    const shown = await reach(showScreen(on, showing.current, asVideo()));
+    telling.current--;
+    return shown;
+  }
+  /** Fresh screenshots in the place of video. `onLook` asks again if the site couldn't be reached. */
+  async function askStills(on: View) {
+    const shown = await tell(on);
+    if (!shown.ok && shown.problem === shotsOffWords)
+      live.over("Live video couldn't connect, and screenshots are off for this person.");
+    return shown.ok;
+  }
+  async function fallBack(on: View) {
     endVideo();
     setFailed(true);
-    void reach(showScreen(on, showing.current, false));
-    showToast("Video could not connect: fresh screenshot every 2 to 3 seconds");
+    hasFailed.current = true;
+    if (await askStills(on)) showToast("Video could not connect: fresh screenshot every 2 to 3 seconds");
   }
   async function startVideo(on: View, renewed?: RelayServer[]) {
     let mine: Video | undefined = renewed && video.current;
     try {
       mine ??= video.current = openVideo(servers.current, on.sound, {
         shows: setStream,
-        fails: () => video.current === mine && fallBack(on),
+        fails: () => {
+          if (video.current === mine) void fallBack(on);
+        },
       });
       const offer = await mine.offer(renewed);
       // Closed, or changed to every screen, in the meantime.
@@ -92,18 +117,16 @@ export function WatchOne({ pc, when, onBack, onOver }: Props & { pc: WallPc; onB
       const sent = await reach(sendOffer(on, offer));
       if (video.current !== mine) return;
       if (sent.ok) mine.sent(sent.answer);
-      else fallBack(on);
+      else void fallBack(on);
     } catch {
       // A browser in which video connections are switched off.
-      if (mine && video.current !== mine) return;
-      setFailed(true);
-      endVideo();
-      void reach(showScreen(on, showing.current, false));
+      if (!mine || video.current === mine) void fallBack(on);
     }
   }
 
   function onLook(now: LiveLook) {
-    if (view && now.noVideo) fallBack(view);
+    if (view && now.noVideo && video.current) void fallBack(view);
+    if (view && !telling.current && (now.video !== asVideo() || now.screen !== showing.current)) void askStills(view);
     if (now.answer) void video.current?.take(now.answer, now.answerNo);
     if (now.recording !== null || !waits) {
       // It can end by itself, after 10 minutes or when the PC stops it.
@@ -122,13 +145,19 @@ export function WatchOne({ pc, when, onBack, onOver }: Props & { pc: WallPc; onB
 
   async function choose(next: number) {
     if (!view || next === screen) return;
-    setScreen(next);
+    const before = showing.current;
     showing.current = next;
-    const asVideo = next > 0 && !failed;
-    if (!asVideo) endVideo();
-    const shown = await reach(showScreen(view, next, asVideo));
-    if (!shown.ok) return showToast(shown.problem);
-    if (asVideo && !video.current && showing.current === next) await startVideo(view);
+    setScreen(next);
+    const shown = await tell(view);
+    // Another screen was chosen in the meantime.
+    if (showing.current !== next) return;
+    if (!shown.ok) {
+      showing.current = before;
+      setScreen(before);
+      return showToast(shown.problem);
+    }
+    if (!asVideo()) endVideo();
+    else if (!video.current) await startVideo(view);
   }
 
   async function keep() {
@@ -151,7 +180,7 @@ export function WatchOne({ pc, when, onBack, onOver }: Props & { pc: WallPc; onB
     if (!view) return;
     setWaits("clip");
     if (clip) {
-      const stopped = await reach(stopRecording(view, clip));
+      const stopped = await reach(stopRecording(clip));
       if (stopped.ok) setClip(undefined);
       showToast(stopped.ok ? "Recording saved under Recordings" : stopped.problem);
     } else {
@@ -168,7 +197,7 @@ export function WatchOne({ pc, when, onBack, onOver }: Props & { pc: WallPc; onB
       when={when}
       left={live.left}
       onKeep={() => void keep()}
-      onClose={live.close}
+      onClose={() => live.over()}
       onBack={
         onBack &&
         (() => {
