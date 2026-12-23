@@ -12,8 +12,8 @@ export type TimerNow = {
     project: string | null;
     state: "running" | "paused" | "idle";
     seconds: number;
-    /** Whether it pauses while the PC is idle. */
-    pauses: boolean;
+    /** Whether it pauses while the PC is idle. Nothing for someone who may not read about that. */
+    pauses: boolean | null;
   } | null;
   /** The last one that the safety stop ended, until the person has seen that. */
   stopped: { id: string; code: string; hours: number } | null;
@@ -31,8 +31,9 @@ export type TimeLine = {
   stop_reason: string | null;
   edit_reason: string | null;
   edited_by: string | null;
+  may_edit: boolean;
 };
-export type StoppedTime = { id: string; who: string; at: string; hours: number; minutes: number; is_mine: boolean };
+export type StoppedTime = Pick<TimeLine, "id" | "who" | "minutes"> & { at: string; hours: number; is_mine: boolean };
 
 const two = (number: number) => String(number).padStart(2, "0");
 

@@ -34,7 +34,7 @@ const begin = (query: Query, person: Person, task: string) =>
 const now = (query: Query, person: Person) => asked<Now>(query, person, "public.my_timer()");
 const press = (query: Query, person: Person, what: "pause" | "resume" | "stop", timer: string) =>
   asked<Stopped>(query, person, `public.timer_${what}($1)`, [timer]);
-const job = (query: Query) => query("select app.job_timers()");
+const job = (query: Query) => query("select app.job_work_timers()");
 
 /** Time goes by. */
 const wait = (query: Query, _: Customer, minutes: number) =>
@@ -259,6 +259,23 @@ describe("the safety stop", () => {
     });
   });
 
+  it("ends one whose person may not open Work any more, because of their role", async () => {
+    await start(async (query, a) => {
+      const { employee } = a.people;
+      await begin(query, employee, a.task);
+      await query(
+        `delete from public.role_permissions where permission = 'work.view'
+         and role_id = (select role_id from public.users where id = $1)`,
+        [employee.id],
+      );
+      await wait(query, a, 5);
+      await job(query);
+      expect(await entries(query, employee)).toMatchObject([
+        { state: "stopped", stop_reason: "deactivated", lasted: 5 },
+      ]);
+    });
+  });
+
   it("counts running time only, with the limit of the company", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
@@ -418,6 +435,64 @@ describe("a PC that is idle", () => {
     });
   });
 
+  it("gives back what was worked while the internet was gone, also when the person pressed Resume meanwhile", async () => {
+    await start(async (query, a) => {
+      const { employee } = a.people;
+      await usesPc(query, a);
+      await begin(query, employee, a.task);
+      const { id } = (await now(query, employee)).timer!;
+      await wait(query, a, 30);
+      await sent(query, a, 30, "a".repeat(30));
+      await wait(query, a, 16);
+      await job(query);
+      expect(await pieces(query, id)).toBe("work 30, idle 16");
+      await press(query, employee, "resume", id);
+      await wait(query, a, 4);
+      await job(query);
+      expect(await pieces(query, id)).toBe("work 30, idle 16, work 4");
+      await sent(query, a, 20, "a".repeat(20));
+      await job(query);
+      expect(await pieces(query, id)).toBe("work 50");
+    });
+  });
+
+  it("begins with the first idle minute, also when the internet went right after it", async () => {
+    await start(async (query, a) => {
+      const { employee } = a.people;
+      await usesPc(query, a);
+      await begin(query, employee, a.task);
+      const { id } = (await now(query, employee)).timer!;
+      await wait(query, a, 30);
+      await sent(query, a, 30, "a".repeat(30));
+      await job(query);
+      await wait(query, a, 61);
+      await sent(query, a, 61, "i".repeat(61));
+      // The site now knows that the last three of those minutes were idle too.
+      await query("update public.activity_minutes set state = 'idle' where person_id = $1 and minute_at >= $2", [
+        employee.id,
+        (await query("select " + clock + " - interval '64 minutes' as at"))[0]!.at,
+      ]);
+      await job(query);
+      expect(await pieces(query, id)).toBe("work 27, idle 64");
+    });
+  });
+
+  it("isn't the last minutes before Stop, when the PC is switched off right after it", async () => {
+    await start(async (query, a) => {
+      const { employee } = a.people;
+      await usesPc(query, a);
+      await begin(query, employee, a.task);
+      const { id } = (await now(query, employee)).timer!;
+      await wait(query, a, 30);
+      await sent(query, a, 30, "a".repeat(30));
+      await wait(query, a, 6);
+      await press(query, employee, "stop", id);
+      await wait(query, a, 20);
+      await job(query);
+      expect(await pieces(query, id)).toBe("work 36");
+    });
+  });
+
   it("keeps running in private time, over a short gap, and for someone without a PC", async () => {
     await start(async (query, a) => {
       const { employee, lead } = a.people;
@@ -484,6 +559,30 @@ describe("the time of a day", () => {
       expect(await day("2026-11-10")).toEqual([["17:40", "18:30", 40]]);
       expect(await day("2026-11-11")).toEqual([["18:30", "19:30", 60]]);
       expect(await day("2026-11-12")).toEqual([]);
+    });
+  });
+
+  it("splits one that still runs", async () => {
+    await start(async (query, a) => {
+      const { employee } = a.people;
+      await query("update public.entities set timer_idle_pause = false where id = $1", [a.id]);
+      const [{ late }] = (await query(
+        `select ceil(extract(epoch from (date_trunc('day', now() at time zone 'Asia/Kolkata') + interval '1 day 23 hours')
+           - now() at time zone 'Asia/Kolkata') / 60)::int as late`,
+      )) as [{ late: number }];
+      await wait(query, a, late);
+      await begin(query, employee, a.task);
+      await wait(query, a, 90);
+      const days = await query<{ minutes: number; is_open: boolean }>(
+        `select d.minutes, d.is_open from generate_series(1, 2) n,
+           app.task_time_on($1, (${clock} at time zone 'Asia/Kolkata')::date - 2 + n) d where d.task_id = $2 order by n, d.from_at`,
+        [employee.id, a.task],
+      );
+      expect(days.slice(-2)).toEqual([
+        { minutes: expect.closeTo(60, -0.5) as number, is_open: false },
+        { minutes: expect.closeTo(30, -0.5) as number, is_open: true },
+      ]);
+      expect(days.slice(-2).reduce((sum, day) => sum + day.minutes, 0)).toBe(90);
     });
   });
 
@@ -689,6 +788,20 @@ describe("who reads the time of others", () => {
       await query("update public.users set mode_override = 'background' where id = $1", [employee.id]);
       expect(await tells(employee)).toBe(false);
       expect(await told(employee)).not.toContain("idle_pause");
+      // A PC that is idle pauses their timer too. Nothing they get says why.
+      await usesPc(query, a);
+      await asked(query, lead, "public.idle_pause_save('task', $1, 'on')", [a.task]);
+      await begin(query, employee, a.task);
+      await wait(query, a, 20);
+      await sent(query, a, 20, "i".repeat(20));
+      await job(query);
+      const { timer } = await now(query, employee);
+      expect(await pieces(query, timer!.id)).toBe("idle 20");
+      expect(timer).toMatchObject({ state: "paused", pauses: null });
+      for (const page of ["task_page('P001-TSK-001')", "project_page('P001')", "work_menu()", "my_work()"])
+        expect(
+          JSON.stringify(await asked(query, employee, `public.${page}`)).replace(/"tells_idle":false/g, ""),
+        ).not.toMatch(/"idle"|"idle_pause":"|"company_pauses":(true|false)|"pauses":(true|false)/);
       expect(await told(lead)).toContain("idle_pause");
       await query("update public.users set mode_override = 'interactive', is_monitored = false where id = $1", [
         employee.id,

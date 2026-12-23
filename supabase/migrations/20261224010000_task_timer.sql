@@ -15,11 +15,13 @@ alter table public.task_history add constraint task_history_field_check check (f
 
 alter table public.timer_entries
   add column idle_from timestamptz,
+  add column resumed_at timestamptz,
   add column checked_at timestamptz,
   add column safety_hours int,
   add column seen_at timestamptz,
   add check ((stop_reason = 'safety') = (safety_hours is not null));
 comment on column public.timer_entries.idle_from is 'From when on idle minutes of the PC count as a pause. Empty while they don''t.';
+comment on column public.timer_entries.resumed_at is 'When the person last said that they were there, while the PC said that it was idle.';
 comment on column public.timer_entries.checked_at is 'When the minutes of the PC were last looked at.';
 comment on column public.timer_entries.safety_hours is 'The limit that ended it, when it stopped by itself.';
 comment on column public.timer_entries.seen_at is 'When the person was told that it had stopped by itself.';
@@ -134,7 +136,8 @@ end $$;
 -- When a person was idle, from the minutes of their PCs. A minute that isn't there counts as idle when its gap is as long
 -- as the idle limit: the PC was off. PCs send their minutes every 5 minutes, so the newest ones can still be on their way.
 -- Only when nothing has come for 15 minutes is the PC taken to be off since the last one. `since` is when the person last
--- pressed Start or Resume: they were there then, whatever the PC said before.
+-- pressed Start or Resume: they were there then, whatever the PC said before. `moment` is now, or when the timer ended: a PC
+-- that is switched off soon after Stop doesn't turn its last minutes into idle ones.
 create function app.idle_times(person public.users, from_at timestamptz, until timestamptz, moment timestamptz,
   since timestamptz, idle_after int)
 returns tstzmultirange
@@ -153,7 +156,7 @@ language sql stable set search_path = '' as $$
     select m.at, m.state, coalesce(m.state in ('active', 'private'), false) as is_there
     from minutes m, latest l
     where m.at <= l.minute
-      or greatest(coalesce(l.minute + interval '1 minute', date_trunc('minute', from_at)), case when m.at >= since then since end)
+      or greatest(coalesce(l.minute + interval '1 minute', date_trunc('minute', from_at)), case when m.at >= date_trunc('minute', since) then since end)
         <= moment - interval '15 minutes'
   ),
   gaps as (
@@ -163,7 +166,7 @@ language sql stable set search_path = '' as $$
     having bool_or(g.state is not null) or count(*) >= idle_after
   )
   select coalesce(range_agg(tstzrange(g.starts,
-    case when g.ends > n.minute and n.minute >= since then 'infinity' else g.ends end)), '{}')
+    case when g.ends > n.minute and n.minute >= date_trunc('minute', since) then 'infinity' else g.ends end)), '{}')
   from gaps g, (select max(k.at) as minute from known k) n;
 $$;
 
@@ -199,10 +202,11 @@ begin
   end if;
 
   if entry.idle_from is not null then
-    -- The newest minutes are looked at each time, and older ones when they arrive late.
+    -- The newest minutes are looked at each time, and older ones when they arrive late. Those just before a late one can turn
+    -- out to be idle with it.
     begins := greatest(entry.idle_from, least(
       coalesce(entry.checked_at, entry.idle_from) - (company.idle_after_minutes + 20) * interval '1 minute', (
-      select min(m.minute_at) from public.activity_minutes m
+      select min(m.minute_at) - company.idle_after_minutes * interval '1 minute' from public.activity_minutes m
       where m.entity_id = entry.entity_id and m.person_id = entry.person_id and m.minute_at <= at
         and m.minute_at > entry.idle_from - interval '1 minute' and m.created_at > entry.checked_at - interval '2 minutes')));
     select coalesce(range_agg(tstzrange(s.from_at, coalesce(s.to_at, 'infinity'))), '{}'),
@@ -210,8 +214,8 @@ begin
       into on_times, idle_was from public.timer_segments s
       where s.entity_id = entry.entity_id and s.timer_entry_id = entry.id and s.kind <> 'paused';
     idle_now := idle_was - tstzmultirange(tstzrange(begins, 'infinity')) + (on_times * tstzmultirange(tstzrange(begins, 'infinity'))
-      * app.idle_times(person, begins, least(at, entry.ended_at), at,
-        greatest(entry.idle_from, (select max(lower(r.part)) from unnest(on_times) r (part))), company.idle_after_minutes));
+      * app.idle_times(person, begins, least(at, entry.ended_at), least(at, entry.ended_at),
+        greatest(entry.idle_from, entry.resumed_at, (select max(lower(r.part)) from unnest(on_times) r (part))), company.idle_after_minutes));
     if idle_now <> idle_was then
       delete from public.timer_segments s
         where s.entity_id = entry.entity_id and s.timer_entry_id = entry.id and s.kind <> 'paused';
@@ -243,24 +247,34 @@ begin
 end $$;
 
 -- Every minute. Whoever is pressing a button at that moment holds their timer, and it is looked at the next time. One that
--- has just ended is still looked at, because the last minutes of the PC come a little later.
-create function app.job_timers() returns text
+-- has just ended is still looked at, because the last minutes of the PC come a little later. After two seconds the rest waits
+-- for the next minute, the longest waiting first, so that nobody who presses a button waits longer. The name puts it last of
+-- all jobs: another one that needs seats or people mustn't come while this one holds timers.
+create function app.job_work_timers() returns text
 language plpgsql volatile set search_path = '' as $$
 declare
   entry public.timer_entries;
   timer uuid;
   problem text;
+  began constant timestamptz := clock_timestamp();
 begin
   for timer in
-    select e.id from public.timer_entries e where e.state <> 'stopped'
-    union all
-    select e.id from public.timer_entries e
-      where e.idle_from is not null and e.ended_at > app.clock() - interval '30 minutes' and e.edited_by is null
+    select o.id from (
+      select e.id, e.checked_at from public.timer_entries e where e.state <> 'stopped'
+      union all
+      select e.id, e.checked_at from public.timer_entries e
+        where e.idle_from is not null and e.ended_at > app.clock() - interval '30 minutes' and e.edited_by is null) o
+      order by o.checked_at nulls first
   loop
+    exit when clock_timestamp() > began + interval '2 seconds';
     begin
       select e.* into entry from public.timer_entries e where e.id = timer for no key update skip locked;
       if found and entry.edited_by is null then
-        perform app.settle_timer(entry, app.clock());
+        entry := app.settle_timer(entry, app.clock());
+        -- Their role may not open Work any more.
+        if entry.state <> 'stopped' and (app.work_person(entry.person_id)).id is null then
+          perform app.end_timer(entry, app.clock(), 'deactivated');
+        end if;
       end if;
     exception when others then
       -- One that can't be worked out doesn't keep the others waiting.
@@ -269,7 +283,7 @@ begin
   end loop;
   return problem;
 end $$;
-insert into app.jobs (name) values ('timers');
+insert into app.jobs (name) values ('work_timers');
 
 -- Ends timers for a reason that isn't a button of the timer itself.
 create function app.end_timers(timers uuid[], reason text) returns void
@@ -427,8 +441,9 @@ begin
   end if;
   perform app.switch_timer(entry, 'work', at);
   if kind = 'idle' then
-    -- The person says they are there, so only what the PC says from now on counts.
-    update public.timer_entries e set idle_from = at where e.id = entry.id;
+    -- The person says that they are there, so what the PC said before isn't true any more. If it sends other minutes of that
+    -- time later, those count.
+    update public.timer_entries e set resumed_at = at where e.id = entry.id;
   end if;
   perform app.note_timer(me, entry, 'Task timer resumed');
 end $$;
@@ -569,10 +584,11 @@ language sql stable set search_path = '' as $$
     'timer', (select jsonb_build_object('id', e.id, 'code', t.code,
         'title', case when seen.is_open then t.title end,
         'project', case when seen.is_open then (select p.name from public.projects p where p.id = t.project_id) end,
-        'state', case app.open_kind(e) when 'work' then 'running' else app.open_kind(e) end,
+        'state', case app.open_kind(e) when 'work' then 'running' when 'idle' then
+          case when app.tells_idle(me) then 'idle' else 'paused' end else 'paused' end,
         -- The job that ends it comes once a minute.
         'seconds', least(floor(app.timer_seconds(e.id)), c.timer_safety_hours * 3600),
-        'pauses', app.pauses_when_idle(t))
+        'pauses', case when app.tells_idle(me) then app.pauses_when_idle(t) end)
       from public.timer_entries e join public.tasks t on t.id = e.task_id
       cross join lateral (select exists (select from app.task_ids_seen_by(me.id, t.id)) as is_open) seen
       where e.entity_id = me.entity_id and e.person_id = me.id and e.state <> 'stopped'),
@@ -599,8 +615,8 @@ declare
   readable constant uuid[] := app.my_person_ids();
   may_edit constant boolean := app.can('timesheets.decide');
 begin
-  return jsonb_build_object('logged_min', app.logged_on(task, readable), 'idle_pause', task.idle_pause,
-    'tells_idle', app.tells_idle(me),
+  return jsonb_build_object('logged_min', app.logged_on(task, readable),
+    'idle_pause', case when app.tells_idle(me) then task.idle_pause end, 'tells_idle', app.tells_idle(me),
     'safety_hours', (select c.timer_safety_hours from public.entities c where c.id = me.entity_id),
     'may_start', task.status <> 'done' and task.archived_at is null and app.edits_task(me, task)
       and not exists (select from public.projects p where p.id = task.project_id and p.archived_at is not null),
@@ -614,6 +630,7 @@ begin
       select jsonb_build_object('may_edit', may_edit,
         'entries', (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'who', m.who, 'started_at', m.started_at,
             'ended_at', m.ended_at, 'minutes', m.minutes, 'stop_reason', m.stop_reason, 'edit_reason', m.edit_reason,
+            'may_edit', may_edit and m.person_id <> me.id and m.state = 'stopped',
             'edited_by', (select app.full_name(u) from public.users u where u.id = m.edited_by)) order by m.started_at), '[]')
           from mine m),
         -- Said on top of the page for two weeks. After that the list of times still says so.
@@ -731,8 +748,8 @@ begin
         select count(*) from public.tasks k where k.entity_id = me.entity_id and k.project_id = project.id
           and k.board_id = b.id and k.archived_at is null and k.id = any (tasks_seen))) order by b.place), '[]')
       from public.boards b where b.entity_id = me.entity_id and b.project_id = project.id),
-    'idle_pause', project.idle_pause, 'tells_idle', app.tells_idle(me),
-    'company_pauses', (select e.timer_idle_pause from public.entities e where e.id = me.entity_id),
+    'tells_idle', app.tells_idle(me), 'idle_pause', case when app.tells_idle(me) then project.idle_pause end,
+    'company_pauses', (select e.timer_idle_pause from public.entities e where e.id = me.entity_id and app.tells_idle(me)),
     'may_edit', app.runs_project(me, project.id), 'may_add', not app.is_view_only(me) and project.archived_at is null);
 end $$;
 

@@ -47,6 +47,18 @@ test("a person times one task at a time, on every page and in every tab", async 
   await longAgo(employee, 93);
   await page.goto("/work-projects");
   await expect(bar(page).locator(".tm")).toHaveText(/^01:33:/);
+  // Moving on inside the site doesn't set the clock back.
+  await expect(bar(page).locator(".tm")).toHaveText(/^01:33:(0[4-9]|[1-5]\d)$/);
+  await page.locator(".tree").getByRole("link", { name: "All tasks" }).click();
+  await page.waitForURL("**/work-tasks");
+  const clocks = () =>
+    page.evaluate(() => {
+      const seconds = (time: Element) => time.textContent!.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
+      const [bar] = [...document.querySelectorAll(".runbar .tm")].filter((one) => one.checkVisibility());
+      return bar ? Math.abs(seconds(bar) - seconds(document.querySelector(".tmr > span")!)) : 99;
+    });
+  await expect.poll(clocks, { intervals: [50] }).toBeLessThan(2);
+  for (let look = 0; look < 5; look++) expect(await clocks()).toBeLessThan(2);
   await page.goto("/me-profile");
   await expect(bar(page)).toHaveCount(0);
   await expect(page.locator(".topbar .tmr")).toContainText("01:33:");
@@ -67,6 +79,9 @@ test("a person times one task at a time, on every page and in every tab", async 
   // Pausing in another tab shows here when the person comes back.
   const other = await page.context().newPage();
   await other.goto("/work-tasks");
+  // Once the clock moves, the page listens to clicks.
+  const first = await bar(other).locator(".tm").textContent();
+  await expect(bar(other).locator(".tm")).not.toHaveText(first!);
   await bar(other).getByRole("button", { name: "Pause" }).click();
   await toast(other, /^Timer paused\./);
   const asked = page.waitForResponse("**/api/timer");
@@ -107,7 +122,7 @@ test("a forgotten timer stops by itself, and the manager puts the time right", a
   await line(page, "Book two containers").getByRole("button", { name: "Start" }).click();
   await toast(page, "Timer started on P001-TSK-001");
   await longAgo(employee, 12 * 60);
-  await sql("select app.job_timers()");
+  await sql("select app.job_work_timers()");
   await page.goto("/work-my");
   const words = "Your timer on P001-TSK-001 stopped automatically after 10 hours.";
   await expect(danger(page)).toContainText(words);
@@ -123,6 +138,8 @@ test("a forgotten timer stops by itself, and the manager puts the time right", a
   await page.goto("/task-P001-TSK-001");
   await expect(danger(page)).toContainText(words);
   await expect(page.getByRole("button", { name: "Edit time with reason" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Time" }).click();
+  await expect(line(page, "Kiran Test").getByRole("button")).toHaveCount(0);
 
   await theirs.goto("/task-P001-TSK-001");
   await expect(danger(theirs)).toContainText("Stopped automatically after 10 hours on");
@@ -144,6 +161,13 @@ test("a forgotten timer stops by itself, and the manager puts the time right", a
   await expect(danger(theirs)).toHaveCount(0);
   await expect(line(theirs, "Kiran Test")).toContainText("7h 30m");
   await expect(line(theirs, "Kiran Test")).toContainText("Went home at five");
+  // A mistake in that can be put right from the list.
+  await line(theirs, "Kiran Test").getByRole("button", { name: /^Edit/ }).click();
+  await expect(box(theirs, "Correct time")).toHaveValue("7h 30m");
+  await box(theirs, "Correct time").fill("7h 15m");
+  await box(theirs, "Reason (logged)").fill("Went home at a quarter to five");
+  await press(theirs, "Save");
+  await expect(line(theirs, "Kiran Test")).toContainText("7h 15m");
   expect((await request.get("/api/timer")).status()).toBe(401);
 });
 

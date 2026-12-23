@@ -171,6 +171,7 @@ for (const theme of ["light", "dark"] as const) {
         .locator(".split .card .card", { hasText: "Task-vs-activity flags" })
         .evaluate((flags) => flags.parentElement!.remove());
       await expectEasyToUse(page, "Time");
+      await withoutExtras(page);
       await expectSamePart(page, prototype, "Time", ".split .card");
       await expectSameWords(page, prototype, ".split .stack:first-child :is(.kpi, th, td)");
     });

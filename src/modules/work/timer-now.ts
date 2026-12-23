@@ -20,7 +20,6 @@ export function useTimerNow(first: TimerNow | undefined) {
     setKnown((last) => ({ ...last, now }));
     if (known.now && movedOn(known.now, now)) router.refresh();
   });
-  const runs = Boolean(known.now?.timer);
   const works = Boolean(first);
   useEffect(() => {
     if (!works) return;
@@ -28,30 +27,46 @@ export function useTimerNow(first: TimerNow | undefined) {
       if (document.visibilityState === "hidden") return;
       // Without the internet, or an answer, the clock goes on as it did.
       const answer = await fetch("/api/timer", { cache: "no-store" }).catch(() => undefined);
-      if (answer?.status === 401) return stop();
+      if (answer?.status === 401) {
+        setKnown((last) => ({ ...last, now: undefined }));
+        return stop();
+      }
       const now: TimerNow | undefined = answer?.ok ? await answer.json().catch(() => undefined) : undefined;
       if (now) take(now);
     };
-    const timer = runs ? setInterval(look, everyMinute) : undefined;
+    const timer = setInterval(look, everyMinute);
     document.addEventListener("visibilitychange", look);
     const stop = () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", look);
     };
     return stop;
-  }, [works, runs]);
+  }, [works]);
   return known.now;
+}
+
+/** When each answer about a timer arrived here. The clocks of the page that opens next count from there too. */
+const arrivals = new WeakMap<object, number>();
+function secondsSince(answer: object | null) {
+  if (!answer) return 0;
+  if (!arrivals.has(answer)) arrivals.set(answer, Date.now());
+  return Math.max(0, Math.floor((Date.now() - arrivals.get(answer)!) / 1000));
 }
 
 /** How long the timer ran until this second. The database said how long until it answered. */
 export function useSeconds({ timer, safety_hours }: TimerNow) {
-  const [passed, setPassed] = useState({ since: timer, seconds: 0 });
+  const [passed, setPassed] = useState(() => ({ since: timer, seconds: secondsSince(timer) }));
   useEffect(() => {
     if (timer?.state !== "running") return;
-    const from = Date.now();
-    const tick = setInterval(() => setPassed({ since: timer, seconds: Math.floor((Date.now() - from) / 1000) }), 1000);
-    return () => clearInterval(tick);
+    const look = () => setPassed({ since: timer, seconds: secondsSince(timer) });
+    // At once as well, for a page that was out of sight meanwhile.
+    const first = setTimeout(look);
+    const tick = setInterval(look, 1000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(tick);
+    };
   }, [timer]);
-  const seconds = (timer?.seconds ?? 0) + (passed.since === timer ? passed.seconds : 0);
-  return Math.min(seconds, safety_hours * 3600);
+  const more = timer?.state === "running" && passed.since === timer ? passed.seconds : 0;
+  return Math.min((timer?.seconds ?? 0) + more, safety_hours * 3600);
 }

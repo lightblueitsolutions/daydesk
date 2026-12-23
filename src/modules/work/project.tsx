@@ -47,7 +47,7 @@ export function OneProject({ project, board, look, list, choices, makesTemplates
       <Head project={project} board={board} choices={choices} makesTemplates={makesTemplates} />
       <div className="stack">
         {project.is_archived && <Archived project={project} />}
-        {project.tells_idle && (
+        {project.idle_pause && (
           <div className="grid g3">
             <IdlePanel
               title={`${terms.task.One} timer when PC is idle`}

@@ -96,7 +96,7 @@ export function OneTask({ task, timeZone, choices }: Props) {
           </div>
           <div className="stack">
             <Fields task={task} choices={choices} />
-            {task.tells_idle && (
+            {task.idle_pause && (
               <IdlePanel
                 title="Timer when PC is idle"
                 kind="task"
@@ -193,31 +193,39 @@ function StoppedByItself({ task, timeZone }: Pick<Props, "task" | "timeZone">) {
           Edit time with reason
         </Button>
       )}
-      {open && (
-        <FormPopup
-          title="Edit tracked time"
-          note={`${task.code} · ${stopped.who}`}
-          save={(typed) => correctTime(stopped.id, task.code, typed)}
-          done="Time corrected · reason logged"
-          onClose={() => setOpen(false)}
-        >
-          <TextField name="time" label="Correct time" defaultValue={duration(stopped.minutes)} maxLength={20} />
-          <TextField
-            name="reason"
-            label="Reason (logged)"
-            placeholder="e.g. Render ran overnight, confirmed by phone"
-            maxLength={500}
-          />
-        </FormPopup>
-      )}
+      {open && <EditTime task={task} time={stopped} onClose={() => setOpen(false)} />}
     </div>
+  );
+}
+
+type Edited = Pick<Task["time"]["entries"][number], "id" | "who" | "minutes">;
+
+function EditTime({ task, time, onClose }: { task: Task; time: Edited; onClose: () => void }) {
+  return (
+    <FormPopup
+      title="Edit tracked time"
+      note={`${task.code} · ${time.who}`}
+      save={(typed) => correctTime(time.id, task.code, typed)}
+      done="Time corrected · reason logged"
+      onClose={onClose}
+    >
+      <TextField name="time" label="Correct time" defaultValue={duration(time.minutes)} maxLength={20} />
+      <TextField
+        name="reason"
+        label="Reason (logged)"
+        placeholder="e.g. Render ran overnight, confirmed by phone"
+        maxLength={500}
+      />
+    </FormPopup>
   );
 }
 
 /** How long timers ran on the task, against its estimate. */
 function TimeOnTask({ task, timeZone }: Pick<Props, "task" | "timeZone">) {
   const { task: word } = useTerms();
+  const [edited, setEdited] = useState<Edited>();
   const { estimate_min, logged_min } = task;
+  const { entries } = task.time;
   const share = estimate_min && logged_min !== null ? Math.round((logged_min / estimate_min) * 100) : undefined;
   const at = (moment: string) => <span className="mono">{shortMomentOf(moment, timeZone)}</span>;
   return (
@@ -235,7 +243,7 @@ function TimeOnTask({ task, timeZone }: Pick<Props, "task" | "timeZone">) {
       />
       <div style={{ marginTop: 12 }}>
         <Table
-          rows={task.time.entries}
+          rows={entries}
           rowKey={(one) => one.id}
           empty="No time yet."
           columns={[
@@ -244,9 +252,27 @@ function TimeOnTask({ task, timeZone }: Pick<Props, "task" | "timeZone">) {
             { head: "End", cell: (one) => (one.ended_at ? at(one.ended_at) : "now") },
             { head: "Time", cell: (one) => duration(one.minutes), number: true },
             { head: "Note", cell: (one) => <TimeNote time={one} /> },
+            ...(entries.some((one) => one.may_edit)
+              ? [
+                  {
+                    head: "",
+                    cell: (one: Task["time"]["entries"][number]) =>
+                      one.may_edit && (
+                        <Button
+                          small
+                          aria-label={`Edit the time of ${one.who}, ${shortMomentOf(one.started_at, timeZone)}`}
+                          onClick={() => setEdited(one)}
+                        >
+                          Edit
+                        </Button>
+                      ),
+                  },
+                ]
+              : []),
           ]}
         />
       </div>
+      {edited && <EditTime task={task} time={edited} onClose={() => setEdited(undefined)} />}
     </Panel>
   );
 }

@@ -57,11 +57,10 @@ export type Project = Named & {
   has_hidden_parent: boolean;
   children: { code: string; name: string }[];
   boards: Board[];
-  idle_pause: IdleChoice;
-  /** Whether this person may read about idle time. */
-  tells_idle: boolean;
+  /** Nothing for someone who may not read about idle time, like what the company chose. */
+  idle_pause: IdleChoice | null;
   /** Whether timers pause while the PC is idle when the project doesn't say. */
-  company_pauses: boolean;
+  company_pauses: boolean | null;
   may_edit: boolean;
   may_add: boolean;
 };
@@ -106,8 +105,9 @@ export type Comment = { id: string; by: string; at: string; words: string; menti
 export type TaskFile = { id: string; name: string; bytes: number; by: string; at: string };
 
 export type Task = Omit<TaskLine, "assignee" | "subtasks" | "subtasks_done" | "comments" | "checks" | "checks_done"> & {
-  idle_pause: IdleChoice;
+  /** Whether this person may read about idle time. */
   tells_idle: boolean;
+  idle_pause: IdleChoice | null;
   safety_hours: number;
   may_start: boolean;
   time: {

@@ -37,7 +37,6 @@ export const noProjects: ProjectsPage = { found: 0, may_create: true, shows_clie
 export const demoProject = {
   ...made.project,
   idle_pause: "inherit",
-  tells_idle: true,
   company_pauses: true,
 } as Project;
 export const newProject: Project = {
@@ -96,6 +95,7 @@ const ran = (from: string, to: string, minutes: number, more: Partial<TimeLine> 
   stop_reason: "stopped",
   edit_reason: null,
   edited_by: null,
+  may_edit: true,
   ...more,
 });
 
