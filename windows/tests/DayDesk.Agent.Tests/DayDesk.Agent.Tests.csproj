@@ -7,14 +7,10 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" Version="4.0.4" />
-    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.1" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\DayDesk.Agent.Core\DayDesk.Agent.Core.csproj" />
     <ProjectReference Include="..\..\src\DayDesk.Agent\DayDesk.Agent.csproj" />
     <ProjectReference Include="..\..\tools\StandInServer\StandInServer.csproj" />
-  </ItemGroup>
-  <ItemGroup>
-    <Content Include="..\..\messages\messages.json" Link="messages.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
