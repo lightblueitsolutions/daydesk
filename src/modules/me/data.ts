@@ -29,6 +29,8 @@ export type Me = {
   /** They give or get Super Admin, and it isn't finished yet. */
   handover: boolean;
   no_backup_codes: boolean;
+  /** They have a page about their own day. */
+  my_day: boolean;
 };
 
 /** Who is signed in, asked once for a whole page. */

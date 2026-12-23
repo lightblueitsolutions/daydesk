@@ -8,7 +8,7 @@ const main = (page: Page) => page.locator("main");
 async function openAs(page: Page, username: string, address: string) {
   await page.context().clearCookies();
   await signIn(page, username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
   await page.goto(address);
 }
 

@@ -19,7 +19,7 @@ test("an Admin sets a team's shifts and the break policy, and a day follows them
   );
   await page.context().clearCookies();
   await signIn(page, admin.username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
   await page.goto("/mon-shifts");
   await expect(row(page, "Dispatch")).toContainText("—");
 

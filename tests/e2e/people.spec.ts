@@ -57,7 +57,7 @@ test("more than 50 people stand on several pages", async ({ page }) => {
     [owner.id],
   );
   await signIn(page, owner.username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
   await page.goto("/mon-people");
   await expect(page.getByText("1 to 50 of 61")).toBeVisible();
   await expect(page.getByRole("button", { name: "Previous" })).toBeDisabled();
@@ -80,7 +80,7 @@ test("an Employee finds no such pages, and nobody opens a person they may not se
   }
   await page.context().clearCookies();
   await signIn(page, (await customer.add("admin")).username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
   for (const address of ["/person-40128634", "/person-1", `/person-${"1".repeat(5000)}`]) {
     await page.goto(address);
     await expect(missing(page)).toBeVisible();
@@ -108,7 +108,7 @@ test("a person with two PCs has one timeline, which opens up to the whole day fo
     owner.id,
   ]);
   await signIn(page, owner.username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
   await page.goto(`/person-${person!.number}`);
   await expect(page.getByText("Second bar: which PC (grey = PC-001, dark = PC-002).")).toBeVisible();
   await expect(page.locator(".axis")).toContainText("24:00");

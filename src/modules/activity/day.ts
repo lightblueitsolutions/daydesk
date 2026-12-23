@@ -141,6 +141,10 @@ export const isDate = (text: unknown): text is string =>
 export const chosenDay = (asked: string | string[] | undefined, today: string) =>
   isDate(asked) && asked <= today ? asked : daysAfter(today, -1);
 
+/** The reader's today, or the day after when the address asks for it and it has begun somewhere on earth already. */
+export const latestDay = (asked: string | string[] | undefined, today: string) =>
+  isDate(asked) && asked > today && asked <= dateIn("Pacific/Kiritimati") ? asked : today;
+
 /** The days to choose from: today and the 30 before it, and the chosen one when it is older. */
 export function daysToChoose(chosen: string, today: string) {
   const days = Array.from({ length: 31 }, (_, ago) => daysAfter(today, ago - 30));

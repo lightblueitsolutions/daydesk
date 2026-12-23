@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { RecordName } from "@/frame/record-name";
 import { getPersonDay } from "@/modules/activity/data";
-import { backToPeople, chosenDay, dateIn, userNumber } from "@/modules/activity/day";
+import { backToPeople, chosenDay, dateIn, latestDay, userNumber } from "@/modules/activity/day";
 import { PersonDay } from "@/modules/activity/person";
 import { getMe } from "@/modules/me/data";
 import { whenOf } from "@/modules/pcs/pc";
@@ -23,7 +23,7 @@ export default async function PersonPage({ params, searchParams }: Props) {
   if (!me.rights.includes("monitoring.view")) return <NotFound home={firstPage} />;
   const number = userNumber(typed.number);
   if (!number) return <NotFound home={backToPeople().href} />;
-  const today = dateIn(me.time_zone);
+  const today = latestDay(asked.day, dateIn(me.time_zone));
   const day = chosenDay(asked.day, today);
   return (
     // Not keyed by day: the page stays while another day loads, and with it the picker that the keyboard is on.

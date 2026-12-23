@@ -271,13 +271,18 @@ describe("My projects on My Work", () => {
 });
 
 describe("the page a person starts on", () => {
-  it("is My Work for those who have Work and don't monitor anyone", async () => {
+  it("is the summary for those who monitor, My Work for others who have Work, and else their profile", async () => {
     await start(async (query, a) => {
-      const starts = (person: Person) => asked<boolean | null>(query, person, "public.starts_in_work()");
-      expect(await starts(a.people.employee)).toBe(true);
-      for (const who of ["owner", "manager"] as const) expect(await starts(a.people[who])).toBe(false);
+      const starts = async (person: Person) => [
+        await asked<string | null>(query, person, "public.starts_at()"),
+        // For the website that is live while this one arrives.
+        await asked<boolean | null>(query, person, "public.starts_in_work()"),
+      ];
+      expect(await starts(a.people.employee)).toEqual(["work", true]);
+      for (const who of ["owner", "manager", "auditor"] as const)
+        expect(await starts(a.people[who])).toEqual(["monitor", false]);
       await query("update public.users set has_work_login = false where id = $1", [a.people.employee.id]);
-      expect(await starts(a.people.employee)).toBe(false);
+      expect(await starts(a.people.employee)).toEqual(["profile", false]);
     });
   });
 });

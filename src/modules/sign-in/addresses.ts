@@ -3,6 +3,9 @@ export type Site = "monitor" | "work";
 /** Every page behind the sign-in. A test compares this list with the pages themselves. */
 export const appPages = [
   "/me-profile",
+  "/me-day",
+  "/mon-home",
+  "/mon-now",
   "/mon-pcs",
   "/mon-live",
   "/mon-people",
@@ -42,6 +45,8 @@ export const appPages = [
 /** Pages for one record. The prototype's address, such as /pc-PC-001, leads to a page in a folder of its own. */
 export const recordPages = {
   "/pc-": "/pc/",
+  "/loc-": "/loc/",
+  "/area-": "/area/",
   "/person-": "/person/",
   "/project-": "/project/",
   "/task-": "/task/",
@@ -53,8 +58,9 @@ export const arrivedCookie = "arrived";
 /** Where a person lands. It leads each one to the page they start on. */
 export const firstPage = "/home";
 
-/** People who monitor start on My profile until their summary exists (M11), and everyone else with Work on My Work. */
-export const startPage = (inWork: boolean) => (inWork ? "/work-my" : "/me-profile");
+/** The page a person starts on, by what the database says about them. */
+export const startPage = (at: string | null) =>
+  at === "monitor" ? "/mon-home" : at === "work" ? "/work-my" : "/me-profile";
 
 export const isAppPage = (path: string) =>
   path === firstPage ||

@@ -1,0 +1,291 @@
+{
+  "rows": [
+    [
+      "40129226",
+      "Shalini Raj",
+      "Front Desk Executive",
+      "Front Desk",
+      "on_time",
+      ["09:19", "18:54", 510, 60, 270],
+      "........................................................nnnpnnupppnnpnpuupuppppbbbbpnxpnpipnpiuppnppnppnpnnpnnppup.............................."
+    ],
+    [
+      "40129337",
+      "Pooja Shetty",
+      "Front Desk Executive",
+      "Front Desk",
+      "on_time",
+      ["09:10", "18:57", 510, 80, 350],
+      ".......................................................ppnpppnppupppupppnppppubbbbpnpnuipppppnupnipnpippnpippppupu.............................."
+    ],
+    [
+      "40129041",
+      "Anjali Thomas",
+      "Documentation Executive",
+      "Documentation",
+      "on_time",
+      ["09:16", "18:49", 500, 70, 250],
+      "........................................................pppnpppnnnppppunniuxupnbbbbpnpnnpupnnpppppunpnnipnpnpnnpiu.............................."
+    ],
+    [
+      "40129374",
+      "Deepak Nambiar",
+      "Dispatch Executive",
+      "Dispatch",
+      "on_time",
+      ["09:28", "19:20", 490, 110, 300],
+      ".........................................................ipupppppiunnnpppnpppppbbbbupnippnpnippnpnppppnuppnnpnpiiinpn..........................."
+    ],
+    [
+      "40128375",
+      "Rahul Varma",
+      "Sales Manager",
+      "Sales",
+      "on_time",
+      ["09:03", "18:10", 480, 70, 460],
+      ".......................................................ppppppppppnppppppppppippbbbbppppipppppppppppnpppipppppp.................................."
+    ],
+    [
+      "40128597",
+      "Meera Pillai",
+      "Senior Sales Executive",
+      "Sales",
+      "on_time",
+      ["09:18", "19:22", 480, 120, 410],
+      "........................................................ppipunpppppippipppiupppbbbbnpppppppupiinpippppppppppppnppixpp..........................."
+    ],
+    [
+      "40128930",
+      "Joseph Antony",
+      "Accounts Executive",
+      "Accounts",
+      "on_time",
+      ["09:27", "18:52", 480, 90, 230],
+      ".........................................................nppnuuipiunppuppunuuppbbbbnnpnnupupnpppiipnpnpppuppipunuu.............................."
+    ],
+    [
+      "40128412",
+      "Sneha Kurian",
+      "Purchase Manager",
+      "Purchase",
+      "on_time",
+      ["09:22", "18:44", 470, 70, 400],
+      ".........................................................pppppipnxpipppppnpppppbbbbnppppippnnppppxppuupppxpppppppp.............................."
+    ],
+    [
+      "40128523",
+      "Priya Deshpande",
+      "Branch Manager, Mumbai",
+      "Sales",
+      "on_time",
+      ["09:20", "18:47", 470, 80, 320],
+      "........................................................pipupnpppippuuppnpxpnubbbbuppppnpnpppiinppxunppuppppnpppp..............................."
+    ],
+    [
+      "40129004",
+      "Sanjay Patil",
+      "Accounts Executive",
+      "Accounts",
+      "on_time",
+      ["09:26", "18:39", 470, 80, 330],
+      ".........................................................pppuxipppnpppupnppipppbbbbnppnpnpiinnpunupppppupppppppnp..............................."
+    ],
+    [
+      "40129115",
+      "Suresh Babu",
+      "Dispatch Supervisor",
+      "Dispatch",
+      "on_time",
+      ["08:08", "17:14", 470, 80, 410],
+      ".................................................ppppipppppuppupppppppppppppppubbbbiipippppppnppppppppun........................................"
+    ],
+    [
+      "40128671",
+      "Nikhil Das",
+      "Sales Executive",
+      "Sales",
+      "on_time",
+      ["09:09", "18:13", 460, 90, 310],
+      ".......................................................ninnppppppnnpppniiippnpnbbbbpppnpppnppppppnnppupipnppup.................................."
+    ],
+    [
+      "40128708",
+      "Fathima Noor",
+      "Sales Executive",
+      "Sales",
+      "late",
+      ["09:56", "19:28", 460, 100, 300],
+      "............................................................upipnpnppnpnppnppppbbbbbbnuppnpnnippuxpppppuppxuninppppppi.........................."
+    ],
+    [
+      "40129189",
+      "Biju George",
+      "Quality Inspector",
+      "Quality",
+      "on_time",
+      ["09:14", "18:11", 460, 80, 400],
+      "........................................................pippuippnpppnppipppupppbbbbpppppppnpppppppppppppppnipp.................................."
+    ],
+    [
+      "40129078",
+      "Ravi Shankar",
+      "Documentation Executive",
+      "Documentation",
+      "on_time",
+      ["09:43", "18:15", 450, 70, 300],
+      "...........................................................pppppunpinppppppunpnbbbbpppppnnupnpinppppinpuppppnpn................................."
+    ],
+    [
+      "40128893",
+      "Sameer Khan",
+      "Purchase Executive",
+      "Stores",
+      "on_time",
+      ["09:35", "19:21", 440, 120, 310],
+      "..........................................................pppppxppnpxppipinpnpnbbbbpiipppupnxppppunppinpippnpiupnippn..........................."
+    ],
+    [
+      "40129263",
+      "Aditya Rao",
+      "Graphic Designer",
+      "Marketing",
+      "on_time",
+      ["09:44", "18:47", 440, 80, 310],
+      "...........................................................xpppnppppppuunpppnpubbbbupppiunupnipppppppixpppppinxpup.............................."
+    ],
+    [
+      "40128449",
+      "Thomas Mathew",
+      "Accounts Manager",
+      "Accounts",
+      "on_time",
+      ["09:14", "18:19", 430, 120, 360],
+      "........................................................pnnpppppnpppnippppppppubbbbpppnpppppippippipippipppipiu................................."
+    ],
+    [
+      "40128634",
+      "Karthik Iyer",
+      "Sales Executive",
+      "Sales",
+      "late",
+      ["09:49", "18:53", 430, 120, 140],
+      "...........................................................pnnippiunpuppnnpppiubbbbupnninnnnippnuinpnunuiuunpnuinu.............................."
+    ],
+    [
+      "40128856",
+      "Lakshmi Menon",
+      "Purchase Executive",
+      "Purchase",
+      "on_time",
+      ["09:38", "18:34", 430, 110, 360],
+      "..........................................................ppiupipppppppnpnppppibbbbupnpippppppipppippppnpuppippp................................"
+    ],
+    [
+      "40129300",
+      "Neha Bhat",
+      "Content Executive",
+      "Marketing",
+      "on_time",
+      ["09:44", "18:04", 430, 60, 360],
+      "...........................................................ppuppppnupppppppppppbbbbpippnpppppippppppxunpnpppp..................................."
+    ],
+    [
+      "40128486",
+      "Faizal Rahman",
+      "Logistics Manager",
+      "Documentation",
+      "on_time",
+      ["09:19", "18:25", 420, 120, 300],
+      "........................................................pppnppnpinpppnpppupuipibbbbpppipippnippnppniipupxunpppp................................."
+    ],
+    [
+      "40128745",
+      "Ayesha Siddiqui",
+      "Sales Executive",
+      "Sales",
+      "on_time",
+      ["09:26", "18:25", 420, 100, 330],
+      ".........................................................ipppxipppppippppnpnpppbbbbnpppupuppnxpippnnpnipppipppp................................."
+    ],
+    [
+      "40128819",
+      "Vishnu Prasad",
+      "Purchase Executive",
+      "Purchase",
+      "on_time",
+      ["09:29", "18:21", 420, 90, 320],
+      ".........................................................pupxnnipnnpnppppppipxpbbbbpppupppinppupppppipppxpnpppi................................."
+    ],
+    [
+      "40129152",
+      "Manoj Kumar",
+      "Stores Assistant",
+      "Stores",
+      "on_time",
+      ["14:06", "22:57", 400, 140, 320],
+      ".....................................................................................ppiippuppppppppppipupnipbbbbppipippuipnipnipnnppppppip....."
+    ],
+    [
+      "40128338",
+      "Divya Nair",
+      "Office Admin",
+      "Front Desk",
+      "on_time",
+      ["09:36", "18:17", 380, 140, 200],
+      "..........................................................pnnnppnippnupnppinniubbbbxnppnipiipipppniipppipnpnnnn................................."
+    ],
+    [
+      "40128967",
+      "Reshma Krishnan",
+      "Accounts Executive",
+      "Accounts",
+      "on_time",
+      ["09:21", "18:15", 380, 150, 300],
+      ".........................................................ipppipippixpppppipippnbbbbpnppppuunnipppppipuuppipippi................................."
+    ],
+    ["40128782", "Rohan Kulkarni", "Sales Executive", "Sales", "no_data", null, null]
+  ],
+  "late": ["40128634", "40128708", "40128782"],
+  "shifts": { "40128634": "General 09:30–18:30", "40128708": "General 09:30–18:30", "40128782": "Mumbai 10:00–19:00" },
+  "teams": ["Leadership", "Sales", "Purchase", "Accounts", "Logistics", "Mumbai", "Creative"],
+  "now": [
+    ["40128338", "Divya Nair", 0, "Front Desk", "working", "09:35", 90],
+    ["40128375", "Rahul Varma", 0, "Sales", "working", "09:09", 120],
+    ["40128412", "Sneha Kurian", 0, "Purchase", "working", "09:25", 100],
+    ["40128449", "Thomas Mathew", 0, "Accounts", "idle", "09:29", 120],
+    ["40128486", "Faizal Rahman", 1, "Documentation", "working", "10:05", 100],
+    ["40128523", "Priya Deshpande", 3, "Sales", "working", "09:24", 130],
+    ["40128597", "Meera Pillai", 0, "Sales", "working", "09:23", 120],
+    ["40128634", "Karthik Iyer", 0, "Sales", "idle", "09:47", 110],
+    ["40128671", "Nikhil Das", 0, "Sales", "working", "09:10", 140],
+    ["40128708", "Fathima Noor", 0, "Sales", "working", "09:40", 90],
+    ["40128745", "Ayesha Siddiqui", 3, "Sales", "working", "09:30", 120],
+    ["40128782", "Rohan Kulkarni", 3, "Sales", "offline", null, null],
+    ["40128819", "Vishnu Prasad", 0, "Purchase", "working", "09:30", 110],
+    ["40128856", "Lakshmi Menon", 0, "Purchase", "working", "09:38", 120],
+    ["40128893", "Sameer Khan", 2, "Stores", "idle", "09:45", 110],
+    ["40128930", "Joseph Antony", 0, "Accounts", "working", "09:37", 90],
+    ["40128967", "Reshma Krishnan", 0, "Accounts", "working", "09:20", 130],
+    ["40129004", "Sanjay Patil", 3, "Accounts", "working", "10:14", 90],
+    ["40129041", "Anjali Thomas", 1, "Documentation", "working", "09:11", 140],
+    ["40129078", "Ravi Shankar", 1, "Documentation", "working", "09:42", 110],
+    ["40129115", "Suresh Babu", 2, "Dispatch", "working", "08:03", 200],
+    ["40129152", "Manoj Kumar", 2, "Stores", "working", "14:11", 0],
+    ["40129189", "Biju George", 2, "Quality", "working", "09:12", 140],
+    ["40129226", "Shalini Raj", 0, "Front Desk", "working", "09:24", 130],
+    ["40129263", "Aditya Rao", 0, "Marketing", "working", "09:15", 140],
+    ["40129300", "Neha Bhat", 0, "Marketing", "not_in_account", null, null],
+    ["40129337", "Pooja Shetty", 3, "Front Desk", "working", "09:12", 140],
+    ["40129374", "Deepak Nambiar", 1, "Dispatch", "idle", "09:28", 120]
+  ],
+  "mine": [
+    ["09:47", "11:40", 110, 10, 0, 70],
+    ["09:55", "19:02", 430, 40, 40, 220],
+    ["09:21", "18:55", 520, 20, 40, 220],
+    ["09:49", "18:54", 470, 40, 40, 190],
+    ["09:31", "19:13", 490, 60, 40, 200],
+    ["09:32", "14:02", 200, 20, 40, 80],
+    null,
+    ["09:49", "18:53", 430, 80, 40, 140]
+  ]
+}

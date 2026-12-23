@@ -24,7 +24,8 @@ test("a role that requires two-factor opens nothing until it is set up, with an 
   await enter(page, "000000", "Turn on");
   await expect(page.getByText("Code incorrect.")).toBeVisible();
   await enter(page, codeOf(await typedKey(page)), "Turn on");
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/mon-home");
+  await page.goto("/me-profile");
   await expect(page.getByText("Required for your role")).toBeVisible();
   // The secret is locked before it is kept.
   const [kept] = await sql<{ secret: string }>("select secret from public.two_factor_methods where user_id = $1", [
@@ -71,7 +72,7 @@ test("an emailed code can be the second step, and is sent right after the passwo
   await page.getByRole("link", { name: "Use an emailed code instead" }).click();
   await press(page, "Email me a code");
   await enter(page, codeIn(await newestEmailTo(person.email)), "Turn on");
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/mon-home");
 
   await page.context().clearCookies();
   await signIn(page, person.username);
@@ -79,7 +80,7 @@ test("an emailed code can be the second step, and is sent right after the passwo
   const email = await newestEmailTo(person.email, 2);
   expect(email.subject).toMatch(/^DayDesk: your two-factor code is \d{6}$/);
   await enter(page, codeIn(email));
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/mon-home");
   // One mailbox is never both steps, so "Sign in another way" sends nothing to this person.
   await page.context().clearCookies();
   await page.goto("/sign-in/code");
@@ -100,7 +101,7 @@ test("after an emailed code the second step is the app", async ({ page }) => {
   await expect(heading(page, "Set up two-factor")).toBeVisible();
   await expect(page.getByRole("link", { name: "Use an emailed code instead" })).toHaveCount(0);
   await enter(page, codeOf(await typedKey(page)), "Turn on");
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/mon-home");
 });
 
 test("a remembered computer skips the code, until its owner signs their other devices out", async ({
@@ -115,16 +116,17 @@ test("a remembered computer skips the code, until its owner signs their other de
   await expect(remember).not.toBeChecked();
   await remember.check();
   await enter(page, await app.code());
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/mon-home");
   await press(page, "Sign out");
   await expect(page).toHaveURL("/sign-in");
   await signIn(page, person.username);
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/mon-home");
 
   const other = await (await browser.newContext()).newPage();
   await signIn(other, person.username);
   await enter(other, await app.code());
-  await expect(other).toHaveURL("/me-profile");
+  await expect(other).toHaveURL("/mon-home");
+  await other.goto("/me-profile");
   await expect(other.getByRole("row", { name: /This device/ })).toHaveCount(1);
   await press(other, "Sign out other devices");
   await expect(other.locator(".toast.on")).toHaveText("1 device signed out");
@@ -149,7 +151,8 @@ test("a Super Admin gets backup codes once, and each works once", async ({ page 
   await expect(page.getByText("Tick the box once you have saved them.")).toBeVisible();
   await page.getByRole("checkbox", { name: "I've saved them" }).check();
   await press(page, "Continue");
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/mon-home");
+  await page.goto("/me-profile");
   await expect(page.getByText("10 left")).toBeVisible();
 
   for (const [use, works] of [
@@ -162,7 +165,7 @@ test("a Super Admin gets backup codes once, and each works once", async ({ page 
     await box(page, "Backup code").fill(use);
     await press(page, "Verify");
     if (works) {
-      await expect(page).toHaveURL("/me-profile");
+      await expect(page).toHaveURL("/mon-home");
       expect((await newestEmailTo(owner.email)).subject).toBe("A backup code opened your DayDesk account");
     } else await expect(page.getByText("Code incorrect. 2 tries left.")).toBeVisible();
   }
@@ -173,7 +176,7 @@ test("new backup codes ask for a fresh code first, and cancel the old ones", asy
   const app = await giveApp(owner);
   await signIn(page, owner.username);
   await enter(page, await app.code());
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/mon-home");
   // Codes that are used up or were never made would lock them out with a lost phone, so every other page says so.
   await page.goto("/set-security");
   await expect(page.getByText("You have no backup codes left.")).toBeVisible();
@@ -236,11 +239,11 @@ test("before two-factor becomes required a line says from when", async ({ page }
   await sql("update public.roles set two_factor_from = '2099-03-04T12:00:00Z' where entity_id = $1", [customer.id]);
   const person = await customer.add("manager");
   await signIn(page, person.username);
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/mon-home");
   await expect(page.getByText("Two-factor becomes required for your role on 04 Mar 2099.")).toBeVisible();
   await page.getByRole("link", { name: "Set it up", exact: true }).click();
   await enter(page, codeOf(await typedKey(page)), "Turn on");
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/mon-home");
   await expect(page.getByText("Two-factor becomes required")).toHaveCount(0);
 });
 
@@ -248,7 +251,8 @@ test("a role that starts to require it catches a person who is already in", asyn
   const customer = await newCustomer();
   const person = await customer.add("manager");
   await signIn(page, person.username);
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/mon-home");
+  await page.goto("/me-profile");
   await sql("update public.roles set two_factor = 'mandatory' where entity_id = $1", [customer.id]);
   await box(page, "Username").fill(`new.${person.username}`.slice(0, 30));
   await press(page, "Change");
@@ -261,6 +265,6 @@ test("works before the page's scripts have loaded", async ({ browser }) => {
   const page = await context.newPage();
   await signIn(page, person.username);
   await enter(page, codeOf(await typedKey(page)), "Turn on");
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/mon-home");
   await context.close();
 });

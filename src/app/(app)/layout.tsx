@@ -10,6 +10,8 @@ import { getBell } from "@/modules/notices/bell-data";
 import { getNotices } from "@/modules/notices/data";
 import { countPcsToSettle } from "@/modules/pcs/data";
 import { mayOpenPcs } from "@/modules/pcs/pc";
+import { getPlacesMenu } from "@/modules/overview/data";
+import { summaryPage } from "@/modules/overview/overview";
 import { signOut } from "@/modules/sign-in/actions";
 import { arrivedCookie, firstPage, siteAddress, stepPage, steps } from "@/modules/sign-in/addresses";
 import { getWorkMenu } from "@/modules/work/data";
@@ -20,7 +22,7 @@ import { getMyCompany, getWords } from "@/modules/company/mine";
 export const instant = false;
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const [me, host, jar, messages, company, words, work, bell] = await Promise.all([
+  const [me, host, jar, messages, company, words, work, bell, places] = await Promise.all([
     getMe(),
     siteHost(),
     cookies(),
@@ -29,6 +31,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     getWords(),
     getWorkMenu(),
     getBell(),
+    getMe().then(({ rights }) => (mayOpenPcs(rights) ? getPlacesMenu() : [])),
   ]);
   const mayMonitor = me.rights.includes("monitoring.view");
   const seesPcs = mayOpenPcs(me.rights);
@@ -39,7 +42,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             key: "mon",
             label: "Monitor",
             icon: "screen" as const,
-            href: `${siteAddress("monitor", host)}${seesPcs ? "/mon-pcs" : "/mon-people"}`,
+            href: `${siteAddress("monitor", host)}${summaryPage}`,
           },
         ]
       : []),
@@ -107,6 +110,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         monitors={mayMonitor}
         // Not waited for: the page must not hang on a number in the menu.
         pcsToSettle={seesPcs ? countPcsToSettle() : undefined}
+        places={places}
+        myDay={me.my_day}
         work={work}
         bell={bell}
         stepsLeft={me.rights.includes("masters.manage") ? countStepsLeft() : undefined}

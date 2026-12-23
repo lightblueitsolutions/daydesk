@@ -7,13 +7,17 @@ const everySecond = (tick: () => void) => {
   return () => clearInterval(timer);
 };
 
-/** The time where the chosen location is. The server leaves it blank, because its page can be older than now. */
-export function Clock({ timeZone }: { timeZone: string }) {
-  const time = useSyncExternalStore(
+/** The time there, such as 11:40. The server leaves it blank, because its page can be older than now. */
+export const useTimeIn = (timeZone: string) =>
+  useSyncExternalStore(
     everySecond,
     () => new Date().toLocaleTimeString("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" }),
     () => "",
   );
+
+/** The time where the chosen location is. */
+export function Clock({ timeZone }: { timeZone: string }) {
+  const time = useTimeIn(timeZone);
   const zone = useSyncExternalStore(
     everySecond,
     () =>

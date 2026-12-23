@@ -69,8 +69,8 @@ test("a PC that joins shows as Unassigned and online, then its wrong clock and i
   const customer = await newCustomer();
   const owner = await customer.add("super_admin");
   await signIn(page, owner.username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
-  await page.getByRole("link", { name: "Monitor" }).first().click();
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
+  await page.getByRole("link", { name: "All PCs", exact: true }).click();
   await expect(page.getByText("No PCs yet. Download the program and install it on a PC.")).toBeVisible();
 
   const pc = await joinPc(request, customer.id, "NEW-PC-07");
@@ -103,7 +103,7 @@ test("the filters choose what the list shows", async ({ page, request }) => {
   await (await joinPc(request, customer.id, "FIRST")).checkIn();
   await joinPc(request, customer.id, "NEVER-SEEN");
   await signIn(page, owner.username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
   await page.goto("/mon-pcs");
   await expect(page.getByRole("row", { name: /PC-00/ })).toHaveCount(2);
   await page.getByRole("button", { name: "Offline" }).click();
@@ -131,7 +131,7 @@ test("an Employee finds no such page, and nobody opens another customer's PC", a
 
   await page.context().clearCookies();
   await signIn(page, (await ours.add("admin")).username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
   await page.goto("/pc-PC-001");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("PC-001 · OURS");
   await page.goto("/PC-pc-001");
@@ -176,7 +176,7 @@ test("PCs that are set up stand under their location with their person, however 
     [customer.id, owner.id],
   );
   await signIn(page, owner.username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
   await page.goto("/mon-pcs");
   await expect(page.locator("main h2")).toHaveText(["Branch · 1001 PCs"]);
   await expect(page.getByText("1 to 50 of 1002")).toBeVisible();
@@ -196,9 +196,9 @@ test("PCs that are set up stand under their location with their person, however 
 test("a sign-in link can't lead to another website", async ({ page }) => {
   const customer = await newCustomer();
   await signIn(page, (await customer.add("super_admin")).username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
   await page.goto(`/sign-in?next=${encodeURIComponent("/pc-/..//example.com")}`);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
   expect(new URL(page.url()).hostname).toBe("127.0.0.1");
 });
 
@@ -222,7 +222,7 @@ test("an Admin sets a new PC up for a person, and then for several", async ({ pa
   const pc = await joinPc(request, customer.id, "SALES-01");
   await pc.checkIn();
   await signIn(page, admin.username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
   await page.goto("/pc-PC-001");
   await page.getByRole("button", { name: "Set up now" }).click();
   const setUp = page.getByRole("dialog", { name: "Set up PC-001" });
@@ -288,7 +288,7 @@ test("on an employee's own PC the other Windows accounts are forgotten", async (
   await setUpFor(customer.id, owner.id);
   await pc.checkIn(0, "NEHA-LAPTOP\\family");
   await signIn(page, owner.username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
   await page.goto("/pc-PC-001");
   await expect(page.getByText("NEHA-LAPTOP\\family")).toBeVisible();
   await page.getByRole("button", { name: "Edit set-up" }).click();
@@ -320,7 +320,7 @@ test("a Manager sees a PC of their people, without the buttons that change it", 
     [customer.id, manager.id, member.id],
   );
   await signIn(page, manager.username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
   await page.goto("/pc-PC-001");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("PC-001 · SALES-01");
   await expect(page.getByRole("heading", { name: "Hardware inventory" })).toBeVisible();
