@@ -139,6 +139,8 @@ language plpgsql volatile set search_path = '' as $$
 declare
   found_one public.users;
 begin
+  -- Before the person: whoever gives them a PC holds the seats first, and then the person.
+  perform app.hold_seats(me.entity_id);
   select u.* into found_one from public.users u
     where u.id = person and u.entity_id = me.entity_id and u.status <> 'deactivated' for update;
   if found_one.id is null then
@@ -710,6 +712,7 @@ declare
   me constant public.users := app.need_right('masters.manage');
   back public.users;
 begin
+  perform app.hold_seats(me.entity_id);
   select u.* into back from public.users u
     where u.id = person and u.entity_id = me.entity_id and u.status = 'deactivated' for update;
   if back.id is null then

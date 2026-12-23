@@ -80,28 +80,35 @@ describe("seats", () => {
     });
   });
 
-  it.each(["user_deactivate($1)", "user_new_password($1)"])(
-    "%s and someone who gives the same person a PC don't stop each other",
-    async (change) => {
-      await together(async (admin, assigning, waits) => {
-        const signIn = await signedIn(admin);
-        const [person] = await admin(
-          `select u.id from public.users u join public.user_logins l on l.user_id = u.id
-           where u.entity_id = ${demo} and l.username = 'rahul.v'`,
-        );
-        await admin(`insert into auth.users (id, email) values ($1, 'rahul@sign-in.example')`, [person!.id]);
-        await admin("update public.user_logins set auth_user_id = $1 where user_id = $1", [person!.id]);
-        await paySeats(assigning, "pc_seats");
-        const changed = as(admin, signIn, () => admin(`select public.${change}`, [person!.id]));
-        await waits();
-        // What giving someone a PC takes, too.
-        await assigning("set local lock_timeout = '1s'");
-        await assigning("select from public.users where id = $1 for key share", [person!.id]);
-        await assigning("rollback");
-        await changed;
-      });
-    },
-  );
+  it.each([
+    ["who leaves", "select public.user_deactivate($1)"],
+    ["whose details are saved", "select public.user_update($1, $2)"],
+    ["who comes back", "select public.user_reactivate($1)"],
+  ])("a person %s and an Admin who gives them a PC don't stop each other", async (_, change) => {
+    await together(async (admin, assigning, waits) => {
+      const signIn = await signedIn(admin);
+      const [person] = await admin(
+        `select u.id, to_jsonb(u) || to_jsonb(l) || jsonb_build_object('manager_id', u.reporting_manager_id) as typed
+         from public.users u join public.user_logins l on l.user_id = u.id
+         where u.entity_id = ${demo} and l.username = 'rahul.v'`,
+      );
+      if (change.includes("reactivate")) {
+        // They left long ago: without the trigger, which would hold the seats already now.
+        await admin("set local session_replication_role = replica");
+        await admin("update public.users set status = 'deactivated' where id = $1", [person!.id]);
+        await admin("set local session_replication_role = origin");
+      }
+      await paySeats(assigning, "pc_seats");
+      const values = change.includes("$2") ? [person!.id, person!.typed] : [person!.id];
+      const changed = as(admin, signIn, () => admin(change, values));
+      await waits();
+      // The PC names the person, which takes this.
+      await assigning("set local lock_timeout = '1s'");
+      await assigning("select from public.users where id = $1 for key share", [person!.id]);
+      await assigning("rollback");
+      await changed;
+    });
+  });
 
   it("fewer seats and someone who leaves don't stop each other", async () => {
     await together(async (leaving, fewer, waits) => {
