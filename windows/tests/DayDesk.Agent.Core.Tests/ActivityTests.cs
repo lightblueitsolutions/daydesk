@@ -71,6 +71,26 @@ public sealed class ActivityTests : IDisposable
     /// <summary>The site has spoken, so the time is no guess.</summary>
     private void KnowTheTime() => _clock.Learn(_time.GetUtcNow());
 
+    /// <summary>M14.</summary>
+    [Fact]
+    public void Of_Private_time_only_the_minutes_are_kept()
+    {
+        _recorder.SetFront(At(Asha));
+        Live(90, Asha, Excel, keys: 2);
+        _recorder.SetFront(At(Asha), isPrivate: true);
+        Live(60, Asha, Site, keys: 5, clicks: 3, mouse: true);
+        _recorder.SetFront(At(Asha, locked: true), isPrivate: true);
+        Wait(40);
+        _recorder.SetFront(At(Asha));
+        Live(100, Asha, Excel, keys: 1);
+
+        var kept = Kept();
+        Assert.Equal([MinuteState.Active, MinuteState.Private, MinuteState.Private, MinuteState.Private, MinuteState.Active], kept.Minutes.Select(m => m.State));
+        Assert.All(kept.Minutes.Where(m => m.State == MinuteState.Private), m => Assert.Equal((0, 0, false), (m.Keys, m.Clicks, m.Mouse)));
+        Assert.Equal([(Start.AddSeconds(1), Start.AddSeconds(90)), (Start.AddSeconds(191), Start.AddSeconds(290))], kept.Apps.Select(a => (a.From, a.To)));
+        Assert.All(kept.Apps, a => Assert.Equal("Microsoft Excel", a.App));
+    }
+
     [Fact]
     public void A_minute_has_its_counts_and_only_the_counts()
     {

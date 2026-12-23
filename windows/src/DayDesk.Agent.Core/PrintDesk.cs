@@ -23,7 +23,8 @@ public sealed class PrintDesk(TimeProvider time, ServerClock clock, Outbox outbo
     /// <summary>For the program's own log: what went wrong last.</summary>
     public string? Problem { get; private set; }
 
-    public void Take(WindowsAccount account, PrintNews news)
+    /// <param name="isPrivate">Whether a moment was in Private time.</param>
+    public void Take(WindowsAccount account, PrintNews news, Func<DateTimeOffset, bool>? isPrivate = null)
     {
         lock (_gate)
         {
@@ -51,6 +52,11 @@ public sealed class PrintDesk(TimeProvider time, ServerClock clock, Outbox outbo
             var now = clock.Base;
             var before = news.Before < TimeSpan.Zero ? TimeSpan.Zero : news.Before > PagesTake ? PagesTake : news.Before;
             var at = now.Now(time) - before;
+            if (isPrivate?.Invoke(at) == true)
+            {
+                return;
+            }
+
             var print = new PrintJob(
                 Guid.NewGuid(), at, account.Fingerprint, Words.Clean(news.Document, LongestName),
                 Words.Clean(news.Printer, LongestShortName) ?? "Unknown printer", Math.Clamp(news.Pages, 1, MostNumber), Math.Clamp(news.Copies, 1, MostNumber),

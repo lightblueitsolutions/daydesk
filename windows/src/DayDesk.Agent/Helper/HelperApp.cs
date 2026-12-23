@@ -13,12 +13,17 @@ internal sealed class HelperApp : ApplicationContext
     private readonly System.Windows.Forms.Timer _stillHere = new() { Interval = 10_000 };
     private readonly Watcher _watcher;
     private readonly ClipMaker _clips;
+
     /// <summary>The service waits 8 seconds for one picture and 20 for all screens. One that takes longer to read goes without its text.</summary>
     private static readonly TimeSpan LongestRead = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan LongestReads = TimeSpan.FromSeconds(10);
 
     private readonly LiveView _live;
     private readonly Printing _printing;
+    private readonly ClipboardWatch _clipboard;
+    private readonly ScanWatch _scans;
+    private readonly Tray _tray;
+    private volatile HelperOrders _orders = new(Capture: false, Notice: null);
     private Guid _lastShot;
     private NoticeOrder? _toShow;
     private NoticeWindow? _notice;
@@ -32,6 +37,9 @@ internal sealed class HelperApp : ApplicationContext
         _clips = new ClipMaker(news => TellAsync(new HelperReport(Clip: news)));
         _live = new LiveView(Tell);
         _printing = new Printing(_watcher.AppInFront, TellAsync);
+        _clipboard = new ClipboardWatch(Tell);
+        _scans = new ScanWatch(Tell);
+        _tray = new Tray(isOn => Tell(new HelperReport(Private: isOn)), () => Follow(_orders));
         _ = Task.Run(ListenAsync);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => TellDisplays();
         Microsoft.Win32.SystemEvents.SessionEnding += (_, _) =>
@@ -68,7 +76,8 @@ internal sealed class HelperApp : ApplicationContext
             while (await _frames.ReadAsync<HelperOrders>(CancellationToken.None).ConfigureAwait(false) is { } orders)
             {
                 // Not by way of the windows' thread: the end of a live view must not wait for one that is busy.
-                _live.Follow(orders.Capture ? orders.Live : null);
+                _orders = orders;
+                _live.Follow(orders.Capture && !_tray.IsPausing ? orders.Live : null);
                 _onScreenThread.BeginInvoke(() => Follow(orders));
             }
         }
@@ -83,6 +92,9 @@ internal sealed class HelperApp : ApplicationContext
             _watcher.Dispose();
             _clips.Follow(null);
             _printing.Dispose();
+            _clipboard.Dispose();
+            _scans.Dispose();
+            _tray.Dispose();
             _toShow = null;
             _notice?.TakeAway();
             ExitThread();
@@ -91,7 +103,17 @@ internal sealed class HelperApp : ApplicationContext
 
     private void Follow(HelperOrders orders)
     {
+        _tray.Follow(orders);
+        if (_tray.IsPausing)
+        {
+            // Private time begins at the click, not when the service has heard of it.
+            orders = orders with { Capture = false };
+            _live.Follow(null);
+        }
+
         _watcher.IsOn = orders.Capture;
+        _clipboard.IsOn = orders is { Capture: true, Clipboard: true };
+        _scans.IsOn = orders is { Capture: true, Scans: true };
         _printing.IsOn = orders is { Capture: true, Prints: true };
         _clips.Follow(orders.Capture ? orders.Clip : null);
         if (orders is { Capture: true, Shot: { } shot } && shot.Id != _lastShot)
@@ -125,6 +147,11 @@ internal sealed class HelperApp : ApplicationContext
                 continue;
             }
 
+            if (!MayTake())
+            {
+                return;
+            }
+
             try
             {
                 PictureLibrary.LoadFrom(AppContext.BaseDirectory);
@@ -134,6 +161,11 @@ internal sealed class HelperApp : ApplicationContext
                 var watch = Stopwatch.StartNew();
                 var text = order.Blur ? null : WordReader.TextOf(screen, readFor < LongestRead ? readFor : LongestRead);
                 readFor -= watch.Elapsed;
+                if (!MayTake())
+                {
+                    return;
+                }
+
                 Tell(new HelperReport(Picture: new TakenPicture(order.Id, number, order.Blur, picture, small, text)));
             }
             catch (Exception problem)
@@ -143,6 +175,9 @@ internal sealed class HelperApp : ApplicationContext
             }
         }
     }
+
+    /// <summary>Private time can begin, and the screen can lock, while the pictures of several screens are taken.</summary>
+    private bool MayTake() => _orders.Capture && !_tray.IsPausing;
 
     private void ShowNotice()
     {

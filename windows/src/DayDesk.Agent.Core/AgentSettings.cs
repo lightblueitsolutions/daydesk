@@ -36,7 +36,9 @@ public sealed record AgentSettings(
     int NoticeVersion = 0,
     bool WholePcSignals = false,
     IReadOnlyList<NamedAccountRules>? Accounts = null,
-    AccountRules? OtherAccounts = null)
+    AccountRules? OtherAccounts = null,
+    bool Clipboard = false,
+    int? PrivateMinutes = null)
 {
     private static readonly AccountRules Nothing = new(Record: false);
 

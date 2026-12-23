@@ -33,13 +33,88 @@ internal sealed record Look(
     }
 
     /// <summary>The prototype's "shield" from its icon set, on its grid of 24 by 24.</summary>
-    public static void DrawShield(Graphics canvas, Color colour, RectangleF place)
+    public static void DrawShield(Graphics canvas, Color colour, RectangleF place) => Draw(canvas, colour, place, shape =>
     {
-        using var shape = new GraphicsPath();
         shape.AddBezier(12, 22, 12, 22, 20, 18, 20, 12);
         shape.AddLines([new PointF(20, 12), new PointF(20, 5), new PointF(12, 2), new PointF(4, 5), new PointF(4, 12)]);
         shape.AddBezier(4, 12, 4, 18, 12, 22, 12, 22);
         shape.CloseFigure();
+    });
+
+    /// <summary>The prototype's "eye-off".</summary>
+    public static void DrawEyeOff(Graphics canvas, Color colour, RectangleF place) => Draw(canvas, colour, place, shape =>
+    {
+        shape.AddBezier(2, 12, 2, 12, 5, 5, 12, 5);
+        shape.AddArc(2.2f, 5, 19.6f, 19.6f, -90, 30.7f);
+        shape.StartFigure();
+        shape.AddBezier(22, 12, 22, 12, 19, 19, 12, 19);
+        shape.AddArc(2.2f, -0.6f, 19.6f, 19.6f, 90, 30.7f);
+        shape.StartFigure();
+        shape.AddLine(2, 2, 22, 22);
+    });
+
+    /// <summary>The prototype's "board".</summary>
+    public static void DrawBoard(Graphics canvas, Color colour, RectangleF place) => Draw(canvas, colour, place, shape =>
+    {
+        AddBox(shape, 3, 3, 18, 2);
+        foreach (var (x, to) in new[] { (8, 14), (12, 11), (16, 16) })
+        {
+            shape.StartFigure();
+            shape.AddLine(x, 7, x, to);
+        }
+    });
+
+    /// <summary>The prototype's "clock".</summary>
+    public static void DrawClock(Graphics canvas, Color colour, RectangleF place) => Draw(canvas, colour, place, shape =>
+    {
+        shape.AddEllipse(2, 2, 20, 20);
+        shape.StartFigure();
+        shape.AddLines([new PointF(12, 6), new PointF(12, 12), new PointF(16, 14)]);
+    });
+
+    /// <summary>DayDesk's own sign, on its grid of 64 by 64. It has the same colours in light and dark.</summary>
+    public static void DrawSign(Graphics canvas, RectangleF place)
+    {
+        var before = canvas.Save();
+        canvas.SmoothingMode = SmoothingMode.AntiAlias;
+        canvas.TranslateTransform(place.X, place.Y);
+        canvas.ScaleTransform(place.Width / 64, place.Height / 64);
+        using var paper = new SolidBrush(Hex(0xF6F4F0));
+        using var ink = new SolidBrush(Hex(0x24211E));
+        using var sun = new SolidBrush(Hex(0xB04F27));
+        Fill(paper, 0, 0, 64, 15);
+        Fill(ink, 14, 14, 16, 3.5f);
+        Fill(ink, 14, 34, 16, 3.5f);
+        Fill(ink, 34, 34, 16, 3.5f);
+        using var quarter = new GraphicsPath();
+        quarter.AddLine(34, 30, 34, 14);
+        quarter.AddArc(18, 14, 32, 32, -90, 90);
+        quarter.CloseFigure();
+        canvas.FillPath(sun, quarter);
+        canvas.Restore(before);
+
+        void Fill(Brush brush, float x, float y, float size, float round)
+        {
+            using var box = new GraphicsPath();
+            AddBox(box, x, y, size, round);
+            canvas.FillPath(brush, box);
+        }
+    }
+
+    private static void AddBox(GraphicsPath shape, float x, float y, float size, float round)
+    {
+        var (across, end) = (round * 2, size - (round * 2));
+        shape.AddArc(x, y, across, across, 180, 90);
+        shape.AddArc(x + end, y, across, across, 270, 90);
+        shape.AddArc(x + end, y + end, across, across, 0, 90);
+        shape.AddArc(x, y + end, across, across, 90, 90);
+        shape.CloseFigure();
+    }
+
+    private static void Draw(Graphics canvas, Color colour, RectangleF place, Action<GraphicsPath> make)
+    {
+        using var shape = new GraphicsPath();
+        make(shape);
         var before = canvas.Save();
         canvas.SmoothingMode = SmoothingMode.AntiAlias;
         canvas.TranslateTransform(place.X, place.Y);
@@ -65,7 +140,7 @@ internal static partial class Typeface
     public static Font Bold(float pixels) => new(Family("Source Sans 3"), pixels, FontStyle.Bold, GraphicsUnit.Pixel);
 
     /// <summary>For numbers and codes: the one of the prototype's list that every Windows has.</summary>
-    public static Font Mono(float pixels) => new("Consolas", pixels, FontStyle.Regular, GraphicsUnit.Pixel);
+    public static Font Mono(float pixels, bool bold = false) => new("Consolas", pixels, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
 
     private static FontFamily Family(string name) =>
         Array.Find(Families.Families, f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)) ?? SystemFonts.MessageBoxFont!.FontFamily;

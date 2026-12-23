@@ -85,7 +85,13 @@ public sealed record UploadBatch(
     IReadOnlyList<NoticeConfirmation>? Notices = null,
     IReadOnlyList<MinuteRow>? Minutes = null,
     IReadOnlyList<AppPiece>? Apps = null,
-    IReadOnlyList<PrintJob>? Prints = null);
+    IReadOnlyList<PrintJob>? Prints = null,
+    IReadOnlyList<UsbNews>? Usb = null,
+    IReadOnlyList<Scan>? Scans = null,
+    IReadOnlyList<Copied>? Clipboard = null,
+    IReadOnlyList<Connection>? Network = null,
+    IReadOnlyList<FailedSignIn>? SignIns = null,
+    IReadOnlyList<PrivateSpan>? PrivateTimes = null);
 
 /// <summary>Both lists name what the server would not accept. Null means all was accepted.</summary>
 public sealed record UploadReply(IReadOnlyList<Guid>? Refused, IReadOnlyList<DateTimeOffset>? RefusedMinutes = null);

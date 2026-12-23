@@ -42,12 +42,6 @@ public static class Hands {
 }
 '@
 function Get-Total([string] $Part) { [int](Get-Uploads 'minutes' | Measure-Object $Part -Sum).Sum }
-# The parts are sent every few minutes. An update makes the program finish the one that it is at.
-function Send-Now {
-    $before = @(Get-Messages 'upload-batch' | Where-Object { $_.body.minutes -or $_.body.apps }).Count
-    Start-Process $Setup -ArgumentList '--quiet', '--server', 'http://localhost:5080' -Wait
-    Wait-For { @(Get-Messages 'upload-batch' | Where-Object { $_.body.minutes -or $_.body.apps }).Count -gt $before } 60 | Out-Null
-}
 function Get-App([string] $App, [bool] $Private) { @(Get-Uploads 'apps' | Where-Object { $_.app -eq $App -and $_.privateWindow -eq $Private }) }
 
 try {

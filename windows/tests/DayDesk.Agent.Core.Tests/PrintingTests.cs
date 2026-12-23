@@ -186,18 +186,18 @@ public sealed class PrintingTests : IDisposable
     [Fact]
     public async Task Printing_is_noted_only_after_the_notice_and_never_on_an_employees_own_pc()
     {
-        Assert.False(_loop.MayNotePrints(Asha));
+        Assert.False(_loop.MayNotePc(Asha));
         await Round();
-        Assert.False(_loop.MayNotePrints(Asha));
+        Assert.False(_loop.MayNotePc(Asha));
         _store.NoticesConfirmed[Asha.Fingerprint] = new NoticeRead(1, IsOwnPc: false);
-        Assert.True(_loop.MayNotePrints(Asha));
-        Assert.False(_loop.MayNotePrints(Ravi));
+        Assert.True(_loop.MayNotePc(Asha));
+        Assert.False(_loop.MayNotePc(Ravi));
 
         _store.NoticesConfirmed[Asha.Fingerprint] = new NoticeRead(1, IsOwnPc: true);
         _server.Settings = Settings(wholePc: false);
         await Round();
         Assert.True(_loop.MayKeep(new SignedIn(1, Asha, true, false)));
-        Assert.False(_loop.MayNotePrints(Asha));
+        Assert.False(_loop.MayNotePc(Asha));
     }
 
     // ---- what Windows keeps of a job
@@ -245,6 +245,110 @@ public sealed class PrintingTests : IDisposable
         Assert.Equal(SpoolKind.Raw, SpoolFile.Of([.. Head(), .. Record(1, new byte[200])]).Kind);
         Assert.Equal(SpoolKind.Raw, SpoolFile.Of([0, 0, 1, 0, 255, 255, 255, 255, .. new byte[50]]).Kind);
         Assert.Equal(SpoolKind.Raw, SpoolFile.Of([.. Head(), 1, 0, 0, 0, 255, 255, 255, 255, .. new byte[50]]).Kind);
+    }
+
+    // ---- what may be noted at all (M14)
+
+    private void Confirm(WindowsAccount who) => Assert.True(_loop.ConfirmNotice(who, _loop.OrdersFor(new SignedIn(0, who, false, false))!.Notice!));
+
+    [Fact]
+    public async Task Each_kind_of_log_has_its_own_condition()
+    {
+        var rules = new AccountRules(true, AccountMode.Interactive, PrivateTime: true);
+        _server.Settings = Settings(wholePc: true) with { OtherAccounts = rules, Clipboard = true, PrivateMinutes = 60 };
+        await Round();
+        Assert.False(_loop.MayNoteSignIns || _loop.MayNoteClipboard(Asha) || _loop.MayBePrivate(Asha));
+        Confirm(Asha);
+        Assert.True(_loop.MayNoteSignIns && _loop.MayNoteClipboard(Asha) && _loop.MayBePrivate(Asha) && _loop.MayNotePc(Asha));
+        Assert.Equal(60, _loop.PrivateMinutes);
+        Assert.False(_loop.MayNoteClipboard(Ravi) || _loop.MayBePrivate(Ravi));
+
+        var asha = new SignedIn(1, Asha, InFront: true, IsLocked: false);
+        Assert.True(_loop.OrdersFor(asha) is { Capture: true, Tray: true });
+        Assert.Null(_loop.WhyNotShown(asha));
+        _loop.IsPrivate = account => account == Asha;
+        Assert.False(_loop.MayNoteClipboard(Asha) || _loop.MayBePrivate(Asha) || _loop.MayNotePc(Asha));
+        Assert.True(_loop.OrdersFor(asha) is { Capture: false, Tray: true, Notice: null });
+        Assert.Equal(LiveRefusal.Private, _loop.WhyNotShown(asha));
+        _loop.IsPrivate = null;
+
+        // A newer notice, or the one for an own PC, says something else than what they read.
+        _store.NoticesConfirmed[Asha.Fingerprint] = new NoticeRead(0, IsOwnPc: false);
+        Assert.False(_loop.MayNoteSignIns);
+        _store.NoticesConfirmed[Asha.Fingerprint] = new NoticeRead(1, IsOwnPc: true);
+        Assert.False(_loop.MayNoteSignIns);
+        _store.NoticesConfirmed[Asha.Fingerprint] = new NoticeRead(1, IsOwnPc: false);
+        Assert.True(_loop.MayNoteSignIns);
+
+        // The employee's own PC: only the clipboard of the work account.
+        _server.Settings = Settings(wholePc: false) with { Version = 3, OtherAccounts = rules with { Mode = AccountMode.Background }, Clipboard = true };
+        await Round();
+        Confirm(Asha);
+        Assert.True(_loop.MayNoteClipboard(Asha));
+        Assert.False(_loop.MayNoteSignIns || _loop.MayBePrivate(Asha) || _loop.MayNotePc(Asha));
+        Assert.True(_loop.OrdersFor(asha) is { Capture: true, Tray: false });
+    }
+
+    /// <summary>Windows needs a moment for a job, and Private time can begin in between.</summary>
+    [Fact]
+    public async Task A_job_that_was_sent_before_Private_time_is_told_and_a_later_one_never()
+    {
+        _server.Settings = Settings(wholePc: true);
+        await Round();
+        Confirm(Asha);
+        var logs = new LogDesk(_time, _loop.Clock, _outbox);
+        _loop.IsPrivate = logs.IsPrivate;
+        logs.SetFront(Asha, mayNote: true);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        logs.SetPrivate(Asha, true);
+        _time.Advance(TimeSpan.FromSeconds(2));
+        Assert.False(_loop.MayNotePc(Asha));
+        Assert.True(_loop.MayNotePrinting(Asha) && !_loop.MayNotePrinting(Ravi));
+
+        var before = Bill();
+        var after = Bill() with { Before = TimeSpan.FromSeconds(1) };
+        foreach (var bill in new[] { before, after })
+        {
+            _desk.Take(Asha, bill, at => logs.WasPrivate(Asha, at));
+            _desk.Take(Asha, new PrintedPage(bill.Job, 1, WebP()));
+        }
+
+        await Round();
+        Assert.Equal(_time.GetUtcNow() - before.Before, Assert.Single(Printed).At);
+        Assert.Single(_box.Waiting());
+    }
+
+    /// <summary>The program checks in every 5 seconds while someone watches, and the site takes 120 batches in an hour.</summary>
+    [Fact]
+    public async Task Logs_alone_go_once_a_minute_and_Private_time_at_once()
+    {
+        await Round();
+        var logs = new LogDesk(_time, _loop.Clock, _outbox);
+        logs.SetFront(Asha, mayNote: true);
+        var before = _server.Uploads;
+        for (var i = 0; i < 120; i++)
+        {
+            logs.Take(Asha, new CopyNews($"copy {i}"));
+            _time.Advance(TimeSpan.FromSeconds(5));
+            await Round();
+        }
+
+        Assert.InRange(_server.Uploads - before, 8, 12);
+        before = _server.Uploads;
+        logs.SetPrivate(Asha, true);
+        await Round();
+        Assert.Equal(1, _server.Uploads - before);
+        logs.SetPrivate(Asha, false);
+        logs.Take(Asha, new CopyNews("the last one"));
+        await Round();
+        Assert.Equal(2, _server.Uploads - before);
+        Assert.True(_loop.HasSentAll);
+        logs.Take(Asha, new CopyNews("before it is removed"));
+        await Round();
+        Assert.False(_loop.HasSentAll);
+        _loop.Hurry();
+        await Round();
+        Assert.True(_loop.HasSentAll);
     }
 
     // ---- text on a picture

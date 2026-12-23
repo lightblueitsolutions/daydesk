@@ -37,6 +37,20 @@ public static class Words
         return text.ToString();
     }
 
+    /// <summary>What was copied, with its lines. Null when there is nothing to read in it.</summary>
+    public static string? OfCopy(string? text, int longest)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        // Someone can copy a whole book. Only its beginning is kept.
+        var start = Cut(text, longest * 2).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        var clean = Cut(string.Concat(start.Where(c => IsShown(c) || c is '\n' or '\t')).Trim(), longest);
+        return clean.Length > 0 ? clean : null;
+    }
+
     /// <summary>Never through the middle of a character that takes two places.</summary>
     public static string Cut(string text, int longest) =>
         text.Length <= longest ? text : text[..(char.IsHighSurrogate(text[longest - 1]) ? longest - 1 : longest)];

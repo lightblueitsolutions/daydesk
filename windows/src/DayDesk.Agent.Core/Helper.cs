@@ -5,11 +5,20 @@ public sealed record SignedIn(int Session, WindowsAccount Account, bool InFront,
 
 /// <summary>
 /// What the service tells its helper in one Windows account. Notice is null once it was confirmed. Prints: note
-/// what is printed from now on.
+/// what is printed from now on. Private is null where the person has no such button.
 /// </summary>
 public sealed record HelperOrders(
     bool Capture, NoticeOrder? Notice, ShotOrder? Shot = null, ClipOrder? Clip = null, IReadOnlyList<LiveOrder>? Live = null,
-    bool Prints = false);
+    bool Prints = false, bool Clipboard = false, bool Scans = false, bool Tray = false, PrivateOrder? Private = null, SiteLinks? Links = null);
+
+/// <summary>For the window about Private time. Minutes is how long it was on today, and Most what the company allows in a day.</summary>
+public sealed record PrivateOrder(bool IsOn, int Minutes, int? Most);
+
+/// <summary>Something was copied. A picture itself is never told.</summary>
+public sealed record CopyNews(string? Text = null, bool IsImage = false);
+
+/// <summary>A new file of a program that scans. File is its name without the folder.</summary>
+public sealed record ScanNews(string Scanner, string? App = null, string? File = null);
 
 /// <summary>Take one picture of this screen, or of each screen when it is 0. It is an order once for each id.</summary>
 public sealed record ShotOrder(Guid Id, int Screen, bool Blur);
@@ -66,4 +75,7 @@ public sealed record HelperReport(
     LiveNews? Live = null,
     LiveShot? LiveShot = null,
     PrintNews? Print = null,
-    PrintedPage? Page = null);
+    PrintedPage? Page = null,
+    CopyNews? Copied = null,
+    ScanNews? Scan = null,
+    bool? Private = null);

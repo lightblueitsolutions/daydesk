@@ -56,20 +56,32 @@ internal class Popup : Form
         return label;
     }
 
+    /// <summary>A text of which some words stand out. Its words come with Say.</summary>
+    protected MixedText AddMixedText(int before = 8, Color? colour = null)
+    {
+        var text = new MixedText();
+        Take(text, bold: false, colour);
+        _texts.Add(new Paragraph(text, before, Bold: false, Point: null, Box: null));
+        text.Rescale(Zoom);
+        return text;
+    }
+
     private Label NewLabel(string text, bool bold, Color? colour)
     {
-        var label = new Label
-        {
-            Text = text,
-            Font = FontOf(bold),
-            ForeColor = colour ?? Look.Ink,
-            BackColor = Look.SurfaceRaised,
-            UseMnemonic = false,
-            UseCompatibleTextRendering = false,
-            Padding = Padding.Empty,
-        };
-        _body.Controls.Add(label);
+        var label = new Label { Text = text };
+        Take(label, bold, colour);
         return label;
+    }
+
+    private void Take(Label label, bool bold, Color? colour)
+    {
+        label.Font = FontOf(bold);
+        label.ForeColor = colour ?? Look.Ink;
+        label.BackColor = Look.SurfaceRaised;
+        label.UseMnemonic = false;
+        label.UseCompatibleTextRendering = false;
+        label.Padding = Padding.Empty;
+        _body.Controls.Add(label);
     }
 
     /// <summary>The prototype's field: a small label, and a box of 30 pixels under it.</summary>
@@ -154,6 +166,7 @@ internal class Popup : Form
         foreach (var text in _texts)
         {
             text.Label.Font = text.Box is null ? FontOf(text.Bold) : NameFont();
+            (text.Label as MixedText)?.Rescale(scale);
             if (text.Point is { } point)
             {
                 point.Font = text.Label.Font;
@@ -174,10 +187,15 @@ internal class Popup : Form
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
-        var area = Screen.PrimaryScreen!.WorkingArea;
-        Location = new Point(area.Left + ((area.Width - Width) / 2), area.Top + ((area.Height - Height) / 2));
+        Location = PlaceOn(Screen.PrimaryScreen!.WorkingArea);
         StayOnScreen();
     }
+
+    /// <summary>In the middle of the screen, when nothing else is said.</summary>
+    protected virtual Point PlaceOn(Rectangle area) => new(area.Left + ((area.Width - Width) / 2), area.Top + ((area.Height - Height) / 2));
+
+    /// <summary>The shield, when nothing else is said.</summary>
+    protected virtual void DrawHead(Graphics canvas, RectangleF place) => Look.DrawShield(canvas, Look.ShellInk, place);
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
     {
@@ -245,7 +263,7 @@ internal class Popup : Form
 
             var left = Px(Side + (point is null ? 0 : 24));
             var room = inside - left - Px(Side);
-            var height = TextRenderer.MeasureText(
+            var height = (label as MixedText)?.HeightFor(room) ?? TextRenderer.MeasureText(
                 label.Text, label.Font, new Size(room, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
             y += Px(before);
             label.SetBounds(left, y, room, height);
@@ -274,7 +292,7 @@ internal class Popup : Form
         using var border = new Pen(Look.LineStrong, Px(1)) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset };
 
         canvas.FillRectangle(shell, 0, 0, width, Px(Edge + HeadHeight));
-        Look.DrawShield(canvas, Look.ShellInk, new RectangleF(Px(Edge + Side), Px(Edge + 12), Px(14), Px(14)));
+        DrawHead(canvas, new RectangleF(Px(Edge + Side), Px(Edge + 12), Px(14), Px(14)));
         using var bold = Typeface.Bold(13 * Zoom);
         TextRenderer.DrawText(
             canvas, Text, bold, new Rectangle(Px(Edge + Side + 14 + 8), 0, width, Px(Edge + HeadHeight)), Look.ShellInk,

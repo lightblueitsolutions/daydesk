@@ -7,6 +7,9 @@ public enum MinuteState
 {
     Active,
     Locked,
+
+    /// <summary>Private time was on for any part of it.</summary>
+    Private,
 }
 
 /// <summary>One minute that is over. Counts only: which keys were pressed is never known outside the helper's own memory.</summary>
@@ -93,6 +96,8 @@ public sealed class Share
 
     public bool Mouse { get; set; }
 
+    public bool IsPrivate { get; set; }
+
     public void Add(int keys, int clicks, bool mouse)
     {
         Keys = Math.Min(MostInAMinute, Keys + Math.Clamp(keys, 0, MostInAMinute));
@@ -109,6 +114,11 @@ public sealed class Share
         }
 
         var (account, share) = shares.MaxBy(s => s.Value.Time);
+        if (share.IsPrivate)
+        {
+            return new MinuteRow(minute, account, MinuteState.Private, 0, 0, false);
+        }
+
         if (share.Time < TimeSpan.FromSeconds(30) && share is { Keys: 0, Clicks: 0, Mouse: false })
         {
             return null;

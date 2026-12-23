@@ -192,6 +192,7 @@ describe("a check-in", () => {
         company: "Customer A",
         noticeVersion: 1,
         clipboard: false,
+        privateMinutes: 60,
         wholePcSignals: true,
         accounts: [],
         otherAccounts: {
@@ -202,11 +203,13 @@ describe("a check-in", () => {
         },
       });
       expect((await checkIn(query, key, 2)).settings).toBeNull();
+      await query("update public.entities set private_limit_minutes = 90 where id = $1", [a.id]);
+      expect((await checkIn(query, key, 2)).settings).toMatchObject({ version: 3, privateMinutes: 90 });
       // The company now pays for 2 PCs, so the newest of the 3 waits.
       await query("update public.subscriptions set pc_seats = 2 where entity_id = $1", [a.id]);
-      expect((await checkIn(query, key, 2)).settings).toEqual({ version: 3, record: false });
+      expect((await checkIn(query, key, 3)).settings).toEqual({ version: 4, record: false });
       // A PC that lost its settings gets them again.
-      expect((await checkIn(query, key, 0)).settings).toEqual({ version: 3, record: false });
+      expect((await checkIn(query, key, 0)).settings).toEqual({ version: 4, record: false });
     });
   });
 
