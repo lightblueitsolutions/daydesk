@@ -55,7 +55,7 @@ internal sealed unsafe partial class LiveEncoder : IDisposable
             using (var video = TypeOf(H264, width, height, PicturesASecond))
             {
                 const uint baseline = 66;
-                Set(video.It, AverageBits, bitsASecond);
+                Set(video.It, AverageBits, (uint)bitsASecond);
                 Set(video.It, Profile, baseline);
                 Check(((delegate* unmanaged[Stdcall]<nint, int, nint, int, int>)Table(_encoder)[16])(_encoder, 0, video.It, 0));
             }
