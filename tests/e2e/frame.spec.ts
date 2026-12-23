@@ -9,6 +9,13 @@ async function visit(page: Page, address: string) {
   await expect(page.locator(".topbar .tclock")).toHaveText(/\d\d:\d\d/);
 }
 
+/**
+ * From here on nothing that is sent to a page arrives. Ask for it before the page opens: the browser needs a moment to
+ * start stopping, and a form that is sent in that moment still gets through.
+ */
+const loseWhatIsSent = (page: Page, address: string) =>
+  page.route(`**${address}`, (route) => (route.request().method() === "POST" ? route.abort() : route.fallback()));
+
 const toast = (page: Page) => page.locator(".toast.on");
 
 test("an address that doesn't exist shows Page not found with a button home", async ({ page }) => {
@@ -132,8 +139,8 @@ for (const [what, act] of [
 }
 
 test("a Sign Out that fails says so, and the person stays where they are", async ({ page }) => {
+  await loseWhatIsSent(page, "/fixtures/not-found");
   await visit(page, "/fixtures/not-found");
-  await page.route("**/fixtures/not-found", (route) => route.abort());
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(toast(page)).toHaveText("Couldn't sign out. Try again.");
   await page.getByRole("button", { name: /Arjun · DEX-0101/ }).click();
@@ -259,9 +266,9 @@ test.describe("a pop-up form", () => {
   });
 
   test("a failed save keeps the form open with everything typed", async ({ page }) => {
+    await loseWhatIsSent(page, "/fixtures/teams");
     const form = await open(page);
     await form.getByLabel("Name").fill("Night desk");
-    await page.route("**/fixtures/teams", (route) => route.abort());
     await form.getByRole("button", { name: "Save" }).click();
     await expect(form.getByRole("alert")).toContainText("Couldn't save.");
     await expect(form.getByLabel("Name")).toHaveValue("Night desk");
@@ -360,9 +367,9 @@ test.describe("a pop-up form", () => {
   });
 
   test("after a failed save the keyboard is on the problem", async ({ page }) => {
+    await loseWhatIsSent(page, "/fixtures/teams");
     const form = await open(page);
     await form.getByLabel("Name").fill("Night desk");
-    await page.route("**/fixtures/teams", (route) => route.abort());
     await page.keyboard.press("Enter");
     await expect(form.getByRole("alert")).toBeFocused();
   });
