@@ -820,7 +820,10 @@ function Summary(props: { rule: RuleWords; counted: boolean; children: ReactNode
 
 function warningsOf(known: RulePreview, actions: Actions) {
   const { people, background, offline_count: offline, employee_owned: own, no_manager } = known;
-  const tellsManager = actions.email_manager || actions.push_manager || actions.sms_manager;
+  // A block that fails is never passed over.
+  const fallsBack =
+    actions.block && !actions.email_manager && !actions.push_manager && !actions.push_users && !actions.email_to;
+  const tellsManager = actions.email_manager || actions.push_manager || actions.sms_manager || fallsBack;
   return [
     background > 0 &&
       (actions.warn || actions.push_employee) &&
@@ -828,6 +831,7 @@ function warningsOf(known: RulePreview, actions: Actions) {
     offline > 0 &&
       `${offline} ${offline === 1 ? "PC is" : "PCs are"} offline and will get this rule when ${offline === 1 ? "it reconnects" : "they reconnect"}.`,
     own > 0 && `${own} Employee-owned ${own === 1 ? "PC" : "PCs"}: actions run only inside the work account.`,
+    fallsBack && "If it can't be blocked, their reporting manager is told at once.",
     tellsManager &&
       no_manager > 0 &&
       `${no_manager} of ${people} people have no reporting manager. Those messages go to the Admins, in the app only.`,

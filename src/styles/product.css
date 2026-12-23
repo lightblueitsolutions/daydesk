@@ -350,7 +350,8 @@ button.cb:disabled {
   }
 
   /* A cell with two lines pushes the next one down. */
-  table.t td.wrap {
+  table.t td.wrap,
+  table.t td:has(> .reasons) {
     height: auto;
     min-height: var(--row);
   }

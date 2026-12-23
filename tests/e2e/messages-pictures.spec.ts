@@ -98,10 +98,6 @@ const looks: Record<string, Look> = {
     address: "set-notifications",
     change: (prototype) =>
       prototype.evaluate(() => {
-        // Comes with its alert, in M19.
-        [...document.querySelectorAll("main .split > .card tbody tr")]
-          .find((row) => row.textContent!.includes("Possible other user"))!
-          .remove();
         const about = document.querySelector(".page-head .muted")!;
         about.innerHTML = about.innerHTML.replace(
           "Background-mode people never receive any monitoring email, notification or pop-up.",

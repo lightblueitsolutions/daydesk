@@ -178,6 +178,7 @@ export const demoAlertRules: AlertRulesPage = {
     rule("tamper", ["admin", "super_admin"], "instant"),
     rule("pc_silent", ["admin"], "instant", [15, 5, 120]),
     rule("unmatched_account", ["admin"], "instant"),
+    rule("possible_other_user", ["manager", "admin"], "instant"),
     rule("over_break", ["manager"], "digest"),
     rule("over_private", ["manager"], "digest"),
     rule("uninstall", ["super_admin", "admin"], "instant"),

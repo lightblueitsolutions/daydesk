@@ -49,7 +49,6 @@ async function prototypeOf(browser: Browser, address: string, theme: Theme, size
       }));
       D.disputes[0]!.alert = "0";
       D.disputes[0]!.text = dispute;
-      D.alertRules = D.alertRules.filter(({ type }) => type !== "Possible other user");
       D.alertRules.forEach((rule, place) => Object.assign(rule, rules[place]));
       rerender();
     },
