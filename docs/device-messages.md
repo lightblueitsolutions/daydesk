@@ -1,6 +1,6 @@
 # What the Windows program and the site say to each other
 
-The program calls twelve addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a PC that is set up (M2, M3, M5 to M7, M13, M16 and M17).
+The program calls thirteen addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a PC that is set up (M2, M3, M5 to M7, M13, M16 and M17).
 
 Every call but the first carries the PC's own key: `Authorization: Bearer <device key>`.
 
@@ -111,7 +111,7 @@ Each try is one of the `ruleFires`, at most one a minute for each rule, and its 
 
 | Command | Parts | What the program does |
 |---|---|---|
-| `update` | `version`, `sha256` | Gets that version of the program and installs it, only when the file's SHA-256 is the same. It is done when a check-in carries that `programVersion` |
+| `update` | `version`, `sha256` | Gets that version of the program and installs it, only when the file's SHA-256 is the same, see "`update-link`" below. It is done when a check-in carries that `programVersion` |
 | `record` | `id`, `screen`, `seconds`, `stop` | Makes one clip of that screen, `seconds` long from the moment it starts, and sends it with `clip-link`. It comes again at each check-in until the clip should be over, and `seconds` can have become more or less: the clip that is running gets longer or shorter. With `stop: true` it ends at once, and what there is so far is sent |
 | `live_start` | `id`, `video`, `screen`, `seconds`, and for video `sound`, `offerNo`, `offer`, `servers` | Shows that screen to someone who watches it now, see "Live view" below |
 | `capture_now` | `id`, `screen` | Takes a screenshot of that screen now and sends it with `upload-link`, with this `id` and the `reason` `on_demand`. It comes for 3 minutes, or until the picture is there |
@@ -364,6 +364,20 @@ Only for a print job that was sent with `pageImages: true`, and after the `uploa
 | `bytes` | The exact size, at most 5,000,000 |
 
 The longest side is at most 1,600 pixels. The reply is `done: false` with `type` and `picture`, or only `done: true` when this page is already there. **400** means that the site will never take it, for example because the print job turned out to be from Private time: delete it from the PC.
+
+## `update-link`, for a newer version of the program
+
+After the command `update`. The request has one part, `version`, the one in the command. The reply gives `file`, a link of 5 minutes to the file store, and `bytes`, its size. The reply is empty while the site doesn't have that file. **400** means that this PC isn't told to install that version now, for example because the version was paused.
+
+What the program does with it:
+
+- It takes only a version newer than its own. The fingerprint counts, and it comes with the check-in, never with the link.
+- The file goes straight from the file store into a folder that only administrators can open. A download that breaks off goes on from there at the next try: after a minute, then after longer and longer, 15 minutes at most.
+- When the fingerprint is another one, the file is deleted.
+- It waits with the install while someone watches the PC or a clip is asked for, and doesn't begin it when the command no longer comes or a removal was approved.
+- Nothing shows on the PC, in either mode. The list of programs shows the new version. The stop for an update isn't reported as one.
+- The version before is kept until the site has answered the new one. It comes back when the new one stops twice, or doesn't reach the site for 17 minutes in which the site answers others, and also when Windows starts again before it was decided. After an hour without internet, one that stays on may stay. When the version before came back because the new one didn't work, the program reports one stop, which counts against that version in the console.
+- A version that failed on a PC is left alone there for a day.
 
 ## Live view
 

@@ -24,12 +24,16 @@ public sealed class WakeTests : IAsyncDisposable
         _stop.Dispose();
     }
 
-    private void Listen(string channel = "a-long-random-name")
+    /// <param name="heartbeat">
+    /// In milliseconds. A line that is silent for 2.5 of them is given up, and a busy machine can stand still for a second. So only
+    /// what is about heartbeats asks for short ones; the rest has the program's own 25 seconds.
+    /// </param>
+    private void Listen(int heartbeat = 25_000)
     {
-        _where = new WakeChannel(_realtime.Address, channel);
+        _where = new WakeChannel(_realtime.Address, "a-long-random-name");
         var listener = new WakeListener(() => _where, () => Interlocked.Increment(ref _woken))
         {
-            HeartbeatEvery = TimeSpan.FromMilliseconds(200),
+            HeartbeatEvery = TimeSpan.FromMilliseconds(heartbeat),
             LookEvery = TimeSpan.FromMilliseconds(20),
             FirstRetry = TimeSpan.FromMilliseconds(30),
         };
@@ -93,7 +97,7 @@ public sealed class WakeTests : IAsyncDisposable
     [Fact]
     public async Task It_keeps_the_line_open_and_takes_a_new_one_when_it_breaks()
     {
-        Listen();
+        Listen(heartbeat: 1_000);
         await Until(() => _realtime.Heartbeats >= 2);
         await _realtime.HangUp();
         await Until(() => _realtime.Joined.Count == 2);
@@ -104,7 +108,7 @@ public sealed class WakeTests : IAsyncDisposable
     public async Task A_line_that_has_gone_silent_is_given_up()
     {
         _realtime.AnswersHeartbeats = false;
-        Listen();
+        Listen(heartbeat: 200);
         await Until(() => _realtime.Joined.Count >= 2);
     }
 

@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     deleteExpired(),
     makeWaitingReports(),
     makeWaitingExport(),
-    storeNewestProgram(),
+    storeNewestProgram(() => run<string | null>(asServer(), "program_in_use")),
   ]);
   for (const step of steps) if (step.status === "rejected") throw step.reason;
   return Response.json({ failing: failing.length }, { headers: { "Cache-Control": "no-store" } });

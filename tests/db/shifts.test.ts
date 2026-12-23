@@ -131,14 +131,16 @@ describe("the shift of a day", () => {
 
   it("is chosen again when an upload shows an earlier start, from the shifts there were on that day", async () => {
     await withPcs(async (query, a) => {
+      // With a shift until 23:00 yesterday goes on until 03:30, and this needs a day that is over.
+      const before = dayBefore(1);
       await add(query, a, a.teams.desk, "08:00", "17:00", "Early");
       await add(query, a, a.teams.desk, "14:00", "23:00", "Late");
-      await work(query, "14:00", "k".repeat(30), closedDay);
-      expect(await dayOf(query, a, closedDay)).toMatchObject({ shift: "14:00-23:00", is_late: false });
+      await work(query, "14:00", "k".repeat(30), before);
+      expect(await dayOf(query, a, before)).toMatchObject({ shift: "14:00-23:00", is_late: false });
       await query("delete from public.shifts where entity_id = $1", [a.id]);
       await add(query, a, a.teams.desk, "08:30", "12:00", "New");
-      await work(query, "08:30", "k".repeat(30), closedDay);
-      expect(await dayOf(query, a, closedDay)).toMatchObject({ shift: "08:00-17:00", is_late: true, extra_min: 0 });
+      await work(query, "08:30", "k".repeat(30), before);
+      expect(await dayOf(query, a, before)).toMatchObject({ shift: "08:00-17:00", is_late: true, extra_min: 0 });
     });
   });
 
@@ -211,6 +213,34 @@ describe("overnight work", () => {
       const from = dayBefore(-daysOn);
       const next = dayBefore(-daysOn - 1);
       expect(await hours(query, a)).toBe(`${from} ${begins} ${next} ${begins}`);
+    });
+  });
+
+  it.each([
+    [[["09:30", "18:30"]], 120],
+    [[["09:00", "18:00"]], 90],
+    [[["22:00", "06:00"]], 840],
+    [[["04:00", "12:00"]], 1200],
+    [[], 0],
+  ] as const)("the pages of a day with the shifts %j hear at which minute it began: %i", async (shifts, begins) => {
+    await withPcs(async (query, a) => {
+      const day = dayBefore(2);
+      for (const [starts, ends] of shifts) await add(query, a, a.teams.desk, starts, ends);
+      await work(query, "15:00", "k".repeat(10), day);
+      await query("select app.job_summaries()");
+      const [person] = await query("select user_number from public.users where id = $1", [a.people.employee.id]);
+      const read = (call: string, values: unknown[]) =>
+        asked<Row & { rows: Row[] }>(query, a.people.owner, call, values);
+      const one = await read("public.person_day($1, $2)", [person!.user_number, day]);
+      const all = await read("public.summary_day($1)", [day]);
+      const shots = await read("public.shots_day($1, $2)", [person!.user_number, day]);
+      const row = all.rows.find(({ number }) => number === person!.user_number);
+      expect([one.begins, row?.begins, shots.begins]).toEqual([begins, begins, begins]);
+      const [{ from, to } = {}] = await query(
+        "select lower(h) as from, upper(h) as to from app.hours_of($1, null, $2) h",
+        [a.people.employee.id, day],
+      );
+      expect([new Date(one.from_at as string), new Date(one.to_at as string)]).toEqual([from, to]);
     });
   });
 

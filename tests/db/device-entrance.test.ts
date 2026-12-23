@@ -12,6 +12,7 @@ import { POST as livePictures } from "@/app/api/device/live-pictures/route";
 import { POST as uninstallCode } from "@/app/api/device/uninstall-code/route";
 import { POST as uninstallDone } from "@/app/api/device/uninstall-done/route";
 import { POST as uninstallRequest } from "@/app/api/device/uninstall-request/route";
+import { POST as updateLink } from "@/app/api/device/update-link/route";
 import { POST as uploadLink } from "@/app/api/device/upload-link/route";
 import captured from "../../windows/messages/captured-data.json";
 import messages from "../../windows/messages/messages.json";
@@ -459,7 +460,31 @@ it("a PC that is chosen for an update is told so when it checks in, in the agree
       wakeChannel: expect.any(String),
       wakeAddress: expect.any(String),
     });
+
+    for (const name of ["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"])
+      vi.stubEnv(`CLOUDFLARE_${name}`, "test");
+    vi.stubEnv("FILE_STORE_ADDRESS", "https://files.example");
+    const site = globalThis.fetch;
+    let there = true;
+    vi.stubGlobal("fetch", async (address: string, how?: RequestInit) =>
+      address.startsWith("https://files.example")
+        ? new Response(null, { status: there ? 200 : 404, headers: { "content-length": "169000000" } })
+        : site(address, how),
+    );
+    const { request, reply: place, replyWhenThereIsNoFile } = messages.updateLink;
+    const given = (await (await send(updateLink, request, key)).json()) as typeof place;
+    expect(given).toEqual({ ...place, file: expect.any(String) });
+    expect(new URL(given.file).pathname).toBe("/test/programs/0.2.0.exe");
+    // Nobody but a PC that is told to update, and only for that version.
+    expect((await send(updateLink, { version: "0.1.9" }, key)).status).toBe(400);
+    expect((await send(updateLink, {}, key)).status).toBe(400);
+    expect((await send(updateLink, request, "made-up")).status).toBe(401);
+    there = false;
+    expect(await (await send(updateLink, request, key)).json()).toEqual(replyWhenThereIsNoFile);
+    await pool.query("update public.program_rollouts set state = 'paused'");
+    expect((await send(updateLink, request, key)).status).toBe(400);
   } finally {
+    vi.unstubAllGlobals();
     await pool.query(clean);
   }
 });

@@ -787,7 +787,7 @@ All 98 version 1 stories. "Screen" is the page name in the prototype source. The
 | B5 | Quiet mode: no pop-ups, but listed and disclosed (DC-1 to DC-3) | `demo-pc` | users, roles | device_check_in |
 | B6 | Protected service, tamper log | `mon-alerts` | alerts | device_upload_batch |
 | B7 | Uninstall with approver and email code | `mon-uninstall` | uninstall_requests, sign_in_codes | uninstall_request, uninstall_approve |
-| B8 | Staged program updates | `pa-rollout` | program_versions, program_rollouts | rollout_start, rollout_pause |
+| B8 | Staged program updates | `pa-rollout` | program_versions, program_rollouts | rollout_start, rollout_pause, device_update_link |
 | B9 | 7 days offline store | `pc-PC-012` | activity_minutes, screenshots | device_upload_batch |
 | B10 | PC health and clock check | `pc-PC-010` | pcs | device_check_in |
 | B11 | Hardware inventory | `pc-PC-007` | pc_hardware | device_upload_batch |

@@ -43,6 +43,7 @@ public sealed class AgentLoop(
     private static readonly TimeSpan HeldBackFor = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan OldEnoughToTell = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan WindowIsThere = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan CommandHolds = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan HelperEventsEvery = TimeSpan.FromMinutes(10);
 
     private TimeSpan _nextRetry = FirstRetry;
@@ -116,6 +117,15 @@ public sealed class AgentLoop(
     public void Hurry() => _isHurried = true;
 
     public Asked Asked { get; private set; } = Asked.Nothing;
+
+    /// <summary>The newer version that the site tells this PC to install, or null. Not while DayDesk is being removed.</summary>
+    public AgentCommand? Update => KeyInUse is null || Removal is not null ? null : Now(AgentCommand.UpdateProgram);
+
+    /// <summary>Whether someone watches this PC, or asked for a clip.</summary>
+    public bool IsWatchedOrRecorded => Now(AgentCommand.LiveStart) is not null || Now(AgentCommand.Record) is not null;
+
+    private AgentCommand? Now(string name) =>
+        Asked is var asked && time.GetElapsedTime(asked.At) < CommandHolds ? asked.Commands.FirstOrDefault(c => c.Name == name) : null;
 
     /// <summary>Where this PC hears that it should check in now, or null while it doesn't know.</summary>
     public WakeChannel? Wake { get; private set; }

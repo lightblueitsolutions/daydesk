@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using DayDesk.Agent.Core;
 using DayDesk.Agent.Helper;
+using Microsoft.Win32;
 using Xunit;
 
 namespace DayDesk.Agent.Tests;
@@ -256,6 +257,52 @@ public sealed class WindowsPartsTests
 
         Installer.DeleteOldPrograms(folder);
         Assert.Equal(2, Directory.GetFiles(folder).Length);
+
+        // When it can't be read, the old one stays and nothing else is left.
+        Assert.Throws<FileNotFoundException>(() => Installer.ReplaceProgram(Path.Combine(folder, "gone.exe"), program));
+        Assert.Equal("the new one", File.ReadAllText(program));
+        Assert.Equal(2, Directory.GetFiles(folder).Length);
+        Directory.Delete(folder, recursive: true);
+    }
+
+    [Fact]
+    public void An_update_keeps_the_file_before_until_the_new_one_works()
+    {
+        var folder = Directory.CreateTempSubdirectory("daydesk-exchange-").FullName;
+        var (place, kept) = (Path.Combine(folder, "program.exe"), Path.Combine(folder, "before.exe"));
+        File.WriteAllText(place, "one");
+
+        // Only prepared: nothing has changed, and nothing stays behind.
+        var given = new Exchange(place, kept);
+        given.Prepare(new MemoryStream("two"u8.ToArray()));
+        Assert.Equal("one", File.ReadAllText(place));
+
+        // Windows knows by now what to put back after a power cut, and finds it at any moment from here on.
+        using (var session = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager")!)
+        {
+            var moves = (string[])session.GetValue("PendingFileRenameOperations", Array.Empty<string>())!;
+            Assert.EndsWith(place, moves[Array.FindIndex(moves, m => m.EndsWith(@"\??\" + kept, StringComparison.OrdinalIgnoreCase)) + 1], StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Equal("one", File.ReadAllText(kept));
+        given.Undo();
+        Assert.Equal([place], Directory.GetFiles(folder));
+
+        var broken = new Exchange(place, kept);
+        broken.Prepare(new MemoryStream("two"u8.ToArray()));
+        broken.Do();
+        Assert.Equal(("two", "one"), (File.ReadAllText(place), File.ReadAllText(kept)));
+        broken.Undo();
+        Assert.Equal("one", File.ReadAllText(place));
+        Assert.False(File.Exists(kept));
+
+        var good = new Exchange(place, kept);
+        good.Prepare(new MemoryStream("three"u8.ToArray()));
+        good.Do();
+        good.Settle();
+        good.Undo();
+        Assert.Equal("three", File.ReadAllText(place));
+        Assert.False(File.Exists(kept));
         Directory.Delete(folder, recursive: true);
     }
 

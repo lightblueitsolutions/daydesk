@@ -20,7 +20,7 @@ The order and the tests for each milestone are in 06-build-plan.md.
 | M6 Live view | Built, waiting for the tests on a real PC | Live view (S03) with the wall, real video of one PC, "Watch 4 at once", the question at 4:30, fresh screenshots when video can't connect, and the Screenshot and Record buttons, within 2% of the prototype at 1,280 px, light and dark. In the tests a browser page plays the PC and sends real video (WebRTC). Tests 1 to 4 and 6 pass there. The Windows program listens for the wake-up, films the screen with Windows' own H.264 encoder and answers the browser itself. A trial on GitHub's Windows machine shows its real desktop in Chrome, Edge and Firefox, renews the connection while it runs, and sends fresh screenshots. Test 5 passes: a wake-up makes the program check in, at most once every 2 seconds, and what stands in it is never read. What only a real PC can prove is listed below. |
 | M7 Offline store and removal | Built, waiting for the tests on a real PC | Uninstall requests (S16) with the approver's code by email, the alert, bell and email for every try, the command to the PC, and the PC's goodbye, within 2% of the prototype at 1,280 px, light and dark. One PC shows how much of its 7 days a PC keeps. Tests 3 to 5 pass with a made-up PC. The Windows program keeps its work for 7 days, encrypted, drops the oldest screenshots first, and tells the site how old the oldest thing is. Its uninstall window asks for an approver and the code. Without an approval nobody can uninstall it, not even an administrator, and with one it sends what it still has, says goodbye and removes itself. A trial on GitHub's Windows machine does all of that, also a stretch without internet. What only a real PC can prove is listed below. |
 | M8 Console sign-in and customers | Done | The console opens at its own address only: sign-in in three steps, set-up of a Product Admin, customers, plans, renewals, invoices and payments, prices, usage, activity and backup codes. Changes ask for the second step again. A customer can be locked, and its people then see the locked page (S78), which is within 2% of the prototype at 1,280 px, light and dark. All of it is tested with a made-up Product Admin. |
-| M9 Seats, lock, banners, support access, updates | Done | Seat requests from Subscription (S51), All PCs and One PC, answered in the console. A PC beyond the paid seats waits and records nothing. Reminders for an unpaid invoice, the lock after 7 days and the end of recording 15 days later run by themselves. Banners, support access for 24 hours (S68) and staged updates are built, with their console pages. The screens are within 2% of the prototype at 1,280 px, light and dark; on a phone each part without a button is. The Windows program doesn't install updates yet, and support can't open screenshots or recordings yet: the console's page says so. |
+| M9 Seats, lock, banners, support access, updates | Built, the update waits for the tests on a real PC | Seat requests from Subscription (S51), All PCs and One PC, answered in the console. A PC beyond the paid seats waits and records nothing. Reminders for an unpaid invoice, the lock after 7 days and the end of recording 15 days later run by themselves. Banners, support access for 24 hours (S68) and staged updates are built, with their console pages. The screens are within 2% of the prototype at 1,280 px, light and dark; on a phone each part without a button is. The Windows program gets a newer version of itself, installs only the file with the right fingerprint, and goes back to the one before when the new one doesn't work; tried on GitHub's Windows machine. Support can't open screenshots or recordings yet: the console's page says so. |
 | M10 Productivity lists and company choices | Done | Productivity Profiles (S59) with the company's list, a list for each team that wants one, and import from Excel or CSV; Company Defaults (S63) with idle time, rounding, what managers see and the Private time limit. A changed list judges every day that is shown again, the newest first. Discarding idle time and rounding hold from the day they are chosen. Both pages are within 2% of the prototype at 1,280 px, light and dark. The clipboard and location switches came with M14 |
 | M11 Shifts and breaks | Done | Shifts and Breaks (S73): shifts for each team and one break policy for the company. A day follows the permitted shift that starts nearest its first activity, overnight work counts on the day it began, and what lies outside the shift is told apart. Lunch is learned for each place from 30 days of away time. A day with too much break gives the reporting manager one alert, kept for the daily digest. The plan's tests pass, with the edges between days among them. The page is within 2% of the prototype at 1,280 px, light and dark. The digest email itself comes with the notifications milestone and the email keys |
 | M12 Monitor home, boards and My Day | Done | Yesterday's summary (S01), which is the first page of everyone who monitors, Working now (S02), the pages of a location and of an area (S15) with their menu, and My Day (S41) for people in Interactive mode. The board looks for news each minute, and keeps what it had while the connection is away. A manager sees their teams and scope only, tested. For 10,000 people each page answers within half a second. The pages are within 2% of the prototype at 1,280 px, light and dark, and hold on a phone. The summary shows yesterday's open flags of the task-vs-activity check. |
@@ -52,7 +52,6 @@ Outside services or keys that are missing. Each is built and tested against a st
 | `ZOHO_CPAAS_EMAIL_KEY`, `EMAIL_API_URL`, `EMAIL_FROM` | The tests send to a stand-in. On the live site no code arrives until these exist | M0.4: invitations and codes. M0.5: emailed second steps and hand-over codes. Until then a second step needs an authenticator app |
 | The same email keys, for the console | The tests send the console's code to a stand-in. On the live site its last sign-in step can't be passed until the keys exist, and nothing takes its place | M8: signing in to the console |
 | The same email keys, for seats, invoices and updates | The tests send to a stand-in. On the live site these emails wait. One that is 2 days old by the time the keys exist is dropped | M9: seat requests, invoice reminders, the lock and stopped updates |
-| The part of the Windows program that gets and installs an update | Tests answer as PCs would. The agreed message is in device-messages.md | M9: staged updates |
 | A real Product Admin | A made-up one, in the tests only. The owner sets up their own from a private link | M8: using the console |
 | `SEND_EMAIL_HOOK_SECRET` | Not needed: DayDesk sends every code itself | None |
 | The same email keys, for every other message | The tests send to a stand-in. On the live site they wait up to 2 days, and the bell has them all | M15: messages |
@@ -65,11 +64,18 @@ Outside services or keys that are missing. Each is built and tested against a st
 | The video relay and the wake-up channel | In the tests the browser and the PC reach each other directly, and a stand-in wakes the PC. The program's connection through a relay is tested with a relay on the same machine. The site's calls to both services are tested against made-up answers. The live site has the keys | M6 |
 | A certificate to sign the Windows program | The program is unsigned. It is for internal trials only | M1; signing is needed before the pilot |
 
+## Passed on a real PC
+
+Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone is finished once nothing of it is left in the list below.
+
+| Date | Version | What passed |
+|---|---|---|
+| 23 December 2026 | 0.1.2 | The installer from Download installer opened on the PC and joined the live site with its company code within 2 minutes. The notice was confirmed once and is on record. Activity, screenshots, a recording and a live view each arrived. |
+| 24 December 2026 | 0.1.5 | A newer installer over an older one: the same PC, key, person and notice, no second PC, no stop reported, and it went on recording. |
+
 ## Still to be tested on a real PC
 
-- M1: Download installer on All PCs gives a file that Windows opens after its warning about an unknown program. The program isn't signed yet (DC-4).
 - M1: after Cancel key, that PC stops recording within a minute, and DayDesk is uninstalled there without a code.
-- M1: install with a company code against the live site. The PC shows as Unassigned within 2 minutes.
 - M1: a stop on that PC appears on One PC, with one alert.
 - M1: the clock set 12 minutes off shows as flagged on One PC.
 - M1: the program starts again by itself after Windows restarts, and that isn't reported as a stop.
@@ -162,8 +168,11 @@ Outside services or keys that are missing. Each is built and tested against a st
 - M19: one press of a key within the 30 minutes means no flag, and nothing says which key it was.
 - M19: input that is too regular during Private time, or on an account that isn't recorded, is never sent.
 - M9: a PC set up beyond the paid seats records nothing, and starts within a minute of a seat becoming free.
-- M9: a PC that is told to update gets the file, checks its fingerprint, installs it and reports the new version within 10 minutes. This part of the program isn't built yet.
+- M9: a PC that is told to update gets the file, checks its fingerprint, installs it and reports the new version within 10 minutes, with nothing to see on the PC and no stop reported.
 - M9: a program whose file has the wrong fingerprint isn't installed.
+- M9: an update while the PC sleeps, is shut down or loses its internet in the middle ends with a program that runs, the old or the new one.
+- M9: a new version that starts but never reaches the site, and one that can't start while Windows is started again, both end with the version before. The first takes 17 minutes, which is too long for the trial on GitHub's machine; its decision is tested on its own.
+- M9: an update with Microsoft Defender switched on. It is off on GitHub's machine.
 
 ## Needed before the pilot
 

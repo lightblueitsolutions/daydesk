@@ -2,6 +2,8 @@
 // Usage: StandInServer <port> <log file> [minutes the PC clock should look wrong by] [answers file]
 // The answers file is read at each check-in: { "settings": { "version": 2, ... }, "commands": [ ... ] }. Without it
 // the PC is Unassigned. Pictures and clips are kept in the folder "files" beside the log file.
+// A newer version of the program stands in the folder "programs" beside the log file, such as 0.2.0.exe. With
+// "silentFor": "0.2.0" in the answers file, that version gets no answer to its check-ins.
 // The page /viewer watches the PC live, as the site's page does. What it saw stands in the log as /viewer/said.
 using System.Globalization;
 using System.Net;
@@ -15,6 +17,7 @@ var answers = args.Length > 3 ? args[3] : null;
 const string DemoKey = "demo-device-key-not-real";
 
 var files = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(log))!, "files")).FullName;
+var programs = Path.Combine(Path.GetDirectoryName(files)!, "programs");
 var done = new HashSet<string>();
 
 var writing = new SemaphoreSlim(1, 1);
@@ -51,6 +54,12 @@ async Task AnswerAsync(HttpListenerContext context)
         return;
     }
 
+    if (context.Request.Url!.AbsolutePath.StartsWith("/programs/", StringComparison.Ordinal))
+    {
+        await SendProgramAsync(context);
+        return;
+    }
+
     if (context.Request.Url!.AbsolutePath == "/blocked")
     {
         // A page as the site's own, for the tab of a blocked site.
@@ -74,7 +83,7 @@ async Task AnswerAsync(HttpListenerContext context)
         {
             ["serverTime"] = DateTimeOffset.UtcNow.AddMinutes(-minutesOff).ToString("O"),
             ["settings"] = SettingsFor((int?)body?["settingsVersion"]),
-            ["commands"] = Commands(),
+            ["commands"] = Commands((string?)body?["programVersion"]),
             ["wakeChannel"] = LiveStandIn.Channel,
             ["wakeAddress"] = live.WakeAddress,
         },
@@ -102,6 +111,11 @@ async Task AnswerAsync(HttpListenerContext context)
             ["type"] = "image/webp",
             ["picture"] = $"http://localhost:{port}/files/{IdIn(body)}.webp",
         },
+        "/api/device/update-link" => new JsonObject
+        {
+            ["file"] = $"http://localhost:{port}/programs/{Version.Parse((string)body!["version"]!)}.exe",
+            ["bytes"] = new FileInfo(Path.Combine(programs, $"{Version.Parse((string)body!["version"]!)}.exe")).Length,
+        },
         "/api/device/media-done" => new JsonObject { ["saved"] = done.Add(IdIn(body)) || true },
         _ => new JsonObject { ["accepted"] = true },
     };
@@ -114,6 +128,13 @@ async Task AnswerAsync(HttpListenerContext context)
         ["body"] = body,
     };
     await WriteAsync(line);
+
+    if (path == "/api/device/check-in" && (string?)Answers()?["silentFor"] is { } silent && silent == (string?)body?["programVersion"])
+    {
+        context.Response.StatusCode = 503;
+        context.Response.Close();
+        return;
+    }
 
     context.Response.StatusCode = allowed ? 200 : 401;
     context.Response.ContentType = "application/json";
@@ -161,10 +182,10 @@ async Task KeepFileAsync(HttpListenerContext context)
 }
 
 // As on the site: what has arrived isn't asked for again.
-JsonArray Commands()
+JsonArray Commands(string? programVersion)
 {
-    JsonArray commands = answers is not null && File.Exists(answers) && JsonNode.Parse(File.ReadAllText(answers))!["commands"] is JsonArray all
-        ? [.. all.Where(c => !done.Contains((string)c!["id"]!)).Select(c => c!.DeepClone())]
+    JsonArray commands = Answers()?["commands"] is JsonArray all
+        ? [.. all.Where(c => (string?)c!["name"] == "update" ? (string?)c["version"] != programVersion : !done.Contains((string)c!["id"]!)).Select(c => c!.DeepClone())]
         : [];
     foreach (var command in new[] { live.Command(), removal.Command() })
     {
@@ -177,10 +198,35 @@ JsonArray Commands()
     return commands;
 }
 
+JsonNode? Answers() => answers is not null && File.Exists(answers) ? JsonNode.Parse(File.ReadAllText(answers)) : null;
+
 JsonNode? SettingsFor(int? held)
 {
-    var settings = answers is not null && File.Exists(answers)
-        ? JsonNode.Parse(File.ReadAllText(answers))!["settings"]!.DeepClone()
+    var settings = Answers() is { } told
+        ? told["settings"]!.DeepClone()
         : new JsonObject { ["version"] = 1, ["record"] = false };
     return (int?)settings["version"] == held ? null : settings;
+}
+
+// As the file store does, also from the middle of a file.
+async Task SendProgramAsync(HttpListenerContext context)
+{
+    await using var file = File.OpenRead(Path.Combine(programs, Path.GetFileName(context.Request.Url!.AbsolutePath)));
+    if (context.Request.Headers["Range"] is { } range)
+    {
+        file.Position = long.Parse(range["bytes=".Length..].TrimEnd('-'), CultureInfo.InvariantCulture);
+        context.Response.StatusCode = 206;
+    }
+
+    await WriteAsync(new JsonObject
+    {
+        ["at"] = DateTime.UtcNow.ToString("O"),
+        ["path"] = "/programs",
+        ["allowed"] = true,
+        ["from"] = file.Position,
+        ["showedTheKey"] = context.Request.Headers["Authorization"] is not null,
+    });
+    context.Response.ContentLength64 = file.Length - file.Position;
+    await file.CopyToAsync(context.Response.OutputStream);
+    context.Response.Close();
 }
