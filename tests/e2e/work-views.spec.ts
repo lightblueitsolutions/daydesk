@@ -54,11 +54,13 @@ test("a card moves with the keyboard, and goes back when the move is refused", a
   await page.keyboard.press("Tab");
   await expect(status).toBeFocused();
   expect((await status.boundingBox())!.height).toBeGreaterThan(20);
-  const answer = page.waitForResponse((response) => response.request().method() === "POST");
   await page.keyboard.press("ArrowDown");
   await toast(page, "TSK-0001 → In progress");
   // The answer also brings the page as it is now. It has to be complete before the task goes to someone else.
-  await (await answer).finished();
+  // The page itself says when it is: the browser lists an answer only once all of it has come.
+  await expect
+    .poll(() => page.evaluate(() => performance.getEntriesByName(`${location.origin}/work-tasks`, "resource").length))
+    .toBe(1);
   await expect(column(page, "In progress")).toContainText("Renew the internet plan");
 
   // Someone gives the task to another person while this page is open.
