@@ -1,19 +1,28 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import {
   clockMinutesOff,
   daysOffline,
+  filterOf,
+  hardwareWords,
   isOnline,
   lastSeen,
-  matches,
   pcNumber,
+  noticeInAccount,
+  noticeOf,
+  shortName,
+  tellApart,
   startOfDay,
   stateOf,
   whenOf,
+  type Account,
+  type Hardware,
   type Pc,
+  type PcPage,
 } from "@/modules/pcs/pc";
 
 const at = whenOf("2026-12-22T11:40:00+05:30", "Asia/Kolkata");
 const pc = (change: Partial<Pc> = {}): Pc => ({
+  id: "one",
   number: "PC-001",
   windowsName: "TEST-01",
   programVersion: "0.1.0",
@@ -25,6 +34,9 @@ const pc = (change: Partial<Pc> = {}): Pc => ({
   area: "Sales",
   lastSeenAt: "2026-12-22T11:39:30+05:30",
   clockOffsetSeconds: 0,
+  accountCount: 0,
+  unmatched: 0,
+  doing: null,
   ...change,
 });
 const seen = (time: string | null) => pc({ lastSeenAt: time });
@@ -87,18 +99,142 @@ describe("a PC's number in an address", () => {
   });
 });
 
-describe("the filters", () => {
-  const offline = seen("2026-12-19T18:52:00+05:30");
-  const joined = pc({ seat: "unassigned", use: null, ownership: null, person: null, location: null, area: null });
-  const waiting = pc({ seat: "waiting", use: "shared", person: null });
-  it.each([
-    ["all", [true, true, true]],
-    ["personal", [true, false, false]],
-    ["shared", [false, false, true]],
-    ["unassigned", [false, true, false]],
-    ["waiting", [false, false, true]],
-    ["offline", [true, false, false]],
-  ] as const)("%s", (filter, expected) => {
-    expect([offline, joined, waiting].map((one) => matches(one, filter, at))).toEqual(expected);
+describe("the address of the list", () => {
+  it.each(["offline", "multi_user"])("knows %s", (filter) => expect(filterOf(filter)).toBe(filter));
+  it.each([undefined, "", "everything", ["offline", "shared"]])("takes %s as all", (asked) =>
+    expect(filterOf(asked)).toBe("all"),
+  );
+});
+
+describe("what a PC in contact does", () => {
+  const doing = (change: Partial<Pc>) => stateOf(pc(change), at);
+  it("is idle, or outside the work account of someone's own PC", () => {
+    expect(doing({ doing: "idle" })).toEqual(["warning", "Idle"]);
+    expect(doing({ doing: "not_in_account" })).toEqual(["offline", "Not in work account"]);
+    expect(doing({ doing: "idle", lastSeenAt: "2026-12-22T11:30:00+05:30" })).toEqual(["offline", "Offline"]);
   });
+});
+
+describe("a Windows account's name", () => {
+  const all = ["DEMO\\asha", "HOME\\ravi", "WORK\\Ravi", "temp"].map((name) => ({ name }));
+  it("is short, unless two accounts would look the same", () => {
+    expect(all.map(({ name }) => shortName(name, all))).toEqual(["asha", "HOME\\ravi", "WORK\\Ravi", "temp"]);
+  });
+});
+
+describe("the hardware in words", () => {
+  const nothing: Hardware = {
+    windows: "Windows 11 Pro 23H2",
+    make: null,
+    model: null,
+    processor: null,
+    memoryMb: null,
+    disks: null,
+    graphics: null,
+    displays: null,
+    changedAt: null,
+  };
+  it("counts equal displays together, and names every disk", () => {
+    const small = { inches: 24, width: 1920, height: 1080 };
+    expect(
+      hardwareWords({
+        ...nothing,
+        make: "HP",
+        model: "ProDesk 400 G9",
+        memoryMb: 8078,
+        disks: [
+          { gb: 256, kind: "SSD" },
+          { gb: 1024, kind: "HDD" },
+          { gb: 2000, kind: "HDD" },
+        ],
+        displays: [small, { inches: null, width: 2560, height: 1440 }, small],
+      }),
+    ).toMatchObject({
+      "Make, model": "HP ProDesk 400 G9",
+      RAM: "8 GB",
+      Disks: "256 GB SSD + 1 TB HDD + 2 TB HDD",
+      Displays: '2 × 24" 1920×1080 + 1 × 2560×1440',
+    });
+  });
+  it("leaves out what the PC couldn't read about a disk or a display", () => {
+    const words = hardwareWords({
+      ...nothing,
+      disks: [
+        { gb: 512, kind: null },
+        { gb: null, kind: "SSD" },
+      ],
+      displays: [{ inches: null, width: null, height: null }],
+    });
+    expect(words).toMatchObject({ Disks: "512 GB + SSD", Displays: "—" });
+  });
+  it("has a dash for what the PC didn't say", () => {
+    const { Windows, ...rest } = hardwareWords(nothing);
+    expect(Windows).toBe("Windows 11 Pro 23H2");
+    expect(new Set(Object.values(rest))).toEqual(new Set(["—"]));
+  });
+});
+
+describe("the monitoring notice of a PC", () => {
+  const confirmed = "2026-12-21T09:12:00+05:30";
+  const account = (change: Partial<Account> = {}): Account => ({
+    id: "account",
+    name: "someone",
+    work: false,
+    personId: null,
+    person: null,
+    mode: null,
+    ownMode: false,
+    monitored: null,
+    inUse: false,
+    noticeAt: null,
+    ...change,
+  });
+  const page = (change: Partial<PcPage> = {}): PcPage => ({
+    ...pc(),
+    areaId: null,
+    personId: "person",
+    personNumber: "40000000",
+    personMonitored: true,
+    mode: "background",
+    signedIn: null,
+    stopsToday: 0,
+    noticeAt: null,
+    accounts: [],
+    hardware: null,
+    ...change,
+  });
+  it("is confirmed or not for the person of a Personal PC, and not due for one who isn't monitored", () => {
+    expect(noticeOf(page(), at)).toBe("Not confirmed yet");
+    expect(noticeOf(page({ noticeAt: confirmed }), at)).toBe("Confirmed 21 Dec 09:12");
+    expect(noticeOf(page({ personMonitored: false }), at)).toBe("—");
+    expect(noticeOf(page({ seat: "waiting" }), at)).toBe("—");
+  });
+  it("counts the accounts of a Shared PC, so that one doesn't speak for all", () => {
+    const shared = (...accounts: Account[]) => noticeOf(page({ use: "shared", personMonitored: null, accounts }), at);
+    expect(shared()).toBe("Not confirmed yet");
+    expect(shared(account({ noticeAt: confirmed }))).toBe("Confirmed 21 Dec 09:12");
+    expect(shared(account({ noticeAt: confirmed }), account())).toBe("Confirmed in 1 of 2 accounts");
+  });
+  it("is asked for in an unmatched account of the company's PC, not on an employee's own", () => {
+    const multi = page({ use: "multi_user" });
+    expect(noticeOf(multi, at)).toBe("Per account");
+    expect(noticeInAccount(multi, account(), at)).toBe("Not confirmed yet");
+    expect(noticeInAccount({ ...multi, ownership: "employee" }, account(), at)).toBe("—");
+    expect(noticeInAccount(multi, account({ monitored: false }), at)).toBe("—");
+  });
+});
+
+test("two people with the same name get their User ID beside it", () => {
+  const people = ["1 Asha Test", "2 Ravi Test", "3 Asha Test"].map((words) => ({
+    id: words[0]!,
+    number: `4000000${words[0]}`,
+    name: words.slice(2),
+    monitored: true,
+    mode: "background" as const,
+  }));
+  expect(tellApart(people).map(({ name }) => name)).toEqual([
+    "Asha Test · 40000001",
+    "Ravi Test",
+    "Asha Test · 40000003",
+  ]);
 });

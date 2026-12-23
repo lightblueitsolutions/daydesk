@@ -45,7 +45,7 @@ export async function run<T>(caller: Caller, name: string, values: Record<string
   return answered<T>(caller.rpc(name, values), name);
 }
 
-type Answer = { data: unknown; error: { message: string } | null; status: number };
+type Answer = { data: unknown; error: { message: string; details?: string | null } | null; status: number };
 
 /** Reads rows, for 10 seconds at most. The database leaves out what the person may not see. */
 export const read = <T>(rows: PromiseLike<Answer>) => answered<T>(rows, "read");
@@ -54,7 +54,7 @@ async function answered<T>(question: PromiseLike<Answer>, name: string) {
   const answer = await within(10_000, question);
   if (!answer) throw new DatabaseRefusal("no answer in time", name, 0);
   const { data, error, status } = answer;
-  if (error) throw new DatabaseRefusal(error.message, name, status);
+  if (error) throw new DatabaseRefusal(error.message, name, status, error.details ?? undefined);
   return data as T;
 }
 
@@ -64,6 +64,8 @@ export class DatabaseRefusal extends Error {
     called: string,
     /** 0 when the database couldn't be reached. */
     readonly status: number,
+    /** Which value was refused, when the function says so. */
+    readonly detail?: string,
   ) {
     super(`${called}: ${code}`);
     this.name = "DatabaseRefusal";

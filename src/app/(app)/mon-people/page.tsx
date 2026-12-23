@@ -8,6 +8,7 @@ import { PeopleList } from "@/modules/activity/people";
 import { getMe } from "@/modules/me/data";
 import { firstPage } from "@/modules/sign-in/addresses";
 import { NotFound } from "@/ui/not-found";
+import { pageOf } from "@/ui/pager";
 import { LoadingState } from "@/ui/states";
 
 export const metadata: Metadata = { title: "People" };
@@ -21,7 +22,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
   const today = dateIn(me.time_zone);
   const day = chosenDay(asked.day, today);
   const find = typeof asked.find === "string" ? asked.find.slice(0, 100) : "";
-  const page = Math.min(Number(/^\d{1,6}$/.exec(String(asked.page))?.[0] ?? 1) || 1, 100_000);
+  const page = pageOf(asked.page);
   return (
     <>
       <PeopleHead actions={<DayPicker day={day} today={today} />} />

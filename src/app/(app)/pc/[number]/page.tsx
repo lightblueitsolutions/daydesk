@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getMe } from "@/modules/me/data";
-import { getPc } from "@/modules/pcs/data";
-
+import { getChoices, getPc } from "@/modules/pcs/data";
 import { OnePc } from "@/modules/pcs/one";
 import { backToAllPcs, mayOpenPcs, pcNumber } from "@/modules/pcs/pc";
 import { firstPage } from "@/modules/sign-in/addresses";
@@ -33,12 +32,15 @@ export default async function OnePcPage({ params }: Props) {
         </>
       }
     >
-      <One number={number} timeZone={me.time_zone} />
+      <One number={number} timeZone={me.time_zone} maySetUp={me.rights.includes("pcs.manage")} />
     </Suspense>
   );
 }
 
-async function One({ number, timeZone }: { number: string; timeZone: string }) {
-  const found = await getPc(number, timeZone);
-  return found ? <OnePc {...found} /> : <NotFound home={backToAllPcs.href} />;
+async function One(props: { number: string; timeZone: string; maySetUp: boolean }) {
+  const [found, choices] = await Promise.all([
+    getPc(props.number, props.timeZone),
+    props.maySetUp ? getChoices() : null,
+  ]);
+  return found ? <OnePc {...found} choices={choices} /> : <NotFound home={backToAllPcs.href} />;
 }

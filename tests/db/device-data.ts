@@ -50,9 +50,11 @@ export const upload = (query: Query, pc: string, sent: Sent) =>
   });
 /** A Windows account that has signed in on a PC, matched to a person or not. */
 export const account = async (query: Query, a: Customer, pc: string, name: string, person?: Person, isWork = false) => {
-  await query(
-    "insert into public.pc_accounts (entity_id, pc_id, name, fingerprint, person_id, is_work_account) values ($1, $2, $3, $4, $5, $6)",
+  const [made] = await query<{ id: string }>(
+    `insert into public.pc_accounts (entity_id, pc_id, name, fingerprint, person_id, is_work_account)
+     values ($1, $2, $3, $4, $5, $6) returning id`,
     [a.id, pc, name, printOf(name), person?.id ?? null, isWork],
   );
   await query("update public.pc_assignments set starts_at = now() - interval '30 days' where pc_id = $1", [pc]);
+  return made!.id;
 };

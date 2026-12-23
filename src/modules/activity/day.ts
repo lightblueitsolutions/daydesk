@@ -63,7 +63,7 @@ export type PersonDay = Omit<Listed, "pcs" | "now"> & {
   week: { day: string; worked: number | null; productive: number | null }[];
 };
 
-export const modeWords = { background: "Background", interactive: "Interactive" };
+export { modeWords } from "@/modules/pcs/pc";
 export const verdictWords = { productive: "Productive", neutral: "Neutral", unproductive: "Unproductive" };
 export const nowWords: Record<Now, [Mark, string]> = {
   working: ["success", "Working"],

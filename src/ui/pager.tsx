@@ -1,5 +1,8 @@
 import { Button, ButtonLink } from "./button";
 
+/** The page that an address asks for. Anything else is the first one. */
+export const pageOf = (asked: unknown) => Math.max(1, Number(/^\d{1,6}$/.exec(String(asked))?.[0] ?? 1));
+
 /** Previous and Next under a list that has more than one page. */
 export function Pager(props: { page: number; size: number; total: number; address: (page: number) => string }) {
   const { page, size, total, address } = props;

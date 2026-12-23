@@ -1,45 +1,49 @@
 "use client";
 
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useOptimistic, useTransition } from "react";
 import { count } from "@/lib/formats";
 import { useTerms } from "@/modules/words/context";
 import { Chips } from "@/ui/chips";
 import { Icon } from "@/ui/icon";
 import { Badge, Tag } from "@/ui/marks";
 import { Panel } from "@/ui/page";
+import { Pager } from "@/ui/pager";
 import { EmptyState } from "@/ui/states";
 import { Table } from "@/ui/table";
 import {
   clockMinutesOff,
   filters,
   lastSeen,
-  matches,
   ownershipWords,
+  pcsOnAPage,
   stateOf,
   usedAs,
   type Filter,
   type Pc,
+  type PcsPage,
   type When,
 } from "./pc";
 
-/** Every PC the person may see, in the order given, with one panel for each location. */
-export function PcList({ pcs, when, mayInstall }: { pcs: Pc[]; when: When; mayInstall: boolean }) {
-  const [filter, setFilter] = useState<Filter>("all");
+const address = (show: Filter, page = 1) =>
+  `/mon-pcs${show === "all" && page === 1 ? "" : `?${new URLSearchParams({ show, page: `${page}` })}`}`;
+
+type Props = { list: PcsPage; show: Filter; page: number; when: When; mayInstall: boolean };
+
+/** A page of the PCs the person may see, with one panel for each location. */
+export function PcList({ list, show, page, when, mayInstall }: Props) {
+  const router = useRouter();
   const { area } = useTerms();
-  if (!pcs.length)
+  const [filter, choose] = useOptimistic(show);
+  const [, start] = useTransition();
+  const { waiting } = list;
+  if (!list.all)
     return (
       <EmptyState
         text={mayInstall ? "No PCs yet. Download the program and install it on a PC." : "No PCs to show yet."}
       />
     );
 
-  const waiting = pcs.filter((pc) => pc.seat === "waiting").length;
-  const shown = pcs.filter((pc) => matches(pc, filter, when));
-  const placeOf = (pc: Pc) => pc.location ?? "Unassigned";
-  const panels = [...new Set(shown.map(placeOf))].map((place) => ({
-    place,
-    there: shown.filter((pc) => placeOf(pc) === place),
-  }));
   return (
     <div className="stack">
       {waiting > 0 && (
@@ -51,11 +55,21 @@ export function PcList({ pcs, when, mayInstall }: { pcs: Pc[]; when: When; mayIn
           </span>
         </div>
       )}
-      <Chips label="Show" options={filters} chosen={filter} choose={setFilter} />
-      {panels.map(({ place, there }) => (
-        <Panel key={place} title={`${place} · ${count(there.length, "PC")}`} flush>
+      <Chips
+        label="Show"
+        options={filters}
+        chosen={filter}
+        choose={(next) =>
+          start(() => {
+            choose(next);
+            router.replace(address(next), { scroll: false });
+          })
+        }
+      />
+      {list.places.map(({ location, count: there, pcs }) => (
+        <Panel key={location} title={`${location ?? "Unassigned"} · ${count(there, "PC")}`} flush>
           <Table
-            rows={there}
+            rows={pcs}
             rowKey={(pc) => pc.number}
             href={(pc) => `/pc-${pc.number}`}
             empty="Nothing to show."
@@ -92,7 +106,12 @@ export function PcList({ pcs, when, mayInstall }: { pcs: Pc[]; when: When; mayIn
           />
         </Panel>
       ))}
-      {!shown.length && (
+      {(list.found > pcsOnAPage || page > 1) && (
+        <div className="card">
+          <Pager page={page} size={pcsOnAPage} total={list.found} address={(other) => address(show, other)} />
+        </div>
+      )}
+      {!list.found && (
         <div className="card">
           <div className="empty">No PCs match this filter.</div>
         </div>
@@ -115,5 +134,17 @@ function ownership({ ownership }: Pc) {
 function who(pc: Pc) {
   if (pc.seat === "unassigned") return <Badge kind="warning">Unassigned</Badge>;
   if (pc.use === "shared") return <span className="subtle">Credited to the PC</span>;
+  if (pc.use === "multi_user")
+    return (
+      <>
+        {pc.accountCount ? count(pc.accountCount, "account") : "—"}
+        {pc.unmatched > 0 && (
+          <>
+            {" · "}
+            <Badge kind="warning">Not matched</Badge>
+          </>
+        )}
+      </>
+    );
   return pc.person ?? "—";
 }

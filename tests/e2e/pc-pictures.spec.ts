@@ -1,12 +1,5 @@
 import { expect, test, type Browser } from "@playwright/test";
-import {
-  expectSamePart,
-  expectSamePicture,
-  expectSameWords,
-  openPrototype,
-  openScene,
-  type Theme,
-} from "../pictures/compare";
+import { expectSamePicture, expectSameWords, openPrototype, openScene, type Theme } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
 
 // Tall enough for the four locations and the whole menu.
@@ -14,33 +7,69 @@ const desktop = { width: 1280, height: 1800 };
 const phone = { width: 360, height: 740 };
 
 /**
- * The prototype without what later milestones add: seats and prices, the download, set-up, the offline store, and the
- * sample PCs' idle time and Windows accounts, and the promise to keep 7 days on the PC (M6). A PC that isn't set up has no use or owner yet.
+ * The prototype without what later milestones add: seats and prices (M9), the download, screenshots (M5), the offline
+ * store and the promise to keep 7 days on the PC (M6), networks and captures. A PC that isn't set up has no use, owner
+ * or person yet. With what the prototype doesn't have: the monitoring notice, which 06-build-plan.md M2 asks for.
  */
 async function openPrototypePage(browser: Browser, address: string, options: { theme: Theme; state?: string }) {
   const page = await openPrototype(browser, address, { ...options, viewport: desktop });
   await page.evaluate(() => {
+    const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
+    const isList = location.hash === "#mon-pcs";
     const line = document.querySelector(".page-head .muted");
-    if (location.hash === "#mon-pcs" && line) line.textContent = "Every PC, one panel per location.";
-    for (const button of document.querySelectorAll(".page-head .btn, .stack .ban .btn, .empty .btn")) button.remove();
-    for (const name of document.querySelectorAll(".kv dt"))
-      if (name.textContent === "Offline store") {
-        name.nextElementSibling?.remove();
-        name.remove();
-      }
-    const online = [...document.querySelectorAll("td .badge.success")].find((badge) => badge.textContent === "Online");
-    for (const badge of document.querySelectorAll("td .badge"))
-      if (["Idle", "Not in work account"].includes(badge.textContent ?? "")) badge.replaceWith(online!.cloneNode(true));
-    for (const row of document.querySelectorAll(".t tbody tr")) {
+    if (isList && line) line.textContent = "Every PC, one panel per location.";
+    for (const button of all(".page-head .btn, .stack .ban .btn, .empty .btn"))
+      if (isList || /seats/.test(button.textContent!)) button.remove();
+
+    const facts = new Map(all(".kv dt").map((name) => [name.textContent!, name]));
+    const set = (name: string, value: string) => (facts.get(name)!.nextElementSibling!.innerHTML = value);
+    for (const name of ["Offline store", "Screenshots"]) {
+      facts.get(name)?.nextElementSibling?.remove();
+      facts.get(name)?.remove();
+    }
+    const mode = facts.get("Mode");
+    if (mode) {
+      const each = facts.get("PC use")!.nextElementSibling!.textContent === "Multi-user";
+      const waiting = /Waiting|Unassigned/.test(document.querySelector(".stack > .ban")?.textContent ?? "");
+      const notice = document.createElement("dt");
+      notice.textContent = "Notice";
+      const value = document.createElement("dd");
+      value.textContent = each ? "Per account" : waiting ? "—" : "Not confirmed yet";
+      mode.nextElementSibling!.after(notice, value);
+    }
+    all(".stack > .grid.g2").forEach((later) => later.remove());
+    if (/Offline/.test(document.querySelector(".page-head .badge")?.textContent ?? ""))
+      set("Signed in now", facts.get("Signed in now")!.nextElementSibling!.innerHTML.replace(/^[^<]*/, "— "));
+    if (location.hash === "#pc-PC-028") {
+      line?.remove();
+      for (const name of ["PC use", "Ownership", "Mode"]) set(name, "—");
+      set("Area", "Front Desk");
+    }
+
+    // A column of buttons has a name that is only read aloud.
+    for (const head of all("th:empty")) head.innerHTML = '<span class="sr">Actions</span>';
+    for (const badge of all(".badge")) badge.innerHTML = badge.innerHTML.replace("Unmatched", "Not matched");
+    for (const note of all(".note"))
+      note.textContent = note
+        .textContent!.replace("Unmatched", "Not matched")
+        .replace("are ignored silently", "are ignored")
+        .replace(/ Which features can be limited.*/, "");
+    for (const row of all(".cb > .scroll tr, .cb > table tr")) {
+      if (!/Windows account/.test(row.closest("table")!.textContent!)) break;
+      const now = row.children[3]!;
+      const notice = now.cloneNode() as HTMLElement;
+      notice.textContent = now.tagName === "TH" ? "Notice" : "Not confirmed yet";
+      notice.dataset.l = "Notice";
+      now.after(notice);
+    }
+
+    for (const row of all(".t tbody tr")) {
       const cell = (name: string) => row.querySelector(`[data-l="${name}"]`)!;
-      if (/^\d+ accounts/.test(cell("Who")?.textContent ?? "")) cell("Who").textContent = "—";
       if (cell("Who")?.textContent === "Unassigned") cell("Use").textContent = cell("Ownership").textContent = "—";
     }
-    if (location.hash === "#pc-PC-028") line?.remove();
     // 03-screens.md has the sentence without "Retry.", which the button beside it says.
-    for (const words of document.querySelectorAll(".ban.danger b"))
-      words.textContent = words.textContent!.replace(" Retry.", "");
-    for (const words of document.querySelectorAll(".stack > .ban > span"))
+    for (const words of all(".ban.danger b")) words.textContent = words.textContent!.replace(" Retry.", "");
+    for (const words of all(".stack > .ban > span"))
       if (words.textContent?.startsWith("Offline"))
         words.textContent = words.textContent.replace(" (up to 7 days kept on the PC, encrypted)", "");
   });
@@ -68,7 +97,11 @@ for (const theme of ["light", "dark"] as const) {
 
     for (const [scene, number] of [
       ["clock", "PC-010"],
+      ["multi", "PC-019"],
+      ["multi-own", "PC-018"],
       ["offline", "PC-012"],
+      ["own", "PC-025"],
+      ["shared", "PC-023"],
       ["stopped", "PC-016"],
       ["unassigned", "PC-028"],
       ["waiting", "PC-029"],
@@ -77,20 +110,15 @@ for (const theme of ["light", "dark"] as const) {
         const prototype = await openPrototypePage(browser, `pc-${number}`, { theme });
         await openScene(page, `pc-${scene}`, theme, desktop);
         await expectEasyToUse(page, number);
-        await expectSamePart(page, prototype, "head", ".page-head");
-        // The other panels of the row come with later milestones, so this one stands first and isn't stretched.
-        await prototype.addStyleTag({ content: ".g3{align-items:start}" });
-        const health = "section.card:has(h2:text-is('Health'))";
-        await expectSamePart(page, prototype, "health", health);
-        await expectSameWords(page, prototype, `main.content .page-head, .stack > .ban, ${health}`);
-        if (scene !== "stopped") await expectSamePart(page, prototype, "banner", ".stack > .ban");
+        await expectSamePicture(page, prototype, { page: "main.content", "top bar": "header.topbar" });
+        await expectSameWords(page, prototype, "main.content :is(h1, h2, dt, dd, th, td, .note, .ban, .page-head)");
       });
     }
   });
 }
 
 test("a phone shows each PC as a card, and nothing is cut off", async ({ page }) => {
-  for (const scene of ["pcs", "pcs-empty", "pc-clock", "pc-unassigned"]) {
+  for (const scene of ["pcs", "pcs-empty", "pc-clock", "pc-multi", "pc-own", "pc-unassigned"]) {
     await openScene(page, scene, "light", phone);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), scene).toBe(phone.width);
     await expectEasyToUse(page, scene);

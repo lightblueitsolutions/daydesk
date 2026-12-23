@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { newCustomer, signIn, sql } from "./people";
 
@@ -24,9 +24,13 @@ async function joinPc(request: APIRequestContext, customer: string, pcName: stri
   expect(joined.status()).toBe(200);
   const headers = { Authorization: `Bearer ${((await joined.json()) as { deviceKey: string }).deviceKey}` };
   return {
-    checkIn: async (minutesAhead = 0) => {
+    checkIn: async (minutesAhead = 0, windowsAccount?: string) => {
       const pcClock = new Date(Date.now() + minutesAhead * 60_000).toISOString();
-      const data = { settingsVersion: 0, programVersion: "0.1.0", pcClock };
+      const account = windowsAccount && {
+        name: windowsAccount,
+        fingerprint: createHash("sha256").update(windowsAccount).digest("hex"),
+      };
+      const data = { settingsVersion: 0, programVersion: "0.1.0", pcClock, account };
       expect((await request.post("/api/device/check-in", { headers, data })).status()).toBe(200);
     },
     stopped: async (times: number) => {
@@ -40,6 +44,15 @@ async function joinPc(request: APIRequestContext, customer: string, pcName: stri
     },
   };
 }
+
+/** The customer's PC as it is once an Admin has given it to a person. */
+const setUpFor = (customer: string, person: string) =>
+  sql(
+    `update public.pcs p set seat_state = 'ok', pc_use = 'personal', ownership = 'company', person_id = u.id,
+       location_id = u.home_location_id, area_id = u.area_id
+     from public.users u where u.id = $2 and p.entity_id = $1`,
+    [customer, person],
+  );
 
 test("a PC that joins shows as Unassigned and online, then its wrong clock and its stops", async ({
   page,
@@ -156,9 +169,13 @@ test("PCs that are set up stand under their location with their person, however 
   await signIn(page, owner.username);
   await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
   await page.goto("/mon-pcs");
+  await expect(page.locator("main h2")).toHaveText(["Branch · 1001 PCs"]);
+  await expect(page.getByText("1 to 50 of 1002")).toBeVisible();
+  await page.goto("/mon-pcs?page=21");
   await expect(page.locator("main h2")).toHaveText(["Branch · 1001 PCs", "Head Office · 1 PC"]);
+  await expect(page.getByRole("button", { name: "Next" })).toBeDisabled();
   const row = page.getByRole("row", { name: /PC-001 / });
-  await expect(row).toContainText(/Sales\s*Personal\s*Employee-owned BYOD\s*Meera Test\s*Online/);
+  await expect(row).toContainText(/Sales\s*Personal\s*Employee-owned BYOD\s*Meera Test\s*Not in work account/);
   await page.goto("/pc-PC-001");
   // While the page arrives, its heading waits hidden beside the loading one.
   const head = page.locator(".page-head").filter({ visible: true });
@@ -186,4 +203,116 @@ test("a visitor who isn't signed in is asked to, and then gets the PC they wante
   await page.getByLabel("Password", { exact: true }).fill("Made-up-1");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("PC-001 · WANTED");
+});
+
+test("an Admin sets a new PC up for a person, and then for several", async ({ page, request }) => {
+  const customer = await newCustomer();
+  const admin = await customer.add("admin", { firstName: "Meera" });
+  await customer.add("employee", { firstName: "Karthik" });
+  const pc = await joinPc(request, customer.id, "SALES-01");
+  await pc.checkIn();
+  await signIn(page, admin.username);
+  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await page.goto("/pc-PC-001");
+  await page.getByRole("button", { name: "Set up now" }).click();
+  const setUp = page.getByRole("dialog", { name: "Set up PC-001" });
+
+  // Only what belongs to the choice shows.
+  await expect(setUp.getByLabel("Person")).toBeVisible();
+  await expect(setUp.getByLabel("Area")).toBeHidden();
+  await expect(setUp.getByLabel("Work Windows accounts")).toBeHidden();
+  await setUp.getByRole("button", { name: "Save" }).click();
+  await expect(setUp.getByText("Couldn't save. A Personal PC needs a person.")).toBeVisible();
+  await expect(setUp.getByLabel("Person")).toBeFocused();
+  await setUp.getByLabel("PC use").selectOption("Shared");
+  await expect(setUp.getByLabel("Person")).toBeHidden();
+  await setUp.getByRole("button", { name: "Save" }).click();
+  await expect(setUp.getByText("Choose one from the list.")).toBeVisible();
+  await expect(setUp.getByLabel("Area")).toBeFocused();
+  await setUp.getByLabel("PC use").selectOption("Personal");
+  await setUp.getByLabel("Person").selectOption("Karthik Test");
+  await setUp.getByRole("button", { name: "Save" }).click();
+  await expect(page.locator(".toast.on")).toHaveText("Saved · reaches the PC within 1 minute");
+  await expect(setUp).toBeHidden();
+  const facts = page.locator("section", { has: page.getByRole("heading", { name: "Set-up" }) });
+  await expect(facts).toContainText("Sales (from the person)");
+  await expect(facts.getByRole("link", { name: "Karthik Test" })).toBeVisible();
+  await expect(facts).toContainText("Not confirmed yet");
+  await expect(page.getByText("Unassigned.")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Edit set-up" })).toBeFocused();
+
+  // The program now names the Windows account in use.
+  await pc.checkIn(0, "SALES\\karthik");
+  await page.getByRole("button", { name: "Edit set-up" }).click();
+  await setUp.getByLabel("PC use").selectOption("Multi-user");
+  await setUp.getByRole("button", { name: "Save" }).click();
+  await expect(setUp).toBeHidden();
+  const account = page.getByRole("row", { name: /karthik/ });
+  await expect(account).toContainText("Not matched");
+  await expect(account).toContainText("In use");
+  await account.getByRole("button", { name: "Match karthik" }).click();
+  const match = page.getByRole("dialog", { name: "Match karthik" });
+  await match.getByRole("button", { name: "Save" }).click();
+  await expect(match.getByText("Choose a person.")).toBeVisible();
+  await match.getByLabel("Person").selectOption({ label: "Karthik Test · Interactive" });
+  await match.getByRole("button", { name: "Save" }).click();
+  await expect(page.locator(".toast.on")).toHaveText("karthik matched");
+  await expect(account).toContainText("Karthik Test");
+  await page.getByRole("button", { name: "Edit set-up" }).click();
+  await setUp.getByLabel("PC use").selectOption("Shared");
+  await expect(setUp.getByText("Its Windows accounts will no longer be matched to people.")).toBeVisible();
+  await setUp.getByRole("button", { name: "Cancel" }).click();
+  await setUp.getByRole("button", { name: "Leave without saving" }).click();
+
+  await page.goto("/mon-pcs");
+  await expect(page.getByRole("row", { name: /PC-001/ })).toContainText("1 account");
+});
+
+test("on an employee's own PC the other Windows accounts are forgotten", async ({ page, request }) => {
+  const customer = await newCustomer();
+  const owner = await customer.add("super_admin");
+  const employee = await customer.add("employee", { firstName: "Neha" });
+  await sql("update public.users set is_monitored = false where id = $1", [employee.id]);
+  const pc = await joinPc(request, customer.id, "NEHA-LAPTOP");
+  await setUpFor(customer.id, owner.id);
+  await pc.checkIn(0, "NEHA-LAPTOP\\family");
+  await signIn(page, owner.username);
+  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await page.goto("/pc-PC-001");
+  await expect(page.getByText("NEHA-LAPTOP\\family")).toBeVisible();
+  await page.getByRole("button", { name: "Edit set-up" }).click();
+  const setUp = page.getByRole("dialog", { name: "Set up PC-001" });
+  await setUp.getByLabel("Person").selectOption("Neha Test (not monitored)");
+  await setUp.getByLabel("Ownership").selectOption("Employee-owned");
+  await expect(setUp.getByText("The other Windows accounts and the hardware details")).toBeVisible();
+  await setUp.getByRole("button", { name: "Save" }).click();
+  await expect(setUp.getByText("Choose at least one work account.")).toBeVisible();
+  await setUp.getByLabel("Work Windows accounts").fill("neha.work");
+  await setUp.getByRole("button", { name: "Save" }).click();
+  await expect(page.locator(".toast.on")).toHaveText(
+    "Saved. This person is not monitored, so nothing is recorded for them.",
+  );
+  await expect(page.getByText("Neha Test is not monitored.")).toBeVisible();
+  await expect(page.getByText("neha.work")).toBeVisible();
+  await expect(page.getByText("family")).toHaveCount(0);
+  await expect(page.getByText("Nothing else is collected on an employee-owned PC.")).toHaveCount(0);
+});
+
+test("a Manager sees a PC of their people, without the buttons that change it", async ({ page, request }) => {
+  const customer = await newCustomer();
+  const [manager, member] = [await customer.add("manager"), await customer.add("employee", { firstName: "Karthik" })];
+  await joinPc(request, customer.id, "SALES-01");
+  await setUpFor(customer.id, member.id);
+  await sql(
+    `with team as (insert into public.teams (entity_id, name, manager_id) values ($1, 'Sales', $2) returning id)
+     insert into public.team_members (entity_id, team_id, user_id) select $1, id, $3 from team`,
+    [customer.id, manager.id, member.id],
+  );
+  await signIn(page, manager.username);
+  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await page.goto("/pc-PC-001");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("PC-001 · SALES-01");
+  await expect(page.getByRole("heading", { name: "Hardware inventory" })).toBeVisible();
+  await expect(page.getByText("Hardware details not received yet.")).toBeVisible();
+  await expect(page.locator("main").getByRole("button")).toHaveCount(0);
 });

@@ -1,4 +1,4 @@
-import { whenOf, type Pc } from "@/modules/pcs/pc";
+import { whenOf, type Account, type Hardware, type Pc, type PcPage, type PcsPage } from "@/modules/pcs/pc";
 
 /** The prototype's moment, and its 30 PCs as Demo Exports has them in the database. */
 export const demoNow = whenOf("2026-12-22T11:40:00+05:30", "Asia/Kolkata");
@@ -38,8 +38,13 @@ const listed: Listed[] = [
 ];
 
 const different: Record<string, Partial<Pc>> = {
+  "PC-008": { doing: "idle" },
   "PC-010": { clockOffsetSeconds: 720 },
   "PC-012": { lastSeenAt: "2026-12-19T18:52:00+05:30" },
+  "PC-018": { accountCount: 2 },
+  "PC-019": { accountCount: 4, unmatched: 1 },
+  "PC-025": { doing: "not_in_account" },
+  "PC-027": { doing: "idle" },
   "PC-028": { seat: "unassigned" },
   "PC-029": { seat: "waiting", lastSeenAt: "2026-12-22T10:58:00+05:30" },
 };
@@ -47,8 +52,9 @@ const different: Record<string, Partial<Pc>> = {
 /** The prototype's order. */
 const locations = ["Head Office", "Port Office", "Warehouse", "Mumbai Branch"];
 
-export const demoPcs = listed
+const demoPcs = listed
   .map(([number, windowsName, use, ownership, person, location, area]): Pc => ({
+    id: number,
     number,
     windowsName,
     programVersion: "1.4.2",
@@ -60,8 +66,136 @@ export const demoPcs = listed
     area,
     lastSeenAt: "2026-12-22T11:39:00+05:30",
     clockOffsetSeconds: 0,
+    accountCount: 0,
+    unmatched: 0,
+    doing: null,
     ...different[number],
   }))
   .sort((a, b) => locations.indexOf(a.location!) - locations.indexOf(b.location!));
 
-export const demoPc = (number: string) => demoPcs.find((pc) => pc.number === number)!;
+export const demoPcList: PcsPage = {
+  all: demoPcs.length,
+  waiting: 1,
+  found: demoPcs.length,
+  places: locations.map((location) => {
+    const pcs = demoPcs.filter((pc) => pc.location === location);
+    return { location, count: pcs.length, pcs };
+  }),
+};
+export const noPcs: PcsPage = { all: 0, waiting: 0, found: 0, places: [] };
+
+const hardware = (
+  words: string,
+  memoryGb: number,
+  disk: number,
+  display: NonNullable<Hardware["displays"]>[number],
+  displays = 1,
+) => {
+  const [windows, make, model, processor, graphics] = words.split("|") as [string, string, string, string, string];
+  return {
+    windows,
+    make,
+    model: model || null,
+    processor,
+    memoryMb: memoryGb * 1024,
+    disks: [{ gb: disk, kind: "SSD" }],
+    graphics,
+    displays: Array.from({ length: displays }, () => display),
+    changedAt: null,
+  } satisfies Hardware;
+};
+const dell = hardware(
+  "Windows 11 Pro 23H2|Dell|OptiPlex 7010|Intel Core i5-13500|Intel UHD 770",
+  16,
+  512,
+  { inches: 24, width: 1920, height: 1080 },
+  2,
+);
+const lenovo = hardware("Windows 11 Pro 23H2|Lenovo|ThinkPad E14 Gen 5|Intel Core i5-1335U|Intel Iris Xe", 16, 512, {
+  inches: 14,
+  width: 1920,
+  height: 1200,
+});
+const hp = hardware("Windows 10 Pro 22H2|HP|ProDesk 400 G9|Intel Core i3-12100|Intel UHD 730", 8, 256, {
+  inches: 22,
+  width: 1920,
+  height: 1080,
+});
+
+const assembled = hardware(
+  "Windows 11 Home 23H2|Assembled||AMD Ryzen 7 5700G|NVIDIA RTX 3060",
+  32,
+  1024,
+  { inches: 27, width: 2560, height: 1440 },
+  2,
+);
+
+const ownBackground = ["Ravi Shankar", "Pooja Shetty"];
+const accounts = (work: boolean, ...listed: [name: string, person: string | null, inUse?: boolean][]) =>
+  listed.map(([name, person, inUse = false]): Account => ({
+    id: name,
+    name,
+    work,
+    personId: person,
+    person,
+    mode: person ? (ownBackground.includes(person) ? "background" : "interactive") : null,
+    ownMode: ownBackground.includes(person ?? ""),
+    monitored: person ? true : null,
+    inUse,
+    noticeAt: null,
+  }));
+
+const pages: Record<string, Partial<PcPage>> = {
+  "PC-010": { hardware: hp, signedIn: "DEMOEXP\\fathima.n", personNumber: "40128708" },
+  "PC-012": { hardware: lenovo, mode: "background", personNumber: "40128782" },
+  "PC-016": {
+    hardware: dell,
+    mode: "background",
+    signedIn: "DEMOEXP\\joseph.a",
+    stopsToday: 3,
+    personNumber: "40128930",
+  },
+  "PC-018": {
+    hardware: assembled,
+    accounts: accounts(true, ["sanjay.work", "Sanjay Patil", true], ["pooja.work", "Pooja Shetty"]),
+  },
+  "PC-019": {
+    hardware: dell,
+    signedIn: "DEMOEXP\\anjali.t",
+    accounts: accounts(
+      false,
+      ["DEMOEXP\\anjali.t", "Anjali Thomas", true],
+      ["DEMOEXP\\ravi.s", "Ravi Shankar"],
+      ["DEMOEXP\\deepak.n", "Deepak Nambiar"],
+      ["DEMOEXP\\temp.user", null],
+    ),
+  },
+  "PC-023": { hardware: hp, signedIn: "DEMOEXP\\reception" },
+  "PC-025": { hardware: lenovo, personNumber: "40129300", accounts: accounts(true, ["neha.work", null]) },
+  "PC-028": { hardware: hp, signedIn: "DEMOEXP\\frontdesk" },
+  "PC-029": { hardware: hp },
+};
+
+export function demoPc(number: string): PcPage {
+  const pc = demoPcs.find((one) => one.number === number)!;
+  return {
+    ...pc,
+    areaId: pc.area,
+    personId: pc.person,
+    personNumber: null,
+    personMonitored: pc.person ? true : null,
+    mode: pc.person ? "interactive" : null,
+    signedIn: null,
+    stopsToday: 0,
+    noticeAt: null,
+    accounts: [],
+    hardware: null,
+    ...pages[number],
+  };
+}
+
+const people = [...new Set([...demoPcs.map(({ person }) => person), "Anjali Thomas"])].filter((name) => name !== null);
+export const demoChoices = {
+  people: people.map((name) => ({ id: name, number: "", name, monitored: true, mode: "background" as const })),
+  areas: [...new Set(demoPcs.map(({ location, area }) => `${location} › ${area}`))].map((name) => ({ id: name, name })),
+};
