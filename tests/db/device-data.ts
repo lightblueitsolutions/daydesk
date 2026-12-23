@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { as, type Query, type Row } from "./client";
-import { keyOf, printOf, type Customer, type Person } from "./two-customers";
+import type { Pool } from "pg";
+import { as, trial, type Query, type Row } from "./client";
+import { createCustomer, keyOf, printOf, type Customer, type Person } from "./two-customers";
 
 /** The made-up customer whose PCs send what is below. */
 export const orgA = "7302948156";
@@ -57,4 +58,43 @@ export const account = async (query: Query, a: Customer, pc: string, name: strin
   );
   await query("update public.pc_assignments set starts_at = now() - interval '30 days' where pc_id = $1", [pc]);
   return made!.id;
+};
+
+/** Customer A, with someone signed in on the employee's PC and on the Shared one, both online. */
+export const withPcsOn = (pool: Pool, work: (query: Query, a: Customer) => Promise<void>) =>
+  trial(pool, async (query) => {
+    const a = await createCustomer(query, "Customer A", orgA);
+    for (const [pc, name] of [
+      [a.pcs.employee, "someone"],
+      [a.pcs.stores, "counter"],
+    ] as const)
+      await query("update public.pcs set signed_in_account_id = $2, last_seen_at = now() where id = $1", [
+        pc,
+        await account(query, a, pc, name),
+      ]);
+    await work(query, a);
+  });
+
+export const allow = (query: Query, person: Person, ...rights: string[]) =>
+  query(
+    `insert into public.role_permissions (entity_id, role_id, permission)
+     select entity_id, role_id, unnest($2::text[]) from public.users where id = $1`,
+    [person.id, rights],
+  );
+
+/** The PC in Stores as a Multi-user one, as if it had always been that. */
+export const forSeveral = async (query: Query, a: Customer) => {
+  await query("update public.pcs set pc_use = 'multi_user' where id = $1", [a.pcs.stores]);
+  await query("delete from public.pc_assignments where pc_id = $1 and ends_at is not null", [a.pcs.stores]);
+};
+/** Someone signs in to Windows there: with an account that is known already, with a new one, or nobody. */
+export const signedIn = async (query: Query, a: Customer, pc: string, name: string | null, person?: Person) => {
+  const [known] = await query<{ id: string }>("select id from public.pc_accounts where pc_id = $1 and name = $2", [
+    pc,
+    name,
+  ]);
+  await query("update public.pcs set signed_in_account_id = $2 where id = $1", [
+    pc,
+    known?.id ?? (name && (await account(query, a, pc, name, person))),
+  ]);
 };

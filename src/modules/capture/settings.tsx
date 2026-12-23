@@ -1,16 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useOptimistic, useState } from "react";
 import { usedAs } from "@/modules/pcs/pc";
 import { useTerms } from "@/modules/words/context";
 import type { Words } from "@/modules/words/words";
 import { Button } from "@/ui/button";
-import { FormPopup, SelectField } from "@/ui/form";
+import { FormPopup, SelectField, SettingRow, Switch } from "@/ui/form";
 import { Icon } from "@/ui/icon";
 import { Badge, Neutral } from "@/ui/marks";
 import { PageHead, Panel } from "@/ui/page";
+import { useSaving } from "@/ui/saving";
 import { Table } from "@/ui/table";
-import { removeCapture, saveCapture } from "./actions";
+import { removeCapture, saveCapture, saveLiveSound } from "./actions";
 import {
   every,
   frequencies,
@@ -32,7 +33,7 @@ const levelWords = ({ location }: Words): Record<Level, string> => ({
 type Open = { kind: "new" } | { kind: "edit" | "remove"; setting: CaptureSetting };
 
 /** Every setting in the order in which it wins. */
-export function CaptureSettingsPage({ settings, choices }: CaptureSettings) {
+export function CaptureSettingsPage({ settings, choices, liveSound }: CaptureSettings & { liveSound: boolean }) {
   const terms = useTerms();
   const { location, team } = terms;
   const [open, setOpen] = useState<Open>();
@@ -98,6 +99,14 @@ export function CaptureSettingsPage({ settings, choices }: CaptureSettings) {
             ]}
           />
         </Panel>
+        <Panel title="Other capture switches (company)">
+          <SettingRow
+            title="PC speaker sound in live view"
+            detail="Live view only, starts muted. Never in recordings, never the microphone."
+          >
+            {choices ? <LiveSound isOn={liveSound} /> : <OnOff isOn={liveSound} />}
+          </SettingRow>
+        </Panel>
       </div>
       {open?.kind === "new" && <NewSetting choices={choices ?? []} onClose={close} />}
       {open?.kind === "edit" && (
@@ -128,6 +137,27 @@ export function CaptureSettingsPage({ settings, choices }: CaptureSettings) {
         </FormPopup>
       )}
     </>
+  );
+}
+
+const OnOff = ({ isOn }: { isOn: boolean }) => <Badge kind={isOn ? "success" : "offline"}>{isOn ? "On" : "Off"}</Badge>;
+
+function LiveSound({ isOn }: { isOn: boolean }) {
+  const [saving, save] = useSaving();
+  const [shown, show] = useOptimistic(isOn);
+  return (
+    <Switch
+      label="Live view sound"
+      checked={shown}
+      disabled={saving}
+      onChange={({ target: { checked } }) =>
+        save(
+          () => saveLiveSound(checked),
+          `Live view sound ${checked ? "switched on" : "switched off"}`,
+          () => show(checked),
+        )
+      }
+    />
   );
 }
 

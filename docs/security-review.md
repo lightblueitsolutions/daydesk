@@ -10,7 +10,7 @@ No table. A function that must be open is added to `openToVisitors` in `tests/db
 |---|---|
 | `sign_in_start(name, address)` | A preview link has no server key, so it asks this way. For a visitor it knows Demo Exports' people only, and answers with the random address of their sign-in and the tries left. Everyone else looks like an unknown name, and these tries are counted apart from the site's own |
 
-The Windows program calls these six:
+The Windows program calls these eight:
 
 | Function | Who calls it | What it checks first | What a stranger could do |
 |---|---|---|---|
@@ -20,8 +20,9 @@ The Windows program calls these six:
 | `device_upload_link` | The Windows program, for each screenshot | The PC's own key, that the PC may record, that the moment and the account belong to someone monitored, that it isn't Private time, and the capture settings | The same: ask for a place for a picture of that one PC, 10 MB each, and 10 minutes' wait after 1,500. The answer is a path that nobody can guess. Nothing can be read. For the 5 minutes that a link works, the PC could replace its own picture |
 | `device_clip_link` | The Windows program, for a recording that was asked for | The PC's own key, that someone asked this PC for this clip, that it was made then, and as for a screenshot | The same: ask for a place for that one clip, of 200 MB at most |
 | `device_media_done` | The Windows program, after sending a picture or a clip | The PC's own key, and that the place was given to that PC | The same: say that a picture arrived. It is believed, so a false one shows as a picture that can't be loaded |
+| `device_live_answer`, `device_live_pictures` | The Windows program, while someone watches | The PC's own key, that this live view is of this PC and still runs, and that the same person is still there. Otherwise it ends | The same: show something false to someone who watches that one PC, and get places for pictures that are deleted when the live view ends. At most 5,000 calls an hour |
 
-They run as a visitor because the Windows program has no sign-in and the server key must not be used for it (04-architecture.md AD-11). The customer and the PC come from the code or the key, never from the message. A cancelled customer is refused by all six. The program calls `/api/device/...` on the site, which only translates the message and is closed on previews.
+They run as a visitor because the Windows program has no sign-in and the server key must not be used for it (04-architecture.md AD-11). The customer and the PC come from the code or the key, never from the message. A cancelled customer is refused by all eight. The program calls `/api/device/...` on the site, which only translates the message and is closed on previews.
 
 ## Open to signed-in people
 
@@ -51,6 +52,9 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `shots_day`, `media_link` | One hour of screenshots of one person whom the caller sees, or of a PC's pictures that belong to nobody and were taken in a place in the caller's scope, and where the whole pictures are. Both need the rights to monitoring and to screenshots. The answer has places in the file store, which open nothing without the server's keys: the server turns them into links for 5 minutes. Pictures from Private time and those past 3 years are left out |
 | `screenshot_blur` | Super Admin only, with a reason. It starts a blur and answers with new places that the database chose. The picture changes only when the server has put the blurred copy there |
 | `record_start`, `record_stop` | The right to live view, and to see whoever is at the PC at that moment. The PC must be online and recording. Every start and stop is written to the audit trail. The PC is only told while that same person is still there. Someone who asked for a clip can take back their own asking. It ends when nobody who asked is left |
+| `live_wall`, `live_start` | The rights to monitoring and to live view, and to see whoever is at the PC at that moment. The last screenshot of a PC shows only with the right to screenshots as well. One live view at a time for each viewer, and 25 videos for each customer. Every start and stop is written to the audit trail. The view ends when someone else comes to the PC, in Private time, when the screen locks, 5 minutes after the last "Keep watching", and 30 seconds after the page was closed |
+| `live_offer`, `live_show`, `live_extend`, `live_look`, `live_end`, `capture_now` | Only for a live view that the caller started and that still runs. Each of them but `live_end` checks again that the caller has the rights and may still see that person, so a changed scope ends the view within seconds. `live_look` also ends it when that person isn't there any more. The addresses of the PC's network in its answer go to that viewer alone, and are deleted when the view ends. `capture_now` and fresh screenshots are refused when screenshots are off for the person |
+| `capture_switches`, `live_sound_save` | Whether live view may have the PC's speaker sound. Seeing it needs the right to see the capture settings, changing it the right to change them. Never on an employee's own PC |
 | `recordings_list`, `recording_open` | The clips of those whom the caller sees, with the right to recordings. The second says where one file is, and writes that opening to the audit trail |
 | `pc_assign`, `pc_account_match` | Sets up a PC (its use, owner, person or Area), and ties one Windows account of a Multi-user PC to a person. Both need the right to manage PCs, and both the PC and the person must be in the caller's own view |
 | `pc_key_cancel`, `enrolment_code_renew` | Cancels a PC's key, and makes a new company code for the installer. Both need the right to manage PCs. The new code shows once, to the person who made it |
@@ -85,6 +89,8 @@ The console's functions are here too: `console_...`, `customer_...`, `invoice_ad
 `emails_take` hands the waiting emails to the scheduler's tick, each with today's address, and `email_sent` takes one off the list. Only someone who is still active gets one.
 
 `screenshot_blurred` puts a blurred copy in the place of a screenshot, once, and writes the reason to the audit trail. Only the server may call it, so nobody can put another picture there. `files_to_delete` and `files_deleted` tell the scheduler's tick which files nothing points to any more, and take them off the list. Only that tick and the blur use the key that can delete files.
+
+`wake_channels` gives the names of the channels on which chosen PCs listen for "check in now". The site names a PC there only by something that the database has just accepted from that same person. Whoever knew a name could only make that PC check in.
 
 The website sends the server key itself with two requests more: signing in and renewing a sign-in at Supabase, so that Supabase limits each visitor by their own network address (`src/lib/database/sign-in-fetch.ts`).
 

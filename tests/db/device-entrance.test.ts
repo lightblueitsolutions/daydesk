@@ -6,6 +6,8 @@ import { POST as enrol } from "@/app/api/device/enrol/route";
 import { POST as mediaDone } from "@/app/api/device/media-done/route";
 import { POST as uploadBatch } from "@/app/api/device/upload-batch/route";
 import { POST as clipLink } from "@/app/api/device/clip-link/route";
+import { POST as liveAnswer } from "@/app/api/device/live-answer/route";
+import { POST as livePictures } from "@/app/api/device/live-pictures/route";
 import { POST as uploadLink } from "@/app/api/device/upload-link/route";
 import captured from "../../windows/messages/captured-data.json";
 import messages from "../../windows/messages/messages.json";
@@ -61,7 +63,7 @@ afterAll(async () => {
   // Only the database's owner can lift the audit trail's guard. Here that is the test, on the temporary database.
   await pool.query(`begin;
     alter table public.audit_log disable trigger add_only;
-    ${["audit_log", "alerts", "pcs", "subscriptions", "enrolment_codes", "areas", "locations"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
+    ${["audit_log", "alerts", "pcs", "users", "roles", "subscriptions", "enrolment_codes", "areas", "locations"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
     delete from public.entities where id = '${customer}';
     alter table public.audit_log enable always trigger add_only;
     commit`);
@@ -186,6 +188,47 @@ describe("the messages of a PC that is set up", () => {
     expect((await send(uploadLink, { ...shot, id: randomUUID(), kind: "page" }, key)).status).toBe(400);
     expect((await send(mediaDone, { id: shot.id }, "wrong")).status).toBe(401);
 
+    // Someone opened a live view a moment before.
+    const { videoCommand, picturesCommand, shotCommand } = captured.live;
+    await pool.query("select app.create_default_roles($1)", [customer]);
+    const { rows: viewers } = await pool.query<{ id: string }>(
+      `insert into public.users (entity_id, user_number, first_name, role_id, home_location_id, area_id, status)
+       select $1, app.new_user_number(), 'Viewer', id, $2, $3, 'active' from public.roles where entity_id = $1 and base = 'admin'
+       returning id`,
+      [customer, pc.place, pc.area],
+    );
+    await pool.query(
+      `with v as (insert into public.live_view_sessions (id, entity_id, pc_id, location_id, area_id, viewer_id, kind)
+         select $2, entity_id, id, location_id, area_id, $3, 'video' from public.pcs where id = $1 returning id),
+       l as (insert into app.live_links (session_id, is_video, offer_no, offer) select id, true, 1, $4 from v)
+       insert into app.asked_shots (id, pc_id, session_id, area_id, screen_no)
+         select $5, p.id, v.id, p.area_id, 1 from v, public.pcs p where p.id = $1`,
+      [pc.id, videoCommand.id, viewers[0]!.id, videoCommand.offer, shotCommand.id],
+    );
+    const live = async () => {
+      const reply = (await (
+        await send(checkIn, captured.checkIn.request, key)
+      ).json()) as typeof captured.checkIn.reply & {
+        commands?: unknown[];
+      };
+      expect(reply.wakeChannel).toMatch(/^[0-9a-f]{64}$/);
+      return reply.commands;
+    };
+    expect(await live()).toEqual([{ ...videoCommand, seconds: 300 }, shotCommand]);
+    const { requestWithoutVideo, reply: goesOn, replyWhenItHasEnded: ended } = captured.liveAnswer;
+    expect(await (await send(liveAnswer, captured.liveAnswer.request, key)).json()).toEqual(goesOn);
+    expect(await (await send(liveAnswer, requestWithoutVideo, key)).json()).toEqual(goesOn);
+    await pool.query("update app.live_links set is_video = false where session_id = $1", [videoCommand.id]);
+    expect(await live()).toEqual([{ ...picturesCommand, seconds: 300 }, shotCommand]);
+    const places = await (await send(livePictures, captured.livePictures.request, key)).json();
+    const picture = expect.stringMatching(/^http.*\.webp\?/) as string;
+    expect(places).toEqual({ ...captured.livePictures.reply, places: [{ screen: 1, picture }] });
+    expect(await (await send(liveAnswer, { ...requestWithoutVideo, refused: "locked" }, key)).json()).toEqual(ended);
+    expect(await (await send(livePictures, captured.livePictures.request, key)).json()).toEqual(ended);
+    expect((await send(liveAnswer, { ...requestWithoutVideo, refused: "tired" }, key)).status).toBe(400);
+    expect((await send(livePictures, { ...captured.livePictures.request, id: "view" }, key)).status).toBe(400);
+    expect(await live()).toEqual([shotCommand]);
+
     const old = { ...batch, minutes: [{ ...batch.minutes[0]!, at: "2020-01-01T00:00:00Z" }] };
     expect(await (await send(uploadBatch, old, key)).json()).toEqual({
       refused: [],
@@ -209,7 +252,11 @@ it("a PC that is chosen for an update is told so when it checks in, in the agree
     const settingsVersion = 1;
     await send(checkIn, messages.checkIn.request, key);
     const reply = await (await send(checkIn, { ...messages.checkIn.request, settingsVersion }, key)).json();
-    expect(reply).toEqual({ ...messages.checkIn.replyWithAnUpdate, serverTime: expect.any(String) });
+    expect(reply).toEqual({
+      ...messages.checkIn.replyWithAnUpdate,
+      serverTime: expect.any(String),
+      wakeChannel: expect.any(String),
+    });
   } finally {
     await pool.query(clean);
   }

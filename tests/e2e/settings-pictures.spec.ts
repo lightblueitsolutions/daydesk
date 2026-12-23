@@ -93,8 +93,8 @@ const looks: Record<string, Look> = {
       }),
     parts: { title: ".page-head", filters: "main .stack > .row", entries: "main .card" },
   },
-  // A pop-up's look is the same everywhere. The example names nobody, the clipboard and location switches come with M14
-  // and sound with M6, and a setting can be taken away.
+  // A pop-up's look is the same everywhere. The example names nobody, the clipboard and location switches come with M14,
+  // and a setting can be taken away.
   "mon-capture": {
     change: (prototype) =>
       prototype.evaluate(() => {
@@ -102,9 +102,15 @@ const looks: Record<string, Look> = {
         about.textContent = about.textContent!.replace("Location", "location");
         document.querySelector("main .stack .ban.info span")!.textContent =
           "Example: a person's own setting comes before the one of the PC, their role, their location and the company default.";
-        document.querySelectorAll("main .stack > .card")[1]!.remove();
+        for (const later of [...document.querySelectorAll("main .setrow")].slice(0, 2)) later.remove();
+        document.querySelector("main .setrow .tag")?.remove();
       }),
-    parts: { title: ".page-head", example: "main .ban.info", heading: "main .card .ch" },
+    parts: {
+      title: ".page-head",
+      example: "main .ban.info",
+      heading: "main .card .ch",
+      switches: "main .stack > .card:last-child",
+    },
     popups: ["Add an override", "Edit", "Remove"],
   },
 };

@@ -1,34 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { as, call, createPool, refusal, trial, type Query } from "./client";
-import { account, orgA, upload } from "./device-data";
-import { createCustomer, createTwoCustomers, keyOf, printOf, type Customer, type Person } from "./two-customers";
+import { account, allow, forSeveral, orgA, signedIn, upload, withPcsOn } from "./device-data";
+import { createTwoCustomers, keyOf, printOf, type Customer, type Person } from "./two-customers";
 
 const pool = createPool();
 afterAll(() => pool.end());
 
-/** Customer A, with someone signed in on the employee's PC and on the Shared one, both online. */
 const withCustomer = (work: (query: Query, a: Customer) => Promise<void>) =>
-  trial(pool, async (query) => {
-    const a = await createCustomer(query, "Customer A", orgA);
+  withPcsOn(pool, async (query, a) => {
     await query("delete from public.recordings where entity_id = $1", [a.id]);
-    for (const [pc, name] of [
-      [a.pcs.employee, "someone"],
-      [a.pcs.stores, "counter"],
-    ] as const)
-      await query("update public.pcs set signed_in_account_id = $2, last_seen_at = now() where id = $1", [
-        pc,
-        await account(query, a, pc, name),
-      ]);
     await work(query, a);
   });
-
-const allow = (query: Query, person: Person, ...rights: string[]) =>
-  query(
-    `insert into public.role_permissions (entity_id, role_id, permission)
-     select entity_id, role_id, unnest($2::text[]) from public.users where id = $1`,
-    [person.id, rights],
-  );
 
 type Started = { id: string; number: string; seconds: number };
 const startCall = "public.record_start($1, $2, $3)";
@@ -54,23 +37,6 @@ const begin = async (query: Query, by: Person, pc: string, seconds = 120) => {
   await told(query, pc);
   return clip;
 };
-/** The PC in Stores as a Multi-user one, as if it had always been that. */
-const forSeveral = async (query: Query, a: Customer) => {
-  await query("update public.pcs set pc_use = 'multi_user' where id = $1", [a.pcs.stores]);
-  await query("delete from public.pc_assignments where pc_id = $1 and ends_at is not null", [a.pcs.stores]);
-};
-/** Someone signs in to Windows there: with an account that is known already, with a new one, or nobody. */
-const signedIn = async (query: Query, a: Customer, pc: string, name: string | null, person?: Person) => {
-  const [known] = await query<{ id: string }>("select id from public.pc_accounts where pc_id = $1 and name = $2", [
-    pc,
-    name,
-  ]);
-  await query("update public.pcs set signed_in_account_id = $2 where id = $1", [
-    pc,
-    known?.id ?? (name && (await account(query, a, pc, name, person))),
-  ]);
-};
-
 type Clip = Partial<{ at: Date; account: string; seconds: number; screen: number; bytes: number }>;
 const linkCall = "public.device_clip_link($1, $2, $3, $4, $5, $6, $7)";
 const linkValues = (pc: string, id: string, clip: Clip) => [

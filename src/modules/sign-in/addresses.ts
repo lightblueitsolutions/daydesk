@@ -4,6 +4,7 @@ export type Site = "monitor" | "work";
 export const appPages = [
   "/me-profile",
   "/mon-pcs",
+  "/mon-live",
   "/mon-people",
   "/mon-input",
   "/mon-recordings",

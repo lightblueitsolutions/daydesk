@@ -466,3 +466,39 @@ label.btn:has(input:focus-visible) {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+/* Live view. A tile that can't be opened looks like the others, and says why. */
+.tile:disabled {
+  cursor: default;
+}
+.tile:disabled:hover {
+  border-color: var(--line-strong);
+}
+.stage .fts {
+  position: absolute;
+  right: 16px;
+  top: 36px;
+  padding: 0 6px;
+  /* Readable on any picture. */
+  background: var(--shell);
+  color: var(--shell-muted);
+}
+@media (max-width: 640px) {
+  .stage .fall + .fts {
+    top: 60px;
+  }
+}
+.stage .under {
+  margin-top: 8px;
+  color: var(--shell-ink);
+}
+.stage .under b {
+  font-size: 13px;
+}
+.stage .under .ts {
+  color: var(--shell-muted);
+}
+button.stage {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
