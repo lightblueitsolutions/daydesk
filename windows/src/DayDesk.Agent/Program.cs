@@ -76,6 +76,9 @@ internal static partial class Program
             case "uninstall-finish":
                 Installer.FinishUninstall(int.Parse(args[1], CultureInfo.InvariantCulture));
                 return null;
+            case "update":
+                Installer.Update(args[1]);
+                return null;
             case "install" when Installer.IsInstalledCopy:
                 return "DayDesk Device Manager is already installed. This PC is monitored for your employer.";
             case "install":

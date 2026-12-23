@@ -16,10 +16,12 @@ internal static class PictureLibrary
     private static readonly Lock Gate = new();
     private static nint _loaded;
 
+    public static string PathIn(string folder) => Path.Combine(folder, FileName);
+
     /// <summary>At the install and at an update.</summary>
     public static void LayBeside(string folder)
     {
-        var path = Path.Combine(folder, FileName);
+        var path = PathIn(folder);
         using var inside = Assembly.GetExecutingAssembly().GetManifestResourceStream(FileName)!;
         if (File.Exists(path))
         {
@@ -49,7 +51,7 @@ internal static class PictureLibrary
         {
             if (_loaded == 0)
             {
-                _loaded = NativeLibrary.Load(Path.Combine(folder, FileName));
+                _loaded = NativeLibrary.Load(PathIn(folder));
                 NativeLibrary.SetDllImportResolver(typeof(SKBitmap).Assembly, (name, _, _) => name.Contains("SkiaSharp", StringComparison.Ordinal) ? _loaded : 0);
             }
         }

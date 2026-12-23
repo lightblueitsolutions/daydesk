@@ -256,6 +256,20 @@ public sealed class WindowsPartsTests
 
         Installer.DeleteOldPrograms(folder);
         Assert.Equal(2, Directory.GetFiles(folder).Length);
+
+        // An update keeps the one before, until it is sure that the new one works.
+        var before = Path.Combine(folder, "before.exe");
+        File.WriteAllText(newer, "one that doesn't work");
+        Installer.ReplaceProgram(newer, program, keep: before);
+        Assert.Equal(("one that doesn't work", "the new one"), (File.ReadAllText(program), File.ReadAllText(before)));
+        Installer.ReplaceProgram(before, program);
+        Assert.Equal("the new one", File.ReadAllText(program));
+        Assert.Equal(3, Directory.GetFiles(folder).Length);
+
+        // When it can't be read, the old one stays.
+        Assert.Throws<FileNotFoundException>(() => Installer.ReplaceProgram(Path.Combine(folder, "gone.exe"), program));
+        Assert.Equal("the new one", File.ReadAllText(program));
+        Assert.Equal(3, Directory.GetFiles(folder).Length);
         Directory.Delete(folder, recursive: true);
     }
 

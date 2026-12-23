@@ -71,9 +71,83 @@ public sealed class HttpServerConnection : IServerConnection, IDisposable
     public async Task<UninstallDoneReply> UninstallDoneAsync(string deviceKey, UninstallDone done, CancellationToken cancel) =>
         await PostAsync<UninstallDoneReply>("api/device/uninstall-done", deviceKey, done, cancel).ConfigureAwait(false);
 
+    public async Task<UpdateLinkReply> UpdateLinkAsync(string deviceKey, UpdateLinkRequest request, CancellationToken cancel) =>
+        await PostAsync<UpdateLinkReply>("api/device/update-link", deviceKey, request, cancel).ConfigureAwait(false);
+
+    public async Task<bool> FetchAsync(string link, string path, long bytes, CancellationToken cancel)
+    {
+        if (PlaceOf(link) is not { } place)
+        {
+            return false;
+        }
+
+        var file = new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
+        await using (file.ConfigureAwait(false))
+        {
+            using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            patience.CancelAfter(LongestHalt);
+            using var message = new HttpRequestMessage(HttpMethod.Get, place);
+            if (file.Length > 0)
+            {
+                message.Headers.Range = new RangeHeaderValue(file.Length, null);
+            }
+
+            try
+            {
+                using var reply = await _files.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, patience.Token).ConfigureAwait(false);
+                if (!reply.IsSuccessStatusCode)
+                {
+                    return false;
+                }
+
+                if (reply.StatusCode is not HttpStatusCode.PartialContent)
+                {
+                    file.SetLength(0);
+                }
+
+                file.Position = file.Length;
+                var content = await reply.Content.ReadAsStreamAsync(patience.Token).ConfigureAwait(false);
+                await using (content.ConfigureAwait(false))
+                {
+                    var piece = new byte[81_920];
+                    while (await NextAsync(content, piece, patience.Token).ConfigureAwait(false) is > 0 and var length)
+                    {
+                        if (file.Position + length > bytes)
+                        {
+                            return false;
+                        }
+
+                        patience.CancelAfter(LongestHalt);
+                        await file.WriteAsync(piece.AsMemory(0, length), cancel).ConfigureAwait(false);
+                    }
+                }
+
+                return file.Position == bytes;
+            }
+            catch (Exception problem) when (problem is HttpRequestException
+                || (problem is OperationCanceledException && !cancel.IsCancellationRequested))
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>A line that breaks off is told apart from a disk that can't take more.</summary>
+    private static async Task<int> NextAsync(Stream content, byte[] piece, CancellationToken cancel)
+    {
+        try
+        {
+            return await content.ReadAsync(piece, cancel).ConfigureAwait(false);
+        }
+        catch (IOException problem)
+        {
+            throw new HttpRequestException("The file broke off.", problem);
+        }
+    }
+
     public async Task<PutAnswer> PutAsync(string link, string type, Stream file, CancellationToken cancel)
     {
-        if (!Uri.TryCreate(link, UriKind.Absolute, out var place) || (place.Scheme != Uri.UriSchemeHttps && !(_isStandIn && place.IsLoopback)))
+        if (PlaceOf(link) is not { } place)
         {
             return PutAnswer.Failed;
         }
@@ -97,6 +171,11 @@ public sealed class HttpServerConnection : IServerConnection, IDisposable
             return PutAnswer.Failed;
         }
     }
+
+    /// <summary>Null for an address that isn't safe. A stand-in on this same PC may have one without https.</summary>
+    private Uri? PlaceOf(string link) =>
+        Uri.TryCreate(link, UriKind.Absolute, out var place)
+            && (place.Scheme == Uri.UriSchemeHttps || (_isStandIn && place.IsLoopback && place.Scheme == Uri.UriSchemeHttp)) ? place : null;
 
     public void Dispose()
     {
@@ -124,7 +203,7 @@ public sealed class HttpServerConnection : IServerConnection, IDisposable
             }
 
             if (body is UploadBatch or UploadLinkRequest or ClipLinkRequest or PageLinkRequest or MediaDoneRequest or LiveAnswer or LivePicturesRequest
-                    or UninstallRequest or UninstallCode && reply.StatusCode is HttpStatusCode.BadRequest
+                    or UninstallRequest or UninstallCode or UpdateLinkRequest && reply.StatusCode is HttpStatusCode.BadRequest
                 or HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.UnprocessableEntity)
             {
                 throw new BatchRefusedException();

@@ -38,6 +38,16 @@
       ]
     }
   },
+  "updateLink": {
+    "request": {
+      "version": "0.2.0"
+    },
+    "reply": {
+      "file": "https://files.example/programs/0.2.0.exe?signature=made-up",
+      "bytes": 169000000
+    },
+    "replyWhenThereIsNoFile": {}
+  },
   "uploadBatch": {
     "request": {
       "batchId": "5f0c7c1e-6a4b-4a52-8b9e-0f8f6f1f2c11",

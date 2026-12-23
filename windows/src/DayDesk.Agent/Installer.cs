@@ -13,6 +13,9 @@ internal static partial class Installer
 {
     internal const string AsideEnding = ".old";
 
+    /// <summary>Written into the program by the release, such as 0.2.0.</summary>
+    internal static string Version { get; } = typeof(Installer).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+
     private static string InstalledProgram => Path.Combine(Folders.Program, "DayDeskDeviceManager.exe");
 
     /// <summary>The company's code travels in the installer's file name: DayDeskSetup-CODE.exe.</summary>
@@ -68,6 +71,197 @@ internal static partial class Installer
         {
             // Whatever went wrong above, a PC that was monitored must not be left without the program.
             Sc("start", ServiceIdentity.ServiceName);
+        }
+    }
+
+    /// <summary>
+    /// Called by the service itself, with a file whose fingerprint is right. The new version puts itself in this one's
+    /// place. It begins from Program Files, where only administrators can write.
+    /// </summary>
+    public static void StartUpdate(string file, string version)
+    {
+        foreach (var earlier in Directory.EnumerateDirectories(Path.GetDirectoryName(Folders.Program)!, Path.GetFileName(Folders.Program) + "-update-*"))
+        {
+            try
+            {
+                Directory.Delete(earlier, recursive: true);
+            }
+            catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+            {
+                // It goes when Windows starts again.
+            }
+        }
+
+        StartFrom("-update-", "DayDeskUpdate.exe", helper => File.Move(file, helper), "update", version);
+    }
+
+    /// <summary>
+    /// What the new version does then. The one before is kept until the site has answered the new one, and comes back
+    /// when that one doesn't stay on or never reaches a site that is there.
+    /// </summary>
+    public static void Update(string version)
+    {
+        if (IsInstalledCopy || !ServiceExists())
+        {
+            throw new InvalidOperationException("There is nothing to update from here.");
+        }
+
+        DeleteThisCopyAtNextStart();
+        if (Version != version)
+        {
+            // Installed all the same, the site would tell this PC to update again, without end.
+            Log.Write($"The file of version {version} is of version {Version}");
+            UpdateNotes.Failed(Folders.Updates, version, DateTimeOffset.UtcNow);
+            throw new InvalidOperationException("The file is of another version.");
+        }
+
+        var here = Path.GetDirectoryName(Environment.ProcessPath)!;
+        var before = Path.Combine(here, "before.exe");
+        var picturesBefore = Path.Combine(here, "before.dll");
+        var works = false;
+        try
+        {
+            File.Copy(PictureLibrary.PathIn(Folders.Program), picturesBefore);
+            UpdateNotes.ForgetArrival(Folders.Updates);
+            StopService(StopReason.Update);
+            var server = new Uri(FileStore.Open(Folders.Data).Server ?? Folders.DefaultServer);
+            CopyProgramAndSettings(code: null, server: null, keep: before);
+            SetServiceRules();
+            Sc("start", ServiceIdentity.ServiceName);
+            works = Works(version, server);
+        }
+        catch (Exception problem)
+        {
+            // Nobody sees this copy, so only the log can tell.
+            Log.Write($"The update to {version} went wrong: {problem.GetType().Name}");
+        }
+
+        if (!works)
+        {
+            Log.Write($"Version {version} didn't work, so the one before is put back");
+            UpdateNotes.Failed(Folders.Updates, version, DateTimeOffset.UtcNow);
+            PutBack(before, picturesBefore);
+        }
+
+        foreach (var kept in new[] { before, picturesBefore })
+        {
+            try
+            {
+                File.Delete(kept);
+            }
+            catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+            {
+                DeleteAtNextStart(kept);
+            }
+        }
+
+        // Once more, because Windows deletes a folder only after all that is in it.
+        DeleteThisCopyAtNextStart();
+    }
+
+    /// <summary>It works when the site has answered it. Without internet it is enough that it stays on.</summary>
+    private static bool Works(string version, Uri server)
+    {
+        const int mostSeconds = 600;
+        var stops = 0;
+        var wasOn = true;
+        for (var second = 0; second < mostSeconds; second++)
+        {
+            Thread.Sleep(TimeSpan.FromSeconds(1));
+            if (!ServiceExists() || UpdateNotes.HasArrived(Folders.Updates, version))
+            {
+                // Removed meanwhile, or it works.
+                return true;
+            }
+
+            // Windows starts it again by itself. Once can have another reason.
+            var isOn = !HasStopped();
+            if (wasOn && !isOn && ++stops == 2)
+            {
+                return false;
+            }
+
+            wasOn = isOn;
+        }
+
+        return IsRunning() && !Answers(server);
+    }
+
+    private static bool Answers(Uri server)
+    {
+        try
+        {
+            using var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
+            using var message = new HttpRequestMessage(HttpMethod.Get, server);
+            using var reply = http.Send(message, HttpCompletionOption.ResponseHeadersRead);
+            return (int)reply.StatusCode < 500;
+        }
+        catch (Exception problem) when (problem is HttpRequestException or OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private static void PutBack(string before, string picturesBefore)
+    {
+        // Or Windows starts the new one again in the middle of this. It may be about to: it waits 5 seconds.
+        Run("sc.exe", ["failure", ServiceIdentity.ServiceName, "reset=", "0", "actions=", string.Empty]);
+        Thread.Sleep(TimeSpan.FromSeconds(6));
+        try
+        {
+            if (File.Exists(before))
+            {
+                EndProgram();
+                ReplaceProgram(picturesBefore, PictureLibrary.PathIn(Folders.Program));
+                ReplaceProgram(before, InstalledProgram);
+                AddToInstalledProgramsList(System.Version.Parse(FileVersionInfo.GetVersionInfo(before).FileVersion!).ToString(3));
+
+                // The site counts it as a version that stopped, which holds the update for the other PCs.
+                var store = FileStore.Open(Folders.Data);
+                store.RunningInBoot = AgentService.BootId();
+                store.Save();
+            }
+        }
+        finally
+        {
+            SetServiceRules();
+            StartAgain();
+        }
+    }
+
+    /// <summary>One that is still stopping would end after this, and stay off.</summary>
+    private static void StartAgain()
+    {
+        using var service = new ServiceController(ServiceIdentity.ServiceName);
+        if (service.Status == ServiceControllerStatus.StopPending)
+        {
+            service.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromMinutes(5));
+        }
+
+        service.Refresh();
+        if (service.Status == ServiceControllerStatus.Stopped)
+        {
+            Sc("start", ServiceIdentity.ServiceName);
+        }
+    }
+
+    /// <summary>A version that doesn't work may not listen to Windows either.</summary>
+    private static void EndProgram()
+    {
+        try
+        {
+            StopService(StopReason.Update);
+        }
+        catch (Exception problem) when (problem is InvalidOperationException or System.ServiceProcess.TimeoutException)
+        {
+            foreach (var program in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(InstalledProgram)))
+            {
+                using (program)
+                {
+                    program.Kill();
+                    program.WaitForExit(TimeSpan.FromSeconds(10));
+                }
+            }
         }
     }
 
@@ -166,14 +360,17 @@ internal static partial class Installer
     /// A running program can't delete its own file, so a copy finishes the job. It sits in Program Files,
     /// where only administrators can write.
     /// </summary>
-    private static void StartCopy(params string[] what)
+    private static void StartCopy(params string[] what) =>
+        StartFrom("-uninstall-", "DayDeskUninstall.exe", helper => File.Copy(InstalledProgram, helper), what);
+
+    private static void StartFrom(string folderName, string name, Action<string> bring, params string[] what)
     {
-        var helperFolder = Folders.Program + "-uninstall-" + Guid.NewGuid().ToString("N");
+        var helperFolder = Folders.Program + folderName + Guid.NewGuid().ToString("N");
         PrivateFolder.Create(helperFolder);
         try
         {
-            var helper = Path.Combine(helperFolder, "DayDeskUninstall.exe");
-            File.Copy(InstalledProgram, helper);
+            var helper = Path.Combine(helperFolder, name);
+            bring(helper);
             Process.Start(new ProcessStartInfo(helper, [.. what, "--quiet"])
             {
                 UseShellExecute = false,
@@ -234,11 +431,11 @@ internal static partial class Installer
         Sc("start", ServiceIdentity.ServiceName);
     }
 
-    private static void CopyProgramAndSettings(string? code, string? server)
+    private static void CopyProgramAndSettings(string? code, string? server, string? keep = null)
     {
         Directory.CreateDirectory(Folders.Program);
         PictureLibrary.LayBeside(Folders.Program);
-        ReplaceProgram(Environment.ProcessPath!, InstalledProgram);
+        ReplaceProgram(Environment.ProcessPath!, InstalledProgram, keep);
 
         var store = FileStore.Open(Folders.Data);
         store.Server = server ?? store.Server ?? Folders.DefaultServer;
@@ -253,34 +450,54 @@ internal static partial class Installer
 
         store.Save();
         TakeNoCalls();
-        AddToInstalledProgramsList();
+        AddToInstalledProgramsList(Version);
     }
 
     /// <summary>
     /// Windows doesn't let go of a program that someone has open, but it lets it be renamed. So the old
-    /// one steps aside, and goes when nobody uses it any more.
+    /// one steps aside, and goes when nobody uses it any more. The new one is complete on the disk before that, so a
+    /// power cut can't leave the PC without a program.
     /// </summary>
-    internal static void ReplaceProgram(string from, string to)
+    /// <param name="keep">Where the old one goes when it may be needed again.</param>
+    internal static void ReplaceProgram(string from, string to, string? keep = null)
     {
-        if (!File.Exists(to))
-        {
-            WithRetries(() => File.Copy(from, to));
-            return;
-        }
-
-        var aside = $"{to}.{Guid.NewGuid():N}{AsideEnding}";
-        WithRetries(() => File.Move(to, aside));
+        var fresh = $"{to}.{Guid.NewGuid():N}{AsideEnding}";
         try
         {
-            File.Copy(from, to);
+            WithRetries(() => CopyToDisk(from, fresh));
+            if (!File.Exists(to))
+            {
+                File.Move(fresh, to);
+                return;
+            }
+
+            var aside = keep ?? $"{to}.{Guid.NewGuid():N}{AsideEnding}";
+            WithRetries(() => File.Move(to, aside));
+            try
+            {
+                WithRetries(() => File.Move(fresh, to));
+            }
+            catch
+            {
+                File.Move(aside, to, overwrite: true);
+                throw;
+            }
         }
         catch
         {
-            File.Move(aside, to, overwrite: true);
+            File.Delete(fresh);
             throw;
         }
 
         DeleteOldPrograms(Path.GetDirectoryName(to)!);
+    }
+
+    private static void CopyToDisk(string from, string to)
+    {
+        using var source = File.OpenRead(from);
+        using var copy = File.Create(to);
+        source.CopyTo(copy);
+        copy.Flush(flushToDisk: true);
     }
 
     /// <summary>Those that are still open stay until the next time.</summary>
@@ -376,11 +593,10 @@ internal static partial class Installer
         }
     }
 
-    private static void AddToInstalledProgramsList()
+    private static void AddToInstalledProgramsList(string version)
     {
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         using var entry = machine.CreateSubKey(InstalledProgramEntry.KeyPath);
-        var version = typeof(Installer).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
         foreach (var (name, value) in InstalledProgramEntry.Build(version, Folders.Program))
         {
             entry.SetValue(name, value);
@@ -396,6 +612,12 @@ internal static partial class Installer
     {
         using var service = new ServiceController(ServiceIdentity.ServiceName);
         return service.Status == ServiceControllerStatus.Running;
+    }
+
+    private static bool HasStopped()
+    {
+        using var service = new ServiceController(ServiceIdentity.ServiceName);
+        return service.Status == ServiceControllerStatus.Stopped;
     }
 
     /// <summary>A missing or damaged file proves nothing while the program itself can be asked.</summary>
@@ -452,7 +674,7 @@ internal static partial class Installer
                 work();
                 return;
             }
-            catch (Exception problem) when (attempt < times && problem is IOException or UnauthorizedAccessException)
+            catch (Exception problem) when (attempt < times && problem is (IOException or UnauthorizedAccessException) and not FileNotFoundException)
             {
                 Thread.Sleep(500);
             }

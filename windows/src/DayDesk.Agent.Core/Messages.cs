@@ -53,7 +53,9 @@ public sealed record AgentCommand(
     RuleDo? Do = null,
     DateTimeOffset? At = null,
     string? Title = null,
-    string? Text = null)
+    string? Text = null,
+    string? Version = null,
+    string? Sha256 = null)
 {
     public const string Record = "record";
     public const string CaptureNow = "capture_now";
@@ -61,6 +63,7 @@ public sealed record AgentCommand(
     public const string Uninstall = "uninstall";
     public const string Rule = "rule";
     public const string Alert = "alert";
+    public const string UpdateProgram = "update";
 }
 
 /// <summary>A server that carries video between a PC and a browser that can't reach each other. ToString never shows the password.</summary>
@@ -210,6 +213,11 @@ public enum PutAnswer
     Failed,
 }
 
+public sealed record UpdateLinkRequest(string Version);
+
+/// <param name="File">Where the file is, or null while the site doesn't have it.</param>
+public sealed record UpdateLinkReply(string? File = null, long Bytes = 0);
+
 public interface IServerConnection
 {
     Task<EnrolReply> EnrolAsync(EnrolRequest request, CancellationToken cancel);
@@ -226,6 +234,14 @@ public interface IServerConnection
 
     /// <summary>Sends a file straight to the file store. Throws only when it is told to stop.</summary>
     Task<PutAnswer> PutAsync(string link, string type, Stream file, CancellationToken cancel);
+
+    Task<UpdateLinkReply> UpdateLinkAsync(string deviceKey, UpdateLinkRequest request, CancellationToken cancel);
+
+    /// <summary>
+    /// Fetches a file straight from the file store and puts it behind what an earlier try left at this path. False when it
+    /// broke off, or is longer than this many bytes. Throws only when it is told to stop, or when it can't write.
+    /// </summary>
+    Task<bool> FetchAsync(string link, string path, long bytes, CancellationToken cancel);
 
     Task<MediaDoneReply> MediaDoneAsync(string deviceKey, MediaDoneRequest request, CancellationToken cancel);
 

@@ -12,6 +12,7 @@ internal sealed class AgentService : ServiceBase
     private readonly Pacer _heartbeat = new(TimeProvider.System);
     private readonly Pacer _sending = new(TimeProvider.System);
     private readonly Pacer _saying = new(TimeProvider.System, shortest: TimeSpan.FromMilliseconds(200));
+    private readonly Pacer _updating = new(TimeProvider.System);
     private readonly Pacer _showing = new(TimeProvider.System, shortest: TimeSpan.FromMilliseconds(200));
     private AgentLoop? _loop;
     private HttpServerConnection? _server;
@@ -32,8 +33,7 @@ internal sealed class AgentService : ServiceBase
         StopNote.Clear();
         Installer.DeleteOldPrograms(Folders.Program);
         var store = FileStore.Open(Folders.Data);
-        var version = typeof(AgentService).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
-        var facts = new PcFacts(Environment.MachineName, Environment.OSVersion.Version.ToString(), version, BootId());
+        var facts = new PcFacts(Environment.MachineName, Environment.OSVersion.Version.ToString(), Installer.Version, BootId());
         _server = new HttpServerConnection(new Uri(store.Server ?? Folders.DefaultServer));
         var outbox = new Outbox(Folders.Waiting, store.OutboxKey);
         var ruleNews = new Outbox(Folders.RuleNews, store.OutboxKey);
@@ -70,6 +70,8 @@ internal sealed class AgentService : ServiceBase
         logs.Used = rules.Used;
         var live = new LiveDesk(TimeProvider.System, loop.Clock);
         var shower = new LiveSender(_server, live, TimeProvider.System, () => loop.IsCancelled ? null : store.DeviceKey);
+        var update = new UpdateDesk(
+            _server, TimeProvider.System, Installer.Version, Folders.Updates, () => loop.Update, () => loop.KeyInUse, () => loop.IsWatchedOrRecorded, Installer.StartUpdate);
         var wake = new WakeListener(() => loop.Wake, _heartbeat.Nudge);
         var supervisor = _supervisor = new Supervisor(loop, recorder, desk, prints, logs, rules, talk, live, store.Server ?? Folders.DefaultServer, SiteLinks.Of(store.Server ?? Folders.DefaultServer), _heartbeat, _sending, _saying, _showing);
         var watch = _watch = new PcWatch(loop, logs, rules);
@@ -103,9 +105,10 @@ internal sealed class AgentService : ServiceBase
             Task.Run(() => _sending.RunAsync(stop => SendAsync(loop, sender, pictures, stop), _stop.Token)),
             Task.Run(() => _saying.RunAsync(stop => LiveAsync(shower.SayAsync, stop), _stop.Token)),
             Task.Run(() => _showing.RunAsync(stop => LiveAsync(shower.ShowAsync, stop), _stop.Token)),
+            Task.Run(() => _updating.RunAsync(stop => UpdateAsync(update, stop), _stop.Token)),
             Task.Run(() => wake.RunAsync(_stop.Token)),
             Task.Run(() => watch.RunAsync(_stop.Token)),
-            Task.Run(() => TickAsync(loop, recorder, desk, prints, logs, rules, talk, watch, live, wake, supervisor, _saying, _showing, _stop.Token)));
+            Task.Run(() => TickAsync(loop, recorder, desk, prints, logs, rules, talk, watch, live, wake, update, supervisor, _saying, _showing, _stop.Token)));
     }
 
     /// <summary>Someone signed in or out, locked the PC, or another account came to the front.</summary>
@@ -145,10 +148,49 @@ internal sealed class AgentService : ServiceBase
             Log.Write($"The server refused {loop.Refused - refused} of what was sent");
         }
 
+        if (loop.IsOnline || loop.IsCancelled)
+        {
+            SayItWorks();
+        }
+
         // The settings may have changed what happens in each Windows account, and someone may want to watch now.
         live.Follow(loop.Asked);
         supervisor.LookAgain();
         return wait;
+    }
+
+    /// <summary>The part that installed this version waits for it, and puts the one before back when it never comes.</summary>
+    private static void SayItWorks()
+    {
+        try
+        {
+            if (!UpdateNotes.HasArrived(Folders.Updates, Installer.Version))
+            {
+                UpdateNotes.Arrived(Folders.Updates, Installer.Version);
+            }
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+        {
+            // The next round says it.
+        }
+    }
+
+    private static async Task<TimeSpan> UpdateAsync(UpdateDesk update, CancellationToken stop)
+    {
+        try
+        {
+            return await update.RunOnceAsync(stop).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // The program is stopping.
+        }
+        catch (Exception problem)
+        {
+            Log.Write($"Getting a newer version failed: {problem.GetType().Name}");
+        }
+
+        return TimeSpan.FromMinutes(15);
     }
 
     private static async Task<TimeSpan> SendAsync(AgentLoop loop, MediaSender sender, MediaBox pictures, CancellationToken stop)
@@ -218,7 +260,7 @@ internal sealed class AgentService : ServiceBase
         return TimeSpan.FromMinutes(1);
     }
 
-    private static async Task TickAsync(AgentLoop loop, Recorder recorder, CaptureDesk desk, PrintDesk prints, LogDesk logs, RuleDesk rules, AlertDesk talk, PcWatch watch, LiveDesk live, WakeListener wake, Supervisor supervisor, Pacer saying, Pacer showing, CancellationToken stop)
+    private static async Task TickAsync(AgentLoop loop, Recorder recorder, CaptureDesk desk, PrintDesk prints, LogDesk logs, RuleDesk rules, AlertDesk talk, PcWatch watch, LiveDesk live, WakeListener wake, UpdateDesk update, Supervisor supervisor, Pacer saying, Pacer showing, CancellationToken stop)
     {
         using var second = new PeriodicTimer(TimeSpan.FromSeconds(1));
         var told = new Dictionary<string, string?>();
@@ -257,6 +299,7 @@ internal sealed class AgentService : ServiceBase
                 Tell("watching the PC", watch.Problem);
                 Tell("live view", live.Problem);
                 Tell("wake-up", wake.Problem);
+                Tell("update", update.Problem);
             }
             catch (OperationCanceledException)
             {
@@ -301,7 +344,7 @@ internal sealed class AgentService : ServiceBase
     }
 
     /// <summary>Windows counts its starts; the number tells a kill apart from a power cut.</summary>
-    private static string BootId() =>
+    internal static string BootId() =>
         Registry.GetValue(
             @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters",
             "BootId",
@@ -353,6 +396,9 @@ internal static class Folders
 
     /// <summary>What rules did, which goes to the site on its own.</summary>
     public static string RuleNews { get; } = Path.Combine(Data, "waiting-rules");
+
+    /// <summary>A newer version on its way, and what became of it.</summary>
+    public static string Updates { get; } = Path.Combine(Data, "updates");
 
     public static string Pictures { get; } = Path.Combine(Data, "waiting-pictures");
 }

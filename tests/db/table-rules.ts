@@ -28,6 +28,7 @@ const openToVisitors = [
   "device_uninstall_code(text,uuid,text)",
   "device_uninstall_done(text,uuid)",
   "device_uninstall_request(text,uuid,text,timestamp with time zone,boolean)",
+  "device_update_link(text,text)",
   "device_upload_batch(text,uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb)",
   "device_upload_link(text,uuid,text,timestamp with time zone,text,integer,integer,integer,boolean,text,uuid)",
   "sign_in_start(text,text)",
