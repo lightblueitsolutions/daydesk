@@ -50,9 +50,25 @@ internal sealed partial class Front
         }
 
         // Apps from the Store stand in a frame that belongs to Windows.
-        return Path.GetFileNameWithoutExtension(program).Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase)
-            ? InsideOf(window) ?? program : program;
+        return IsFrame(window)
+            ? InsideOf(window) is var inside and not 0 ? ProgramOf(inside) ?? program : program : program;
     }
+
+    /// <summary>The program in front as Windows counts them, or 0. Of an app from the Store it is the app, not its frame.</summary>
+    internal static int ProcessInFront()
+    {
+        if (ProgramInFront(out var window) is null)
+        {
+            return 0;
+        }
+
+        var inside = IsFrame(window) ? InsideOf(window) : 0;
+        _ = GetWindowThreadProcessId(inside != 0 ? inside : window, out var process);
+        return process;
+    }
+
+    private static bool IsFrame(nint window) =>
+        Path.GetFileNameWithoutExtension(ProgramOf(window) ?? string.Empty).Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>As people know it: "Microsoft Excel", not "EXCEL.EXE".</summary>
     internal static string NameOf(string program)
@@ -86,7 +102,7 @@ internal sealed partial class Front
         return new string(text, 0, GetClassName(window, text, longest));
     }
 
-    private static string? InsideOf(nint frame)
+    private static nint InsideOf(nint frame)
     {
         _ = GetWindowThreadProcessId(frame, out var owner);
         for (var child = FindWindowEx(frame, 0, null, null); child != 0; child = FindWindowEx(frame, child, null, null))
@@ -94,11 +110,11 @@ internal sealed partial class Front
             _ = GetWindowThreadProcessId(child, out var other);
             if (other != owner)
             {
-                return ProgramOf(child);
+                return child;
             }
         }
 
-        return null;
+        return 0;
     }
 
     private static unsafe string? ProgramOf(nint window)

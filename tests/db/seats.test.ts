@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { as, asServer, createPool, refusal, trial, type Query, type Row } from "./client";
+import { demoAsInThePrototype } from "./demo-seats";
 import { ask, createProductAdmin, type ProductAdmin } from "./product-admin";
 import { createCustomer, keyOf, printOf, type Customer, type Person } from "./two-customers";
 
@@ -270,8 +271,9 @@ describe("asking for seats", () => {
     });
   });
 
-  it("Demo Exports has one PC that waits and one request to decide", async () => {
+  it("Demo Exports as in the prototype: one PC waits, and the request that is decided gives it a seat", async () => {
     await withBoth(async (query, admin) => {
+      for (const step of demoAsInThePrototype) await query(step);
       const { rows } = await ask<{ rows: Row[] }>(query, "console_seat_requests($1, 1)", [admin.session]);
       const demo = rows.filter((row) => row.customer === "Demo Exports Private Limited");
       expect(demo.map((row) => [row.number, row.state])).toEqual([

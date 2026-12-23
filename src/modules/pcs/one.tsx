@@ -33,7 +33,7 @@ import {
   type PcPage,
   type When,
 } from "./pc";
-import { MatchButton, SetUpButton, SetUpNowButton } from "./set-up";
+import { CancelKeyButton, MatchButton, SetUpButton, SetUpNowButton } from "./set-up";
 
 type Props = {
   pc: PcPage;
@@ -48,7 +48,9 @@ type Props = {
 /** One PC: its set-up, how it is doing now, its hardware and its Windows accounts. */
 export function OnePc({ pc, when, choices, requestSeats, logs }: Props) {
   const terms = useTerms();
-  const [kind, words] = pc.removedAt ? (["offline", "Removed"] as const) : stateOf(pc, when);
+  const [kind, words] = pc.removedAt
+    ? (["offline", pc.keyCancelled ? "Key cancelled" : "Removed"] as const)
+    : stateOf(pc, when);
   const status = <Badge kind={kind}>{words}</Badge>;
   const clockOff = clockMinutesOff(pc);
   const days = daysOffline(pc, when);
@@ -74,6 +76,7 @@ export function OnePc({ pc, when, choices, requestSeats, logs }: Props) {
         actions={
           <>
             {status}
+            {choices && !pc.removedAt && <CancelKeyButton pc={pc} />}
             {choices && !pc.removedAt && <SetUpButton pc={pc} choices={choices} />}
           </>
         }
@@ -84,7 +87,13 @@ export function OnePc({ pc, when, choices, requestSeats, logs }: Props) {
             <b>Waiting for seat.</b> Installed beyond paid seats; this PC captures nothing until a seat is free.
           </Banner>
         )}
-        {pc.removedAt && (
+        {pc.removedAt && pc.keyCancelled && (
+          <Banner icon="shield" info>
+            <b>The key of this PC was cancelled</b> on {momentWords(pc.removedAt, when, true)}. Once it is online, it
+            stops recording, and DayDesk can be uninstalled there without a code. What it sent before stays.
+          </Banner>
+        )}
+        {pc.removedAt && !pc.keyCancelled && (
           <Banner icon="shield" info>
             <b>DayDesk was removed from this PC</b> on {momentWords(pc.removedAt, when, true)}, with approval. What it
             recorded stays.

@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { newCustomer, signIn, sql } from "./people";
+import { programReleases } from "./stand-ins";
 
 /** A PC as the Windows program behaves, through the site's own addresses. */
 async function joinPc(request: APIRequestContext, customer: string, pcName: string) {
@@ -32,6 +34,10 @@ async function joinPc(request: APIRequestContext, customer: string, pcName: stri
       };
       const data = { settingsVersion: 0, programVersion: "0.1.0", pcClock, account };
       expect((await request.post("/api/device/check-in", { headers, data })).status()).toBe(200);
+    },
+    isRefused: async () => {
+      const data = { settingsVersion: 0, programVersion: "0.1.0", pcClock: new Date().toISOString() };
+      return (await request.post("/api/device/check-in", { headers, data })).status() === 401;
     },
     stopped: async (times: number) => {
       const events = Array.from({ length: times }, () => ({
@@ -326,4 +332,102 @@ test("a Manager sees a PC of their people, without the buttons that change it", 
   await expect(page.getByRole("heading", { name: "Hardware inventory" })).toBeVisible();
   await expect(page.getByText("Hardware details not received yet.")).toBeVisible();
   await expect(page.locator("main").getByRole("button")).toHaveCount(0);
+});
+
+test("an Admin downloads the installer, and its name lets a new PC join. The one before stops", async ({
+  page,
+  request,
+}) => {
+  const customer = await newCustomer();
+  const admin = await customer.add("admin");
+  await signIn(page, admin.username);
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
+  await page.goto("/mon-pcs");
+  const popup = page.getByRole("dialog", { name: "Download the DayDesk program" });
+  const open = () => page.locator("main").getByRole("button", { name: "Download installer" }).first().click();
+  const press = () => popup.getByRole("button", { name: "Download installer" }).click();
+  const get = async () => {
+    await expect(popup.getByText("0.1.7")).toBeVisible();
+    await expect(popup.getByText("3 MB")).toBeVisible();
+    await expect(popup).toContainText("One installer with Test Traders built in.");
+    const [file] = await Promise.all([page.waitForEvent("download"), press()]);
+    await expect(popup).toHaveCount(0);
+    // Unpacked, and whole.
+    const inside = await readFile(await file.path());
+    expect([inside.length, inside.subarray(0, 14).toString()]).toEqual([3_000_000, "made upmade up"]);
+    return /^DayDeskSetup-([0-9a-f]{32})\.exe$/.exec(file.suggestedFilename())![1]!;
+  };
+  const join = async (enrolmentCode: string) => {
+    const pc = { pcName: "FRONT-01", windowsVersion: "10.0.19045", programVersion: "0.1.7" };
+    const data = { requestId: randomUUID(), enrolmentCode, ...pc };
+    return (await request.post("/api/device/enrol", { data })).status();
+  };
+  await open();
+  const first = await get();
+  // One that breaks off changes nothing, and the pop-up stays for another try.
+  const standIn = new URL(programReleases).origin;
+  await request.post(`${standIn}/cut-short`);
+  await open();
+  await press();
+  await expect(popup.getByRole("alert")).toHaveText("Couldn't download the installer. Try again.");
+  expect(await join(first)).toBe(200);
+  await request.post(`${standIn}/whole`);
+  const second = await get();
+  expect(await join(first)).toBe(401);
+  expect(await join(second)).toBe(200);
+  await page.reload();
+  await expect(page.getByRole("row", { name: /PC-001/ })).toContainText("FRONT-01");
+  expect(
+    await sql(
+      "select count(*)::int as made from public.audit_log where entity_id = $1 and action = 'Installer code renewed'",
+      [customer.id],
+    ),
+  ).toEqual([{ made: 2 }]);
+});
+
+test("the installer is only for people who may have it", async ({ page }) => {
+  const customer = await newCustomer();
+  const [admin, manager] = [await customer.add("admin"), await customer.add("manager")];
+  const ask = async (version: string) =>
+    (await page.request.get(`/mon-pcs/installer?version=${version}`, { maxRedirects: 0 })).status();
+  expect(await ask("0.1.7")).not.toBe(200);
+  await signIn(page, admin.username);
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
+  expect(await ask("0.1.7")).toBe(200);
+  expect(await ask("../../elsewhere")).toBe(404);
+  await page.context().clearCookies();
+  await signIn(page, manager.username);
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
+  expect(await ask("0.1.7")).toBe(404);
+  await page.goto("/mon-pcs");
+  await expect(page.getByText("No PCs to show yet.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download installer" })).toHaveCount(0);
+});
+
+test("an Admin cancels a PC's key: it is refused, and its page says that DayDesk can be uninstalled there", async ({
+  page,
+  request,
+}) => {
+  const customer = await newCustomer();
+  const [admin, member] = [await customer.add("admin"), await customer.add("employee")];
+  await payFor(customer.id, 1);
+  const pc = await joinPc(request, customer.id, "LOST-01");
+  await setUpFor(customer.id, member.id);
+  await pc.checkIn();
+  await signIn(page, admin.username);
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
+  await page.goto("/pc-PC-001");
+  await page.getByRole("button", { name: "Cancel key" }).click();
+  const popup = page.getByRole("dialog", { name: "Cancel the key of PC-001" });
+  await popup.getByRole("button", { name: "Cancel", exact: true }).click();
+  await pc.checkIn();
+  await page.getByRole("button", { name: "Cancel key" }).click();
+  await popup.getByRole("button", { name: "Yes, cancel its key" }).click();
+  await expect(page.locator(".toast.on")).toHaveText("Key cancelled · reaches the PC within 1 minute when online");
+  await expect(page.getByText("The key of this PC was cancelled")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Cancel key|Edit set-up/ })).toHaveCount(0);
+  expect(await pc.isRefused()).toBe(true);
+  expect(await sql("select seat_state, person_id from public.pcs where entity_id = $1", [customer.id])).toEqual([
+    { seat_state: "unassigned", person_id: null },
+  ]);
 });

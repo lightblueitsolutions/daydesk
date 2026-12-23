@@ -17,6 +17,8 @@ public sealed class Outbox
     private const string HalfWritten = ".new";
     private const string StoppedIn = ".minute";
     private const string OpenMinuteName = "stopped-in";
+    private const string GoingOn = ".goes-on";
+    private const string GoingOnName = "logs";
     private const string TimeFormat = "yyyyMMddHHmmss";
     private const int NonceSize = 12;
     private const int TagSize = 16;
@@ -137,7 +139,7 @@ public sealed class Outbox
     {
         lock (_gate)
         {
-            foreach (var ending in (string[])[Finished, TimeIsGuessed, Growing, HalfWritten, StoppedIn])
+            foreach (var ending in (string[])[Finished, TimeIsGuessed, Growing, HalfWritten, StoppedIn, GoingOn])
             {
                 foreach (var name in Files(ending))
                 {
@@ -185,6 +187,24 @@ public sealed class Outbox
                 File.Delete(PathOf(OpenMinuteName, StoppedIn));
             });
             return minute;
+        }
+    }
+
+    /// <summary>What still goes on, such as Private time. It outlasts any restart.</summary>
+    public void KeepLogs(LogMemory memory)
+    {
+        lock (_gate)
+        {
+            WriteFile(GoingOnName, GoingOn, memory);
+        }
+    }
+
+    /// <summary>Null when there is none. Throws when Windows doesn't let it be opened now.</summary>
+    public LogMemory? ReadLogs()
+    {
+        lock (_gate)
+        {
+            return Read<LogMemory>(GoingOnName, GoingOn);
         }
     }
 

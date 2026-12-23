@@ -31,6 +31,7 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
     private Dictionary<string, Share> _shares = [];
     private TimeBase _time = clock.Base;
     private SignedIn? _front;
+    private bool _isPrivate;
     private AppPiece? _open;
     private bool _pageIsLeftOut;
     private DateTimeOffset _lastEnd;
@@ -44,18 +45,25 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
     public string? Problem { get; private set; }
 
     /// <summary>Who is in front, or null when nothing may be kept about them.</summary>
-    public void SetFront(SignedIn? person)
+    /// <param name="isPrivate">Private time is on. Then only that is kept of each minute.</param>
+    public void SetFront(SignedIn? person, bool isPrivate = false)
     {
         lock (_gate)
         {
-            if (_front == person)
+            isPrivate &= person is not null;
+            if (_front == person && _isPrivate == isPrivate)
             {
                 return;
             }
 
             Advance();
             Close(Now());
-            _front = person;
+            (_front, _isPrivate) = (person, isPrivate);
+            if (isPrivate)
+            {
+                ShareOf(person!.Account.Fingerprint).IsPrivate = true;
+            }
+
             _windowAt = null;
         }
     }
@@ -64,7 +72,7 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
     {
         lock (_gate)
         {
-            if (_front is not { IsLocked: false } || _front.Account != account)
+            if (_isPrivate || _front is not { IsLocked: false } || _front.Account != account)
             {
                 return;
             }
@@ -152,6 +160,7 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
         {
             var share = ShareOf(person.Account.Fingerprint);
             share.Time += passed;
+            share.IsPrivate |= _isPrivate;
             share.Locked += person.IsLocked ? passed : TimeSpan.Zero;
         }
 

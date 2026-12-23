@@ -44,6 +44,7 @@ On an employee's own PC the site forgets every account that isn't a chosen work 
 | `company` | The customer's own name, for the monitoring notice. The program never has a company name built in |
 | `noticeVersion` | The number of the notice's text. An account that has not confirmed this number sees the notice before anything is captured |
 | `clipboard` | Whether the company logs what is copied. False: read nothing of the clipboard |
+| `privateMinutes` | How much Private time a day the company allows, for the window about it. More than this tells the manager and never ends it |
 | `wholePcSignals` | False on an employee's own PC: capture nothing that isn't tied to one Windows account, such as printing, scans, USB, network or failed sign-ins |
 | `accounts` | What to do in each account that is named here. A `fingerprint` that is empty belongs to a work account that hasn't checked in yet; compare its name |
 | `otherAccounts` | What to do in every other account |

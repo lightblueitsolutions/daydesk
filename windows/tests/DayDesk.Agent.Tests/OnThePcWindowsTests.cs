@@ -1,0 +1,271 @@
+using System.Runtime.InteropServices;
+using DayDesk.Agent.Core;
+using DayDesk.Agent.Helper;
+using DayDesk.Agent.Watching;
+using Xunit;
+using static DayDesk.Agent.Tests.WindowsPartsTests;
+
+namespace DayDesk.Agent.Tests;
+
+/// <summary>M14, by the real Windows: the menu, Private time, copies, scans, storage, networks and failed sign-ins.</summary>
+public sealed partial class OnThePcWindowsTests
+{
+    private static readonly SiteLinks Links = SiteLinks.Of("https://monitor.daydesk.in");
+
+    [Theory]
+    [InlineData("light", 1f)]
+    [InlineData("dark", 1.25f)]
+    public void The_window_about_Private_time_says_what_the_prototype_says(string name, float scale)
+    {
+        OnScreenThread(() =>
+        {
+            var look = name == "light" ? Look.Light : Look.Dark;
+            var pressed = new List<bool>();
+            using var window = new PrivateTimeWindow(new PrivateOrder(IsOn: false, 15, 60), pressed.Add, look, scale);
+            window.Show();
+            Application.DoEvents();
+            Assert.Equal([PrivateWords.Off, "Used today 15m of 60m", PrivateWords.Start], Shown(window));
+            Save(window, $"private-off-{name}.png");
+            Press(window, PrivateWords.Start);
+            Assert.Equal([true], pressed);
+
+            var bottom = window.Bottom;
+            window.Render(new PrivateOrder(IsOn: true, 15, 60));
+            Assert.Equal([PrivateWords.IsOn + " " + PrivateWords.Nothing, PrivateWords.Stays, "Used today 15m of 60m", PrivateWords.End], Shown(window));
+            Assert.Equal(bottom, window.Bottom);
+            Save(window, $"private-on-{name}.png");
+
+            // The second click of a double-click falls on the button that has just come there.
+            Press(window, PrivateWords.End);
+            Assert.Equal([true], pressed);
+            Thread.Sleep(1100);
+            Press(window, PrivateWords.End);
+            Assert.Equal([true, false], pressed);
+
+            window.Render(new PrivateOrder(IsOn: true, 61, 60));
+            Assert.Contains("Used today 61m of 60m · over the daily limit, your manager gets an alert", Shown(window));
+            Save(window, $"private-over-{name}.png");
+            window.Render(new PrivateOrder(IsOn: false, 3, Most: null));
+            Assert.Contains("Used today 3m", Shown(window));
+
+            window.Render(null);
+            Assert.Equal([PrivateWords.NotAvailable, PrivateWords.SwitchedOff, PrivateWords.Ok], Shown(window));
+            Assert.All(Everything(window), c => Assert.True(!c.Visible || c.Parent!.ClientRectangle.Contains(c.Bounds), c.Text));
+        });
+    }
+
+    [Theory]
+    [InlineData("light", 1f)]
+    [InlineData("dark", 1.25f)]
+    public void The_menu_of_the_sign_in_the_taskbar_opens_what_it_says(string name, float scale)
+    {
+        OnScreenThread(() =>
+        {
+            var done = new List<string>();
+            var orders = new HelperOrders(Capture: true, Notice: null, Tray: true, Private: new PrivateOrder(false, 0, 60), Links: Links);
+            foreach (var choice in new[] { 0, 1, 2 })
+            {
+                var menu = new TrayMenu(Tray.LinesFor(orders, done.Add, () => done.Add("private")), name == "light" ? Look.Light : Look.Dark, scale);
+                menu.OpenAt(new Point(5000, 5000));
+                Application.DoEvents();
+                Assert.True(Screen.FromControl(menu).WorkingArea.Contains(menu.Bounds));
+                var lines = menu.Controls.OfType<Button>().ToList();
+                Assert.Equal(["Open My Work", "Open My Day", "Private time"], lines.Select(l => l.Text));
+                Assert.Equal(["work.daydesk.in", "Today and the last 7 days", "Pause all capture"], lines.Select(l => l.AccessibleDescription));
+                Save(menu, $"tray-menu-{name}.png");
+                lines[choice].PerformClick();
+                Application.DoEvents();
+                Assert.True(menu.IsDisposed);
+            }
+
+            Assert.Equal(["https://work.daydesk.in/work-my", "https://monitor.daydesk.in/me-day", "private"], done);
+        });
+    }
+
+    [Fact]
+    public void Without_the_button_for_Private_time_the_menu_has_no_such_line_and_whoever_has_it_on_can_always_end_it()
+    {
+        Assert.Equal(2, Tray.LinesFor(new HelperOrders(true, null, Tray: true, Links: Links), _ => { }, () => { }).Count);
+        var line = Assert.Single(Tray.LinesFor(new HelperOrders(false, null, Private: new PrivateOrder(true, 5, 60)), _ => { }, () => { }));
+        Assert.Equal(PrivateWords.Title, line.Name);
+        Assert.Empty(Tray.LinesFor(new HelperOrders(true, null), _ => { }, () => { }));
+        using var sign = Tray.PictureOf(16);
+        Assert.Equal(16, sign.Width);
+    }
+
+    // ---- the clipboard
+
+    [Fact]
+    public void What_is_copied_is_told_once_and_what_an_app_marks_as_secret_never()
+    {
+        var told = new List<CopyNews>();
+        using var watch = new ClipboardWatch(r => { lock (told) { told.Add(r.Copied!); } });
+        Thread.Sleep(500);
+        Copy(d => d.SetText("before it was switched on"));
+        Thread.Sleep(700);
+        watch.IsOn = true;
+        Copy(d => d.SetText("Total\t4,200"));
+        Wait(() => Told().Count == 1);
+        Copy(d => { d.SetText("my password"); d.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream([1])); });
+        Thread.Sleep(700);
+        Copy(d => { d.SetText("my other password"); d.SetData("CanIncludeInClipboardHistory", new MemoryStream(new byte[4])); });
+        Thread.Sleep(700);
+        Copy(d => { d.SetText("may be kept"); d.SetData("CanIncludeInClipboardHistory", new MemoryStream([1, 0, 0, 0])); });
+        Wait(() => Told().Count == 2);
+        using var picture = new Bitmap(20, 20);
+        Copy(d => d.SetImage(picture));
+        Wait(() => Told().Count == 3);
+        Copy(d => d.SetText(new string('x', 200_000)));
+        Wait(() => Told().Count == 4);
+        watch.IsOn = false;
+        Copy(d => d.SetText("after it was switched off"));
+        Thread.Sleep(700);
+        Assert.Equal([new CopyNews("Total\t4,200"), new CopyNews("may be kept"), new CopyNews(IsImage: true), new CopyNews(new string('x', 5000))], Told());
+
+        List<CopyNews> Told()
+        {
+            lock (told)
+            {
+                return [.. told];
+            }
+        }
+
+        static void Copy(Action<DataObject> fill) => OnScreenThread(() =>
+        {
+            var data = new DataObject();
+            fill(data);
+            Clipboard.SetDataObject(data, copy: true, retryTimes: 20, retryDelay: 100);
+        });
+    }
+
+    // ---- scans
+
+    [Fact]
+    public void A_new_picture_or_PDF_is_a_scan_only_while_a_program_that_scans_is_in_front()
+    {
+        var folder = Directory.CreateTempSubdirectory("daydesk-test-").FullName;
+        var parts = Directory.CreateTempSubdirectory("daydesk-test-").FullName;
+        var told = new List<ScanNews>();
+        OnScreenThread(() =>
+        {
+            Assert.Null(ScanWatch.Scanning(Environment.ProcessId));
+
+            // A harmless part of Windows under the name of the one for scanning.
+            var part = Path.Combine(parts, "twain_32.dll");
+            File.Copy(Path.Combine(Environment.SystemDirectory, "version.dll"), part);
+            var loaded = NativeLibrary.Load(part);
+            using var form = new Form { Text = "Scan", TopMost = true };
+            form.Show();
+            form.Activate();
+            Application.DoEvents();
+            Assert.NotNull(ScanWatch.Scanning(Environment.ProcessId));
+            using var watch = new ScanWatch(r => { lock (told) { told.Add(r.Scan!); } }, [folder], () => ["Canon LiDE 300"]);
+            watch.IsOn = true;
+            if (GetForegroundWindow() == form.Handle)
+            {
+                for (var until = Environment.TickCount64 + 20_000; Environment.TickCount64 < until && told.Count == 0; Application.DoEvents())
+                {
+                    File.WriteAllText(Path.Combine(folder, $"{Guid.NewGuid():N}.txt"), "no scan");
+                    var scan = Path.Combine(folder, "Bill of lading.pdf");
+                    File.Delete(scan);
+                    File.WriteAllText(scan, "made up");
+                    Thread.Sleep(500);
+                }
+
+                Assert.All(told, t => Assert.Equal(("Canon LiDE 300", "Bill of lading.pdf"), (t.Scanner, t.File)));
+                Assert.Single(told);
+            }
+            else
+            {
+                Assert.Fail("The test's own window did not come to the front.");
+            }
+
+            NativeLibrary.Free(loaded);
+        });
+        Assert.NotNull(ScanWatch.Scanners());
+    }
+
+    // ---- the whole PC
+
+    [Theory]
+    [InlineData("SanDisk ", "Ultra", 64_023_257_088L, "SanDisk Ultra 64 GB")]
+    [InlineData("SanDisk", "Ultra", 62_109_253_632L, "SanDisk Ultra 64 GB")]
+    [InlineData(null, "My Passport 25E2", 1_000_170_586_112L, "My Passport 25E2 1 TB")]
+    [InlineData("WD", "Elements", 2_000_365_289_472L, "WD Elements 2 TB")]
+    [InlineData(null, null, 500_000_000L, "USB storage 500 MB")]
+    [InlineData("Kingston", "DataTraveler", null, "Kingston DataTraveler")]
+    public void Storage_is_named_as_people_know_it(string? maker, string? model, long? bytes, string name) =>
+        Assert.Equal(name, UsbStorage.NameOf(maker, model, bytes));
+
+    [Fact]
+    public void The_disks_inside_this_PC_are_no_USB_storage()
+    {
+        Assert.Contains(UsbStorage.Disks(), d => d is { IsUsb: false, Bytes: > 1_000_000_000 });
+        Assert.Empty(new UsbStorage().Now());
+    }
+
+    [Fact]
+    public void This_PC_is_on_a_network_with_internet()
+    {
+        var (networks, hasInternet) = Connections.Now();
+        Assert.True(hasInternet);
+        Assert.All(networks, n => Assert.True(n.Key.Length > 0 && n.Name?.Length > 0));
+        Assert.NotEmpty(networks);
+        Assert.Equal(networks, Connections.Now().Networks);
+    }
+
+    [Fact]
+    public void Someone_who_fails_to_sign_in_is_heard_and_a_name_that_this_PC_does_not_know_stays_out()
+    {
+        Directory.CreateDirectory(Folders.Data);
+        var was = AuditPolicy.Now();
+        var heard = new List<SignInFailure>();
+        try
+        {
+            AuditPolicy.Set(1);
+            using var watch = new SignInWatch(f => { lock (heard) { heard.Add(f); } });
+            watch.Follow(isOn: true);
+            Assert.Null(watch.Problem);
+            Assert.Equal(3u, AuditPolicy.Now());
+            Thread.Sleep(1000);
+            Assert.False(LogonUser(Environment.UserName, ".", "not the password", 2, 0, out _));
+            Wait(() => heard.Count >= 1);
+            Assert.False(LogonUser("MyPassword1", ".", "not the password", 2, 0, out _));
+            Wait(() => heard.Count >= 2);
+            Assert.Equal([Environment.UserName, null], heard.Select(h => h.KnownName));
+            Assert.Null(watch.Problem);
+            watch.Follow(isOn: false);
+            Assert.Equal(1u, AuditPolicy.Now());
+        }
+        finally
+        {
+            AuditPolicy.Set(was);
+        }
+    }
+
+    private static string[] Shown(Form window) =>
+        [.. Everything(window).Where(c => c.Visible && c is Label or Button && c.Visible && c.Text.Length > 0).Select(c => c.Text)];
+
+    private static void Press(Form window, string button)
+    {
+        window.Controls.OfType<Button>().Single(b => b.Visible && b.Text == button).PerformClick();
+        Application.DoEvents();
+    }
+
+    private static void Wait(Func<bool> isIt)
+    {
+        for (var until = Environment.TickCount64 + 15_000; Environment.TickCount64 < until && !isIt();)
+        {
+            Thread.Sleep(50);
+        }
+
+        Assert.True(isIt());
+    }
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetForegroundWindow();
+
+    [LibraryImport("advapi32.dll", EntryPoint = "LogonUserW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool LogonUser(string name, string place, string password, int type, int provider, out nint token);
+}

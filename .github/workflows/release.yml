@@ -1,0 +1,67 @@
+name: Release the Windows program
+
+# After every check passed on main, and only when the program changed since its last release. "Download installer" on
+# All PCs gives the newest release (src/lib/program.ts).
+on:
+  workflow_run:
+    workflows: [Checks]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Release
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    # One at a time. When several wait, the newest goes, and it has what the others have.
+    concurrency: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      COMMIT: ${{ github.event.workflow_run.head_sha }}
+      VERSION: 0.1.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v6
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0 }
+      - name: See whether the program changed
+        id: look
+        shell: bash
+        run: |
+          last=$(git tag --list 'windows-v*' --sort=-version:refname | head -1)
+          if [ -n "$last" ] && git merge-base --is-ancestor "$COMMIT" "$last"; then
+            echo "$last already has this commit."
+          elif [ -n "$last" ] && git diff --quiet "$last" "$COMMIT" -- windows/src windows/global.json 'windows/Directory.*'; then
+            echo "The program is the same as in $last."
+          else
+            echo "changed=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-dotnet@v5
+        if: steps.look.outputs.changed
+        with: { global-json-file: windows/global.json }
+      - name: Build and release
+        if: steps.look.outputs.changed
+        shell: pwsh
+        # Here dotnet finds global.json, and so the same tools as in the checks.
+        working-directory: windows
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $setup = "$env:RUNNER_TEMP/setup"
+          dotnet publish src/DayDesk.Agent -c Release -o $setup -p:RestoreLockedMode=true "-p:Version=$env:VERSION"
+          $file = Get-Item "$setup/DayDeskDeviceManager.exe"
+          if ($file.VersionInfo.FileVersion -ne "$env:VERSION.0") { throw "The file says it is version $($file.VersionInfo.FileVersion)." }
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+          # Packed for the way: the file itself stays unpacked, because a packed program takes more of the PC's memory.
+          $packed = "$($file.FullName).gz"
+          $from = [IO.File]::OpenRead($file.FullName); $to = [IO.File]::Create($packed)
+          $gzip = [IO.Compression.GZipStream]::new($to, [IO.Compression.CompressionLevel]::SmallestSize)
+          $from.CopyTo($gzip); $gzip.Dispose(); $to.Dispose(); $from.Dispose()
+          @{ version = $env:VERSION; bytes = $file.Length; packed = (Get-Item $packed).Length; sha256 = $hash } | ConvertTo-Json | Out-File "$setup/program.json" -Encoding ascii
+          Get-Content "$setup/program.json"
+          gh release create "windows-v$env:VERSION" $file.FullName $packed "$setup/program.json" --target $env:COMMIT --latest `
+            --title "Windows program $env:VERSION" --notes "The DayDesk Device Manager for Windows 10 and 11. It shows a monitoring notice to everyone it records. Not signed yet. Download it from All PCs in DayDesk, which adds your company's code. SHA-256: $hash"

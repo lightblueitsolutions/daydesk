@@ -56,7 +56,7 @@ try {
     Wait-For { Get-Window $title } 60 | Out-Null
     Out-Printed 'Before the notice' 1
     Start-Sleep -Seconds 5
-    Press-Button (Get-Window $title) 'I have read this'
+    Press-Button (Get-OpenWindow $title) 'I have read this'
 
     # The text on a picture and on a clip.
     $checks['a picture comes with its text'] = $null -ne (Wait-For { @(Get-Done $one).Count } 90)

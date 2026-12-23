@@ -190,6 +190,19 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
         }
     }
 
+    /// <summary>Private time began. A clip of this account that is being made isn't kept, not even its beginning.</summary>
+    public void Forget(WindowsAccount account)
+    {
+        lock (_gate)
+        {
+            _shot = _shot?.Account == account ? null : _shot;
+            if (_clip?.Account == account)
+            {
+                Drop(null);
+            }
+        }
+    }
+
     /// <summary>
     /// True once when the helper there began no clip, or never brought it. Whatever holds it up would hold up
     /// each later one too, so it needs a new start.

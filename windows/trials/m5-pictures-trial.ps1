@@ -56,7 +56,7 @@ try {
     Wait-For { Get-Window $title } 60 | Out-Null
     Start-Sleep -Seconds 10
     $checks['before the notice is confirmed there is no picture'] = -not (Get-ChildItem $files) -and -not (Get-ChildItem "$dataFolder\waiting-pictures" -ErrorAction SilentlyContinue)
-    Press-Button (Get-Window $title) 'I have read this'
+    Press-Button (Get-OpenWindow $title) 'I have read this'
 
     $facts.firstPictureAfter = Wait-For { @(Get-Messages 'upload-link' | Where-Object { $_.body.reason -eq 'schedule' }).Count -gt 0 } 60
     $checks['the first picture comes by itself'] = $null -ne $facts.firstPictureAfter
