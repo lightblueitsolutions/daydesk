@@ -28,7 +28,7 @@ public sealed class OnThePcTests
         Assert.Equal((counts, known), (failure.IsByPerson(@"C:\Windows\system32"), failure.KnownName));
     }
 
-    /// <summary>Chrome and Firefox try the Windows account with an empty password by themselves, in the way of someone at the screen.</summary>
+    /// <summary>A browser such as Chrome tries the Windows account with an empty password by itself, in the way of someone at the screen.</summary>
     [Theory]
     [InlineData(@"C:\Windows\System32\winlogon.exe", true)]
     [InlineData(@"c:\windows\system32\consent.exe", true)]

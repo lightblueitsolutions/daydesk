@@ -30,6 +30,8 @@ public static class PrivateWords
     public const string Start = "Start private time";
     public const string End = "End private time";
     public const string Ok = "OK";
+    public const string Close = "Close";
+    public const string HasEnded = "Private time ended. Capture is back on.";
 
     public const string MyWork = "Open My Work";
     public const string MyDay = "Open My Day";

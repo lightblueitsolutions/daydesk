@@ -25,14 +25,14 @@ public sealed partial class OnThePcWindowsTests
             using var window = new PrivateTimeWindow(new PrivateOrder(IsOn: false, 15, 60), pressed.Add, look, scale);
             window.Show();
             Application.DoEvents();
-            Assert.Equal([PrivateWords.Off, "Used today 15m of 60m", PrivateWords.Start], Shown(window));
+            Assert.Equal([PrivateWords.Off, "Used today 15m of 60m", PrivateWords.Close, PrivateWords.Start], Shown(window));
             Save(window, $"private-off-{name}.png");
             Press(window, PrivateWords.Start);
             Assert.Equal([true], pressed);
 
             var bottom = window.Bottom;
             window.Render(new PrivateOrder(IsOn: true, 15, 60));
-            Assert.Equal([PrivateWords.IsOn + " " + PrivateWords.Nothing, PrivateWords.Stays, "Used today 15m of 60m", PrivateWords.End], Shown(window));
+            Assert.Equal([PrivateWords.IsOn + " " + PrivateWords.Nothing, PrivateWords.Stays, "Used today 15m of 60m", PrivateWords.Close, PrivateWords.End], Shown(window));
             Assert.Equal(bottom, window.Bottom);
             Save(window, $"private-on-{name}.png");
 
@@ -46,12 +46,63 @@ public sealed partial class OnThePcWindowsTests
             window.Render(new PrivateOrder(IsOn: true, 61, 60));
             Assert.Contains("Used today 61m of 60m · over the daily limit, your manager gets an alert", Shown(window));
             Save(window, $"private-over-{name}.png");
-            window.Render(new PrivateOrder(IsOn: false, 3, Most: null));
-            Assert.Contains("Used today 3m", Shown(window));
 
             window.Render(null);
             Assert.Equal([PrivateWords.NotAvailable, PrivateWords.SwitchedOff, PrivateWords.Ok], Shown(window));
             Assert.All(Everything(window), c => Assert.True(!c.Visible || c.Parent!.ClientRectangle.Contains(c.Bounds), c.Text));
+        });
+    }
+
+    [Theory]
+    [InlineData("light", 1f)]
+    [InlineData("dark", 1.25f)]
+    public void After_Private_time_the_window_says_so_and_goes_and_nothing_in_it_can_begin_it_again(string name, float scale)
+    {
+        OnScreenThread(() =>
+        {
+            var pressed = new List<bool>();
+            var isGone = false;
+            using var window = new PrivateTimeWindow(
+                new PrivateOrder(IsOn: true, 3, Most: null), pressed.Add, name == "light" ? Look.Light : Look.Dark, scale, endedForMs: 1500);
+            window.FormClosed += (_, _) => isGone = true;
+            window.Show();
+            Application.DoEvents();
+            Press(window, PrivateWords.End);
+            window.Render(new PrivateOrder(IsOn: false, 3, Most: null));
+            Assert.Equal([PrivateWords.HasEnded, "Used today 3m", PrivateWords.Close], Shown(window));
+            Assert.Equal(PrivateWords.Close, ((Button)window.AcceptButton!).Text);
+            Save(window, $"private-ended-{name}.png");
+
+            // The service says the same again with every check-in.
+            window.Render(new PrivateOrder(IsOn: false, 3, Most: null));
+            Assert.Equal([PrivateWords.HasEnded, "Used today 3m", PrivateWords.Close], Shown(window));
+            Assert.Equal([false], pressed);
+            Assert.False(isGone);
+            Wait(() =>
+            {
+                Application.DoEvents();
+                return isGone;
+            });
+        });
+    }
+
+    [Fact]
+    public void The_window_about_Private_time_has_a_button_that_closes_it_and_changes_nothing()
+    {
+        OnScreenThread(() =>
+        {
+            foreach (var isOn in new[] { false, true })
+            {
+                var pressed = new List<bool>();
+                var isGone = false;
+                using var window = new PrivateTimeWindow(new PrivateOrder(isOn, 3, 60), pressed.Add);
+                window.FormClosed += (_, _) => isGone = true;
+                window.Show();
+                Application.DoEvents();
+                Press(window, PrivateWords.Close);
+                Assert.True(isGone);
+                Assert.Empty(pressed);
+            }
         });
     }
 
