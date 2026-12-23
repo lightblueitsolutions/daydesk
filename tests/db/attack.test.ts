@@ -35,6 +35,8 @@ beforeAll(async () => {
   for (const customer of [own, other]) await getReady(customer);
   await allowed(query, own);
   for (const [role, person] of Object.entries(own.people)) assistants[role] = (await connect(query, person)).key;
+  // The one of before is open again too, so that each of them can be ended.
+  await query("update public.ai_connections set ended_at = null, ended_why = null where entity_id = $1", [own.id]);
   await makeRecognisable(other.id);
   [mine, theirs] = [await recordsOf(own, "9180573624"), await recordsOf(other, "7302948156")];
   nobodys = Object.fromEntries(
