@@ -676,6 +676,7 @@ begin
       'open', case when opened.id is not null then app.alert_line(opened) || jsonb_build_object(
         'number', (select u.user_number from public.users u where u.id = opened.person_id),
         'mode', app.mode_of(opened.person_id),
+        'own_mode', (select u.mode_override is not null from public.users u where u.id = opened.person_id),
         'place', (select l.name || ' › ' || r.name from public.pcs p join public.locations l on l.id = p.location_id
           join public.areas r on r.id = p.area_id where p.id = opened.pc_id),
         'may_open_pc', opened.pc_id = any (app.my_pc_ids()) and app.can('pcs.view'),

@@ -594,6 +594,7 @@ describe("Alerts", () => {
         resolved_by: "lead Test",
         send_to: ["admin", "super_admin"],
         mode: "interactive",
+        own_mode: false,
         place: "Head › Stores",
         notes: [
           { by: "lead Test", text: "Asked them, the PC was updated" },

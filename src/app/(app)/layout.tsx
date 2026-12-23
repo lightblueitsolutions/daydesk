@@ -4,6 +4,7 @@ import { siteHost } from "@/lib/database/visitor";
 import { AppFrame } from "@/frame/app-frame";
 import type { FrameProps } from "@/frame/types";
 import { dayOf } from "@/lib/dates";
+import { countAlerts } from "@/modules/alerts/data";
 import { countStepsLeft } from "@/modules/checklist/data";
 import { getMe } from "@/modules/me/data";
 import { getBell } from "@/modules/notices/bell-data";
@@ -112,6 +113,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         pcsToSettle={seesPcs ? countPcsToSettle() : undefined}
         places={places}
         myDay={me.my_day}
+        alerts={me.my_day || me.rights.includes("alerts.view") ? countAlerts() : undefined}
         work={work}
         bell={bell}
         stepsLeft={me.rights.includes("masters.manage") ? countStepsLeft() : undefined}

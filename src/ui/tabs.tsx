@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 type BarProps<Key extends string> = {
   label: string;
@@ -22,8 +22,15 @@ export function TabBar<Key extends string>({ label, tabs, open, choose, id }: Ba
     choose(tabs[place]![0]);
     event.currentTarget.querySelectorAll("button")[place]?.focus();
   };
+  // On a phone the open tab can be past the edge, when an address opens it.
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const one = bar.current?.querySelector(".on")?.getBoundingClientRect();
+    const all = bar.current?.getBoundingClientRect();
+    if (one && all && (one.right > all.right || one.left < all.left)) bar.current!.scrollLeft += one.right - all.right;
+  }, [open]);
   return (
-    <div className="tabs" role="tablist" aria-label={label} onKeyDown={move}>
+    <div ref={bar} className="tabs" role="tablist" aria-label={label} onKeyDown={move}>
       {tabs.map(([key, words, count]) => (
         <button
           key={key}

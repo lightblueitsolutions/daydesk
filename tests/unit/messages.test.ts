@@ -219,8 +219,16 @@ const emails: [string, string, object, string, string[]][] = [
     "over_budget",
     "project.over_budget",
     { code: "P002", name: "Diwali", budget_min: null, budget_amount: 50000, currency: "INR" },
-    "P002 Diwali is over its budget",
-    ["₹50,000"],
+    "P002 Diwali: all of ₹50,000 is used",
+    ["all of ₹50,000 is used"],
+  ],
+  // The company wants to hear it earlier.
+  [
+    "over_budget",
+    "project.over_budget",
+    { code: "P002", name: "Diwali", budget_min: 600, budget_amount: null, currency: "INR", percent: 80 },
+    "P002 Diwali: 80% of 10h is used",
+    ["80% of 10h is used"],
   ],
 ];
 

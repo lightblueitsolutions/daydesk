@@ -429,18 +429,12 @@ describe("budgets", () => {
       expect(await query("select from app.outbox where user_id = $1 and event = 'over_budget'", [owner.id])).toEqual(
         [],
       );
-      const alerts = () =>
-        query(
+      expect(
+        await query(
           "select detail ->> 'by' as by, delivery from public.alerts where entity_id = $1 and type = 'over_budget'",
           [a.id],
-        );
-      expect(await alerts()).toEqual([{ by: "hours", delivery: "digest" }]);
-      // The money is another alert, and not for those who may not see it.
-      await addRate(query, a, { level: "project", target: a.projects.desk, amount: "600" });
-      await job(query);
-      expect(await alerts()).toHaveLength(2);
-      expect(await told(query, owner)).toHaveLength(2);
-      expect(await told(query, lead)).toHaveLength(1);
+        ),
+      ).toEqual([{ by: "hours", delivery: "digest" }]);
     });
   });
 

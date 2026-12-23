@@ -1,7 +1,7 @@
 import { dayOf, shortMomentOf } from "@/lib/dates";
 import { count as many, money } from "@/lib/formats";
 import type { Notice } from "@/frame/types";
-import { alertText, alertTitle, type AlertFacts } from "@/modules/alerts/alerts";
+import { alertText, alertTitle, nameOf, type AlertFacts } from "@/modules/alerts/alerts";
 import { payBy, seatWords, type LateInvoice, type Seats } from "@/modules/messages/facts";
 import type { Words } from "@/modules/words/words";
 import { weekWords } from "@/modules/work/reconcile";
@@ -41,9 +41,9 @@ const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: 
     `${words.task.One} over its estimate: ${code}`,
     `${title ? `${title} · ` : ""}${percent}% or more over ${minutesToHours(Number(estimate_min))}h`,
   ],
-  over_budget: ({ code, name, budget_min, budget_amount, currency }, { words }) => [
-    `${words.project.One} over its budget: ${code}`,
-    `${name} · all of ${budget_min ? `${minutesToHours(Number(budget_min))}h` : money(Number(budget_amount), String(currency))} is used`,
+  over_budget: ({ code, name, budget_min, budget_amount, currency, percent }, { words }) => [
+    `${words.project.One} ${percent ? "near" : "over"} its budget: ${code}`,
+    `${name} · ${percent ? `${percent}%` : "all"} of ${budget_min ? `${minutesToHours(Number(budget_min))}h` : money(Number(budget_amount), String(currency))} is used`,
   ],
   timesheet_waiting: ({ who, week }, { today }) => [
     "Timesheet to approve",
@@ -56,6 +56,21 @@ const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: 
   alert_raised: (facts, { words }) => {
     const alert = facts as unknown as AlertFacts;
     return [alertTitle(alert, words), alertText(alert, words)];
+  },
+  my_alert: (facts, { words }) => {
+    const alert = facts as unknown as AlertFacts;
+    return [`Your alert: ${nameOf(alert, words)}`, alertText(alert, words)];
+  },
+  dispute_opened: (facts, { words }) => [
+    `Dispute from ${facts.who}: ${nameOf(facts as unknown as AlertFacts, words)}`,
+    `"${facts.comment}"`,
+  ],
+  dispute_decided: (facts, { words }) => {
+    const alert = facts as unknown as AlertFacts;
+    return [
+      `Your dispute was ${facts.state === "accepted" ? "accepted" : "rejected"}`,
+      `${nameOf(alert, words)} · ${alertText(alert, words)}`,
+    ];
   },
   two_factor_required: ({ from }, { timeZone }) => [
     "Set up two-factor sign-in",

@@ -28,9 +28,11 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/me-profile": { trail: [], title: "My profile", menu: "me" },
   "/me-day": { trail: [], title: "My Day", menu: "module" },
   // The same pages from both modules.
+  "/me-alerts": { trail: [], title: "My alerts and disputes", menu: "module" },
   "/search": { trail: [], title: "Search", menu: "module" },
   "/mon-home": { trail: [], title: "Yesterday's summary", menu: "mon" },
   "/mon-now": { trail: [], title: "Working now", menu: "mon" },
+  "/mon-alerts": { trail: [], title: "Alerts", menu: "mon" },
   "/mon-pcs": { trail: [], title: "All PCs", menu: "mon" },
   "/mon-live": { trail: [], title: "Live view", menu: "mon" },
   "/mon-people": { trail: [], title: "People", menu: "mon" },
@@ -70,6 +72,7 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/set-checklist": { trail: [], title: "First-login checklist", menu: "mon" },
   "/set-audit": { trail: ["Settings", "Audit Trail"], title: "Audit Trail", menu: "settings" },
   "/mon-capture": { trail: ["Settings", "Rule Settings", "Monitoring"], title: "Capture Settings", menu: "settings" },
+  "/mon-alertrules": { trail: ["Settings", "Rule Settings", "Monitoring"], title: "Alert Rules", menu: "settings" },
   "/mon-shifts": { trail: ["Settings", "Rule Settings", "Monitoring"], title: "Shifts and Breaks", menu: "settings" },
   "/work-home": { trail: [], title: "Work dashboard", menu: "work" },
   "/work-my": { trail: [], title: "My Work", menu: "work" },
@@ -138,22 +141,30 @@ type MenuFacts = Pick<FrameProps, "home" | "modules" | "module"> & {
   places?: PlacesMenu;
   /** They have a page about their own day. */
   myDay?: boolean;
+  /** How many alerts are new: those that they see, and those about themselves. */
+  alerts?: { new: Promise<number>; mine: Promise<number> };
   /** Given to people who may set the company up. */
   stepsLeft?: Promise<number>;
   /** Given to people with a Work login. */
   work?: WorkMenu | null;
 };
 
-const myDayLink = (has?: boolean) => (has ? [{ href: "/me-day", label: "My Day", icon: "clock" as const }] : []);
+const myDayLinks = ({ myDay, alerts }: MenuFacts) =>
+  myDay
+    ? [
+        { href: "/me-day", label: "My Day", icon: "clock" as const },
+        { href: "/me-alerts", label: "My alerts and disputes", icon: "bell" as const, count: alerts?.mine },
+      ]
+    : [];
 
 /** The pages about the person and the company, which stand in both modules. */
-const account = ({ stepsLeft, myDay }: MenuFacts) => ({
+const account = (facts: MenuFacts) => ({
   label: "Account",
   links: [
-    ...myDayLink(myDay),
+    ...myDayLinks(facts),
     { href: "/me-profile", label: "My profile", icon: "user" as const },
-    ...(stepsLeft
-      ? [{ href: "/set-checklist", label: "Set-up checklist", icon: "checkbox" as const, count: stepsLeft }]
+    ...(facts.stepsLeft
+      ? [{ href: "/set-checklist", label: "Set-up checklist", icon: "checkbox" as const, count: facts.stepsLeft }]
       : []),
   ],
 });
@@ -161,12 +172,12 @@ const account = ({ stepsLeft, myDay }: MenuFacts) => ({
 const projectOrder: ProjectStatus[] = ["active", "completed", "on_hold"];
 
 const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: Words) => Menu> = {
-  me: ({ username, userNumber, myDay }) => ({
+  me: (facts) => ({
     key: "me",
     title: "Me",
-    note: `${username} · ${userNumber}`,
+    note: `${facts.username} · ${facts.userNumber}`,
     sections: [
-      { label: "Me", links: [...myDayLink(myDay), { href: "/me-profile", label: "My profile", icon: "user" }] },
+      { label: "Me", links: [...myDayLinks(facts), { href: "/me-profile", label: "My profile", icon: "user" }] },
     ],
   }),
   settings: ({ home, fullName, modules, module, rights }) => ({
@@ -201,6 +212,9 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
               links: [
                 { href: summaryPage, label: "Yesterday's summary", icon: "home" as const },
                 { href: boardPage, label: "Working now", icon: "clock" as const },
+                ...(facts.rights.includes("alerts.view")
+                  ? [{ href: "/mon-alerts", label: "Alerts", icon: "bell" as const, count: facts.alerts?.new }]
+                  : []),
                 {
                   href: "/mon-live",
                   label: "Live view",
@@ -387,6 +401,7 @@ export function AppFrame({
   pcsToSettle,
   places,
   myDay,
+  alerts,
   stepsLeft,
   work,
   bell,
@@ -458,6 +473,7 @@ export function AppFrame({
             pcsToSettle,
             places,
             myDay,
+            alerts,
             stepsLeft,
             work,
             rights,

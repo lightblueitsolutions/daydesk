@@ -19,8 +19,10 @@ export async function expectSame(page: Page, prototype: Page, size: Size, parts:
     .all()) {
     // A tap on the words beside a tick box counts too.
     const inLabel = control.locator("xpath=self::*[@type='checkbox']/parent::label");
-    // The first link of a row covers the whole row.
-    const row = control.locator("xpath=self::*[contains(@class, 'rowlink')]/ancestor::tr");
+    // The first link of a row, or of a line in a list, covers all of it.
+    const row = control.locator(
+      "xpath=self::*[contains(@class, 'rowlink')]/ancestor::tr | self::*[@class='cover']/ancestor::*[@class='li']",
+    );
     const { height } = (await control.or(inLabel).or(row).first().boundingBox())!;
     expect.soft(height, await control.evaluate((part) => part.outerHTML.slice(0, 80))).toBeGreaterThanOrEqual(44);
   }
