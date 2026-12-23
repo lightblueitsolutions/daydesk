@@ -241,3 +241,5 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M5 | The example on Capture Settings names nobody | It has to be true for every customer | The prototype's Reshma and Thomas |
 | 2026-12-23 | M5 | Capture Settings has no "Other capture switches" yet: the clipboard and location switches come with M14, the sound switch with M6 | A switch that does nothing misleads | Showing them greyed |
 | 2026-12-23 | M5 | One PC says how often screenshots are taken, and which level says so, only to people who may open Capture Settings | It shows less to others | Showing it to View Only |
+| 2026-12-23 | M5 | Links to the file store are signed by a small module of our own, tested against Amazon's published example | One signature doesn't need a whole kit, and there is nothing to keep up to date | Amazon's S3 kit |
+| 2026-12-23 | M5 | An upload link works only for a file of exactly the size and kind that was asked for | A copied device key can't fill the store with something else | Checking after the file arrived |

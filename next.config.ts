@@ -1,17 +1,28 @@
 import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
+import { storeOrigin } from "./src/lib/file-store/address";
 import { recordPages } from "./src/modules/sign-in/addresses";
 
 const origin = (address: string | undefined) => (address ? new URL(address).origin : undefined);
 const database = origin(process.env.NEXT_PUBLIC_SUPABASE_URL);
+
+// Pictures, clips and attachments go straight between the browser and the private store, by links that last 5 minutes.
+const files = origin(storeOrigin());
 
 const contentSecurityPolicy = Object.entries({
   "default-src": ["'self'"],
   // Next.js writes small start-up scripts into the page. The development server also needs eval.
   "script-src": ["'self'", "'unsafe-inline'", process.env.NODE_ENV === "development" && "'unsafe-eval'"],
   "style-src": ["'self'", "'unsafe-inline'"],
-  "img-src": ["'self'", "data:", "blob:"],
-  "connect-src": ["'self'", database, database?.replace(/^http/, "ws"), origin(process.env.NEXT_PUBLIC_SENTRY_DSN)],
+  "img-src": ["'self'", "data:", "blob:", files],
+  "media-src": ["'self'", files],
+  "connect-src": [
+    "'self'",
+    database,
+    database?.replace(/^http/, "ws"),
+    files,
+    origin(process.env.NEXT_PUBLIC_SENTRY_DSN),
+  ],
   "object-src": ["'none'"],
   "base-uri": ["'self'"],
   // Signing in can lead from one of DayDesk's addresses to another.
