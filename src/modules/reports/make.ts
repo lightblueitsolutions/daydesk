@@ -7,11 +7,12 @@ import { patiently } from "@/lib/patiently";
 import { ownWords, type OwnWord } from "@/modules/words/words";
 import { fileOf, reportTable, typeOf } from "./file";
 import type { Part } from "./parts";
-import type { Answer, ReportName } from "./reports";
+import type { Answer, Format, ReportName } from "./reports";
 
 type Job = {
   id: string;
   report: ReportName;
+  format: Format;
   from: string;
   to: string;
   /** When it was begun: what the database hears of later isn't in it. */
@@ -25,7 +26,8 @@ type Job = {
 /** No new one is begun after this long, so that the scheduler's tick ends in time. */
 const LAST_START = 60_000;
 
-/** Makes the large reports that people asked for, one after another. The database tells each person when theirs is there. */
+/** Makes the large reports that people asked for and those that go out by themselves, one after another. The database tells
+ * each person when theirs is there. */
 export async function makeWaitingReports() {
   if (!fileStoreIsSetUp()) return;
   const started = Date.now();
@@ -41,7 +43,7 @@ export async function makeWaitingReports() {
   }
 }
 
-async function make({ id, report, path, time_zone, company, words, now, ...days }: Job) {
+async function make({ id, report, format, path, time_zone, company, words, now, ...days }: Job) {
   const get = (page: number, size: number, part: Part = days) =>
     patiently(() =>
       run<Answer>(asServer(), "export_rows", {
@@ -51,8 +53,8 @@ async function make({ id, report, path, time_zone, company, words, now, ...days 
   const rows = async (...asked: Parameters<typeof get>) => (await get(...asked)).rows;
   const table = reportTable(report, await get(1, 200), ownWords(words), rows);
   const parts: Uint8Array[] = [];
-  for await (const part of fileOf("xlsx", table, { company, timeZone: time_zone })) parts.push(part);
+  for await (const part of fileOf(format, table, { company, timeZone: time_zone })) parts.push(part);
   const file = Buffer.concat(parts);
-  await patiently(() => saveFile(path, typeOf("xlsx"), file));
+  await patiently(() => saveFile(path, typeOf(format), file));
   await run(asServer(), "export_done", { job: id, path, bytes: file.length });
 }

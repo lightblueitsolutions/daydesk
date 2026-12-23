@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import { Fragment, useEffect, useId, useState, useTransition, type ReactNode } from "react";
-import { EmailBox } from "@/modules/messages/email-box";
-import { withLeft } from "@/modules/messages/recipients";
+import { isAddress, withChosen } from "@/modules/email-box/chosen";
+import { EmailBox } from "@/modules/email-box/email-box";
 import { ScopePicker, type ScopeChoices } from "@/modules/scope/picker";
 import { itemsToSend } from "@/modules/scope/scope";
 import { useTerms } from "@/modules/words/context";
@@ -55,7 +55,7 @@ const starts: { [Name in ActionName]?: Actions[Name] } = {
   shots: 5,
   rec: 2,
   push_users: [],
-  email_to: { users: [], addresses: [] },
+  email_to: [],
 };
 
 type Company = RulePage["company"];
@@ -91,7 +91,11 @@ export function RuleEditor({ page, choices }: { page: RulePage; choices: ScopeCh
     const found = problemsIn(name, rule, { left, waiting });
     if (found.length) return setProblems(found);
     const { email_to } = rule.actions;
-    const whole = email_to ? { ...rule, actions: { ...rule.actions, email_to: withLeft(email_to, left) } } : rule;
+    const typed = left.trim();
+    const whole =
+      email_to && isAddress(typed)
+        ? { ...rule, actions: { ...rule.actions, email_to: withChosen(email_to, { email: typed }) } }
+        : rule;
     leave(() => saveRule(saved?.id ?? null, name, whole));
   };
 
@@ -211,15 +215,16 @@ export function RuleEditor({ page, choices }: { page: RulePage; choices: ScopeCh
                       )}
                       {action === "email_to" && rule.actions.email_to && (
                         <EmailBox
-                          value={rule.actions.email_to}
-                          onChange={(work) =>
-                            setRule((now) => {
-                              const { email_to } = now.actions;
-                              return email_to ? { ...now, actions: { ...now.actions, email_to: work(email_to) } } : now;
-                            })
-                          }
-                          text={left}
-                          onText={setLeft}
+                          name="email_to"
+                          label="Search people or type an email address"
+                          isBare
+                          first={rule.actions.email_to}
+                          onChange={(email_to, typed) => {
+                            setLeft(typed);
+                            setRule((now) =>
+                              now.actions.email_to ? { ...now, actions: { ...now.actions, email_to } } : now,
+                            );
+                          }}
                         />
                       )}
                     </ActionRow>

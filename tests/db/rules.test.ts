@@ -141,8 +141,8 @@ describe("saving a rule", () => {
     ["actions", { actions: { fire: true } }],
     ["actions", { type: "idle", trigger: { minutes: 30 }, actions: { block: true } }],
     ["actions", { actions: { push_users: [] } }],
-    ["actions", { actions: { email_to: { users: [], addresses: [] } } }],
-    ["actions", { actions: { email_to: { users: [], addresses: ["half a name"] } } }],
+    ["actions", { actions: { email_to: [] } }],
+    ["actions", { actions: { email_to: [{ email: "half a name" }] } }],
   ])("refuses a wrong %s: %j", (box, more) =>
     start(async (query, a) => {
       expect(await problem(query, a.people.admin, more)).toMatch(new RegExp(`^invalid: ${box}`));
@@ -190,7 +190,7 @@ describe("saving a rule", () => {
       );
       expect(
         await problem(query, b.people.admin, {
-          actions: { email_to: { users: [a.people.manager.id], addresses: [] } },
+          actions: { email_to: [{ user: a.people.manager.id }] },
         }),
       ).toMatch(/^invalid: actions/);
     }));
@@ -215,7 +215,7 @@ describe("saving a rule", () => {
   it("goes on and off, and away for good while its alerts stay", () =>
     start(async (query, a) => {
       const { id } = await save(query, a.people.admin, {
-        actions: { email_to: { users: [], addresses: ["Auditor@Example.org"] } },
+        actions: { email_to: [{ email: "Auditor@Example.org" }] },
       });
       await query(
         `insert into public.alerts (entity_id, person_id, type, rule_id, fired_at, detail) values ($1, $2, 'rule', $3, now(), '{"rule": "Shopping sites"}')`,
@@ -243,7 +243,7 @@ describe("saving a rule", () => {
 
 describe("who gets a rule's email", () => {
   const to = (users: Person[], addresses: string[]) => ({
-    actions: { email_to: { users: users.map(({ id }) => id), addresses } },
+    actions: { email_to: [...users.map(({ id }) => ({ user: id })), ...addresses.map((email) => ({ email }))] },
   });
 
   it("is a person or an address, each only once", () =>
@@ -264,10 +264,10 @@ describe("who gets a rule's email", () => {
       ]);
       const page = await asked<{ rule: { actions: Row } }>(query, a.people.admin, "public.rule_page('RL-01')");
       expect(page.rule.actions).toEqual({
-        email_to: {
-          users: [{ id: a.people.manager.id, name: "manager Test", email: expect.stringMatching(/^manager\./) }],
-          addresses: ["ca@example.org"],
-        },
+        email_to: [
+          { user: a.people.manager.id, name: "manager Test", email: expect.stringMatching(/^manager\./) },
+          { email: "ca@example.org" },
+        ],
       });
       // Someone with an account here is a person, also when the address was typed.
       await save(query, a.people.admin, to([], [`lead.7302948156@example.com`]), id);
@@ -305,7 +305,7 @@ describe("who gets a rule's email", () => {
       expect(await names("account")).toEqual(["Meera Pillai"]);
       expect(await names("lead.73")).toEqual(["Meera Pillai"]);
       expect(await names("example.com")).toEqual([]);
-      expect(await names("@example.com")).toHaveLength(7);
+      expect(await names("LEAD.7302948156@example.com")).toEqual(["Meera Pillai"]);
       expect(await names("%")).toEqual([]);
       expect(await names("  ")).toEqual([]);
       expect(await names("mee", b.people.admin)).toEqual([]);

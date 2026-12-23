@@ -91,6 +91,7 @@ const queryOf = (filters: Filters, more: Record<string, string> = {}) => {
 
 export const reportsPage = "/rep-list";
 export const scorecardPage = "/rep-scorecard";
+export const schedulesPage = "/rep-schedules";
 export const reportAddress = (name: ReportName, filters: Filters = {}, page = 1) =>
   `/report-${name}${queryOf(filters, page > 1 ? { page: `${page}` } : {})}`;
 export const reportPageOf = (asked: Asked) => pageOf(asked.page);

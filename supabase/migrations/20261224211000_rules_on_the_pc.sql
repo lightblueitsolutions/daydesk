@@ -1296,10 +1296,9 @@ language sql stable set search_path = '' as $$
         select coalesce(jsonb_agg(jsonb_build_object('id', u.id, 'name', app.full_name(u)) order by u.first_name, u.last_name, u.id), '[]')
         from public.users u where u.entity_id = r.entity_id and r.actions -> 'push_users' ? u.id::text)) else '{}' end
       || case when r.actions ? 'email_to' then (
-        select jsonb_build_object('email_to', jsonb_build_object(
-          'users', coalesce(jsonb_agg(jsonb_build_object('id', u.id, 'name', app.full_name(u), 'email', l.email) order by u.first_name, u.last_name, u.id)
-            filter (where u.id is not null), '[]'),
-          'addresses', coalesce(jsonb_agg(e.outside_email order by e.outside_email) filter (where e.outside_email is not null), '[]')))
+        select jsonb_build_object('email_to', coalesce(jsonb_agg(case when u.id is null then jsonb_build_object('email', e.outside_email)
+          else jsonb_build_object('user', u.id, 'name', app.full_name(u), 'email', l.email) end
+          order by u.id is null, u.first_name, u.last_name, u.id, e.outside_email), '[]'))
         from public.email_recipients e left join public.users u on u.id = e.user_id left join public.user_logins l on l.user_id = u.id
         where e.entity_id = r.entity_id and e.rule_id = r.id) else '{}' end,
     'scope', (select coalesce(jsonb_agg(jsonb_build_object('side', i.side, 'kind', i.kind, 'target_id', i.target_id,

@@ -1,6 +1,6 @@
 import { day } from "@/lib/formats";
 import type { AlertFacts } from "@/modules/alerts/alerts";
-import { isAddress, withLeft, type Recipients } from "@/modules/messages/recipients";
+import { isAddress, type Chosen } from "@/modules/email-box/chosen";
 import { itemWords, type ScopeItem } from "@/modules/scope/scope";
 import type { Words } from "@/modules/words/words";
 import type { IconName } from "@/ui/icon";
@@ -87,7 +87,7 @@ export type Actions = {
   email_manager?: boolean;
   push_manager?: boolean;
   push_users?: Named[];
-  email_to?: Recipients;
+  email_to?: Chosen[];
   push_employee?: boolean;
   sms_manager?: boolean;
 };
@@ -217,10 +217,11 @@ const actionWords = (actions: Actions) =>
             actions.push_users!.map((one) => one.name),
             "chosen users",
           )}`;
-        case "email_to": {
-          const { users, addresses } = actions.email_to!;
-          return `email ${named([...users.map((one) => one.name), ...addresses], "the people you choose")}`;
-        }
+        case "email_to":
+          return `email ${named(
+            actions.email_to!.map((one) => ("user" in one ? one.name : one.email)),
+            "the people you choose",
+          )}`;
         case "sms_manager":
           return "send an SMS to their reporting manager";
         default: {
@@ -347,10 +348,9 @@ function validProblem({ valid_mode, valid_until, conditions }: RuleWords) {
 /** Why a rule can't be saved yet. `open` is what someone began and didn't finish. */
 export function problemsIn(name: string, rule: RuleWords, open: { left: string; waiting: boolean }) {
   const { type, scope, actions } = rule;
-  const to = actions.email_to && withLeft(actions.email_to, open.left);
-  const hasNobody = to && !to.users.length && !to.addresses.length;
-  const left =
-    to && JSON.stringify(to) === JSON.stringify(actions.email_to) && !isAddress(open.left) && open.left.trim();
+  // A whole address that was left in the box counts.
+  const typed = actions.email_to ? open.left.trim() : "";
+  const left = !isAddress(typed) && typed;
   const problems: [number, string | false | undefined][] = [
     [1, !type && "Pick a type"],
     [2, type && triggerProblem(type, rule.trigger)],
@@ -364,8 +364,8 @@ export function problemsIn(name: string, rule: RuleWords, open: { left: string; 
     [5, left && `"${left}" is not a person or a full email address`],
     [
       5,
-      hasNobody &&
-        !left &&
+      actions.email_to?.length === 0 &&
+        !typed &&
         'Add at least one person or email address, or untick "Email to people or addresses you choose"',
     ],
   ];

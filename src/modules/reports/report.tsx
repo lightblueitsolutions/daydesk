@@ -10,6 +10,8 @@ import { EmptyState } from "@/ui/states";
 import { Table, type Column } from "@/ui/table";
 import { columnsOf, type AnyColumn } from "./columns";
 import { DownloadButton } from "./download";
+import { ScheduleButton } from "./schedule-list";
+import type { SchedulesPage } from "./schedules";
 import {
   aboutReports,
   periodWords,
@@ -26,8 +28,10 @@ export function ReportHead(props: {
   name: ReportName;
   filters: Filters & { from: string; to: string };
   large?: boolean;
+  /** Given to people who may schedule reports. */
+  schedule?: Pick<SchedulesPage, "reports" | "me">;
 }) {
-  const { name, filters, large } = props;
+  const { name, filters, large, schedule } = props;
   const [title, about] = aboutReports(useTerms())[name];
   const file = { name, title, asked: filters, large };
   return (
@@ -38,6 +42,7 @@ export function ReportHead(props: {
       actions={
         large !== undefined && (
           <>
+            {schedule && <ScheduleButton {...schedule} report={name} />}
             <DownloadButton {...file} label="PDF" format="pdf" />
             <DownloadButton {...file} label="Excel" look="main" />
           </>

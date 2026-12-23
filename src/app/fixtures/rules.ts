@@ -152,10 +152,10 @@ export const fullRule = demoRule(0, {
       shots: 5,
       rec: 2,
       push_users: [{ id: "divya", name: "Divya Nair" }],
-      email_to: {
-        users: [{ id: "karthik", name: "Karthik Iyer", email: "karthik@demo.example" }],
-        addresses: ["averylongaddressofanauditorwhoworkselsewhere@auditors.example.org"],
-      },
+      email_to: [
+        { user: "karthik", name: "Karthik Iyer", email: "karthik@demo.example" },
+        { email: "averylongaddressofanauditorwhoworkselsewhere@auditors.example.org" },
+      ],
       push_employee: true,
       sms_manager: true,
     },

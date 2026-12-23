@@ -11,6 +11,7 @@ import { getBell } from "@/modules/notices/bell-data";
 import { getNotices } from "@/modules/notices/data";
 import { countPcsToSettle } from "@/modules/pcs/data";
 import { mayOpenPcs } from "@/modules/pcs/pc";
+import { countSchedules } from "@/modules/reports/data";
 import { getPlacesMenu } from "@/modules/overview/data";
 import { summaryPage } from "@/modules/overview/overview";
 import { signOut } from "@/modules/sign-in/actions";
@@ -116,6 +117,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         alerts={me.my_day || me.rights.includes("alerts.view") ? countAlerts() : undefined}
         work={work}
         bell={bell}
+        schedules={me.rights.includes("reports.schedule") ? countSchedules() : undefined}
         stepsLeft={me.rights.includes("masters.manage") ? countStepsLeft() : undefined}
         arrived={
           arrived &&

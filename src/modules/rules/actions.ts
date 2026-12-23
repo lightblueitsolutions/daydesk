@@ -24,7 +24,7 @@ export async function saveRule(id: string | null, name: string, rule: RuleWords)
     actions: {
       ...rest,
       ...(push_users && { push_users: push_users.map((one) => one.id) }),
-      ...(email_to && { email_to: { users: email_to.users.map((one) => one.id), addresses: email_to.addresses } }),
+      ...(email_to && { email_to: email_to.map((one) => ("user" in one ? { user: one.user } : { email: one.email })) }),
     },
   };
   const saved = await change<{ offline: number }>(

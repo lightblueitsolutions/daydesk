@@ -547,7 +547,7 @@ describe("a big customer", () => {
         await query("select seat_state, count(*)::int as pcs from public.pcs where windows_name = 'BIG' group by 1"),
       ).toEqual([{ seat_state: "ok", pcs: 2000 }]);
     });
-  });
+  }, 20_000); // Making 2,000 PCs takes seconds. The lists themselves still have one second each.
 });
 
 describe("Demo Exports", () => {

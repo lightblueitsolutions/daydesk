@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { alertName, alertText, alertTitle } from "@/modules/alerts/alerts";
 import { ruleEvent } from "@/modules/messages/events";
-import { nameAddress, withLeft } from "@/modules/messages/recipients";
 import { unknownIn } from "@/modules/messages/wording";
 import { emailFrom, pushFrom, type Waiting } from "@/modules/messages/written";
 import { noticeWords } from "@/modules/notices/bell";
@@ -91,7 +90,7 @@ describe("a rule as one sentence", () => {
           shots: 5,
           rec: 2,
           push_users: [karthik],
-          email_to: { users: [{ ...karthik, email: "k@example.com" }], addresses: ["audit@example.org"] },
+          email_to: [{ user: karthik.id, name: karthik.name, email: "k@example.com" }, { email: "audit@example.org" }],
           push_employee: true,
           sms_manager: true,
         },
@@ -187,48 +186,24 @@ describe("what stops a rule from being saved", () => {
     ],
     [
       'Add at least one person or email address, or untick "Email to people or addresses you choose" (block 5).',
-      { actions: { email_to: { users: [], addresses: [] } } },
+      { actions: { email_to: [] } },
     ],
     ["Screenshots can go on for 1 to 30 minutes (block 5).", { actions: { shots: 31 } }],
     ["A recording can take 1 to 10 minutes (block 5).", { actions: { rec: 0 } }],
   ])("%s", (problem, more) => expect(problems("USB drives", more)).toEqual([problem]));
 
   it("half an address that is still in the box", () =>
-    expect(
-      problems("USB drives", { actions: { email_to: { users: [], addresses: ["a@example.org"] } } }, "kart"),
-    ).toEqual(['"kart" is not a person or a full email address (block 5).']));
+    expect(problems("USB drives", { actions: { email_to: [{ email: "a@example.org" }] } }, "kart")).toEqual([
+      '"kart" is not a person or a full email address (block 5).',
+    ]));
+
+  it("nothing when a whole address was left in the email box", () =>
+    expect(problems("USB drives", { actions: { email_to: [] } }, " new@example.org ")).toEqual([]));
 
   it("someone who was ticked and not added", () =>
     expect(problemsIn("USB drives", good.rule, { left: "", waiting: true })).toEqual([
       "You ticked something but didn't add it. Add it, or press Cancel there (block 3).",
     ]));
-});
-
-describe("what is left in the email box", () => {
-  const some = {
-    users: [{ id: "1", name: "Karthik Iyer", email: "karthik@example.com" }],
-    addresses: ["a@example.org"],
-  };
-  it("counts when it is a whole address", () =>
-    expect(withLeft(some, " New@Example.org ").addresses).toEqual(["a@example.org", "new@example.org"]));
-  it("isn't added twice", () => {
-    expect(withLeft(some, "A@example.org")).toEqual(some);
-    expect(withLeft(some, "karthik@example.com")).toEqual(some);
-  });
-  it("doesn't count when it is half a name", () => expect(withLeft(some, "kart")).toEqual(some));
-});
-
-describe("an address that turns out to be a person's", () => {
-  const meera = { id: "2", name: "Meera Iyer", email: "meera@example.com" };
-  const typed = { users: [], addresses: ["a@example.org", "meera@example.com"] };
-  it("becomes that person", () =>
-    expect(nameAddress(typed, "Meera@example.com", meera)).toEqual({ users: [meera], addresses: ["a@example.org"] }));
-  it("isn't that person twice", () =>
-    expect(nameAddress({ ...typed, users: [meera] }, "meera@example.com", meera).users).toEqual([meera]));
-  it("stays away when it was taken out meanwhile", () => {
-    const without = { users: [], addresses: ["a@example.org"] };
-    expect(nameAddress(without, "meera@example.com", meera)).toEqual(without);
-  });
 });
 
 describe("what happened when a rule fired", () => {

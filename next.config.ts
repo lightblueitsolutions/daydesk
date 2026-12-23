@@ -45,6 +45,7 @@ const nextConfig: NextConfig = {
   // The letters of a PDF. They stand in the PC program's folder, so that the repository has them once.
   outputFileTracingIncludes: {
     "/report/[name]/download": ["./windows/src/DayDesk.Agent/Fonts/SourceSans3-*.ttf"],
+    "/api/jobs": ["./windows/src/DayDesk.Agent/Fonts/SourceSans3-*.ttf"],
   },
   env: {
     NEXT_PUBLIC_APP_VERSION: process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.APP_VERSION ?? "local",

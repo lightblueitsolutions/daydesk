@@ -464,7 +464,7 @@ describe("whom a rule tells", () => {
     push_manager: true,
     email_manager: true,
     push_users: [a.people.lead.id],
-    email_to: { users: [a.people.manager.id, a.people.auditor.id], addresses: ["ca@example.org"] },
+    email_to: [{ user: a.people.manager.id }, { user: a.people.auditor.id }, { email: "ca@example.org" }],
     push_employee: true,
   });
   const ways = async (query: Query) =>
@@ -517,7 +517,7 @@ describe("whom a rule tells", () => {
       await opensBrowser(query, a.people.employee);
       const me = a.people.employee.id;
       const made = await rule(query, a, {
-        actions: { push_employee: true, push_users: [me], email_to: { users: [me], addresses: [] } },
+        actions: { push_employee: true, push_users: [me], email_to: [{ user: me }] },
       });
       await send(query, { ruleFires: [fire(made)] });
       expect(await queue(query)).toEqual([]);
@@ -531,7 +531,7 @@ describe("whom a rule tells", () => {
       );
       // About someone else they are told.
       const other = await rule(query, a, {
-        actions: { email_to: { users: [me], addresses: [] } },
+        actions: { email_to: [{ user: me }] },
         scope: [pick("area", a.areas.stores)],
       });
       await send(query, { ruleFires: [fire(other, { account: printOf("counter") })] }, "stores");
@@ -542,7 +542,7 @@ describe("whom a rule tells", () => {
     atThePc(async (query, a) => {
       const me = a.people.employee.id;
       const made = await rule(query, a, {
-        actions: { email_to: { users: [], addresses: ["new.one@corp.example.org", "gone@corp.example.org"] } },
+        actions: { email_to: [{ email: "new.one@corp.example.org" }, { email: "gone@corp.example.org" }] },
       });
       await setMode(query, a.people.employee, "background");
       const gets = (person: Person, email: string) =>
@@ -557,7 +557,7 @@ describe("whom a rule tells", () => {
       expect(log.rows).toHaveLength(1);
       // About someone else it goes to them as a person.
       const other = await rule(query, a, {
-        actions: { email_to: { users: [], addresses: ["ca@example.org"] } },
+        actions: { email_to: [{ email: "ca@example.org" }] },
         scope: [pick("area", a.areas.stores)],
       });
       await gets(a.people.employee, "ca@example.org");

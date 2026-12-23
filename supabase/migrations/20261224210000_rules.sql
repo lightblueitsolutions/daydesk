@@ -39,32 +39,18 @@ comment on column public.rules.deleted_at is 'A rule that is gone keeps its row,
 create index rules_scope on public.rules (entity_id, scope_set_id);
 create trigger touch before update on public.rules for each row execute function app.touch();
 
-create table public.email_recipients (
-  id uuid primary key default gen_random_uuid(),
-  entity_id uuid not null references public.entities (id),
-  rule_id uuid,
-  report_schedule_id uuid,
-  user_id uuid,
-  outside_email text check (outside_email = lower(outside_email) and char_length(outside_email) <= 254),
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  check (num_nonnulls(rule_id, report_schedule_id) = 1),
-  check (num_nonnulls(user_id, outside_email) = 1),
-  unique nulls not distinct (entity_id, rule_id, report_schedule_id, user_id, outside_email),
-  foreign key (entity_id, rule_id) references public.rules (entity_id, id) on delete cascade,
-  foreign key (entity_id, user_id) references public.users (entity_id, id)
-);
-comment on table public.email_recipients is 'Who gets the emails of a rule or of a scheduled report. A person is kept as the person, so a new address is followed.';
-create index email_recipients_user on public.email_recipients (entity_id, user_id);
-create trigger touch before update on public.email_recipients for each row execute function app.touch();
+-- The table came with scheduled reports. The recipients of a rule end with their rule.
+alter table public.email_recipients add foreign key (entity_id, rule_id) references public.rules (entity_id, id) on delete cascade;
+create index email_recipients_rule on public.email_recipients (entity_id, rule_id);
 
 alter table public.rules enable row level security;
-alter table public.email_recipients enable row level security;
 create policy rules_read on public.rules for select to authenticated
   using (entity_id = (select app.my_entity_id()) and (select app.can('rules.view')));
+drop policy email_recipients_read on public.email_recipients;
 create policy email_recipients_read on public.email_recipients for select to authenticated
-  using (entity_id = (select app.my_entity_id()) and (select app.can('rules.view')));
-grant select on public.rules, public.email_recipients to authenticated;
+  using (entity_id = (select app.my_entity_id()) and (rule_id is not null and (select app.can('rules.view'))
+    or (select app.can('reports.schedule')) and exists (select from public.report_schedules s where s.id = report_schedule_id)));
+grant select on public.rules to authenticated;
 
 create table app.site_categories (name text primary key, place int not null unique, sites text[] not null);
 comment on table app.site_categories is 'What "Category: Shopping" means in a rule. DayDesk''s own short lists of well-known sites; a company can name any other site itself.';
@@ -163,30 +149,6 @@ begin
   end if;
   perform app.need(answer <> '{}', 'valid');
   return answer;
-end $$;
-
-/* Whom the emails go to: `users` and `addresses`. Someone who signs in here is a person, however they were typed. */
-create function app.typed_recipients(customer uuid, typed jsonb, out users uuid[], out addresses text[])
-language plpgsql stable set search_path = '' as $$
-begin
-  if jsonb_typeof(typed -> 'users') is distinct from 'array' or jsonb_typeof(typed -> 'addresses') is distinct from 'array'
-    or exists (select from jsonb_array_elements_text(typed -> 'users') u where not pg_input_is_valid(u, 'uuid') or not exists (
-      select from public.users p where p.entity_id = customer and p.id = u::uuid))
-    or exists (select from jsonb_array_elements_text(typed -> 'addresses') a
-      where char_length(a) > 254 or a !~ '^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>".]{2,}$')
-  then
-    raise exception 'invalid: recipients';
-  end if;
-  users := array(
-    select u.id from public.users u where u.entity_id = customer and u.status <> 'deactivated' and exists (
-      select from public.user_logins l where l.user_id = u.id and (typed -> 'users' ? u.id::text
-        or l.email in (select lower(a) from jsonb_array_elements_text(typed -> 'addresses') a)))
-    order by u.id);
-  addresses := array(select distinct lower(a) from jsonb_array_elements_text(typed -> 'addresses') a
-    where not exists (select from public.user_logins l where l.user_id = any (users) and l.email = lower(a)) order by 1);
-  if cardinality(users) + cardinality(addresses) not between 1 and 50 then
-    raise exception 'invalid: recipients';
-  end if;
 end $$;
 
 /* Without the people and addresses of email_to, which have a table of their own. */
@@ -441,10 +403,10 @@ declare
   -- What it does and what it is called, not what it watches for.
   said constant text[] := '{name,actions,emails_to,outside_addresses}';
   picked public.scope_items[];
-  people record;
   line record;
   addresses_before constant text[] := array(select e.outside_email from public.email_recipients e where e.entity_id = me.entity_id
     and e.rule_id = rule_save.rule and e.outside_email is not null);
+  addresses_now text[];
 begin
   if rule is not null then
     was := app.rule_to_change(me, rule);
@@ -469,16 +431,6 @@ begin
   end if;
   now_is.conditions := case when now_is.valid_mode = 'while' then app.typed_conditions(typed -> 'conditions') else '{}' end;
   now_is.actions := app.typed_actions(me.entity_id, now_is.type, typed -> 'actions');
-  if now_is.actions ? 'email_to' then
-    begin
-      select * into people from app.typed_recipients(me.entity_id, typed -> 'actions' -> 'email_to');
-    exception when raise_exception then
-      raise exception 'invalid: actions';
-    end;
-  else
-    select '{}'::uuid[] as users, '{}'::text[] as addresses into people;
-  end if;
-
   if was.id is null then
     now_is.id := gen_random_uuid();
     insert into public.scope_sets (entity_id) values (me.entity_id) returning id into now_is.scope_set_id;
@@ -494,11 +446,17 @@ begin
   insert into public.scope_items (entity_id, scope_set_id, side, kind, target_id, location_ids, created_at)
     select me.entity_id, now_is.scope_set_id, i.side, i.kind, i.target_id, i.location_ids, i.created_at from unnest(picked) i;
 
-  delete from public.email_recipients e where e.entity_id = me.entity_id and e.rule_id = now_is.id
-    and not coalesce(e.user_id = any (people.users), e.outside_email = any (people.addresses));
-  insert into public.email_recipients (entity_id, rule_id, user_id, outside_email)
-    select me.entity_id, now_is.id, u, null from unnest(people.users) u
-    union all select me.entity_id, now_is.id, null, a from unnest(people.addresses) a on conflict do nothing;
+  if now_is.actions ? 'email_to' then
+    begin
+      perform app.save_recipients(me, typed -> 'actions' -> 'email_to', now_is.id, null);
+    exception when raise_exception then
+      raise exception 'invalid: actions';
+    end;
+  else
+    delete from public.email_recipients e where e.entity_id = me.entity_id and e.rule_id = now_is.id;
+  end if;
+  addresses_now := array(select e.outside_email from public.email_recipients e where e.entity_id = me.entity_id and e.rule_id = now_is.id
+    and e.outside_email is not null);
 
   facts := app.rule_facts(now_is);
   if facts is distinct from was_facts then
@@ -509,8 +467,8 @@ begin
       case when was.id is not null then app.only_changes(facts, was_facts) else facts end, now_is.name);
   end if;
   -- The trail keeps no one's address, so it says which company it is at.
-  for line in select a.address, true as is_new from unnest(people.addresses) a (address) where a.address <> all (addresses_before)
-      union all select a.address, false from unnest(addresses_before) a (address) where a.address <> all (people.addresses) order by 2 desc, 1 loop
+  for line in select a.address, true as is_new from unnest(addresses_now) a (address) where a.address <> all (addresses_before)
+      union all select a.address, false from unnest(addresses_before) a (address) where a.address <> all (addresses_now) order by 2 desc, 1 loop
     perform app.write_audit(me.entity_id, me.id, case when line.is_new then 'Rule recipient added' else 'Rule recipient removed' end, 'rule', now_is.id,
       null, null, now_is.name || ' · an address at ' || split_part(line.address, '@', 2));
   end loop;
@@ -572,29 +530,6 @@ begin
     'can_push', case when app.can('rules.manage') then (select coalesce(jsonb_agg(jsonb_build_object('id', u.id, 'name', app.full_name(u))
         order by u.first_name, u.last_name, u.id), '[]')
       from public.users u join public.user_logins l on l.user_id = u.id where u.entity_id = me.entity_id and u.status = 'active') else '[]' end);
-end $$;
-
-/* The company's own people, for the box in which someone chooses who gets an email (03-screens.md section 9.2). */
-create function public.email_people(typed text, without uuid[]) returns jsonb
-language plpgsql stable security definer set search_path = '' as $$
-declare
-  me constant public.users := app.need_right('rules.manage');
-  words constant text[] := array(select lower(w) from regexp_split_to_table(left(typed, 200), '\s+') w where w <> '');
-begin
-  if cardinality(words) = 0 then
-    return '{"people": [], "more": 0}';
-  end if;
-  return (
-    with fits as (
-      select u.id, app.full_name(u) as name, l.email, u.title, lower(app.full_name(u)) as sorted
-      from public.users u join public.user_logins l on l.user_id = u.id
-      where u.entity_id = me.entity_id and u.status = 'active' and u.id <> all (coalesce(without, '{}'))
-        and not exists (select from unnest(words) w where strpos(lower(concat_ws(' ', app.full_name(u), u.preferred_name, l.username,
-          case when strpos(w, '@') > 0 then l.email else split_part(l.email, '@', 1) end, u.employee_id, u.title)), w) = 0)
-    ),
-    best as (select f.*, starts_with(f.sorted, words[1]) as starts from fits f order by starts desc, f.sorted, f.id limit 8)
-    select jsonb_build_object('people', coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'name', b.name, 'email', b.email, 'title', b.title)
-        order by b.starts desc, b.sorted, b.id), '[]'), 'more', greatest(0, (select count(*) from fits) - 8)) from best b);
 end $$;
 
 /* Whether an app or a site that was in front is what a rule watches for. */
@@ -698,6 +633,6 @@ begin
 end $$;
 
 revoke execute on function public.rule_save(uuid, jsonb), public.rule_toggle(uuid, boolean), public.rule_delete(uuid),
-  public.rule_page(text), public.email_people(text, uuid[]), public.rule_preview(text, jsonb, jsonb), public.scope_preview(jsonb, boolean) from public;
+  public.rule_page(text), public.rule_preview(text, jsonb, jsonb), public.scope_preview(jsonb, boolean) from public;
 grant execute on function public.rule_save(uuid, jsonb), public.rule_toggle(uuid, boolean), public.rule_delete(uuid),
-  public.rule_page(text), public.email_people(text, uuid[]), public.rule_preview(text, jsonb, jsonb), public.scope_preview(jsonb, boolean) to authenticated;
+  public.rule_page(text), public.rule_preview(text, jsonb, jsonb), public.scope_preview(jsonb, boolean) to authenticated;
