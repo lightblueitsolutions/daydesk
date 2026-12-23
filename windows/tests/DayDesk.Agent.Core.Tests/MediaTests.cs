@@ -29,7 +29,7 @@ public sealed class MediaTests : IDisposable
         _clock = new ServerClock(_time);
         _clock.Learn(Start);
         _box = new MediaBox(_folder, _key, leaveFree: 0);
-        _desk = new CaptureDesk(_time, _clock, _box);
+        _desk = new CaptureDesk(_time, _clock, _box, later: TimeSpan.FromSeconds(40));
     }
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
@@ -88,8 +88,9 @@ public sealed class MediaTests : IDisposable
         Live(3600, Asha);
 
         var shots = _box.Waiting();
-        Assert.InRange(shots.Count, 24, 26);
+        Assert.Equal(26, shots.Count);
         var times = shots.Where(s => s.Screen == 1).Select(s => s.At).Order().ToList();
+        Assert.Equal((Start.AddSeconds(1), Start.AddSeconds(40)), (times[0], times[1]));
         Assert.All(times.Skip(1).Zip(times.Skip(2)), two => Assert.Equal(TimeSpan.FromMinutes(5), two.Second - two.First));
         Assert.Equal(times, shots.Where(s => s.Screen == 2).Select(s => s.At).Order());
         Assert.All(shots, s => Assert.Equal((Asha.Fingerprint, ShotReason.Schedule, false), (s.Account, s.Reason, s.Blurred)));
@@ -123,7 +124,7 @@ public sealed class MediaTests : IDisposable
             Live(10, Asha);
         }
 
-        Assert.InRange(_box.Waiting().Count(s => s.Screen == 1), 1, 2);
+        Assert.Equal(2, _box.Waiting().Count(s => s.Screen == 1));
     }
 
     [Fact]

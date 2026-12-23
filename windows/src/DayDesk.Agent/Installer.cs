@@ -10,7 +10,7 @@ namespace DayDesk.Agent;
 /// <summary>Installs and removes the program. The same file is the installer and the program.</summary>
 internal static partial class Installer
 {
-    private const string AsideEnding = ".old";
+    internal const string AsideEnding = ".old";
 
     private static string InstalledProgram => Path.Combine(Folders.Program, "DayDeskDeviceManager.exe");
 

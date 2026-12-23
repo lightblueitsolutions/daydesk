@@ -32,7 +32,7 @@ internal static class PictureLibrary
             inside.Position = 0;
         }
 
-        var fresh = Path.Combine(folder, $"{FileName}.{Guid.NewGuid():N}.new");
+        var fresh = Path.Combine(folder, $"{FileName}.{Guid.NewGuid():N}{Installer.AsideEnding}");
         using (var file = File.Create(fresh))
         {
             inside.CopyTo(file);

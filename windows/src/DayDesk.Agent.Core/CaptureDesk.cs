@@ -5,7 +5,8 @@ namespace DayDesk.Agent.Core;
 /// account in front, never on a locked screen, and never before the notice was confirmed: whoever calls
 /// SetFront has checked that. What a helper brings without an order, or for another order, counts for nothing.
 /// </summary>
-public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox box)
+/// <param name="later">When in a minute this PC takes its scheduled pictures. By chance, so that not every PC sends at once.</param>
+public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox box, TimeSpan? later = null)
 {
     private const int MostScreens = 16;
     private const int MostPicture = 700_000;
@@ -17,8 +18,7 @@ public sealed class CaptureDesk(TimeProvider time, ServerClock clock, MediaBox b
     private static readonly TimeSpan ClipBeginsWithin = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ClipArrivesWithin = TimeSpan.FromMinutes(2);
 
-    /// <summary>So that not every PC sends at the same second.</summary>
-    private readonly TimeSpan _later = TimeSpan.FromSeconds(Random.Shared.Next(60));
+    private readonly TimeSpan _later = later ?? TimeSpan.FromSeconds(Random.Shared.Next(60));
 
     private readonly Lock _gate = new();
     private readonly Dictionary<string, long> _lastSlot = [];
