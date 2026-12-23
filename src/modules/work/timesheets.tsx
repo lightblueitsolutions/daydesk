@@ -56,7 +56,7 @@ export function TimesheetsHead({ look, measured, file }: { look?: SheetLook; mea
             <WeekPicker look={look} />
             {file && (
               <DownloadButton
-                name="timesheets"
+                name="timesheet-week"
                 title={`Timesheets ${weekWords(look.week, look.today)}`}
                 asked={{ week: look.week, tab: look.tab, who: look.who }}
               />

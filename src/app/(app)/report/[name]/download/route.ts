@@ -222,7 +222,7 @@ const fromPage: Record<PageFile, (asked: Asked) => Promise<Ready>> = {
     };
   },
   /** The list of a week, or the one timesheet that the page shows. */
-  async timesheets({ query, today, words }) {
+  async "timesheet-week"({ query, today, words }) {
     if (!(await getWorkMenu())) return undefined;
     const { week, who, tab } = sheetLook(Object.fromEntries(query), today);
     const days = { from: week, to: daysAfter(week, 6) };
@@ -243,7 +243,7 @@ const fromPage: Record<PageFile, (asked: Asked) => Promise<Ready>> = {
     return { ...about, table: tableOf("Timesheets", [periodWords(days)], sheetsColumns(week), rows) };
   },
   /** What the check found on one day, with the results that the page shows. */
-  async checks({ query, me, today, words }) {
+  async "day-checks"({ query, me, today, words }) {
     if (!me.rights.includes("checks.view") || !(await getWorkMenu())) return undefined;
     const day = chosenDay(query.get("day") ?? undefined, today);
     const show = shownOf(query.get("show"));

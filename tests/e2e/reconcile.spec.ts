@@ -105,7 +105,10 @@ test("a week is filled in, sent, rejected with a reason, sent again and approved
   expect(file[0]).toEqual(heads.slice(0, -1));
   const shown = await line(theirs, "Kiran Test").locator("td").allTextContents();
   const saved = file.find(([who]) => who === "Kiran Test")!;
-  expect(saved.slice(1)).toEqual(shown.slice(1, -1));
+  expect(saved.some((cell) => typeof cell === "number")).toBe(true);
+  // Excel writes the hours with one decimal, as the page does.
+  const written = saved.map((cell) => (typeof cell === "number" ? cell.toFixed(1) : cell));
+  expect(written.slice(1)).toEqual(shown.slice(1, -1));
 
   // A week that waits is named wherever the page opens.
   await sql(
@@ -142,11 +145,13 @@ test("a Manager has a timesheet too, and one Employee can't open another's", asy
   await expect(page.getByRole("button", { name: "Confirm and submit" })).toBeVisible();
   const theirs = await as(browser, employee, `/work-timesheets?who=${outsider.id}`);
   await expect(theirs.getByRole("heading", { name: "Page not found" })).toBeVisible();
-  expect((await theirs.request.get(`/report/timesheets/download?format=xlsx&who=${outsider.id}`)).status()).toBe(404);
-  const own = await theirs.request.get("/report/timesheets/download?format=xlsx&tab=mine");
+  expect((await theirs.request.get(`/report/timesheet-week/download?format=xlsx&who=${outsider.id}`)).status()).toBe(
+    404,
+  );
+  const own = await theirs.request.get("/report/timesheet-week/download?format=xlsx&tab=mine");
   expect(own.status()).toBe(200);
   expect((await readExcelFile(await own.body()))[0]!.data[0]).toContain("Confirmed");
-  expect((await theirs.request.get("/report/timesheets/download?format=xlsx&tab=approve")).status()).toBe(404);
+  expect((await theirs.request.get("/report/timesheet-week/download?format=xlsx&tab=approve")).status()).toBe(404);
   const looks = await as(browser, viewer, "/work-timesheets");
   await expect(looks.getByRole("heading", { name: "Timesheets", exact: true })).toBeVisible();
   await expect(looks.getByRole("button", { name: /Approve|Reject|submit/ })).toHaveCount(0);

@@ -57,7 +57,7 @@ export function ChecksHead({ look, found }: { look?: Look; found?: ChecksPage })
           {found?.may_decide && <LimitsButton company={found} />}
           {look && found?.any && (
             <DownloadButton
-              name="checks"
+              name="day-checks"
               title={`${task.One} vs activity`}
               asked={{ day: look.day, show: look.show }}
             />

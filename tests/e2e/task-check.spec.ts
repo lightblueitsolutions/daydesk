@@ -146,7 +146,7 @@ test("an Employee sees nothing of the check, and someone who may only look chang
   const theirs = await as(browser, employee, "/work-check");
   await expect(theirs).toHaveURL(/work-my$/);
   await expect(theirs.locator(".tree")).not.toContainText("Task vs activity");
-  expect((await theirs.request.get("/report/checks/download?format=xlsx")).status()).toBe(404);
+  expect((await theirs.request.get("/report/day-checks/download?format=xlsx")).status()).toBe(404);
   await theirs.goto("/task-P001-TSK-001");
   await expect(theirs.getByRole("heading", { name: "Book two containers" })).toBeVisible();
   await expect(theirs.getByRole("heading", { name: "Expected apps and websites" })).toHaveCount(0);

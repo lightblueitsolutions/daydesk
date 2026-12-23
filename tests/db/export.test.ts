@@ -4,6 +4,7 @@ import { exportLists } from "@/modules/export/lists";
 import { ownWords } from "@/modules/words/words";
 import { as, asServer, call, createPool, refusal, type Query, type Row } from "./client";
 import { asked, refused, withTwoCustomers } from "./people-ask";
+import { dayBefore, yesterday } from "./device-data";
 import type { Customer, Person } from "./two-customers";
 
 const pool = createPool();
@@ -285,8 +286,26 @@ describe("what is in it", () => {
     return (await take(query))!;
   };
 
+  /** The made-up customer has one pattern, of an app that was allowed since. */
+  const patterns = (query: Query, a: Customer) =>
+    query(
+      `insert into public.anomaly_flags (entity_id, person_id, pc_id, kind, day, started_at, app)
+       select $1, person, null, 'new_app', day, day, 'Chess' from unnest($2::uuid[]) person, unnest($3::date[]) day`,
+      [a.id, [a.people.employee.id, a.people.owner.id], [yesterday, dayBefore(2000)]],
+    );
+
+  it("has the patterns of others, but not those about the one who asked", async () => {
+    await start(async (query, a) => {
+      await patterns(query, a);
+      expect((await rowsOf(query, await begun(query, a), "patterns")).rows).toEqual([
+        [yesterday, "employee Test", null, "new_app", `${yesterday} 05:30:00`, null, "Chess", "{}"],
+      ]);
+    });
+  });
+
   it("has every list of the company, and nothing of another one", async () => {
     await start(async (query, a) => {
+      await patterns(query, a);
       const job = await begun(query, a);
       for (const { list, columns } of lists) {
         const { rows } = await rowsOf(query, job, list);
