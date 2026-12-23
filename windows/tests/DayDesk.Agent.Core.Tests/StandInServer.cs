@@ -4,8 +4,7 @@ using DayDesk.Agent.Core;
 namespace DayDesk.Agent.Tests;
 
 /// <summary>
-/// Stands in for the upload entrance (docs/04-architecture.md section 19) until M0.3 is merged.
-/// Made-up data only.
+/// Stands in for the upload entrance (docs/04-architecture.md section 19). Made-up data only.
 /// </summary>
 internal sealed class StandInServer : IServerConnection
 {
@@ -17,14 +16,14 @@ internal sealed class StandInServer : IServerConnection
     public bool LoseNextReply { get; set; }
     public bool LoseNextEnrolReply { get; set; }
     public bool UploadsBroken { get; set; }
-    public Guid? BadEvent { get; set; }
+    public Guid? BadPart { get; set; }
     public Dictionary<Guid, string> Pcs { get; } = [];
     public DateTimeOffset ServerTime { get; set; } = new(2027, 1, 4, 4, 0, 0, TimeSpan.Zero);
     public AgentSettings Settings { get; set; } = AgentSettings.RecordNothing(version: 1);
 
     public List<EnrolRequest> Enrolments { get; } = [];
     public List<CheckInRequest> CheckIns { get; } = [];
-    public Dictionary<Guid, EventBatch> Batches { get; } = [];
+    public Dictionary<Guid, UploadBatch> Batches { get; } = [];
 
     public Task<EnrolReply> EnrolAsync(EnrolRequest request, CancellationToken cancel)
     {
@@ -54,7 +53,7 @@ internal sealed class StandInServer : IServerConnection
         return Task.FromResult(new CheckInReply(ServerTime, changed));
     }
 
-    public Task<UploadReply> SendEventsAsync(string deviceKey, EventBatch batch, CancellationToken cancel)
+    public Task<UploadReply> UploadAsync(string deviceKey, UploadBatch batch, CancellationToken cancel)
     {
         ThrowIfOffline();
         ThrowIfKeyRefused(deviceKey);
@@ -64,7 +63,7 @@ internal sealed class StandInServer : IServerConnection
             throw new ServerUnreachableException();
         }
 
-        if (batch.Events.Any(e => e.Id == BadEvent))
+        if (batch.Events.Any(e => e.Id == BadPart) || batch.Notices?.Any(n => n.Id == BadPart) == true)
         {
             throw new BatchRefusedException();
         }
@@ -108,7 +107,9 @@ internal sealed class MemoryStore : IAgentStore
     public AgentSettings? Settings { get; set; }
     public string? RunningInBoot { get; set; }
     public List<AgentEvent> WaitingEvents { get; init; } = [];
-    public EventBatch? BatchInFlight { get; set; }
+    public Dictionary<string, int> NoticesConfirmed { get; init; } = [];
+    public List<NoticeConfirmation> WaitingNotices { get; init; } = [];
+    public UploadBatch? BatchInFlight { get; set; }
 
     public void Save() => _saved = JsonSerializer.Serialize(this);
 

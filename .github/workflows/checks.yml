@@ -100,8 +100,11 @@ jobs:
         with: { global-json-file: windows/global.json }
       - run: dotnet restore DayDesk.Windows.slnx --locked-mode
         working-directory: windows
+      - run: dotnet test --project tests/DayDesk.Agent.Core.Tests
+        working-directory: windows
       - run: dotnet test --project tests/DayDesk.Agent.Tests
         working-directory: windows
+        env: { PICTURES: '${{ runner.temp }}\trial\windows' }
       - name: Build the installer and the stand-in server
         shell: pwsh
         run: |
@@ -118,6 +121,17 @@ jobs:
           $result = Get-Content "$env:RUNNER_TEMP\trial\result.json" -Raw
           Write-Output $result
           if (($result | ConvertFrom-Json).verdict -ne 'PASS') { exit 1 }
+      - name: Notice trial
+        shell: powershell
+        run: |
+          windows/trials/m2-notice-trial.ps1 -Setup "$env:RUNNER_TEMP\setup\DayDeskDeviceManager.exe" -StandIn "$env:RUNNER_TEMP\stand-in\StandInServer.exe" -OutFolder "$env:RUNNER_TEMP\trial\m2"
+          $result = Get-Content "$env:RUNNER_TEMP\trial\m2\result.json" -Raw
+          Write-Output $result
+          if (($result | ConvertFrom-Json).verdict -ne 'PASS') { exit 1 }
+      # Pictures of the windows and what the stand-in server heard. All of it is made up.
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with: { name: windows-trials, path: "${{ runner.temp }}/trial", retention-days: 7 }
 
   secrets:
     name: Secret check

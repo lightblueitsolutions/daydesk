@@ -8,14 +8,17 @@ namespace DayDesk.Agent;
 internal sealed class AgentService : ServiceBase
 {
     private readonly CancellationTokenSource _stop = new();
+    private readonly Pacer _heartbeat = new(TimeProvider.System);
     private AgentLoop? _loop;
     private HttpServerConnection? _server;
+    private Supervisor? _supervisor;
     private Task _work = Task.CompletedTask;
 
     public AgentService()
     {
         ServiceName = ServiceIdentity.ServiceName;
         CanShutdown = true;
+        CanHandleSessionChangeEvent = true;
     }
 
     protected override void OnStart(string[] args)
@@ -35,8 +38,15 @@ internal sealed class AgentService : ServiceBase
             // A full disk must not stop the program. The next save tries again.
         }
 
-        _work = Task.Run(() => WorkAsync(_loop, _stop.Token));
+        var loop = _loop;
+        var supervisor = _supervisor = new Supervisor(loop, _heartbeat);
+        _work = Task.WhenAll(
+            Task.Run(() => _heartbeat.RunAsync(stop => RoundAsync(loop, supervisor, stop), _stop.Token)),
+            Task.Run(() => supervisor.RunAsync(_stop.Token)));
     }
+
+    /// <summary>Someone signed in or out, locked the PC, or another account came to the front.</summary>
+    protected override void OnSessionChange(SessionChangeDescription changeDescription) => _supervisor?.LookAgain();
 
     protected override void OnStop()
     {
@@ -49,41 +59,39 @@ internal sealed class AgentService : ServiceBase
 
     protected override void OnShutdown() => End(StopReason.WindowsShutdown);
 
-    private static async Task WorkAsync(AgentLoop loop, CancellationToken stop)
+    private static async Task<TimeSpan> RoundAsync(AgentLoop loop, Supervisor supervisor, CancellationToken stop)
     {
-        var refused = 0;
-        while (!stop.IsCancellationRequested)
+        var refused = loop.Refused;
+        var wait = TimeSpan.FromMinutes(1);
+        try
         {
-            TimeSpan wait;
-            try
-            {
-                wait = await loop.RunOnceAsync(stop).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (Exception problem)
-            {
-                // Only the kind of problem is written: a message could hold a person's details.
-                Log.Write($"Round failed: {problem.GetType().Name}");
-                wait = TimeSpan.FromMinutes(1);
-            }
-
-            if (loop.EventsRefused > refused)
-            {
-                Log.Write($"Events the server refused: {loop.EventsRefused - refused}");
-                refused = loop.EventsRefused;
-            }
-
-            await Task.Delay(wait, stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            wait = await loop.RunOnceAsync(stop).ConfigureAwait(false);
         }
+        catch (Exception problem) when (problem is not OperationCanceledException)
+        {
+            // Only the kind of problem is written: a message could hold a person's details.
+            Log.Write($"Round failed: {problem.GetType().Name}");
+        }
+        catch (OperationCanceledException)
+        {
+            // The program is stopping.
+        }
+
+        if (loop.Refused > refused)
+        {
+            Log.Write($"The server refused {loop.Refused - refused} of what was sent");
+        }
+
+        // The settings may have changed what happens in each Windows account.
+        supervisor.LookAgain();
+        return wait;
     }
 
     private void End(StopReason reason)
     {
         _stop.Cancel();
         _work.Wait(TimeSpan.FromSeconds(10));
+        _supervisor?.Dispose();
         _loop?.Stopped(reason);
         _server?.Dispose();
     }

@@ -4,6 +4,7 @@
     <IsPackable>false</IsPackable>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
+    <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" Version="4.0.4" />
@@ -12,5 +13,8 @@
     <ProjectReference Include="..\..\src\DayDesk.Agent.Core\DayDesk.Agent.Core.csproj" />
     <ProjectReference Include="..\..\src\DayDesk.Agent\DayDesk.Agent.csproj" />
     <ProjectReference Include="..\..\tools\StandInServer\StandInServer.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\..\prototype\src\tokens.css" Link="tokens.css" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
