@@ -108,14 +108,11 @@ export function Profiles({
                   cell: (entry) =>
                     list.may_change ? <Group team={team} entry={entry} /> : <GroupMark verdict={entry.verdict} />,
                 },
-                ...(teamName
-                  ? [
-                      {
-                        head: "Differs from company",
-                        cell: ({ differs }: Entry) => differs && <Tag accent>{`${words.team.One} list`}</Tag>,
-                      },
-                    ]
-                  : []),
+                {
+                  // The company's own list keeps the column empty, as in the design.
+                  head: teamName ? "Differs from company" : "",
+                  cell: ({ differs }) => teamName && differs && <Tag accent>{`${words.team.One} list`}</Tag>,
+                },
               ]}
             />
             <Pager page={page} size={namesOnAPage} total={list.found} address={(other) => listAddress(team, other)} />

@@ -62,7 +62,9 @@ test("a group that is changed shows in the reports at once, and a team's own lis
     );
     return day;
   };
-  await expect(row(page, "youtube.com").getByRole("cell")).toHaveCount(3);
+  // The company's own list differs from nothing.
+  await expect(row(page, "youtube.com").getByRole("cell").nth(3)).toHaveText("");
+  await expect(page.getByRole("columnheader", { name: "Differs from company" })).toHaveCount(0);
   await expect(box(page, "Group for youtube.com")).toHaveValue("neutral");
   await box(page, "Group for youtube.com").selectOption("Unproductive");
   await expect(toast(page)).toHaveText("youtube.com → Unproductive · shown data recalculated");
