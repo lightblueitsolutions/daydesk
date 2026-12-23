@@ -1,16 +1,19 @@
+"use client";
+
 import type { ReactNode } from "react";
+import { count } from "@/lib/formats";
+import { useTerms } from "@/modules/words/context";
 import { Icon, type IconName } from "@/ui/icon";
 import { Badge } from "@/ui/marks";
-import { PageHead, Panel } from "@/ui/page";
-import { backToAllPcs } from "./head";
+import { Facts, PageHead, Panel } from "@/ui/page";
 import {
+  backToAllPcs,
   clockMinutesOff,
-  count,
   daysOffline,
   lastSeen,
   ownershipWords,
   stateOf,
-  useWords,
+  usedAs,
   type Pc,
   type When,
 } from "./pc";
@@ -24,12 +27,13 @@ export function OnePc(props: {
   requestSeats?: ReactNode;
 }) {
   const { pc, stopsToday, when } = props;
+  const { area } = useTerms();
   const [kind, words] = stateOf(pc, when);
   const status = <Badge kind={kind}>{words}</Badge>;
   const clockOff = clockMinutesOff(pc);
   const days = daysOffline(pc, when);
   const about = [
-    pc.use && `${useWords[pc.use]} PC`,
+    pc.use && `${usedAs[pc.use]} PC`,
     pc.ownership &&
       ownershipWords[pc.ownership] + (pc.ownership === "employee" ? " (BYOD: bring your own device)" : ""),
   ];
@@ -64,7 +68,7 @@ export function OnePc(props: {
         )}
         {pc.seat === "unassigned" && (
           <Banner icon="warning">
-            <b>Unassigned.</b> It captures only health and tamper events until you set its use, area and person.
+            <b>Unassigned.</b> It captures only health and tamper events until you set its use, {area.one} and person.
           </Banner>
         )}
         {days > 0 && (
@@ -75,14 +79,7 @@ export function OnePc(props: {
         {clockOff > 0 && <Banner icon="clock">Clock is {clockOff} minutes off. Times shown use server time.</Banner>}
         <div className="grid g3">
           <Panel title="Health">
-            <dl className="kv">
-              {facts.map(([name, value, mono]) => (
-                <div key={name} style={{ display: "contents" }}>
-                  <dt>{name}</dt>
-                  <dd className={mono ? "mono" : undefined}>{value}</dd>
-                </div>
-              ))}
-            </dl>
+            <Facts facts={facts} />
           </Panel>
         </div>
       </div>

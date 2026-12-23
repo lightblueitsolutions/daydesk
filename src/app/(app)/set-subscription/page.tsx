@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { getMe } from "@/modules/me/data";
-import { firstPage } from "@/modules/sign-in/addresses";
-import { getSubscription, maySeeSubscription } from "@/modules/subscription/data";
+import { openSettings } from "@/modules/settings/server";
+import { getSubscription } from "@/modules/subscription/data";
 import { SubscriptionHead, SubscriptionPage } from "@/modules/subscription/page";
 import { LoadingState } from "@/ui/states";
 
@@ -11,8 +9,7 @@ export const metadata: Metadata = { title: "Subscription" };
 export const instant = false;
 
 export default async function Page() {
-  const me = await getMe();
-  if (!maySeeSubscription(me.rights)) redirect(firstPage);
+  const me = await openSettings("/set-subscription");
   return (
     <Suspense
       fallback={

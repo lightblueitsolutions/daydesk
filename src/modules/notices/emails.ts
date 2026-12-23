@@ -65,6 +65,7 @@ const words: { [Event in keyof Facts]: (facts: Facts[Event], company: string) =>
   ],
   account_locked: (late, company) => [
     `DayDesk is locked for ${company}`,
+    // words-ok: the same sentence as on the page of a locked company
     `${invoice(late)}, so nobody at ${company} can open DayDesk now. Your tasks and data are safe.`,
     "Paying unlocks at once. If you have already paid, send the payment reference to DayDesk support.",
   ],

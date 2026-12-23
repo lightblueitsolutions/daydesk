@@ -138,6 +138,25 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M3 | One PC can keep 10,000 app changes a day | A copied key could otherwise keep the summaries job busy for everyone | No limit |
 | 2026-12-23 | M3 | A day that can't be worked out is tried again every 10 minutes, and reported after 3 tries | One bad day must not stop the others | Stopping at the first problem |
 | 2026-12-23 | M3 | Without data from a Multi-user PC, "No data" shows for its people, not for the PC | A day belongs to a person there. Only a Shared PC has days of its own | Both |
+| 2026-12-23 | M0.6 | Settings lists only pages that exist. The rest join with their own parts | A link to nothing would mislead | Links that say Later |
+| 2026-12-23 | M0.6 | A Settings page that a role can't open leads to Settings, and an Employee to their first page | The person sees at once what they can open | A page that says no |
+| 2026-12-23 | M0.6 | Settings menu labels and page titles keep DayDesk's own words (Location Master, Teams). Everything else on the pages uses the company's words | The prototype keeps the labels fixed, and help texts can name a page | Renaming the menu too |
+| 2026-12-23 | M0.6 | A renamed word has two boxes, for one and for several. DayDesk suggests the second | 03-screens.md S57 asks for singular and plural, and no rule makes every plural | One box and a guess |
+| 2026-12-23 | M0.6 | The rights of a role, not only the sensitive ones, are changed in the column of the chosen role | The page says that all roles are editable, and a new role would otherwise stay a copy for ever | A separate pop-up for each role |
+| 2026-12-23 | M0.6 | The table of rights has a row for every right there is. A test compares the two lists | A right that no page shows can't be given or checked | The prototype's 17 rows only |
+| 2026-12-23 | M0.6 | Role Master doesn't show the AI connector yet, Teams has no Shifts column, and Organisation Profile has no Export all data | They come with later milestones. A switch that does nothing would mislead | Showing them switched off |
+| 2026-12-23 | M0.6 | Nobody changes the default monitoring mode of their own role. A Super Admin does it | Nobody changes their own monitoring settings | Allowing it with a warning |
+| 2026-12-23 | M0.6 | When the named approver can't approve any more, a request goes to everyone in the role they had. One who only moved to another role that can approve goes on | Nothing waits for a person who is gone | Sending it to the Super Admin |
+| 2026-12-23 | M0.6 | A role is deleted only when nobody has it, deactivated people included | Their history names the role | Moving people to another role by itself |
+| 2026-12-23 | M0.6 | A location has a short name and an ID. Both are made from its name when left empty | Lists and reports need a short form, and companies have codes of their own | Asking for both every time |
+| 2026-12-23 | M0.6 | A deleted location or area disappears from every list, but its row stays | Records of the past name it | Deleting the row |
+| 2026-12-23 | M0.6 | An area can be renamed but not deleted yet | The prototype has no such button | A Delete button of our own |
+| 2026-12-23 | M0.6 | Teams have an Edit button, with the same pop-up as New team | A manager leaves sooner or later, and the prototype has no way to change one | Making a new team each time |
+| 2026-12-23 | M0.6 | Areas and teams are listed by name | Easier to find than by the day they were added | The order of the prototype |
+| 2026-12-23 | M0.6 | The registered address and phone are those of the first location | The prototype shows the head office there | A second address to keep right |
+| 2026-12-23 | M0.6 | Phone numbers are kept with their country code and no spaces, and shown in groups | The same number is then always written the same | Keeping what was typed |
+| 2026-12-23 | M0.6 | On a phone, the lines of a table card with a button in it grow with what they hold | Buttons are 44 px high there and lay over the next line | Smaller buttons |
+| 2026-12-23 | M0.6 | "No approver is set for this role. Ask your admin." shows with the first thing that needs an approval. The rule behind it is built and tested | Nothing asks for an approval yet | A page only to show it |
 | 2026-12-23 | M9 | PCs get seats in the order of their numbers, and a PC that has one keeps it until seats are taken away. Then the highest numbers wait first | The outcome is the same each time, and a working PC doesn't lose its seat to a new one | The PC that was seen last |
 | 2026-12-23 | M9 | A PC gets a free seat by itself, in the same moment that seats rise or another PC leaves | Nobody has to press anything after an approval | An Admin giving out seats |
 | 2026-12-23 | M9 | Seats and prices show to the Super Admin only. Others see that a PC waits, and whom to ask | The rights to the subscription are the Super Admin's | The prototype's line with prices for everyone who opens All PCs |

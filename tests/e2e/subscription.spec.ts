@@ -36,7 +36,7 @@ test("the Super Admin sees what is paid for and asks for more seats", async ({ p
   const customer = await customerWithSeats();
   await customer.openAs(page, customer.owner, "/me-profile");
   await page.getByRole("link", { name: "Settings" }).click();
-  await page.getByRole("link", { name: "Subscription" }).click();
+  await page.getByRole("link", { name: "Subscription", exact: true }).click();
   await expect(page).toHaveURL("/set-subscription");
   await expect(page).toHaveTitle(/^Subscription/);
   const figure = (name: string) => page.locator(".kpi").filter({ hasText: name });
@@ -138,7 +138,7 @@ test("All PCs says how many seats are used, and only the Super Admin can ask for
   await expect(page.getByRole("link", { name: /Subscription|Support Access/ })).toHaveCount(0);
   for (const address of ["/set-subscription", "/set-support"]) {
     await page.goto(address);
-    await expect(page).toHaveURL("/me-profile");
+    await expect(page).toHaveURL("/set-home");
   }
 });
 

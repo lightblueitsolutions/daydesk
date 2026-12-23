@@ -4,7 +4,13 @@ export type Site = "monitor" | "work";
 export const appPages = [
   "/me-profile",
   "/mon-pcs",
+  "/set-home",
+  "/set-org",
   "/set-subscription",
+  "/set-locations",
+  "/set-roles",
+  "/set-terms",
+  "/set-teams",
   "/set-security",
   "/set-support",
   "/set-handover",

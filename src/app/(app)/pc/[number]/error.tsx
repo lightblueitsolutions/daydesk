@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { backToAllPcs } from "@/modules/pcs/head";
+import { backToAllPcs } from "@/modules/pcs/pc";
 import { PageHead } from "@/ui/page";
 import { ErrorState } from "@/ui/states";
 

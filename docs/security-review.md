@@ -30,6 +30,13 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `second_step_skip` | Lets the caller's own session go on without a second step, for Demo Exports only. Preview links use it, because they have no server key. It opens made-up data only, and never counts as a fresh code |
 | `sessions_list`, `sessions_end_mine`, `sessions_end_others` | The caller's own devices. Everyone's need the right to manage sessions |
 | `role_two_factor_save`, `role_two_factor_counts`, `auto_sign_out_save`, `wrong_password_email_save` | Security settings. Each checks its own right. Making two-factor weaker needs a code from the last 5 minutes, and only a Super Admin changes the Super Admin role |
+| `my_company` | The company's name, reporting chain and own words, which every page needs. Nothing else of the company's row |
+| `company_update` | Name, short name and GSTIN, with `company.manage` |
+| `places_list`, `teams_list` | With `masters.view`: the locations, areas and teams the person sees, and counts of only the PCs and people they see |
+| `location_save`, `location_deactivate`, `area_save`, `team_save`, `terms_save` | With `masters.manage`. A location with PCs or people in it is not deleted. The database counts, not the page, and a rule on people and PCs keeps anyone from being put in a deleted one. A deleted location keeps its row for the records of the past |
+| `leaders_list` | Names and roles of people who can run a team or approve, among those the person sees. With `masters.manage` or `roles.manage` |
+| `roles_list` | With `roles.view`: every role, its rights, its approver, and the names of up to 20 people the person sees |
+| `role_duplicate`, `role_rename`, `role_delete`, `role_rights_save`, `role_mode_save`, `approver_save` | With `roles.manage`, never for the Super Admin role. Nobody gives, takes or copies a right they don't hold, and nobody changes the monitoring mode of their own role. A role that someone has, active or not, or that a hand-over in progress names, is not deleted |
 | `handover_now`, `handover_confirm`, `handover_cancel` | Only for the two people in the hand-over |
 | `username_free`, `username_change` | Says whether a username is free, 60 times a minute at most, and changes the caller's own |
 | `pc_assign`, `pc_account_match` | Sets up a PC (its use, owner, person or Area), and ties one Windows account of a Multi-user PC to a person. Both need the right to manage PCs, and both the PC and the person must be in the caller's own view |
@@ -110,4 +117,6 @@ The database tests check points 1, 2, 3 and 5, and that nobody can write directl
 | `app.fingerprint(secret)` | What is kept of a key or a code. Not open to anyone |
 | `app.write_audit(...)` | Adds an audit row. A contact detail that changed becomes "changed", and one typed into the note is hidden |
 | `app.counted_customers()` | Where every usage total starts. It leaves out the demo company |
-| `app.create_default_roles(customer)` | The five roles a new customer starts with |
+| `app.create_default_roles(customer)` | The five roles a new customer starts with, and who approves for each |
+| `app.approvers_for(person)` | Who may approve something of this person, and whom it goes to. With nobody, it refuses with `no_approver`, which the first page that asks for an approval says as "No approver is set for this role. Ask your admin." Not open to anyone |
+| `app.need_right(right)` | The person who asks, or `forbidden` |

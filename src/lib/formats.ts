@@ -12,3 +12,6 @@ export const shortDay = (date: string, now: Date) => day(date).replace(new RegEx
 /** An amount in the way India writes it: ₹16,500, and ₹16,500.50 when there are paise. */
 export const money = (amount: number, currency: string) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency, trailingZeroDisplay: "stripIfInteger" }).format(amount);
+
+/** 1 PC, 4 PCs. The word for several is given when it isn't the word for one and an s. */
+export const count = (number: number, one: string, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;

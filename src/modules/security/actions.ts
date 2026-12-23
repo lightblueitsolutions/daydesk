@@ -10,7 +10,7 @@ import type { FormAnswer, SaveResult } from "@/ui/form";
 
 const page = "/set-security";
 
-export async function saveRoleTwoFactor(role: string, typed: FormData): Promise<SaveResult> {
+export async function saveRoleTwoFactor(role: string, from: string, typed: FormData): Promise<SaveResult> {
   const days = words(typed, "days");
   if (!/^\d{1,2}$/.test(days) || Number(days) > 30) {
     return { ok: false, fields: { days: "Use a number from 0 to 30." } };
@@ -28,14 +28,14 @@ export async function saveRoleTwoFactor(role: string, typed: FormData): Promise<
       may_turn_off: typed.has("may_turn_off"),
       grace: Number(words(typed, "grace")),
     });
-    if (refused === "second_step_needed") redirect(stepPage(steps.code, { next: page }));
+    if (refused === "second_step_needed") redirect(stepPage(steps.code, { next: from }));
     if (refused) {
       return { ok: false, problem: "Set up your own two-factor first, in My profile. Then nobody is locked out." };
     }
     refresh();
     return { ok: true };
   } catch (error) {
-    if (sessionEnded(error)) redirect(await wayBack(page));
+    if (sessionEnded(error)) redirect(await wayBack(from));
     return { ok: false, problem: failed(error, "Couldn't save. Try again.").problem };
   }
 }

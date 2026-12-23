@@ -1,10 +1,7 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { shortMomentOf } from "@/lib/dates";
-import { getMe } from "@/modules/me/data";
-import { firstPage } from "@/modules/sign-in/addresses";
-import { maySeeSubscription } from "@/modules/subscription/data";
+import { openSettings } from "@/modules/settings/server";
 import { getSupportAccess } from "@/modules/support/data";
 import { SupportHead } from "@/modules/support/head";
 import { SupportAccess } from "@/modules/support/panel";
@@ -14,8 +11,7 @@ export const metadata: Metadata = { title: "Support Access" };
 export const instant = false;
 
 export default async function SupportPage() {
-  const me = await getMe();
-  if (!maySeeSubscription(me.rights)) redirect(firstPage);
+  const me = await openSettings("/set-support");
   return (
     <>
       <SupportHead />

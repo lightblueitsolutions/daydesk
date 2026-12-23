@@ -20,7 +20,8 @@ const roleRow = (page: Page, role: string) =>
 test("Settings opens from the top bar for those who may, and closes itself to everyone else", async ({ page }) => {
   const customer = await newCustomer();
   await signIn(page, (await customer.add("admin")).username);
-  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.locator("main").getByRole("link", { name: "Security and Sign-in" }).click();
   await expect(page).toHaveURL("/set-security");
   await expect(page.getByRole("heading", { name: "Security and Sign-in" })).toBeVisible();
   const menu = page.getByRole("complementary", { name: "Settings pages" });
@@ -34,11 +35,10 @@ test("Settings opens from the top bar for those who may, and closes itself to ev
     await page.context().clearCookies();
     await signIn(page, (await customer.add(base)).username);
     await page.waitForURL("/me-profile");
-    await expect(page.getByRole("link", { name: "Settings" })).toHaveCount(0);
-    for (const address of ["/set-security", "/set-handover"]) {
-      await page.goto(address);
-      await expect(page).toHaveURL("/me-profile");
-    }
+    await page.goto("/set-security");
+    await expect(page).toHaveURL(base === "manager" ? "/set-home" : "/me-profile");
+    await page.goto("/set-handover");
+    await expect(page).toHaveURL("/me-profile");
   }
 });
 

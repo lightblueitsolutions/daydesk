@@ -5,7 +5,7 @@ import { mySessions } from "@/modules/sessions/data";
 import { MySessions } from "@/modules/sessions/panels";
 import { getTwoFactor } from "@/modules/two-factor/data";
 import { TwoFactorRows } from "@/modules/two-factor/panel";
-import { PageHead, Panel } from "@/ui/page";
+import { Facts, PageHead, Panel } from "@/ui/page";
 
 export const metadata: Metadata = { title: "My profile" };
 export const instant = false;
@@ -30,14 +30,7 @@ export default async function MyProfilePage() {
       <div className="stack">
         <div className="grid g2">
           <Panel title="Account">
-            <dl className="kv" style={{ marginBottom: 12 }}>
-              {facts.map(([name, value, mono]) => (
-                <div key={name} style={{ display: "contents" }}>
-                  <dt>{name}</dt>
-                  <dd className={mono ? "mono" : undefined}>{value ?? "—"}</dd>
-                </div>
-              ))}
-            </dl>
+            <Facts facts={facts} style={{ marginBottom: 12 }} />
             <UsernameForm username={me.username} />
           </Panel>
           <Panel title="Sign-in">

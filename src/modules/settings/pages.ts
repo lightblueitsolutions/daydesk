@@ -1,0 +1,95 @@
+import type { Words } from "@/modules/words/words";
+import type { IconName } from "@/ui/icon";
+
+type SettingsPage = {
+  href: string;
+  /** The same for every customer, like the menu. */
+  label: string;
+  icon: IconName;
+  about: (words: Words) => string;
+  /** The right that opens the page. */
+  right: string;
+};
+type SettingsGroup = { label: string; icon: IconName; about: string; pages: SettingsPage[] };
+
+/** The Settings pages that exist, in the order of the prototype. */
+const groups: SettingsGroup[] = [
+  {
+    label: "Master Settings",
+    icon: "layers",
+    about: "Your organisation, subscription, the five Masters and team lists.", // words-ok: names this group of pages
+    pages: [
+      {
+        href: "/set-org",
+        label: "Organisation Profile",
+        icon: "building",
+        about: () => "Name, Organisation ID, GSTIN, sites and handover",
+        right: "company.view",
+      },
+      {
+        href: "/set-subscription",
+        label: "Subscription",
+        icon: "receipt",
+        about: () => "Plan, seats used, request more seats",
+        right: "subscription.view",
+      },
+      {
+        href: "/set-locations",
+        label: "Location Master", // words-ok: menu label
+        icon: "building",
+        about: ({ location, area }) => `${location.Many} and the ${area.many} inside them`,
+        right: "masters.view",
+      },
+      {
+        href: "/set-roles",
+        label: "Role Master",
+        icon: "shield",
+        about: () => "Add and change roles: rights, mode, two-factor",
+        right: "roles.view",
+      },
+      {
+        href: "/set-terms",
+        label: "Terminology Master",
+        icon: "tag",
+        about: () => "Rename Location, Area, Team, Project and Task on screens", // words-ok: DayDesk's own words
+        right: "masters.manage",
+      },
+      {
+        href: "/set-teams",
+        label: "Teams", // words-ok: menu label
+        icon: "users",
+        about: ({ team }) => `The manager, people and places of each ${team.one}`,
+        right: "masters.view",
+      },
+    ],
+  },
+  {
+    label: "Rule Settings · General",
+    icon: "settings",
+    about: "Company-wide switches, limits and connections.",
+    pages: [
+      {
+        href: "/set-security",
+        label: "Security and Sign-in",
+        icon: "key",
+        about: () => "Two-factor per role, wrong-password emails",
+        right: "company.view",
+      },
+      {
+        href: "/set-support",
+        label: "Support Access",
+        icon: "shield",
+        about: () => "Let DayDesk support open media for 24 hours",
+        right: "subscription.manage",
+      },
+    ],
+  },
+];
+
+export const settingsHome = "/set-home";
+
+/** The groups with the pages this person may open. An Employee has none. */
+export const settingsFor = (rights: string[]) =>
+  groups
+    .map((group) => ({ ...group, pages: group.pages.filter((page) => rights.includes(page.right)) }))
+    .filter((group) => group.pages.length);

@@ -60,6 +60,7 @@ export default async function LockedPage() {
             </div>
           </>
         ) : (
+          // words-ok: a locked company's own words are closed too
           <p>DayDesk is paused for {company}. Your tasks and data are safe.</p>
         )}
         <div className="row" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}>

@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { count } from "@/lib/formats";
 import { waitingWords, type Subscription } from "@/modules/subscription/plan";
 import { RequestSeats } from "@/modules/subscription/request-seats";
+import { useTerms } from "@/modules/words/context";
 import { Chips } from "@/ui/chips";
 import { Icon } from "@/ui/icon";
 import { Badge, Tag } from "@/ui/marks";
@@ -11,13 +13,12 @@ import { EmptyState } from "@/ui/states";
 import { Table } from "@/ui/table";
 import {
   clockMinutesOff,
-  count,
   filters,
   lastSeen,
   matches,
   ownershipWords,
   stateOf,
-  useWords,
+  usedAs,
   type Filter,
   type Pc,
   type When,
@@ -33,6 +34,7 @@ export function PcList(props: {
 }) {
   const { pcs, when, mayInstall, subscription } = props;
   const [filter, setFilter] = useState<Filter>("all");
+  const { area } = useTerms();
   if (!pcs.length)
     return (
       <EmptyState
@@ -70,8 +72,8 @@ export function PcList(props: {
             columns={[
               { head: "PC", cell: (pc) => <span className="mono">{pc.number}</span> },
               { head: "Name", cell: (pc) => <span className="mono">{pc.windowsName}</span> },
-              { head: "Area", cell: (pc) => pc.area ?? "—" },
-              { head: "Use", cell: (pc) => (pc.use ? useWords[pc.use] : "—") },
+              { head: area.One, cell: (pc) => pc.area ?? "—" },
+              { head: "Use", cell: (pc) => (pc.use ? usedAs[pc.use] : "—") },
               { head: "Ownership", cell: ownership },
               { head: "Who", cell: who },
               {
