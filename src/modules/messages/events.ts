@@ -395,7 +395,7 @@ export const sampleValues = ({ task }: Words): Record<string, string> => ({
   worked_time: "164h 30m",
   late_starts: "2 late starts",
   decision: "approved",
-  reply: "The visit note was missing.",
+  reply: "Idle for 40 minutes (limit 30).",
   request_number: "SR-01",
   summary: "Your DayDesk invoice INV-7 is 4 days overdue",
   invoice_number: "INV-7",

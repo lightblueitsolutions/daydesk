@@ -209,6 +209,13 @@ const emails: [string, string, object, string, string[]][] = [
     ["Friday is missing"],
   ],
   [
+    "dispute_decided",
+    "dispute.decided",
+    { type: "long_idle", at, zone: "Asia/Kolkata", detail: { minutes: 40, limit: 30 }, state: "accepted" },
+    "Your dispute was accepted",
+    ["Your dispute about Long idle was accepted. Idle for 40 minutes (limit 30)."],
+  ],
+  [
     "mentioned",
     "comment.mentioned",
     { code: "P001-TSK-004", by: "Nikhil Das", words: "please check\nthis" },

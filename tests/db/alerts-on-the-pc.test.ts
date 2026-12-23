@@ -81,6 +81,27 @@ describe("alerts on the PC", () => {
       expect(await hears(query)).toEqual([]);
     }));
 
+  it("shows nothing on someone's own PC while another Windows account is used there too", () =>
+    atThePc(async (query, a) => {
+      expect(await hears(query)).toEqual([]);
+      const id = await raise(query, a, a.people.employee);
+      const [says1, idle] = [
+        says(id, { account: printOf("colleague") }),
+        answer("10:00", "10:30", { account: printOf("colleague") }),
+      ];
+      expect(await hears(query, "employee", "colleague")).toEqual([]);
+      expect((await send(query, { disputes: [says1], idleAnswers: [idle] })).refused.sort()).toEqual(
+        [says1.id, idle.id].sort(),
+      );
+      // Whose of the two is whose can't be known.
+      expect(await hears(query)).toEqual([]);
+      await query(
+        "update public.pc_accounts set last_used_at = now() - interval '8 days' where pc_id = $1 and name = 'colleague'",
+        [a.pcs.employee],
+      );
+      expect(await ids(hears(query))).toEqual([id]);
+    }));
+
   it("shows nothing while nobody is signed in to Windows, or on a Shared PC", () =>
     atThePc(async (query, a) => {
       await raise(query, a, a.people.employee);

@@ -54,6 +54,12 @@ const values: Record<string, Teller> = {
     date: dayOf(alert.at, zone),
     time: timeOf(alert.at, zone),
   })),
+  // Nobody writes why, so the message says what the alert was about.
+  dispute_decided: tell((alert: AlertFacts & { state: "accepted" | "rejected" }, { words }) => ({
+    alert_name: nameOf(alert, words),
+    decision: alert.state,
+    reply: `${alertText(alert, words)}.`,
+  })),
   alerts_digest: tell(({ count: all, alerts }: { count: number; alerts: AlertFacts[] }, { words, zone }) => ({
     alerts_count: count(all, "alert"),
     alert_list: [

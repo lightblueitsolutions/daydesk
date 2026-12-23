@@ -110,6 +110,7 @@ const opened = (one: AlertLine, more: Partial<OpenAlert>): AlertsPage => ({
   ...demoAlerts,
   open: {
     number: null,
+    day: "2026-12-22",
     mode: null,
     own_mode: null,
     place: null,

@@ -62,7 +62,8 @@ alter table public.alerts drop constraint alerts_type_check, add constraint aler
 comment on column public.alerts.notes is 'What people wrote about it: by (a person), at and text, oldest first.';
 create index alerts_type on public.alerts (type);
 create index alerts_resolved_by on public.alerts (entity_id, resolved_by) where resolved_by is not null;
-create index alerts_state on public.alerts (entity_id, state, fired_at desc);
+-- The person and the PC are in it so that counting the alerts that someone sees needs nothing else.
+create index alerts_state on public.alerts (entity_id, state, fired_at desc) include (person_id, pc_id);
 
 create table public.alert_disputes (
   id uuid primary key default gen_random_uuid(),
@@ -129,17 +130,19 @@ create policy alert_silences_read on public.alert_silences for select to authent
     and location_id = any ((select app.my_location_ids())::uuid[]));
 grant select on public.alert_disputes, public.alert_silences to authenticated;
 
--- The same as the policy above, for the functions, which pass it by.
-create function app.alerts_i_see() returns setof public.alerts
-language sql stable set search_path = '' as $$
-  select a.* from public.alerts a
-  where a.entity_id = (select app.my_entity_id()) and (select app.can('alerts.view'))
-    and a.person_id is distinct from (select app.my_user_id())
-    and case when a.person_id is not null then a.person_id = any ((select app.my_person_ids())::uuid[])
-      when a.pc_id is not null then a.pc_id = any ((select app.my_pc_ids())::uuid[])
-      else (a.detail ->> 'project_id')::uuid = any ((select app.my_budget_project_ids())::uuid[])
-        and (a.detail ->> 'by' = 'hours' or (select app.can('clients.view'))) end;
-$$;
+-- The same as the policy above, for the functions, which pass it by. In three parts and not in a function, so that each part can
+-- use its own index: this is counted on every page.
+create view app.alerts_i_see as
+  select a.* from public.alerts a where a.entity_id = (select app.my_entity_id()) and (select app.can('alerts.view'))
+    and a.person_id = any ((select app.my_person_ids())::uuid[]) and a.person_id <> (select app.my_user_id())
+  union all
+  select a.* from public.alerts a where a.entity_id = (select app.my_entity_id()) and (select app.can('alerts.view'))
+    and a.person_id is null and a.pc_id = any ((select app.my_pc_ids())::uuid[])
+  union all
+  select a.* from public.alerts a where a.entity_id = (select app.my_entity_id()) and (select app.can('alerts.view'))
+    and a.person_id is null and a.pc_id is null
+    and (a.detail ->> 'project_id')::uuid = any ((select app.my_budget_project_ids())::uuid[])
+    and (a.detail ->> 'by' = 'hours' or (select app.can('clients.view')));
 
 -- 3. Silence for today -------------------------------------------------------------------------------------------------
 
@@ -355,7 +358,10 @@ begin
       update public.alerts a set detail = jsonb_build_object('minutes', one.minutes, 'limit', one.allowed)
         where a.id = known and (a.detail ->> 'minutes')::int <> one.minutes;
     end if;
-    still_true := still_true || known;
+    -- None when the rule is off or the place is silenced.
+    if known is not null then
+      still_true := still_true || known;
+    end if;
   end loop;
   -- Another PC of theirs can tell later that they were at work.
   delete from public.alerts a where a.entity_id = d.entity_id and a.person_id = d.person_id and a.type = 'long_idle'
@@ -385,56 +391,79 @@ create trigger note_day_again after update of unproductive_min on public.daily_s
  * Someone who has already worked today: in the shift that they came for. Someone who hasn't: once the last shift that they
  * may follow has begun, and only where another PC at that place is on, so a closed Sunday raises nothing.
  * One person's other PC says enough: whoever works on a laptop isn't missing from their desk.
+ * When a whole place goes silent, such as in a power cut, one PC speaks for all of them. The usual lunch time doesn't count.
  */
+create function app.silent_pcs(at timestamptz) returns table (id uuid, entity_id uuid, person_id uuid, last_seen_at timestamptz, minutes int)
+language sql stable set search_path = '' as $$
+  with rules as materialized (
+    select e.id as customer, r.limit_value * interval '1 minute' as most, r.limit_value as minutes
+    from public.entities e cross join lateral app.alert_rule(e.id, 'pc_silent') r where e.status = 'active' and r.is_on
+  ),
+  silent as materialized (
+    select p.id, p.entity_id, p.last_seen_at, p.location_id, r.most, r.minutes
+    from rules r join public.pcs p on p.entity_id = r.customer join public.locations l on l.id = p.location_id
+    where p.seat_state = 'ok' and p.removed_at is null and p.last_seen_at <= at - r.most
+      and not exists (select from public.alert_silences s where s.entity_id = p.entity_id and s.location_id = p.location_id
+        and s.undone_at is null and s.day = (at at time zone l.time_zone)::date)
+      and not exists (select from public.lunch_windows w cross join lateral (select (at at time zone l.time_zone)::date as day) o
+        where w.entity_id = p.entity_id and w.location_id = p.location_id
+          and (o.day + w.from_minute * interval '1 minute') at time zone l.time_zone < at
+          and (o.day + w.to_minute * interval '1 minute') at time zone l.time_zone > at - r.most)
+  ),
+  people as (
+    select s.*, u.id as person_id, l.time_zone
+    from silent s join public.pc_assignments a on a.entity_id = s.entity_id and a.pc_id = s.id and a.ends_at is null
+    join public.users u on u.id = a.person_id and u.status = 'active' and u.is_monitored
+    join public.locations l on l.id = u.home_location_id
+    where not exists (select from public.pc_assignments o join public.pcs p on p.id = o.pc_id
+      where o.entity_id = a.entity_id and o.person_id = a.person_id and o.ends_at is null and p.last_seen_at > at - s.most)
+  ),
+  -- The PC that each of them used last, whether it was reported or not.
+  due as (
+    select distinct on (w.person_id) w.*
+    from people w
+    left join lateral (select d.first_at, d.shift_from, d.shift_to from public.daily_summaries d where d.entity_id = w.entity_id
+      and d.person_id = w.person_id and d.day between at::date - 2 and at::date + 1 and d.day_from <= at and d.day_to > at limit 1) today on true
+    left join lateral (
+      select max(t.from_at) as from_at from (
+        select (o.day + s.starts) at time zone w.time_zone as from_at, (o.day + s.starts + case when s.ends > s.starts then s.ends - s.starts
+          else s.ends - s.starts + interval '1 day' end) at time zone w.time_zone as to_at
+        from public.team_members m join public.shifts s on s.entity_id = m.entity_id and s.team_id = m.team_id
+        cross join generate_series((at at time zone w.time_zone)::date - 1, (at at time zone w.time_zone)::date + 1, interval '1 day') g
+        cross join lateral (select g::date as day) o
+        where m.entity_id = w.entity_id and m.user_id = w.person_id) t
+      where t.from_at < at + interval '12 hours'
+      having bool_or(t.from_at <= at and t.to_at > at) and max(t.from_at) <= at) theirs on true
+    where case
+      when today.first_at is not null then today.shift_from <= at - w.most and today.shift_to > at
+      else theirs.from_at <= at - w.most and exists (select from public.pcs p where p.entity_id = w.entity_id
+        and p.location_id = w.location_id and p.id <> w.id and p.last_seen_at >= theirs.from_at) end
+    order by w.person_id, w.last_seen_at desc, w.id
+  ),
+  -- Whether that place is up: another PC there has been on for as long as this one is silent, so nobody is still starting again.
+  unreported as (
+    select d.*, exists (select from public.pcs p where p.entity_id = d.entity_id and p.location_id = d.location_id and p.id <> d.id
+      and p.last_seen_at > at - interval '5 minutes' and exists (select from public.activity_minutes m where m.entity_id = p.entity_id
+        and m.pc_id = p.id and m.minute_at > at - d.most - interval '5 minutes' and m.minute_at <= at - d.most)) as place_is_up
+    from due d where not exists (select from public.alerts a where a.entity_id = d.entity_id and a.pc_id = d.id and a.type = 'pc_silent'
+      and a.fired_at > d.last_seen_at)
+  ),
+  spoken as (
+    select u.*, row_number() over (partition by u.location_id, u.place_is_up order by u.last_seen_at, u.id) as place
+    from unreported u where u.place_is_up or not exists (select from public.alerts a join public.pcs p on p.id = a.pc_id
+      where a.entity_id = u.entity_id and a.type = 'pc_silent' and a.fired_at > u.last_seen_at and p.location_id = u.location_id)
+  )
+  select distinct s.id, s.entity_id, p.person_id, s.last_seen_at, s.minutes from spoken s join public.pcs p on p.id = s.id
+    where s.place_is_up or s.place = 1 order by s.last_seen_at limit 200;
+$$;
+
 create function app.raise_silent_pcs(at timestamptz) returns text
 language plpgsql set search_path = '' as $$
 declare
   one record;
   problem text;
 begin
-  for one in
-    with rules as materialized (
-      select e.id as customer, r.limit_value * interval '1 minute' as most, r.limit_value as minutes
-      from public.entities e cross join lateral app.alert_rule(e.id, 'pc_silent') r where e.status = 'active' and r.is_on
-    ),
-    silent as materialized (
-      select p.*, r.most, r.minutes from rules r join public.pcs p on p.entity_id = r.customer
-      where p.seat_state = 'ok' and p.removed_at is null and p.last_seen_at <= at - r.most
-        and not exists (select from public.alerts a where a.entity_id = p.entity_id and a.pc_id = p.id and a.type = 'pc_silent'
-          and a.fired_at > p.last_seen_at)
-    ),
-    people as (
-      select s.id as pc_id, u.id as person_id, u.entity_id, s.most, s.last_seen_at, s.location_id, l.time_zone
-      from silent s join public.pc_assignments a on a.entity_id = s.entity_id and a.pc_id = s.id and a.ends_at is null
-      join public.users u on u.id = a.person_id and u.status = 'active' and u.is_monitored
-      join public.locations l on l.id = u.home_location_id
-      where not exists (select from public.pc_assignments o join public.pcs p on p.id = o.pc_id
-        where o.entity_id = a.entity_id and o.person_id = a.person_id and o.ends_at is null and p.last_seen_at > at - s.most)
-    ),
-    due as (
-      select distinct on (w.person_id) w.pc_id
-      from people w
-      left join lateral (select d.first_at, d.shift_from, d.shift_to from public.daily_summaries d where d.entity_id = w.entity_id
-        and d.person_id = w.person_id and d.day between at::date - 2 and at::date + 1 and d.day_from <= at and d.day_to > at limit 1) today on true
-      left join lateral (
-        select max(t.from_at) as from_at from (
-          select (o.day + s.starts) at time zone w.time_zone as from_at, (o.day + s.starts + case when s.ends > s.starts then s.ends - s.starts
-            else s.ends - s.starts + interval '1 day' end) at time zone w.time_zone as to_at
-          from public.team_members m join public.shifts s on s.entity_id = m.entity_id and s.team_id = m.team_id
-          cross join generate_series((at at time zone w.time_zone)::date - 1, (at at time zone w.time_zone)::date + 1, interval '1 day') g
-          cross join lateral (select g::date as day) o
-          where m.entity_id = w.entity_id and m.user_id = w.person_id) t
-        where t.from_at < at + interval '12 hours'
-        having bool_or(t.from_at <= at and t.to_at > at) and max(t.from_at) <= at) theirs on true
-      where case
-        when today.first_at is not null then today.shift_from <= at - w.most and today.shift_to > at
-        else theirs.from_at <= at - w.most and exists (select from public.pcs p where p.entity_id = w.entity_id
-          and p.location_id = w.location_id and p.id <> w.pc_id and p.last_seen_at >= theirs.from_at) end
-      order by w.person_id, w.last_seen_at desc, w.pc_id
-    )
-    select distinct s.id, s.entity_id, s.person_id, s.last_seen_at, s.minutes from due d join silent s on s.id = d.pc_id
-      order by s.last_seen_at limit 200
-  loop
+  for one in select * from app.silent_pcs(at) loop
     begin
       insert into public.alerts (entity_id, pc_id, person_id, type, fired_at, detail) values (one.entity_id, one.id, one.person_id, 'pc_silent',
         at, jsonb_build_object('since', one.last_seen_at, 'limit', one.minutes));
@@ -447,15 +476,18 @@ end $$;
 create function app.job_alerts() returns text language sql set search_path = '' as $$ select app.raise_silent_pcs(now()); $$;
 insert into app.jobs (name) values ('alerts');
 
--- The number of failed sign-ins is the company's own now.
+-- The number of failed sign-ins is the company's own now. Those after someone has dealt with the alert count for a new one.
 create or replace function app.note_failed_signin(pc public.pcs, at timestamptz) returns void
 language plpgsql set search_path = '' as $$
 declare
   enough constant int := (app.alert_rule(pc.entity_id, 'failed_signins')).limit_value;
+  dealt_with constant timestamptz := coalesce((select max(a.resolved_at) from public.alerts a where a.entity_id = pc.entity_id
+    and a.pc_id = pc.id and a.type = 'failed_signins' and a.fired_at between at - interval '10 minutes' and at + interval '10 minutes'), '-infinity');
 begin
-  update public.alerts a set count = (select count(*) from public.failed_signins f where f.entity_id = pc.entity_id and f.pc_id = pc.id
-      and f.happened_at between a.fired_at - interval '10 minutes' and a.fired_at + interval '10 minutes')
-    where a.entity_id = pc.entity_id and a.pc_id = pc.id and a.type = 'failed_signins'
+  update public.alerts a set count = greatest(1, (select count(*) from public.failed_signins f where f.entity_id = pc.entity_id and f.pc_id = pc.id
+      and f.happened_at between a.fired_at - interval '10 minutes' and a.fired_at + interval '10 minutes'
+      and (f.happened_at <= dealt_with) = (at <= dealt_with)))
+    where a.entity_id = pc.entity_id and a.pc_id = pc.id and a.type = 'failed_signins' and (a.state = 'resolved') = (at <= dealt_with)
       and a.fired_at between at - interval '10 minutes' and at + interval '10 minutes';
   if found then
     return;
@@ -464,8 +496,9 @@ begin
     select pc.entity_id, pc.id, f.person_id, 'failed_signins', f.happened_at, t.together
     from public.failed_signins f
     cross join lateral (select count(*) as together from public.failed_signins e where e.entity_id = pc.entity_id and e.pc_id = pc.id
-      and e.happened_at between f.happened_at - interval '10 minutes' and f.happened_at) t
-    where f.entity_id = pc.entity_id and f.pc_id = pc.id and f.happened_at between at and at + interval '10 minutes' and t.together >= enough
+      and e.happened_at between f.happened_at - interval '10 minutes' and f.happened_at and e.happened_at > dealt_with) t
+    where f.entity_id = pc.entity_id and f.pc_id = pc.id and f.happened_at between at and at + interval '10 minutes'
+      and f.happened_at > dealt_with and t.together >= enough
     order by f.happened_at, f.id limit 1;
 end $$;
 
@@ -494,7 +527,7 @@ begin
   select array_agg(g.happened_at) into tries from gone g;
   if tries is not null then
     delete from public.alerts a where a.entity_id = pc.entity_id and a.pc_id = pc.id and a.type = 'failed_signins'
-      and (a.fired_at <@ times or (select count(*) from public.failed_signins f where f.entity_id = pc.entity_id and f.pc_id = pc.id
+      and a.state = 'new' and a.notes = '[]' and (a.fired_at <@ times or (select count(*) from public.failed_signins f where f.entity_id = pc.entity_id and f.pc_id = pc.id
           and f.happened_at between a.fired_at - interval '10 minutes' and a.fired_at) < (app.alert_rule(pc.entity_id, 'failed_signins')).limit_value)
       and exists (select from unnest(tries) t where a.fired_at between t - interval '10 minutes' and t + interval '10 minutes');
     perform app.note_failed_signin(pc, f.happened_at) from (
@@ -658,15 +691,30 @@ declare
   on_a_page constant int := 50;
   skipped constant bigint := (greatest(coalesce(page, 1), 1)::bigint - 1) * on_a_page;
   opened public.alerts;
+  -- Known before the lists are planned, because someone who sees everyone needs another plan than someone who sees ten people.
+  people constant uuid[] := array_remove(app.my_person_ids(), me.id);
+  pcs constant uuid[] := app.my_pc_ids();
+  budgets constant uuid[] := app.my_budget_project_ids();
+  sees_money constant boolean := app.can('clients.view');
 begin
-  select a.* into opened from app.alerts_i_see() a where a.id = open_alert;
+  select a.* into opened from app.alerts_i_see a where a.id = open_alert;
   return (
-    with seen as materialized (select a.id, a.state, a.fired_at from app.alerts_i_see() a),
+    -- The same three parts as app.alerts_i_see.
+    with seen as not materialized (
+      select a.id, a.state, a.fired_at from public.alerts a where a.entity_id = me.entity_id and a.person_id = any (people)
+      union all
+      select a.id, a.state, a.fired_at from public.alerts a where a.entity_id = me.entity_id and a.person_id is null and a.pc_id = any (pcs)
+      union all
+      select a.id, a.state, a.fired_at from public.alerts a where a.entity_id = me.entity_id and a.person_id is null and a.pc_id is null
+        and (a.detail ->> 'project_id')::uuid = any (budgets) and (a.detail ->> 'by' = 'hours' or sees_money)
+    ),
+    counted as materialized (select s.state, count(*) as many from seen s group by s.state),
     disputes as materialized (select d.* from app.disputes_i_see(me) d),
     shown as (select s.id, s.fired_at from seen s where tab = 'all' or s.state = tab order by s.fired_at desc, s.id limit on_a_page offset skipped)
     select jsonb_build_object(
-      'counts', (select jsonb_build_object('new', count(*) filter (where s.state = 'new'), 'disputed', count(*) filter (where s.state = 'disputed'),
-        'resolved', count(*) filter (where s.state = 'resolved'), 'all', count(*), 'disputes', (select count(*) from disputes)) from seen s),
+      'counts', (select jsonb_build_object('new', coalesce(sum(c.many) filter (where c.state = 'new'), 0),
+        'disputed', coalesce(sum(c.many) filter (where c.state = 'disputed'), 0), 'resolved', coalesce(sum(c.many) filter (where c.state = 'resolved'), 0),
+        'all', coalesce(sum(c.many), 0), 'disputes', (select count(*) from disputes)) from counted c),
       'alerts', (select coalesce(jsonb_agg(app.alert_line(a) order by s.fired_at desc, s.id), '[]') from shown s join public.alerts a on a.id = s.id),
       'disputes', case when tab = 'disputes' then (
         select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'number', d.number, 'comment', d.comment, 'state', d.state,
@@ -675,6 +723,8 @@ begin
           join public.alerts a on a.id = d.alert_id join public.users u on u.id = a.person_id) else '[]' end,
       'open', case when opened.id is not null then app.alert_line(opened) || jsonb_build_object(
         'number', (select u.user_number from public.users u where u.id = opened.person_id),
+        -- The day of a night shift is the one on which it began.
+        'day', coalesce(opened.day, app.day_of(opened.person_id, opened.pc_id, opened.fired_at)),
         'mode', app.mode_of(opened.person_id),
         'own_mode', (select u.mode_override is not null from public.users u where u.id = opened.person_id),
         'place', (select l.name || ' › ' || r.name from public.pcs p join public.locations l on l.id = p.location_id
@@ -700,7 +750,7 @@ declare
   me constant uuid := app.my_user_id();
 begin
   return jsonb_build_object(
-    'new', case when app.can('alerts.view') then (select count(*) from app.alerts_i_see() a where a.state = 'new') end,
+    'new', case when app.can('alerts.view') then (select count(*) from app.alerts_i_see a where a.state = 'new') end,
     'mine', case when app.has_my_day(me) then (select count(*) from public.alerts a
       where a.entity_id = app.my_entity_id() and a.person_id = me and a.state = 'new') end);
 end $$;
@@ -714,7 +764,7 @@ declare
   said constant text := case when not resolve then app.typed('note', note, 1, 500) end;
   about text;
 begin
-  select a.* into was from public.alerts a where a.id = alert and a.id in (select s.id from app.alerts_i_see() s) for no key update;
+  select a.* into was from public.alerts a where a.id = alert and a.id in (select s.id from app.alerts_i_see s) for no key update;
   if was.id is null then
     raise exception 'not_found';
   end if;
@@ -909,6 +959,10 @@ insert into public.alert_rules as r (entity_id, type, is_on, send_to, delivery)
   select e.id, 'over_break', false, a.send_to, a.delivery from public.entities e cross join lateral app.alert_rule(e.id, 'over_break') a
   where not (app.break_rule(e.id, tstzrange(null, 'infinity'))).alert_on and a.is_on
   on conflict on constraint alert_rules_entity_id_type_key do update set is_on = false;
+insert into public.break_policies (entity_id, lunch_minutes, short_breaks, short_break_minutes, total_minutes, grace_minutes, alert_on)
+  select e.id, b.lunch_minutes, b.short_breaks, b.short_break_minutes, b.total_minutes, b.grace_minutes, false
+  from public.entities e cross join lateral app.break_rule(e.id, tstzrange(null, 'infinity')) b
+  where b.alert_on and not (app.alert_rule(e.id, 'over_break')).is_on;
 
 revoke execute on function public.alerts_silence_today(uuid), public.alerts_silence_undo(uuid), public.alerts_page(text, int, uuid),
   public.alert_counts(), public.alert_review(uuid, boolean, text), public.my_alerts(int), public.dispute_open(uuid, text),

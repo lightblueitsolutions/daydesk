@@ -44,7 +44,7 @@ async function List({ open, ...shown }: { tab: AlertTab; page: number; open: str
   return (
     <>
       <AlertsHead page={found} />
-      <Alerts {...found} {...shown} />
+      <Alerts {...found} {...shown} isGone={open !== null && !found.open} />
     </>
   );
 }

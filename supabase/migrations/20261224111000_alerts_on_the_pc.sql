@@ -33,11 +33,13 @@ grant select on public.idle_answers to authenticated;
 -- For the alerts that a PC may still have to show.
 create index alerts_to_show on public.alerts (person_id, created_at desc) where state = 'new' and person_id is not null;
 
--- The Interactive person who uses this Windows account of the PC at a moment, if there is one.
+-- The Interactive person who uses this Windows account of the PC at a moment, if there is one. What is done on someone's own PC
+-- counts as theirs in every account, but nobody else may read about them: while a second account is in use there, nobody does.
 create function app.shown_to(pc public.pcs, account text, at timestamptz) returns uuid
 language sql stable set search_path = '' as $$
   select c.person_id from app.credit(pc.id, account, at) c where account is not null and c.location_id is not null
-    and app.has_my_day(c.person_id);
+    and app.has_my_day(c.person_id) and not (pc.pc_use = 'personal' and pc.ownership = 'company' and exists (
+      select from public.pc_accounts o where o.pc_id = pc.id and o.fingerprint <> account and o.last_used_at > at - interval '7 days'));
 $$;
 
 -- What someone's PC shows them about themselves. It comes for 10 minutes, should an answer get lost, and the program shows it
@@ -115,7 +117,8 @@ begin
     select distinct on (v.id) v.*, c.* from jsonb_array_elements(answers) i (item)
       cross join lateral (select (i.item ->> 'id')::uuid as id, app.moment(i.item, 'from') as since, app.end_of(i.item) as until,
         app.moment(i.item, 'to') as said_until, i.item ->> 'answer' as answer, nullif(left(trim(i.item ->> 'note'), 200), '') as note) v
-      left join lateral (select c.* from app.credit(pc.id, i.item ->> 'account', v.since) c where app.has_my_day(c.person_id)) c
+      left join lateral (select c.* from app.credit(pc.id, i.item ->> 'account', v.since) c
+        where c.person_id = app.shown_to(pc, i.item ->> 'account', v.since)) c
         on v.since > now() - interval '10 days' and v.until > v.since and v.said_until < now() + interval '10 minutes'
           and v.until - v.since <= interval '1 day' and v.answer in ('meeting', 'phone_call', 'break', 'away')
           and not app.is_private(pc.id, pc.entity_id, v.since)
@@ -130,7 +133,7 @@ end $$;
 
 -- As before, and what someone said about a time that turned out to be Private time.
 create or replace function app.drop_private_between(pc public.pcs, times tstzmultirange) returns void
-language plpgsql volatile set search_path = '' as $$
+language plpgsql set search_path = '' as $$
 declare
   since constant timestamptz := lower(times);
   until constant timestamptz := upper(times);
@@ -154,8 +157,8 @@ begin
   select array_agg(g.happened_at) into tries from gone g;
   if tries is not null then
     delete from public.alerts a where a.entity_id = pc.entity_id and a.pc_id = pc.id and a.type = 'failed_signins'
-      and (a.fired_at <@ times or (select count(*) from public.failed_signins f where f.entity_id = pc.entity_id and f.pc_id = pc.id
-          and f.happened_at between a.fired_at - interval '10 minutes' and a.fired_at) < 3)
+      and a.state = 'new' and a.notes = '[]' and (a.fired_at <@ times or (select count(*) from public.failed_signins f where f.entity_id = pc.entity_id and f.pc_id = pc.id
+          and f.happened_at between a.fired_at - interval '10 minutes' and a.fired_at) < (app.alert_rule(pc.entity_id, 'failed_signins')).limit_value)
       and exists (select from unnest(tries) t where a.fired_at between t - interval '10 minutes' and t + interval '10 minutes');
     perform app.note_failed_signin(pc, f.happened_at) from (
       select distinct e.happened_at from public.failed_signins e

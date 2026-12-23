@@ -60,6 +60,13 @@ test("three wrong passwords on a PC become an alert, which someone reads, notes 
   await expect(page.getByRole("dialog")).toContainText("Kiran forgot the new password");
 });
 
+test("a link to an alert that is gone says so", async ({ browser }) => {
+  const { admin } = await withPc();
+  const page = await as(browser, admin, `/mon-alerts?alert=${randomUUID()}`);
+  await expect(page.getByRole("status").filter({ hasText: "This alert is gone." })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("alerts are silenced for today, and Undo brings them back", async ({ browser }) => {
   const { admin, customer } = await withPc();
   const page = await as(browser, admin, "/mon-alerts");

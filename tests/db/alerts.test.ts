@@ -318,6 +318,32 @@ describe("long idle", () => {
   });
 });
 
+describe("long idle on a day that was silenced later", () => {
+  it("still goes when it turns out to be wrong", async () => {
+    await withDay(async (query, a) => {
+      await work(query, "10:00", `k${".".repeat(40)}k`);
+      await query(
+        "insert into public.alert_silences (entity_id, location_id, day, silenced_by) values ($1, $2, $3, $4)",
+        [a.id, a.locations.head, yesterday, a.people.admin.id],
+      );
+      await work(query, "14:00", `k${".".repeat(40)}k`);
+      expect(await fired(query, a)).toHaveLength(1);
+      await query(
+        `insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state, keys)
+         select $1, $2, $3, $4, $5, m, 'active', 20 from generate_series($6::timestamptz, $6::timestamptz + interval '40 minutes', '1 minute') m`,
+        [a.id, a.pcs.stores, a.people.employee.id, a.locations.head, a.areas.stores, at("10:00")],
+      );
+      await query("insert into app.days_to_sum (entity_id, person_id, day) values ($1, $2, $3)", [
+        a.id,
+        a.people.employee.id,
+        yesterday,
+      ]);
+      await query("select app.job_summaries()");
+      expect(await fired(query, a)).toEqual([]);
+    });
+  });
+});
+
 describe("a silent PC", () => {
   const seen = (query: Query, pc: string, time: Date) =>
     query("update public.pcs set last_seen_at = $2 where id = $1", [pc, time]);
@@ -343,6 +369,99 @@ describe("a silent PC", () => {
       await seen(query, a.pcs.employee, at("16:00"));
       await look(query, "16:15");
       expect(await fired(query, a)).toHaveLength(2);
+    });
+  });
+
+  /** Another PC of its own person, at the same place, in the same team. */
+  const another = async (query: Query, a: Customer, person: Person, name: string) => {
+    const [pc] = await query<{ id: string }>(
+      `insert into public.pcs (entity_id, sequence, windows_name, windows_version, program_version, seat_state, pc_use, ownership,
+         person_id, location_id, area_id, last_seen_at)
+       select entity_id, app.next_number(entity_id, 'pc'), $2, windows_version, program_version, 'ok', 'personal', 'company', $3,
+         location_id, area_id, $4 from public.pcs where id = $1 returning id`,
+      [a.pcs.employee, name, person.id, at("11:00")],
+    );
+    await query("update public.pc_assignments set starts_at = now() - interval '30 days' where pc_id = $1", [pc!.id]);
+    return pc!.id;
+  };
+
+  it("one that was reported doesn't bring up another PC of the same person, long out of use", async () => {
+    await withDay(async (query, a) => {
+      await shift(query, a, "09:30", "18:30");
+      await work(query, "09:30", "kkk");
+      const old = await another(query, a, a.people.employee, "OLD-01");
+      await seen(query, old, at("11:00", dayBefore(20)));
+      await seen(query, a.pcs.employee, at("11:00"));
+      await seen(query, a.pcs.stores, at("12:00"));
+      for (const time of ["11:15", "11:16", "11:30"]) await look(query, time);
+      expect(await fired(query, a)).toHaveLength(1);
+    });
+  });
+
+  it("a power cut is one alert for the place, and none for each PC", async () => {
+    await withDay(async (query, a) => {
+      await shift(query, a, "09:30", "18:30");
+      await query("delete from public.team_members where entity_id = $1 and user_id = $2", [a.id, a.people.lead.id]);
+      await query("insert into public.team_members (entity_id, team_id, user_id) values ($1, $2, $3)", [
+        a.id,
+        a.teams.desk,
+        a.people.lead.id,
+      ]);
+      await query("update public.users set is_monitored = true where id = $1", [a.people.lead.id]);
+      await work(query, "09:30", "kkk");
+      const other = await another(query, a, a.people.lead, "LEAD-01");
+      await query(
+        `insert into public.daily_summaries (entity_id, person_id, day, state, first_at, last_at, day_from, day_to, shift_from, shift_to, time_zone, area_id)
+         select entity_id, $2, day, state, first_at, last_at, day_from, day_to, shift_from, shift_to, time_zone, area_id
+         from public.daily_summaries where person_id = $1 and day = $3`,
+        [a.people.employee.id, a.people.lead.id, yesterday],
+      );
+      // They don't check in at the same second.
+      await seen(query, a.pcs.employee, new Date(at("11:00").getTime() + 5_000));
+      await seen(query, other, new Date(at("11:00").getTime() + 55_000));
+      await seen(query, a.pcs.stores, new Date(at("11:00").getTime() + 40_000));
+      for (const time of ["11:15", "11:16", "11:17", "11:40"]) await look(query, time);
+      expect(await fired(query, a)).toHaveLength(1);
+      // The place is back, and one PC goes silent again.
+      await seen(query, a.pcs.stores, at("12:30"));
+      await seen(query, a.pcs.employee, at("12:30"));
+      await seen(query, other, at("12:10"));
+      await look(query, "12:30");
+      expect(await fired(query, a)).toHaveLength(2);
+    });
+  });
+
+  it("isn't raised at the usual lunch time, and counts from its end", async () => {
+    await withDay(async (query, a) => {
+      await shift(query, a, "09:30", "18:30");
+      await query(
+        "insert into public.lunch_windows (entity_id, location_id, from_minute, to_minute) values ($1, $2, 780, 840)",
+        [a.id, a.locations.head],
+      );
+      await work(query, "09:30", "kkk");
+      await seen(query, a.pcs.employee, at("13:05"));
+      for (const time of ["13:20", "13:59", "14:14"]) await look(query, time);
+      expect(await fired(query, a)).toEqual([]);
+      await look(query, "14:15");
+      expect(await fired(query, a)).toHaveLength(1);
+    });
+  });
+
+  it("silenced ones don't take the turn of others", async () => {
+    await withDay(async (query, a) => {
+      await shift(query, a, "09:30", "18:30");
+      await work(query, "09:30", "kkk");
+      await query(
+        "insert into public.alert_silences (entity_id, location_id, day, silenced_by) values ($1, $2, $3, $4)",
+        [a.id, a.locations.head, yesterday, a.people.admin.id],
+      );
+      await seen(query, a.pcs.employee, at("11:00"));
+      const silent = () => query("select id from app.silent_pcs($1) where entity_id = $2", [at("11:15"), a.id]);
+      expect(await silent()).toHaveLength(0);
+      await query("update public.alert_silences set undone_at = now(), undone_by = silenced_by where entity_id = $1", [
+        a.id,
+      ]);
+      expect(await silent()).toHaveLength(1);
     });
   });
 
@@ -446,6 +565,58 @@ describe("the same alert again", () => {
   });
 });
 
+describe("failed sign-ins", () => {
+  const tried = async (query: Query, a: Customer, time: string) => {
+    await query(
+      `insert into public.failed_signins (entity_id, pc_id, sent_id, location_id, area_id, happened_at)
+       values ($1, $2, gen_random_uuid(), $3, $4, $5)`,
+      [a.id, a.pcs.employee, a.locations.head, a.areas.stores, at(time)],
+    );
+    await query("select app.note_failed_signin(p, $2) from public.pcs p where p.id = $1", [a.pcs.employee, at(time)]);
+  };
+  const wasPrivate = (query: Query, a: Customer, from: string, to: string) =>
+    query("select app.drop_private_between(p, tstzmultirange(tstzrange($2, $3))) from public.pcs p where p.id = $1", [
+      a.pcs.employee,
+      at(from),
+      at(to),
+    ]);
+
+  it("follow the company's number too when some turn out to be from Private time", async () => {
+    await start(async (query, a) => {
+      await asked(query, a.people.admin, ...save("failed_signins", { limit: 5 }));
+      for (const time of ["09:00", "09:01", "09:02", "09:03", "09:04"]) await tried(query, a, time);
+      expect(await fired(query, a)).toHaveLength(1);
+      await wasPrivate(query, a, "09:00", "09:02");
+      expect(await fired(query, a)).toEqual([]);
+
+      await asked(query, a.people.admin, ...save("failed_signins", { limit: 2 }));
+      for (const time of ["12:00", "12:01", "12:05"]) await tried(query, a, time);
+      await query("update public.alerts set state = 'resolved', resolved_at = now() where entity_id = $1", [a.id]);
+      await wasPrivate(query, a, "12:04", "12:06");
+      expect(await fired(query, a)).toMatchObject([{ state: "resolved" }]);
+    });
+  });
+
+  it("after someone has dealt with the alert are a new one, once there are enough again", async () => {
+    await start(async (query, a) => {
+      for (const time of ["09:10", "09:12", "09:14"]) await tried(query, a, time);
+      await query("update public.alerts set state = 'resolved', resolved_at = $2 where entity_id = $1", [
+        a.id,
+        at("09:16"),
+      ]);
+      // It came late, and was part of the first.
+      await tried(query, a, "09:15");
+      for (const time of ["09:17", "09:18"]) await tried(query, a, time);
+      expect(await fired(query, a)).toMatchObject([{ state: "resolved", count: 4 }]);
+      for (const time of ["09:19", "09:20"]) await tried(query, a, time);
+      expect(await fired(query, a)).toMatchObject([
+        { state: "resolved", count: 4 },
+        { state: "new", at: `${yesterday} 09:19`, count: 4 },
+      ]);
+    });
+  });
+});
+
 describe("Silence alerts for today", () => {
   const silence = (location: string) => ["public.alerts_silence_today($1)", [location]] as [string, unknown[]];
   const undo = (location: string) => ["public.alerts_silence_undo($1)", [location]] as [string, unknown[]];
@@ -523,6 +694,15 @@ describe("Silence alerts for today", () => {
 });
 
 describe("Alerts", () => {
+  it("one from the night belongs to the day that its person's shift began", async () => {
+    await withDay(async (query, a) => {
+      await shift(query, a, "22:00", "06:00");
+      const id = await raise(query, a, "tamper", a.people.employee, { at: at("02:00") });
+      const page = await alerts(query, a.people.admin, "new", id);
+      expect(page.open).toMatchObject({ day: dayBefore(1) });
+    });
+  });
+
   it("shows each person those of the people and PCs they see, and never one about themselves", async () => {
     await start(async (query, a, b) => {
       const { owner, admin, manager, lead, employee, outsider, auditor } = a.people;

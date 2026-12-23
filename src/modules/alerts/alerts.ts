@@ -130,6 +130,8 @@ export type AlertLine = AlertFacts & {
 export type OpenAlert = AlertLine & {
   /** The User ID of the person, for the address of their day. */
   number: string | null;
+  /** The day it belongs to. A night shift is one day. */
+  day: string;
   mode: "interactive" | "background" | null;
   /** The mode is this person's own, not the one of their role. */
   own_mode: boolean | null;

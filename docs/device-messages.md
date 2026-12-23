@@ -168,7 +168,7 @@ Every entry has an `id` of its own, the same each time it is sent, and `account`
 
 In Background mode the program shows none of this and sends none of it. The site then sends no `alert`, and refuses a dispute or an answer.
 
-**Alert on your account.** The command `alert` holds an alert about the person who is at the PC now. The program shows `title` in bold and `text` after it, with the box and the buttons of 03-screens.md section 12, once for each `id`. It comes for 10 minutes, at most 5 at a time, and only while that person's Windows account is in front. The site writes the words, in the company's own terms and the person's time zone. If the account changes before the window was shown, throw the command away: the site keeps every alert under "My alerts and disputes".
+**Alert on your account.** The command `alert` holds an alert about the person who is at the PC now. The program shows `title` in bold and `text` after it, with the box and the buttons of 03-screens.md section 12, once for each `id`. It comes for 10 minutes, at most 5 at a time, and only while that person's Windows account is in front. On a PC of one person's own nothing comes while a second Windows account was used there in the last 7 days, because the site can't know whose is whose. The site writes the words, in the company's own terms and the person's time zone. If the account changes before the window was shown, throw the command away: the site keeps every alert under "My alerts and disputes".
 
 **Send dispute** goes with the next `upload-batch`, which is sent at once, in `disputes`:
 
@@ -179,7 +179,7 @@ In Background mode the program shows none of this and sends none of it. The site
 | `alert` | The `id` of the alert |
 | `comment` | What the person wrote: 1 to 500 characters |
 
-An alert can be disputed once, here or on the site. At most 50 in a batch. A dispute is refused when the alert isn't about the person who is at the PC, or was disputed before with other words. Then say: "This alert was disputed already. See My alerts on the site."
+An alert can be disputed once, here or on the site. At most 50 in a batch. A dispute, like an answer to the idle question, is refused when no alert would be shown there either. A dispute is also refused when the alert isn't about the person who is at the PC, or was disputed before with other words. Then say: "This alert was disputed already. See My alerts on the site."
 
 **The idle question** comes when someone is back at the PC after `idleAfterMinutes` or more without input, and only for a time in which the same account was in front. Not after Private time, and not while the screen is still locked. "Skip" sends nothing. "Save" sends `idleAnswers`:
 

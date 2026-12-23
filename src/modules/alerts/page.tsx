@@ -37,8 +37,6 @@ import {
 } from "./alerts";
 
 const back = "Alerts back on";
-/** The day of an alert, on the calendar of the person. */
-const dayAt = ({ at, zone }: AlertLine) => new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Date(at));
 
 export function AlertsHead({ page }: { page?: Pick<AlertsPage, "home" | "silences" | "may_decide"> }) {
   const [saving, save] = useSaving();
@@ -77,7 +75,7 @@ export function AlertsHead({ page }: { page?: Pick<AlertsPage, "home" | "silence
 }
 
 /** Everything that an alert rule raised, the newest first, and the disputes about it. */
-export function Alerts(props: AlertsPage & { tab: AlertTab; page: number; when: When }) {
+export function Alerts(props: AlertsPage & { tab: AlertTab; page: number; when: When; isGone?: boolean }) {
   const { counts, alerts, disputes, silences, may_decide, page, when } = props;
   const router = useRouter();
   const [tab, show] = useOptimistic(props.tab);
@@ -86,6 +84,15 @@ export function Alerts(props: AlertsPage & { tab: AlertTab; page: number; when: 
   const here = alertsAddress(props.tab, page);
   return (
     <div className="stack">
+      {props.isGone && (
+        <div className="ban" role="status">
+          <Icon name="bell" />
+          <span className="sp">
+            This alert is gone. What came later from the PC showed that it wasn&apos;t so, or it is about someone you
+            don&apos;t see.
+          </span>
+        </div>
+      )}
       {silences.map(({ id, name }) => (
         <div className="ban" key={id}>
           <Icon name="volume-off" />
@@ -184,7 +191,7 @@ function OneAlert(props: { alert: OpenAlert; when: When; mayDecide: boolean; onC
   const [writing, write] = useState(false);
   const [saving, save] = useSaving();
   const sign = signOf(alert.type);
-  const timeline = alert.number && `/person-${alert.number}?day=${dayAt(alert)}`;
+  const timeline = alert.number && `/person-${alert.number}?day=${alert.day}`;
   return (
     <SidePanel title={nameOf(alert, words)} onClose={onClose}>
       <div className="stack">
