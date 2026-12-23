@@ -34,7 +34,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             key: "mon",
             label: "Monitor",
             icon: "screen" as const,
-            href: `${siteAddress("monitor", host)}${seesPcs ? "/mon-pcs" : firstPage}`,
+            href: `${siteAddress("monitor", host)}${seesPcs ? "/mon-pcs" : "/mon-people"}`,
           },
         ]
       : []),
@@ -89,6 +89,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       announcements={{ messages, closed: (jar.get("closed-banners")?.value ?? "").split(",") }}
       username={me.username}
       userNumber={me.user_number}
+      monitors={mayMonitor}
       // Not waited for: the page must not hang on a number in the menu.
       pcsToSettle={seesPcs ? countPcsToSettle() : undefined}
       arrived={

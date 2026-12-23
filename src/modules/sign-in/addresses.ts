@@ -4,6 +4,7 @@ export type Site = "monitor" | "work";
 export const appPages = [
   "/me-profile",
   "/mon-pcs",
+  "/mon-people",
   "/set-home",
   "/set-org",
   "/set-subscription",
@@ -17,7 +18,7 @@ export const appPages = [
 ] as const;
 
 /** Pages for one record. The prototype's address, such as /pc-PC-001, leads to a page in a folder of its own. */
-export const recordPages = { "/pc-": "/pc/" } as const;
+export const recordPages = { "/pc-": "/pc/", "/person-": "/person/" } as const;
 
 /** Says how the sign-in went, until the next page has shown it. */
 export const arrivedCookie = "arrived";

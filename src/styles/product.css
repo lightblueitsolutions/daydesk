@@ -322,3 +322,8 @@ button.li:last-child {
     flex: 1;
   }
 }
+
+/* A long web address breaks where it must, instead of pushing the columns after it out of sight. */
+.t td.wrap {
+  overflow-wrap: anywhere;
+}

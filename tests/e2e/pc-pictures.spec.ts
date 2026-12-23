@@ -1,10 +1,10 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser } from "@playwright/test";
 import {
   expectSamePart,
   expectSamePicture,
-  holdStill,
+  expectSameWords,
   openPrototype,
-  prototypeNow,
+  openScene,
   type Theme,
 } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
@@ -50,26 +50,11 @@ async function openPrototypePage(browser: Browser, address: string, options: { t
   return page;
 }
 
-async function openProduct(page: Page, scene: string, theme: Theme, viewport = desktop) {
-  await page.setViewportSize(viewport);
-  await page.emulateMedia({ colorScheme: theme });
-  await page.clock.setFixedTime(prototypeNow);
-  await page.goto(`/fixtures/${scene}`);
-  await holdStill(page);
-}
-
-/** A picture can hide a wrong word, so every word is compared too. */
-async function expectSameWords(page: Page, prototype: Page, part: string) {
-  const words = async (of: Page) =>
-    (await of.locator(part).allInnerTexts()).map((text) => text.replace(/\s+/g, " ").trim());
-  expect(await words(page)).toEqual(await words(prototype));
-}
-
 for (const theme of ["light", "dark"] as const) {
   test.describe(`${theme} view matches the prototype`, () => {
     test("All PCs", async ({ page, browser }) => {
       const prototype = await openPrototypePage(browser, "mon-pcs", { theme });
-      await openProduct(page, "pcs", theme);
+      await openScene(page, "pcs", theme, desktop);
       await expectEasyToUse(page, "All PCs");
       await expectSamePicture(page, prototype, { page: "main.content", sidebar: ".tree", "top bar": "header.topbar" });
       await expectSameWords(page, prototype, "main.content :is(h1, h2, th, td, .chip, .ban)");
@@ -78,7 +63,7 @@ for (const theme of ["light", "dark"] as const) {
     for (const state of ["loading", "empty", "error"]) {
       test(`All PCs, ${state}`, async ({ page, browser }) => {
         const prototype = await openPrototypePage(browser, "mon-pcs", { theme, state });
-        await openProduct(page, `pcs-${state}`, theme);
+        await openScene(page, `pcs-${state}`, theme, desktop);
         await expectSamePicture(page, prototype, { page: "main.content" });
         await expectSameWords(page, prototype, "main.content :is(.empty, .ban)");
       });
@@ -93,7 +78,7 @@ for (const theme of ["light", "dark"] as const) {
     ] as const) {
       test(`One PC, ${scene}`, async ({ page, browser }) => {
         const prototype = await openPrototypePage(browser, `pc-${number}`, { theme });
-        await openProduct(page, `pc-${scene}`, theme);
+        await openScene(page, `pc-${scene}`, theme, desktop);
         await expectEasyToUse(page, number);
         await expectSamePart(page, prototype, "head", ".page-head");
         // The other panels of the row come with later milestones, so this one stands first and isn't stretched.
@@ -109,7 +94,7 @@ for (const theme of ["light", "dark"] as const) {
 
 test("a phone shows each PC as a card, and nothing is cut off", async ({ page }) => {
   for (const scene of ["pcs", "pcs-empty", "pc-clock", "pc-unassigned"]) {
-    await openProduct(page, scene, "light", phone);
+    await openScene(page, scene, "light", phone);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), scene).toBe(phone.width);
     await expectEasyToUse(page, scene);
   }

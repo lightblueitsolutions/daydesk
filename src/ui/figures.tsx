@@ -1,9 +1,10 @@
+import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icon";
 import { StatusMark, type Mark } from "./marks";
 
-export type Figure = { label: string; value: string | number; note?: string } & ({ icon: IconName } | { mark: Mark });
+export type Figure = { label: string; value: string | number; note?: ReactNode } & ({ mark: Mark } | { icon: IconName });
 
-/** The most important numbers of a page, side by side. */
+/** The large numbers at the top of a page. */
 export const Figures = ({ figures }: { figures: Figure[] }) => (
   <div className="kpis" style={{ gridTemplateColumns: `repeat(${Math.min(figures.length, 4)},minmax(0,1fr))` }}>
     {figures.map((figure) => (
