@@ -1,5 +1,6 @@
-import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
+import readExcelFile from "read-excel-file/node";
+import { fetched } from "./downloads";
 import { expectEasyToUse } from "./easy-to-use";
 import { newPc } from "./made-up-pc";
 import { as, newProject, newTask, office, press, row, toast } from "./office";
@@ -96,23 +97,18 @@ test("a week is filled in, sent, rejected with a reason, sent again and approved
   await expect(line(theirs, "Kiran Test")).toContainText("Approved");
   await expect(menu(theirs).getByRole("link", { name: "Timesheets", exact: true })).toBeVisible();
 
-  const [download] = await Promise.all([
-    theirs.waitForEvent("download"),
-    theirs.getByRole("link", { name: "Download" }).click(),
-  ]);
-  expect(download.suggestedFilename()).toMatch(/^timesheets-\d{4}-\d\d-\d\d\.csv$/);
+  const { name, file: excel } = await fetched(theirs, "Download");
+  expect(name).toMatch(/^timesheets-\d{4}-\d\d-\d\d-to-\d{4}-\d\d-\d\d\.xlsx$/);
   // The file says what the page shows, except the initials and the column of buttons.
-  const cells = (rows: string) => rows.split(",").map((cell) => cell.replaceAll('"', ""));
-  const file = (await readFile(await download.path(), "utf8"))
-    .replace(/^\uFEFF/, "")
-    .trim()
-    .split(/\r?\n/)
-    .map(cells);
+  const file = (await readExcelFile(excel))[0]!.data;
   const heads = await theirs.locator("main th").filter({ visible: true }).allTextContents();
   expect(file[0]).toEqual(heads.slice(0, -1));
   const shown = await line(theirs, "Kiran Test").locator("td").allTextContents();
   const saved = file.find(([who]) => who === "Kiran Test")!;
-  expect(saved.slice(1)).toEqual(shown.slice(1, -1));
+  expect(saved.some((cell) => typeof cell === "number")).toBe(true);
+  // Excel writes the hours with one decimal, as the page does.
+  const written = saved.map((cell) => (typeof cell === "number" ? cell.toFixed(1) : cell));
+  expect(written.slice(1)).toEqual(shown.slice(1, -1));
 
   // A week that waits is named wherever the page opens.
   await sql(
@@ -149,10 +145,13 @@ test("a Manager has a timesheet too, and one Employee can't open another's", asy
   await expect(page.getByRole("button", { name: "Confirm and submit" })).toBeVisible();
   const theirs = await as(browser, employee, `/work-timesheets?who=${outsider.id}`);
   await expect(theirs.getByRole("heading", { name: "Page not found" })).toBeVisible();
-  expect((await theirs.request.get(`/work-timesheets/download?who=${outsider.id}`)).status()).toBe(404);
-  const own = await theirs.request.get("/work-timesheets/download?tab=mine");
-  expect([own.status(), (await own.text()).includes("Confirmed")]).toEqual([200, true]);
-  expect((await theirs.request.get("/work-timesheets/download?tab=approve")).status()).toBe(404);
+  expect((await theirs.request.get(`/report/timesheet-week/download?format=xlsx&who=${outsider.id}`)).status()).toBe(
+    404,
+  );
+  const own = await theirs.request.get("/report/timesheet-week/download?format=xlsx&tab=mine");
+  expect(own.status()).toBe(200);
+  expect((await readExcelFile(await own.body()))[0]!.data[0]).toContain("Confirmed");
+  expect((await theirs.request.get("/report/timesheet-week/download?format=xlsx&tab=approve")).status()).toBe(404);
   const looks = await as(browser, viewer, "/work-timesheets");
   await expect(looks.getByRole("heading", { name: "Timesheets", exact: true })).toBeVisible();
   await expect(looks.getByRole("button", { name: /Approve|Reject|submit/ })).toHaveCount(0);

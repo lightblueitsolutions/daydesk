@@ -100,7 +100,8 @@ export async function signIn(page: Page, name: string, secret = password) {
 export async function openAsDemoPerson(page: Page, username: string, address = "/me-profile") {
   await openDemoPerson(username);
   await signIn(page, username);
-  await page.waitForURL(/\/two-factor/);
+  // Not everyone's role asks for a second step.
+  await page.waitForURL(({ pathname }) => pathname !== "/sign-in");
   await sql(
     `update public.sessions s set second_step_at = now(), second_step_method = 'app' from public.user_logins l
      where l.user_id = s.user_id and l.username = $1 and s.second_step_at is null`,

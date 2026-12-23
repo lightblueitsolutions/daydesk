@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "./test";
 import { expectSamePicture, expectSameWords, openPrototype, openScene, type Theme } from "../pictures/compare";
 import { demoAlertLines, demoAlertRules, demoAlerts, demoDisputes, demoMyAlerts } from "@/app/fixtures/alerts";
 import { alertName, alertText, firesWhen, nameOf, signOf } from "@/modules/alerts/alerts";

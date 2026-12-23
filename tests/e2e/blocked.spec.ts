@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
 
 const words = "This site is blocked by your company.";

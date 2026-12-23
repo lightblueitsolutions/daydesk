@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { duration, grouped } from "@/lib/formats";
+import { count, duration, grouped } from "@/lib/formats";
+import { alertName } from "@/modules/alerts/alerts";
 import { ownershipWords, stateOf, usedAs, type When } from "@/modules/pcs/pc";
 import { DownloadButton } from "@/modules/reports/download";
 import { shotsAddress } from "@/modules/screenshots/shots";
@@ -16,6 +17,7 @@ import { Tabs } from "@/ui/tabs";
 import {
   backToPeople,
   clickRate,
+  clock,
   clockIn,
   dateIn,
   dayLabel,
@@ -42,9 +44,10 @@ export function PersonDay(props: {
   when: When;
   opensShots?: boolean;
   mayDownload?: boolean;
+  opensProfiles?: boolean;
 }) {
-  const { person, day, today, when } = props;
-  const { team } = useTerms();
+  const { person, day, today, when, opensProfiles } = props;
+  const terms = useTerms();
   const figures = known(person.day);
   const theirToday = dateIn(person.time_zone, new Date(when.now));
   // Their day can still be going on when the reader's has ended, or the other way round.
@@ -56,6 +59,10 @@ export function PersonDay(props: {
         ? "being worked out, ready in a minute"
         : "no data";
   const [hour, minute] = clockIn(when.now, person.time_zone).split(":").map(Number);
+  const marks = (person.alerts ?? []).map(({ at, type, rule }) => {
+    const [hour, minute] = clockIn(at, person.time_zone).split(":").map(Number);
+    return { minute: hour! * 60 + minute!, words: rule ?? alertName(type, terms) };
+  });
   const usedPcs = [...new Set(person.slots.flatMap((slot) => slot.pc ?? []))].sort();
   return (
     <>
@@ -67,7 +74,7 @@ export function PersonDay(props: {
           </>
         }
         title={person.name}
-        description={`${person.location} › ${person.area} · ${team.Many}: ${person.teams.join(", ") || "—"} · ${
+        description={`${person.location} › ${person.area} · ${terms.team.Many}: ${person.teams.join(", ") || "—"} · ${
           modeWords[person.mode]
         } mode${person.own_mode ? " (changed for this person)" : " (from role)"}`}
         actions={
@@ -135,17 +142,29 @@ export function PersonDay(props: {
                 "screen",
                 "Screen",
                 <div key="screen">
-                  <Axis labels={hoursShown(person.slots).axis} />
+                  <Axis labels={hoursShown(person.slots, marks).axis} />
                   <DayBar
                     slots={person.slots}
-                    label={figures ? `Worked ${duration(figures.worked)} on ${label}` : `${missing} for ${label}`}
+                    label={[
+                      figures ? `Worked ${duration(figures.worked)} on ${label}` : `${missing} for ${label}`,
+                      marks.length > 0 && count(marks.length, "alert"),
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
                     large
+                    marks={marks}
                     now={day === theirToday && person.slots.length ? hour! * 60 + minute! : undefined}
                   />
+                  {marks.length > 0 && (
+                    // With a mouse each mark says it itself.
+                    <p className="note marks">
+                      {`Alerts: ${marks.map(({ minute, words }) => `${clock(minute)} ${words}`).join(", ")}`}
+                    </p>
+                  )}
                   {usedPcs.length > 1 && (
                     <>
                       <div style={{ marginTop: 6 }}>
-                        <PcBar slots={person.slots} first={usedPcs[0]!} />
+                        <PcBar slots={person.slots} first={usedPcs[0]!} marks={marks} />
                       </div>
                       <p className="note" style={{ marginTop: 4 }}>
                         Second bar: which PC (grey = {usedPcs[0]}, dark = {usedPcs.slice(1).join(", ")}). One timeline
@@ -206,7 +225,17 @@ export function PersonDay(props: {
           </Panel>
         )}
         <div className="split">
-          <Panel title="Apps and websites" flush>
+          <Panel
+            title="Apps and websites"
+            flush
+            actions={
+              opensProfiles && (
+                <Link href="/mon-profiles" className="small">
+                  Productivity profile
+                </Link>
+              )
+            }
+          >
             <Table
               rows={person.apps}
               rowKey={(app) => `${app.site} ${app.name}`}
@@ -243,7 +272,16 @@ export function PersonDay(props: {
             )}
           </Panel>
           <div className="stack">
-            <Panel title="Typing and mouse">{figures ? <Input figures={figures} /> : <NotEnough />}</Panel>
+            <Panel
+              title="Typing and mouse"
+              actions={
+                <Link href="/mon-input" className="small">
+                  Compare periods
+                </Link>
+              }
+            >
+              {figures ? <Input figures={figures} /> : <NotEnough />}
+            </Panel>
             {person.pcs && (
               <Panel title="PCs" flush>
                 {person.pcs.map((pc) => {

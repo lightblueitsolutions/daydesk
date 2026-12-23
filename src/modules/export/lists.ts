@@ -90,6 +90,9 @@ export function exportLists({ location, area, team, project, task }: Words): Lis
     list("live_views", `${records}Live views`, [
       ...["Started", "Ended", name("Watched by"), "PC", name("Person"), code("Kind"), "With sound"],
     ]),
+    list("patterns", `${records}Patterns to look at`, [
+      ...["Day", name("Person"), "PC", code("Pattern"), "From", "To", name("App or site"), wide("Details")],
+    ]),
     list("clipboard", `${records}Clipboard`, ["When", name("Person"), "PC", wide("Copied text")]),
     list("network", `${records}Network history`, ["From", "To", name("Person"), "PC", code("Kind"), name("Network")]),
     list("signins", `${records}Failed sign-ins`, ["When", "PC", name("Account"), name("Person")]),

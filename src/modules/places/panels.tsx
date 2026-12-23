@@ -35,7 +35,11 @@ export function Places({ places, zones, mayChange }: { places: Place[]; zones: s
           )
         }
       />
-      {places.length === 0 && <EmptyState text={`No ${location.many} yet. Add your first ${location.one}.`} />}
+      {places.length === 0 && (
+        <EmptyState text={`No ${location.many} yet. Add your first ${location.one}.`}>
+          {mayChange && <Button small onClick={() => edit()}>{`Add ${location.one}`}</Button>}
+        </EmptyState>
+      )}
       <div className="stack">
         {places.map((place) => (
           <Panel

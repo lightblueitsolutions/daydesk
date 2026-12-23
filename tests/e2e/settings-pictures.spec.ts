@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { openPrototype } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
 import { openAsDemoPerson } from "./people";
@@ -80,10 +80,6 @@ const looks: Record<string, Look> = {
     popups: ["New role (copy of…)", "Rename", "Delete"],
   },
   "set-users": {
-    change: (prototype) =>
-      prototype.evaluate(() => {
-        document.querySelector(".page-head .btn")!.remove();
-      }),
     parts: { title: ".page-head", filters: "main .stack > .row", heading: "main .card .ch" },
     popups: ["Add a user", "Edit"],
   },
@@ -92,7 +88,6 @@ const looks: Record<string, Look> = {
       prototype.evaluate(() => {
         // Demo Exports has its lists.
         document.querySelector<HTMLElement>('[data-act="ck"][data-k="profile"]')!.click();
-        document.querySelectorAll(".check")[3]!.querySelector(".sp")!.textContent = "Add users";
       }),
     parts: { title: ".page-head", steps: "main .card" },
   },

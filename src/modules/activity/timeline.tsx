@@ -1,4 +1,4 @@
-import { clock, hoursShown, verdictWords, type PersonDay, type Slot } from "./day";
+import { clock, hoursShown, verdictWords, type DayMark, type PersonDay, type Slot } from "./day";
 
 const kinds: Record<Slot["kind"], [string, string]> = {
   productive: ["ok", verdictWords.productive],
@@ -19,9 +19,9 @@ export const Axis = ({ labels }: { labels: string[] }) => (
 );
 
 /** A day in pieces of 10 minutes. Each says its time, what it was and on which PC when the pointer rests on it. */
-export function DayBar(props: { slots: Slot[]; label: string; large?: boolean; now?: number }) {
-  const { slots, large, now } = props;
-  const { from, to } = hoursShown(slots);
+export function DayBar(props: { slots: Slot[]; label: string; large?: boolean; now?: number; marks?: DayMark[] }) {
+  const { slots, large, now, marks = [] } = props;
+  const { from, to } = hoursShown(slots, marks);
   const place = (minute: number) => ((minute - from * 60) / ((to - from) * 60)) * 100;
   const pieces = Array.from({ length: (to - from) * 6 }, (_, piece) => {
     const minute = from * 60 + piece * 10;
@@ -34,14 +34,22 @@ export function DayBar(props: { slots: Slot[]; label: string; large?: boolean; n
       {pieces.map(({ minute, look, title }) => (
         <span key={minute} className={look} style={{ width: `${(100 / pieces.length).toFixed(3)}%` }} title={title} />
       ))}
+      {marks.map(({ minute, words }, one) => (
+        <i
+          key={one}
+          className="pin"
+          style={{ left: `${place(minute).toFixed(2)}%` }}
+          title={`${clock(minute)} ${words}`}
+        />
+      ))}
       {now !== undefined && now >= from * 60 && <i className="now" style={{ left: `${place(now).toFixed(2)}%` }} />}
     </div>
   );
 }
 
 /** Which PC was used, for someone with more than one: the first is grey and the others are dark. */
-export function PcBar({ slots, first }: { slots: Slot[]; first: string }) {
-  const { from, to } = hoursShown(slots);
+export function PcBar({ slots, first, marks }: { slots: Slot[]; first: string; marks: DayMark[] }) {
+  const { from, to } = hoursShown(slots, marks);
   const width = `${(100 / ((to - from) * 6)).toFixed(3)}%`;
   return (
     <div className="sbar" role="img" aria-label="Which PC was used">

@@ -1,6 +1,7 @@
 import type { Cell } from "@/lib/files/cell";
 import { duration } from "@/lib/formats";
 import {
+  daysAfter,
   known,
   modeWords,
   nowWords,
@@ -12,8 +13,21 @@ import {
   type PersonDay,
 } from "@/modules/activity/day";
 import { statusWords, type Summary } from "@/modules/overview/overview";
+import type { EntryRow } from "@/modules/audit/entry";
 import type { Words } from "@/modules/words/words";
-import { clock, count, minutes, personColumn, share, text, type AnyColumn, type ReportColumn } from "./columns";
+import { decisionOf, whyOf, type CheckLine } from "@/modules/work/checks";
+import {
+  dayInWeek,
+  hourWords,
+  sheetColumns,
+  sheetStates,
+  sumOf,
+  totalWords,
+  type Sheet,
+  type SheetDay,
+  type SheetLine,
+} from "@/modules/work/reconcile";
+import { clock, count, minutes, moment, personColumn, share, text, type AnyColumn, type ReportColumn } from "./columns";
 
 /** One person's week, as the database answers it. */
 export type ScoreLine = {
@@ -124,3 +138,57 @@ export const personFacts = ({ day, location, area, teams }: PersonDay, words: Wo
       : ["No data for this day"]),
   ];
 };
+
+/** One person's week, day by day. */
+export const sheetFileColumns = (sheet: Pick<Sheet, "with_activity">, task: string): AnyColumn[] =>
+  [
+    { head: "Day", cell: ({ day }) => text(dayInWeek(day)) },
+    ...sheetColumns(sheet, task).map(([head, of]) => ({
+      head,
+      number: true,
+      cell: (day: SheetDay) => minutes(of(day)),
+    })),
+    { head: "Note", wrap: true, cell: ({ note }) => text(note) },
+  ] satisfies ReportColumn<SheetDay>[];
+
+/** Hours that Excel shows with one decimal, as on the page. The whole value is there, so that a sum is right. */
+const tenths = (words: string, of: number): Cell =>
+  words === "—" ? { words } : { words, value: of / 60, format: "0.0" };
+/** Everyone's timesheet of one week. */
+export const sheetsColumns = (week: string): AnyColumn[] =>
+  [
+    { head: "Person", cell: ({ who }) => text(who) },
+    ...[0, 1, 2, 3, 4, 5, 6].map((place) => ({
+      head: dayInWeek(daysAfter(week, place)),
+      number: true,
+      cell: ({ hours }: SheetLine) => tenths(hourWords(hours[place]!), hours[place]!),
+    })),
+    { head: "Total", number: true, cell: ({ hours }) => tenths(totalWords(hours), sumOf(hours)) },
+    { head: "Status", cell: ({ state }) => text(sheetStates[state][0]) },
+    { head: "Approver", cell: ({ approver }) => text(approver) },
+  ] satisfies ReportColumn<SheetLine>[];
+
+/** What the check of tasks found. `task` is what the customer calls one. */
+export const checkColumns = (task: string, timeZone: string): AnyColumn[] =>
+  [
+    { head: "Person", cell: ({ who }) => text(who) },
+    { head: task, cell: ({ code }) => text(code) },
+    { head: "Title", wrap: true, cell: ({ title }) => text(title) },
+    { head: "From", cell: ({ from }) => moment(from, timeZone) },
+    { head: "To", cell: ({ to }) => moment(to, timeZone) },
+    {
+      head: "App or website",
+      cell: (line) => text([line.app, line.is_work_account && "(work account only)"].filter(Boolean).join(" ")),
+    },
+    { head: "Minutes", number: true, cell: (line) => count(line.minutes) },
+    { head: "Why flagged", cell: (line) => text(whyOf(line)) },
+    { head: "Decision", cell: (line) => text(decisionOf(line)) },
+  ] satisfies ReportColumn<CheckLine>[];
+
+export const auditColumns = (timeZone: string): AnyColumn[] =>
+  [
+    { head: "When", cell: ({ at }) => moment(at, timeZone) },
+    { head: "Who", cell: ({ who }) => text(who) },
+    { head: "What", cell: ({ what }) => text(what) },
+    { head: "Detail", wrap: true, cell: ({ detail }) => text(detail) },
+  ] satisfies ReportColumn<EntryRow>[];

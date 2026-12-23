@@ -5,7 +5,9 @@ import {
   chosenWords,
   fileAddress,
   filtersOf,
+  pageFiles,
   periodWords,
+  reportNamed,
   reportAddress,
   reportNames,
   type Answer,
@@ -445,4 +447,8 @@ test("a period and what was chosen, in words", () => {
     "Team: Sales",
     "Task: TSK-001 Call",
   ]);
+});
+
+test("a list with a page of its own never has the name of a report, whose file would come instead", () => {
+  expect(pageFiles.filter((name) => reportNamed(name))).toEqual([]);
 });

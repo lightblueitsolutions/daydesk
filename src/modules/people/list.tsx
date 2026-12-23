@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { count } from "@/lib/formats";
 import { useTerms } from "@/modules/words/context";
-import { Button } from "@/ui/button";
+import { Button, ButtonLink } from "@/ui/button";
 import { Chips } from "@/ui/chips";
 import { Badge, Tag } from "@/ui/marks";
 import { PageHead, Panel } from "@/ui/page";
@@ -52,12 +52,22 @@ export function Users({ users, seats, choices, reader }: Props) {
       Add a user
     </Button>
   );
+  const bringIn = reader.mayChange && (
+    <ButtonLink icon="upload" href="/set-import">
+      Import
+    </ButtonLink>
+  );
   return (
     <>
       <PageHead
         title="User Master"
         description={`${count(active.length, "active person", "active people")}${seats ? ` · ${seats.used} of ${seats.paid} Work seats used` : ""}. Every person has a product-wide 8-digit User ID that never changes and a username they can change.`}
-        actions={add}
+        actions={
+          <>
+            {bringIn}
+            {add}
+          </>
+        }
       />
       {users.length === 0 ? (
         <EmptyState text="No users yet.">{add}</EmptyState>

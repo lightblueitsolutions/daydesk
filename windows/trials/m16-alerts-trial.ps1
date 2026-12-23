@@ -86,7 +86,8 @@ try {
     $window = Get-OpenWindow $idleTitle
     Save-Screen 'idle.png'
     $facts.idleTexts = Get-WindowTexts $window
-    $checks['whoever comes back is asked'] = @($facts.idleTexts | Where-Object { $_ -match '^You were away \dm \(\d\d:\d\d.\d\d:\d\d\)\. What were you doing\?$' }).Count -eq 1
+    # Windows gives the sentence more than once: as the text, and as the name of the choices under it.
+    $checks['whoever comes back is asked'] = @($facts.idleTexts | Where-Object { $_ -match '^You were away \dm \(\d\d:\d\d.\d\d:\d\d\)\. What were you doing\?$' } | Select-Object -Unique).Count -eq 1
     Press-Button $window 'Phone call'
     Write-In $window 'With the transporter'
     Save-Screen 'idle-picked.png'

@@ -110,6 +110,14 @@ export function demoPersonDay(number: string): PersonDay {
       ([name, site, verdict, detail, minutes]) => ({ name, site, verdict, detail, seconds: minutes * 60 }),
     ),
     more_apps: null,
+    // The prototype's alerts about one of its people.
+    alerts:
+      number === "40128634"
+        ? [
+            { at: `${demoDay.day}T04:22:00Z`, type: "late_login", rule: null },
+            { at: `${demoDay.day}T09:01:00Z`, type: "unproductive_apps", rule: null },
+          ]
+        : [],
     answers: [],
     pcs: [
       {

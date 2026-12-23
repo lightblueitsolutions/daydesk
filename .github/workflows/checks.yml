@@ -70,13 +70,13 @@ jobs:
         run: npx supabase stop --no-backup
 
   browser:
-    # Every test runs, each on one of two machines that work at the same time.
-    name: Build and browser tests (${{ matrix.part }} of 2)
+    # Every test runs, each on one of three machines that work at the same time.
+    name: Build and browser tests (${{ matrix.part }} of 3)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix: { part: [1, 2] }
+      matrix: { part: [1, 2, 3] }
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -86,7 +86,7 @@ jobs:
         run: npx supabase start
       - run: npm run build:test
       - run: npx playwright install chromium
-      - run: npm run test:browser -- --shard=${{ matrix.part }}/2
+      - run: npm run test:browser -- --shard=${{ matrix.part }}/3
       - uses: actions/upload-artifact@v6
         if: failure()
         with: { name: "browser-tests-${{ matrix.part }}", path: test-results, retention-days: 7 }

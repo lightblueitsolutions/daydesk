@@ -21,10 +21,7 @@ export function Gantt({ list }: { list: TasksPage }) {
       <div className="scroll" role="region" aria-label="Gantt" tabIndex={0}>
         <div className="gantt">
           <div className="gl hd">{task.One}</div>
-          <div
-            className="gr hd"
-            style={{ display: "grid", gridTemplateColumns: `repeat(${dates.length},1fr)`, lineHeight: "34px" }}
-          >
+          <div className="gr hd" style={{ display: "grid", gridTemplateColumns: `repeat(${dates.length},1fr)` }}>
             {dates.map((date) => (
               <span key={date} style={{ paddingLeft: 4, whiteSpace: "nowrap" }}>
                 {nearDay(date, date)}
@@ -59,7 +56,7 @@ function Bar({ task, columns, today }: { task: TaskLine; columns: number; today:
   const bar = barOf(task, today);
   if (!bar)
     return (
-      <span className="subtle" style={{ paddingLeft: 4, lineHeight: "34px" }}>
+      <span className="subtle" style={{ paddingLeft: 4 }}>
         No dates
       </span>
     );

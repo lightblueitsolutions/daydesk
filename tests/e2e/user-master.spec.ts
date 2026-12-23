@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
+import readExcelFile from "read-excel-file/node";
+import { fetched, wordsOfPdf } from "./downloads";
 import { box, codeIn, emailsTo, newCustomer, newestEmailTo, password, signIn, sql, startOf } from "./people";
 
 type Customer = Awaited<ReturnType<typeof newCustomer>>;
@@ -510,19 +512,40 @@ test.describe("Audit Trail", () => {
     await expect(page.getByText("No audit entries yet.")).toBeVisible();
 
     await page.getByRole("button", { name: "Live view", exact: true }).click();
-    const waiting = page.waitForEvent("download");
-    await page.getByRole("link", { name: "Download" }).click();
-    const file = await waiting;
-    expect(file.suggestedFilename()).toMatch(/^audit-trail-\d{4}-\d{2}-\d{2}\.csv$/);
-    const text = await (await import("node:fs/promises")).readFile((await file.path())!, "utf8");
-    expect(text.split("\r\n")[1]).toContain("Omana Test,Live view,Watched PC-016 for 3m 12s");
+    const excel = await fetched(page, "Download");
+    expect(excel.name).toMatch(/^audit-trail-\d{4}-\d{2}-\d{2}\.xlsx$/);
+    const [entries] = await readExcelFile(excel.file);
+    expect(entries!.data[0]).toEqual(["When", "Who", "What", "Detail"]);
+    expect(entries!.data.slice(1)).toEqual([
+      [expect.any(Date), "Omana Test", "Live view", "Watched PC-016 for 3m 12s"],
+    ]);
+    // A real date for Excel, in the company's time.
+    const nowInIndia = Date.now() + 5.5 * 3_600_000;
+    expect(Math.abs((entries!.data[1]![0] as Date).getTime() - nowInIndia)).toBeLessThan(5 * 60_000);
+    const pdf = await fetched(page, "Download", "pdf");
+    expect(pdf.name).toMatch(/\.pdf$/);
+    expect(await wordsOfPdf(pdf.file)).toEqual(expect.arrayContaining(["Audit trail", "Watched PC-016 for 3m 12s"]));
     await page.reload();
     await expect(rows.first()).toContainText("Audit trail downloaded");
+  });
+
+  test("can be read but not downloaded without the right to export it", async ({ page }) => {
+    const { person } = await openAs(page, "admin", undefined, "/set-audit");
+    await expect(page.getByRole("button", { name: "Download" })).toBeVisible();
+    await sql(
+      `delete from public.role_permissions g using public.users u
+       where u.id = $1 and g.role_id = u.role_id and g.permission = 'audit.export'`,
+      [person.id],
+    );
+    await page.reload();
+    await expect(page.getByText("No audit entries yet.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download" })).toHaveCount(0);
+    expect((await page.request.get("/report/audit/download?format=xlsx")).status()).toBe(404);
   });
 
   test("doesn't exist for an Employee", async ({ page }) => {
     await openAs(page, "employee", undefined, "/set-audit");
     await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
-    expect((await page.request.get("/set-audit/download")).status()).toBe(404);
+    expect((await page.request.get("/report/audit/download?format=xlsx")).status()).toBe(404);
   });
 });

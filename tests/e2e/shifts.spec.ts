@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { box, newCustomer, openAsDemoPerson, signIn, sql, startOf } from "./people";
 
 const main = (page: Page) => page.locator("main");
