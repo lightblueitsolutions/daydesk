@@ -36,6 +36,7 @@ export const appPages = [
   "/set-support",
   "/set-handover",
   "/set-checklist",
+  "/set-import",
   "/set-audit",
   "/mon-capture",
   "/mon-shifts",
@@ -56,6 +57,7 @@ export const appPages = [
   "/work-org",
   "/work-fields",
   "/rep-list",
+  "/rep-schedules",
   "/rep-scorecard",
   "/search",
 ] as const;

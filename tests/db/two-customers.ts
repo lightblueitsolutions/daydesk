@@ -449,6 +449,17 @@ export async function createCustomer(query: Query, name: string, orgId: string):
      values (gen_random_uuid(), $1, $2, 'prints', 'ended')`,
     [id, people.owner.id],
   );
+  await query(
+    `with schedule as (
+       insert into public.report_schedules (id, entity_id, owner_id, report, format, repeats, next_at)
+       values (gen_random_uuid(), $1, $2, 'prints', 'xlsx', 'monthly', now() + interval '20 days') returning id)
+     insert into public.email_recipients (entity_id, report_schedule_id, user_id) select $1, id, $2 from schedule`,
+    [id, people.owner.id],
+  );
+  await query(
+    "insert into public.import_jobs (id, entity_id, asked_by, kind, state, found, good) values (gen_random_uuid(), $1, $2, 'apps', 'done', 1, 1)",
+    [id, people.owner.id],
+  );
   // Each says the same as without it, so that it changes nothing for a test.
   await query(
     "insert into public.notification_settings (entity_id, user_id, event, channel, is_on) values ($1, $2, 'summary', 'email', false), ($1, null, 'export.ready', 'push', true)",

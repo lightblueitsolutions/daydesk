@@ -541,7 +541,7 @@ describe("a big customer", () => {
         expect(seen).toEqual({ pcs: 2000, placed: 2000 });
       }
     });
-  });
+  }, 20_000); // Making 2,000 PCs takes seconds. The lists themselves still have one second each.
 });
 
 describe("Demo Exports", () => {

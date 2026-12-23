@@ -19,7 +19,7 @@ export function ReportsHead() {
 }
 
 const said = {
-  gone: "That file isn't there any more. Files stay for 24 hours. Open the report to make a new one.",
+  gone: "That file isn't there any more. Files stay for 24 hours, and scheduled ones for 7 days. Open the report to make a new one.",
   wait: "Couldn't open that file just now. Try its link again in a minute.",
 };
 

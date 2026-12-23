@@ -9,7 +9,8 @@ import { settingsFor, settingsHome } from "@/modules/settings/pages";
 import { appPages, forgetArrival } from "@/modules/sign-in/addresses";
 import { useTerms } from "@/modules/words/context";
 import type { Words } from "@/modules/words/words";
-import { aboutReports, reportNamed, reportsPage, scorecardPage } from "@/modules/reports/reports";
+import { importPage } from "@/modules/import/kinds";
+import { aboutReports, reportNamed, reportsPage, schedulesPage, scorecardPage } from "@/modules/reports/reports";
 import { targetsPage } from "@/modules/targets/targets";
 import { projectCode, projectStatuses, taskCode, type ProjectStatus, type WorkMenu } from "@/modules/work/work";
 import { devicesPage, locationPage, networkPage, signInsPage } from "@/modules/pc-logs/logs";
@@ -32,6 +33,7 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   // The same pages from both modules.
   "/search": { trail: [], title: "Search", menu: "module" },
   "/rep-list": { trail: [], title: "Standard reports", menu: "module" },
+  "/rep-schedules": { trail: [], title: "Scheduled emails", menu: "module" },
   "/rep-scorecard": { trail: [], title: "Weekly scorecard", menu: "module" },
   "/mon-home": { trail: [], title: "Yesterday's summary", menu: "mon" },
   "/mon-now": { trail: [], title: "Working now", menu: "mon" },
@@ -73,6 +75,7 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
     menu: "settings",
   },
   "/set-checklist": { trail: [], title: "First-login checklist", menu: "mon" },
+  "/set-import": { trail: [], title: "Import from spreadsheet", menu: "module" },
   "/set-audit": { trail: ["Settings", "Audit Trail"], title: "Audit Trail", menu: "settings" },
   "/mon-capture": { trail: ["Settings", "Rule Settings", "Monitoring"], title: "Capture Settings", menu: "settings" },
   "/mon-shifts": { trail: ["Settings", "Rule Settings", "Monitoring"], title: "Shifts and Breaks", menu: "settings" },
@@ -147,6 +150,8 @@ type MenuFacts = Pick<FrameProps, "home" | "modules" | "module"> & {
   myDay?: boolean;
   /** Given to people who may set the company up. */
   stepsLeft?: Promise<number>;
+  /** Given to people who may schedule reports. */
+  schedules?: Promise<number>;
   /** Given to people with a Work login. */
   work?: WorkMenu | null;
 };
@@ -154,13 +159,16 @@ type MenuFacts = Pick<FrameProps, "home" | "modules" | "module"> & {
 const myDayLink = (has?: boolean) => (has ? [{ href: "/me-day", label: "My Day", icon: "clock" as const }] : []);
 
 /** The pages about both modules, which stand in each. */
-const reports = ({ rights, monitors }: MenuFacts) =>
+const reports = ({ rights, monitors, schedules }: MenuFacts) =>
   rights.includes("reports.view")
     ? [
         {
           label: "Reports",
           links: [
             { href: reportsPage, label: "Standard reports", icon: "document" as const },
+            ...(schedules
+              ? [{ href: schedulesPage, label: "Scheduled emails", icon: "mail" as const, count: schedules }]
+              : []),
             ...(monitors ? [{ href: scorecardPage, label: "Weekly scorecard", icon: "chart" as const }] : []),
           ],
         },
@@ -168,13 +176,16 @@ const reports = ({ rights, monitors }: MenuFacts) =>
     : [];
 
 /** The pages about the person and the company, which stand in both modules. */
-const account = ({ stepsLeft, myDay }: MenuFacts) => ({
+const account = ({ stepsLeft, myDay, rights }: MenuFacts) => ({
   label: "Account",
   links: [
     ...myDayLink(myDay),
     { href: "/me-profile", label: "My profile", icon: "user" as const },
     ...(stepsLeft
       ? [{ href: "/set-checklist", label: "Set-up checklist", icon: "checkbox" as const, count: stepsLeft }]
+      : []),
+    ...(rights.includes("masters.manage")
+      ? [{ href: importPage, label: "Import from spreadsheet", icon: "upload" as const }]
       : []),
   ],
 });
@@ -409,6 +420,7 @@ export function AppFrame({
   userNumber,
   monitors,
   pcsToSettle,
+  schedules,
   places,
   myDay,
   stepsLeft,
@@ -442,14 +454,16 @@ export function AppFrame({
       ? !rights.includes("audit.view")
       : link === reportsPage || link === scorecardPage
         ? !rights.includes("reports.view") || (link === scorecardPage && !monitors)
-        : asked.menu === "work"
-          ? !work
-          : asked.menu === "mon" &&
-            !(link === "/mon-pcs" || /^\/(loc|area)-/.test(link ?? "")
-              ? pcsToSettle
-              : link === "/set-checklist"
-                ? stepsLeft
-                : monitors);
+        : link === schedulesPage || link === importPage
+          ? !rights.includes(link === importPage ? "masters.manage" : "reports.schedule")
+          : asked.menu === "work"
+            ? !work
+            : asked.menu === "mon" &&
+              !(link === "/mon-pcs" || /^\/(loc|area)-/.test(link ?? "")
+                ? pcsToSettle
+                : link === "/set-checklist"
+                  ? stepsLeft
+                  : monitors);
   const place = closed
     ? { ...notFound, menu: "me" as const }
     : { ...asked, title: record?.path === path ? record.name : asked.title };
@@ -482,6 +496,7 @@ export function AppFrame({
             userNumber,
             monitors,
             pcsToSettle,
+            schedules,
             places,
             myDay,
             stepsLeft,
