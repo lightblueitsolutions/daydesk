@@ -81,6 +81,21 @@ public sealed class WindowsPartsTests
         });
     }
 
+    [Fact]
+    public void The_notice_comes_up_in_the_middle_of_the_screen_above_the_taskbar()
+    {
+        OnScreenThread(() =>
+        {
+            using var window = new NoticeWindow(new NoticeOrder(1, Company, IsOwnPc: false), () => { }, Look.Light);
+            window.Show();
+            var room = Screen.PrimaryScreen!.WorkingArea;
+
+            Assert.True(room.Contains(window.Bounds), $"{window.Bounds} in {room}");
+            Assert.InRange(window.Left + (window.Width / 2) - room.Left - (room.Width / 2), -1, 1);
+            Assert.InRange(window.Top + (window.Height / 2) - room.Top - (room.Height / 2), -1, 1);
+        });
+    }
+
     [Theory]
     [InlineData(1.25f, 1f)]
     [InlineData(1f, 1.25f)]

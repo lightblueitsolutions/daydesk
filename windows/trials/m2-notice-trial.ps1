@@ -41,6 +41,9 @@ try {
     $checks['the notice shows within a minute and a half'] = $null -ne $window
     Start-Sleep -Seconds 1
     Save-Screen 'notice.png'
+    $room = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $place = $window.Current.BoundingRectangle
+    $checks['the whole notice is in sight'] = $place.Top -ge $room.Top -and $place.Bottom -le $room.Bottom -and $place.Left -ge $room.Left -and $place.Right -le $room.Right
     $texts = (Get-WindowTexts $window) -join "`n"
     $facts.notice = $texts
     $checks["the notice names the customer from its own record"] = $texts -match [regex]::Escape($company) -and $texts -notmatch 'Demo Exports'
