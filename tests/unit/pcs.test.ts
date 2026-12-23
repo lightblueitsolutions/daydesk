@@ -212,6 +212,7 @@ describe("the monitoring notice of a PC", () => {
     signedIn: null,
     stopsToday: 0,
     removedAt: null,
+    keyCancelled: false,
     unsentSince: null,
     noticeAt: null,
     accounts: [],

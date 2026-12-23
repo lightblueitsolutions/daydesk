@@ -22,6 +22,10 @@ export const previewPort = 3101;
 /** 32 bytes that are the same in every test, in the form TOTP_ENCRYPTION_KEY has. */
 export const testAuthenticatorKey = Buffer.alloc(32, "stand-in").toString("base64");
 
+/** The stand-in for the releases of the Windows program. */
+export const programPort = 4322;
+export const programReleases = `http://127.0.0.1:${programPort}/releases`;
+
 export const pushPort = 4321;
 export const pushAddress = `http://127.0.0.1:${pushPort}`;
 /** A made-up pair for browser messages, worked out here so that no key stands in the repository. */

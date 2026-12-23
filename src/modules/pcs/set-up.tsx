@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { FormPopup, SelectField, TextField } from "@/ui/form";
-import { matchAccount, savePcSetUp } from "./actions";
+import { cancelKey, matchAccount, savePcSetUp } from "./actions";
 import { modeWords, ownershipWords, tellApart, usedAs, type Account, type Choices, type PcPage } from "./pc";
 
 const options = (words: Record<string, string>) => Object.entries(words).map(([value, label]) => ({ value, label }));
@@ -21,6 +21,35 @@ export function SetUpButton({ pc, choices }: { pc: PcPage; choices: Choices }) {
         Edit set-up
       </Button>
       {open && <SetUp pc={pc} choices={choices} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** For a PC that is lost, sold or broken, or that DayDesk has to leave without a code by email. */
+export function CancelKeyButton({ pc }: { pc: PcPage }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button icon="key" onClick={() => setOpen(true)}>
+        Cancel key
+      </Button>
+      {open && (
+        <FormPopup
+          title={`Cancel the key of ${pc.number}`}
+          note={pc.windowsName}
+          save={() => cancelKey({ id: pc.id, number: pc.number })}
+          saveLabel="Yes, cancel its key"
+          done="Key cancelled · reaches the PC within 1 minute when online"
+          danger
+          onClose={() => setOpen(false)}
+        >
+          <p style={{ marginBottom: 12 }}>
+            This PC gives back its seat. When it is next online, it stops recording, and DayDesk can be uninstalled on
+            it without a code. What it sent before stays. What it hasn&apos;t sent yet is deleted.
+          </p>
+          <p className="note">This can&apos;t be undone. To use the PC again, uninstall DayDesk and install it anew.</p>
+        </FormPopup>
+      )}
     </>
   );
 }

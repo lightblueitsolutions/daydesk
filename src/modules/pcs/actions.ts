@@ -1,8 +1,13 @@
 "use server";
 
+import { redirect } from "next/navigation";
+import { newestProgram, type Program } from "@/lib/program";
+import { asPerson, run, sessionEnded } from "@/lib/database/clients";
+import type { Me } from "@/modules/me/data";
 import { change } from "@/modules/settings/server";
-import { words } from "@/modules/sign-in/server";
+import { failed, wayBack, words } from "@/modules/sign-in/server";
 import type { SaveResult } from "@/ui/form";
+import { mayDownload } from "./pc";
 
 type Saved = { warning: "not_monitored" | null };
 const quiet = { ok: true, done: "Saved. This person is not monitored, so nothing is recorded for them." } as const;
@@ -68,3 +73,27 @@ export async function matchAccount(
   if (saved.answer.warning) return quiet;
   return { ok: true, done: person ? `${account.name} matched` : `${account.name} is no longer matched` };
 }
+
+/** The PC is refused at its next contact, and gives back its seat. */
+export const cancelKey = async (pc: { id: string; number: string }): Promise<SaveResult> => {
+  const saved = await change(`/pc-${pc.number}`, "pc_key_cancel", { pc_id: pc.id });
+  return saved.ok ? { ok: true } : saved;
+};
+
+/** The version that "Download installer" would give. */
+export async function findProgram(): Promise<Program | { problem: string }> {
+  const problem = "The program can't be downloaded now. Try again later.";
+  try {
+    const me = await run<Me | null>(await asPerson(), "me");
+    if (!me) redirect(await wayBack("/mon-pcs"));
+    const program = mayDownload(me.rights) && (await newestProgram());
+    return program || { problem };
+  } catch (error) {
+    if (sessionEnded(error)) redirect(await wayBack("/mon-pcs"));
+    failed(error, problem);
+    return { problem };
+  }
+}
+
+/** The company's new code, which the installer's name has to hold. The one before it stops. */
+export const makeInstallerCode = async () => change<string>("/mon-pcs", "enrolment_code_renew", {});

@@ -30,6 +30,11 @@ function Get-Window([string] $Title) {
     $named = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $Title)
     [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $named)
 }
+# While another window is just closing, Windows sometimes leaves some out when it lists them. One look isn't enough.
+function Get-OpenWindow([string] $Title) {
+    if ($null -eq (Wait-For { $script:open = Get-Window $Title; $open } 10)) { Save-Screen 'no-window.png'; throw "There is no window '$Title'." }
+    return $open
+}
 function Get-WindowTexts($Window) {
     @($Window.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name })
 }

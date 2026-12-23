@@ -7,9 +7,9 @@ const desktop = { width: 1280, height: 1800 };
 const phone = { width: 360, height: 740 };
 
 /**
- * The prototype without what later milestones add: the download, the offline store and the promise to
+ * The prototype without what later milestones add: the offline store and the promise to
  * keep 7 days on the PC (M6). A PC that isn't set up, or that is the employee's own, tells nothing of its network. A PC that isn't set up has no use, owner or person yet. With what
- * the prototype doesn't have: the monitoring notice, which 06-build-plan.md M2 asks for. Its Screenshots line contradicts
+ * the prototype doesn't have: the monitoring notice, which 06-build-plan.md M2 asks for, and Cancel key (04-architecture.md 3.1). Its Screenshots line contradicts
  * its own Capture Settings page, which is right.
  */
 async function openPrototypePage(browser: Browser, address: string, options: { theme: Theme; state?: string }) {
@@ -22,7 +22,16 @@ async function openPrototypePage(browser: Browser, address: string, options: { t
     const failed = document.querySelector(".ban.danger");
     if (failed && line) line.textContent = "Every PC, one panel per location.";
     for (const button of all(".page-head .btn, .stack .ban .btn, .empty .btn"))
-      if (isList && (failed ? button.closest(".page-head") : !/^Request/.test(button.textContent!))) button.remove();
+      if (isList && (failed ? button.closest(".page-head") : !/^(Request|Download)/.test(button.textContent!)))
+        button.remove();
+
+    const edit = all(".page-head .btn").find((button) => /set-up/.test(button.textContent!));
+    if (edit) {
+      const cancel = document.createElement("button");
+      cancel.className = "btn";
+      cancel.innerHTML = `<svg width="16" height="16"></svg><span>Cancel key</span>`;
+      edit.before(cancel);
+    }
 
     const facts = new Map(all(".kv dt").map((name) => [name.textContent!, name]));
     const set = (name: string, value: string) => (facts.get(name)!.nextElementSibling!.innerHTML = value);

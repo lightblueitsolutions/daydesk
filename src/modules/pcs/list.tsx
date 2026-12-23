@@ -26,6 +26,7 @@ import {
   type PcsPage,
   type When,
 } from "./pc";
+import { DownloadInstaller } from "./download";
 
 const address = (show: Filter, page = 1) =>
   `/mon-pcs${show === "all" && page === 1 ? "" : `?${new URLSearchParams({ show, page: `${page}` })}`}`;
@@ -35,13 +36,14 @@ type Props = {
   show: Filter;
   page: number;
   when: When;
-  mayInstall: boolean;
+  /** The company's name, for someone who may download the program. */
+  installer?: string;
   /** The Super Admin's. Everyone else has to ask them for seats. */
   subscription?: Subscription | null;
 };
 
 /** A page of the PCs the person may see, with one panel for each location. */
-export function PcList({ list, show, page, when, mayInstall, subscription }: Props) {
+export function PcList({ list, show, page, when, installer, subscription }: Props) {
   const router = useRouter();
   const { area } = useTerms();
   const [filter, choose] = useOptimistic(show);
@@ -49,9 +51,9 @@ export function PcList({ list, show, page, when, mayInstall, subscription }: Pro
   const { waiting } = list;
   if (!list.all)
     return (
-      <EmptyState
-        text={mayInstall ? "No PCs yet. Download the program and install it on a PC." : "No PCs to show yet."}
-      />
+      <EmptyState text={installer ? "No PCs yet. Download the program and install it on a PC." : "No PCs to show yet."}>
+        {installer && <DownloadInstaller company={installer} />}
+      </EmptyState>
     );
 
   const [howMany, what] = waitingWords(waiting);

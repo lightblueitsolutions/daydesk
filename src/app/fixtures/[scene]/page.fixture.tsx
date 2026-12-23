@@ -289,13 +289,15 @@ const locationMaster = (state: ReactNode): Scene => ({
   ),
 });
 
+const demoCompany = "Demo Exports Private Limited";
+
 const allPcs = (state: ReactNode, failed = false): Scene => ({
   module: "mon",
   menu: "mon",
   place: { trail: [], title: "All PCs", link: "/mon-pcs" },
   page: (
     <>
-      <AllPcsHead subscription={failed ? undefined : demoSubscription} />
+      <AllPcsHead subscription={failed ? undefined : demoSubscription} installer={demoCompany} />
       {state}
     </>
   ),
@@ -564,13 +566,7 @@ const ruleMessage = (settings: EventSettings): Scene => ({
   module: "mon",
   menu: "settings",
   place: { trail: ["Settings", "Template Master"], title: "Template", link: "/set-templates" },
-  page: (
-    <OneMessage
-      settings={settings}
-      company="Demo Exports Private Limited"
-      channels={{ push: true, email: true, sms: false }}
-    />
-  ),
+  page: <OneMessage settings={settings} company={demoCompany} channels={{ push: true, email: true, sms: false }} />,
 });
 const uninstallList = (requests: UninstallRequests, mayApprove = true) =>
   uninstall(<UninstallList {...requests} page={1} when={demoNow} mayApprove={mayApprove} />);
@@ -956,10 +952,17 @@ const scenes: Record<string, Scene> = {
   support: support(),
   "support-on": support("23 Dec 11:40"),
   pcs: allPcs(
-    <PcList mayInstall list={demoPcList} show="all" page={1} when={demoNow} subscription={demoSubscription} />,
+    <PcList
+      installer={demoCompany}
+      list={demoPcList}
+      show="all"
+      page={1}
+      when={demoNow}
+      subscription={demoSubscription}
+    />,
   ),
   "pcs-loading": allPcs(<LoadingState />),
-  "pcs-empty": allPcs(<PcList mayInstall list={noPcs} show="all" page={1} when={demoNow} />),
+  "pcs-empty": allPcs(<PcList installer={demoCompany} list={noPcs} show="all" page={1} when={demoNow} />),
   "pcs-error": allPcs(<FailedState text="Couldn't load PCs." />, true),
   "pc-clock": onePc("PC-010"),
   "pc-offline": onePc("PC-012"),
