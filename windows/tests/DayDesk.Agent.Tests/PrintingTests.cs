@@ -155,6 +155,9 @@ public sealed partial class PrintingTests
         const string types = "http://schemas.openxmlformats.org/package/2006/content-types";
         const string links = "http://schemas.openxmlformats.org/package/2006/relationships";
         var numbers = Enumerable.Range(1, pages).ToList();
+
+        // OpenXPS allows only addresses that begin from where they stand. In the older kind Windows takes both.
+        var root = language.Contains("open", StringComparison.Ordinal) ? string.Empty : "/";
         using var file = new MemoryStream();
         using (var parts = new ZipArchive(file, ZipArchiveMode.Create))
         {
@@ -165,17 +168,17 @@ public sealed partial class PrintingTests
                 <Default Extension="fpage" ContentType="application/vnd.ms-package.xps-fixedpage+xml"/>
                 <Default Extension="ttf" ContentType="application/vnd.ms-opentype"/></Types>
                 """);
-            Put("_rels/.rels", Link($"{language}/fixedrepresentation", "/all.fdseq"));
-            Put("all.fdseq", $"""<FixedDocumentSequence xmlns="{language}"><DocumentReference Source="/one.fdoc"/></FixedDocumentSequence>""");
-            Put("one.fdoc", $"""<FixedDocument xmlns="{language}">{string.Concat(numbers.Select(n => $"<PageContent Source=\"/{n}.fpage\"/>"))}</FixedDocument>""");
+            Put("_rels/.rels", Link($"{language}/fixedrepresentation", $"{root}all.fdseq"));
+            Put("all.fdseq", $"""<FixedDocumentSequence xmlns="{language}"><DocumentReference Source="{root}one.fdoc"/></FixedDocumentSequence>""");
+            Put("one.fdoc", $"""<FixedDocument xmlns="{language}">{string.Concat(numbers.Select(n => $"<PageContent Source=\"{root}{n}.fpage\"/>"))}</FixedDocument>""");
             foreach (var n in numbers)
             {
                 Put($"{n}.fpage", $"""
                     <FixedPage xmlns="{language}" Width="793.7" Height="1122.5" xml:lang="en-US">
                     <Path Data="M 52.6,105.2 L 105.6,105.2 105.6,158.2 52.6,158.2 Z" Fill="#FF000000"/>
-                    <Glyphs FontUri="/arial.ttf" FontRenderingEmSize="40" OriginX="100" OriginY="600" UnicodeString="CONTAINER {n}" Fill="#FF000000"/></FixedPage>
+                    <Glyphs FontUri="{root}arial.ttf" FontRenderingEmSize="40" OriginX="100" OriginY="600" UnicodeString="CONTAINER {n}" Fill="#FF000000"/></FixedPage>
                     """);
-                Put($"_rels/{n}.fpage.rels", Link($"{language}/required-resource", "/arial.ttf"));
+                Put($"_rels/{n}.fpage.rels", Link($"{language}/required-resource", $"{root}arial.ttf"));
             }
 
             using var font = parts.CreateEntry("arial.ttf").Open();
