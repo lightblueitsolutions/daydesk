@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { newestProgram, type Program } from "@/lib/program";
+import { installerLink, newestProgram, type Program } from "@/lib/program";
 import { asPerson, run, sessionEnded } from "@/lib/database/clients";
 import type { Me } from "@/modules/me/data";
 import { change } from "@/modules/settings/server";
@@ -95,5 +95,11 @@ export async function findProgram(): Promise<Program | { problem: string }> {
   }
 }
 
-/** The company's new code, which the installer's name has to hold. The one before it stops. */
-export const makeInstallerCode = async () => change<string>("/mon-pcs", "enrolment_code_renew", {});
+/** A link to the newest installer for this company. It holds a new code, and the one before it stops. */
+export async function startInstaller(): Promise<{ link: string } | { problem: string }> {
+  const program = await findProgram();
+  if ("problem" in program) return program;
+  const code = await change<string>("/mon-pcs", "enrolment_code_renew", {});
+  if (!code.ok) return { problem: "Couldn't download the installer. Try again." };
+  return { link: installerLink(program.version, code.answer) };
+}

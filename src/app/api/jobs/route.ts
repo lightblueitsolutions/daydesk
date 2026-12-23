@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { asServer, run } from "@/lib/database/clients";
 import { deleteExpired, deleteOldFiles } from "@/lib/file-store/clean-up";
+import { storeNewestProgram } from "@/lib/program";
 import { hasSchedulerKey } from "@/lib/scheduler-key";
 import { makeWaitingExport } from "@/modules/export/make";
 import { sendWaitingMessages } from "@/modules/messages/send";
@@ -11,7 +12,7 @@ export const maxDuration = 300;
 
 type Failing = { job: string; problem: string };
 
-/** The scheduler's tick, each minute (04-architecture.md section 20). The database runs whatever is due, and asks for messages, for files to delete, for data that is too old for large reports and for the next part of an export. */
+/** The scheduler's tick, each minute (04-architecture.md section 20). The database runs whatever is due, and asks for messages, for files to delete, for data that is too old for large reports and for the next part of an export. A new version of the Windows program goes into the file store. */
 export async function GET(request: Request) {
   if (!hasSchedulerKey(request)) return new Response(null, { status: 404 });
   const failing = await run<Failing[]>(asServer(), "jobs_run");
@@ -26,6 +27,7 @@ export async function GET(request: Request) {
     deleteExpired(),
     makeWaitingReports(),
     makeWaitingExport(),
+    storeNewestProgram(),
   ]);
   for (const step of steps) if (step.status === "rejected") throw step.reason;
   return Response.json({ failing: failing.length }, { headers: { "Cache-Control": "no-store" } });
