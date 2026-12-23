@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { duration } from "@/lib/formats";
+import { duration, grouped } from "@/lib/formats";
 import { ownershipWords, stateOf, usedAs, type When } from "@/modules/pcs/pc";
 import { useTerms } from "@/modules/words/context";
 import { Figures } from "@/ui/figures";
@@ -24,6 +24,7 @@ import {
   verdictWords,
   type PersonDay as Day,
 } from "./day";
+import { NotEnough } from "./typing";
 import { DayPicker } from "./day-picker";
 import { Axis, DayBar, HourColumns, Legend, PcBar } from "./timeline";
 
@@ -242,15 +243,13 @@ export function PersonDay({ person, day, today, when }: { person: Day; day: stri
 
 const time = (seconds: number) => (seconds < 60 ? "under 1m" : duration(seconds / 60));
 
-const NotEnough = () => <div className="empty">Not enough typing in this period to show a speed.</div>;
-
 function Input({ figures }: { figures: NonNullable<Day["day"]> }) {
   const [speed, rate] = [typingSpeed(figures), clickRate(figures)];
   const facts = [
     ["Typing speed", speed === null ? "—" : `${speed} WPM`],
     ["Click rate", rate === null ? "—" : `${rate} / min`],
     ["Mouse active", duration(figures.mouse)],
-    ["Key presses", figures.keys.toLocaleString("en-IN")],
+    ["Key presses", grouped(figures.keys)],
   ];
   return (
     <>

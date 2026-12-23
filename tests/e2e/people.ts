@@ -86,7 +86,8 @@ export async function openDemoPerson(username: string) {
 }
 
 /** A box on the page that is open. The page before it can still be there, out of sight. */
-export const box = (page: Page, label: string) => page.getByLabel(label, { exact: true }).filter({ visible: true });
+export const box = (page: Page | Locator, label: string) =>
+  page.getByLabel(label, { exact: true }).filter({ visible: true });
 
 export async function signIn(page: Page, name: string, secret = password) {
   await page.goto("/sign-in");

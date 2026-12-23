@@ -92,6 +92,7 @@ const openToSignedIn = [
   "terms_save(jsonb)",
   "two_factor_off()",
   "two_factor_reset(uuid)",
+  "typing_period(date,date,integer)",
   "user_create(jsonb,text)",
   "user_deactivate(uuid)",
   "user_details(uuid)",

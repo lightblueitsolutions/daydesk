@@ -18,6 +18,7 @@ const places: Record<(typeof appPages)[number], Place> = {
   "/me-profile": { trail: [], title: "My profile", menu: "me" },
   "/mon-pcs": { trail: [], title: "All PCs", menu: "mon" },
   "/mon-people": { trail: [], title: "People", menu: "mon" },
+  "/mon-input": { trail: [], title: "Typing and mouse", menu: "mon" },
   "/set-home": { trail: [], title: "Settings", menu: "settings" },
   "/set-org": master("Organisation Profile"),
   "/set-subscription": master("Subscription"),
@@ -96,7 +97,15 @@ const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
     note: "monitor.daydesk.in",
     sections: [
       ...(monitors
-        ? [{ label: "People", links: [{ href: "/mon-people", label: "People", icon: "users" as const }] }]
+        ? [
+            {
+              label: "People",
+              links: [
+                { href: "/mon-people", label: "People", icon: "users" as const },
+                { href: "/mon-input", label: "Typing and mouse", icon: "sliders" as const },
+              ],
+            },
+          ]
         : []),
       ...(pcsToSettle
         ? [

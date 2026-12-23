@@ -1,3 +1,4 @@
+import { shortDay } from "@/lib/formats";
 import type { Mark } from "@/ui/marks";
 
 /** What a person or a PC did on one day, in minutes. */
@@ -83,11 +84,27 @@ export const productiveShare = ({ productive, worked }: { productive: number; wo
   worked ? `${Math.round((productive / worked) * 100)}%` : null;
 
 /** Words a minute: 5 key presses are a word, over typing minutes only. Nothing under 5 of those. */
-export const typingSpeed = ({ typing_keys, typing }: Figures) =>
+export const typingSpeed = ({ typing_keys, typing }: Pick<Figures, "typing_keys" | "typing">) =>
   typing < 5 ? null : Math.round(typing_keys / 5 / typing);
 
 /** Clicks a minute, over the minutes in which the mouse was used. */
-export const clickRate = ({ clicks, mouse }: Figures) => (mouse ? Math.round(clicks / mouse) : null);
+export const clickRate = ({ clicks, mouse }: Pick<Figures, "clicks" | "mouse">) =>
+  mouse ? Math.round(clicks / mouse) : null;
+
+/** What people typed and clicked over a period. */
+export type Input = Pick<Figures, "keys" | "typing_keys" | "typing" | "clicks" | "mouse">;
+type Named = { number: string; name: string; /** The first name. */ short: string };
+/** One page of the list, and of everyone: whether there was any input, and the 12 who type fastest. */
+export type Typed = {
+  found: number;
+  any: boolean;
+  people: { number: string; name: string; title: string | null; input: Input | null }[];
+  fastest: (Named & Pick<Input, "typing_keys" | "typing">)[];
+};
+
+/** The first name, or the whole one when somebody else there has the same. */
+export const nameAmong = ({ number, name, short }: Named, people: Named[]) =>
+  people.some((other) => other.number !== number && other.short === short) ? name : short;
 
 const DAY = 86_400_000;
 
@@ -98,24 +115,23 @@ export const dateIn = (timeZone: string, moment = new Date()) =>
 export const daysAfter = (date: string, days: number) =>
   new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10);
 
-/** Mon 21 Dec. With the year when it isn't this one's. */
+/** Mon 21 Dec. */
 export function dayLabel(date: string, today: string) {
-  const words = (options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...options }).format(new Date(date));
-  const year = date.slice(0, 4) === today.slice(0, 4) ? "" : ` ${date.slice(0, 4)}`;
-  const label = `${words({ weekday: "short" })} ${words({ day: "numeric" })} ${words({ month: "short" })}${year}`;
+  const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short" }).format(new Date(date));
+  const label = `${weekday} ${shortDay(date, today)}`;
   return date === today ? `${label} (today)` : label;
 }
 
+/** Whether it is a real date, written as 2026-12-21. */
+export const isDate = (text: unknown): text is string =>
+  typeof text === "string" &&
+  /^20\d\d-\d\d-\d\d$/.test(text) &&
+  !Number.isNaN(Date.parse(text)) &&
+  daysAfter(text, 0) === text;
+
 /** The day an address asks for. Yesterday when it asks for none, or for one that can't be shown. */
-export function chosenDay(asked: string | string[] | undefined, today: string) {
-  const real =
-    typeof asked === "string" &&
-    /^20\d\d-\d\d-\d\d$/.test(asked) &&
-    !Number.isNaN(Date.parse(asked)) &&
-    daysAfter(asked, 0) === asked;
-  return real && asked <= today ? asked : daysAfter(today, -1);
-}
+export const chosenDay = (asked: string | string[] | undefined, today: string) =>
+  isDate(asked) && asked <= today ? asked : daysAfter(today, -1);
 
 /** The days to choose from: today and the 30 before it, and the chosen one when it is older. */
 export function daysToChoose(chosen: string, today: string) {
