@@ -16,9 +16,11 @@ create table public.recordings (
   area_id uuid not null,
   screen_no int not null check (screen_no between 1 and 16),
   asked_at timestamptz not null default now(),
-  -- When the PC heard of it, and how long it should be from then on.
+  -- When the PC heard of it, or when the clip before it ends. From then on it should be this long.
   told_at timestamptz,
   wanted_seconds int not null check (wanted_seconds between 1 and 600),
+  -- The longest that the PC was ever told. Without internet it doesn't hear that less will do.
+  told_seconds int,
   stopped_at timestamptz,
   state text not null default 'asked' check (state in ('asked', 'saved', 'failed')),
   pc_offline boolean not null default false,
@@ -76,13 +78,38 @@ language sql stable set search_path = '' as $$
     and c.person_id is not distinct from clip.person_id and (c.person_id is not null or c.area_id = clip.area_id));
 $$;
 
--- A minute of Private time spoils a clip as soon as the clip touches it. Someone else's minute does when it lies within.
+-- Minutes that a PC sent and that aren't kept: of someone who isn't monitored, or of a private account. Only that they were,
+-- because a picture or a clip of that moment can't be kept either. For as long as one can still arrive.
+create table app.refused_minutes (
+  pc_id uuid not null references public.pcs (id) on delete cascade,
+  minute_at timestamptz not null,
+  is_private boolean not null,
+  primary key (pc_id, minute_at)
+);
+create index refused_minutes_old on app.refused_minutes (minute_at);
+
+create or replace function app.is_private(pc uuid, customer uuid, at timestamptz) returns boolean
+language sql stable set search_path = '' as $$
+  select exists (select from public.activity_minutes m where m.entity_id = customer and m.pc_id = pc
+      and m.minute_at = date_trunc('minute', at) and m.state = 'private')
+    or exists (select from app.refused_minutes m where m.pc_id = pc and m.minute_at = date_trunc('minute', at) and m.is_private);
+$$;
+
+-- A minute of Private time spoils a clip as soon as the clip touches it. Someone else's minute does when the clip covers half
+-- of it, or when it covers half of the clip. The PC credits a minute to one person, so less can be a minute in which they changed.
 create function app.is_spoiled(clip public.recordings, from_at timestamptz, seconds int) returns boolean
 language sql stable set search_path = '' as $$
-  select exists (select from public.activity_minutes m where m.entity_id = clip.entity_id and m.pc_id = clip.pc_id
-    and m.minute_at >= date_trunc('minute', from_at) and m.minute_at < from_at + seconds * interval '1 second'
-    and (m.state = 'private' or (m.person_id is distinct from clip.person_id and m.minute_at >= from_at
-      and m.minute_at + interval '1 minute' <= from_at + seconds * interval '1 second')));
+  select exists (
+    select from (
+      select m.minute_at, m.state = 'private' as is_private, m.person_id is distinct from clip.person_id as is_other
+        from public.activity_minutes m where m.entity_id = clip.entity_id and m.pc_id = clip.pc_id
+          and m.minute_at >= date_trunc('minute', from_at) and m.minute_at < from_at + seconds * interval '1 second'
+      union all
+      select m.minute_at, m.is_private, true from app.refused_minutes m where m.pc_id = clip.pc_id
+          and m.minute_at >= date_trunc('minute', from_at) and m.minute_at < from_at + seconds * interval '1 second') m
+    where m.is_private or (m.is_other and
+      extract(epoch from least(m.minute_at + interval '1 minute', from_at + seconds * interval '1 second')
+        - greatest(m.minute_at, from_at)) >= least(30, seconds / 2.0)));
 $$;
 
 create function app.ends_at(clip public.recordings) returns timestamptz
@@ -127,7 +154,7 @@ begin
       else app.ends_at(r) > now() + interval '70 seconds' end
     order by r.asked_at desc limit 1 for update;
   if clip.id is not null and app.is_of_clip(clip, account, now()) then
-    passed := coalesce(ceil(extract(epoch from now() - clip.told_at))::int, 0);
+    passed := greatest(0, ceil(extract(epoch from now() - clip.told_at))::int);
   else
     -- One of somebody else ends at the PC's next check-in.
     insert into public.recordings (entity_id, sequence, pc_id, person_id, location_id, area_id, screen_no, wanted_seconds,
@@ -162,7 +189,8 @@ begin
   end if;
   others := (select max(a.wanted_seconds) from app.recording_askers a where a.recording_id = clip.id);
   update public.recordings r set
-      wanted_seconds = coalesce(greatest(others, ceil(extract(epoch from now() - r.told_at))::int), r.wanted_seconds),
+      wanted_seconds = case when others is null then r.wanted_seconds
+        else greatest(1, others, ceil(extract(epoch from now() - r.told_at))::int) end,
       stopped_at = case when others is null then now() end,
       -- The PC never heard of it, so there is nothing to save.
       state = case when others is null and r.told_at is null then 'failed' else r.state end
@@ -179,17 +207,32 @@ create function app.record_commands(pc public.pcs) returns jsonb
 language plpgsql volatile set search_path = '' as $$
 declare
   account constant text := (select a.fingerprint from public.pc_accounts a where a.id = pc.signed_in_account_id);
+  allowed boolean;
+  last_end timestamptz;
+  clip public.recordings;
 begin
   if not exists (select from public.recordings r where r.entity_id = pc.entity_id and r.pc_id = pc.id and r.state = 'asked') then
     return '[]';
   end if;
-  update public.recordings r set told_at = now()
+  allowed := app.may_record(pc) and account is not null;
+  for clip in
+    update public.recordings r set stopped_at = now()
+      where r.entity_id = pc.entity_id and r.pc_id = pc.id and r.state = 'asked' and r.stopped_at is null and app.ends_at(r) > now()
+        and not (allowed and app.is_of_clip(r, account, now()))
+      returning r.*
+  loop
+    perform app.write_audit(pc.entity_id, null, 'Recording', 'recording', clip.id, null, null,
+      format('Stopped recording %s, because the person it was asked for can''t be recorded there now (%s)', pc.number, clip.number));
+  end loop;
+  -- One clip at a time, so a second one begins when the first ends.
+  last_end := (select max(app.ends_at(r)) from public.recordings r
+    where r.entity_id = pc.entity_id and r.pc_id = pc.id and r.state = 'asked' and r.stopped_at is null);
+  update public.recordings r set told_at = greatest(now(), last_end)
     where r.entity_id = pc.entity_id and r.pc_id = pc.id and r.state = 'asked' and r.told_at is null
-      and r.asked_at > now() - interval '3 minutes'
-      and app.may_record(pc) and account is not null and app.is_of_clip(r, account, now());
-  update public.recordings r set stopped_at = now()
-    where r.entity_id = pc.entity_id and r.pc_id = pc.id and r.state = 'asked' and r.stopped_at is null and app.ends_at(r) > now()
-      and not (app.may_record(pc) and account is not null and app.is_of_clip(r, account, now()));
+      and r.asked_at > now() - interval '3 minutes' and allowed and app.is_of_clip(r, account, now());
+  update public.recordings r set told_seconds = greatest(r.told_seconds, r.wanted_seconds)
+    where r.entity_id = pc.entity_id and r.pc_id = pc.id and r.state = 'asked' and r.told_at is not null and r.stopped_at is null
+      and app.ends_at(r) > now() and coalesce(r.told_seconds < r.wanted_seconds, true);
   return (select coalesce(jsonb_agg(jsonb_build_object('name', 'record', 'id', r.id, 'screen', r.screen_no,
       'seconds', r.wanted_seconds, 'stop', r.stopped_at is not null) order by r.asked_at, r.sequence), '[]')
     from public.recordings r where r.entity_id = pc.entity_id and r.pc_id = pc.id and r.state = 'asked'
@@ -233,11 +276,10 @@ begin
   end if;
   ended_at := least(now(), device_clip_link.started_at + seconds * interval '1 second');
   if clip.told_at is null or not app.may_record(pc)
-    -- The PC can hear a minute late that a clip has to end sooner, and it ends with a whole picture.
-    or not coalesce(seconds between 1 and least(610, 80 + ceil(extract(epoch from app.ends_at(clip) - clip.told_at)))
+    -- The PC may not have heard that less would do, and it ends with a whole picture.
+    or not coalesce(seconds between 1 and clip.told_seconds + 10
       and screen_no between 1 and 16 and bytes between 1 and 200000000
-      -- One clip can wait for the one before it.
-      and device_clip_link.started_at between clip.told_at - interval '1 minute' and clip.told_at + interval '11 minutes'
+      and device_clip_link.started_at between clip.asked_at - interval '1 minute' and clip.told_at + interval '11 minutes'
       and device_clip_link.started_at <= now() + interval '1 minute' and clip.asked_at > now() - interval '10 days', false)
     or not app.is_of_clip(clip, account, device_clip_link.started_at) or not app.is_of_clip(clip, account, ended_at)
     or app.is_spoiled(clip, device_clip_link.started_at, seconds) then
@@ -296,7 +338,7 @@ begin
 end $$;
 
 -- A PC can send a picture or a clip before it sends its minutes. When these show Private time, or that someone else was at the
--- PC, it goes. That holds for a minute that isn't kept too, unless the PC had said something else about it before.
+-- PC, it goes. The minutes that weren't kept are noted first.
 drop trigger drop_private_shots on public.activity_minutes;
 drop function app.drop_private_shots();
 create function app.drop_spoiled(pc public.pcs, minutes jsonb) returns void
@@ -306,12 +348,21 @@ declare
   first_at timestamptz;
   last_at timestamptz;
 begin
-  select array_agg(t.at) filter (where m ->> 'state' = 'private' and (app.is_private(pc.id, pc.entity_id, t.at) or not exists (
-      select from public.activity_minutes a where a.entity_id = pc.entity_id and a.pc_id = pc.id and a.minute_at = t.at))),
-    min(t.at), max(t.at) into private_at, first_at, last_at
+  with sent as (
+    select date_trunc('minute', app.moment(m, 'at')) as at, coalesce(m ->> 'state' = 'private', false) as is_private
+    from jsonb_array_elements(minutes) m)
+  insert into app.refused_minutes as r (pc_id, minute_at, is_private)
+    select pc.id, s.at, bool_or(s.is_private) from sent s
+    where s.at <= now() and s.at > now() - interval '10 days' and not exists (
+      select from public.activity_minutes a where a.entity_id = pc.entity_id and a.pc_id = pc.id and a.minute_at = s.at)
+    group by s.at
+    on conflict (pc_id, minute_at) do update set is_private = true where excluded.is_private and not r.is_private;
+
+  select array_agg(t.at) filter (where m ->> 'state' = 'private' and app.is_private(pc.id, pc.entity_id, t.at)),
+      min(t.at), max(t.at)
+    into private_at, first_at, last_at
   from jsonb_array_elements(minutes) m cross join lateral (select date_trunc('minute', app.moment(m, 'at')) as at) t
   where t.at <= now() and t.at > now() - interval '10 days';
-  private_at := coalesce(private_at, '{}');
 
   with shots as (
     delete from public.screenshots s using unnest(private_at) as p (at)
@@ -320,9 +371,7 @@ begin
   clips as (
     select r.id, r.file_path from public.recordings r
       where r.entity_id = pc.entity_id and r.pc_id = pc.id and r.state = 'saved' and r.asked_at > first_at - interval '1 hour'
-        and r.started_at < last_at + interval '1 minute'
-        and (app.is_spoiled(r, r.started_at, r.seconds) or exists (select from unnest(private_at) as p (at)
-          where p.at >= date_trunc('minute', r.started_at) and p.at < r.started_at + r.seconds * interval '1 second'))
+        and r.started_at < last_at + interval '1 minute' and app.is_spoiled(r, r.started_at, r.seconds)
       for update),
   failed as (
     update public.recordings r set state = 'failed', file_path = null, started_at = null, seconds = null, bytes = null
@@ -380,6 +429,7 @@ language sql volatile set search_path = '' as $$
     select p, now() + interval '10 minutes' from given_up g cross join lateral unnest(array[g.file_path, g.thumb_path]) p
     where p is not null on conflict do nothing;
   delete from app.uploads u where u.started_at < now() - interval '11 days';
+  delete from app.refused_minutes m where m.minute_at < now() - interval '11 days';
   delete from app.blurs b where b.started_at < now() - interval '1 day';
   select null::text;
 $$;
@@ -420,7 +470,7 @@ begin
           'time_zone', coalesce(app.zone_of(s.person_id, s.pc_id), 'Asia/Kolkata'), 'pc', p.number,
           'person', (select trim(u.first_name || ' ' || u.last_name) from public.users u where u.id = s.person_id),
           'seconds', s.seconds,
-          'state', case when s.state <> 'asked' then s.state when s.told_at is null then 'waiting'
+          'state', case when s.state <> 'asked' then s.state when s.told_at is null or s.told_at > now() then 'waiting'
             when app.ends_at(s.r) > now() and (s.r).stopped_at is null then 'running' else 'sending' end,
           'pc_offline', s.pc_offline, 'reason', s.reason,
           'by', (select trim(u.first_name || ' ' || u.last_name) from public.users u where u.id = s.by_user))

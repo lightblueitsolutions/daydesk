@@ -54,6 +54,11 @@ const begin = async (query: Query, by: Person, pc: string, seconds = 120) => {
   await told(query, pc);
   return clip;
 };
+/** The PC in Stores as a Multi-user one, as if it had always been that. */
+const forSeveral = async (query: Query, a: Customer) => {
+  await query("update public.pcs set pc_use = 'multi_user' where id = $1", [a.pcs.stores]);
+  await query("delete from public.pc_assignments where pc_id = $1 and ends_at is not null", [a.pcs.stores]);
+};
 /** Someone signs in to Windows there: with an account that is known already, with a new one, or nobody. */
 const signedIn = async (query: Query, a: Customer, pc: string, name: string | null, person?: Person) => {
   const [known] = await query<{ id: string }>("select id from public.pc_accounts where pc_id = $1 and name = $2", [
@@ -232,6 +237,34 @@ describe("Record", () => {
     });
   });
 
+  it("is still kept whole when the PC had no internet and didn't hear that it could end", async () => {
+    await withCustomer(async (query, a) => {
+      const clip = await begin(query, a.people.owner, a.pcs.employee, 300);
+      await ago(query, clip.id, "30 seconds");
+      await stop(query, a.people.owner, clip.id);
+      await ago(query, clip.id, "10 minutes");
+      const at = new Date(Date.now() - 10 * 60_000);
+      expect(await linkRefusal(query, "employee", clip.id, { at, seconds: 311 })).toBe("invalid");
+      expect(await link(query, "employee", clip.id, { at, seconds: 300 })).toMatchObject({ done: false });
+    });
+  });
+
+  it("can still be ended while it waits for the one before it", async () => {
+    await withCustomer(async (query, a) => {
+      const { owner } = a.people;
+      const first = await begin(query, owner, a.pcs.employee);
+      await ago(query, first.id, "55 seconds");
+      const next = await begin(query, owner, a.pcs.employee, 30);
+      expect(next.id).not.toBe(first.id);
+      for (const { id } of [first, next]) await ago(query, id, "40 seconds");
+      expect((await list(query, owner)).clips.map(({ state }) => state)).toEqual(["waiting", "running"]);
+      for (const { id } of [first, next]) await ago(query, id, "30 seconds");
+      expect(await told(query, a.pcs.employee)).toMatchObject([{ id: next.id, stop: false }]);
+      await stop(query, owner, next.id);
+      expect(await told(query, a.pcs.employee)).toMatchObject([{ id: next.id, stop: true }]);
+    });
+  });
+
   it("isn't made at all when it is ended before the PC heard of it", async () => {
     await withCustomer(async (query, a) => {
       const clip = await start(query, a.people.owner, a.pcs.employee);
@@ -245,7 +278,7 @@ describe("Record", () => {
   it("shows only the person for whom it was asked", async () => {
     await withCustomer(async (query, a) => {
       const { owner, employee } = a.people;
-      await query("update public.pcs set pc_use = 'multi_user' where id = $1", [a.pcs.stores]);
+      await forSeveral(query, a);
       // Someone else comes before the PC hears of it.
       await signedIn(query, a, a.pcs.stores, "asha", employee);
       const early = await start(query, owner, a.pcs.stores);
@@ -265,6 +298,21 @@ describe("Record", () => {
       await signedIn(query, a, a.pcs.stores, null);
       expect(await told(query, a.pcs.stores)).toMatchObject([{ stop: true }, { id: next.id, stop: true }]);
       expect(await linkRefusal(query, "stores", early.id, { account: "counter", seconds: 20 })).toBe("invalid");
+      expect(
+        (
+          await query(
+            "select actor_name, detail from public.audit_log where entity_id = $1 and detail like 'Stopped%'",
+            [a.id],
+          )
+        ).map(({ actor_name, detail }) => [actor_name, detail]),
+      ).toEqual(
+        expect.arrayContaining(
+          [early, next].map(({ number }) => [
+            "DayDesk",
+            `Stopped recording PC-002, because the person it was asked for can't be recorded there now (${number})`,
+          ]),
+        ),
+      );
       expect(await link(query, "stores", early.id, { account: "asha", seconds: 20 })).toMatchObject({ done: false });
     });
   });
@@ -422,7 +470,7 @@ describe("a clip from a PC", () => {
 
   it("isn't kept when someone else was at the PC during it", async () => {
     await withCustomer(async (query, a) => {
-      await query("update public.pcs set pc_use = 'multi_user' where id = $1", [a.pcs.stores]);
+      await forSeveral(query, a);
       const clip = await begin(query, a.people.owner, a.pcs.stores);
       await ago(query, clip.id, "10 minutes");
       await account(query, a, a.pcs.stores, "asha", a.people.employee);
@@ -445,6 +493,65 @@ describe("a clip from a PC", () => {
       expect(await waiting(query)).toEqual([place.path]);
     });
   });
+
+  it.each([
+    ["two minutes that it nearly fills", 5, 114, ["asha", "asha"], false],
+    ["a short clip in one minute", 5, 20, ["asha", "counter"], false],
+    ["a short clip over two minutes", 50, 20, ["asha", "asha"], false],
+    ["only a little of the last minute", 0, 80, ["counter", "asha"], true],
+    ["only a little of the first minute", 40, 80, ["asha", "counter", "counter"], true],
+  ])("may touch someone else's minute, but not show them: %s", async (_, second, seconds, names, kept) => {
+    await withCustomer(async (query, a) => {
+      await forSeveral(query, a);
+      const clip = await begin(query, a.people.owner, a.pcs.stores);
+      await ago(query, clip.id, "10 minutes");
+      await account(query, a, a.pcs.stores, "asha", a.people.employee);
+      const from = Math.floor(Date.now() / 60_000) * 60_000 - 10 * 60_000;
+      await upload(query, "stores", {
+        minutes: names.map((name, n) => ({
+          at: new Date(from + n * 60_000).toISOString(),
+          account: printOf(name),
+          state: "active",
+          keys: 1,
+          clicks: 1,
+          mouse: true,
+        })),
+      });
+      const ask = kept ? link : linkRefusal;
+      expect(await ask(query, "stores", clip.id, { at: new Date(from + second * 1000), seconds })).toEqual(
+        kept ? { done: false, path: expect.any(String) } : "invalid",
+      );
+    });
+  });
+
+  it.each(["active", "private"])(
+    "isn't kept when an %s minute of it was refused, whichever arrives first",
+    async (state) => {
+      await withCustomer(async (query, a) => {
+        // Asha isn't monitored.
+        await forSeveral(query, a);
+        await account(query, a, a.pcs.stores, "asha", a.people.employee);
+        await query("update public.users set is_monitored = false where id = $1", [a.people.employee.id]);
+        const from = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 10 * 60_000);
+        const clip = await begin(query, a.people.owner, a.pcs.stores);
+        await ago(query, clip.id, "10 minutes");
+        await link(query, "stores", clip.id, { at: from, seconds: 100 });
+        const { refused_minutes } = await upload(query, "stores", {
+          minutes: [{ at: from.toISOString(), account: printOf("asha"), state, keys: 0, clicks: 0, mouse: false }],
+        });
+        expect(refused_minutes).toHaveLength(1);
+        expect(
+          await as(query, null, () =>
+            refusal(query, "select public.device_media_done($1, $2)", [keyOf(orgA, "stores"), clip.id]),
+          ),
+        ).toBe("invalid");
+        expect(await linkRefusal(query, "stores", clip.id, { at: from, seconds: 100 })).toBe("invalid");
+        await query("update app.refused_minutes set minute_at = minute_at - interval '11 days'");
+        await query("select app.job_files()");
+        expect(await query("select 1 from app.refused_minutes where pc_id = $1", [a.pcs.stores])).toEqual([]);
+      });
+    },
+  );
 
   it("goes for Private time in a minute that isn't kept too", async () => {
     await withCustomer(async (query, a) => {

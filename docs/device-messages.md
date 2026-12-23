@@ -156,7 +156,7 @@ A clip goes the same way as a screenshot: ask for a link, send the file with a `
 
 The file is an MP4 with H.264 video and **no sound track**. It is made for watching in a browser, so the index stands at the front of the file.
 
-- One clip at a time. A second one waits until the first has ended.
+- One clip at a time. A second one waits until the first has ended, and then has its full length. One that is stopped before it began isn't made.
 - A clip shows one person. It ends when another Windows account comes to the front, when someone signs out and when the screen locks. The site refuses a clip that ends with someone else at the PC, and throws one away when the minutes sent later show someone else in the middle of it.
 - During Private time no clip is made. When Private time begins, the clip ends and is thrown away: the site refuses a clip that touches a minute of Private time.
 - A clip that couldn't be sent stays on the PC and goes later, for up to 10 days. In the meantime the site says that it failed.
