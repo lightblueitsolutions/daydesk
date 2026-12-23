@@ -70,6 +70,8 @@ async function partOf(part: number) {
 }
 
 const PARTS = 4;
+// They take minutes, so they share the workers and the machines.
+test.describe.configure({ mode: "parallel" });
 for (let part = 0; part < PARTS; part++)
   test(`every page works on a computer, a tablet and a phone, ${part + 1} of ${PARTS}`, async ({ page }) => {
     test.setTimeout(240_000);

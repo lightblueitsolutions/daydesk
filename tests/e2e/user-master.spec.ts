@@ -517,8 +517,11 @@ test.describe("Audit Trail", () => {
     const [entries] = await readExcelFile(excel.file);
     expect(entries!.data[0]).toEqual(["When", "Who", "What", "Detail"]);
     expect(entries!.data.slice(1)).toEqual([
-      [expect.any(String), "Omana Test", "Live view", "Watched PC-016 for 3m 12s"],
+      [expect.any(Date), "Omana Test", "Live view", "Watched PC-016 for 3m 12s"],
     ]);
+    // A real date for Excel, in the company's time.
+    const nowInIndia = Date.now() + 5.5 * 3_600_000;
+    expect(Math.abs((entries!.data[1]![0] as Date).getTime() - nowInIndia)).toBeLessThan(5 * 60_000);
     const pdf = await fetched(page, "Download", "pdf");
     expect(pdf.name).toMatch(/\.pdf$/);
     expect(await wordsOfPdf(pdf.file)).toEqual(expect.arrayContaining(["Audit trail", "Watched PC-016 for 3m 12s"]));
