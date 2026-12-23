@@ -4,6 +4,16 @@ export const errorCollectorDsn = `http://public@127.0.0.1:${errorCollectorPort}/
 export const testCronSecret = "stand-in";
 export const emailPort = 4319;
 export const emailAddress = `http://127.0.0.1:${emailPort}/v1.1/email`;
+export const fileStorePort = 4320;
+/** The stand-in for the private file store. Its two pairs of keys do what the real pairs may do. */
+export const fileStore = {
+  FILE_STORE_ADDRESS: `http://127.0.0.1:${fileStorePort}`,
+  CLOUDFLARE_R2_BUCKET: "files",
+  CLOUDFLARE_R2_ACCESS_KEY_ID: "everyday",
+  CLOUDFLARE_R2_SECRET_ACCESS_KEY: "stand-in",
+  CLOUDFLARE_R2_CLEANUP_ACCESS_KEY_ID: "clean-up",
+  CLOUDFLARE_R2_CLEANUP_SECRET_ACCESS_KEY: "stand-in too",
+};
 export const sitePort = 3100;
 /** The same site without the server key, as a preview link has it. */
 export const previewPort = 3101;
