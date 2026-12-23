@@ -11,6 +11,9 @@ const LARGEST_MESSAGE = 1024 * 1024;
 /** The database would take a list or a number as text too, so anything else counts as left out. */
 export const text = (value: unknown) => (typeof value === "string" ? value : undefined);
 
+/** The database can't keep an empty character or half of one, and would refuse all that came with it. */
+const storable = (value: string) => value.replaceAll("\0", "").toWellFormed();
+
 const answer = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), {
     status,
@@ -54,8 +57,10 @@ export function deviceEntrance(entrance: {
     | "device_uninstall_code"
     | "device_uninstall_done";
   needsKey: boolean;
-  values: (message: Values) => Values;
+  values: (message: Values, headers: Headers) => Values;
   reply: (result: Values, message: Values) => Values | Promise<Values>;
+  /** What a PC only noted can hold odd characters. Elsewhere they are a mistake, and refused. */
+  mends?: boolean;
   /** False while something that it needs isn't set up. The program then keeps everything and tries again later. */
   isReady?: () => boolean;
 }) {
@@ -69,14 +74,16 @@ export function deviceEntrance(entrance: {
     const message = await readMessage(request);
     if (message instanceof Response) return message;
 
-    const values = { ...entrance.values(message), ...(entrance.needsKey && { device_key: key }) };
+    const values = { ...entrance.values(message, request.headers), ...(entrance.needsKey && { device_key: key }) };
     const publicKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
     if (!publicKey) throw new Error("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY is not set.");
     const result = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/${entrance.runs}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: publicKey },
       // A value left out would read as another function, so it goes as empty.
-      body: JSON.stringify(values, (_, value: unknown) => value ?? null),
+      body: JSON.stringify(values, (_, value: unknown) =>
+        typeof value === "string" && entrance.mends ? storable(value) : (value ?? null),
+      ),
       cache: "no-store",
       signal: AbortSignal.timeout(20_000),
     });

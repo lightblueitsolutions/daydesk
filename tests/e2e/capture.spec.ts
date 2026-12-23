@@ -90,18 +90,25 @@ test("One PC says how often screenshots are taken, and why", async ({ page }) =>
   await expect(facts).toContainText("15 min (Warehouse)");
 });
 
-test("an Admin switches the sound of live view on, and others only read it", async ({ page }) => {
+test("an Admin switches the company's three on, and others only read them", async ({ page }) => {
   const customer = await newCustomer();
   const admin = await customer.add("admin", { firstName: "Divya" });
   const manager = await customer.add("manager", { firstName: "Meera" });
   await openAs(page, admin.username);
-  const sound = page.getByRole("switch", { name: "Live view sound" });
-  await expect(sound).not.toBeChecked();
-  await page.locator("label.sw").click();
-  await expect(toast(page)).toHaveText("Live view sound switched on");
-  await expect(sound).toBeChecked();
+  for (const [name, place] of [
+    ["Clipboard logging", 0],
+    ["Location snapshots", 1],
+    ["Live view sound", 2],
+  ] as const) {
+    const one = page.getByRole("switch", { name });
+    await expect(one).not.toBeChecked();
+    await page.locator("label.sw").nth(place).click();
+    await expect(toast(page)).toHaveText(`${name} switched on`);
+    await expect(one).toBeChecked();
+  }
 
   await openAs(page, manager.username);
-  await expect(page.locator(".setrow", { hasText: "PC speaker sound in live view" })).toContainText("On");
-  await expect(sound).toHaveCount(0);
+  for (const name of ["Clipboard logging", "Location snapshots", "PC speaker sound in live view"])
+    await expect(page.locator(".setrow", { hasText: name }).locator(".badge")).toHaveText("On");
+  await expect(page.getByRole("switch")).toHaveCount(0);
 });

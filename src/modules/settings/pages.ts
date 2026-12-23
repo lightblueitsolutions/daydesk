@@ -114,7 +114,7 @@ const groups: SettingsGroup[] = [
         href: "/set-company",
         label: "Company Defaults",
         icon: "settings",
-        about: ({ task }) => `Idle, rounding, manager reach, ${task.one} timers and check, live view sound`,
+        about: ({ task }) => `Idle, rounding, manager reach, ${task.one} timers and check, capture switches`,
         right: "company.view",
       },
       {

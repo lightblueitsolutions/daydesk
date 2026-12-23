@@ -17,7 +17,8 @@ export default async function CompanyPage() {
     <CompanyDefaults
       defaults={defaults}
       mayChange={may("company.manage")}
-      liveSound={switches && { isOn: switches.live_sound, mayChange: may("capture.manage") }}
+      switches={switches}
+      maySwitch={may("capture.manage")}
     />
   );
 }

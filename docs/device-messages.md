@@ -43,7 +43,8 @@ On an employee's own PC the site forgets every account that isn't a chosen work 
 | `idleAfterMinutes` | For the program's own prompts. The site itself works out which minutes are idle |
 | `company` | The customer's own name, for the monitoring notice. The program never has a company name built in |
 | `noticeVersion` | The number of the notice's text. An account that has not confirmed this number sees the notice before anything is captured |
-| `wholePcSignals` | False on an employee's own PC: capture nothing that isn't tied to one Windows account, such as printing, USB or network |
+| `clipboard` | Whether the company logs what is copied. False: read nothing of the clipboard |
+| `wholePcSignals` | False on an employee's own PC: capture nothing that isn't tied to one Windows account, such as printing, scans, USB, network or failed sign-ins |
 | `accounts` | What to do in each account that is named here. A `fingerprint` that is empty belongs to a work account that hasn't checked in yet; compare its name |
 | `otherAccounts` | What to do in every other account |
 
@@ -78,12 +79,13 @@ All parts but `batchId` and `events` may be left out. At most 120 batches an hou
 | `hardware` | | At the first upload after a start, when it changes, and when a check-in says `record: true` for the first time. Before the PC is set up it isn't kept |
 | `notices` | 50 | Each monitoring notice that was confirmed |
 | `prints` | 500 | Each print job. At most 2,000 an hour from one PC |
+| `usb`, `scans`, `clipboard`, `network`, `signIns`, `privateTimes` | 500 each | What happened on the PC, see "The other logs". At most 2,000 an hour from one PC, all six together |
 
 **Times** are server time: the program corrects its own clock with the `serverTime` of the last check-in. A minute or an app older than 10 days, or in the future, is refused. So is what comes after 10,000 apps from one PC in a day.
 
 **Sending again is safe.** Something that arrives twice is saved once, as it was the first time. So send a minute only when it is over.
 
-**The reply** names what can't be saved: `refused` has ids (of events, apps, notices and print jobs), and `refusedMinutes` has the `at` of minutes, as it was sent. It is left out when it is empty. The site refuses what happened while the PC wasn't set up, in a private account of an employee's own PC, or for a person who isn't monitored.
+**The reply** names what can't be saved: `refused` has ids (of events, apps, notices, print jobs and the other logs), and `refusedMinutes` has the `at` of minutes, as it was sent. It is left out when it is empty. The site refuses what happened while the PC wasn't set up, in a private account of an employee's own PC, or for a person who isn't monitored.
 
 ### A minute
 
@@ -134,6 +136,31 @@ Nothing is noted while the screen is locked or during Private time. The site dro
 | `pageImages` | True when this printer's driver lets the program make an image of each page. False is shown on the site as "Page image not available for this printer." |
 
 Printing belongs to the whole PC, so nothing is sent from an employee's own PC, and nothing from Private time. The site refuses both. It also throws a print job away, with its page images, when a minute sent later says that it was Private time.
+
+### The other logs
+
+Every entry has an `id` of its own, the same each time it is sent, and `account`, the fingerprint of the account in use. `at` is when it happened. Names are cut at 120 characters. An empty character (U+0000) and half of a character are mended, and don't lose the rest of the batch.
+
+| List | Its parts besides `id` and `account` |
+|---|---|
+| `usb` | `at`, `device` (its name with its size, such as `SanDisk Ultra 64 GB`), `event`: `plugged_in` or `removed`. Storage devices only, never what is on them |
+| `scans` | `at`, `scanner`, `app` (as in `apps`), `file` (its name without the folder, at most 300 characters). The last two are left out when they aren't known |
+| `clipboard` | `at`, and `text` (the first 1,000 characters) or `image: true` for a picture, which itself is never sent |
+| `network` | `from`, `to`, `kind`: `wifi`, `cable` or `drop`, and `name` of the network. A `drop` is a time without internet: it has no name, and is sent when it is over |
+| `signIns` | `at`, `name`: the Windows account that someone failed to sign in to. `account` is left out when nobody was signed in |
+| `privateTimes` | `from`, `to`. Nothing else is said about it |
+
+**The monitoring notice names all of this**, whether the company has the clipboard log and location snapshots on or not, so that nobody is recorded in a way that they weren't told of (DC-3 in 06-build-plan.md).
+
+**What goes on** (a connection or a Private time) is sent when it begins, without `to`, and once more with the same `id` and its `to` when it ends. After a restart the program ends a connection that was open, at the last moment that it knows of. A connection that goes on after Private time is sent as a new one, with a new `id`, that begins when Private time ends.
+
+**The clipboard** is read only while the setting `clipboard` is true. Leave out what an app marks as not to be recorded, as password managers do (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` 0). The site refuses anything copied before the company switched it on. On an employee's own PC this is the only one of the first five lists that is sent, and only from the work account.
+
+**A failed sign-in** is sent with `name` only when the PC knows an account of that name. People type passwords into the name's box, so an unknown name is left out, and the site shows "Unknown account". On a Shared PC the site refuses them all.
+
+**Private time** starts and ends only when the person says so. It never ends by itself, not after the limit and not after a restart. While it is on, the program captures nothing at all, keeps nothing for later, and marks each minute `private`. The site refuses entries of the first five lists that happened in a private minute, or between the `from` and `to` of a Private time, and throws away those that came before it knew.
+
+**Where a PC is** needs nothing from the program. While the company has location snapshots on, the site looks at the network that an upload comes from, at the first active minute of a day and every 4 hours after it. An upload that comes more than 15 minutes late is noted without a place.
 
 ## `upload-link` and `media-done`, for each screenshot
 
