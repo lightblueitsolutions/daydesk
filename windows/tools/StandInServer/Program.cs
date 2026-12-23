@@ -87,6 +87,12 @@ async Task AnswerAsync(HttpListenerContext context)
             ["type"] = "video/mp4",
             ["clip"] = $"http://localhost:{port}/files/{IdIn(body)}.mp4",
         },
+        "/api/device/page-link" => new JsonObject
+        {
+            ["done"] = false,
+            ["type"] = "image/webp",
+            ["picture"] = $"http://localhost:{port}/files/{IdIn(body)}.webp",
+        },
         "/api/device/media-done" => new JsonObject { ["saved"] = done.Add(IdIn(body)) || true },
         _ => new JsonObject { ["accepted"] = true },
     };

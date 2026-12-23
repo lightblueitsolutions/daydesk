@@ -32,6 +32,8 @@ internal sealed class Watcher : IDisposable
         }
     }
 
+    public string? AppInFront() => _front.AppNow();
+
     /// <summary>Call it now and then on the thread of the windows: Windows may have refused the first time.</summary>
     public void KeepListening() => _input.IsOn = _isOn;
 

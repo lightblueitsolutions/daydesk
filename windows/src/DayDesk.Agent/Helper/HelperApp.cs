@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Pipes;
 using DayDesk.Agent.Core;
 
@@ -12,7 +13,12 @@ internal sealed class HelperApp : ApplicationContext
     private readonly System.Windows.Forms.Timer _stillHere = new() { Interval = 10_000 };
     private readonly Watcher _watcher;
     private readonly ClipMaker _clips;
+    /// <summary>The service waits 8 seconds for one picture and 20 for all screens. One that takes longer to read goes without its text.</summary>
+    private static readonly TimeSpan LongestRead = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan LongestReads = TimeSpan.FromSeconds(10);
+
     private readonly LiveView _live;
+    private readonly Printing _printing;
     private Guid _lastShot;
     private NoticeOrder? _toShow;
     private NoticeWindow? _notice;
@@ -25,6 +31,7 @@ internal sealed class HelperApp : ApplicationContext
         _watcher = new Watcher(Tell);
         _clips = new ClipMaker(news => TellAsync(new HelperReport(Clip: news)));
         _live = new LiveView(Tell);
+        _printing = new Printing(_watcher.AppInFront, TellAsync);
         _ = Task.Run(ListenAsync);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => TellDisplays();
         Microsoft.Win32.SystemEvents.SessionEnding += (_, _) =>
@@ -75,6 +82,7 @@ internal sealed class HelperApp : ApplicationContext
         {
             _watcher.Dispose();
             _clips.Follow(null);
+            _printing.Dispose();
             _toShow = null;
             _notice?.TakeAway();
             ExitThread();
@@ -84,6 +92,7 @@ internal sealed class HelperApp : ApplicationContext
     private void Follow(HelperOrders orders)
     {
         _watcher.IsOn = orders.Capture;
+        _printing.IsOn = orders is { Capture: true, Prints: true };
         _clips.Follow(orders.Capture ? orders.Clip : null);
         if (orders is { Capture: true, Shot: { } shot } && shot.Id != _lastShot)
         {
@@ -108,6 +117,7 @@ internal sealed class HelperApp : ApplicationContext
             Tell(new HelperReport(PictureProblem: "there is no such screen"));
         }
 
+        var readFor = LongestReads;
         for (var number = 1; number <= places.Count; number++)
         {
             if (order.Screen != 0 && order.Screen != number)
@@ -121,7 +131,10 @@ internal sealed class HelperApp : ApplicationContext
                 using var camera = new Camera(places[number - 1]);
                 using var screen = camera.Take();
                 var (picture, small) = Pictures.Write(screen, order.Blur);
-                Tell(new HelperReport(Picture: new TakenPicture(order.Id, number, order.Blur, picture, small)));
+                var watch = Stopwatch.StartNew();
+                var text = order.Blur ? null : WordReader.TextOf(screen, readFor < LongestRead ? readFor : LongestRead);
+                readFor -= watch.Elapsed;
+                Tell(new HelperReport(Picture: new TakenPicture(order.Id, number, order.Blur, picture, small, text)));
             }
             catch (Exception problem)
             {

@@ -5,7 +5,8 @@ namespace DayDesk.Agent.Core;
 /// are there (docs/device-messages.md). It has its own round, so a slow line never holds up the heartbeat.
 /// </summary>
 /// <param name="keyFor">The device key, when something of this account may be sent now.</param>
-public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProvider time, Func<string, string?> keyFor)
+/// <param name="stillWaits">Whether this part of the outbox isn't on the site yet.</param>
+public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProvider time, Func<string, string?> keyFor, Func<string, bool>? stillWaits = null)
 {
     private static readonly TimeSpan LookEvery = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan FirstRetry = TimeSpan.FromSeconds(10);
@@ -57,7 +58,7 @@ public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProv
                 _aside.Remove(gone);
             }
 
-            while (box.Waiting().FirstOrDefault(i => !IsAside(i.Id) && keyFor(i.Account) is not null) is { } item)
+            while (box.Waiting().FirstOrDefault(i => !IsAside(i.Id) && MayGo(i)) is { } item)
             {
                 cancel.ThrowIfCancellationRequested();
                 if (keyFor(item.Account) is not { } key)
@@ -106,6 +107,9 @@ public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProv
         }
     }
 
+    /// <summary>The image of a page goes after its print job: the site takes none of a job that it doesn't know.</summary>
+    private bool MayGo(MediaItem item) => keyFor(item.Account) is not null && !(item.After is { } part && stillWaits?.Invoke(part) == true);
+
     private TimeSpan NextRetry()
     {
         var wait = _nextRetry;
@@ -135,12 +139,15 @@ public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProv
 
             for (var i = 0; i < tries; i++)
             {
-                var link = item.Kind == MediaKind.Clip
-                    ? await server.ClipLinkAsync(key, new ClipLinkRequest(item.Id, item.At, item.Account, item.Seconds, item.Screen, item.Bytes), cancel).ConfigureAwait(false)
-                    : await server.UploadLinkAsync(
+                var link = await (item.Kind switch
+                {
+                    MediaKind.Clip => server.ClipLinkAsync(key, new ClipLinkRequest(item.Id, item.At, item.Account, item.Seconds, item.Screen, item.Bytes), cancel),
+                    MediaKind.Page => server.PageLinkAsync(key, new PageLinkRequest(item.Id, item.Print ?? default, item.Page, item.Bytes), cancel),
+                    _ => server.UploadLinkAsync(
                         key,
                         new UploadLinkRequest(item.Id, MediaKind.Screenshot, item.At, item.Account, item.Screen, item.Bytes, item.SmallBytes, item.Blurred, item.Reason),
-                        cancel).ConfigureAwait(false);
+                        cancel),
+                }).ConfigureAwait(false);
                 var put = link.Done ? PutAnswer.Saved : await PutAllAsync(item, link, cancel).ConfigureAwait(false);
                 if (put == PutAnswer.Failed)
                 {
@@ -148,7 +155,7 @@ public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProv
                 }
 
                 if (link.Done || (put == PutAnswer.Saved
-                    && (await server.MediaDoneAsync(key, new MediaDoneRequest(item.Id), cancel).ConfigureAwait(false)).Saved))
+                    && (await server.MediaDoneAsync(key, new MediaDoneRequest(item.Id, box.TextOf(item)), cancel).ConfigureAwait(false)).Saved))
                 {
                     box.Remove(item.Id);
                     return true;
@@ -173,7 +180,7 @@ public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProv
     private async Task<PutAnswer> PutAllAsync(MediaItem item, LinkReply link, CancellationToken cancel)
     {
         var whole = await PutAsync(item, link, link.Clip ?? link.Picture, small: false, cancel).ConfigureAwait(false);
-        return whole != PutAnswer.Saved || item.Kind == MediaKind.Clip
+        return whole != PutAnswer.Saved || item.Kind != MediaKind.Screenshot
             ? whole
             : await PutAsync(item, link, link.Small, small: true, cancel).ConfigureAwait(false);
     }
@@ -196,7 +203,7 @@ public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProv
     {
         try
         {
-            return LengthOf(false) == item.Bytes && (item.Kind == MediaKind.Clip || LengthOf(true) == item.SmallBytes);
+            return LengthOf(false) == item.Bytes && (item.Kind != MediaKind.Screenshot || LengthOf(true) == item.SmallBytes);
         }
         catch (InvalidDataException)
         {

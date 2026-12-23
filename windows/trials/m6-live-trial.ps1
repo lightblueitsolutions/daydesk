@@ -18,12 +18,10 @@ $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 
 function Get-Said([string] $Name) { @(Get-Content $log -Encoding UTF8 | ConvertFrom-Json | Where-Object { $_.path -eq '/viewer/said' -and $_.body.name -eq $Name } | ForEach-Object { $_.body }) }
 function Send-Viewer([string] $What) { Invoke-RestMethod "$site/viewer/$What" -Method Post -Body '' | Out-Null }
-function Start-Viewer([string] $Name, [string] $Browser) {
-    $page = "$site/viewer?name=$Name"
+function Start-Viewer([string] $Name, [string] $Browser, [string] $Page = "$site/viewer?name=$Name") {
     $folder = "$env:TEMP\live-$Name"
     if ($Browser -like '*firefox*') {
         New-Item -ItemType Directory -Force $folder | Out-Null
-        # Firefox fetches its H.264 part a while after its first start. Nothing else about it is different from what people have.
         Set-Content "$folder\user.js" 'user_pref("browser.aboutwelcome.enabled", false); user_pref("datareporting.policy.dataSubmissionEnabled", false); user_pref("browser.shell.checkDefaultBrowser", false);'
         return Start-Process $Browser -PassThru -ArgumentList '-no-remote', '-profile', "`"$folder`"", '-new-window', "`"$page`""
     }
@@ -46,6 +44,8 @@ try {
     $checks['Windows lets nobody call the program from outside'] = $rule.Count -eq 1 -and "$($rule[0].Direction) $($rule[0].Action) $($rule[0].Enabled)" -eq 'Inbound Block True'
     Wait-For { Get-Window $title } 60 | Out-Null
 
+    $first = Start-Viewer 'firefox' $browsers.firefox 'about:blank'
+
     # Nobody sees anything before the person has read the notice.
     $early = Start-Viewer 'early' $browsers.chrome
     $checks['before the notice is confirmed the viewer sees nothing'] = $null -ne (Wait-For { (Get-Said 'early').refused -eq 'notice' } 90)
@@ -54,6 +54,14 @@ try {
     Start-Sleep -Seconds 5
 
     foreach ($name in $browsers.Keys) {
+        if ($name -eq 'firefox') {
+            # Firefox fetches its H.264 part from the internet some time after its first start: 20 seconds once, over 3 minutes another time.
+            # Until then the site shows it pictures. Nothing else about it is different from what people have.
+            $part = "$env:TEMP\live-firefox\gmp-gmpopenh264\*\gmpopenh264.dll"
+            $facts['firefox.partAfter'] = Wait-For { Test-Path $part } 400
+            $checks['Firefox has fetched its H.264 part'] = $null -ne $facts['firefox.partAfter']
+            Stop-Viewer $first
+        }
         $viewer = Start-Viewer $name $browsers[$name]
         Wait-For { @(Get-Said $name).Count -gt 0 } 200 | Out-Null
         # A viewer asks twice: at the beginning and when the password is renewed.

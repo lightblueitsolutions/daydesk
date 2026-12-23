@@ -177,6 +177,18 @@ public sealed class AgentLoop(
         }
     }
 
+    /// <summary>
+    /// Whether this account's printing is noted, also when the person has just locked the PC. Printing belongs to the
+    /// whole PC, so on an employee's own PC it never is.
+    /// </summary>
+    public bool MayNotePrints(WindowsAccount account)
+    {
+        lock (_gate)
+        {
+            return store.Settings is { WholePcSignals: true } && MayKeep(new SignedIn(0, account, InFront: true, IsLocked: false));
+        }
+    }
+
     /// <summary>Someone ended the part of the program that runs in a Windows account. Ten times in a row is one event.</summary>
     public void HelperEnded()
     {
@@ -557,7 +569,7 @@ public sealed class AgentLoop(
                 return false;
             }
 
-            var batch = new UploadBatch(IdOf(next.Names), [], Minutes: next.Part.Minutes, Apps: next.Part.Apps);
+            var batch = new UploadBatch(IdOf(next.Names), [], Minutes: next.Part.Minutes, Apps: next.Part.Apps, Prints: next.Part.Logs?.Prints);
             try
             {
                 var reply = await server.UploadAsync(key, batch, cancel).ConfigureAwait(false);
@@ -591,6 +603,7 @@ public sealed class AgentLoop(
         var names = new List<string>();
         var minutes = new List<MinuteRow>();
         var apps = new List<AppPiece>();
+        var logs = new PcLogs();
         foreach (var name in from.Waiting())
         {
             if (names.Count >= atOnce)
@@ -620,7 +633,8 @@ public sealed class AgentLoop(
                 continue;
             }
 
-            if (names.Count > 0 && (minutes.Count + part.Minutes.Count > MostMinutes || apps.Count + part.Apps.Count > MostApps))
+            if (names.Count > 0 && (minutes.Count + part.Minutes.Count > MostMinutes || apps.Count + part.Apps.Count > MostApps
+                    || logs.All.Count() + part.Logs?.All.Count() > PcLogs.Most))
             {
                 break;
             }
@@ -628,9 +642,10 @@ public sealed class AgentLoop(
             names.Add(name);
             minutes.AddRange(part.Minutes);
             apps.AddRange(part.Apps);
+            logs = part.Logs is { } more ? logs.With(more) : logs;
         }
 
-        return (names, new ActivityPart(minutes, apps));
+        return (names, new ActivityPart(minutes, apps, Logs: logs));
     }
 
     /// <summary>One that Windows doesn't open now may go later.</summary>
@@ -651,7 +666,7 @@ public sealed class AgentLoop(
     {
         lock (_gate)
         {
-            return part.Minutes.All(m => store.AccountsNamed.Contains(m.Account)) && part.Apps.All(a => store.AccountsNamed.Contains(a.Account));
+            return part.Accounts.All(store.AccountsNamed.Contains);
         }
     }
 

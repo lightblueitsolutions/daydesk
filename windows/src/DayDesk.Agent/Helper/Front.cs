@@ -11,23 +11,18 @@ internal sealed partial class Front
     private readonly Browsers _browsers = new();
     private readonly ConcurrentDictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Only the program's name. It takes no time, so it can be asked at the very moment that something happens.</summary>
+    public string? AppNow() => ProgramInFront(out _) is { } program ? _names.GetOrAdd(program, NameOf) : null;
+
     /// <summary>Null when nothing is in front, for example on Windows' own secure screen.</summary>
     public FrontWindow? Now()
     {
-        var window = GetForegroundWindow();
-        if (window == 0 || ProgramOf(window) is not { } program)
+        if (ProgramInFront(out var window) is not { } program)
         {
             return null;
         }
 
-        // Apps from the Store stand in a frame that belongs to Windows.
         var file = Path.GetFileNameWithoutExtension(program);
-        if (file.Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase) && InsideOf(window) is { } inside)
-        {
-            program = inside;
-            file = Path.GetFileNameWithoutExtension(program);
-        }
-
         if (file.Equals("LockApp", StringComparison.OrdinalIgnoreCase))
         {
             return null;
@@ -44,6 +39,19 @@ internal sealed partial class Front
         // Until it is known for sure that the window isn't private, its title stays out.
         var page = _browsers.Ask(window, kind, title);
         return new FrontWindow(name, page?.IsPrivate == false ? title : null, page?.Address, page?.IsPrivate == true);
+    }
+
+    private static string? ProgramInFront(out nint window)
+    {
+        window = GetForegroundWindow();
+        if (window == 0 || ProgramOf(window) is not { } program)
+        {
+            return null;
+        }
+
+        // Apps from the Store stand in a frame that belongs to Windows.
+        return Path.GetFileNameWithoutExtension(program).Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase)
+            ? InsideOf(window) ?? program : program;
     }
 
     /// <summary>As people know it: "Microsoft Excel", not "EXCEL.EXE".</summary>
