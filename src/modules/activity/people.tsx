@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { duration } from "@/lib/formats";
+import { useTerms } from "@/modules/words/context";
 import { Icon } from "@/ui/icon";
 import { Badge, Tag } from "@/ui/marks";
 import { Panel } from "@/ui/page";
@@ -34,6 +35,7 @@ export function PeopleList({
   page,
 }: People & { day: string; today: string; find: string; page: number }) {
   const path = usePathname();
+  const { location, team } = useTerms();
   const [typed, setTyped] = useFilter(find, (words) => address(path, { day, find: words }));
   const figure = (of: Figures | null, words: (figures: Figures) => string | null) => {
     const figures = known(of);
@@ -80,7 +82,7 @@ export function PeopleList({
                   </Tag>
                 ),
               },
-              { head: "Location", cell: (person) => `${person.location} › ${person.area}` },
+              { head: location.One, cell: (person) => `${person.location} › ${person.area}` },
               { head: "PCs", number: true, cell: (person) => person.pcs },
               {
                 head: "Worked",
@@ -121,7 +123,7 @@ export function PeopleList({
           />
         </Panel>
       ) : (
-        <EmptyState text="No monitored people in your teams or scope." />
+        <EmptyState text={`No monitored people in your ${team.many} or scope.`} />
       )}
     </div>
   );

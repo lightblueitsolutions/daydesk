@@ -1,6 +1,6 @@
 "use client";
 
-import { backToPeople } from "@/modules/activity/head";
+import { backToPeople } from "@/modules/activity/day";
 import { PageHead } from "@/ui/page";
 import { ErrorState } from "@/ui/states";
 

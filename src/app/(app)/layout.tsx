@@ -9,12 +9,20 @@ import { countPcsToSettle } from "@/modules/pcs/data";
 import { mayOpenPcs } from "@/modules/pcs/pc";
 import { signOut } from "@/modules/sign-in/actions";
 import { arrivedCookie, firstPage, siteAddress, stepPage, steps } from "@/modules/sign-in/addresses";
+import { WordsProvider } from "@/modules/words/context";
+import { getMyCompany, getWords } from "@/modules/company/mine";
 
 // Every page behind the sign-in waits for the person it belongs to.
 export const instant = false;
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const [me, host, jar] = await Promise.all([getMe(), siteHost(), cookies()]);
+  const [me, host, jar, company, words] = await Promise.all([
+    getMe(),
+    siteHost(),
+    cookies(),
+    getMyCompany(),
+    getWords(),
+  ]);
   const mayMonitor = me.rights.includes("monitoring.view");
   const seesPcs = mayOpenPcs(me.rights);
   const modules: FrameProps["modules"] = [
@@ -73,7 +81,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         role: me.role,
         profile: "/me-profile",
       }}
-      settings={me.rights.includes("company.view") ? "/set-security" : undefined}
+      rights={me.rights}
+      fullName={company.name}
       reminders={reminders}
       username={me.username}
       userNumber={me.user_number}
@@ -86,7 +95,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       }
       signOut={signOut}
     >
-      {children}
+      <WordsProvider words={words}>{children}</WordsProvider>
     </AppFrame>
   );
 }

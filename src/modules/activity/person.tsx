@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { duration } from "@/lib/formats";
-import { ownershipWords, stateOf, useWords, type When } from "@/modules/pcs/pc";
+import { ownershipWords, stateOf, usedAs, type When } from "@/modules/pcs/pc";
+import { useTerms } from "@/modules/words/context";
 import { Figures } from "@/ui/figures";
 import { Icon } from "@/ui/icon";
 import { Badge, Neutral, type Mark } from "@/ui/marks";
@@ -10,6 +11,7 @@ import { PageHead, Panel } from "@/ui/page";
 import { Table } from "@/ui/table";
 import { Tabs } from "@/ui/tabs";
 import {
+  backToPeople,
   clickRate,
   clockIn,
   dateIn,
@@ -23,13 +25,13 @@ import {
   type PersonDay as Day,
 } from "./day";
 import { DayPicker } from "./day-picker";
-import { backToPeople } from "./head";
 import { Axis, DayBar, HourColumns, Legend, PcBar } from "./timeline";
 
 const looks: Partial<Record<Day["apps"][number]["verdict"], Mark>> = { productive: "success", unproductive: "danger" };
 
 /** One person's day. `today` is the reader's own date, and the times are those of the person's location. */
 export function PersonDay({ person, day, today, when }: { person: Day; day: string; today: string; when: When }) {
+  const { team } = useTerms();
   const figures = known(person.day);
   const theirToday = dateIn(person.time_zone, new Date(when.now));
   // Their day can still be going on when the reader's has ended, or the other way round.
@@ -52,7 +54,7 @@ export function PersonDay({ person, day, today, when }: { person: Day; day: stri
           </>
         }
         title={person.name}
-        description={`${person.location} › ${person.area} · Teams: ${person.teams.join(", ") || "—"} · ${
+        description={`${person.location} › ${person.area} · ${team.Many}: ${person.teams.join(", ") || "—"} · ${
           modeWords[person.mode]
         } mode${person.own_mode ? " (changed for this person)" : " (from role)"}`}
         actions={<DayPicker day={day} today={today} />}
@@ -200,7 +202,7 @@ export function PersonDay({ person, day, today, when }: { person: Day; day: stri
                           {pc.number} · {pc.windows_name}
                         </b>
                         <p>
-                          {pc.pc_use && useWords[pc.pc_use]} · {pc.ownership && ownershipWords[pc.ownership]}
+                          {pc.pc_use && usedAs[pc.pc_use]} · {pc.ownership && ownershipWords[pc.ownership]}
                         </p>
                       </div>
                       <Badge kind={kind}>{words}</Badge>

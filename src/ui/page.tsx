@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "./icon";
 
 export function PageHead(props: {
@@ -35,5 +35,19 @@ export function Panel(props: { title: ReactNode; actions?: ReactNode; flush?: bo
       </div>
       <div className={props.flush ? "cb flush" : "cb"}>{props.children}</div>
     </section>
+  );
+}
+
+/** What is known about one thing, line by line. The third part of a fact asks for the font of numbers and codes. */
+export function Facts({ facts, style }: { facts: [string, ReactNode, boolean?][]; style?: CSSProperties }) {
+  return (
+    <dl className="kv" style={style}>
+      {facts.map(([name, value, mono]) => (
+        <Fragment key={name}>
+          <dt>{name}</dt>
+          <dd className={mono ? "mono" : undefined}>{value || "—"}</dd>
+        </Fragment>
+      ))}
+    </dl>
   );
 }

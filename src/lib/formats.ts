@@ -16,3 +16,6 @@ export function duration(minutes: number) {
   const hours = Math.floor(whole / 60);
   return hours ? `${hours}h ${String(whole % 60).padStart(2, "0")}m` : `${whole}m`;
 }
+
+/** 1 PC, 4 PCs. The word for several is given when it isn't the word for one and an s. */
+export const count = (number: number, one: string, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;

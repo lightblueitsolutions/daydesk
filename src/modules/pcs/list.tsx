@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { count } from "@/lib/formats";
+import { useTerms } from "@/modules/words/context";
 import { Chips } from "@/ui/chips";
 import { Icon } from "@/ui/icon";
 import { Badge, Tag } from "@/ui/marks";
@@ -9,13 +11,12 @@ import { EmptyState } from "@/ui/states";
 import { Table } from "@/ui/table";
 import {
   clockMinutesOff,
-  count,
   filters,
   lastSeen,
   matches,
   ownershipWords,
   stateOf,
-  useWords,
+  usedAs,
   type Filter,
   type Pc,
   type When,
@@ -24,6 +25,7 @@ import {
 /** Every PC the person may see, in the order given, with one panel for each location. */
 export function PcList({ pcs, when, mayInstall }: { pcs: Pc[]; when: When; mayInstall: boolean }) {
   const [filter, setFilter] = useState<Filter>("all");
+  const { area } = useTerms();
   if (!pcs.length)
     return (
       <EmptyState
@@ -60,8 +62,8 @@ export function PcList({ pcs, when, mayInstall }: { pcs: Pc[]; when: When; mayIn
             columns={[
               { head: "PC", cell: (pc) => <span className="mono">{pc.number}</span> },
               { head: "Name", cell: (pc) => <span className="mono">{pc.windowsName}</span> },
-              { head: "Area", cell: (pc) => pc.area ?? "—" },
-              { head: "Use", cell: (pc) => (pc.use ? useWords[pc.use] : "—") },
+              { head: area.One, cell: (pc) => pc.area ?? "—" },
+              { head: "Use", cell: (pc) => (pc.use ? usedAs[pc.use] : "—") },
               { head: "Ownership", cell: ownership },
               { head: "Who", cell: who },
               {

@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 export type Column<Row> = {
-  /** Also the label beside the value when the row becomes a card on a phone. */
+  /** Also the label beside the value when the row becomes a card on a phone. Empty for a column of buttons. */
   head: string;
   cell: (row: Row) => ReactNode;
   number?: boolean;
@@ -26,7 +26,7 @@ export function Table<Row>(props: {
           <tr>
             {props.columns.map((column) => (
               <th key={column.head} scope="col" className={column.number ? "r" : undefined}>
-                {column.head}
+                {column.head || <span className="sr">Actions</span>}
               </th>
             ))}
           </tr>

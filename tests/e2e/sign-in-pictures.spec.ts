@@ -1,12 +1,8 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { expectSamePicture, holdStill, openPrototype, type Theme } from "../pictures/compare";
+import { holdStill, openPrototype, type Theme } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
+import { expectSame, sizes, type Size } from "./same-picture";
 import { box, codeOf, invitationFor, newCustomer, openAsDemoPerson, signIn } from "./people";
-
-// Under 641 px the product's boxes and buttons are bigger, for fingers (03-screens.md section 11). There the pictures were
-// compared by eye, and the test checks the rest.
-const sizes = { desktop: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } };
-type Size = keyof typeof sizes;
 
 /** Takes the prototype's own controls and sample words out, and keeps their space. */
 async function openPrototypePage(browser: Browser, address: string, theme: Theme, size: Size) {
@@ -26,18 +22,6 @@ async function openProduct(page: Page, address: string, theme: Theme, size: Size
   await page.emulateMedia({ colorScheme: theme });
   await page.goto(address);
   await holdStill(page);
-}
-
-async function expectSame(page: Page, prototype: Page, size: Size, parts: Record<string, string>) {
-  if (size === "desktop") return expectSamePicture(page, prototype, parts);
-  const { width } = sizes.phone;
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-  for (const control of await page.locator("main").locator("a, button, input").filter({ visible: true }).all()) {
-    // A tap on the words beside a tick box counts too.
-    const inLabel = control.locator("xpath=self::*[@type='checkbox']/parent::label");
-    const { height } = (await ((await inLabel.count()) ? inLabel : control).boundingBox())!;
-    expect.soft(height, await control.evaluate((part) => part.outerHTML.slice(0, 80))).toBeGreaterThanOrEqual(44);
-  }
 }
 
 for (const theme of ["light", "dark"] as const)
