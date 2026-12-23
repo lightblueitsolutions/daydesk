@@ -201,16 +201,15 @@ internal sealed class LiveView(Action<HelperReport> tell) : IDisposable
 
                     using var screen = camera.Take(withPointer: true);
                     using var picture = Pictures.Fit(screen, LongestSide, blur: false);
-                    if (encoder is null || encoder.Width != picture.Width || encoder.Height != picture.Height)
+                    // They share one film, so the slowest line decides.
+                    var bits = viewers.Min(v => v.Line.BitsASecond);
+                    if (encoder is null || (encoder.Width, encoder.Height, encoder.BitsASecond) != (picture.Width, picture.Height, bits))
                     {
                         encoder?.Dispose();
                         encoder = null;
-                        encoder = new LiveEncoder(picture.Width, picture.Height);
+                        encoder = new LiveEncoder(picture.Width, picture.Height, bits);
                         whole = true;
                     }
-
-                    // They share one film, so the slowest line decides.
-                    encoder.BitsASecond = viewers.Min(v => v.Line.BitsASecond);
 
                     var at = clock.Elapsed;
                     var written = encoder.Write(picture, at, whole);

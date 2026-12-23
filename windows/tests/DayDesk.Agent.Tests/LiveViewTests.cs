@@ -82,31 +82,24 @@ public sealed class LiveViewTests : IDisposable
 
     /// <summary>For a viewer on a slow line. The whole picture changes a little each time, so it takes as much as it is given.</summary>
     [Fact]
-    public void The_encoder_makes_the_video_smaller_while_it_runs()
+    public void The_encoder_keeps_to_what_the_line_can_take()
     {
-        const int width = 640;
-        const int height = 480;
-        using var encoder = new LiveEncoder(width, height);
-        using var screen = new SKBitmap(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Opaque));
-        var random = new Random(1);
-        var noise = new byte[screen.ByteCount];
-        var number = 0;
-        BytesOf(20);
-        var best = BytesOf(30);
-        encoder.BitsASecond = LineQuality.Least;
-        BytesOf(20);
-        var least = BytesOf(30);
-        Assert.True(least * 3 < best, $"{best} bytes at first, {least} later");
+        var best = BytesOf(LineQuality.Best);
+        var least = BytesOf(LineQuality.Least);
+        Assert.InRange(best, 400_000, 1_100_000);
+        Assert.True(least * 3 < best, $"{best} bytes at best, {least} at least");
 
-        encoder.BitsASecond = LineQuality.Best;
-        BytesOf(20);
-        var again = BytesOf(30);
-        Assert.True(least * 3 < again, $"{least} bytes, then {again}");
-
-        long BytesOf(int pictures)
+        // Three seconds of video, once the encoder has found its measure.
+        static long BytesOf(int bitsASecond)
         {
+            const int width = 640;
+            const int height = 480;
+            using var encoder = new LiveEncoder(width, height, bitsASecond);
+            using var screen = new SKBitmap(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Opaque));
+            var random = new Random(1);
+            var noise = new byte[screen.ByteCount];
             var bytes = 0L;
-            for (var i = 0; i < pictures; i++, number++)
+            for (var i = 0; i < 50; i++)
             {
                 random.NextBytes(noise);
                 for (var at = 0; at < noise.Length; at++)
@@ -116,7 +109,8 @@ public sealed class LiveViewTests : IDisposable
 
                 System.Runtime.InteropServices.Marshal.Copy(noise, 0, screen.GetPixels(), noise.Length);
                 screen.NotifyPixelsChanged();
-                bytes += encoder.Write(screen, TimeSpan.FromSeconds((double)number / LiveEncoder.PicturesASecond), wholePicture: false).Length;
+                var picture = encoder.Write(screen, TimeSpan.FromSeconds((double)i / LiveEncoder.PicturesASecond), wholePicture: false);
+                bytes += i < 20 ? 0 : picture.Length;
             }
 
             return bytes;
