@@ -9,8 +9,6 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <UseWindowsForms>true</UseWindowsForms>
-    <!-- Draws the pages of XPS print jobs. The program has no window made with it. -->
-    <UseWPF>true</UseWPF>
     <!-- Windows' own text reader is asked by way of this version. Windows 10 from version 2004 on has it. -->
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -25,7 +23,6 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="$(PkgSkiaSharp_NativeAssets_Win32)\runtimes\win-x64\native\libSkiaSharp.dll" LogicalName="libSkiaSharp.dll" />
-    <Using Include="System.IO" />
     <EmbeddedResource Include="Fonts\*.ttf" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>

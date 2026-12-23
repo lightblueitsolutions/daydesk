@@ -16,6 +16,7 @@ internal sealed partial class Printing : IDisposable
 
     /// <summary>Windows says at once when something is printed. This is for printers that don't.</summary>
     private const int LookEveryMs = 1000;
+    private static readonly TimeSpan LookAnywayEvery = TimeSpan.FromSeconds(10);
 
     /// <summary>A longer job is told without its pages: this PC may have 4 GB of memory in all.</summary>
     private const int LongestFile = 150_000_000;
@@ -25,6 +26,9 @@ internal sealed partial class Printing : IDisposable
     private readonly BlockingCollection<Job> _toDraw = [];
     private readonly Dictionary<string, Printer> _printers = [];
     private readonly Dictionary<(string Printer, int Number), Job> _jobs = [];
+
+    /// <summary>The jobs that were seen before, by printer. It outlasts a printer that is away for a moment.</summary>
+    private readonly Dictionary<string, HashSet<int>> _known = [];
     private readonly AutoResetEvent _changed = new(false);
     private readonly Thread _watching;
     private readonly Thread _drawing;
@@ -37,8 +41,6 @@ internal sealed partial class Printing : IDisposable
         _watching = new Thread(Watch) { IsBackground = true, Name = "Printing" };
         _drawing = new Thread(Draw) { IsBackground = true, Name = "Printed pages", Priority = ThreadPriority.BelowNormal };
 
-        // What draws an XPS page asks for this.
-        _drawing.SetApartmentState(ApartmentState.STA);
         _watching.Start();
         _drawing.Start();
     }
@@ -66,6 +68,7 @@ internal sealed partial class Printing : IDisposable
     private void Watch()
     {
         long? lookedForPrintersAt = null;
+        DateTime? foundPrintersAt = null;
         var wasOn = false;
         while (!_isOver)
         {
@@ -73,11 +76,12 @@ internal sealed partial class Printing : IDisposable
             {
                 if (_isOn && (!wasOn || lookedForPrintersAt is not { } at || Stopwatch.GetElapsedTime(at) > LookForPrintersEvery))
                 {
-                    FindPrinters();
-                    lookedForPrintersAt = Stopwatch.GetTimestamp();
+                    var now = DateTime.UtcNow;
+                    FindPrinters(wasOn ? foundPrintersAt : null);
+                    (lookedForPrintersAt, foundPrintersAt) = (Stopwatch.GetTimestamp(), now);
                 }
 
-                foreach (var printer in _printers.Values.ToList())
+                foreach (var printer in _printers.Values.Where(p => p.IsDue || _isOn != wasOn || _jobs.Keys.Any(j => j.Printer == p.Name)).ToList())
                 {
                     // What was there before nobody was watching is no news.
                     Look(printer, isNews: _isOn && wasOn);
@@ -109,19 +113,24 @@ internal sealed partial class Printing : IDisposable
         const int most = 63;
         var news = _printers.Values.Where(p => p.News is not null).Take(most).ToList();
         var which = WaitHandle.WaitAny([_changed, .. news.Select(p => p.News!)], _jobs.Count > 0 ? LookEveryMs / 4 : LookEveryMs);
-        if (which > 0 && which <= news.Count)
+        if (which > 0 && which <= news.Count && !news[which - 1].TakeNews())
         {
-            FindNextPrinterChangeNotification(news[which - 1].News!.SafeWaitHandle.DangerousGetHandle(), out _, 0, 0);
+            // The part of Windows that prints was started again. Its printers have to be opened again too.
+            Lose(news[which - 1]);
         }
     }
 
-    private void FindPrinters()
+    /// <param name="lastTime">When they were looked for before. What was sent since then to a printer that is new here is news.</param>
+    private void FindPrinters(DateTime? lastTime)
     {
-        var names = Names().ToHashSet();
-        foreach (var gone in _printers.Keys.Except(names).ToList())
+        if (Names() is not { } names)
         {
-            _printers.Remove(gone, out var printer);
-            printer!.Dispose();
+            return;
+        }
+
+        foreach (var gone in _printers.Values.Where(p => !names.Contains(p.Name)).ToList())
+        {
+            Lose(gone);
         }
 
         foreach (var name in names.Where(n => !_printers.ContainsKey(n)))
@@ -129,45 +138,70 @@ internal sealed partial class Printing : IDisposable
             if (Printer.Open(name) is { } printer)
             {
                 _printers[name] = printer;
-                Look(printer, isNews: false);
+                Look(printer, isNews: _isOn && lastTime is not null, lastTime);
             }
+        }
+    }
+
+    private void Lose(Printer printer)
+    {
+        _printers.Remove(printer.Name);
+        printer.Dispose();
+        foreach (var (key, job) in _jobs.Where(j => j.Key.Printer == printer.Name).ToList())
+        {
+            _jobs.Remove(key);
+            _toDraw.Add(job);
         }
     }
 
     private void CloseAll()
     {
-        foreach (var printer in _printers.Values)
+        foreach (var printer in _printers.Values.ToList())
         {
-            printer.Dispose();
+            Lose(printer);
         }
 
-        _printers.Clear();
+        _known.Clear();
     }
 
-    private void Look(Printer printer, bool isNews)
+    private void Look(Printer printer, bool isNews, DateTime? since = null)
     {
-        var there = printer.Jobs();
-        foreach (var info in there.Where(i => i.User is null || i.User.Equals(Environment.UserName, StringComparison.OrdinalIgnoreCase)))
+        if (printer.Jobs() is not { } there)
+        {
+            // Nothing is known now. That isn't the same as an empty list.
+            return;
+        }
+
+        if (!_known.TryGetValue(printer.Name, out var known))
+        {
+            // The first look that worked. What is there may be from before, unless its time says that it isn't.
+            _known[printer.Name] = known = [];
+            isNews &= since is not null;
+        }
+
+        foreach (var info in there.Where(i => i.IsOurs))
         {
             var key = (printer.Name, info.Number);
-            if (_jobs.TryGetValue(key, out var known))
+            if (_jobs.TryGetValue(key, out var seen))
             {
-                known.See(info);
+                seen.See(info);
             }
-            else if (isNews && !printer.Known.Contains(info.Number))
+            else if (isNews && !known.Contains(info.Number) && !(info.SentAt < since))
             {
                 _jobs[key] = new Job(printer.Name, info, _appInFront() ?? "Unknown program");
             }
 
-            printer.Known.Add(info.Number);
+            known.Add(info.Number);
         }
 
         // Windows counts its jobs up and begins anew after a while.
-        printer.Known.IntersectWith(there.Select(i => i.Number));
+        known.IntersectWith(there.Select(i => i.Number));
         foreach (var (key, job) in _jobs.Where(j => j.Key.Printer == printer.Name).ToList())
         {
-            if (job.IsWhole || !there.Any(i => i.Number == key.Number))
+            var isGone = !there.Any(i => i.Number == key.Number);
+            if (job.IsWhole || isGone)
             {
+                job.IsWhole = true;
                 _jobs.Remove(key);
                 _toDraw.Add(job);
             }
@@ -188,7 +222,7 @@ internal sealed partial class Printing : IDisposable
             }
             finally
             {
-                job.Dispose();
+                job.Close();
             }
         }
     }
@@ -203,23 +237,29 @@ internal sealed partial class Printing : IDisposable
             pages = job.Read(LongestFile) is { } file ? PrintedPages.Of(file) : null;
             first = pages is { Count: > 0 } ? pages.Draw(0) : [];
         }
-        catch (Exception)
+        catch (Exception problem)
         {
             // This printer's driver doesn't let its pages be drawn. The job is told all the same.
+            Tell(new HelperReport(PictureProblem: $"a printed page: {problem.GetType().Name} {problem.HResult:X8} {problem.Message}"));
+        }
+        finally
+        {
+            // Windows keeps a job for as long as someone has it open, also in the person's list.
+            job.Close();
         }
 
         using (pages)
         {
             var count = Math.Max(job.Pages, pages?.Count ?? 0);
-            _tell(new HelperReport(Print: new PrintNews(
-                job.Id, Stopwatch.GetElapsedTime(job.Since), job.Document, job.Printer, count, job.Copies, job.IsColour, job.App, first.Length > 0))).Wait();
+            Tell(new HelperReport(Print: new PrintNews(
+                job.Id, Stopwatch.GetElapsedTime(job.Since), job.Document, job.Printer, count, job.Copies, job.IsColour, job.App, first.Length > 0)));
             for (var page = 0; first.Length > 0 && page < Math.Min(pages!.Count, PrintDesk.MostPages) && !_isOver; page++)
             {
                 try
                 {
-                    _tell(new HelperReport(Page: new PrintedPage(job.Id, page + 1, page == 0 ? first : pages.Draw(page)))).Wait();
+                    Tell(new HelperReport(Page: new PrintedPage(job.Id, page + 1, page == 0 ? first : pages.Draw(page))));
                 }
-                catch (Exception problem) when (problem is Win32Exception or InvalidDataException or InvalidOperationException or ArgumentException)
+                catch (Exception)
                 {
                     // One page that can't be drawn. The others count.
                 }
@@ -227,41 +267,66 @@ internal sealed partial class Printing : IDisposable
         }
     }
 
-    private static unsafe List<string> Names()
+    private void Tell(HelperReport report) => _tell(report).Wait();
+
+    /// <summary>A list as this part of Windows gives it. Null when it can't say now, for example because the network is away.</summary>
+    private static unsafe List<T>? ListOf<T>(AskForList ask, Func<nint, int, T> read)
     {
-        const uint here = 2;
-        const uint connected = 4;
-        EnumPrinters(here | connected, null, 4, null, 0, out var needed, out _);
-        var names = new List<string>();
-        var room = new byte[needed];
-        fixed (byte* list = room)
+        const int tooSmall = 122;
+        uint size = 0;
+
+        // Another job may come in between asking for the size and asking for the list.
+        for (var time = 0; time < 5; time++)
         {
-            if (needed > 0 && EnumPrinters(here | connected, null, 4, list, needed, out _, out var count))
+            var room = new byte[size];
+            fixed (byte* list = room)
             {
-                for (var i = 0; i < count; i++)
+                if (ask(list, size, out size, out var count))
                 {
-                    if (Marshal.PtrToStringUni(((PrinterName*)list)[i].Name) is { } name)
+                    var things = new List<T>();
+                    for (var i = 0; i < count; i++)
                     {
-                        names.Add(name);
+                        things.Add(read((nint)list, i));
                     }
+
+                    return things;
                 }
+            }
+
+            if (Marshal.GetLastPInvokeError() != tooSmall)
+            {
+                return null;
             }
         }
 
-        return names;
+        return null;
     }
 
+    private static unsafe HashSet<string>? Names()
+    {
+        const uint here = 2;
+        const uint connected = 4;
+        return ListOf(
+            (byte* list, uint size, out uint needed, out uint count) => EnumPrinters(here | connected, null, 4, list, size, out needed, out count),
+            (list, i) => Marshal.PtrToStringUni(((PrinterName*)list)[i].Name))?.OfType<string>().ToHashSet();
+    }
+
+    private unsafe delegate bool AskForList(byte* list, uint size, out uint needed, out uint count);
+
     /// <summary>One look at a job.</summary>
-    private sealed record JobInfo(int Number, string? User, string? Document, int Pages, int Copies, bool IsColour, bool IsSpooling);
+    private sealed record JobInfo(int Number, bool IsOurs, DateTime SentAt, string? Document, int Pages, int Copies, bool IsColour, bool IsSpooling);
 
     private sealed class Printer : IDisposable
     {
         private readonly nint _handle;
         private readonly nint _news;
+        private bool _hasNews;
+        private long _lookedAt;
 
         private Printer(string name, nint handle)
         {
-            const uint jobs = 0x0000_FF00;
+            // A job came, changed or went. Not each piece of it that arrives.
+            const uint jobs = 0x0000_0700;
             const nint none = -1;
             (Name, _handle) = (name, handle);
             _news = FindFirstPrinterChangeNotification(handle, jobs, 0, 0);
@@ -276,41 +341,45 @@ internal sealed partial class Printing : IDisposable
         /// <summary>Set by Windows when something about this printer's jobs changes. Null when it can't say.</summary>
         public WaitHandle? News { get; }
 
-        public HashSet<int> Known { get; } = [];
+        /// <summary>It has said that something changed, or it can't say so.</summary>
+        public bool IsDue => _hasNews || News is null || Stopwatch.GetElapsedTime(_lookedAt) > LookAnywayEvery;
 
         public static Printer? Open(string name) => OpenPrinter(name, out var handle, 0) ? new Printer(name, handle) : null;
 
-        public unsafe List<JobInfo> Jobs()
+        /// <summary>Also makes it say the next change. False when it can't any more.</summary>
+        public bool TakeNews()
+        {
+            _hasNews = true;
+            return FindNextPrinterChangeNotification(_news, out _, 0, 0);
+        }
+
+        public unsafe List<JobInfo>? Jobs()
         {
             const int most = 500;
             const uint colour = 0x800;
             const uint copies = 0x100;
             const short inColour = 2;
             const uint spooling = 0x8;
-            EnumJobs(_handle, 0, most, 2, null, 0, out var needed, out _);
-            var found = new List<JobInfo>();
-            var room = new byte[needed];
-            fixed (byte* list = room)
-            {
-                if (needed == 0 || !EnumJobs(_handle, 0, most, 2, list, needed, out _, out var count))
-                {
-                    return found;
-                }
-
-                for (var i = 0; i < count; i++)
+            (_hasNews, _lookedAt) = (false, Stopwatch.GetTimestamp());
+            return ListOf(
+                (byte* list, uint size, out uint needed, out uint count) => EnumJobs(_handle, 0, most, 2, list, size, out needed, out count),
+                (list, i) =>
                 {
                     var job = ((JobInfo2*)list)[i];
                     var how = (DevMode*)job.How;
-                    found.Add(new JobInfo(
-                        job.Number, Marshal.PtrToStringUni(job.User), Marshal.PtrToStringUni(job.Document), job.Pages,
+                    return new JobInfo(
+                        job.Number, IsOurs(Marshal.PtrToStringUni(job.User), Marshal.PtrToStringUni(job.Machine)), job.Submitted.AsTime(),
+                        Marshal.PtrToStringUni(job.Document), job.Pages,
                         how is not null && (how->Fields & copies) != 0 ? how->Copies : 1,
                         how is not null && (how->Fields & colour) != 0 && how->Colour == inColour,
-                        (job.Status & spooling) != 0));
-                }
-            }
-
-            return found;
+                        (job.Status & spooling) != 0);
+                });
         }
+
+        /// <summary>A printer of the network also has the jobs of other PCs, where someone else may have the same name.</summary>
+        private static bool IsOurs(string? user, string? machine) =>
+            string.Equals(user, Environment.UserName, StringComparison.OrdinalIgnoreCase)
+            && (machine is null or "" || machine.TrimStart('\\').Split('.')[0].Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase));
 
         public void Dispose()
         {
@@ -330,9 +399,9 @@ internal sealed partial class Printing : IDisposable
         }
     }
 
-    private sealed class Job : IDisposable
+    private sealed class Job
     {
-        private readonly nint _handle;
+        private nint _handle;
 
         public Job(string printer, JobInfo info, string app)
         {
@@ -361,8 +430,8 @@ internal sealed partial class Printing : IDisposable
 
         public bool IsColour { get; private set; }
 
-        /// <summary>The app has sent all of it.</summary>
-        public bool IsWhole { get; private set; }
+        /// <summary>The app has sent all of it, so reading it doesn't wait for more.</summary>
+        public bool IsWhole { get; set; }
 
         public void See(JobInfo info)
         {
@@ -376,7 +445,7 @@ internal sealed partial class Printing : IDisposable
         /// <summary>What Windows keeps of it. Null when it can't be read, or is too long.</summary>
         public unsafe byte[]? Read(int longest)
         {
-            if (_handle == 0)
+            if (_handle == 0 || !IsWhole)
             {
                 return null;
             }
@@ -399,11 +468,12 @@ internal sealed partial class Printing : IDisposable
             return file.Length > 0 ? file.ToArray() : null;
         }
 
-        public void Dispose()
+        public void Close()
         {
             if (_handle != 0)
             {
                 ClosePrinter(_handle);
+                _handle = 0;
             }
         }
     }
@@ -425,7 +495,7 @@ internal sealed partial class Printing : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private unsafe struct JobInfo2
+    private struct JobInfo2
     {
         public int Number;
         public nint Printer;
@@ -447,9 +517,26 @@ internal sealed partial class Printing : IDisposable
         public int UntilTime;
         public int Pages;
         public int Size;
-        public fixed ushort Submitted[8];
+        public SystemTime Submitted;
         public int Time;
         public int PagesPrinted;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SystemTime
+    {
+        public ushort Year;
+        public ushort Month;
+        public ushort DayOfWeek;
+        public ushort Day;
+        public ushort Hour;
+        public ushort Minute;
+        public ushort Second;
+        public ushort Millisecond;
+
+        public readonly DateTime AsTime() =>
+            Year is > 2000 and < 9999 && Month is > 0 and <= 12 && Day is > 0 and <= 31 && Hour < 24 && Minute < 60 && Second < 60
+                ? new DateTime(Year, Month, 1, Hour, Minute, Second, DateTimeKind.Utc).AddDays(Day - 1) : DateTime.MaxValue;
     }
 
     /// <summary>The start of Windows' own description of how to print.</summary>

@@ -74,8 +74,8 @@ try {
     (New-Object -ComObject WScript.Shell).AppActivate($notepad.Id) | Out-Null
     Start-Sleep -Seconds 2
     Out-Printed 'Shipping bill SB-77120' 3
-    $facts.printAfter = Wait-For { (Get-Print 'Shipping bill SB-77120').Count } 90
-    $print = (Get-Print 'Shipping bill SB-77120')[0]
+    $facts.printAfter = Wait-For { @(Get-Print 'Shipping bill SB-77120').Count } 90
+    $print = @(Get-Print 'Shipping bill SB-77120')[0]
     $facts.print = $print
     $checks['a print job is told'] = $null -ne $facts.printAfter
     $checks['with its printer, pages, copies and app'] = $print.printer -eq $printer -and $print.pages -eq 3 -and $print.copies -eq 1 -and $print.app -eq 'Notepad'
@@ -86,6 +86,8 @@ try {
     $checks['numbered from 1'] = (@(& $asked | ForEach-Object { $_.page } | Sort-Object -Unique) -join ' ') -eq '1 2 3'
     $first = @(& $asked | Where-Object page -eq 2)[0]
     $facts.pageBytes = $first.bytes
+    # A page of 60 letters in Arial is dark somewhere. An empty one is a few hundred bytes.
+    $checks['with something on it'] = $first.bytes -gt 2000
     $view = Start-Process "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" -PassThru -ArgumentList '--no-first-run', '--no-default-browser-check', "--user-data-dir=`"$env:TEMP\viewer`"", "--app=`"file:///$((Join-Path $files "$($first.id).webp").Replace('\', '/'))`""
     Start-Sleep -Seconds 6
     Save-Screen 'printed-page.png'
@@ -93,18 +95,19 @@ try {
 
     Out-Printed 'Two copies' 1 2
     Out-Printed 'Right after it' 1
-    $checks['two jobs close together are both told'] = $null -ne (Wait-For { (Get-Print 'Two copies').Count -and (Get-Print 'Right after it').Count } 90)
-    $facts.copies = (Get-Print 'Two copies')[0].copies
-    $checks['each job is told once'] = -not (Get-Uploads 'prints' | Group-Object document | Where-Object Count -gt 1)
-    $checks['nothing was noted before the notice was confirmed'] = (Get-Print 'Before the notice').Count -eq 0
+    $checks['two jobs close together are both told'] = $null -ne (Wait-For { @(Get-Print 'Two copies').Count -and @(Get-Print 'Right after it').Count } 90)
+    $facts.copies = @(Get-Print 'Two copies')[0].copies
+    $checks['each job is told once'] = -not (@(Get-Uploads 'prints' | Group-Object document | Where-Object Count -gt 1))
+    $checks['nothing was noted before the notice was confirmed'] = @(Get-Print 'Before the notice').Count -eq 0
 
     # With recording off nothing is noted.
     Set-Answer -Version 2 -Record $false
     Update-Now
     Start-Sleep -Seconds 5
     Out-Printed 'While recording is off' 1
-    Start-Sleep -Seconds 25
-    $checks['with recording off no job is noted'] = (Get-Print 'While recording is off').Count -eq 0
+    # What was noted goes with the check-in of the next minute.
+    Start-Sleep -Seconds 75
+    $checks['with recording off no job is noted'] = @(Get-Print 'While recording is off').Count -eq 0
     $checks['every job was printed'] = @(Get-PrintJob -PrinterName $printer).Count -eq 0
 }
 catch {

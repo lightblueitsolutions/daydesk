@@ -12,6 +12,7 @@ internal sealed class ClipMaker(Func<ClipNews, Task> tell)
     private readonly Lock _gate = new();
     private ClipOrder? _order;
     private Task _work = Task.CompletedTask;
+    private volatile bool _isLeaving;
 
     /// <summary>A new order begins a clip, the same one with another length changes it, and null ends it.</summary>
     public void Follow(ClipOrder? order)
@@ -29,6 +30,7 @@ internal sealed class ClipMaker(Func<ClipNews, Task> tell)
 
     public void EndNow(TimeSpan longest)
     {
+        _isLeaving = true;
         Follow(null);
         _work.Wait(longest);
     }
@@ -116,7 +118,7 @@ internal sealed class ClipMaker(Func<ClipNews, Task> tell)
             }
 
             // Up to the last picture: a PC that slept meanwhile filmed nothing.
-            return (film.Finish(), Math.Max(1, (int)Math.Round(last.TotalSeconds + (1.0 / Film.PicturesASecond))), words.Finish());
+            return (film.Finish(), Math.Max(1, (int)Math.Round(last.TotalSeconds + (1.0 / Film.PicturesASecond))), words.Finish(atOnce: _isLeaving));
         }
         finally
         {

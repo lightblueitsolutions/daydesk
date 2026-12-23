@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices.WindowsRuntime;
 using DayDesk.Agent.Core;
 using SkiaSharp;
@@ -10,28 +11,29 @@ namespace DayDesk.Agent.Helper;
 /// <summary>Reads the text on a picture with Windows' own text reader. Nothing leaves the PC for that.</summary>
 internal static class WordReader
 {
-    /// <summary>A picture that takes longer than this holds up the next one, so it goes without its text.</summary>
-    private static readonly TimeSpan LongestRead = TimeSpan.FromSeconds(10);
+    /// <summary>One at a time: two would each take twice as long on a small PC.</summary>
+    private static readonly SemaphoreSlim Free = new(1);
 
     private static readonly Lazy<OcrEngine?> Engine = new(() =>
         OcrEngine.TryCreateFromUserProfileLanguages() ?? OcrEngine.TryCreateFromLanguage(new Language("en")) ?? OcrEngine.TryCreateFromLanguage(new Language("en-US")));
 
-    /// <summary>The lines from top to bottom. Null when it couldn't be read, for example because Windows has no reader for any language.</summary>
-    public static IReadOnlyList<string>? LinesOf(SKBitmap picture)
+    /// <summary>
+    /// The lines from top to bottom. Null when it couldn't be read in that time, or not at all, for example because
+    /// Windows has no reader for any language.
+    /// </summary>
+    public static IReadOnlyList<string>? LinesOf(SKBitmap picture, TimeSpan longest)
     {
         try
         {
-            if (Engine.Value is not { } engine)
+            var watch = Stopwatch.StartNew();
+            if (Engine.Value is not { } engine || longest <= TimeSpan.Zero || !Free.Wait(longest))
             {
                 return null;
             }
 
-            var longest = Math.Max(picture.Width, picture.Height);
-            var scale = Math.Min(1, (double)OcrEngine.MaxImageDimension / longest);
-            using var fitting = scale < 1 ? Pictures.Resize(picture, (int)(picture.Width * scale), (int)(picture.Height * scale)) : null;
-            using var bitmap = ForWindows(fitting ?? picture);
-            var reading = engine.RecognizeAsync(bitmap).AsTask();
-            return reading.Wait(LongestRead) ? [.. reading.Result.Lines.Select(l => l.Text)] : null;
+            var reading = ReadAsync(engine, picture);
+            var left = longest - watch.Elapsed;
+            return reading.Wait(left > TimeSpan.Zero ? left : TimeSpan.Zero) ? reading.Result : null;
         }
         catch (Exception)
         {
@@ -40,7 +42,28 @@ internal static class WordReader
         }
     }
 
-    public static string? TextOf(SKBitmap picture) => LinesOf(picture) is { } lines ? Words.OfLines(lines) : null;
+    public static string? TextOf(SKBitmap picture, TimeSpan longest) => LinesOf(picture, longest) is { } lines ? Words.OfLines(lines) : null;
+
+    /// <summary>It goes on by itself when nobody waits any more. The picture is copied before the first wait.</summary>
+    private static async Task<IReadOnlyList<string>?> ReadAsync(OcrEngine engine, SKBitmap picture)
+    {
+        try
+        {
+            var scale = Math.Min(1, (double)OcrEngine.MaxImageDimension / Math.Max(picture.Width, picture.Height));
+            using var fitting = scale < 1 ? Pictures.Resize(picture, (int)(picture.Width * scale), (int)(picture.Height * scale)) : null;
+            using var bitmap = ForWindows(fitting ?? picture);
+            var read = await engine.RecognizeAsync(bitmap).AsTask().ConfigureAwait(false);
+            return [.. read.Lines.Select(l => l.Text)];
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+        finally
+        {
+            Free.Release();
+        }
+    }
 
     private static SoftwareBitmap ForWindows(SKBitmap picture)
     {

@@ -17,7 +17,7 @@ public sealed class PrintDesk(TimeProvider time, ServerClock clock, Outbox outbo
     private static readonly TimeSpan PagesTake = TimeSpan.FromHours(1);
 
     private readonly Lock _gate = new();
-    private readonly Queue<long> _jobsAt = [];
+    private readonly Dictionary<WindowsAccount, Queue<long>> _jobsAt = [];
     private readonly Dictionary<Guid, Job> _jobs = [];
 
     /// <summary>For the program's own log: what went wrong last.</summary>
@@ -27,9 +27,14 @@ public sealed class PrintDesk(TimeProvider time, ServerClock clock, Outbox outbo
     {
         lock (_gate)
         {
-            while (_jobsAt.TryPeek(out var first) && time.GetElapsedTime(first) > TimeSpan.FromHours(1))
+            if (!_jobsAt.TryGetValue(account, out var jobsAt))
             {
-                _jobsAt.Dequeue();
+                _jobsAt[account] = jobsAt = [];
+            }
+
+            while (jobsAt.TryPeek(out var first) && time.GetElapsedTime(first) > TimeSpan.FromHours(1))
+            {
+                jobsAt.Dequeue();
             }
 
             foreach (var old in _jobs.Where(j => time.GetElapsedTime(j.Value.Since) > PagesTake).Select(j => j.Key).ToList())
@@ -37,7 +42,7 @@ public sealed class PrintDesk(TimeProvider time, ServerClock clock, Outbox outbo
                 _jobs.Remove(old);
             }
 
-            if (_jobs.ContainsKey(news.Job) || _jobsAt.Count >= MostJobsAnHour)
+            if (_jobs.ContainsKey(news.Job) || jobsAt.Count >= MostJobsAnHour)
             {
                 return;
             }
@@ -53,7 +58,7 @@ public sealed class PrintDesk(TimeProvider time, ServerClock clock, Outbox outbo
             var part = Outbox.NewName(at);
             if (Try(() => outbox.Write(part, new ActivityPart([], [], now.IsSure ? null : clock.Guess, new PcLogs(Prints: [print])), isFinished: true)))
             {
-                _jobsAt.Enqueue(time.GetTimestamp());
+                jobsAt.Enqueue(time.GetTimestamp());
                 _jobs[news.Job] = new Job(account, print, part, time.GetTimestamp());
             }
         }
@@ -69,9 +74,11 @@ public sealed class PrintDesk(TimeProvider time, ServerClock clock, Outbox outbo
                 return;
             }
 
-            // Its time only says how long it is kept, so a guess will do.
+            // Its time says how long it is kept.
+            var now = clock.Base;
             var item = new MediaItem(
-                Guid.NewGuid(), MediaKind.Page, clock.ServerNow(), account.Fingerprint, 0, 0, Print: job.Print.Id, Page: page.Page, After: job.Part);
+                Guid.NewGuid(), MediaKind.Page, now.Now(time), account.Fingerprint, 0, 0, Guess: now.IsSure ? null : clock.Guess, Print: job.Print.Id,
+                Page: page.Page, After: job.Part);
             Try(() => box.PutPage(item, page.Picture));
         }
     }

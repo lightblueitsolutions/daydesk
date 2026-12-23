@@ -1,10 +1,5 @@
 using System.ComponentModel;
-using System.IO.Packaging;
 using System.Runtime.InteropServices;
-using System.Windows.Documents;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Xps.Packaging;
 using DayDesk.Agent.Core;
 using SkiaSharp;
 
@@ -12,7 +7,7 @@ namespace DayDesk.Agent.Helper;
 
 /// <summary>
 /// Draws the pages of a print job from what Windows keeps of it. It runs in the person's own account and with no
-/// more rights than theirs. Use it on one thread, which Windows calls single-threaded (STA).
+/// more rights than theirs. Use it on one thread.
 /// </summary>
 internal abstract partial class PrintedPages : IDisposable
 {
@@ -28,7 +23,7 @@ internal abstract partial class PrintedPages : IDisposable
         return spool.Kind switch
         {
             SpoolKind.Pictures => new FromPictures(file, spool.Pages),
-            SpoolKind.Xps => new FromXps(file),
+            SpoolKind.Xps => new XpsPages(file),
             _ => null,
         };
     }
@@ -46,7 +41,7 @@ internal abstract partial class PrintedPages : IDisposable
 
     protected abstract SKBitmap DrawPage(int page);
 
-    private static (int Width, int Height) Fit(double width, double height)
+    protected static (int Width, int Height, double Scale) Fit(double width, double height)
     {
         if (width <= 0 || height <= 0 || double.IsNaN(width * height))
         {
@@ -54,7 +49,7 @@ internal abstract partial class PrintedPages : IDisposable
         }
 
         var scale = LongestSide / Math.Max(width, height);
-        return (Math.Max(1, (int)(width * scale)), Math.Max(1, (int)(height * scale)));
+        return (Math.Max(1, (int)(width * scale)), Math.Max(1, (int)(height * scale)), scale);
     }
 
     private sealed partial class FromPictures(byte[] file, IReadOnlyList<Range> pages) : PrintedPages
@@ -73,7 +68,7 @@ internal abstract partial class PrintedPages : IDisposable
             try
             {
                 var head = MemoryMarshal.Read<Head>(bytes);
-                var (width, height) = Fit(head.PaperWidth, head.PaperHeight);
+                var (width, height, _) = Fit(head.PaperWidth, head.PaperHeight);
 
                 // The frame is where on the paper the drawing is, in hundredths of a millimetre.
                 var (across, down) = (width / (head.PaperWidth * 100.0), height / (head.PaperHeight * 100.0));
@@ -167,50 +162,5 @@ internal abstract partial class PrintedPages : IDisposable
         [LibraryImport("gdi32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static partial bool DeleteEnhMetaFile(nint picture);
-    }
-
-    private sealed class FromXps : PrintedPages
-    {
-        private readonly Uri _name = new($"memorystream://{Guid.NewGuid():N}.xps");
-        private readonly Package _package;
-        private readonly XpsDocument _document;
-        private readonly DocumentPaginator _pages;
-
-        public FromXps(byte[] file)
-        {
-            _package = Package.Open(new MemoryStream(file, writable: false), FileMode.Open, FileAccess.Read);
-            PackageStore.AddPackage(_name, _package);
-            _document = new XpsDocument(_package, CompressionOption.NotCompressed, _name.AbsoluteUri);
-            _pages = _document.GetFixedDocumentSequence()?.DocumentPaginator ?? throw new InvalidDataException("A document without pages.");
-            _pages.ComputePageCount();
-        }
-
-        public override int Count => _pages.PageCount;
-
-        public override void Dispose()
-        {
-            _document.Close();
-            PackageStore.RemovePackage(_name);
-            _package.Close();
-        }
-
-        protected override SKBitmap DrawPage(int page)
-        {
-            using var drawn = _pages.GetPage(page);
-            var (width, height) = Fit(drawn.Size.Width, drawn.Size.Height);
-            var scaled = new DrawingVisual();
-            using (var canvas = scaled.RenderOpen())
-            {
-                var whole = new System.Windows.Rect(0, 0, width, height);
-                canvas.DrawRectangle(System.Windows.Media.Brushes.White, null, whole);
-                canvas.DrawRectangle(new VisualBrush(drawn.Visual) { Viewbox = new System.Windows.Rect(drawn.Size), ViewboxUnits = BrushMappingMode.Absolute }, null, whole);
-            }
-
-            var picture = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-            picture.Render(scaled);
-            var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Opaque));
-            picture.CopyPixels(System.Windows.Int32Rect.Empty, bitmap.GetPixels(), bitmap.ByteCount, bitmap.RowBytes);
-            return bitmap;
-        }
     }
 }

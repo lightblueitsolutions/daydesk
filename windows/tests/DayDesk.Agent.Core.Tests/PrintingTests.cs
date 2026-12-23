@@ -102,6 +102,7 @@ public sealed class PrintingTests : IDisposable
     {
         _server.ServerTime = Start.AddDays(-3);
         var recorder = new Recorder(_time, _loop.Clock, _outbox);
+        var capture = new CaptureDesk(_time, _loop.Clock, _box);
         var bill = Bill();
         _desk.Take(Asha, bill);
         _desk.Take(Asha, new PrintedPage(bill.Job, 1, WebP()));
@@ -113,6 +114,10 @@ public sealed class PrintingTests : IDisposable
         await Send();
         Assert.Empty(PagesAsked);
         await Round();
+        await Send();
+        Assert.Empty(PagesAsked);
+        capture.Tick();
+        Assert.Equal(Start.AddDays(-3), Assert.Single(_box.Waiting()).At);
         await new MediaSender(_server, new MediaBox(Path.Combine(_folder, "pictures"), _key, leaveFree: 0), _time, _loop.KeyFor, _outbox.Has)
             .RunOnceAsync(CancellationToken.None);
         Assert.Equal(Start.AddDays(-3).AddSeconds(-4), Assert.Single(Printed).At);
@@ -171,9 +176,11 @@ public sealed class PrintingTests : IDisposable
         }
 
         Assert.Equal(497, _outbox.Waiting().Count);
+        _desk.Take(Ravi, Bill());
+        Assert.Equal(498, _outbox.Waiting().Count);
         _time.Advance(TimeSpan.FromMinutes(61));
         _desk.Take(Asha, Bill());
-        Assert.Equal(498, _outbox.Waiting().Count);
+        Assert.Equal(499, _outbox.Waiting().Count);
     }
 
     [Fact]

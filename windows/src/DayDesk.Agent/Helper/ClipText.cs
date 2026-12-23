@@ -10,6 +10,7 @@ namespace DayDesk.Agent.Helper;
 internal sealed class ClipText(bool isBlurred)
 {
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan LongestRead = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan LongestEnd = TimeSpan.FromSeconds(3);
 
     private readonly Lock _gate = new();
@@ -32,9 +33,10 @@ internal sealed class ClipText(bool isBlurred)
     }
 
     /// <summary>Null when nothing could be read of it.</summary>
-    public string? Finish()
+    /// <param name="atOnce">The person signs out, so there is no time to wait for the last words.</param>
+    public string? Finish(bool atOnce)
     {
-        _reading.Wait(LongestEnd);
+        _reading.Wait(atOnce ? TimeSpan.Zero : LongestEnd);
         lock (_gate)
         {
             return _couldRead ? Words.OfLines(_lines) : null;
@@ -46,7 +48,7 @@ internal sealed class ClipText(bool isBlurred)
         using (picture)
         {
             Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
-            var lines = WordReader.LinesOf(picture);
+            var lines = WordReader.LinesOf(picture, LongestRead);
             lock (_gate)
             {
                 _couldRead |= lines is not null;

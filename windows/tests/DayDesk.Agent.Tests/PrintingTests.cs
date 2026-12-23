@@ -1,9 +1,6 @@
 using System.Drawing.Imaging;
-using System.IO.Packaging;
+using System.IO.Compression;
 using System.Runtime.InteropServices;
-using System.Windows.Documents;
-using System.Windows.Xps;
-using System.Windows.Xps.Packaging;
 using DayDesk.Agent.Core;
 using DayDesk.Agent.Helper;
 using SkiaSharp;
@@ -22,6 +19,8 @@ public sealed partial class PrintingTests
         "Payment within thirty days of the invoice", "Thank you for your order", "Accounts department, second floor",
     ];
 
+    private static readonly TimeSpan Patient = TimeSpan.FromSeconds(30);
+
     static PrintingTests()
     {
         var library = Directory.CreateTempSubdirectory("daydesk-test-").FullName;
@@ -38,13 +37,13 @@ public sealed partial class PrintingTests
             using var font = new Font("Segoe UI", 9);
             for (var line = 0; line < 48; line++)
             {
-                canvas.DrawString(Letter[line % Letter.Length], font, System.Drawing.Brushes.Black, 40, 20 + (line * 22));
-                canvas.DrawString(Letter[(line + 5) % Letter.Length], font, System.Drawing.Brushes.Black, 1000, 20 + (line * 22));
+                canvas.DrawString(Letter[line % Letter.Length], font, Brushes.Black, 40, 20 + (line * 22));
+                canvas.DrawString(Letter[(line + 5) % Letter.Length], font, Brushes.Black, 1000, 20 + (line * 22));
             }
         });
-        WordReader.TextOf(screen);
+        WordReader.TextOf(screen, Patient);
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        var text = WordReader.TextOf(screen);
+        var text = WordReader.TextOf(screen, Patient);
         TestContext.Current.TestOutputHelper?.WriteLine($"Read in {watch.ElapsedMilliseconds} ms:\n{text}");
 
         Assert.NotNull(text);
@@ -58,15 +57,15 @@ public sealed partial class PrintingTests
     public void An_empty_screen_has_an_empty_text_and_a_huge_one_is_no_problem()
     {
         using var empty = Screen(800, 600, _ => { });
-        Assert.Equal(string.Empty, WordReader.TextOf(empty));
-        using var wide = Screen(12_000, 1080, canvas => canvas.DrawString("CONTAINER", new Font("Segoe UI", 200), System.Drawing.Brushes.Black, 100, 100));
-        Assert.Contains("CONTAINER", WordReader.TextOf(wide), StringComparison.Ordinal);
+        Assert.Equal(string.Empty, WordReader.TextOf(empty, Patient));
+        using var wide = Screen(12_000, 1080, canvas => canvas.DrawString("CONTAINER", new Font("Segoe UI", 200), Brushes.Black, 100, 100));
+        Assert.Contains("CONTAINER", WordReader.TextOf(wide, Patient), StringComparison.Ordinal);
     }
 
     [Fact]
     public void The_pages_of_a_job_kept_as_Windows_pictures_are_drawn()
     {
-        // A sheet of A4 with a black square of 2 cm at 1 cm from the left and 3 cm from the top.
+        // A sheet with a square of 2 cm at 1 cm from the left and 3 cm from the top.
         byte[] file = [.. Spooled(Colour.Black), .. Record(Page(Colour.Red))];
         using var pages = PrintedPages.Of(file);
         Assert.NotNull(pages);
@@ -75,10 +74,11 @@ public sealed partial class PrintingTests
         using var second = SKBitmap.Decode(pages.Draw(1));
         SavePicture("page-emf", pages.Draw(0));
 
-        Assert.Equal(1600, first.Height);
-        Assert.InRange((double)first.Width / first.Height, 0.6, 0.85);
+        // The made-up paper is as large as this machine's screen says that it is.
+        var millimetre = 1600.0 / Math.Max(Measure(Across), Measure(Down));
+        Assert.Equal(1600, Math.Max(first.Width, first.Height));
+        Assert.Equal((double)Measure(Across) / Measure(Down), (double)first.Width / first.Height, 0.01);
         var (left, right, top, bottom) = Dark(first);
-        var millimetre = first.Height / PaperHeight();
         Assert.InRange(left / millimetre, 9, 11);
         Assert.InRange(right / millimetre, 29, 31);
         Assert.InRange(top / millimetre, 29, 31);
@@ -87,25 +87,23 @@ public sealed partial class PrintingTests
         Assert.True(first.GetPixel(first.Width - 5, first.Height - 5).Red > 240);
     }
 
-    [Fact]
-    public void The_pages_of_an_XPS_job_are_drawn()
+    [Theory]
+    [InlineData("http://schemas.microsoft.com/xps/2005/06")]
+    [InlineData("http://schemas.openxps.org/oxps/v1.0")]
+    public void The_pages_of_an_XPS_job_are_drawn_with_their_letters(string language)
     {
-        byte[] file = [];
-        OnOneThread(() => file = Xps(pages: 3));
-        OnOneThread(() =>
-        {
-            using var pages = PrintedPages.Of(file);
-            Assert.Equal(3, pages!.Count);
-            var bytes = pages.Draw(2);
-            SavePicture("page-xps", bytes);
-            using var third = SKBitmap.Decode(bytes);
-            Assert.Equal((1131, 1600), (third.Width, third.Height));
-            var (left, right, top, bottom) = Dark(third);
-            Assert.InRange(left, 70, 80);
-            Assert.InRange(right, 146, 156);
-            Assert.InRange(top, 146, 156);
-            Assert.InRange(bottom, 221, 231);
-        });
+        using var pages = PrintedPages.Of(Xps(language, pages: 3));
+        Assert.Equal(3, pages!.Count);
+        var bytes = pages.Draw(2);
+        SavePicture(language.Contains("open", StringComparison.Ordinal) ? "page-openxps" : "page-xps", bytes);
+        using var third = SKBitmap.Decode(bytes);
+        Assert.Equal((1131, 1600), (third.Width, third.Height));
+        var (left, right, top, bottom) = Dark(third, below: 600);
+        Assert.InRange(left, 70, 80);
+        Assert.InRange(right, 146, 156);
+        Assert.InRange(top, 146, 156);
+        Assert.InRange(bottom, 221, 231);
+        Assert.Contains("CONTAINER 3", WordReader.TextOf(third, Patient), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -113,7 +111,7 @@ public sealed partial class PrintingTests
     {
         Assert.Null(PrintedPages.Of("\u001B%-12345X@PJL"u8.ToArray()));
         Assert.Null(PrintedPages.Of([]));
-        OnOneThread(() => Assert.ThrowsAny<Exception>(() => PrintedPages.Of("PK\u0003\u0004 not a document"u8.ToArray())));
+        Assert.ThrowsAny<Exception>(() => PrintedPages.Of("PK\u0003\u0004 not a document"u8.ToArray()));
     }
 
     private static SKBitmap Screen(int width, int height, Action<Graphics> draw)
@@ -121,7 +119,7 @@ public sealed partial class PrintingTests
         using var screen = new Bitmap(width, height, PixelFormat.Format32bppRgb);
         using (var canvas = Graphics.FromImage(screen))
         {
-            canvas.Clear(System.Drawing.Color.White);
+            canvas.Clear(Color.White);
             canvas.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             draw(canvas);
         }
@@ -134,9 +132,9 @@ public sealed partial class PrintingTests
         return copy;
     }
 
-    private static (int Left, int Right, int Top, int Bottom) Dark(SKBitmap picture)
+    private static (int Left, int Right, int Top, int Bottom) Dark(SKBitmap picture, int below = int.MaxValue)
     {
-        var dark = Enumerable.Range(0, picture.Height).SelectMany(y => Enumerable.Range(0, picture.Width).Where(x => picture.GetPixel(x, y).Green < 100).Select(x => (x, y))).ToList();
+        var dark = Enumerable.Range(0, Math.Min(below, picture.Height)).SelectMany(y => Enumerable.Range(0, picture.Width).Where(x => picture.GetPixel(x, y).Green < 100).Select(x => (x, y))).ToList();
         Assert.NotEmpty(dark);
         return (dark.Min(d => d.x), dark.Max(d => d.x), dark.Min(d => d.y), dark.Max(d => d.y));
     }
@@ -151,36 +149,46 @@ public sealed partial class PrintingTests
         }
     }
 
-    private static void OnOneThread(Action act)
+    /// <summary>A document as a printer driver of Windows gets it. A4, with a square at 5 percent of its height and a line of letters.</summary>
+    private static byte[] Xps(string language, int pages)
     {
-        Exception? problem = null;
-        var thread = new Thread(() => problem = Xunit.Record.Exception(act));
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-        Assert.Null(problem);
-    }
-
-    private static byte[] Xps(int pages)
-    {
+        const string types = "http://schemas.openxmlformats.org/package/2006/content-types";
+        const string links = "http://schemas.openxmlformats.org/package/2006/relationships";
+        var numbers = Enumerable.Range(1, pages).ToList();
         using var file = new MemoryStream();
-        using (var package = Package.Open(file, FileMode.Create))
+        using (var parts = new ZipArchive(file, ZipArchiveMode.Create))
         {
-            using var document = new XpsDocument(package);
-            var all = new FixedDocument();
-            for (var i = 0; i < pages; i++)
+            Put("[Content_Types].xml", $"""
+                <Types xmlns="{types}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                <Default Extension="fdseq" ContentType="application/vnd.ms-package.xps-fixeddocumentsequence+xml"/>
+                <Default Extension="fdoc" ContentType="application/vnd.ms-package.xps-fixeddocument+xml"/>
+                <Default Extension="fpage" ContentType="application/vnd.ms-package.xps-fixedpage+xml"/>
+                <Default Extension="ttf" ContentType="application/vnd.ms-opentype"/></Types>
+                """);
+            Put("_rels/.rels", Link($"{language}/fixedrepresentation", "/all.fdseq"));
+            Put("all.fdseq", $"""<FixedDocumentSequence xmlns="{language}"><DocumentReference Source="/one.fdoc"/></FixedDocumentSequence>""");
+            Put("one.fdoc", $"""<FixedDocument xmlns="{language}">{string.Concat(numbers.Select(n => $"<PageContent Source=\"/{n}.fpage\"/>"))}</FixedDocument>""");
+            foreach (var n in numbers)
             {
-                // A4 in 96ths of an inch, with a square at 5 percent of its height.
-                var page = new FixedPage { Width = 793.7, Height = 1122.5 };
-                page.Children.Add(new System.Windows.Shapes.Path
-                {
-                    Data = new System.Windows.Media.RectangleGeometry(new System.Windows.Rect(52.6, 105.2, 53, 53)),
-                    Fill = System.Windows.Media.Brushes.Black,
-                });
-                all.Pages.Add(new PageContent { Child = page });
+                Put($"{n}.fpage", $"""
+                    <FixedPage xmlns="{language}" Width="793.7" Height="1122.5" xml:lang="en-US">
+                    <Path Data="M 52.6,105.2 L 105.6,105.2 105.6,158.2 52.6,158.2 Z" Fill="#FF000000"/>
+                    <Glyphs FontUri="/arial.ttf" FontRenderingEmSize="40" OriginX="100" OriginY="600" UnicodeString="CONTAINER {n}" Fill="#FF000000"/></FixedPage>
+                    """);
+                Put($"_rels/{n}.fpage.rels", Link($"{language}/required-resource", "/arial.ttf"));
             }
 
-            XpsDocument.CreateXpsDocumentWriter(document).Write(all);
+            using var font = parts.CreateEntry("arial.ttf").Open();
+            font.Write(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf")));
+
+            void Put(string name, string content)
+            {
+                using var part = new StreamWriter(parts.CreateEntry(name).Open());
+                part.Write(content);
+            }
+
+            static string Link(string kind, string target) =>
+                $"""<Relationships xmlns="{links}"><Relationship Type="{kind}" Target="{target}" Id="r1"/></Relationships>""";
         }
 
         return file.ToArray();
@@ -196,8 +204,9 @@ public sealed partial class PrintingTests
 
     private static byte[] Record(byte[] page) => [1, 0, 0, 0, .. BitConverter.GetBytes(page.Length), .. page];
 
-    /// <summary>In millimetres: what the measuring screen calls its height.</summary>
-    private static double PaperHeight() => Measure(6);
+    /// <summary>The measures of the screen, in millimetres.</summary>
+    private const int Across = 4;
+    private const int Down = 6;
 
     private static int Measure(int what)
     {
@@ -210,9 +219,9 @@ public sealed partial class PrintingTests
     /// <summary>The picture that an app draws for a printer, with a square of 2 cm.</summary>
     private static byte[] Page(Colour colour)
     {
-        var frame = new Box { Left = 0, Top = 0, Right = Measure(4) * 100, Bottom = Measure(6) * 100 };
+        var frame = new Box { Left = 0, Top = 0, Right = Measure(Across) * 100, Bottom = Measure(Down) * 100 };
         var canvas = CreateEnhMetaFile(0, null, in frame, null);
-        var (across, down) = (Measure(8) / (double)Measure(4), Measure(10) / (double)Measure(6));
+        var (across, down) = (Measure(8) / (double)Measure(Across), Measure(10) / (double)Measure(Down));
         var square = new Box { Left = (int)(10 * across), Top = (int)(30 * down), Right = (int)(30 * across), Bottom = (int)(50 * down) };
         var brush = CreateSolidBrush((uint)colour);
         Assert.NotEqual(0, FillRect(canvas, in square, brush));
