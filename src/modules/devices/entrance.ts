@@ -40,14 +40,17 @@ async function readMessage(request: Request): Promise<Values | Response> {
  * decides everything, so this only translates. It never uses the server key (AD-11), and never logs a key or a code.
  */
 export function deviceEntrance(entrance: {
-  runs: "device_enrol" | "device_check_in" | "device_upload_batch";
+  runs: "device_enrol" | "device_check_in" | "device_upload_batch" | "device_upload_link" | "device_media_done";
   needsKey: boolean;
   values: (message: Values) => Values;
-  reply: (result: Values) => Values;
+  reply: (result: Values, message: Values) => Values;
+  /** False while something that it needs isn't set up. The program then keeps everything and tries again later. */
+  isReady?: () => boolean;
 }) {
   return async function POST(request: Request): Promise<Response> {
     // Previews share the live database. A test version must not write to it.
     if (process.env.VERCEL_ENV === "preview") return answer(404);
+    if (entrance.isReady?.() === false) return answer(503);
 
     const key = /^Bearer (\S{1,200})$/.exec(request.headers.get("authorization") ?? "")?.[1];
     if (entrance.needsKey && !key) return answer(401);
@@ -65,7 +68,7 @@ export function deviceEntrance(entrance: {
       cache: "no-store",
       signal: AbortSignal.timeout(20_000),
     });
-    if (result.ok) return answer(200, entrance.reply((await result.json()) as Values));
+    if (result.ok) return answer(200, entrance.reply((await result.json()) as Values, message));
 
     const problem = (await result.json().catch(() => ({}))) as { code?: string; message?: string };
     const refused = problem.code === "P0001" ? REFUSALS[problem.message ?? ""] : undefined;

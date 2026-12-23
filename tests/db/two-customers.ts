@@ -193,6 +193,12 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     [...ofEmployee, ...inStores],
   );
   await query(
+    `insert into public.screenshots (entity_id, pc_id, person_id, location_id, area_id, taken_at, screen_no, file_path,
+       thumb_path, bytes, reason)
+     values ($1, $2, $3, $4, $5, now() - interval '9 days', 1, $6 || '/1.jpg', $6 || '/2.jpg', 1000, 'schedule')`,
+    [...ofEmployee, ...inStores, orgId],
+  );
+  await query(
     `insert into public.daily_summaries (entity_id, person_id, day, state) values ($1, $2, current_date - 9, 'complete')`,
     [id, people.employee.id],
   );

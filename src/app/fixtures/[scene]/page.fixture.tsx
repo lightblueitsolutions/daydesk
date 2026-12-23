@@ -21,10 +21,14 @@ import { TypingHead, TypingList } from "@/modules/activity/typing";
 import { AllPcsHead } from "@/modules/pcs/head";
 import { PcList } from "@/modules/pcs/list";
 import { OnePc } from "@/modules/pcs/one";
+import { Shots } from "@/modules/screenshots/page";
+import type { ShotsDay } from "@/modules/screenshots/shots";
+import { RightMissing } from "@/ui/locked";
 import { SubscriptionPage } from "@/modules/subscription/page";
 import { RequestSeats } from "@/modules/subscription/request-seats";
 import { SupportHead } from "@/modules/support/head";
 import { SupportAccess } from "@/modules/support/panel";
+import { demoShots, noShots, oddShots, shotsOff } from "../shots";
 import { demoSubscription } from "../subscription";
 
 async function createTeam(typed: FormData): Promise<SaveResult> {
@@ -128,9 +132,24 @@ const typing = (state: ReactNode): Scene => ({
   ),
 });
 
+const shots = (page: ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "Screenshots", link: "/mon-shots" },
+  page,
+});
+const shotsDay = (day: ShotsDay) => shots(<Shots {...day} {...demoDay} mayBlur />);
+const shotsState = (state: ReactNode) =>
+  shots(
+    <>
+      <PageHead title="Screenshots" />
+      {state}
+    </>,
+  );
+
 const personDay = (number: string) => {
   const person = demoPersonDay(number);
-  return onePerson(person.name, <PersonDay person={person} when={demoNow} {...demoDay} />);
+  return onePerson(person.name, <PersonDay opensShots person={person} when={demoNow} {...demoDay} />);
 };
 
 const scenes: Record<string, Scene> = {
@@ -166,6 +185,13 @@ const scenes: Record<string, Scene> = {
   "people-loading": people(<LoadingState />),
   "people-empty": people(<PeopleList hidden={0} monitored={0} found={0} people={[]} {...demoDay} find="" page={1} />),
   "people-error": people(<FailedState text="Couldn't load people." />),
+  shots: shotsDay(demoShots),
+  "shots-odd": shotsDay(oddShots),
+  "shots-off": shotsDay(shotsOff),
+  "shots-empty": shotsDay(noShots),
+  "shots-loading": shotsState(<LoadingState />),
+  "shots-error": shotsState(<FailedState />),
+  "shots-right": shotsState(<RightMissing right="screenshots.view" roleMaster />),
   person: personDay("40128634"),
   "person-offline": personDay("40128782"),
   "person-error": onePerson(

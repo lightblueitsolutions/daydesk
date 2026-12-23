@@ -3,7 +3,9 @@ import { randomInt, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as checkIn } from "@/app/api/device/check-in/route";
 import { POST as enrol } from "@/app/api/device/enrol/route";
+import { POST as mediaDone } from "@/app/api/device/media-done/route";
 import { POST as uploadBatch } from "@/app/api/device/upload-batch/route";
+import { POST as uploadLink } from "@/app/api/device/upload-link/route";
 import captured from "../../windows/messages/captured-data.json";
 import messages from "../../windows/messages/messages.json";
 import { createPool } from "./client";
@@ -140,6 +142,29 @@ describe("the messages of a PC that is set up", () => {
     expect(await kept("account_name, notice_version", "notice_confirmations")).toEqual([
       { account_name: "DEMO-PC-01\\asha", notice_version: 1 },
     ]);
+
+    // A screenshot from the same minute.
+    const shot = { ...captured.uploadLink.request, id: randomUUID(), at: later(captured.uploadLink.request.at) };
+    expect((await send(uploadLink, shot, key)).status).toBe(503); // no file store here yet
+    for (const name of ["ACCOUNT_ID", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"])
+      vi.stubEnv(`CLOUDFLARE_${name}`, "test");
+    const place = (await (await send(uploadLink, shot, key)).json()) as typeof captured.uploadLink.reply;
+    expect(Object.keys(place)).toEqual(Object.keys(captured.uploadLink.reply));
+    expect([place.done, place.type]).toEqual([false, "image/webp"]);
+    const month = shot.at.slice(0, 7);
+    for (const link of [place.picture, place.small])
+      expect(new URL(link).pathname).toMatch(new RegExp(`^/test/${customer}/${pc.id}/${month}/[0-9a-f-]{36}\\.webp$`));
+    expect(await (await send(mediaDone, { id: shot.id }, key)).json()).toEqual(captured.mediaDone.reply);
+    expect(await kept("screen_no, bytes, reason, is_blurred", "screenshots")).toEqual([
+      { screen_no: 1, bytes: 214_300, reason: "schedule", is_blurred: false },
+    ]);
+    expect(await (await send(uploadLink, shot, key)).json()).toEqual(captured.uploadLink.replyWhenItIsThere);
+    expect(await (await send(mediaDone, { id: randomUUID() }, key)).json()).toEqual(
+      captured.mediaDone.replyWhenGivenUp,
+    );
+    expect((await send(uploadLink, { ...shot, id: randomUUID(), screen: "first" }, key)).status).toBe(400);
+    expect((await send(uploadLink, { ...shot, id: randomUUID(), kind: "page" }, key)).status).toBe(400);
+    expect((await send(mediaDone, { id: shot.id }, "wrong")).status).toBe(401);
 
     const old = { ...batch, minutes: [{ ...batch.minutes[0]!, at: "2020-01-01T00:00:00Z" }] };
     expect(await (await send(uploadBatch, old, key)).json()).toEqual({
