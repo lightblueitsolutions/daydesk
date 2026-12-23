@@ -21,12 +21,12 @@ public sealed class MessagesTests
         AssertWritten<UploadBatch>("uploadBatch");
     }
 
-    /// <summary>A PC that is set up. The parts that come with M3 are taken out until then.</summary>
+    /// <summary>The examples say themselves which parts the program doesn't send yet.</summary>
     [Fact]
     public void A_pc_that_is_set_up_writes_what_the_site_reads()
     {
         AssertWritten<CheckInRequest>("checkIn", Captured);
-        AssertWritten<UploadBatch>("uploadBatch", Captured, without: ["minutes", "apps"]);
+        AssertWritten<UploadBatch>("uploadBatch", Captured, without: Captured["notInTheProgramYet"]!["uploadBatch"].Deserialize<string[]>()!);
     }
 
     [Fact]
