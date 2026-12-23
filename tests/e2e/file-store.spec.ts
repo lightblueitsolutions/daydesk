@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { signedLink } from "@/lib/file-store/sign";
 import { fileStore } from "./stand-ins";
 

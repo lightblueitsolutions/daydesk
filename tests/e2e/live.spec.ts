@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import sharp from "sharp";
 import { hash, newPc, send, tell } from "./made-up-pc";
 import { newCustomer, signIn, sql } from "./people";

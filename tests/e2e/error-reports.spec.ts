@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { gunzipSync } from "node:zlib";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { errorCollectorPort, testCronSecret } from "./stand-ins";
 
 /** Stands in for Sentry and keeps every error report that the site sends. */

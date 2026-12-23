@@ -9,6 +9,7 @@ import { Badge, Tag } from "@/ui/marks";
 import { Panel } from "@/ui/page";
 import { Pager } from "@/ui/pager";
 import { Person } from "@/ui/people";
+import { ButtonLink } from "@/ui/button";
 import { EmptyState } from "@/ui/states";
 import { Table } from "@/ui/table";
 import {
@@ -33,7 +34,8 @@ export function PeopleList({
   today,
   find,
   page,
-}: People & { day: string; today: string; find: string; page: number }) {
+  opensUsers,
+}: People & { day: string; today: string; find: string; page: number; opensUsers?: boolean }) {
   const path = usePathname();
   const { location, team } = useTerms();
   const [typed, setTyped] = useFilter(find, (words) => address(path, { day, find: words }));
@@ -127,7 +129,13 @@ export function PeopleList({
           />
         </Panel>
       ) : (
-        <EmptyState text={`No monitored people in your ${team.many} or scope.`} />
+        <EmptyState text={`No monitored people in your ${team.many} or scope.`}>
+          {opensUsers && (
+            <ButtonLink small href="/set-users">
+              Open User Master
+            </ButtonLink>
+          )}
+        </EmptyState>
       )}
     </div>
   );

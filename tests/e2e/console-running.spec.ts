@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { expectReadable } from "./easy-to-use";
 import { newCustomer, sql } from "./people";
 import { consoleSite, newProductAdmin, part, signedIn } from "./product-admin";

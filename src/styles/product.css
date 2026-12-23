@@ -38,6 +38,21 @@ dialog::backdrop {
 .on-dark {
   display: contents;
 }
+
+/* What the marks on a day are. With a mouse each says it when the pointer rests on it, so there it is only read aloud. */
+.note.marks {
+  margin-top: 4px;
+}
+@media (min-width: 901px) {
+  .note.marks {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
 .on-dark .btn {
   color: var(--shell-muted);
 }
@@ -199,7 +214,7 @@ button.cb {
 button.cb::before {
   content: "";
   position: absolute;
-  inset: -13px;
+  inset: -14px;
 }
 button.cb:disabled {
   cursor: default;
@@ -227,6 +242,9 @@ button.cb:disabled {
 }
 .gantt .gl a {
   color: inherit;
+}
+.gantt .gr {
+  line-height: 34px;
 }
 .btn.ghost[aria-pressed="true"] {
   color: var(--accent);
@@ -301,12 +319,40 @@ button.cb:disabled {
     padding-right: 0;
   }
   .sc-chip button {
+    flex: none;
     align-items: center;
     justify-content: center;
     width: 44px;
     height: 44px;
   }
-  label.row:has(> [type="checkbox"]) {
+  label.row:has(> [type="checkbox"]),
+  .check,
+  .hours button {
+    min-height: 44px;
+  }
+  /* The space around the box, so that the rows of a checklist don't share it. */
+  .check {
+    padding-block: 0;
+  }
+  button.tag {
+    justify-content: center;
+    min-width: 44px;
+    height: 44px;
+  }
+  a.li,
+  button.li {
+    min-height: 44px;
+  }
+  /* A link on its own, in the head of a card or in a table. */
+  .page-head .back,
+  .ch a:not(.btn),
+  .kv dd > a,
+  .kv dd > div > a,
+  .check a,
+  .t td a:not(.btn, .rowlink) {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
     min-height: 44px;
   }
   .sw {
@@ -315,6 +361,24 @@ button.cb:disabled {
   }
   .sw i {
     inset: 12px 5px;
+  }
+  /* In a timeline the whole cell can be tapped. */
+  .gantt .gl,
+  .gantt .gr {
+    height: 44px;
+    line-height: 44px;
+  }
+  .gantt .gl a {
+    display: inline-block;
+    min-width: 44px;
+    height: 44px;
+  }
+  .gantt .gb {
+    top: 14px;
+  }
+  /* Three choices need more than a third of a tablet. */
+  .grid.g3:has(.seg) {
+    grid-template-columns: minmax(0, 1fr);
   }
   /* The name of the page gives way to the buttons beside it. */
   .topbar :is(.btn, .viewas) {
@@ -334,7 +398,7 @@ button.cb:disabled {
 }
 
 @media (min-width: 641px) and (max-width: 900px) {
-  .t tbody tr:has(.rowlink) td {
+  .t tbody tr:has(a, .rowlink) td {
     height: 44px;
   }
 }
@@ -345,7 +409,6 @@ button.cb:disabled {
   }
 
   .page-head .back {
-    min-height: 44px;
     margin-bottom: 0;
   }
 
@@ -400,7 +463,7 @@ button.cb:disabled {
   }
 
   /* In a card with something to tap, each line grows with what is in it. */
-  table.t tr:has(.btn, .inp, .sw) td {
+  table.t tr:has(.btn, .inp, .sw, td a:not(.rowlink)) td {
     height: auto;
     min-height: var(--row);
   }
@@ -450,6 +513,12 @@ button.cb:disabled {
   .ov .bb {
     flex: 1;
   }
+}
+
+/* What only a screen reader hears stands beside its cell. Without this it would stand outside the box that scrolls, and make
+   the whole page as wide as the table. */
+.scroll {
+  position: relative;
 }
 
 /* A long web address breaks where it must, instead of pushing the columns after it out of sight. */

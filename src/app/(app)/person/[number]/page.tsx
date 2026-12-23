@@ -42,6 +42,7 @@ export default async function PersonPage({ params, searchParams }: Props) {
         timeZone={me.time_zone}
         opensShots={me.rights.includes("screenshots.view")}
         mayDownload={me.rights.includes("reports.view")}
+        opensProfiles={me.rights.includes("profiles.view")}
       />
     </Suspense>
   );
@@ -54,6 +55,7 @@ type Asked = {
   timeZone: string;
   opensShots: boolean;
   mayDownload: boolean;
+  opensProfiles: boolean;
 };
 
 async function One({ number, timeZone, ...shown }: Asked) {

@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
-import { asRows, checksAddress, limitWords, shownOf, whyOf, type CheckLine } from "@/modules/work/checks";
+import { checksAddress, limitWords, shownOf, whyOf, type CheckLine } from "@/modules/work/checks";
+import { checkColumns } from "@/modules/reports/pages";
+import { wordsIn } from "./file-words";
 
 const line: CheckLine = {
   id: "c1",
@@ -35,15 +37,11 @@ test("each result says why it is there, and who decided", () => {
 });
 
 test("the file has a row for each result, on the clock of the reader", () => {
-  const rows = asRows(
-    [
-      line,
-      { ...line, to: null, app: null, tier: "stopped" },
-      { ...line, is_work_account: true, state: "accepted_once", decided_by: "Rahul Varma" },
-    ],
-    "Asia/Kolkata",
-    "Task",
-  );
+  const rows = wordsIn(checkColumns("Task", "Asia/Kolkata"), [
+    line,
+    { ...line, to: null, app: null, tier: "stopped" },
+    { ...line, is_work_account: true, state: "accepted_once", decided_by: "Rahul Varma" },
+  ]);
   expect(rows[0]).toEqual([
     "Person",
     "Task",
@@ -66,7 +64,7 @@ test("the file has a row for each result, on the clock of the reader", () => {
     "Not on any allowed list",
     "Open",
   ]);
-  expect(rows[2]!.slice(4, 6)).toEqual(["", ""]);
+  expect(rows[2]!.slice(4, 6)).toEqual(["—", "—"]);
   expect(rows[3]!.slice(5)).toEqual([
     "youtube.com (work account only)",
     "6",

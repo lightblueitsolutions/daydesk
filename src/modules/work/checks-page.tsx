@@ -6,12 +6,12 @@ import { useOptimistic, useState, useTransition } from "react";
 import { count } from "@/lib/formats";
 import { dayLabel, daysAfter } from "@/modules/activity/day";
 import { DayPicker } from "@/modules/activity/day-picker";
+import { DownloadButton } from "@/modules/reports/download";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { Chips } from "@/ui/chips";
 import { Figures } from "@/ui/figures";
 import { FormPopup, SelectField, TextField } from "@/ui/form";
-import { Icon } from "@/ui/icon";
 import { Badge, Tag } from "@/ui/marks";
 import { Panel } from "@/ui/page";
 import { Pager } from "@/ui/pager";
@@ -22,7 +22,6 @@ import { showToast } from "@/ui/toast";
 import { decideFlag, getLimits, saveLimits } from "./check-actions";
 import {
   checksAddress,
-  checksFile,
   decisionOf,
   limitWords,
   markOf,
@@ -57,10 +56,11 @@ export function ChecksHead({ look, found }: { look?: Look; found?: ChecksPage })
           {look && <DayPicker day={look.day} today={look.today} />}
           {found?.may_decide && <LimitsButton company={found} />}
           {look && found?.any && (
-            <a className="btn" href={checksFile(look)} download>
-              <Icon name="download" />
-              <span>Download</span>
-            </a>
+            <DownloadButton
+              name="day-checks"
+              title={`${task.One} vs activity`}
+              asked={{ day: look.day, show: look.show }}
+            />
           )}
         </>
       }

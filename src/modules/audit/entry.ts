@@ -110,18 +110,10 @@ export function detailOf({ detail, before, after }: Pick<AuditEntry, "detail" | 
 /** What the page and the file show of an entry. */
 export const entryRow = (entry: AuditEntry, words: Words, timeZone: string) => ({
   id: entry.id,
+  at: entry.at,
   when: momentOf(entry.at, timeZone),
   who: entry.via === "console" && entry.who === "DayDesk" ? "DayDesk support" : entry.who,
   what: entry.what,
   detail: detailOf(entry, words),
 });
 export type EntryRow = ReturnType<typeof entryRow>;
-
-/** A file for Excel. A cell that would start a formula gets an apostrophe, so that nothing typed into DayDesk runs. */
-export function asCsv(rows: string[][]) {
-  const cell = (text: string) => {
-    const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-    return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-  };
-  return `\uFEFF${rows.map((row) => `${row.map(cell).join(",")}\r\n`).join("")}`;
-}

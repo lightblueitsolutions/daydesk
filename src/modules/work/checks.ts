@@ -1,4 +1,3 @@
-import { momentOf } from "@/lib/dates";
 import type { Mark } from "@/ui/marks";
 
 /** What the task-vs-activity check found, as the database answers it. */
@@ -62,7 +61,6 @@ type Look = { day: string; show?: Shown; page?: number };
 const queryOf = ({ day, show = "open", page = 1 }: Look) =>
   new URLSearchParams({ day, ...(show !== "open" && { show }), ...(page > 1 && { page: `${page}` }) });
 export const checksAddress = (look: Look) => `/work-check?${queryOf(look)}`;
-export const checksFile = (look: Look) => `/work-check/download?${queryOf(look)}`;
 
 const reasons: Record<CheckLine["tier"], [string, Mark?]> = {
   not_allowed: ["Not on any allowed list", "danger"],
@@ -94,22 +92,6 @@ export function decisionOf({ state, tier, decided_by }: Pick<CheckLine, "state" 
   };
   return `${did[state]} by ${decided_by}`;
 }
-
-/** The rows of the file. `task` is what the customer calls one. */
-export const asRows = (lines: CheckLine[], timeZone: string, task: string) => [
-  ["Person", task, "Title", "From", "To", "App or website", "Minutes", "Why flagged", "Decision"],
-  ...lines.map((line) => [
-    line.who,
-    line.code,
-    line.title,
-    momentOf(line.from, timeZone),
-    line.to ? momentOf(line.to, timeZone) : "",
-    [line.app, line.is_work_account && "(work account only)"].filter(Boolean).join(" "),
-    `${line.minutes}`,
-    whyOf(line),
-    decisionOf(line),
-  ]),
-];
 
 /** A name, with the limits that differ from the company's. */
 export function limitWords({ name, long, short }: Limited) {

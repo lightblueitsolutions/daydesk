@@ -1,5 +1,6 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
+import { tooSmall } from "./phone";
 
 const phone = { width: 360, height: 740 };
 
@@ -486,20 +487,5 @@ for (const width of [360, 768]) {
     await visit(page, "/fixtures/teams");
     await page.getByRole("button", { name: "New team" }).click();
     expect(await tooSmall(page.getByRole("dialog"))).toEqual([]);
-  });
-}
-
-/** Lists every visible control whose tap area is under 44 x 44 px. Links inside a sentence don't count. */
-function tooSmall(place: Locator) {
-  return place.evaluate((root) => {
-    const small: string[] = [];
-    for (const control of root.querySelectorAll<HTMLElement>("a, button, input, select, textarea, summary, .sw")) {
-      if (!control.checkVisibility({ visibilityProperty: true }) || control.closest("p, .sw input")) continue;
-      const area = control.getBoundingClientRect();
-      const row = control.closest("tr")?.getBoundingClientRect();
-      const [width, height] = control.matches("tr a") && row ? [row.width, row.height] : [area.width, area.height];
-      if (width < 44 || height < 44) small.push(`${control.outerHTML.slice(0, 90)} ${width}x${height}`);
-    }
-    return small;
   });
 }

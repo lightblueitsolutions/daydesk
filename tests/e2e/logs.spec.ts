@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
 import { at, hash, newPc, picture, send, take, tell } from "./made-up-pc";
 import { newCustomer, signIn, sql } from "./people";

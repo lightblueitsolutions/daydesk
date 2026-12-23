@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { asCsv, detailOf } from "../../src/modules/audit/entry";
+import { detailOf } from "../../src/modules/audit/entry";
 import { ownWords, productWords } from "../../src/modules/words/words";
 
 const entry = (changes: Partial<Parameters<typeof detailOf>[0]>) => ({
@@ -48,14 +48,4 @@ test("what is only added or only removed shows without an arrow", () => {
     "Asha · Username: asha.v · Work login: yes",
   );
   expect(detailOf(entry({ after: { something_new: { a: 1 } } }), productWords)).toBe('Something new: {"a":1}');
-});
-
-test("the file opens in Excel and never runs what someone typed", () => {
-  const file = asCsv([
-    ["When", "Who"],
-    ["22 Dec", '=1+1,"x"'],
-    ["-2", "@a"],
-    ["+91", "plain"],
-  ]);
-  expect(file).toBe('\uFEFFWhen,Who\r\n22 Dec,"\'=1+1,""x"""\r\n\'-2,\'@a\r\n\'+91,plain\r\n');
 });

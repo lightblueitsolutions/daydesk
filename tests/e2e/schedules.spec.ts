@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
 import { newPc } from "./made-up-pc";
 import { as, press, toast } from "./office";

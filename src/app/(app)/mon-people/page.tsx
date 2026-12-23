@@ -37,12 +37,12 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
         }
       />
       <Suspense key={day} fallback={<LoadingState />}>
-        <List day={day} today={today} find={find} page={page} />
+        <List day={day} today={today} find={find} page={page} opensUsers={me.rights.includes("masters.view")} />
       </Suspense>
     </>
   );
 }
 
-async function List(asked: { day: string; today: string; find: string; page: number }) {
+async function List(asked: { day: string; today: string; find: string; page: number; opensUsers: boolean }) {
   return <PeopleList {...await getPeople(asked.day, asked.find, asked.page)} {...asked} />;
 }
