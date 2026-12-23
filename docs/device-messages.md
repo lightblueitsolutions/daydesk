@@ -62,7 +62,7 @@ For an account: `record` (false: capture nothing there), `mode` (`interactive` s
 | `type` | `web`, `word`, `idle`, `hours`, `usb`, `signin` or `clip`, see the next table |
 | `during`, `outside` | Working hours, as a list of `days` (Monday is 1), `from` and `to` (`HH:MM`). The rule counts only inside one of them, or only outside all of them. When `to` is earlier than `from`, they end on the next day |
 | `days` | The rule counts only on these days |
-| `zone` | The time zone of `during`, `outside`, `days` and of the hours of an `hours` rule, such as `Asia/Kolkata` |
+| `zone` | The time zone of `during`, `outside`, `days`, of the hours of an `hours` rule and of the midnight at which a block ends, such as `Asia/Kolkata` |
 | `until` | The moment at which the rule is over |
 | `noTimer` | The rule counts only while the last check-in said `timerRunning: false` |
 | `whenApp` | The rule counts only while this is in front: `sites` or `app`, as for `web` |
@@ -88,16 +88,19 @@ A rule that has fired fires again only after what it watches for was over. Nothi
 
 ### Blocking a site or an app
 
-A `web` rule with `block: true` keeps its sites or its app closed on this PC, in both modes, also without internet:
+A `web` rule with `block: true` keeps its sites or its app closed, in both modes, also without internet:
 
-- With `minutes: 0` they never open. With more minutes they are closed when the rule fires, and stay closed until midnight by the PC's own clock. When a condition of the rule no longer holds, or the rule goes, they open again.
+- **When.** With `minutes: 0` they never open. With more minutes they are closed when the rule fires, and stay closed until midnight in `zone`, by the corrected time. When a condition of the rule no longer holds, or the rule goes, they open again at once.
+- **Where.** Only in the Windows account that the rule is for, by acting on the browser or the app that is open. Never with a setting of the whole PC, such as its hosts file, its firewall or a browser's policies: others use the same PC, and nothing may stay behind when the rule goes, the program stops or it is removed.
 - **A site, `interactive`:** the tab goes to `/blocked?site=` with the name of the site, at the same address as these messages (`https://monitor.daydesk.in/blocked?site=movies.example`). It says that the company blocks the site, and names DayDesk. Without internet the program shows a page of its own with the same words.
-- **An app, `interactive`:** it is closed, and a small window says "This app is blocked by your company." and names DayDesk.
-- **`background`:** the site doesn't open, or the app is closed, and nothing is shown.
-- DayDesk's own sites and program, and the parts of Windows itself (such as its desktop, Settings and Task Manager), are never blocked, whatever a rule says. An app is asked to close first, so that its own question about unsaved work can be answered.
-- Some browsers can't be held back, and some don't tell which site is open. The program never loosens the security of a browser or of Windows for this. It lets the site open and says so in `ruleFires`; then the site tells people at once.
+- **An app, `interactive`:** it is asked to close, and a small window says "This app is blocked by your company." and names DayDesk.
+- **`background`:** the site doesn't open, or the app is asked to close, and nothing is shown.
+- **An app is never ended by force,** because work could be lost. It gets the same request as from the X of its window, so its own question about unsaved work can be answered. When it is still open after 60 seconds, that is `failed`, and the program asks again only when the app comes to the front again. Only apps with a window of their own count, never services.
+- **Never blocked,** whatever a rule says: DayDesk's own sites and program, and the parts of Windows itself (such as its desktop, Settings, Task Manager and sign-in).
+- **What can't be held back.** Some browsers can't, and some don't tell which site is open. The program never weakens the security of a browser or of Windows for this. The site then opens, `ruleFires` says so, and people are told at once.
+- **Private time.** What is blocked stays blocked: the program compares the name of the site or app in memory, and keeps and sends nothing of it, not even that it was tried. A rule with minutes doesn't count them then.
 
-Each try is one of the `ruleFires`, at most one a minute for a site or an app, and its `block` says how it went.
+Each try is one of the `ruleFires`, at most one a minute for each rule, and its `block` says how it went.
 
 ### Commands in the reply
 
@@ -255,7 +258,9 @@ The program does its part at once, also without internet, and says so in the nex
 | `account` | The fingerprint of the account in use |
 | `at` | When it fired |
 | `what` | For `web` the site or the app that it was, for `usb` the device. Left out otherwise: a word that was seen or copied is never sent |
-| `block` | Only for a rule with `block`. `done`: it didn't open, or was closed now. `again`: it was closed before by a rule with minutes, and was tried again. `failed`: it couldn't be blocked, so it is open. `unseen`: a browser that doesn't tell which site is open, or a VPN, came to the front. Then `what` is the name of that app, and one is enough until it was closed |
+| `block` | For each firing of a rule with `block`. `done`: it didn't open, or was closed now. `again`: a rule with minutes closed it before, and it was tried again. `failed`: it couldn't be blocked, so it is open. `unseen`: see below. Without it the site takes the firing for `failed` |
+
+**`unseen`** is for a rule with `block` and `sites`, never for one about an app. It says that a browser that doesn't tell which site is open came to the front, or a VPN app from the program's own short list. That list has well-known VPNs for home use, not the ones that companies use for work, nor the one of Windows. `what` is then the app's name as people know it, at most 60 characters, never the title of its window. It is sent once until that app was closed, and for the first such rule only.
 
 At most 100 in a batch, and 300 an hour from one PC. After that the whole batch gets 429, so send them in a batch without anything else: then only they wait. The site refuses one that can't be right: the rule doesn't cover that person, it was off or over, or it was Private time. Several within 10 minutes are one alert.
 
