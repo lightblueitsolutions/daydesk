@@ -72,6 +72,9 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 |---|---|---|
 | 23 December 2026 | 0.1.2 | The installer from Download installer opened on the PC and joined the live site with its company code within 2 minutes. The notice was confirmed once and is on record. Activity, screenshots, a recording and a live view each arrived. |
 | 24 December 2026 | 0.1.5 | A newer installer over an older one: the same PC, key, person and notice, no second PC, no stop reported, and it went on recording. |
+| 24 December 2026 | 0.1.5 | Key presses: 804 in 7 minutes, in line with the text that was entered. An exact count of 1,000 is still to be done. |
+| 24 December 2026 | 0.1.5 | Live view: moving video on another computer, and it ended when the viewer closed it. |
+| 24 December 2026 | 0.1.5 | A rule that blocks a website: DayDesk's page showed within 40 seconds of saving the rule, with one alert. Switched off, the site opened again within about a minute. |
 
 ## Still to be tested on a real PC
 
@@ -148,7 +151,6 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 - M16: after 6 minutes without input the idle question comes when the person is back, never over a locked screen and never after Private time. The answer shows on their day.
 - M16: in Background mode none of these windows appears, and the monitoring notice was still shown once.
 - M16: a PC that is pulled from the network in work hours raises "PC silent" after 15 minutes, and none when it is shut down after the shift.
-- M17: a rule that is saved on the site works on the PC within a minute, and one that is switched off stops as fast.
 - M17: a site used for the rule's minutes gives a picture, a clip and an alert. A shorter visit gives none, and neither does the same site during Private time.
 - M17: a word on the screen fires its rule within 5 minutes, and its clip shows the half minute before. The word itself is in no alert, email or notification.
 - M17: the warning shows over a full-screen window, "This is for work" reaches the alert, and in Background mode no warning shows.
