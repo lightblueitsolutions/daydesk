@@ -12,10 +12,19 @@
   },
   "checkIn": {
     "request": { "settingsVersion": 0, "programVersion": "0.1.0", "pcClock": "2026-12-22T11:52:00.1234567+05:30" },
-    "reply": { "serverTime": "2026-12-22T06:10:00.123456+00:00", "settings": { "version": 1, "record": false } },
-    "replyWhenNothingChanged": { "serverTime": "2026-12-22T06:11:00.123456+00:00", "settings": null },
+    "reply": {
+      "serverTime": "2026-12-22T06:10:00.123456+00:00",
+      "wakeChannel": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+      "settings": { "version": 1, "record": false }
+    },
+    "replyWhenNothingChanged": {
+      "serverTime": "2026-12-22T06:11:00.123456+00:00",
+      "wakeChannel": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+      "settings": null
+    },
     "replyWithAnUpdate": {
       "serverTime": "2026-12-22T06:12:00.123456+00:00",
+      "wakeChannel": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
       "settings": null,
       "commands": [
         {

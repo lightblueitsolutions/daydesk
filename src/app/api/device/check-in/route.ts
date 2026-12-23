@@ -1,4 +1,11 @@
+import { relayServers } from "@/lib/relay";
 import { deviceEntrance, text } from "@/modules/devices/entrance";
+
+type Command = { name: string; offer?: string };
+
+/** The PC gets a password of its own for the relay, with an offer that it hasn't answered yet. */
+const withRelay = async (command: Command) =>
+  command.name === "live_start" && command.offer ? { ...command, servers: await relayServers() } : command;
 
 /** Each minute a PC says it is on. It gets server time, and its settings when they changed. */
 export const POST = deviceEntrance({
@@ -10,9 +17,12 @@ export const POST = deviceEntrance({
     pc_clock: message.pcClock,
     account: message.account,
   }),
-  reply: (result) => ({
+  reply: async (result) => ({
     serverTime: result.server_time,
+    wakeChannel: result.wake_channel,
     settings: result.settings,
-    ...(result.commands !== undefined && { commands: result.commands }),
+    ...(result.commands !== undefined && {
+      commands: await Promise.all((result.commands as Command[]).map(withRelay)),
+    }),
   }),
 });

@@ -46,10 +46,12 @@ export function deviceEntrance(entrance: {
     | "device_upload_batch"
     | "device_upload_link"
     | "device_clip_link"
-    | "device_media_done";
+    | "device_media_done"
+    | "device_live_answer"
+    | "device_live_pictures";
   needsKey: boolean;
   values: (message: Values) => Values;
-  reply: (result: Values, message: Values) => Values;
+  reply: (result: Values, message: Values) => Values | Promise<Values>;
   /** False while something that it needs isn't set up. The program then keeps everything and tries again later. */
   isReady?: () => boolean;
 }) {
@@ -74,7 +76,7 @@ export function deviceEntrance(entrance: {
       cache: "no-store",
       signal: AbortSignal.timeout(20_000),
     });
-    if (result.ok) return answer(200, entrance.reply((await result.json()) as Values, message));
+    if (result.ok) return answer(200, await entrance.reply((await result.json()) as Values, message));
 
     const problem = (await result.json().catch(() => ({}))) as { code?: string; message?: string };
     const refused = problem.code === "P0001" ? REFUSALS[problem.message ?? ""] : undefined;

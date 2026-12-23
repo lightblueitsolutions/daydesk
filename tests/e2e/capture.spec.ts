@@ -89,3 +89,19 @@ test("One PC says how often screenshots are taken, and why", async ({ page }) =>
   await page.goto("/pc-PC-015");
   await expect(facts).toContainText("15 min (Warehouse)");
 });
+
+test("an Admin switches the sound of live view on, and others only read it", async ({ page }) => {
+  const customer = await newCustomer();
+  const admin = await customer.add("admin", { firstName: "Divya" });
+  const manager = await customer.add("manager", { firstName: "Meera" });
+  await openAs(page, admin.username);
+  const sound = page.getByRole("switch", { name: "Live view sound" });
+  await expect(sound).not.toBeChecked();
+  await page.locator("label.sw").click();
+  await expect(toast(page)).toHaveText("Live view sound switched on");
+  await expect(sound).toBeChecked();
+
+  await openAs(page, manager.username);
+  await expect(page.locator(".setrow", { hasText: "PC speaker sound in live view" })).toContainText("On");
+  await expect(sound).toHaveCount(0);
+});
