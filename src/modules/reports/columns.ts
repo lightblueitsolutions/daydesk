@@ -2,6 +2,7 @@ import { momentOf, timeOf } from "@/lib/dates";
 import type { Cell } from "@/lib/files/cell";
 import { count as countWords, day as dayWords, duration, grouped, money } from "@/lib/formats";
 import { clickRate, productiveShare, typingSpeed, type Input } from "@/modules/activity/day";
+import { alertName } from "@/modules/alerts/alerts";
 import { statusWords, type Status } from "@/modules/overview/overview";
 import { eventWords, type Usb } from "@/modules/pc-logs/logs";
 import { hardwareWords, usedAs, type Hardware, type Pc } from "@/modules/pcs/pc";
@@ -13,7 +14,6 @@ import { decisionOf, markOf, whyOf, type CheckLine } from "@/modules/work/checks
 import { estimateOf, sheetStates, type SheetState } from "@/modules/work/reconcile";
 import { minutesToHours } from "@/modules/work/work";
 import type { Mark } from "@/ui/marks";
-import { alertNames } from "./alerts";
 import { periodWords, type Answer, type ReportName } from "./reports";
 
 /** What stands in one place of a report. A mark makes it a badge on the page. */
@@ -303,7 +303,7 @@ export function columnsOf(name: ReportName, answer: Answer, words: Words): AnyCo
     }
     case "alerts":
       return table<Alert>(
-        { head: "Alert", cell: ({ type }) => text(alertNames(words)[type] ?? type.replaceAll("_", " ")) },
+        { head: "Alert", cell: ({ type }) => text(alertName(type, words)) },
         personColumn,
         ...place,
         { head: "Times", number: true, cell: ({ times }) => count(times) },

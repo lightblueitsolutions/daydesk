@@ -209,6 +209,13 @@ const emails: [string, string, object, string, string[]][] = [
     ["Friday is missing"],
   ],
   [
+    "dispute_decided",
+    "dispute.decided",
+    { type: "long_idle", at, zone: "Asia/Kolkata", detail: { minutes: 40, limit: 30 }, state: "accepted" },
+    "Your dispute was accepted",
+    ["Your dispute about Long idle was accepted. Idle for 40 minutes (limit 30)."],
+  ],
+  [
     "mentioned",
     "comment.mentioned",
     { code: "P001-TSK-004", by: "Nikhil Das", words: "please check\nthis" },
@@ -219,8 +226,16 @@ const emails: [string, string, object, string, string[]][] = [
     "over_budget",
     "project.over_budget",
     { code: "P002", name: "Diwali", budget_min: null, budget_amount: 50000, currency: "INR" },
-    "P002 Diwali is over its budget",
-    ["₹50,000"],
+    "P002 Diwali: all of ₹50,000 is used",
+    ["all of ₹50,000 is used"],
+  ],
+  // The company wants to hear it earlier.
+  [
+    "over_budget",
+    "project.over_budget",
+    { code: "P002", name: "Diwali", budget_min: 600, budget_amount: null, currency: "INR", percent: 80 },
+    "P002 Diwali: 80% of 10h is used",
+    ["80% of 10h is used"],
   ],
 ];
 

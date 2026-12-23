@@ -137,6 +137,26 @@ import { UninstallHead, UninstallList } from "@/modules/uninstall/page";
 import type { UninstallRequests } from "@/modules/uninstall/uninstall";
 import { productWords } from "@/modules/words/words";
 import { demoDeliveries } from "../messages";
+import { MyAlerts, MyAlertsHead } from "@/modules/alerts/mine";
+import { Alerts, AlertsHead } from "@/modules/alerts/page";
+import { AlertRules } from "@/modules/alerts/rules";
+import type { AlertRulesPage, AlertsPage, AlertTab, MyAlert } from "@/modules/alerts/alerts";
+import {
+  demoAlertRules,
+  demoAlerts,
+  demoDisputes,
+  demoMyAlerts,
+  noAlerts,
+  oddDisputes,
+  oddMyAlerts,
+  oneAlert,
+  oneDisputed,
+  oneOfAPc,
+  oneResolved,
+  oneToRead,
+  readAlertRules,
+  silencedAlerts,
+} from "../alerts";
 import { demoUninstalls, myUninstalls, noUninstalls, oddUninstalls } from "../uninstall";
 import { Shots } from "@/modules/screenshots/page";
 import type { ShotsDay } from "@/modules/screenshots/shots";
@@ -462,6 +482,36 @@ const uninstall = (page: ReactNode): Scene => ({
       {page}
     </>
   ),
+});
+const alertsScene = (page: ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "Alerts", link: "/mon-alerts" },
+  page,
+});
+const alertList = (found: AlertsPage, tab: AlertTab = "new") =>
+  alertsScene(
+    <>
+      <AlertsHead page={found} />
+      <Alerts {...found} tab={tab} page={1} when={demoNow} />
+    </>,
+  );
+const myAlerts = (alerts: MyAlert[]): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "My alerts and disputes", link: "/me-alerts" },
+  page: (
+    <>
+      <MyAlertsHead />
+      <MyAlerts found={alerts.length} alerts={alerts} page={1} when={demoNow} />
+    </>
+  ),
+});
+const alertRules = (rules: AlertRulesPage, maySetNotifications = true): Scene => ({
+  module: "mon",
+  menu: "settings",
+  place: { trail: ["Settings", "Rule Settings", "Monitoring"], title: "Alert Rules", link: "/mon-alertrules" },
+  page: <AlertRules {...rules} maySetNotifications={maySetNotifications} />,
 });
 const uninstallList = (requests: UninstallRequests, mayApprove = true) =>
   uninstall(<UninstallList {...requests} page={1} when={demoNow} mayApprove={mayApprove} />);
@@ -915,6 +965,28 @@ const scenes: Record<string, Scene> = {
   "live-asks": liveWall(demoWall, <One asks failed pc={demoFour[0]!} link={small} />),
   "live-screens": liveWall(demoWall, <One screen={0} pc={demoFour[1]!} link={small} />),
   "live-four": liveWall(demoWall, <Four pcs={demoFour} link={small} />),
+  alerts: alertList(demoAlerts),
+  "alerts-silenced": alertList(silencedAlerts),
+  "alerts-disputes": alertList(demoDisputes, "disputes"),
+  "alerts-disputes-odd": alertList(oddDisputes, "disputes"),
+  "alerts-empty": alertList(noAlerts),
+  "alerts-none-here": alertList({ ...demoAlerts, alerts: [] }, "resolved"),
+  "alerts-loading": alertsScene(
+    <>
+      <AlertsHead />
+      <LoadingState />
+    </>,
+  ),
+  "alerts-one": alertList(oneAlert),
+  "alerts-one-pc": alertList(oneOfAPc),
+  "alerts-one-disputed": alertList(oneDisputed),
+  "alerts-one-resolved": alertList(oneResolved),
+  "alerts-one-read": alertList(oneToRead),
+  "my-alerts": myAlerts(demoMyAlerts),
+  "my-alerts-odd": myAlerts(oddMyAlerts),
+  "my-alerts-empty": myAlerts([]),
+  "alert-rules": alertRules(demoAlertRules),
+  "alert-rules-read": alertRules(readAlertRules, false),
   uninstall: uninstallList(demoUninstalls),
   "uninstall-mine": uninstallList(myUninstalls),
   "uninstall-odd": uninstallList(oddUninstalls, false),

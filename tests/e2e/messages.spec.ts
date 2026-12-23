@@ -202,7 +202,7 @@ test("an Admin rewords a message and switches channels, and everyone gets those 
 test("Notifications says who hears about each alert, and each person chooses their own emails", async ({ browser }) => {
   const { admin, manager, employee } = await office();
   const page = await as(browser, admin, "/set-notifications");
-  await expect(page.locator("tbody tr").first()).toContainText("Failed PC sign-ins");
+  await expect(page.locator("tbody tr").first()).toContainText("Late login");
   await expect(page.getByRole("row", { name: /Over break/ })).toContainText("Manager");
   await expectEasyToUse(page, "Notifications");
   await flip(choice(page, "Over break"));

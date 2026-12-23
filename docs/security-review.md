@@ -89,6 +89,11 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `checklist`, `checklist_tick` | With `masters.manage`: the set-up steps |
 | `messages_page`, `channel_switch`, `template_message_save`, `template_message_reset`, `deliveries_page` | Template Master, with `masters.manage`. Security messages, invitations, codes and payment reminders can't be switched off by email. The email about 3 wrong passwords also needs `company.manage`, as on Security and sign-in. Whoever may not see money doesn't see messages about budgets in the log. Words may hold only the placeholders of their event, and are sent as plain text. Changes are written to the audit trail |
 | `notifications_page`, `work_push_save`, `alert_rule_switch` | The first two with `company.manage`, switching an alert on or off with `rules.manage`. Written to the audit trail |
+| `alerts_page`, `alert_counts` | The alerts and disputes of those whom the caller sees, with `alerts.view`. Nobody sees an alert or a dispute about themselves here. An alert about a PC alone goes by its place. One about a budget's money is only for those who see clients |
+| `alert_review`, `dispute_decide` | With `alerts.decide`, for an alert that the caller sees. A disputed alert is decided, not marked as resolved, and only once. Written to the audit trail |
+| `alerts_silence_today`, `alerts_silence_undo` | With `alerts.decide`, for a location that the caller sees, until midnight there. Only late, silent and idle alerts are held back. Written to the audit trail |
+| `alert_rules_page`, `alert_rule_save` | Seeing the rules needs `rules.view`, changing them `rules.manage`, which only Admin and Super Admin can have. Only known roles, ways and limits are taken. Written to the audit trail |
+| `my_alerts`, `dispute_open` | The caller's own alerts, and saying once of each that it is wrong. Only in Interactive mode |
 | `my_notifications`, `notification_save` | The caller's own choices |
 | `push_allow`, `push_remove`, `push_here` | The caller's own browser. Twenty browsers for each person at most. Someone who signs in on a browser that another person used takes it over, so nobody gets the messages of the one before |
 | `audit_list`, `audit_download` | With `audit.view` and `audit.export`. A download is written to the audit trail before the file leaves |
@@ -123,6 +128,8 @@ For the second step it also runs `two_factor_send`, `two_factor_code_use`, `two_
 The console's functions are here too: `console_...`, `customer_...`, `invoice_add`, `payment_record`, `prices_save`, `seats_decide`, `banner_...` and `rollout_...`. The next section says what they check.
 
 `messages_take` hands the waiting messages to the scheduler's tick, each with today's address or browsers, `message_done` says how it went, and `message_direct` and `message_note` do the same for a code that someone waits for. Only someone who is still active gets one. A browser gets messages only while the sign-in that allowed them is open. A message to a made-up `.example` address never leaves. The delivery log has the event, the person and the result, never the words.
+
+A PC shows alerts only to the Interactive person who is at it, and only their own. `app.shown_to` decides that at the moment of the check-in, from the Windows account in front, so a private account and a Shared PC get nothing. Activity on someone's own PC counts as theirs in every Windows account, so while a second account is in use there nothing is shown at all. A dispute or an answer to the idle question that a PC sends counts as that same person's. What a PC may send of them is limited in number and length.
 
 `screenshot_blurred` puts a blurred copy in the place of a screenshot, once, and writes the reason to the audit trail. Only the server may call it, so nobody can put another picture there. `files_to_delete` and `files_deleted` tell the scheduler's tick which files nothing points to any more, and take them off the list. Only that tick and the blur use the key that can delete files.
 

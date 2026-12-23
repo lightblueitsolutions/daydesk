@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "./button";
 
@@ -77,7 +77,18 @@ export function Popup({ title, note, wide, onClose, children }: DialogProps) {
   );
 }
 
-export function SidePanel({ title, onClose, children }: DialogProps) {
+const never = () => () => {};
+/** An address can open a side panel right away. It comes when the page is in the browser, because it is drawn at its end. */
+export function SidePanel(props: DialogProps) {
+  const inBrowser = useSyncExternalStore(
+    never,
+    () => true,
+    () => false,
+  );
+  return inBrowser && <OpenPanel {...props} />;
+}
+
+function OpenPanel({ title, onClose, children }: DialogProps) {
   return createPortal(
     <dialog className="drawer on" aria-label={title} {...useOpenDialog(onClose)}>
       <div className="dh">
