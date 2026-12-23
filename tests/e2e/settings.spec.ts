@@ -47,6 +47,7 @@ test.describe("Settings", () => {
       "Role Master",
       "Terminology Master",
       "Teams",
+      "Fields, Task Types and Skills",
       "Security and Sign-in",
       "Capture Settings",
       "Audit Trail",
@@ -63,7 +64,13 @@ test.describe("Settings", () => {
     await expect(page.getByText("No setting matches.")).toBeVisible();
 
     await openAs(page, "manager", "/set-home", customer);
-    await expect(cards.locator("b")).toHaveText(["Location Master", "User Master", "Teams", "Capture Settings"]);
+    await expect(cards.locator("b")).toHaveText([
+      "Location Master",
+      "User Master",
+      "Teams",
+      "Fields, Task Types and Skills",
+      "Capture Settings",
+    ]);
     for (const closed of ["/set-org", "/set-roles", "/set-terms", "/set-security"]) {
       await page.goto(closed);
       await expect(page).toHaveURL("/set-home");

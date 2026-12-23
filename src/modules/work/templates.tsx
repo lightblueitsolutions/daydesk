@@ -55,7 +55,11 @@ export function TemplateList({ page, choices }: { page: TemplatesPage; choices: 
             { head: "Name", cell: (one) => one.name },
             { head: "Boards", cell: (one) => one.boards, number: true },
             { head: task.Many, cell: (one) => one.tasks, number: true },
-            { head: "Default roles", cell: (one) => one.jobs.join(", ") || "—", wrap: true },
+            {
+              head: "Default roles",
+              // As high as the other rows when it fits on one line.
+              cell: (one) => <span style={{ whiteSpace: "normal" }}>{one.jobs.join(", ") || "—"}</span>,
+            },
             { head: "From", cell: (one) => one.from ?? <Tag accent>Starter library</Tag> },
             ...(page.may_use || page.may_edit
               ? [
