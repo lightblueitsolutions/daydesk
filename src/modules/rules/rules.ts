@@ -137,11 +137,14 @@ export type Rule = RuleWords & {
   type: RuleType;
   is_on: boolean;
   state: "active" | "off" | "expired";
+};
+export type ListedRule = Rule & {
+  people: number;
+  /** The last time that the reader may know of. It is never about themselves. */
   last_fired_at: string | null;
-  /** Nothing when it was a PC, or someone the reader doesn't see. */
+  /** Nothing when it was a PC. */
   last_fired_for: string | null;
 };
-export type ListedRule = Rule & { people: number };
 export type RulesPage = {
   may_change: boolean;
   figures: { active: number; not_active: number; waiting: number; waiting_pcs: string[] };

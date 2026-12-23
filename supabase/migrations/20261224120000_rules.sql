@@ -21,24 +21,22 @@ create table public.rules (
   actions jsonb not null check (actions <> '{}'),
   is_on boolean not null default true,
   changed_at timestamptz not null default now(),
+  active_since timestamptz not null default now(),
   worded_at timestamptz,
-  last_fired_at timestamptz,
-  last_fired_for uuid,
   deleted_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (entity_id, id),
   unique (entity_id, sequence),
   foreign key (entity_id, scope_set_id) references public.scope_sets (entity_id, id),
-  foreign key (entity_id, last_fired_for) references public.users (entity_id, id),
   check ((valid_mode = 'until') = (valid_until is not null)),
   check ((valid_mode = 'while') = (conditions <> '{}'))
 );
 comment on column public.rules.changed_at is 'When a PC has to hear of it again. Firing changes nothing for a PC.';
+comment on column public.rules.active_since is 'Since when it has watched for this, for these people. A new name or another action changes nothing here.';
 comment on column public.rules.worded_at is 'When someone saved the words of its message for the first time. Until then Template Master marks it New.';
 comment on column public.rules.deleted_at is 'A rule that is gone keeps its row, so that its alerts and screenshots still know its name.';
 create index rules_scope on public.rules (entity_id, scope_set_id);
-create index rules_fired_for on public.rules (entity_id, last_fired_for);
 create trigger touch before update on public.rules for each row execute function app.touch();
 
 create table public.email_recipients (
@@ -91,6 +89,9 @@ declare
 begin
   if words ~* '^category:' then
     return (select 'Category: ' || c.name from app.site_categories c where lower(c.name) = lower(trim(substr(words, 10))));
+  elsif words ~* '.\.exe$' then
+    -- The name of a program's file looks like a site's.
+    return left(words, -4);
   end if;
   host := regexp_replace(regexp_replace(lower(words), '^[a-z]+://', ''), '^www\.', '');
   host := regexp_replace(host, '[/:?#].*$', '');
@@ -422,7 +423,7 @@ language plpgsql set search_path = '' as $$
 declare
   found_rule public.rules;
 begin
-  select r.* into found_rule from public.rules r where r.entity_id = me.entity_id and r.id = rule and r.deleted_at is null for update;
+  select r.* into found_rule from public.rules r where r.entity_id = me.entity_id and r.id = rule and r.deleted_at is null for no key update;
   if found_rule.id is null then
     raise exception 'not_found';
   end if;
@@ -437,6 +438,8 @@ declare
   now_is public.rules;
   was_facts jsonb;
   facts jsonb;
+  -- What it does and what it is called, not what it watches for.
+  said constant text[] := '{name,actions,emails_to,outside_addresses}';
   picked public.scope_items[];
   people record;
   line record;
@@ -499,7 +502,8 @@ begin
 
   facts := app.rule_facts(now_is);
   if facts is distinct from was_facts then
-    update public.rules r set changed_at = now() where r.id = now_is.id;
+    update public.rules r set changed_at = now(), active_since = case when (facts - said) is distinct from (was_facts - said) then now()
+      else r.active_since end where r.id = now_is.id;
     perform app.write_audit(me.entity_id, me.id, case when was.id is null then 'Rule created' else 'Rule changed' end, 'rule', now_is.id,
       case when was.id is not null then app.only_changes(was_facts, facts) end,
       case when was.id is not null then app.only_changes(facts, was_facts) else facts end, now_is.name);
@@ -525,7 +529,7 @@ begin
   if was.is_on = rule_toggle.is_on then
     return;
   end if;
-  update public.rules r set is_on = rule_toggle.is_on, changed_at = now() where r.id = was.id;
+  update public.rules r set is_on = rule_toggle.is_on, changed_at = now(), active_since = case when rule_toggle.is_on then now() else r.active_since end where r.id = was.id;
   perform app.write_audit(me.entity_id, me.id, 'Rule changed', 'rule', was.id, null, null, was.name || case when rule_toggle.is_on then ' on' else ' off' end);
 end $$;
 
@@ -541,56 +545,7 @@ begin
   delete from public.message_templates t where t.entity_id = me.entity_id and t.event = 'rule.' || was.number;
 end $$;
 
------------------------------------------------------------------------------------------------------------- 6. the two pages
-
-create function app.rule_line(r public.rules) returns jsonb
-language sql stable set search_path = '' as $$
-  select jsonb_build_object('id', r.id, 'number', r.number, 'name', r.name, 'type', r.type, 'trigger', r.trigger, 'valid_mode', r.valid_mode,
-    'valid_until', r.valid_until, 'conditions', r.conditions, 'is_on', r.is_on, 'state', app.rule_state(r), 'last_fired_at', r.last_fired_at,
-    'last_fired_for', (select app.full_name(u) from public.users u where u.id = r.last_fired_for),
-    'actions', r.actions
-      || case when r.actions ? 'push_users' then jsonb_build_object('push_users', (
-        select coalesce(jsonb_agg(jsonb_build_object('id', u.id, 'name', app.full_name(u)) order by u.first_name, u.last_name, u.id), '[]')
-        from public.users u where u.entity_id = r.entity_id and r.actions -> 'push_users' ? u.id::text)) else '{}' end
-      || case when r.actions ? 'email_to' then (
-        select jsonb_build_object('email_to', jsonb_build_object(
-          'users', coalesce(jsonb_agg(jsonb_build_object('id', u.id, 'name', app.full_name(u), 'email', l.email) order by u.first_name, u.last_name, u.id)
-            filter (where u.id is not null), '[]'),
-          'addresses', coalesce(jsonb_agg(e.outside_email order by e.outside_email) filter (where e.outside_email is not null), '[]')))
-        from public.email_recipients e left join public.users u on u.id = e.user_id left join public.user_logins l on l.user_id = u.id
-        where e.entity_id = r.entity_id and e.rule_id = r.id) else '{}' end,
-    'scope', (select coalesce(jsonb_agg(jsonb_build_object('side', i.side, 'kind', i.kind, 'target_id', i.target_id,
-        'location_ids', i.location_ids, 'places', case when seen then app.item_places(i) end,
-        'label', case when seen then app.item_words(i) end) order by i.created_at), '[]')
-      from unnest(app.items_of(r)) i, lateral (select case i.kind
-          when 'location' then i.target_id = any ((select app.my_location_ids())::uuid[])
-          when 'team' then i.target_id = any ((select app.my_team_ids())::uuid[])
-          when 'person' then i.target_id = any ((select app.my_person_ids())::uuid[])
-          when 'area' then i.target_id = any ((select app.my_area_ids())::uuid[])
-          when 'same_area' then i.location_ids <@ (select app.my_location_ids())::uuid[] end) one (seen)));
-$$;
-
-create function public.rules_page() returns jsonb
-language plpgsql stable security definer set search_path = '' as $$
-declare
-  me constant public.users := app.need_right('rules.view');
-  waiting text[];
-begin
-  waiting := array(select distinct p.number from public.rules r
-      cross join lateral (select app.items_of(r) as items offset 0) i
-      cross join lateral app.scope_pcs(me.entity_id, i.items, app.scope_people(me.entity_id, i.items, true)) p
-    where r.entity_id = me.entity_id and p.last_seen_at < r.changed_at
-      -- A new PC, and one that comes back, hears of everything at its first check-in.
-      and r.changed_at > now() - interval '30 days' order by p.number);
-  return jsonb_build_object(
-    'may_change', app.can('rules.manage'),
-    'figures', (select jsonb_build_object('active', count(*) filter (where s.state = 'active'), 'not_active', count(*) filter (where s.state <> 'active'),
-        'waiting', cardinality(waiting), 'waiting_pcs', to_jsonb(waiting[1:3]))
-      from public.rules r cross join lateral (select app.rule_state(r) as state) s where r.entity_id = me.entity_id and r.deleted_at is null),
-    'rules', (select coalesce(jsonb_agg(app.rule_line(r) || jsonb_build_object('people', c.people) order by r.sequence desc), '[]')
-      from public.rules r cross join lateral (select cardinality(app.scope_people(me.entity_id, app.items_of(r), true)) as people) c
-      where r.entity_id = me.entity_id and r.deleted_at is null));
-end $$;
+------------------------------------------------------------------------------------------------------------ 6. one rule
 
 /* One rule with what its page needs. Without a number: what the page for a new one needs. */
 create function public.rule_page(number text default null) returns jsonb
@@ -742,7 +697,7 @@ begin
     'would_have_fired', case when checked is not null then app.would_have_fired(me.entity_id, people, pcs, rule_preview.type, checked) end);
 end $$;
 
-revoke execute on function public.rule_save(uuid, jsonb), public.rule_toggle(uuid, boolean), public.rule_delete(uuid), public.rules_page(),
+revoke execute on function public.rule_save(uuid, jsonb), public.rule_toggle(uuid, boolean), public.rule_delete(uuid),
   public.rule_page(text), public.email_people(text, uuid[]), public.rule_preview(text, jsonb, jsonb), public.scope_preview(jsonb, boolean) from public;
-grant execute on function public.rule_save(uuid, jsonb), public.rule_toggle(uuid, boolean), public.rule_delete(uuid), public.rules_page(),
+grant execute on function public.rule_save(uuid, jsonb), public.rule_toggle(uuid, boolean), public.rule_delete(uuid),
   public.rule_page(text), public.email_people(text, uuid[]), public.rule_preview(text, jsonb, jsonb), public.scope_preview(jsonb, boolean) to authenticated;

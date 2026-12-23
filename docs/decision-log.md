@@ -617,10 +617,14 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M17 | A site or an app counts for minutes in a row. A pause under 30 seconds doesn't break it | "For at least 2 minutes" is one sitting | Adding up the day |
 | 2026-12-23 | M17 | A finish is judged early 10 minutes after the shift's end, and taken back when data that comes later says otherwise | A PC sends its data every 5 minutes | Judging at midnight |
 | 2026-12-23 | M17 | A rule about Private time takes no picture and no clip | DC-3: nothing is captured during Private time | Taking one when it ends |
-| 2026-12-23 | M17 | An address outside DayDesk gets emails only. People of the company also have it in their bell | There is no bell without a sign-in | No outside addresses |
+| 2026-12-23 | M17 | An address outside DayDesk gets emails only. People of the company who monitor also have it in their bell | There is no bell without a sign-in | No outside addresses |
 | 2026-12-23 | M17 | "When a chosen app is open" means that it was in front last, within 10 minutes | A PC says what is in front, not what is open behind it | Asking the PC for every open window |
 | 2026-12-23 | M17 | One clip for each time that a rule fires, and its alerts within 10 minutes are one | As for the other alerts | A clip for each minute |
 | 2026-12-23 | M17 | The words that a rule looks for are never repeated in an alert or a message | They can be private, and messages leave DayDesk | Quoting them |
+| 2026-12-23 | M17 | The list of rules counts, for each reader, only the people and PCs that they see, and says when a rule last fired only about others | In Background mode nobody hears that they were noticed | The same numbers for everyone |
+| 2026-12-23 | M17 | An outside address that later signs in here is treated as that person from then on, and one of someone who left gets nothing | 03-screens.md section 9.2: nobody in Background mode is told about themselves | Writing to the address as it was typed |
+| 2026-12-23 | M17 | A rule about failed sign-ins or a stopped DayDesk covers a Multi-user PC by its place while nobody known is signed in | Both happen before anyone signs in | Missing them |
+| 2026-12-23 | M17 | A PC reads the window in front for a rule about words, apart from screenshots, and keeps nothing of it | The prototype says "every few seconds", and screenshots can be an hour apart | The text of screenshots only |
 | 2026-12-23 | M17 | People who may only read rules see no counts in the editor | A count over people they don't see would say something about them | Counting their own people only |
 | 2026-12-23 | M17 | A rule's alert isn't shown to its person on the PC, unless the rule warns them | The rule itself says what the person sees | A window for each alert |
 | 2026-12-23 | M17 | A new rule about Private time starts with the company's own limit | One number less to look up | 60 minutes |

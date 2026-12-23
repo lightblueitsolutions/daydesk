@@ -4,14 +4,15 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Icon } from "@/ui/icon";
 import { Avatar } from "@/ui/people";
 import { findPeople, type FoundPerson } from "./email-people";
-import { addAddress, isAddress, type Recipients } from "./recipients";
+import { addAddress, isAddress, nameAddress, type Recipients } from "./recipients";
 
 const fullAddress = "Type a full email address, for example name@company.com.";
 const pickOne = "Pick a person, or type a full email address.";
 
 type Props = {
   value: Recipients;
-  onChange: (value: Recipients) => void;
+  /** Works on what is chosen at that moment, because an answer can come after another change. */
+  onChange: (work: (now: Recipients) => Recipients) => void;
   /** What is typed and not chosen yet. The form keeps it, for when it is saved. */
   text: string;
   onText: (text: string) => void;
@@ -45,27 +46,24 @@ export function EmailBox({ value, onChange, text, onText, outside }: Props) {
     };
   }, [typed, chosen]);
 
-  const change = (next: Recipients) => {
-    onChange(next);
-    onText("");
-    setProblem("");
-  };
-  const addPerson = ({ id, name, email }: FoundPerson) =>
-    change({ ...value, users: [...value.users, { id, name, email }] });
-  /** Someone who signs in here is a person, however they were typed. */
-  const addAddresses = async (addresses: string[], left = "") => {
-    let next = value;
-    for (const address of addresses) {
-      const same = (await findPeople(address, []).catch(() => undefined))?.people.find(
-        ({ email }) => email.toLowerCase() === address.toLowerCase(),
-      );
-      if (!same) next = addAddress(next, address);
-      else if (!next.users.some((one) => one.id === same.id))
-        next = { ...next, users: [...next.users, { id: same.id, name: same.name, email: same.email }] };
-    }
-    onChange(next);
+  const clear = (left = "") => {
     onText(left);
     setProblem(left && fullAddress);
+  };
+  const addPerson = ({ id, name, email }: FoundPerson) => {
+    onChange((now) => ({ ...now, users: [...now.users, { id, name, email }] }));
+    clear();
+  };
+  const addAddresses = (addresses: string[], left?: string) => {
+    onChange((now) => addresses.reduce(addAddress, now));
+    clear(left);
+    for (const address of addresses)
+      void findPeople(address, [])
+        .catch(() => undefined)
+        .then((answer) => {
+          const same = answer?.people.find(({ email }) => email.toLowerCase() === address.toLowerCase());
+          if (same) onChange((now) => nameAddress(now, address, { id: same.id, name: same.name, email: same.email }));
+        });
   };
 
   const ready = found?.typed === typed ? found : undefined;
@@ -75,10 +73,7 @@ export function EmailBox({ value, onChange, text, onText, outside }: Props) {
   );
   const own =
     ready && isAddress(typed) && !isAdded && !people.some(({ email }) => email.toLowerCase() === typed.toLowerCase());
-  const choices = [
-    ...people.map((person) => () => addPerson(person)),
-    ...(own ? [() => void addAddresses([typed])] : []),
-  ];
+  const choices = [...people.map((person) => () => addPerson(person)), ...(own ? [() => addAddresses([typed])] : [])];
   const isShown = isOpen && !!ready && !!typed;
 
   const press = (event: KeyboardEvent) => {
@@ -92,15 +87,18 @@ export function EmailBox({ value, onChange, text, onText, outside }: Props) {
       // It would send the form around it.
       event.preventDefault();
       if (isShown && choices[at]) choices[at]();
-      else if (isAddress(typed) && !isAdded) void addAddresses([typed]);
+      else if (isAddress(typed) && !isAdded) addAddresses([typed]);
       else if (typed) setProblem(pickOne);
     } else if (event.key === "Escape" && isShown) {
       event.preventDefault();
       event.stopPropagation();
       open(false);
     } else if (event.key === "Backspace" && !text) {
-      if (value.addresses.length) onChange({ ...value, addresses: value.addresses.slice(0, -1) });
-      else onChange({ ...value, users: value.users.slice(0, -1) });
+      onChange((now) =>
+        now.addresses.length
+          ? { ...now, addresses: now.addresses.slice(0, -1) }
+          : { ...now, users: now.users.slice(0, -1) },
+      );
     }
   };
 
@@ -117,7 +115,7 @@ export function EmailBox({ value, onChange, text, onText, outside }: Props) {
             <button
               type="button"
               aria-label={`Remove ${name}`}
-              onClick={() => onChange({ ...value, users: value.users.filter((one) => one.id !== id) })}
+              onClick={() => onChange((now) => ({ ...now, users: now.users.filter((one) => one.id !== id) }))}
             >
               <Icon name="close" size={12} />
             </button>
@@ -131,7 +129,7 @@ export function EmailBox({ value, onChange, text, onText, outside }: Props) {
             <button
               type="button"
               aria-label={`Remove ${address}`}
-              onClick={() => onChange({ ...value, addresses: value.addresses.filter((one) => one !== address) })}
+              onClick={() => onChange((now) => ({ ...now, addresses: now.addresses.filter((one) => one !== address) }))}
             >
               <Icon name="close" size={12} />
             </button>
@@ -160,7 +158,7 @@ export function EmailBox({ value, onChange, text, onText, outside }: Props) {
           open(true);
           if (!/[,;\n]/.test(now)) return onText(now);
           const parts = now.split(/[,;\s]*[,;\n][,;\s]*/).filter((part) => part.trim());
-          void addAddresses(
+          addAddresses(
             parts.map((part) => part.trim()).filter(isAddress),
             parts.filter((part) => !isAddress(part.trim())).join(" "),
           );
@@ -204,7 +202,7 @@ export function EmailBox({ value, onChange, text, onText, outside }: Props) {
             tabIndex={-1}
             aria-selected={at === people.length}
             className={at === people.length ? "emopt on" : "emopt"}
-            onClick={() => void addAddresses([typed])}
+            onClick={() => addAddresses([typed])}
           >
             <Icon name="mail" />
             <span className="bd">

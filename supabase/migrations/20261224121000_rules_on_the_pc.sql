@@ -31,6 +31,7 @@ create table public.rule_fires (
   place_wanted boolean not null default false,
   clip_id uuid,
   once text,
+  what text,
   created_at timestamptz not null default now(),
   unique (entity_id, pc_id, sent_id),
   unique (rule_id, once),
@@ -44,8 +45,9 @@ comment on table public.rule_fires is 'Each time that a rule fired. Several with
 comment on column public.rule_fires.sent_id is 'The ID by which the PC knows it. What the site judged has its own ID here.';
 comment on column public.rule_fires.for_pc is 'Judged by the site, so the PC still has to hear of it to do its part.';
 comment on column public.rule_fires.once is 'What this can happen for only once, such as one day of one person.';
+comment on column public.rule_fires.what is 'The site or the device that it was. Never a word that was seen or copied.';
 create index rule_fires_time on public.rule_fires (entity_id, fired_at desc);
-create index rule_fires_rule on public.rule_fires (entity_id, rule_id);
+create index rule_fires_rule on public.rule_fires (entity_id, rule_id, fired_at desc);
 create index rule_fires_pc on public.rule_fires (entity_id, pc_id, fired_at desc);
 create index rule_fires_person on public.rule_fires (entity_id, person_id);
 create index rule_fires_place on public.rule_fires (entity_id, location_id, area_id);
@@ -63,48 +65,49 @@ comment on column public.message_log.event is 'One of app.message_events, or "ru
 
 ------------------------------------------------------------------------------------------- 2. whom a rule covers, and when it holds
 
-create function app.items_cover(items public.scope_items[], person public.users, area uuid) returns boolean
-language sql stable set search_path = '' as $$
-  select exists (select from unnest(items) i join public.areas a on a.id = area where case i.kind
-    when 'all' then true
-    when 'location' then a.location_id = i.target_id
-    when 'area' then a.id = i.target_id
-    when 'same_area' then a.location_id = any (i.location_ids)
-      and lower(a.name) = (select lower(named.name) from public.areas named where named.id = i.target_id)
-    when 'person' then person.id = i.target_id
-    when 'team' then exists (select from public.team_members m where m.entity_id = i.entity_id and m.team_id = i.target_id and m.user_id = person.id)
-    end);
-$$;
-
-/* Whether it is about this person, or about this Shared PC with nobody known on it. */
-create function app.covers(rule public.rules, pc public.pcs, person uuid) returns boolean
+/* The rules, also those that are off, about this person on this PC. With nobody known on it: about a Shared PC, or about what can happen before
+   anybody signs in. What is asked of the person is asked once, because a PC checks in each minute. */
+create function app.rules_about(pc public.pcs, person uuid, only_rule uuid default null) returns setof public.rules
 language plpgsql stable set search_path = '' as $$
 declare
   who public.users;
-  items constant public.scope_items[] := app.items_of(rule);
-  area uuid;
+  place public.areas;
+  teams uuid[];
+  -- The Areas here that have the same name in another place.
+  namesakes uuid[];
 begin
   if person is not null then
     select u.* into who from public.users u where u.id = person;
     if not who.is_monitored or who.status = 'deactivated' then
-      return false;
+      return;
     end if;
-    area := who.area_id;
-  elsif pc.pc_use = 'shared' then
-    area := pc.area_id;
+    teams := array(select m.team_id from public.team_members m where m.entity_id = pc.entity_id and m.user_id = person);
   end if;
-  return coalesce(not (rule.conditions ? 'pc_use' and not rule.conditions -> 'pc_use' ? pc.pc_use)
-    and not (rule.conditions ? 'ownership' and not rule.conditions -> 'ownership' ? pc.ownership)
-    and app.items_cover(array(select i from unnest(items) i where i.side = 'include'), who, area)
-    and not app.items_cover(array(select i from unnest(items) i where i.side = 'exclude'), who, area), false);
+  select a.* into place from public.areas a where a.id = case when person is not null then who.area_id else pc.area_id end;
+  namesakes := array(select a.id from public.areas a where a.entity_id = pc.entity_id and lower(a.name) = lower(place.name));
+  return query
+    with items as (
+      select i.scope_set_id, i.side from public.scope_items i where i.entity_id = pc.entity_id and case i.kind
+        when 'all' then place.id is not null
+        when 'location' then i.target_id = place.location_id
+        when 'area' then i.target_id = place.id
+        when 'same_area' then place.location_id = any (i.location_ids) and i.target_id = any (namesakes)
+        when 'person' then i.target_id = person
+        when 'team' then i.target_id = any (teams) end)
+    select r.* from public.rules r where r.entity_id = pc.entity_id and coalesce(r.id = only_rule, true)
+      and (person is not null or pc.pc_use = 'shared' or r.type in ('signin', 'tamper'))
+      and not coalesce(not r.conditions -> 'pc_use' ? pc.pc_use, false) and not coalesce(not r.conditions -> 'ownership' ? pc.ownership, false)
+      and exists (select from items i where i.scope_set_id = r.scope_set_id and i.side = 'include')
+      and not exists (select from items i where i.scope_set_id = r.scope_set_id and i.side = 'exclude');
 end $$;
+
+create function app.covers(rule public.rules, pc public.pcs, person uuid) returns boolean
+language sql stable set search_path = '' as $$ select exists (select from app.rules_about(pc, person, rule.id)); $$;
 
 /* The rules that are on for this person on this PC. */
 create function app.rules_over(pc public.pcs, person uuid) returns setof public.rules
 language sql stable set search_path = '' as $$
-  select r.* from public.rules r
-  where r.entity_id = pc.entity_id and r.deleted_at is null and r.is_on and app.rule_state(r) = 'active' and app.covers(r, pc, person)
-  order by r.sequence;
+  select r.* from app.rules_about(pc, person) r where r.deleted_at is null and r.is_on and app.rule_state(r) = 'active' order by r.sequence;
 $$;
 
 /* When someone works: `days` counts from Monday. Without a shift it is the week that DayDesk starts with. */
@@ -122,8 +125,8 @@ language sql stable set search_path = '' as $$
     and e.person_id = person and e.state <> 'stopped' and app.open_kind(e) = 'work');
 $$;
 
-/* The conditions of a rule, for what the site judges. The PC judges its own. */
-create function app.rule_holds(rule public.rules, pc uuid, person uuid, at timestamptz) returns boolean
+/* The conditions of a rule, for what the site judges. The PC judges its own. A night shift is of the `day` on which it began. */
+create function app.rule_holds(rule public.rules, pc uuid, person uuid, at timestamptz, day date default null) returns boolean
 language plpgsql stable set search_path = '' as $$
 declare
   here constant timestamp := at at time zone coalesce(app.zone_of(person, pc), 'Asia/Kolkata');
@@ -137,7 +140,7 @@ begin
       return false;
     end if;
   end if;
-  if rule.conditions ? 'days' and not rule.conditions -> 'days' @> to_jsonb(extract(isodow from here)::int) then
+  if rule.conditions ? 'days' and not rule.conditions -> 'days' @> to_jsonb(extract(isodow from coalesce(day, here::date))::int) then
     return false;
   end if;
   if rule.conditions ? 'no_timer' and app.timer_runs(person) then
@@ -154,44 +157,48 @@ end $$;
 
 ------------------------------------------------------------------------------------------------------- 3. what the PC is told
 
-/* The part of the PC. Telling people and noting where it is are the site's. */
-create function app.rule_do(rule public.rules, pc public.pcs, person uuid) returns jsonb
-language sql stable set search_path = '' as $$
+/* The part of the PC. Telling people and noting where it is are the site's. `pictures`: screenshots are on for this person. `shows`: they are
+   in Interactive mode. In Background mode nothing is shown to them. */
+create function app.rule_do(rule public.rules, pictures boolean, shows boolean) returns jsonb
+language sql immutable set search_path = '' as $$
   select jsonb_strip_nulls(jsonb_build_object(
-    'screenshot', case when pictures and rule.actions ? 'shot1' then true end,
-    'screenshots', case when pictures then rule.actions -> 'shots' end,
-    'record', case when pictures then rule.actions -> 'rec' end,
-    -- In Background mode nothing is shown to the person.
-    'warn', case when rule.actions ? 'warn' and app.has_my_day(person) then true end,
+    -- Nothing on the screen is kept in Private time, also not for the rule about it.
+    'screenshot', case when pictures and rule.type <> 'priv' and rule.actions ? 'shot1' then true end,
+    'screenshots', case when pictures and rule.type <> 'priv' then rule.actions -> 'shots' end,
+    'record', case when pictures and rule.type <> 'priv' then rule.actions -> 'rec' end,
+    'warn', case when shows and rule.actions ? 'warn' then true end,
     'block', case when rule.actions ? 'block' then true end,
-    'lock', case when rule.actions ? 'lock' then true end))
-  -- Nothing on the screen is kept in Private time, also not for the rule about it.
-  from (select rule.type <> 'priv' and not (app.capture_for(pc, person)).shots_off as pictures) c;
+    'lock', case when rule.actions ? 'lock' then true end));
 $$;
 
-create function app.rule_for_pc(rule public.rules, pc public.pcs, person uuid) returns jsonb
+/* What someone named, as a PC looks for it: `sites`, or a part of an app's name. */
+create function app.target_for_pc(target text) returns jsonb
+language sql stable set search_path = '' as $$
+  select case when target like 'Category: %' then jsonb_build_object('sites', (select c.sites from app.site_categories c where c.name = substr(target, 11)))
+    when target ~ '^([a-z0-9-]+\.)+[a-z][a-z0-9-]+$' then jsonb_build_object('sites', jsonb_build_array(target))
+    else jsonb_build_object('app', target) end;
+$$;
+
+create function app.rule_for_pc(rule public.rules, pictures boolean, shows boolean, hours jsonb, zone text) returns jsonb
 language sql stable set search_path = '' as $$
   select jsonb_build_object('id', rule.id, 'type', rule.type)
     || case rule.type
-      when 'web' then jsonb_build_object('minutes', rule.trigger -> 'minutes') || case
-        when rule.trigger ->> 'what' like 'Category: %' then jsonb_build_object('sites',
-          (select c.sites from app.site_categories c where c.name = substr(rule.trigger ->> 'what', 11)))
-        when rule.trigger ->> 'what' ~ '^([a-z0-9-]+\.)+[a-z][a-z0-9-]+$' then jsonb_build_object('sites', jsonb_build_array(rule.trigger ->> 'what'))
-        else jsonb_build_object('app', rule.trigger ->> 'what') end
+      when 'web' then jsonb_build_object('minutes', rule.trigger -> 'minutes') || app.target_for_pc(rule.trigger ->> 'what')
       when 'word' then jsonb_strip_nulls(jsonb_build_object('words', rule.trigger ->> 'what', 'in', (
-        select jsonb_agg(trim(p.name) order by p.place) from regexp_split_to_table(rule.trigger ->> 'apps', ',') with ordinality p (name, place)
-        where trim(p.name) <> '')))
+        select jsonb_agg(app.target_for_pc(app.typed_target(p.name)) order by p.place)
+        from regexp_split_to_table(rule.trigger ->> 'apps', ',') with ordinality p (name, place) where trim(p.name) <> '')))
       when 'clip' then jsonb_build_object('words', rule.trigger ->> 'what')
       else rule.trigger end
     || jsonb_strip_nulls(jsonb_build_object(
-      'during', case when rule.conditions ? 'shift' then app.working_hours(person) end,
-      'outside', case when rule.conditions ? 'off_shift' then app.working_hours(person) end,
+      'during', case when rule.conditions ? 'shift' then hours end,
+      'outside', case when rule.conditions ? 'off_shift' then hours end,
       'days', rule.conditions -> 'days',
-      'zone', case when rule.type = 'hours' or rule.conditions ?| '{shift,off_shift,days}' then coalesce(app.zone_of(person, pc.id), 'Asia/Kolkata') end,
-      'until', (rule.valid_until + 1)::timestamp at time zone (select e.time_zone from public.entities e where e.id = rule.entity_id),
+      'zone', case when rule.type = 'hours' or rule.conditions ?| '{shift,off_shift,days}' then zone end,
+      'until', case when rule.valid_until is not null then
+        (rule.valid_until + 1)::timestamp at time zone (select e.time_zone from public.entities e where e.id = rule.entity_id) end,
       'noTimer', case when rule.conditions ? 'no_timer' then true end,
-      'whenApp', rule.conditions ->> 'app'))
-    || jsonb_build_object('do', app.rule_do(rule, pc, person));
+      'whenApp', case when rule.conditions ? 'app' then app.target_for_pc(app.typed_target(rule.conditions ->> 'app')) end))
+    || jsonb_build_object('do', app.rule_do(rule, pictures, shows));
 $$;
 
 /* Whether a PC like this can watch for it. The other kinds are judged by the site. */
@@ -206,16 +213,26 @@ language sql stable set search_path = '' as $$
 $$;
 
 create or replace function app.account_settings(pc public.pcs, person uuid) returns jsonb
-language sql stable set search_path = '' as $$
-  select case when s.account ->> 'record' = 'true' then s.account || jsonb_build_object('screenshots', (
-      select case when not c.shots_off then jsonb_build_object('everyMinutes', c.shot_minutes, 'blur', c.blur) end
-      from app.capture_for(pc, person) c))
-      || coalesce((select jsonb_build_object('rules', jsonb_agg(app.rule_for_pc(r, pc, person) order by r.sequence)) from app.rules_over(pc, person) r
-        where app.is_for_pc(r, pc) having count(*) > 0), '{}')
-    else s.account end
-  -- Worked out once, not at each mention.
-  from (select app.account_settings(person) as account offset 0) s;
-$$;
+language plpgsql stable set search_path = '' as $$
+declare
+  account constant jsonb := app.account_settings(person);
+  -- The same for every rule, so asked once.
+  capture public.capture_settings;
+  rules jsonb;
+begin
+  if account ->> 'record' is distinct from 'true' then
+    return account;
+  end if;
+  capture := app.capture_for(pc, person);
+  rules := (
+    with covering as materialized (select r from app.rules_over(pc, person) r where app.is_for_pc(r, pc)),
+      them as materialized (select app.has_my_day(person) as shows, app.working_hours(person) as hours,
+        coalesce(app.zone_of(person, pc.id), 'Asia/Kolkata') as zone where exists (select from covering))
+    select jsonb_agg(app.rule_for_pc(c.r, not capture.shots_off, t.shows, t.hours, t.zone) order by (c.r).sequence) from covering c cross join them t);
+  return account || jsonb_build_object('screenshots',
+      case when not capture.shots_off then jsonb_build_object('everyMinutes', capture.shot_minutes, 'blur', capture.blur) end)
+    || case when rules is not null then jsonb_build_object('rules', rules) else '{}' end;
+end $$;
 create or replace function public.device_check_in(
   device_key text, settings_version int, program_version text, pc_clock timestamptz, account jsonb default null,
   unsent_since timestamptz default null
@@ -261,16 +278,19 @@ begin
     || case when commands = '[]' then '{}' else jsonb_build_object('commands', commands) end || timer;
 end $$;
 
-/* What the site judged, for 10 minutes: long enough for a PC that missed a check-in, too short to act on old news. */
+/* What the site judged, for 10 minutes: long enough for a PC that missed a check-in, too short to act on old news. Once for each alert. */
 create function app.rule_commands(pc public.pcs) returns jsonb
 language sql stable set search_path = '' as $$
-  select coalesce(jsonb_agg(jsonb_build_object('name', 'rule', 'id', f.sent_id, 'type', r.type, 'do', d.part) order by f.created_at, f.id), '[]')
-  from public.rule_fires f join public.rules r on r.id = f.rule_id and r.deleted_at is null
-  cross join lateral (select app.rule_do(r, pc, f.person_id) as part) d
-  where f.entity_id = pc.entity_id and f.pc_id = pc.id and f.for_pc and f.created_at > now() - interval '10 minutes'
-    -- A day that is judged late began long before.
-    and f.fired_at > now() - interval '1 day' and d.part <> '{}' and app.may_record(pc)
-    and app.is_still_there(pc.id, app.account_in(pc), now(), f.person_id, f.area_id);
+  select coalesce(jsonb_agg(jsonb_build_object('name', 'rule', 'id', o.sent_id, 'type', o.type, 'do', o.part) order by o.created_at, o.id), '[]')
+  from (
+    select distinct on (f.alert_id) f.id, f.sent_id, f.created_at, f.fired_at, r.type, d.part
+    from public.rule_fires f join public.rules r on r.id = f.rule_id and r.deleted_at is null and r.is_on
+    cross join lateral (select app.rule_do(r, not (app.capture_for(pc, f.person_id)).shots_off, app.has_my_day(f.person_id)) as part) d
+    where f.entity_id = pc.entity_id and f.pc_id = pc.id and f.for_pc and f.created_at > now() - interval '10 minutes' and d.part <> '{}'
+      and app.may_record(pc) and app.is_still_there(pc.id, app.account_in(pc), now(), f.person_id, f.area_id)
+    order by f.alert_id, f.created_at, f.id) o
+  -- A day that is judged late began long before.
+  where o.fired_at > now() - interval '1 day';
 $$;
 
 create or replace function app.commands_for(pc public.pcs) returns jsonb
@@ -329,8 +349,8 @@ declare
   is_new boolean := false;
 begin
   fire.id := gen_random_uuid();
-  insert into public.rule_fires (id, entity_id, rule_id, pc_id, sent_id, person_id, location_id, area_id, fired_at, for_pc, once, place_wanted)
-    select fire.id, rule.entity_id, rule.id, pc.id, coalesce(sent, fire.id), person, pc.location_id, pc.area_id, at, sent is null, fire_rule.once,
+  insert into public.rule_fires (id, entity_id, rule_id, pc_id, sent_id, person_id, location_id, area_id, fired_at, for_pc, once, what, place_wanted)
+    select fire.id, rule.entity_id, rule.id, pc.id, coalesce(sent, fire.id), person, pc.location_id, pc.area_id, at, sent is null, fire_rule.once, facts ->> 'what',
       rule.actions ? 'loc' and pc.ownership = 'company' and coalesce(e.location_since <= at, false)
     from public.entities e where e.id = rule.entity_id on conflict do nothing returning * into fire;
   if fire.id is null then
@@ -355,9 +375,6 @@ begin
     return;
   end if;
   update public.rule_fires f set alert_id = alert, is_told = is_new and app.tells_someone(rule) where f.id = fire.id;
-  -- Two PCs at the same moment don't wait for each other: the next one says it.
-  update public.rules r set last_fired_at = at, last_fired_for = person where r.id = (
-    select o.id from public.rules o where o.id = rule.id and coalesce(o.last_fired_at < at, true) for no key update skip locked);
 end $$;
 
 /* Something that only the site sees, now. `kind` is for the rules that watch for one of several things. */
@@ -374,7 +391,7 @@ begin
   elsif who.location_id is null then
     return;
   end if;
-  for rule in select r.* from app.rules_over(pc, who.person_id) r where r.type = fire_rules.type and r.changed_at <= at
+  for rule in select r.* from app.rules_over(pc, who.person_id) r where r.type = fire_rules.type and r.active_since <= at
       and (kind is null or r.trigger -> 'kinds' ? kind) and app.rule_holds(r, pc.id, who.person_id, at) loop
     perform app.fire_rule(rule, pc, who.person_id, at, jsonb_build_object('part', kind) || facts);
   end loop;
@@ -390,9 +407,11 @@ begin
     select array_agg(distinct g.alert_id) into alerts from gone g where g.alert_id is not null;
   delete from public.alerts a where a.id = any (alerts) and a.state = 'new' and a.notes = '[]'
     and not exists (select from public.rule_fires f where f.entity_id = a.entity_id and f.alert_id = a.id);
-  update public.alerts a set count = t.times from (
-      select f.alert_id, count(*) as times from public.rule_fires f where f.alert_id = any (alerts) group by f.alert_id) t
-    where a.id = t.alert_id and a.count <> t.times;
+  -- It says what the first one was that still counts.
+  update public.alerts a set count = t.times, fired_at = t.first_at, detail = a.detail - 'what' || jsonb_strip_nulls(jsonb_build_object('what', t.what)) from (
+      select f.alert_id, count(*) as times, min(f.fired_at) as first_at, (array_agg(f.what order by f.fired_at, f.id))[1] as what
+      from public.rule_fires f where f.alert_id = any (alerts) group by f.alert_id) t
+    where a.id = t.alert_id;
 end $$;
 
 /* Once a day for one person: a late start, an early finish, or Private time. */
@@ -402,13 +421,13 @@ declare
   pc public.pcs;
   this constant text := concat_ws(' ', part, day.person_id, day.day);
 begin
-  if at < rule.changed_at or exists (select from public.rule_fires f where f.rule_id = rule.id and f.once = this) then
+  if at < rule.active_since or exists (select from public.rule_fires f where f.rule_id = rule.id and f.once = this) then
     return;
   end if;
   select p.* into pc from public.activity_minutes m join public.pcs p on p.id = m.pc_id
     where m.entity_id = day.entity_id and m.person_id = day.person_id and m.minute_at <= at and m.minute_at >= day.day_from
     order by m.minute_at desc limit 1;
-  if pc.id is not null and app.covers(rule, pc, day.person_id) and app.rule_holds(rule, pc.id, day.person_id, at) then
+  if pc.id is not null and app.covers(rule, pc, day.person_id) and app.rule_holds(rule, pc.id, day.person_id, at, day.day) then
     perform app.fire_rule(rule, pc, day.person_id, at, facts || jsonb_build_object('part', nullif(part, 'priv')), this);
   end if;
 end $$;
@@ -504,7 +523,7 @@ language sql stable set search_path = '' as $$
     join public.locations l on l.id = u.home_location_id
     where not exists (select from public.pc_assignments o join public.pcs p on p.id = o.pc_id
       where o.entity_id = a.entity_id and o.person_id = a.person_id and o.ends_at is null and p.last_seen_at > at - s.most)
-      and (s.rule_id is null or ((s.rule).changed_at <= at and app.covers(s.rule, s.pc, u.id) and app.rule_holds(s.rule, s.id, u.id, at)))
+      and (s.rule_id is null or ((s.rule).active_since <= at and app.covers(s.rule, s.pc, u.id) and app.rule_holds(s.rule, s.id, u.id, at)))
   ),
   -- The PC that each of them used last, whether it was reported or not.
   due as (
@@ -648,7 +667,7 @@ begin
   perform app.check_list(answers, 100, true);
   -- A copied key can't fill the database. A PC keeps them and tries again later.
   if jsonb_array_length(fires) > 0 and (select count(*) >= 300 from public.rule_fires f where f.entity_id = pc.entity_id and f.pc_id = pc.id
-      and f.fired_at > now() - interval '11 days' and f.created_at > now() - interval '1 hour') then
+      and not f.for_pc and f.fired_at > now() - interval '11 days' and f.created_at > now() - interval '1 hour') then
     raise exception 'limit_reached';
   end if;
   for item in select distinct on (f ->> 'rule', v.at, v.id) v.*, f ->> 'rule' as rule, f ->> 'account' as account, app.short_text(f, 'what') as what
@@ -667,8 +686,9 @@ begin
     if rule.id is null or who.location_id is null or not coalesce(item.said_at < now() + interval '10 minutes' and item.at > now() - interval '10 days', false)
       or not app.is_for_pc(rule, pc) or not app.may_record(pc) or app.is_private(pc.id, pc.entity_id, item.at)
       or (rule.type = 'clip' and item.at < (select e.clipboard_since from public.entities e where e.id = pc.entity_id))
+      or item.at < rule.created_at or (not rule.is_on and item.at >= rule.changed_at)
       -- It follows its settings, so what changed since isn't its fault.
-      or (rule.changed_at <= item.at and not (rule.is_on and coalesce(item.at < (rule.valid_until + 1)::timestamp
+      or (item.at >= rule.active_since and not (coalesce(item.at < (rule.valid_until + 1)::timestamp
           at time zone (select e.time_zone from public.entities e where e.id = pc.entity_id), true) and app.covers(rule, pc, who.person_id)))
     then
       refused := refused || item.id;
@@ -813,6 +833,7 @@ declare
   who record;
   fired public.rule_fires;
   rule public.rules;
+  heard_at timestamptz;
 begin
   -- One a minute on four screens for a whole day comes to 5,760. After a week offline a PC needs some hours.
   if (app.hit('files ' || pc.id, 1500, interval '1 hour', interval '10 minutes')).wait_seconds > 0 then
@@ -838,8 +859,9 @@ begin
   if reason = 'rule' then
     fired := app.fire_for(pc, fire, who.person_id, taken_at);
     select r.* into rule from public.rules r where r.id = fired.rule_id;
-    if fired.id is null or not (rule.actions ?| '{shot1,shots}' or rule.changed_at > fired.created_at)
-      or (rule.changed_at <= fired.created_at and taken_at > case when fired.for_pc then fired.created_at + interval '10 minutes' else fired.fired_at end
+    heard_at := case when fired.for_pc then fired.created_at else fired.fired_at end;
+    if fired.id is null or not (rule.actions ?| '{shot1,shots}' or rule.changed_at > heard_at)
+      or (rule.changed_at <= heard_at and taken_at > case when fired.for_pc then fired.created_at + interval '10 minutes' else fired.fired_at end
         + (coalesce((rule.actions ->> 'shots')::int, 1) + 2) * interval '1 minute') then
       raise exception 'invalid';
     end if;
@@ -883,6 +905,11 @@ begin
   select * into clip from public.recordings r where r.entity_id = pc.entity_id and r.pc_id = pc.id and r.id = recording;
   if clip.id is null and fire is not null then
     select f.* into fired from public.rule_fires f where f.entity_id = pc.entity_id and f.pc_id = pc.id and f.sent_id = fire for no key update;
+    -- As for a screenshot: no clip of someone whose screenshots are off, and 2 minutes to hear of it.
+    if (select bool_and((app.capture_at(pc, fired.person_id, moment)).shots_off)
+        from unnest(array[device_clip_link.started_at, device_clip_link.started_at - interval '2 minutes']) moment) then
+      raise exception 'invalid';
+    end if;
     clip := app.clip_of_rule(pc, fired, recording, device_clip_link.started_at, seconds, screen_no);
   end if;
   if clip.state = 'saved' then
@@ -961,7 +988,7 @@ declare
 begin
   if fired.id is null or fired.clip_id is not null or not coalesce(screen_no between 1 and 16 and seconds > 0
       and from_at >= fired.fired_at - (before + 60) * interval '1 second' and from_at <= heard_at + interval '2 minutes'
-      and (rule.changed_at > fired.created_at or seconds <= (rule.actions ->> 'rec')::int * 60 + before + 10) and seconds <= 640, false) then
+      and (rule.changed_at > case when fired.for_pc then fired.created_at else fired.fired_at end or seconds <= (rule.actions ->> 'rec')::int * 60 + before + 10) and seconds <= 640, false) then
     raise exception 'invalid';
   end if;
   insert into public.recordings (id, entity_id, sequence, pc_id, person_id, location_id, area_id, screen_no, asked_at, told_at, wanted_seconds, told_seconds,
@@ -1040,6 +1067,11 @@ language sql stable set search_path = '' as $$
   from (select) one left join public.users u on u.id = alert.person_id left join public.pcs p on p.id = alert.pc_id;
 $$;
 
+create function app.person_at(customer uuid, address text) returns uuid
+language sql stable set search_path = '' as $$
+  select u.id from public.user_logins l join public.users u on u.id = l.user_id where l.email = address and u.entity_id = customer;
+$$;
+
 create function app.tell_rule(alert public.alerts) returns void
 language plpgsql set search_path = '' as $$
 declare
@@ -1053,6 +1085,7 @@ declare
     case when rule.actions ? 'email_manager' then 'email' end, case when rule.actions ? 'sms_manager' then 'sms' end], null);
   one record;
   way text;
+  link text;
 begin
   for one in
     with told as (
@@ -1061,7 +1094,9 @@ begin
       union all select l.person_id, null from app.leaders(alert.entity_id) l where manager is null and cardinality(manager_ways) > 0
         and l.base in ('admin', 'super_admin') and l.person_id is distinct from subject
       union all select p::uuid, 'push' from jsonb_array_elements_text(rule.actions -> 'push_users') p
-      union all select e.user_id, 'email' from public.email_recipients e where e.entity_id = rule.entity_id and e.rule_id = rule.id and e.user_id is not null
+      -- An address can have become someone's since it was typed. Then it is about them as a person.
+      union all select coalesce(e.user_id, app.person_at(e.entity_id, e.outside_email)), 'email' from public.email_recipients e
+        where e.entity_id = rule.entity_id and e.rule_id = rule.id
       union all select subject, 'push' where subject is not null and rule.actions ? 'push_employee' and hidden)
     select u as person, array_remove(array_agg(distinct t.way), null) as ways from told t join public.users u on u.id = t.reader and u.status = 'active'
     group by u.id, u order by u.id
@@ -1076,15 +1111,17 @@ begin
     if (one.person).id = subject and rule.actions ? 'push_employee' then
       one.ways := array_remove(one.ways, 'push');
     end if;
-    -- Who only gets an email may have no place in the app where it could be opened.
-    if one.ways is distinct from '{email}' and ((one.person).id is distinct from subject or cardinality(one.ways) > 0) then
+    link := app.alert_link(alert, (one.person).id);
+    -- Someone who doesn't monitor and only gets the email has nothing to open in the app.
+    if (one.ways is distinct from '{email}' or link <> '/me-profile') and ((one.person).id is distinct from subject or cardinality(one.ways) > 0) then
       insert into public.notifications (entity_id, person_id, event, facts, link)
-        values (alert.entity_id, (one.person).id, 'rule_fired', facts, app.alert_link(alert, (one.person).id));
+        values (alert.entity_id, (one.person).id, 'rule_fired', facts, link);
     end if;
-    perform app.send(one.person, 'rule_fired', facts, app.alert_link(alert, (one.person).id), one.ways);
+    perform app.send(one.person, 'rule_fired', facts, link, one.ways);
   end loop;
   perform app.send_outside(alert.entity_id, e.outside_email, 'rule_fired', facts, '/mon-alerts?alert=' || alert.id)
-    from public.email_recipients e where e.entity_id = rule.entity_id and e.rule_id = rule.id and e.outside_email is not null;
+    from public.email_recipients e where e.entity_id = rule.entity_id and e.rule_id = rule.id and e.outside_email is not null
+      and app.person_at(e.entity_id, e.outside_email) is null;
   if subject is not null and app.has_my_day(subject) then
     if rule.actions ? 'push_employee' then
       perform app.notify(subject, 'rule_reminder', facts, '/me-alerts');
@@ -1250,12 +1287,10 @@ end $$;
 
 ------------------------------------------------------------------------------------------------------- 8. what the page counts
 
-create or replace function app.rule_line(r public.rules) returns jsonb
+create function app.rule_line(r public.rules) returns jsonb
 language sql stable set search_path = '' as $$
   select jsonb_build_object('id', r.id, 'number', r.number, 'name', r.name, 'type', r.type, 'trigger', r.trigger, 'valid_mode', r.valid_mode,
-    'valid_until', r.valid_until, 'conditions', r.conditions, 'is_on', r.is_on, 'state', app.rule_state(r), 'last_fired_at', r.last_fired_at,
-    'last_fired_for', (select app.full_name(u) from public.users u where u.id = r.last_fired_for
-      and u.id = any ((select app.my_person_ids())::uuid[])),
+    'valid_until', r.valid_until, 'conditions', r.conditions, 'is_on', r.is_on, 'state', app.rule_state(r),
     'actions', r.actions
       || case when r.actions ? 'push_users' then jsonb_build_object('push_users', (
         select coalesce(jsonb_agg(jsonb_build_object('id', u.id, 'name', app.full_name(u)) order by u.first_name, u.last_name, u.id), '[]')
@@ -1277,13 +1312,16 @@ language sql stable set search_path = '' as $$
           when 'area' then i.target_id = any ((select app.my_area_ids())::uuid[])
           when 'same_area' then i.location_ids <@ (select app.my_location_ids())::uuid[] end) one (seen)));
 $$;
-create or replace function public.rules_page() returns jsonb
+create function public.rules_page() returns jsonb
 language plpgsql stable security definer set search_path = '' set plan_cache_mode = 'force_custom_plan' as $$
 declare
   me constant public.users := app.need_right('rules.view');
   waiting text[];
-  people constant uuid[] := app.my_person_ids();
+  seen constant uuid[] := app.my_person_ids();
+  -- Nobody learns here that a rule was about them.
+  people constant uuid[] := array_remove(seen, me.id);
   places constant uuid[] := app.my_scope_area_ids();
+  pcs constant uuid[] := app.my_pc_ids();
   zone constant text := (select e.time_zone from public.entities e where e.id = me.entity_id);
   yesterday constant timestamptz := ((now() at time zone zone)::date - 1)::timestamp at time zone zone;
   today constant timestamptz := (now() at time zone zone)::date::timestamp at time zone zone;
@@ -1291,7 +1329,7 @@ begin
   waiting := array(select distinct p.number from public.rules r
       cross join lateral (select app.items_of(r) as items offset 0) i
       cross join lateral app.scope_pcs(me.entity_id, i.items, app.scope_people(me.entity_id, i.items, true)) p
-    where r.entity_id = me.entity_id and p.last_seen_at < r.changed_at
+    where r.entity_id = me.entity_id and p.id = any (pcs) and p.last_seen_at < r.changed_at
       -- A new PC, and one that comes back, hears of everything at its first check-in.
       and r.changed_at > now() - interval '30 days' order by p.number);
   return jsonb_build_object(
@@ -1306,11 +1344,17 @@ begin
     'figures', (select jsonb_build_object('active', count(*) filter (where s.state = 'active'), 'not_active', count(*) filter (where s.state <> 'active'),
         'waiting', cardinality(waiting), 'waiting_pcs', to_jsonb(waiting[1:3]))
       from public.rules r cross join lateral (select app.rule_state(r) as state) s where r.entity_id = me.entity_id and r.deleted_at is null),
-    'rules', (select coalesce(jsonb_agg(app.rule_line(r) || jsonb_build_object('people', c.people) order by r.sequence desc), '[]')
-      from public.rules r cross join lateral (select cardinality(app.scope_people(me.entity_id, app.items_of(r), true)) as people) c
+    'rules', (select coalesce(jsonb_agg(app.rule_line(r) || jsonb_build_object('people', c.many, 'last_fired_at', l.fired_at,
+          'last_fired_for', (select app.full_name(u) from public.users u where u.id = l.person_id)) order by r.sequence desc), '[]')
+      from public.rules r
+      cross join lateral (select count(*) as many from unnest(app.scope_people(me.entity_id, app.items_of(r), true)) p (id) where p.id = any (seen)) c
+      left join lateral (select f.fired_at, f.person_id from public.rule_fires f where f.entity_id = me.entity_id and f.rule_id = r.id
+        and case when f.person_id is null then f.area_id = any (places) else f.person_id = any (people) end order by f.fired_at desc limit 1) l on true
       where r.entity_id = me.entity_id and r.deleted_at is null));
 end $$;
 
+revoke execute on function public.rules_page() from public;
+grant execute on function public.rules_page() to authenticated;
 revoke execute on function public.device_upload_link(text, uuid, text, timestamptz, text, int, int, int, boolean, text, uuid),
   public.device_clip_link(text, uuid, timestamptz, text, int, int, int, uuid) from public;
 grant execute on function public.device_upload_link(text, uuid, text, timestamptz, text, int, int, int, boolean, text, uuid),

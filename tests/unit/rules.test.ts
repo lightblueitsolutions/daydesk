@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { alertName, alertText, alertTitle } from "@/modules/alerts/alerts";
 import { ruleEvent } from "@/modules/messages/events";
-import { withLeft } from "@/modules/messages/recipients";
+import { nameAddress, withLeft } from "@/modules/messages/recipients";
 import { unknownIn } from "@/modules/messages/wording";
 import { emailFrom, pushFrom, type Waiting } from "@/modules/messages/written";
 import { noticeWords } from "@/modules/notices/bell";
@@ -216,6 +216,19 @@ describe("what is left in the email box", () => {
     expect(withLeft(some, "karthik@example.com")).toEqual(some);
   });
   it("doesn't count when it is half a name", () => expect(withLeft(some, "kart")).toEqual(some));
+});
+
+describe("an address that turns out to be a person's", () => {
+  const meera = { id: "2", name: "Meera Iyer", email: "meera@example.com" };
+  const typed = { users: [], addresses: ["a@example.org", "meera@example.com"] };
+  it("becomes that person", () =>
+    expect(nameAddress(typed, "Meera@example.com", meera)).toEqual({ users: [meera], addresses: ["a@example.org"] }));
+  it("isn't that person twice", () =>
+    expect(nameAddress({ ...typed, users: [meera] }, "meera@example.com", meera).users).toEqual([meera]));
+  it("stays away when it was taken out meanwhile", () => {
+    const without = { users: [], addresses: ["a@example.org"] };
+    expect(nameAddress(without, "meera@example.com", meera)).toEqual(without);
+  });
 });
 
 describe("what happened when a rule fired", () => {

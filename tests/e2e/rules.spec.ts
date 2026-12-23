@@ -211,3 +211,22 @@ test("a manager reads the rules and changes nothing, and an employee has no such
   const theirs = await as(browser, employee, "/mon-rules");
   await expect(theirs).not.toHaveURL(/mon-rules/);
 });
+
+test("an address typed for an email stays while other actions are ticked at once", async ({ browser }) => {
+  const { admin, manager } = await withPc();
+  const page = await as(browser, admin, "/rule-new");
+  await page.getByRole("button", { name: /^Website or app used/ }).click();
+  await action(page, "Email to people or addresses").check();
+  const who = page.locator(".empick");
+  const type = who.getByRole("combobox");
+  await type.fill("x@outside.example,");
+  await action(page, "Warn the employee").check();
+  await action(page, "Lock the PC").check();
+  await expect(who).toContainText("x@outside.example");
+  for (const name of ["Warn the employee", "Lock the PC"]) await expect(action(page, name)).toBeChecked();
+
+  // One of someone here becomes that person.
+  await type.fill(`${manager.email},`);
+  await expect(who.getByTitle(manager.email)).toContainText("Mira");
+  await expect(who.getByText("outside address")).toHaveCount(1);
+});

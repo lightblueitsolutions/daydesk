@@ -54,7 +54,7 @@ For an account: `record` (false: capture nothing there), `mode` (`interactive` s
 
 ### Rules in the settings
 
-`rules` is a list in `accounts` and `otherAccounts`, left out when there is none. It holds only the rules that this PC has to watch for in that account: the site has worked out whom each covers. A change comes as new `settings` at the next check-in, and the PC is woken for it. The site judges the other kinds itself (late or early, Private time, silent, someone else at the PC, DayDesk stopped).
+`rules` is a list in `accounts` and `otherAccounts`, left out when there is none. It holds only the rules that this PC has to watch for in that account: the site has worked out whom each covers. A change comes as new `settings` at the next check-in. With nobody signed in to Windows, the rules of `otherAccounts` count. The site judges the other kinds itself (late or early, Private time, silent, someone else at the PC, DayDesk stopped).
 
 | Part | What it is |
 |---|---|
@@ -65,7 +65,7 @@ For an account: `record` (false: capture nothing there), `mode` (`interactive` s
 | `zone` | The time zone of `during`, `outside`, `days` and of the hours of an `hours` rule, such as `Asia/Kolkata` |
 | `until` | The moment at which the rule is over |
 | `noTimer` | The rule counts only while the last check-in said `timerRunning: false` |
-| `whenApp` | The rule counts only while this app or site is in front |
+| `whenApp` | The rule counts only while this is in front: `sites` or `app`, as for `web` |
 | `do` | What the PC does, see below. It can be empty: then the PC only says that the rule fired |
 
 All parts from `during` to `whenApp` that are there must hold at the same time.
@@ -73,16 +73,16 @@ All parts from `during` to `whenApp` that are there must hold at the same time.
 | `type` | Its parts | It fires when |
 |---|---|---|
 | `web` | `minutes` (0 to 720), and `sites` (a list) or `app` | One of the sites, or the app, was in front for that many minutes in a row. A pause of less than 30 seconds doesn't break the row. 0 is at once. A site counts with everything under it: `shop.example` is also `www.shop.example`. An app is meant when its name contains `app`, in any capitals |
-| `word` | `words`, `in` (a list of apps, left out for any) | The words are in the text that Windows reads from a screenshot, in any capitals. A comma between words means any of them |
+| `word` | `words`, `in` (a list, each with `sites` or `app` as for `web`; left out for any) | The words, exactly as they stand and in any capitals, are in the window in front. The program reads that window with Windows' own text reader every few seconds, whether screenshots are on or not, and keeps nothing of what it read |
 | `idle` | `minutes` | That many minutes passed without input, once for each pause |
-| `hours` | `from`, `to` | There is input inside these hours, once for each stretch |
+| `hours` | `from`, `to` | There is input inside these hours, once between each `from` and the `to` after it |
 | `usb` | `kinds`: `storage`, `printing`, `scanning` | One of them is used |
 | `signin` | `tries`, `minutes` | So many sign-ins failed within so many minutes |
-| `clip` | `words` | The words are copied. Only while the setting `clipboard` is true |
+| `clip` | `words` | Text is copied that has the words in it, exactly as they stand and in any capitals. Only while the setting `clipboard` is true |
 
 A rule that has fired fires again only after what it watches for was over. Nothing fires during Private time.
 
-`do` says what happens on the PC: `screenshot: true` (one, of each screen), `screenshots` (one each minute, for so many minutes), `record` (a clip of so many minutes), `warn: true` (Interactive mode only: the warning window of 03-screens.md section 12), `block: true` (with `web` only, comes with M18) and `lock: true` (locks Windows). Everything else that a rule does, such as telling people or noting where the PC is, is the site's work.
+`do` says what happens on the PC: `screenshot: true` (one, of each screen), `screenshots` (one each minute, for so many minutes), `record` (a clip of so many minutes, of the screen with the window in front), `warn: true` (Interactive mode only: the warning window of 03-screens.md section 12), `block: true` (with `web` only, comes with M18) and `lock: true` (locks Windows). Everything else that a rule does, such as telling people or noting where the PC is, is the site's work.
 
 **A `word` rule** starts its clip half a minute before the word was read, when the program still holds that. The words themselves are never sent.
 
@@ -243,11 +243,11 @@ The program does its part at once, also without internet, and says so in the nex
 | `at` | When it fired |
 | `what` | For `web` the site or the app that it was, for `usb` the device. Left out otherwise: a word that was seen or copied is never sent |
 
-At most 100 in a batch, and 300 an hour from one PC. The site refuses one that can't be right: the rule doesn't cover that person, it was off or over, or it was Private time. Several within 10 minutes are one alert.
+At most 100 in a batch, and 300 an hour from one PC. After that the whole batch gets 429, so send them in a batch without anything else: then only they wait. The site refuses one that can't be right: the rule doesn't cover that person, it was off or over, or it was Private time. Several within 10 minutes are one alert.
 
 **"This is for work"** on the warning goes in `ruleAnswers`: `id`, `account`, `fire` (the `id` above) and `note` (at most 200 characters, left out when it is empty). At most 100 in a batch. The alert then says so.
 
-**What the site judged** comes as the command `rule`: `id`, `type` and `do`. The program does what `do` says, once for each `id`, and names that `id` as `fire`. It comes for 10 minutes. It sends no `ruleFires` for it.
+**What the site judged** comes as the command `rule`: `id`, `type` and `do`. The program does what `do` says, once for each `id`, and names that `id` as `fire`. It comes for 10 minutes. It sends no `ruleFires` for it. During Private time it takes no picture and no clip for it, and does only `warn` and `lock`.
 
 ## `upload-link` and `media-done`, for each screenshot
 

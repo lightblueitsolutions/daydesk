@@ -369,15 +369,16 @@ it("a PC hears of its rules, says that one fired and what the person answered, a
   for (const [n, { id, type, do: does, ...example }] of all.entries()) {
     const asks = does as Record<string, unknown>;
     const { minutes, tries, from, to, kinds, sites, app, words, in: apps } = example as Record<string, unknown>;
+    const named = (apps as { app?: string; sites?: string[] }[] | undefined)?.map((one) => one.app ?? one.sites![0]);
     const what = (sites as string[] | undefined)?.[0] ?? app ?? words;
-    const trigger = { what, minutes, tries, from, to, kinds, apps: (apps as string[] | undefined)?.join(", ") };
+    const trigger = { what, minutes, tries, from, to, kinds, apps: named?.join(", ") };
     const { screenshot: shot1, screenshots: shots, record: rec, warn, lock } = asks;
     await pool.query(
       `with scope as (insert into public.scope_sets (entity_id) values ($2) returning id),
          everyone as (insert into public.scope_items (entity_id, scope_set_id, side, kind) select $2, id, 'include', 'all' from scope)
        insert into public.rules (id, entity_id, sequence, name, type, trigger, scope_set_id, valid_mode, valid_until, conditions,
-           actions, changed_at)
-         select $1, $2, $3, $4, $5, $6, id, $7, $8, $9, $10, now() - interval '20 days' from scope`,
+           actions, changed_at, active_since, created_at)
+         select $1, $2, $3, $4, $5, $6, id, $7, $8, $9, $10, d, d, d from scope, (select now() - interval '20 days') t (d)`,
       [
         id,
         customer,

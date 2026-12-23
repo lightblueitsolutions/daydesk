@@ -212,7 +212,12 @@ export function RuleEditor({ page, choices }: { page: RulePage; choices: ScopeCh
                       {action === "email_to" && rule.actions.email_to && (
                         <EmailBox
                           value={rule.actions.email_to}
-                          onChange={(email_to) => change({ actions: { ...rule.actions, email_to } })}
+                          onChange={(work) =>
+                            setRule((now) => {
+                              const { email_to } = now.actions;
+                              return email_to ? { ...now, actions: { ...now.actions, email_to: work(email_to) } } : now;
+                            })
+                          }
                           text={left}
                           onText={setLeft}
                         />

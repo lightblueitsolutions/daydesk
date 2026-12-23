@@ -281,7 +281,7 @@
         "id": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b03",
         "type": "word",
         "words": "price list",
-        "in": ["Excel", "Word"],
+        "in": [{ "app": "Excel" }, { "sites": ["portal.example"] }],
         "do": {
           "screenshots": 5
         }
@@ -324,7 +324,7 @@
         "id": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b08",
         "type": "clip",
         "words": "price list",
-        "whenApp": "Excel",
+        "whenApp": { "app": "Excel" },
         "do": {
           "screenshot": true
         }
