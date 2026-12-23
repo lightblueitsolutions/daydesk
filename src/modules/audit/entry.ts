@@ -116,12 +116,3 @@ export const entryRow = (entry: AuditEntry, words: Words, timeZone: string) => (
   detail: detailOf(entry, words),
 });
 export type EntryRow = ReturnType<typeof entryRow>;
-
-/** A file for Excel. A cell that would start a formula gets an apostrophe, so that nothing typed into DayDesk runs. */
-export function asCsv(rows: string[][]) {
-  const cell = (text: string) => {
-    const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-    return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-  };
-  return `\uFEFF${rows.map((row) => `${row.map(cell).join(",")}\r\n`).join("")}`;
-}

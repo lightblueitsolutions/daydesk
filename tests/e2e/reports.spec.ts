@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import readExcelFile from "read-excel-file/node";
+import { fetched, wordsOfPdf } from "./downloads";
 import { expectEasyToUse } from "./easy-to-use";
 import { at, hash, newPc, tell } from "./made-up-pc";
 import { as, office, press, toast } from "./office";
@@ -12,24 +12,6 @@ const main = (page: Page) => page.locator("main").filter({ visible: true });
 const lines = (page: Page) => main(page).locator("tbody tr");
 const week = "from=2026-12-15&to=2026-12-21";
 
-/** Chooses the kind of file, and answers with what the browser saved. */
-async function fetched(page: Page, button: string, format?: "xlsx" | "pdf") {
-  await press(page, button);
-  if (format) await box(page, "Format").selectOption(format);
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("dialog").getByRole("button", { name: "Download", exact: true }).click(),
-  ]);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  return { name: download.suggestedFilename(), file: await readFile(await download.path()) };
-}
-async function wordsOfPdf(file: Buffer) {
-  const pdf = await getDocument({ data: new Uint8Array(file), verbosity: 0 }).promise;
-  const pages = await Promise.all(
-    Array.from({ length: pdf.numPages }, async (_, n) => (await (await pdf.getPage(n + 1)).getTextContent()).items),
-  );
-  return pages.flat().flatMap((item) => ("str" in item && item.str.trim() ? [item.str.trim()] : []));
-}
 /** The words in each row of the table that is on the page, without the initials. */
 const shown = (page: Page) =>
   lines(page).evaluateAll((rows) =>

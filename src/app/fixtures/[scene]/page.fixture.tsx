@@ -388,7 +388,7 @@ const recordingsList = (clips: Clips) =>
   recordings(
     <>
       <RecordingsHead kept="6 months" />
-      <Recordings {...clips} page={1} today={demoDay.today} opensPcs mayExport />
+      <Recordings {...clips} page={1} today={demoDay.today} opensPcs opensRules mayExport />
     </>,
   );
 const recordingsState = (state: ReactNode) =>
@@ -710,7 +710,10 @@ const liveWall = (wall: Wall, open?: ReactNode) =>
 
 const personDay = (number: string) => {
   const person = demoPersonDay(number);
-  return onePerson(person.name, <PersonDay opensShots mayDownload person={person} when={demoNow} {...demoDay} />);
+  return onePerson(
+    person.name,
+    <PersonDay opensShots mayDownload opensProfiles person={person} when={demoNow} {...demoDay} />,
+  );
 };
 
 const projects = (state: ReactNode, failed = false): Scene => ({
@@ -963,7 +966,9 @@ const scenes: Record<string, Scene> = {
   "typing-error": typing(<FailedState text="Couldn't load input counts." />),
   people: people(<PeopleList {...demoPeople} {...demoDay} find="" page={1} />),
   "people-loading": people(<LoadingState />),
-  "people-empty": people(<PeopleList hidden={0} monitored={0} found={0} people={[]} {...demoDay} find="" page={1} />),
+  "people-empty": people(
+    <PeopleList hidden={0} monitored={0} found={0} people={[]} {...demoDay} find="" page={1} opensUsers />,
+  ),
   "people-error": people(<FailedState text="Couldn't load people." />),
   "report-list": reportList(<ReportList reports={demoReportChoices.reports} />),
   "report-list-gone": reportList(<ReportList file="gone" reports={demoReportChoices.reports} />),

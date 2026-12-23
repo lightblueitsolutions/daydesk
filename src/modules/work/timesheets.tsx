@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
 import { duration } from "@/lib/formats";
 import { daysAfter } from "@/modules/activity/day";
+import { DownloadButton } from "@/modules/reports/download";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { FormPopup, TextArea, TextField } from "@/ui/form";
-import { Icon } from "@/ui/icon";
 import { Badge, Neutral } from "@/ui/marks";
 import { Panel } from "@/ui/page";
 import { Pager } from "@/ui/pager";
@@ -55,10 +55,11 @@ export function TimesheetsHead({ look, measured, file }: { look?: SheetLook; mea
           <>
             <WeekPicker look={look} />
             {file && (
-              <a className="btn" href={sheetsAddress(look).replace("?", "/download?")} download>
-                <Icon name="download" />
-                <span>Download</span>
-              </a>
+              <DownloadButton
+                name="timesheets"
+                title={`Timesheets ${weekWords(look.week, look.today)}`}
+                asked={{ week: look.week, tab: look.tab, who: look.who }}
+              />
             )}
           </>
         )
@@ -279,7 +280,14 @@ export function OneSheet({ sheet, today, whose }: { sheet: Sheet; today: string;
         empty="Nothing here."
         columns={[
           { head: "Day", cell: ({ day }) => dayInWeek(day) },
-          ...sheetColumns(sheet, task.One).map(([head, cell]) => ({ head, cell, number: true })),
+          ...sheetColumns(sheet, task.One).map(([head, minutes]) => ({
+            head,
+            number: true,
+            cell: (day: SheetDay) => {
+              const of = minutes(day);
+              return of === null ? "—" : duration(of);
+            },
+          })),
           ...(said ? [{ head: "Note", cell: ({ note }: SheetDay) => note ?? "—", wrap: true }] : []),
           ...(sheet.may_change
             ? [

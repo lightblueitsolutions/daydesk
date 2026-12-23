@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { DownloadButton } from "@/modules/reports/download";
 import { Button } from "@/ui/button";
 import { Chips } from "@/ui/chips";
-import { Icon } from "@/ui/icon";
 import { Tag } from "@/ui/marks";
 import { PageHead, Panel } from "@/ui/page";
 import { Table } from "@/ui/table";
@@ -37,15 +37,7 @@ export function AuditTrail({ newest, mayDownload }: { newest: EntryRow[]; mayDow
       <PageHead
         title="Audit Trail"
         description="Who did what and when. Every live view, media export, setting change, check switch, uninstall attempt and Product Admin access. Kept 5 years; cannot be shortened."
-        actions={
-          mayDownload && (
-            // Not a page: following it as one would load it twice.
-            <a className="btn" href={`/set-audit/download?kind=${kind}`} download>
-              <Icon name="download" />
-              <span>Download</span>
-            </a>
-          )
-        }
+        actions={mayDownload && <DownloadButton name="audit" title="Audit trail" asked={{ kind }} />}
       />
       <div className="stack">
         <Chips label="Which entries" options={kinds} chosen={kind} choose={(wanted) => get(wanted)} />

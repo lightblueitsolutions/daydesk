@@ -4,17 +4,18 @@ import {
   chosenWeek,
   dayInWeek,
   estimateOf,
-  listRows,
   minuteWords,
   reportTitle,
   sheetLook,
-  sheetRows,
   sheetsAddress,
   weekOf,
   weeksToChoose,
   weekWords,
   type Sheet,
+  type SheetLine,
 } from "@/modules/work/reconcile";
+import { sheetFileColumns, sheetsColumns } from "@/modules/reports/pages";
+import { wordsIn } from "./file-words";
 
 const today = "2026-12-22";
 
@@ -104,31 +105,32 @@ const sheet: Sheet = {
 };
 
 test("a timesheet's file has the columns of the page: activity only for those who see their own", () => {
-  expect(sheetRows(sheet, "Task")).toEqual([
+  expect(wordsIn(sheetFileColumns(sheet, "Task"), sheet.days)).toEqual([
     ["Day", "From activity", "Task time", "Confirmed", "Note"],
-    ["Mon 14", "8h 10m", "7h 25m", "8h 00m", ""],
+    ["Mon 14", "8h 10m", "7h 25m", "8h 00m", "—"],
     ["Tue 15", "—", "—", "0m", "Leave"],
-    ["Wed 16", "—", "—", "—", ""],
+    ["Wed 16", "—", "—", "—", "—"],
   ]);
   const byHand = { ...sheet, with_activity: false, days: [{ ...sheet.days[0]!, activity_min: null, added_min: 35 }] };
-  expect(sheetRows(byHand, "Job")).toEqual([
+  expect(wordsIn(sheetFileColumns(byHand, "Job"), byHand.days)).toEqual([
     ["Day", "Job time", "Added by hand", "Confirmed", "Note"],
-    ["Mon 14", "7h 25m", "35m", "8h 00m", ""],
+    ["Mon 14", "7h 25m", "35m", "8h 00m", "—"],
   ]);
 });
 
 test("the file of a week has a row for each person", () => {
   const line = { id: null, person_id: "p", who: "Kiran Test", note: null, may_decide: false } as const;
-  const rows = listRows(
-    [
-      { ...line, state: "returned", hours: [354, 0, 0, 0, 0, 0, 0], approver: "Mira Test" },
-      { ...line, state: "draft", hours: [0, 0, 0, 0, 0, 0, 0], approver: null },
-    ],
-    "2026-12-14",
-  );
+  const lines: SheetLine[] = [
+    { ...line, state: "returned", hours: [354, 0, 0, 0, 0, 0, 0], approver: "Mira Test" },
+    { ...line, state: "draft", hours: [0, 0, 0, 0, 0, 0, 0], approver: null },
+  ];
+  const columns = sheetsColumns("2026-12-14");
+  const rows = wordsIn(columns, lines);
   expect(rows[0]).toEqual("Person,Mon 14,Tue 15,Wed 16,Thu 17,Fri 18,Sat 19,Sun 20,Total,Status,Approver".split(","));
   expect(rows[1]).toEqual("Kiran Test,5.9,—,—,—,—,—,—,5.9,Rejected,Mira Test".split(","));
-  expect(rows[2]!.slice(-3)).toEqual(["0.0", "Draft", ""]);
+  expect(rows[2]!.slice(-3)).toEqual(["0.0", "Draft", "—"]);
+  // Excel can add them up.
+  expect([1, 8].map((place) => columns[place]!.cell(lines[0]).value)).toEqual([5.9, 5.9]);
 });
 
 test("what is said about apps and reports", () => {

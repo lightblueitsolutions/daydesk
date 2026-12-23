@@ -5,11 +5,10 @@ import { expectEasyToUse } from "./easy-to-use";
 const desktop = { width: 1280, height: 900 };
 const phone = { width: 360, height: 740 };
 
-/** The prototype without the way to the rules (M13), and with the rule's name left out as long as there are no rules. */
+/** The prototype without the names of its rules, which our clips don't have. */
 async function openPrototypePage(browser: Browser, options: { theme: Theme; state?: string }) {
   const page = await openPrototype(browser, "mon-recordings", { ...options, viewport: desktop });
   await page.evaluate(() => {
-    for (const button of document.querySelectorAll(".empty .btn")) button.remove();
     for (const cell of document.querySelectorAll('.t td[data-l="Why"]'))
       cell.textContent = cell.textContent!.replace(/^Rule: .*/, "Rule");
   });

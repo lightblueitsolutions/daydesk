@@ -71,6 +71,8 @@ export type PersonDay = Omit<Listed, "pcs" | "now"> & {
         last_seen_at: string | null;
       }[]
     | null;
+  /** The alerts about this person that were raised that day. Nothing for a role without alerts, and on one's own day. */
+  alerts: { at: string; type: string; rule: string | null }[] | null;
   /** What an Interactive person said they were doing while the PC was idle. */
   answers: { from: string; to: string; answer: IdleAnswer; note: string | null }[];
   week: { day: string; worked: number | null; productive: number | null }[];

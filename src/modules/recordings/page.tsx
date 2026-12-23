@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ExportClip } from "@/modules/export/media-popup";
-import { Button } from "@/ui/button";
+import { Button, ButtonLink } from "@/ui/button";
 import { Badge, Tag } from "@/ui/marks";
 import { PageHead, Panel } from "@/ui/page";
 import { Pager } from "@/ui/pager";
@@ -35,14 +35,24 @@ type Props = Clips & {
   today: string;
   /** Whether the reader may open the page of a PC. */
   opensPcs: boolean;
+  opensRules?: boolean;
   mayExport: boolean;
 };
 
 /** Every clip of those whom the reader sees, the newest first. */
-export function Recordings({ found, clips, page, today, opensPcs, mayExport }: Props) {
+export function Recordings({ found, clips, page, today, opensPcs, opensRules, mayExport }: Props) {
   const [open, setOpen] = useState<Clip>();
   const [exporting, setExporting] = useState<Clip>();
-  if (!found) return <EmptyState text="No recordings yet. Rules or the Record button in live view create them." />;
+  if (!found)
+    return (
+      <EmptyState text="No recordings yet. Rules or the Record button in live view create them.">
+        {opensRules && (
+          <ButtonLink small href="/mon-rules">
+            Open rules
+          </ButtonLink>
+        )}
+      </EmptyState>
+    );
   return (
     <>
       <Panel title="Recordings" flush>

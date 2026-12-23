@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { duration, grouped } from "@/lib/formats";
+import { count, duration, grouped } from "@/lib/formats";
+import { alertName } from "@/modules/alerts/alerts";
 import { ownershipWords, stateOf, usedAs, type When } from "@/modules/pcs/pc";
 import { DownloadButton } from "@/modules/reports/download";
 import { shotsAddress } from "@/modules/screenshots/shots";
@@ -42,9 +43,10 @@ export function PersonDay(props: {
   when: When;
   opensShots?: boolean;
   mayDownload?: boolean;
+  opensProfiles?: boolean;
 }) {
-  const { person, day, today, when } = props;
-  const { team } = useTerms();
+  const { person, day, today, when, opensProfiles } = props;
+  const terms = useTerms();
   const figures = known(person.day);
   const theirToday = dateIn(person.time_zone, new Date(when.now));
   // Their day can still be going on when the reader's has ended, or the other way round.
@@ -56,6 +58,7 @@ export function PersonDay(props: {
         ? "being worked out, ready in a minute"
         : "no data";
   const [hour, minute] = clockIn(when.now, person.time_zone).split(":").map(Number);
+  const alerts = person.alerts ?? [];
   const usedPcs = [...new Set(person.slots.flatMap((slot) => slot.pc ?? []))].sort();
   return (
     <>
@@ -67,7 +70,7 @@ export function PersonDay(props: {
           </>
         }
         title={person.name}
-        description={`${person.location} › ${person.area} · ${team.Many}: ${person.teams.join(", ") || "—"} · ${
+        description={`${person.location} › ${person.area} · ${terms.team.Many}: ${person.teams.join(", ") || "—"} · ${
           modeWords[person.mode]
         } mode${person.own_mode ? " (changed for this person)" : " (from role)"}`}
         actions={
@@ -138,8 +141,17 @@ export function PersonDay(props: {
                   <Axis labels={hoursShown(person.slots).axis} />
                   <DayBar
                     slots={person.slots}
-                    label={figures ? `Worked ${duration(figures.worked)} on ${label}` : `${missing} for ${label}`}
+                    label={[
+                      figures ? `Worked ${duration(figures.worked)} on ${label}` : `${missing} for ${label}`,
+                      alerts.length > 0 && count(alerts.length, "alert"),
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
                     large
+                    marks={alerts.map(({ at, type, rule }) => {
+                      const [hour, minute] = clockIn(at, person.time_zone).split(":").map(Number);
+                      return { minute: hour! * 60 + minute!, words: rule ?? alertName(type, terms) };
+                    })}
                     now={day === theirToday && person.slots.length ? hour! * 60 + minute! : undefined}
                   />
                   {usedPcs.length > 1 && (
@@ -206,7 +218,17 @@ export function PersonDay(props: {
           </Panel>
         )}
         <div className="split">
-          <Panel title="Apps and websites" flush>
+          <Panel
+            title="Apps and websites"
+            flush
+            actions={
+              opensProfiles && (
+                <Link href="/mon-profiles" className="small">
+                  Productivity profile
+                </Link>
+              )
+            }
+          >
             <Table
               rows={person.apps}
               rowKey={(app) => `${app.site} ${app.name}`}
@@ -243,7 +265,16 @@ export function PersonDay(props: {
             )}
           </Panel>
           <div className="stack">
-            <Panel title="Typing and mouse">{figures ? <Input figures={figures} /> : <NotEnough />}</Panel>
+            <Panel
+              title="Typing and mouse"
+              actions={
+                <Link href="/mon-input" className="small">
+                  Compare periods
+                </Link>
+              }
+            >
+              {figures ? <Input figures={figures} /> : <NotEnough />}
+            </Panel>
             {person.pcs && (
               <Panel title="PCs" flush>
                 {person.pcs.map((pc) => {

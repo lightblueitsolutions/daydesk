@@ -19,8 +19,15 @@ export const Axis = ({ labels }: { labels: string[] }) => (
 );
 
 /** A day in pieces of 10 minutes. Each says its time, what it was and on which PC when the pointer rests on it. */
-export function DayBar(props: { slots: Slot[]; label: string; large?: boolean; now?: number }) {
-  const { slots, large, now } = props;
+export function DayBar(props: {
+  slots: Slot[];
+  label: string;
+  large?: boolean;
+  now?: number;
+  /** What happened, at its minute of the day. */
+  marks?: { minute: number; words: string }[];
+}) {
+  const { slots, large, now, marks = [] } = props;
   const { from, to } = hoursShown(slots);
   const place = (minute: number) => ((minute - from * 60) / ((to - from) * 60)) * 100;
   const pieces = Array.from({ length: (to - from) * 6 }, (_, piece) => {
@@ -33,6 +40,14 @@ export function DayBar(props: { slots: Slot[]; label: string; large?: boolean; n
     <div className={large ? "sbar lg" : "sbar"} role="img" aria-label={props.label}>
       {pieces.map(({ minute, look, title }) => (
         <span key={minute} className={look} style={{ width: `${(100 / pieces.length).toFixed(3)}%` }} title={title} />
+      ))}
+      {marks.map(({ minute, words }, one) => (
+        <i
+          key={one}
+          className="pin"
+          style={{ left: `${Math.min(Math.max(place(minute), 0), 100).toFixed(2)}%` }}
+          title={`${clock(minute)} ${words}`}
+        />
       ))}
       {now !== undefined && now >= from * 60 && <i className="now" style={{ left: `${place(now).toFixed(2)}%` }} />}
     </div>

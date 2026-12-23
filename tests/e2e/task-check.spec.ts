@@ -1,5 +1,6 @@
-import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import readExcelFile from "read-excel-file/node";
+import { fetched } from "./downloads";
 import { expectEasyToUse } from "./easy-to-use";
 import { newPc } from "./made-up-pc";
 import { as, newProject, newTask, office, press, toast } from "./office";
@@ -92,14 +93,12 @@ test("a Manager says what is expected, and decides about what was flagged", asyn
   await expect(line(page, "chess.example")).toContainText("accepted");
   await show(page, "All").click();
   await expect(line(page, "Tally Prime").first()).toContainText("On the expected list");
-  const [file] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("link", { name: "Download" }).filter({ visible: true }).click(),
-  ]);
-  expect(file.suggestedFilename()).toMatch(/^task-vs-activity-\d{4}-\d\d-\d\d\.csv$/);
-  const rows = await readFile(await file.path(), "utf8");
-  expect(rows).toContain("Accepted once by Mira Test");
-  expect(rows).toContain("Tally Prime");
+  const { name, file } = await fetched(page, "Download");
+  expect(name).toMatch(/^task-vs-activity-\d{4}-\d\d-\d\d\.xlsx$/);
+  const [{ data: rows } = { data: [] }] = await readExcelFile(file);
+  const minutes = rows[0]!.indexOf("Minutes");
+  expect(rows.slice(1).every((row) => typeof row[minutes] === "number")).toBe(true);
+  expect(rows.flat()).toEqual(expect.arrayContaining(["Accepted once by Mira Test", "Tally Prime"]));
 
   // A Manager sets limits for tasks, an Admin also for teams and people.
   await press(page, "Change limits");
@@ -147,7 +146,7 @@ test("an Employee sees nothing of the check, and someone who may only look chang
   const theirs = await as(browser, employee, "/work-check");
   await expect(theirs).toHaveURL(/work-my$/);
   await expect(theirs.locator(".tree")).not.toContainText("Task vs activity");
-  expect((await theirs.request.get("/work-check/download")).status()).toBe(404);
+  expect((await theirs.request.get("/report/checks/download?format=xlsx")).status()).toBe(404);
   await theirs.goto("/task-P001-TSK-001");
   await expect(theirs.getByRole("heading", { name: "Book two containers" })).toBeVisible();
   await expect(theirs.getByRole("heading", { name: "Expected apps and websites" })).toHaveCount(0);

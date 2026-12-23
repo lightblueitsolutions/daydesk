@@ -176,32 +176,15 @@ export const minuteWords = (minutes: number | null) => (minutes ? duration(minut
 const sumOf = (minutes: number[]) => minutes.reduce((sum, one) => sum + one, 0);
 export const totalWords = (hours: number[]) => (sumOf(hours) / 60).toFixed(1);
 
-type SheetColumn = [head: string, cell: (day: SheetDay) => string];
-/** The columns of one timesheet, for the page and for its file. `task` is the company's own word. */
+type SheetColumn = [head: string, minutes: (day: SheetDay) => number | null];
+/** The columns of one timesheet, for the page and for its file. Nothing stands there as a dash. `task` is the company's own word. */
 export const sheetColumns = ({ with_activity }: Pick<Sheet, "with_activity">, task: string): SheetColumn[] => [
-  ...(with_activity ? [["From activity", (day) => minuteWords(day.activity_min)] satisfies SheetColumn] : []),
-  [`${task} time`, (day) => minuteWords(day.task_min)],
-  ...(with_activity ? [] : [["Added by hand", (day) => minuteWords(day.added_min)] satisfies SheetColumn]),
-  ["Confirmed", (day) => (day.confirmed_min || day.is_typed ? duration(day.confirmed_min) : "—")],
+  ...(with_activity ? [["From activity", (day) => day.activity_min || null] satisfies SheetColumn] : []),
+  [`${task} time`, (day) => day.task_min || null],
+  ...(with_activity ? [] : [["Added by hand", (day) => day.added_min || null] satisfies SheetColumn]),
+  ["Confirmed", (day) => (day.confirmed_min || day.is_typed ? day.confirmed_min : null)],
 ];
 
-export const sheetRows = (sheet: Sheet, task: string): string[][] => {
-  const columns = sheetColumns(sheet, task);
-  return [
-    ["Day", ...columns.map(([head]) => head), "Note"],
-    ...sheet.days.map((day) => [dayInWeek(day.day), ...columns.map(([, cell]) => cell(day)), day.note ?? ""]),
-  ];
-};
-export const listRows = (lines: SheetLine[], week: string): string[][] => [
-  ["Person", ...[0, 1, 2, 3, 4, 5, 6].map((day) => dayInWeek(daysAfter(week, day))), "Total", "Status", "Approver"],
-  ...lines.map(({ who, hours, state, approver }) => [
-    who,
-    ...hours.map(hourWords),
-    totalWords(hours),
-    sheetStates[state][0],
-    approver ?? "",
-  ]),
-];
 export const emptyDays = (days: number) =>
   `Couldn't submit. ${count(days, "day")} ${days === 1 ? "has" : "have"} no entries.`;
 

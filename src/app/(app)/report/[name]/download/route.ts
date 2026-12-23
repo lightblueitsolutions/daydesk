@@ -3,14 +3,26 @@ import type { NextRequest } from "next/server";
 import { asPerson, DatabaseRefusal, run } from "@/lib/database/clients";
 import { getPeople, getPersonDay } from "@/modules/activity/data";
 import { chosenDay, dateIn, dayLabel, isDate, daysAfter, userNumber } from "@/modules/activity/day";
+import { getEntries, noteDownload } from "@/modules/audit/data";
+import { isKind, kinds, type EntryRow } from "@/modules/audit/entry";
 import { getMyCompany } from "@/modules/company/mine";
 import type { Me } from "@/modules/me/data";
 import { getSummary } from "@/modules/overview/data";
 import { idOf } from "@/modules/overview/overview";
 import { getReport, getScorecard } from "@/modules/reports/data";
 import { each, fileName, fileOf, pageAfterPage, reportTable, typeOf, type FileTable } from "@/modules/reports/file";
-import { peopleColumns, personColumns, personFacts, scoreColumns, summaryColumns } from "@/modules/reports/pages";
-import { inFile } from "@/modules/reports/columns";
+import {
+  auditColumns,
+  checkColumns,
+  peopleColumns,
+  personColumns,
+  personFacts,
+  scoreColumns,
+  sheetFileColumns,
+  sheetsColumns,
+  summaryColumns,
+} from "@/modules/reports/pages";
+import { inFile, type AnyColumn } from "@/modules/reports/columns";
 import {
   aboutReports,
   filtersOf,
@@ -23,17 +35,25 @@ import {
 } from "@/modules/reports/reports";
 import { failed } from "@/modules/sign-in/server";
 import { ownWords, type Words } from "@/modules/words/words";
-import { weekOf } from "@/modules/work/reconcile";
+import { shownOf, shows, type CheckLine } from "@/modules/work/checks";
+import { getChecks, getSheet, getSheets, getWorkMenu } from "@/modules/work/data";
+import { sheetLook, sheetStates, weekOf, type SheetLine } from "@/modules/work/reconcile";
 
 /** In seconds. A report of 100,000 rows takes a while. */
 export const maxDuration = 300;
 
 const notFound = () => new Response("Not found", { status: 404 });
 
-type Asked = { query: URLSearchParams; today: string; words: Words };
+type Asked = { query: URLSearchParams; me: Me; today: string; words: Words };
 /** A file with its name and the days that it is about. Nothing when it isn't there for this person. */
 type Ready =
-  | { table: FileTable; name: string; days: { from: string; to: string }; asked: Record<string, string | undefined> }
+  | {
+      table: FileTable;
+      name: string;
+      days: { from: string; to: string };
+      /** What the audit trail says about it. Nothing for one that was never written down. */
+      asked?: Record<string, string | undefined>;
+    }
   | undefined;
 
 /** A report, or one of the lists with a page of their own, as an Excel or PDF file with the filters of the page. */
@@ -48,7 +68,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const [me, company] = await Promise.all([run<Me | null>(await asPerson(), "me"), getMyCompany()]);
     if (!me) return notFound();
     const words = ownWords(company.words);
-    const asked = { query, today: dateIn(me.time_zone), words };
+    const asked = { query, me, today: dateIn(me.time_zone), words };
     let ready: Ready;
     if (report) {
       const filters = filtersOf(Object.fromEntries(query));
@@ -71,7 +91,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     } else ready = await fromPage[page!](asked);
     if (!ready) return notFound();
     // What the file holds, not what the address said.
-    await run(await asPerson(), "report_downloaded", { report: report ?? page, filters: ready.asked, format });
+    if (ready.asked)
+      await run(await asPerson(), "report_downloaded", { report: report ?? page, filters: ready.asked, format });
     const file = fileOf(format, ready.table, { company: company.name, timeZone: me.time_zone });
     return new Response(Readable.toWeb(Readable.from(file, { objectMode: false })) as ReadableStream, {
       headers: {
@@ -91,6 +112,27 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return new Response("Couldn't make the file. Try again.", { status: 500 });
   }
 }
+
+/** All of a list that comes in parts, until a part isn't full. */
+async function allOf<Row>(atOnce: number, get: (page: number, sofar: Row[]) => Promise<Row[]>, most = Infinity) {
+  const rows: Row[] = [];
+  for (let page = 1, more = true; more && rows.length < most; page++) {
+    const next = await get(page, rows);
+    rows.push(...next);
+    more = next.length === atOnce;
+  }
+  return rows;
+}
+const tableOf = (title: string, lines: string[], columns: AnyColumn[], rows: unknown[]): FileTable => ({
+  title,
+  lines,
+  columns,
+  found: rows.length,
+  sample: rows,
+  rows: each(rows),
+});
+/** It only keeps one file of the audit trail from taking a server for itself. */
+const mostEntries = 200_000;
 
 const fromPage: Record<PageFile, (asked: Asked) => Promise<Ready>> = {
   async summary({ query, today, words }) {
@@ -177,6 +219,57 @@ const fromPage: Record<PageFile, (asked: Asked) => Promise<Ready>> = {
       name: "weekly-scorecard",
       days,
       asked: { week: first.week },
+    };
+  },
+  /** The list of a week, or the one timesheet that the page shows. */
+  async timesheets({ query, today, words }) {
+    if (!(await getWorkMenu())) return undefined;
+    const { week, who, tab } = sheetLook(Object.fromEntries(query), today);
+    const days = { from: week, to: daysAfter(week, 6) };
+    const about = { name: "timesheets", days };
+    if (who || tab === "mine") {
+      const sheet = await getSheet(week, who);
+      if (!sheet) return undefined;
+      const lines = [sheet.who, `${periodWords(days)} · ${sheetStates[sheet.state][0]}`];
+      return { ...about, table: tableOf("Timesheet", lines, sheetFileColumns(sheet, words.task.One), sheet.days) };
+    }
+    // The database works out each unsent timesheet anew, so a big company is asked for in parts.
+    const size = 200;
+    const first = await getSheets({ week, page: 1, size });
+    if (!first) return undefined;
+    const rows = await allOf<SheetLine>(size, async (page) =>
+      page === 1 ? first.lines : ((await getSheets({ week, page, size }))?.lines ?? []),
+    );
+    return { ...about, table: tableOf("Timesheets", [periodWords(days)], sheetsColumns(week), rows) };
+  },
+  /** What the check found on one day, with the results that the page shows. */
+  async checks({ query, me, today, words }) {
+    if (!me.rights.includes("checks.view") || !(await getWorkMenu())) return undefined;
+    const day = chosenDay(query.get("day") ?? undefined, today);
+    const show = shownOf(query.get("show"));
+    const size = 1000;
+    const rows = await allOf<CheckLine>(size, async (page) => (await getChecks({ day, show, page, size })).lines);
+    const lines = [dayLabel(day, today), `Show: ${shows.find(([one]) => one === show)![1]}`];
+    return {
+      table: tableOf(`${words.task.One} vs activity`, lines, checkColumns(words.task.One, me.time_zone), rows),
+      name: "task-vs-activity", // words-ok: the name of a file
+      days: { from: day, to: day },
+    };
+  },
+  async audit({ query, me, today }) {
+    const kind = query.get("kind") ?? "all";
+    if (!isKind(kind) || !me.rights.includes("audit.export")) return undefined;
+    const size = 1000;
+    const rows = await allOf<EntryRow>(
+      size,
+      (_, sofar) => getEntries(kind, me.time_zone, size, sofar.at(-1)?.id),
+      mostEntries,
+    );
+    await noteDownload(kind);
+    return {
+      table: tableOf("Audit trail", [`Show: ${kinds.find(([one]) => one === kind)![1]}`], auditColumns, rows),
+      name: "audit-trail",
+      days: { from: today, to: today },
     };
   },
 };
