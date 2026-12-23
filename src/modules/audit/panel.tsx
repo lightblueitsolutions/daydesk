@@ -19,14 +19,19 @@ export function AuditTrail({ newest, mayDownload }: { newest: EntryRow[]; mayDow
   const [pages, setPages] = useState(1);
   const shown = entries.slice(0, pages * onePage);
 
-  const get = (wanted: AuditKind, after?: string) =>
+  const get = (wanted: AuditKind, after?: string) => {
+    // At once, so that Download takes what was just chosen.
+    setKind(wanted);
     load(async () => {
       const answer = await moreEntries(wanted, after);
-      if ("problem" in answer) return showToast(answer.problem);
-      setKind(wanted);
+      if ("problem" in answer) {
+        setKind(kind);
+        return showToast(answer.problem);
+      }
       setPages(after ? pages + 1 : 1);
       setEntries(after ? [...shown, ...answer] : answer);
     });
+  };
   return (
     <>
       <PageHead

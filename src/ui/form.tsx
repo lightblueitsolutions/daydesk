@@ -311,7 +311,8 @@ export function FormPopup(props: {
         unstable_rethrow(error);
         return { ok: false, problem: "Couldn't save. Try again." };
       });
-      if (!result.ok) return setFailure(result);
+      // Shown when the boxes can be used again, not a moment before.
+      if (!result.ok) return startSaving(() => setFailure(result));
       if (props.onSaved) props.onSaved(data);
       else props.onClose();
       showToast(result.done ?? props.done);
