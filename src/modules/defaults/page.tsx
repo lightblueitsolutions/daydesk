@@ -10,6 +10,8 @@ import { useTerms } from "@/modules/words/context";
 import { saveDefaults } from "./actions";
 import { chains, roundings, roundingWords, type Defaults } from "./defaults";
 
+type Numbers = "idle_after" | "private_limit" | "timer_safety" | "check_long" | "check_short";
+
 /** Each choice saves at once. `liveSound` is given to those who may see how PCs are captured. */
 export function CompanyDefaults(props: {
   defaults: Defaults;
@@ -27,9 +29,23 @@ export function CompanyDefaults(props: {
       () => show(changes),
     );
   const rests = saving || !props.mayChange;
-  const number = (key: "idle_after" | "private_limit", label: string, min: number, max: number) => (
-    <Minutes {...{ label, min, max }} value={shown[key]} disabled={rests} save={(value) => choose({ [key]: value })} />
+  const number = (key: Numbers, label: string, min: number, max: number, unit = "min") => (
+    <NumberOf
+      {...{ label, min, max, unit }}
+      value={shown[key]}
+      disabled={rests}
+      save={(value) => choose({ [key]: value })}
+    />
   );
+  const onOff = (key: "discard_idle" | "timer_pause" | "check_on", label: string) => (
+    <Switch
+      label={label}
+      checked={shown[key]}
+      disabled={rests}
+      onChange={(event) => choose({ [key]: event.target.checked })}
+    />
+  );
+  const perTeam = `Can change per ${team.one}, person or ${task.one}`;
   return (
     <>
       <PageHead
@@ -42,12 +58,7 @@ export function CompanyDefaults(props: {
             {number("idle_after", "Idle after, in minutes", 1, 60)}
           </SettingRow>
           <SettingRow title="Discard idle time" detail="Changes reports from that day forward only">
-            <Switch
-              label="Discard idle time"
-              checked={shown.discard_idle}
-              disabled={rests}
-              onChange={(event) => choose({ discard_idle: event.target.checked })}
-            />
+            {onOff("discard_idle", "Discard idle time")}
           </SettingRow>
           <SettingRow title="Time-clock rounding" detail="Round first and last activity times">
             <select
@@ -81,6 +92,34 @@ export function CompanyDefaults(props: {
             {number("private_limit", "Private time daily limit, in minutes", 10, 240)}
           </SettingRow>
         </Panel>
+        <Panel title={`${task.One} timers`}>
+          <SettingRow
+            title={`Pause ${task.one} timers when the PC is idle`}
+            detail={`Company default; ${project.many} and ${task.many} can override (e.g. "Don't pause" for phone calls). Same in both modes.`}
+          >
+            {onOff("timer_pause", "Pause when idle")}
+          </SettingRow>
+          <SettingRow
+            title="Safety stop"
+            detail={'Any timer running longer stops and is flagged "Stopped automatically"'}
+          >
+            {number("timer_safety", "Safety stop, in hours", 1, 24, "hours")}
+          </SettingRow>
+        </Panel>
+        <Panel title={`${task.One}-vs-activity check`}>
+          <SettingRow
+            title="Check on for the company"
+            detail="Off automatically for Work-only people and people without a Personal or Multi-user PC"
+          >
+            {onOff("check_on", "Check on")}
+          </SettingRow>
+          <SettingRow title="Long limit · allowed but not expected" detail={perTeam}>
+            {number("check_long", "Long limit, in minutes", 1, 120)}
+          </SettingRow>
+          <SettingRow title="Short limit · on no allowed list" detail={perTeam}>
+            {number("check_short", "Short limit, in minutes", 1, 60)}
+          </SettingRow>
+        </Panel>
         {liveSound && (
           <Panel title="Capture switches">
             <SettingRow title="Live view sound" detail="Live view only, starts muted">
@@ -94,11 +133,12 @@ export function CompanyDefaults(props: {
 }
 
 /** A number that saves when the person leaves the box or presses Enter. */
-function Minutes(props: {
+function NumberOf(props: {
   label: string;
   value: number;
   min: number;
   max: number;
+  unit: string;
   disabled: boolean;
   save: (value: number) => void;
 }) {
@@ -123,7 +163,7 @@ function Minutes(props: {
         onBlur={finish}
         onKeyDown={(event) => event.key === "Enter" && finish()}
       />
-      <span className="small muted">min</span>
+      <span className="small muted">{props.unit}</span>
     </span>
   );
 }

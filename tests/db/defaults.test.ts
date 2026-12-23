@@ -127,6 +127,11 @@ describe("Company Defaults", () => {
         rounding: 0,
         reporting_chain: "whole",
         private_limit: 60,
+        timer_pause: true,
+        timer_safety: 10,
+        check_on: true,
+        check_long: 10,
+        check_short: 2,
       });
     });
   });
@@ -144,6 +149,11 @@ describe("Company Defaults", () => {
         rounding: 5,
         reporting_chain: "direct",
         private_limit: 90,
+        timer_pause: true,
+        timer_safety: 10,
+        check_on: true,
+        check_long: 10,
+        check_short: 2,
       });
       const entries = await query(
         "select before_after from public.audit_log where entity_id = $1 and target_kind = 'company'",
@@ -174,9 +184,50 @@ describe("Company Defaults", () => {
         [{ rounding: null }, "invalid: rounding"],
         [{ discard_idle: "yes" }, "invalid: discard_idle"],
         [{ reporting_chain: "all" }, "invalid: reporting_chain"],
+        [{ timer_pause: null }, "invalid: timer_pause"],
+        [{ timer_safety: 0 }, "invalid: timer_safety"],
+        [{ timer_safety: 25 }, "invalid: timer_safety"],
+        [{ check_on: 1 }, "invalid: check_on"],
+        [{ check_long: 121 }, "invalid: check_long"],
+        [{ check_short: 0 }, "invalid: check_short"],
+        [{ check_short: 61 }, "invalid: check_short"],
         [{ status: "active" }, "invalid: status"],
       ] as const)
         expect(await refusedSave(query, a.people.admin, changes)).toBe(reason);
+    });
+  });
+
+  it("hold for task timers and for the check of tasks against activity", async () => {
+    await withPcs(async (query, a) => {
+      await save(query, a.people.admin, { timer_pause: false });
+      await save(query, a.people.admin, { timer_safety: 12 });
+      await save(query, a.people.admin, { check_on: false });
+      await save(query, a.people.admin, { check_long: 20, check_short: 5 });
+      const [company] = await query(
+        `select timer_idle_pause, timer_safety_hours, task_check_on, check_long_minutes, check_short_minutes
+         from public.entities where id = $1`,
+        [a.id],
+      );
+      expect(company).toEqual({
+        timer_idle_pause: false,
+        timer_safety_hours: 12,
+        task_check_on: false,
+        check_long_minutes: 20,
+        check_short_minutes: 5,
+      });
+      const entries = await query(
+        "select before_after -> 'after' as now_is from public.audit_log where entity_id = $1 and target_kind = 'company'",
+        [a.id],
+      );
+      expect(entries.map((entry) => entry.now_is)).toEqual(
+        expect.arrayContaining([
+          { "Pause task timers when the PC is idle": "Off" },
+          { "Safety stop": "12 hours" },
+          { "Task-vs-activity check": "Off" },
+          { "Long limit": "20 min" },
+          { "Short limit": "5 min" },
+        ]),
+      );
     });
   });
 

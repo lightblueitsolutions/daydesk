@@ -19,6 +19,7 @@ import {
   type WorkHome,
   type WorkMenu,
 } from "./work";
+import type { ChecksPage, Shown } from "./checks";
 import type { TimerNow } from "./timer";
 import type { ArchivePage, FieldsPage, OrgPerson, RecurringPage, TemplatesPage } from "./setup";
 
@@ -77,3 +78,12 @@ export const getOrgChart = async () => run<OrgPerson[]>(await asPerson(), "org_c
 
 /** Archived projects and tasks, the newest first. */
 export const getArchive = async (page: number) => run<ArchivePage>(await asPerson(), "archive_page", { page });
+
+/** What the task-vs-activity check found on one day. */
+export const getChecks = async (asked: { day: string; show: Shown; page: number; size?: number }) =>
+  run<ChecksPage>(await asPerson(), "checks_page", {
+    on_day: asked.day,
+    show: asked.show,
+    page: asked.page,
+    per_page: asked.size ?? onAPage,
+  });

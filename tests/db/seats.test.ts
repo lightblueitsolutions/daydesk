@@ -596,6 +596,7 @@ describe("the scheduled jobs", () => {
         "slices",
         "subscription",
         "summaries",
+        "task_checks",
         "uninstalls",
         "usage",
         "usual_lunch",
