@@ -1,0 +1,135 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { as, createPool, type Query, type Row } from "./client";
+
+// Two connections at once, on Demo Exports, whose PC-029 waits for a seat. Nothing here is kept.
+const pool = createPool();
+const demo = "(select id from public.entities where org_id = '4820193756')";
+const pcNamed = (number: string) => `(select id from public.pcs where number = '${number}' and entity_id = ${demo})`;
+
+/** Two transactions side by side. `waits` says when the first one stands still for something the second one holds. */
+async function together(work: (one: Query, two: Query, waits: () => Promise<unknown>) => Promise<void>) {
+  const clients = [await pool.connect(), await pool.connect()] as const;
+  const [one, two] = clients.map(
+    (client): Query =>
+      async <R extends Row>(sql: string, values?: unknown[]) =>
+        (await client.query<R>(sql, values)).rows,
+  ) as [Query, Query];
+  try {
+    for (const query of [one, two]) await query("begin");
+    const [{ pid }] = (await one("select pg_backend_pid() as pid")) as [{ pid: number }];
+    const waits = () =>
+      expect
+        .poll(async () => (await pool.query("select wait_event_type from pg_stat_activity where pid = $1", [pid])).rows)
+        .toEqual([{ wait_event_type: "Lock" }]);
+    await work(one, two, waits);
+  } finally {
+    for (const client of clients) {
+      await client.query("rollback");
+      client.release();
+    }
+  }
+}
+
+/** Signs the Super Admin of Demo Exports in, for one transaction. */
+async function signedIn(query: Query) {
+  const signIn = randomUUID();
+  await query("insert into auth.users (id, email) values ($1, $2)", [signIn, `${signIn}@sign-in.example`]);
+  await query("insert into auth.sessions (id, user_id) values ($1, $1)", [signIn]);
+  const [owner] = await query(
+    `select u.id from public.users u join public.roles r on r.id = u.role_id
+     where u.entity_id = ${demo} and r.base = 'super_admin'`,
+  );
+  await query("update public.user_logins set auth_user_id = $1 where user_id = $2", [signIn, owner!.id]);
+  await query(
+    `insert into public.sessions (entity_id, user_id, auth_session_id, second_step_at, second_step_method)
+     values (${demo}, $2, $1, now(), 'app')`,
+    [signIn, owner!.id],
+  );
+  return signIn;
+}
+
+const clean = () => pool.query("delete from public.program_rollouts; delete from public.program_versions");
+beforeAll(clean);
+afterAll(async () => {
+  await clean();
+  await pool.end();
+});
+
+describe("seats", () => {
+  const seat = async (query: Query, pc: string) =>
+    (await query(`select seat_state from public.pcs where id = ${pcNamed(pc)}`))[0]!.seat_state;
+  const paySeats = (query: Query, change: string) =>
+    query(`update public.subscriptions set pc_seats = ${change} where entity_id = ${demo}`);
+
+  it("an approval and an Admin who saves a waiting PC don't stop each other", async () => {
+    await together(async (admin, approval, waits) => {
+      const signIn = await signedIn(admin);
+      const [pc] = await admin(`select id, area_id from public.pcs where id = ${pcNamed("PC-029")}`);
+
+      await paySeats(approval, "pc_seats");
+      const saved = as(admin, signIn, () =>
+        admin("select public.pc_assign($1, 'shared', 'company', null, $2, '{}')", [pc!.id, pc!.area_id]),
+      );
+      await waits();
+      await paySeats(approval, "pc_seats + 1");
+      expect(await seat(approval, "PC-029")).toBe("ok");
+      await approval("rollback");
+      await saved;
+      expect(await seat(admin, "PC-029")).toBe("waiting");
+    });
+  });
+
+  it.each(["user_deactivate($1)", "user_new_password($1)"])(
+    "%s and someone who gives the same person a PC don't stop each other",
+    async (change) => {
+      await together(async (admin, assigning, waits) => {
+        const signIn = await signedIn(admin);
+        const [person] = await admin(
+          `select u.id from public.users u join public.user_logins l on l.user_id = u.id
+           where u.entity_id = ${demo} and l.username = 'rahul.v'`,
+        );
+        await admin(`insert into auth.users (id, email) values ($1, 'rahul@sign-in.example')`, [person!.id]);
+        await admin("update public.user_logins set auth_user_id = $1 where user_id = $1", [person!.id]);
+        await paySeats(assigning, "pc_seats");
+        const changed = as(admin, signIn, () => admin(`select public.${change}`, [person!.id]));
+        await waits();
+        // What giving someone a PC takes, too.
+        await assigning("set local lock_timeout = '1s'");
+        await assigning("select from public.users where id = $1 for key share", [person!.id]);
+        await assigning("rollback");
+        await changed;
+      });
+    },
+  );
+
+  it("fewer seats and someone who leaves don't stop each other", async () => {
+    await together(async (leaving, fewer, waits) => {
+      await paySeats(fewer, "pc_seats");
+      const left = leaving(
+        `update public.users set status = 'deactivated'
+         where id = (select person_id from public.pcs where id = ${pcNamed("PC-003")})`,
+      );
+      await waits();
+      await paySeats(fewer, "1");
+      await fewer("rollback");
+      await left;
+      expect(await seat(leaving, "PC-003")).toBe("unassigned");
+      expect(await seat(leaving, "PC-029")).toBe("ok");
+    });
+  });
+});
+
+it("a PC is told about an update while the jobs that watch it are still at work", async () => {
+  await pool.query("insert into public.program_versions (version, file_hash) values ('91.0.0', $1)", ["a".repeat(64)]);
+  await pool.query("insert into public.program_rollouts (version, share) values ('91.0.0', 100)");
+  await together(async (jobs, checkIn) => {
+    await jobs("select app.job_rollout()");
+    // Less than the time that a check-in gets.
+    await checkIn("set local lock_timeout = '1s'");
+    const [told] = await checkIn(
+      `select app.commands_for(p) as commands from public.pcs p where p.id = ${pcNamed("PC-001")}`,
+    );
+    expect(told!.commands).toMatchObject([{ name: "update", version: "91.0.0" }]);
+  });
+});

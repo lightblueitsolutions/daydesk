@@ -19,11 +19,13 @@ const looks: Record<string, Look> = {
       prototype.evaluate(() => {
         const built = [
           "set-org",
+          "set-subscription",
           "set-locations",
           "set-roles",
           "set-terms",
           "set-teams",
           "set-security",
+          "set-support",
           "set-users",
           "set-audit",
         ];

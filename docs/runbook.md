@@ -55,6 +55,27 @@ After five failed tries, sign-in stops for 30 minutes and every Product Admin ge
 1. Console, **Customers**, the customer's name, **Lock** or **Unlock**. Recording a payment also unlocks, once no invoice is overdue.
 2. Everyone in a locked company sees only the locked page. Nothing is deleted.
 
+## Answer a seat request
+
+1. Console, **Seat requests**. Press **Approve** or **Decline** and type a code from the authenticator app if it asks.
+2. Approved seats count at once, and PCs that waited start recording within a minute. Make the invoice outside DayDesk, then add it under the customer.
+
+## Show a banner
+
+1. Console, **Banners**. Write one or two sentences, choose all customers or type their Organisation IDs, and give the first and last day.
+2. Employees see it too, so the console refuses words about monitoring. **End now** takes a banner away early.
+
+## Send out a new version of the Windows program
+
+1. Console, **Program updates**. Type the version and the SHA-256 of its installer, and start it. 5% of the PCs get it first.
+2. After a day without problems it goes to all PCs by itself. If more than 2% of the updated PCs stop or go silent, it stops by itself and every Product Admin gets an email.
+3. **Pause** holds it at any time. **Resume on 5%** starts the day without problems again. After a real fault, send out a new version instead.
+
+## Help a customer with a screenshot or recording
+
+1. Ask their Super Admin to open **Settings**, **Support Access**, and switch it on. It ends by itself after 24 hours.
+2. Each look is in the customer's audit trail. Live view is never available.
+
 ## Check that error reports work
 
 1. On GitHub, open **Actions**, **Live check**, **Run workflow**, tick **Send one test error to Sentry**, and run it.

@@ -178,12 +178,6 @@ begin
   update public.sign_in_codes set used_at = now() where user_id = person and used_at is null;
 end $$;
 
--- Whether one more person can get a Work login. Seats are counted from M9 on, which replaces this one function.
-create function app.work_seat_free(customer uuid) returns boolean
-language sql volatile set search_path = '' as $$
-  select customer is not null;
-$$;
-
 create function app.item_words(item public.scope_items) returns text
 language sql stable set search_path = '' as $$
   select case item.kind

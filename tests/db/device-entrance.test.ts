@@ -42,6 +42,11 @@ beforeAll(async () => {
     [String(randomInt(1_000_000_000, 9_999_999_999))],
   );
   customer = rows[0]!.id;
+  await pool.query(
+    `insert into public.subscriptions (entity_id, plan, pc_seats, work_seats, price, pc_price, work_price, currency, term_start,
+       term_end) values ($1, 'monitoring', 5, 0, 'custom', 1, 0, 'INR', current_date - 1, current_date + 1)`,
+    [customer],
+  );
   await pool.query("insert into public.enrolment_codes (entity_id, code_hash) values ($1, app.fingerprint($2))", [
     customer,
     code,
@@ -53,7 +58,7 @@ afterAll(async () => {
   // Only the database's owner can lift the audit trail's guard. Here that is the test, on the temporary database.
   await pool.query(`begin;
     alter table public.audit_log disable trigger add_only;
-    ${["audit_log", "alerts", "pcs", "enrolment_codes", "areas", "locations"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
+    ${["audit_log", "alerts", "pcs", "subscriptions", "enrolment_codes", "areas", "locations"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
     delete from public.entities where id = '${customer}';
     alter table public.audit_log enable always trigger add_only;
     commit`);
@@ -144,6 +149,25 @@ describe("the messages of a PC that is set up", () => {
     expect((await send(uploadBatch, { ...batch, minutes: "many" }, key)).status).toBe(400);
     expect((await send(checkIn, { ...captured.checkIn.request, account: "asha" }, key)).status).toBe(400);
   });
+});
+
+it("a PC that is chosen for an update is told so when it checks in, in the agreed words", async () => {
+  const key = await joined();
+  const example = messages.checkIn.replyWithAnUpdate.commands[0]!;
+  const clean = "delete from public.program_rollouts; delete from public.program_versions";
+  await pool.query(clean);
+  try {
+    await pool.query(
+      "with v as (insert into public.program_versions (version, file_hash) values ($1, $2) returning version) insert into public.program_rollouts (version, share) select version, 100 from v",
+      [example.version, example.sha256],
+    );
+    const settingsVersion = 1;
+    await send(checkIn, messages.checkIn.request, key);
+    const reply = await (await send(checkIn, { ...messages.checkIn.request, settingsVersion }, key)).json();
+    expect(reply).toEqual({ ...messages.checkIn.replyWithAnUpdate, serverTime: expect.any(String) });
+  } finally {
+    await pool.query(clean);
+  }
 });
 
 describe("the same join request sent twice at once", () => {

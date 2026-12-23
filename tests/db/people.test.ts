@@ -511,6 +511,32 @@ describe("an email address", () => {
   });
 });
 
+describe("a Work seat", () => {
+  it("is needed for a Work login, for someone new, someone changed and someone who comes back", async () => {
+    await start(async (query, a) => {
+      const { owner, employee } = a.people;
+      const seats = (count: string) =>
+        query(`update public.subscriptions set work_seats = ${count} where entity_id = $1`, [a.id]);
+      const work = async (on: boolean) => [employee.id, await asTheyAre(query, employee, { has_work_login: on })];
+      await asked(query, owner, update, await work(true));
+      await seats("app.work_seats_used(entity_id)");
+      // The seat they have already.
+      await asked(query, owner, update, await work(true));
+      expect(await refused(query, owner, create, [await newPerson(query, a, { has_work_login: true }), link])).toBe(
+        "seat_needed",
+      );
+      await asked(query, owner, "public.user_deactivate($1)", [employee.id]);
+      await seats("app.work_seats_used(entity_id)");
+      expect(await refused(query, owner, "public.user_reactivate($1)", [employee.id])).toBe("seat_needed");
+      await seats("app.work_seats_used(entity_id) + 1");
+      await asked(query, owner, "public.user_reactivate($1)", [employee.id]);
+      await asked(query, owner, update, await work(false));
+      await seats("app.work_seats_used(entity_id)");
+      expect(await refused(query, owner, update, await work(true))).toBe("seat_needed");
+    });
+  });
+});
+
 describe("a sign-in", () => {
   it("gets a new invitation while it isn't used, and the link before it stops", async () => {
     await start(async (query, a) => {

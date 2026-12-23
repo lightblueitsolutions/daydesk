@@ -266,7 +266,7 @@ export function FormPopup(props: {
   save: (typed: FormData) => Promise<SaveResult>;
   saveLabel?: string;
   /** The short message after saving. */
-  done: string;
+  done: string | ((typed: FormData) => string);
   danger?: boolean;
   wide?: boolean;
   /** Buttons on the left of the foot. */
@@ -315,7 +315,7 @@ export function FormPopup(props: {
       if (!result.ok) return startSaving(() => setFailure(result));
       if (props.onSaved) props.onSaved(data);
       else props.onClose();
-      showToast(result.done ?? props.done);
+      showToast(result.done ?? (typeof props.done === "string" ? props.done : props.done(data)));
     });
   };
 

@@ -6,6 +6,9 @@ export function day(date: string) {
   return `${number} ${months[month! - 1]} ${year}`;
 }
 
+/** 2026-12-31 as "31 Dec" during 2026, and with the year after that. */
+export const shortDay = (date: string, now: Date) => day(date).replace(new RegExp(` ${now.getFullYear()}$`), "");
+
 /** An amount in the way India writes it: ₹16,500, and ₹16,500.50 when there are paise. */
 export const money = (amount: number, currency: string) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency, trailingZeroDisplay: "stripIfInteger" }).format(amount);

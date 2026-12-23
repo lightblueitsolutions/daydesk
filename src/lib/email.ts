@@ -11,13 +11,21 @@ const asPage = (text: string) =>
     .map((part) => `<p>${escaped(part).replaceAll("\n", "<br>")}</p>`)
     .join("");
 
+function account() {
+  const { EMAIL_API_URL: address, EMAIL_FROM: from, ZOHO_CPAAS_EMAIL_KEY: key } = process.env;
+  const sender = from?.match(/^(.*?)\s*<(.+)>$/);
+  return address && sender && key ? { address, sender, key } : undefined;
+}
+
+export const emailIsSetUp = () => account() !== undefined;
+
 /** The one place that sends email (04-architecture.md section 6.1). Errors never name the person. */
 export async function sendEmail({ to, subject, text }: Email) {
   // The demo company's people are made up, and nobody can own a .example address.
   if (to.email.endsWith(".example")) return;
-  const { EMAIL_API_URL: address, EMAIL_FROM: from, ZOHO_CPAAS_EMAIL_KEY: key } = process.env;
-  const sender = from?.match(/^(.*?)\s*<(.+)>$/);
-  if (!address || !sender || !key) throw new Error("Email isn't set up yet");
+  const ready = account();
+  if (!ready) throw new Error("Email isn't set up yet");
+  const { address, sender, key } = ready;
   const body = JSON.stringify({
     from: { address: sender[2], name: sender[1] },
     to: [{ email_address: { address: to.email, name: to.name } }],

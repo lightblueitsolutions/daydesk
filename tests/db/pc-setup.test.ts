@@ -164,6 +164,7 @@ describe("setting up a PC", () => {
 
   it("a PC that waits for a seat stays waiting and records nothing", async () => {
     await withCustomer(async (query, a) => {
+      await query("update public.subscriptions set pc_seats = 2 where entity_id = $1", [a.id]);
       await query(
         "update public.pcs set seat_state = 'waiting', pc_use = 'shared', ownership = 'company', location_id = $2, area_id = $3 where id = $1",
         [a.pcs.unassigned, a.locations.head, a.areas.stores],

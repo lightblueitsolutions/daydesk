@@ -17,10 +17,16 @@ import { AddUser, EditUser } from "./form";
 import type { FormChoices, Reader } from "./form";
 import { modeWords } from "@/modules/activity/day";
 
-type Props = { users: ListedPerson[]; choices: FormChoices; reader: Reader };
+type Props = {
+  users: ListedPerson[];
+  /** The Work seats, for those who may see the plan. */
+  seats: { used: number; paid: number } | null;
+  choices: FormChoices;
+  reader: Reader;
+};
 
 /** Everyone in the company whom the reader sees, and the form for each of them. */
-export function Users({ users, choices, reader }: Props) {
+export function Users({ users, seats, choices, reader }: Props) {
   const { team } = useTerms();
   const [shown, show] = useState<"active" | "deactivated">("active");
   const [asked, setAsked] = useState("");
@@ -50,7 +56,7 @@ export function Users({ users, choices, reader }: Props) {
     <>
       <PageHead
         title="User Master"
-        description={`${count(active.length, "active person", "active people")}. Every person has a product-wide 8-digit User ID that never changes and a username they can change.`}
+        description={`${count(active.length, "active person", "active people")}${seats ? ` · ${seats.used} of ${seats.paid} Work seats used` : ""}. Every person has a product-wide 8-digit User ID that never changes and a username they can change.`}
         actions={add}
       />
       {users.length === 0 ? (

@@ -27,6 +27,13 @@ const groups: SettingsGroup[] = [
         right: "company.view",
       },
       {
+        href: "/set-subscription",
+        label: "Subscription",
+        icon: "receipt",
+        about: () => "Plan, seats used, request more seats",
+        right: "subscription.view",
+      },
+      {
         href: "/set-locations",
         label: "Location Master", // words-ok: menu label
         icon: "building",
@@ -74,6 +81,13 @@ const groups: SettingsGroup[] = [
         icon: "key",
         about: () => "Two-factor per role, wrong-password emails",
         right: "company.view",
+      },
+      {
+        href: "/set-support",
+        label: "Support Access",
+        icon: "shield",
+        about: () => "Let DayDesk support open media for 24 hours",
+        right: "subscription.manage",
       },
     ],
   },

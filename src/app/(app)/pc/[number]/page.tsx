@@ -6,6 +6,8 @@ import { getPc } from "@/modules/pcs/data";
 import { OnePc } from "@/modules/pcs/one";
 import { backToAllPcs, mayOpenPcs, pcNumber } from "@/modules/pcs/pc";
 import { firstPage } from "@/modules/sign-in/addresses";
+import { getSubscription, maySeeSubscription } from "@/modules/subscription/data";
+import { RequestSeats } from "@/modules/subscription/request-seats";
 import { NotFound } from "@/ui/not-found";
 import { PageHead } from "@/ui/page";
 import { LoadingState } from "@/ui/states";
@@ -33,12 +35,14 @@ export default async function OnePcPage({ params }: Props) {
         </>
       }
     >
-      <One number={number} timeZone={me.time_zone} />
+      <One number={number} timeZone={me.time_zone} mayAsk={maySeeSubscription(me.rights)} />
     </Suspense>
   );
 }
 
-async function One({ number, timeZone }: { number: string; timeZone: string }) {
+async function One({ number, timeZone, mayAsk }: { number: string; timeZone: string; mayAsk: boolean }) {
   const found = await getPc(number, timeZone);
-  return found ? <OnePc {...found} /> : <NotFound home={backToAllPcs.href} />;
+  if (!found) return <NotFound home={backToAllPcs.href} />;
+  const subscription = mayAsk && found.pc.seat === "waiting" && (await getSubscription());
+  return <OnePc {...found} requestSeats={subscription && <RequestSeats inBanner subscription={subscription} />} />;
 }

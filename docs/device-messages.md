@@ -44,6 +44,16 @@ On an employee's own PC the site forgets every account that isn't a chosen work 
 
 For an account: `record` (false: capture nothing there), `mode` (`interactive` shows prompts; `background` shows none, but the program stays listed in Windows and the notice is still shown once) and `privateTime` (whether to offer the Private time button).
 
+### Commands in the reply
+
+`commands` is a list of what to do now besides the settings. It is left out when there is nothing. The site says it again at each check-in until it is done, so the program does each one once.
+
+| Command | Parts | What the program does |
+|---|---|---|
+| `update` | `version`, `sha256` | Gets that version of the program and installs it, only when the file's SHA-256 is the same. It is done when a check-in carries that `programVersion` |
+
+A PC hears of an update only when it is that PC's turn: 5% of the PCs first, all of them after a clean day. A PC that was told an hour ago and hasn't checked in since the first 10 minutes counts as silent, and too many of those stop the update for everyone. So the program checks in as soon as it runs again. It leaves a command that it doesn't know alone.
+
 ## `upload-batch`, every 5 minutes, and earlier for an event
 
 All parts but `batchId` and `events` may be left out. At most 120 batches an hour are taken from one PC.

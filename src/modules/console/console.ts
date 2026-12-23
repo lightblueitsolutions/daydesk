@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { NextRequest } from "next/server";
+import { bannersPage, changeBanners } from "./banners";
 import { changeCustomer, createCustomer, customerPage, customersPage, newCustomerPage } from "./customers";
 import { isConsoleHost } from "./host";
 import { notFound, plain } from "./page";
@@ -15,6 +16,7 @@ import {
   usagePage,
   type SignedIn,
 } from "./pages";
+import { decideSeats, seatRequestsPage } from "./seats";
 import { setUp, setUpPage } from "./set-up";
 import {
   authenticatorPage,
@@ -26,6 +28,8 @@ import {
   useAuthenticator,
   useEmailCode,
 } from "./sign-in";
+import { supportPage } from "./support";
+import { changeUpdate, updatesPage } from "./updates";
 import { report, visitOf, type Visit } from "./visit";
 
 type Answer<V> = (visit: V) => Response | Promise<Response>;
@@ -51,9 +55,16 @@ const inside: Record<string, [string, Answer<SignedIn>]> = {
   "POST /customers/new": ["Create a customer", createCustomer],
   "GET /customers/*": ["Customer", (visit) => customerPage(visit)],
   "POST /customers/*": ["Customer", changeCustomer],
+  "GET /seat-requests": ["Seat requests", (visit) => seatRequestsPage(visit)],
+  "POST /seat-requests": ["Seat requests", decideSeats],
   "GET /usage": ["Usage", usagePage],
   "GET /prices": ["Prices", (visit) => pricesPage(visit)],
   "POST /prices": ["Prices", savePrices],
+  "GET /banners": ["Banners", (visit) => bannersPage(visit)],
+  "POST /banners": ["Banners", changeBanners],
+  "GET /program-updates": ["Program updates", (visit) => updatesPage(visit)],
+  "POST /program-updates": ["Program updates", changeUpdate],
+  "GET /support-access": ["Support access", supportPage],
   "GET /activity": ["Activity", activityPage],
   "GET /backup-codes": ["Backup codes", (visit) => backupCodesPage(visit)],
   "POST /backup-codes": ["Backup codes", makeBackupCodes],
