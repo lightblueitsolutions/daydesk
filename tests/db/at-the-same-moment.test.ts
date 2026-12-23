@@ -188,3 +188,38 @@ it("a PC is told about an update while the jobs that watch it are still at work"
     expect(told!.commands).toMatchObject([{ name: "update", version: "91.0.0" }]);
   });
 });
+
+describe("two people who add a task at the same moment", () => {
+  const add = (query: Query, signIn: string, project: string | null) =>
+    as(query, signIn, async () => {
+      const [who] = await query("select app.my_user_id() as id");
+      const [task] = await query("select public.task_save(gen_random_uuid(), $1, true) as code", [
+        { title: "At the same moment", project_id: project, assignee_id: who!.id },
+      ]);
+      return task!.code;
+    });
+
+  it.each([
+    ["in a project", "P004-TSK-"],
+    ["outside every project", "TSK-"],
+  ])("%s wait for each other's ID", async (_, start) => {
+    await together(async (one, two, waits) => {
+      const signIn = await signedIn(two);
+      const [project] = await two(
+        `select id from public.projects where entity_id = ${demo} and code = 'P004' and ${start !== "TSK-"}`,
+      );
+      const first = await add(two, signIn, project?.id as string);
+      expect(first).toMatch(new RegExp(`^${start}\\d+$`));
+      expect(await add(two, signIn, project?.id as string)).not.toBe(first);
+
+      const [customer] = await one(`select ${demo} as id`);
+      const number = project
+        ? one("select app.next_task_number($1) as number", [project.id])
+        : one("select app.next_number($1, 'task') as number", [customer!.id]);
+      await waits();
+      await two("rollback");
+      // The second one took the first one's numbers back, so they are free again.
+      expect(`${start}${String((await number)[0]!.number).padStart(project ? 3 : 4, "0")}`).toBe(first);
+    });
+  });
+});
