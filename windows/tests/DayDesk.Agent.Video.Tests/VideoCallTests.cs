@@ -125,6 +125,22 @@ public sealed class VideoCallTests : IDisposable
     }
 
     [Fact]
+    public async Task The_viewer_tells_how_much_gets_lost()
+    {
+        using var viewer = NewViewer();
+        using var call = NewCall();
+        var lost = new ConcurrentQueue<double>();
+        call.LossHeard += lost.Enqueue;
+        await Connect(call, viewer);
+        await Until(() =>
+        {
+            call.Show(KeyPicture(1), TimeSpan.FromMilliseconds(100));
+            return !lost.IsEmpty;
+        });
+        Assert.Equal(0, lost.First());
+    }
+
+    [Fact]
     public async Task A_renewed_call_goes_on_without_a_gap_and_the_old_one_closes()
     {
         var (call, first) = (NewCall(), NewViewer());

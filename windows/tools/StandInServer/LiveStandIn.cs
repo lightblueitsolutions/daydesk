@@ -209,7 +209,12 @@ internal sealed class LiveStandIn(int port)
         const post = async (path, body) => (await fetch('/viewer/' + path, { method: 'POST', body })).json();
         const say = (what) => { document.title = 'seen ' + JSON.stringify(what); return post('said', JSON.stringify({ name, ...what })); };
         const until = async (test, time) => { for (const end = Date.now() + time; Date.now() < end; await wait(100)) if (await test()) return true; return false; };
+        const takesH264 = async () => {
+          const trial = new RTCPeerConnection(); trial.addTransceiver('video', { direction: 'recvonly' });
+          const has = (await trial.createOffer()).sdp.includes('H264/'); trial.close(); return has;
+        };
         (async () => {
+          const ready = await until(takesH264, 150000), readyAfter = Date.now() - began;
           const c = new RTCPeerConnection({ iceServers: [] });
           c.addTransceiver('video', { direction: 'recvonly' });
           c.ontrack = ({ track }) => { v.srcObject = new MediaStream([track]); };
@@ -224,16 +229,16 @@ internal sealed class LiveStandIn(int port)
             return { answeredAfter: Date.now() - asked };
           };
           const first = await ask();
-          if (first.refused) return say({ refused: first.refused });
+          if (first.refused) return say({ refused: first.refused, ready, readyAfter });
           const shows = await until(() => v.videoWidth > 0 && v.currentTime > 0, 15000);
-          const showsAfter = Date.now() - began, one = await decoded();
+          const showsAfter = Date.now() - began - readyAfter, one = await decoded();
           await wait(3000);
           const two = await decoded(), again = await ask({ iceRestart: true });
           await wait(5000);
           const three = await decoded();
           await wait(3000);
           const four = await decoded();
-          await say({ shows, width: v.videoWidth, height: v.videoHeight, answeredAfter: first.answeredAfter, showsAfter, decoded: [one, two, three, four], renewedAfter: again.answeredAfter, state: c.connectionState });
+          await say({ readyAfter, shows, width: v.videoWidth, height: v.videoHeight, answeredAfter: first.answeredAfter, showsAfter, decoded: [one, two, three, four], renewedAfter: again.answeredAfter, state: c.connectionState });
           await until(async () => { const n = await decoded(); await wait(1500); return n === await decoded(); }, 120000);
           await say({ stopped: true });
         })().catch((problem) => say({ problem: String(problem) }));

@@ -73,6 +73,7 @@ internal sealed class StandInServer : IServerConnection
         ThrowIfOffline();
         ThrowIfKeyRefused(deviceKey);
         Uploads++;
+        WhileUploading?.Invoke();
 
         if (UploadsBroken)
         {
@@ -166,6 +167,9 @@ internal sealed class StandInServer : IServerConnection
     public List<LiveAnswer> LiveAnswers { get; } = [];
     public List<LivePicturesRequest> LivePictures { get; } = [];
     public HashSet<Guid> LiveEnded { get; } = [];
+    public Action? WhilePlacesAreAsked { get; set; }
+    public Task SlowPlaces { get; set; } = Task.CompletedTask;
+    public Action? WhileUploading { get; set; }
 
     public Task<LiveReply> LiveAnswerAsync(string deviceKey, LiveAnswer answer, CancellationToken cancel)
     {
@@ -180,14 +184,16 @@ internal sealed class StandInServer : IServerConnection
         return Task.FromResult(new LiveReply(!LiveEnded.Contains(answer.Id)));
     }
 
-    public Task<LivePicturesReply> LivePicturesAsync(string deviceKey, LivePicturesRequest request, CancellationToken cancel)
+    public async Task<LivePicturesReply> LivePicturesAsync(string deviceKey, LivePicturesRequest request, CancellationToken cancel)
     {
         ThrowIfOffline();
         ThrowIfKeyRefused(deviceKey);
         LivePictures.Add(request);
-        return Task.FromResult(LiveEnded.Contains(request.Id)
+        WhilePlacesAreAsked?.Invoke();
+        await SlowPlaces;
+        return LiveEnded.Contains(request.Id)
             ? new LivePicturesReply(false)
-            : new LivePicturesReply(true, "image/webp", [.. request.Pictures.Select(p => new LivePlace(p.Screen, $"live {p.Screen}/{p.Bytes}/"))]));
+            : new LivePicturesReply(true, "image/webp", [.. request.Pictures.Select(p => new LivePlace(p.Screen, $"live {p.Screen}/{p.Bytes}/"))]);
     }
 
     private bool LinkFor(string deviceKey, Guid id, object request)

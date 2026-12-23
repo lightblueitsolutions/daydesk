@@ -15,7 +15,7 @@ internal static unsafe partial class Speakers
     private static readonly Guid Client = new("1cb9ad4c-dbfa-4c32-b178-c2f568a703b2");
     private static readonly Guid Capture = new("c8adbd64-e71e-48a0-a4de-185c395cd317");
 
-    /// <summary>Gives 20 milliseconds at a time until it is stopped. Comes back at once when there are no speakers.</summary>
+    /// <summary>Gives 20 milliseconds at a time until it is stopped. Comes back when there are no speakers, or when others were chosen.</summary>
     public static void Listen(Action<short[]> heard, CancellationToken stop)
     {
         var held = new List<nint>();
@@ -27,11 +27,7 @@ internal static unsafe partial class Speakers
                 Check(CoCreateInstance(devices, 0, inThisProcess, devicesKind, out var all));
                 held.Add(all);
 
-                // What is played, as opposed to what is recorded. That is the only kind that is ever asked for.
-                const int played = 0;
-                const int forAnything = 0;
-                nint speakers;
-                Check(((delegate* unmanaged[Stdcall]<nint, int, int, nint*, int>)Table(all)[4])(all, played, forAnything, &speakers));
+                var speakers = Chosen(all);
                 held.Add(speakers);
                 nint sound;
                 Check(((delegate* unmanaged[Stdcall]<nint, Guid*, uint, nint, nint*, int>)Table(speakers)[3])(speakers, client, inThisProcess, 0, &sound));
@@ -52,7 +48,8 @@ internal static unsafe partial class Speakers
                 Check(((delegate* unmanaged[Stdcall]<nint, Guid*, nint*, int>)Table(sound)[14])(sound, capture, &from));
                 held.Add(from);
                 Check(((delegate* unmanaged[Stdcall]<nint, int>)Table(sound)[10])(sound));
-                Pump(from, heard, stop);
+                var chosen = NameOf(speakers);
+                Pump(from, heard, () => stop.IsCancellationRequested, () => NameOfChosen(all) == chosen);
                 _ = ((delegate* unmanaged[Stdcall]<nint, int>)Table(sound)[11])(sound);
             }
         }
@@ -68,20 +65,18 @@ internal static unsafe partial class Speakers
     }
 
     /// <summary>While nothing plays Windows gives nothing. Then silence is sent, so that sound and picture stay together.</summary>
-    private static void Pump(nint from, Action<short[]> heard, CancellationToken stop)
+    private static void Pump(nint from, Action<short[]> heard, Func<bool> isOver, Func<bool> areStillChosen)
     {
         const int piece = SoundWriter.SamplesInPiece * SoundWriter.Channels;
         const int mostWaiting = piece * 10;
+        const int lookEvery = 100;
         var waiting = new Queue<short>();
         var clock = Stopwatch.StartNew();
-        for (var number = 0L; !stop.IsCancellationRequested; number++)
+        for (var number = 0L; !isOver() && (number % lookEvery != 0 || areStillChosen()); number++)
         {
             var due = TimeSpan.FromMilliseconds(20 * number);
-            if (due > clock.Elapsed)
-            {
-                Thread.Sleep(due - clock.Elapsed);
-            }
-            else if (clock.Elapsed - due > TimeSpan.FromSeconds(1))
+            Pace.Until(due, clock);
+            if (clock.Elapsed - due > TimeSpan.FromSeconds(1))
             {
                 // The PC slept.
                 number = (long)(clock.Elapsed.TotalMilliseconds / 20);
@@ -121,6 +116,38 @@ internal static unsafe partial class Speakers
 
             heard(next);
         }
+    }
+
+    /// <summary>What Windows plays on, as opposed to what it records from. That is the only kind that is ever asked for.</summary>
+    private static nint Chosen(nint all)
+    {
+        const int played = 0;
+        const int forAnything = 0;
+        nint speakers;
+        Check(((delegate* unmanaged[Stdcall]<nint, int, int, nint*, int>)Table(all)[4])(all, played, forAnything, &speakers));
+        return speakers;
+    }
+
+    private static string? NameOfChosen(nint all)
+    {
+        var speakers = Chosen(all);
+        try
+        {
+            return NameOf(speakers);
+        }
+        finally
+        {
+            Marshal.Release(speakers);
+        }
+    }
+
+    private static string? NameOf(nint speakers)
+    {
+        nint name;
+        Check(((delegate* unmanaged[Stdcall]<nint, nint*, int>)Table(speakers)[5])(speakers, &name));
+        var text = Marshal.PtrToStringUni(name);
+        Marshal.FreeCoTaskMem(name);
+        return text;
     }
 
     private static void** Table(nint thing) => *(void***)thing;

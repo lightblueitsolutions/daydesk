@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using DayDesk.Agent.Core;
 using SkiaSharp;
 using static DayDesk.Agent.Helper.MediaFoundation;
 
@@ -10,8 +11,7 @@ namespace DayDesk.Agent.Helper;
 /// </summary>
 internal sealed unsafe partial class LiveEncoder : IDisposable
 {
-    public const int PicturesASecond = 8;
-    private const int BitsASecond = 2_000_000;
+    public const int PicturesASecond = 10;
     private const int NeedsMore = unchecked((int)0xC00D6D72);
 
     private static readonly Guid Encoder = new("6ca50344-051a-4ded-9779-a43305165e35");
@@ -27,6 +27,7 @@ internal sealed unsafe partial class LiveEncoder : IDisposable
     private nint _settings;
     private int _longest;
     private bool _started;
+    private int _bitsASecond = LineQuality.Best;
 
     /// <summary>Both sizes are even. Throws when this Windows has no H.264.</summary>
     public LiveEncoder(int width, int height)
@@ -45,7 +46,7 @@ internal sealed unsafe partial class LiveEncoder : IDisposable
 
             const uint asNeeded = 2;
             TrySet(HowBits, asNeeded);
-            TrySet(MeanBits, BitsASecond);
+            TrySet(MeanBits, LineQuality.Best);
 
             // A viewer who needs a whole picture asks for one. Between those only what changed is sent.
             TrySet(WholeEvery, PicturesASecond * 60);
@@ -54,7 +55,7 @@ internal sealed unsafe partial class LiveEncoder : IDisposable
             using (var video = TypeOf(H264, width, height, PicturesASecond))
             {
                 const uint baseline = 66;
-                Set(video.It, AverageBits, BitsASecond);
+                Set(video.It, AverageBits, LineQuality.Best);
                 Set(video.It, Profile, baseline);
                 Check(((delegate* unmanaged[Stdcall]<nint, int, nint, int, int>)Table(_encoder)[16])(_encoder, 0, video.It, 0));
             }
@@ -82,6 +83,20 @@ internal sealed unsafe partial class LiveEncoder : IDisposable
     public int Width { get; }
 
     public int Height { get; }
+
+    /// <summary>May change while it runs. It begins with the best.</summary>
+    public int BitsASecond
+    {
+        get => _bitsASecond;
+        set
+        {
+            if (value != _bitsASecond)
+            {
+                _bitsASecond = value;
+                TrySet(MeanBits, (uint)value);
+            }
+        }
+    }
 
     /// <summary>Later pictures have a later time. The answer is empty when the encoder keeps this one back.</summary>
     public byte[] Write(SKBitmap picture, TimeSpan at, bool wholePicture)

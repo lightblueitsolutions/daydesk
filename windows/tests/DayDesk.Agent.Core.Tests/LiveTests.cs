@@ -60,7 +60,11 @@ public sealed class LiveTests
         _desk.Tick();
     }
 
-    private async Task Send() => await _sender.RunOnceAsync(CancellationToken.None);
+    private async Task Send()
+    {
+        await _sender.SayAsync(CancellationToken.None);
+        await _sender.ShowAsync(CancellationToken.None);
+    }
 
     private LiveOrder Order(WindowsAccount? who = null) => Assert.Single(_desk.OrdersFor(who ?? Asha)!);
 
@@ -243,7 +247,7 @@ public sealed class LiveTests
         Hear(Video(One));
         _server.IsOnline = false;
         _desk.Take(Asha, new LiveNews(One, 1, Answer: "v=0 answer"));
-        var wait = await _sender.RunOnceAsync(CancellationToken.None);
+        var wait = await _sender.SayAsync(CancellationToken.None);
         Assert.InRange(wait.TotalSeconds, 0.5, 5);
         Wait(3);
         _server.IsOnline = true;
@@ -271,7 +275,99 @@ public sealed class LiveTests
         Assert.Null(_desk.OrdersFor(Asha));
     }
 
+    /// <summary>A person may run a program of their own in the place of the helper. The service has full rights, so it must not fill up.</summary>
+    [Fact]
+    public void Only_one_answer_to_an_offer_counts()
+    {
+        Hear(Video(One));
+        for (var i = 0; i < 100; i++)
+        {
+            _desk.Take(Asha, new LiveNews(One, 1, Answer: $"v=0 answer {i}"));
+        }
+
+        Assert.Equal("v=0 answer 0", Assert.Single(_desk.ToSay()).Answer);
+        Hear(Video(One, offerNo: 2));
+        _desk.Take(Asha, new LiveNews(One, 2, Answer: "v=0 newer"));
+        Assert.Equal("v=0 newer", Assert.Single(_desk.ToSay()).Answer);
+
+        Front(Asha, Sharp, LiveRefusal.Locked);
+        Assert.Equal(LiveRefusal.Locked, Assert.Single(_desk.ToSay()).Refused);
+    }
+
+    [Fact]
+    public void An_older_check_in_does_not_bring_a_view_back()
+    {
+        var older = new Asked([Video(One)], Asha, _time.GetTimestamp());
+        Wait(5);
+        Hear();
+        _desk.Follow(older);
+        Assert.Null(_desk.OrdersFor(Asha));
+    }
+
     // ---- fresh screenshots
+
+    [Fact]
+    public async Task One_call_says_what_has_arrived_and_asks_for_the_next_place()
+    {
+        Hear(Pictures(One));
+        for (var i = 0; i < 4; i++)
+        {
+            _desk.Take(Asha, new LiveShot(1, false, WebP()));
+            Assert.True(_desk.HasPictures);
+            await Send();
+            Wait(1);
+            Assert.False(_desk.HasPictures);
+            await Send();
+            Wait(1.5);
+        }
+
+        Assert.Equal([0, 1, 1, 1], _server.LivePictures.Select(p => p.Sent.Count));
+    }
+
+    [Theory]
+    [InlineData("blur")]
+    [InlineData("lock")]
+    [InlineData("end")]
+    public async Task A_picture_stays_here_when_the_rules_changed_while_its_place_was_asked_for(string change)
+    {
+        Hear(Pictures(One));
+        _desk.Take(Asha, new LiveShot(1, false, WebP()));
+        _server.WhilePlacesAreAsked = () =>
+        {
+            switch (change)
+            {
+                case "blur":
+                    Front(Asha, Blurred);
+                    break;
+                case "lock":
+                    Front(Asha, Sharp, LiveRefusal.Locked);
+                    break;
+                default:
+                    Hear();
+                    break;
+            }
+        };
+        await Send();
+        Assert.Single(_server.LivePictures);
+        Assert.Empty(_server.Files);
+    }
+
+    /// <summary>On a slow line a picture takes long. Whoever waits for an answer doesn't wait for that.</summary>
+    [Fact]
+    public async Task An_answer_does_not_wait_for_a_picture()
+    {
+        Hear(Pictures(One), Video(Two));
+        _desk.Take(Asha, new LiveShot(1, false, WebP()));
+        var slow = new TaskCompletionSource();
+        _server.SlowPlaces = slow.Task;
+        var showing = _sender.ShowAsync(CancellationToken.None);
+        _desk.Take(Asha, new LiveNews(Two, 1, Answer: "v=0 answer"));
+        await _sender.SayAsync(CancellationToken.None);
+        Assert.Single(_server.LiveAnswers);
+        Assert.False(showing.IsCompleted);
+        slow.SetResult();
+        await showing;
+    }
 
     [Fact]
     public async Task Fresh_pictures_go_straight_to_the_store_and_the_next_call_says_so()
@@ -383,10 +479,10 @@ public sealed class LiveTests
     [Fact]
     public async Task While_pictures_are_shown_the_next_round_comes_in_time_and_otherwise_it_waits_to_be_woken()
     {
-        Assert.True(await _sender.RunOnceAsync(CancellationToken.None) >= TimeSpan.FromMinutes(1));
+        Assert.True(await _sender.ShowAsync(CancellationToken.None) >= TimeSpan.FromMinutes(1));
         Hear(Pictures(One));
         _desk.Take(Asha, new LiveShot(1, false, WebP()));
-        Assert.InRange((await _sender.RunOnceAsync(CancellationToken.None)).TotalSeconds, 2, 3);
+        Assert.InRange((await _sender.ShowAsync(CancellationToken.None)).TotalSeconds, 2, 3);
     }
 
     [Fact]
@@ -395,7 +491,8 @@ public sealed class LiveTests
         var sender = new LiveSender(_server, _desk, _time, () => null);
         Hear(Pictures(One));
         _desk.Take(Asha, new LiveShot(1, false, WebP()));
-        await sender.RunOnceAsync(CancellationToken.None);
+        await sender.SayAsync(CancellationToken.None);
+        await sender.ShowAsync(CancellationToken.None);
         Assert.Empty(_server.LivePictures);
     }
 

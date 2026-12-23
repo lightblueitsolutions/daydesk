@@ -11,30 +11,17 @@ public sealed class LiveSender(IServerConnection server, LiveDesk desk, TimeProv
     /// <summary>A picture that takes longer is an old one.</summary>
     private static readonly TimeSpan OnePictureTakes = TimeSpan.FromSeconds(10);
 
-    /// <summary>Does one round and says how long to wait before the next, unless something new makes it go at once.</summary>
-    public async Task<TimeSpan> RunOnceAsync(CancellationToken cancel)
+    /// <summary>
+    /// Says every answer that waits, and how long to wait before the next round unless something new makes it go
+    /// at once. It has a rhythm of its own: on a slow line a picture takes long, and no answer waits for one.
+    /// </summary>
+    public async Task<TimeSpan> SayAsync(CancellationToken cancel)
     {
         if (key() is not { } deviceKey)
         {
             return WhenNobodyWatches;
         }
 
-        var began = time.GetTimestamp();
-        try
-        {
-            var allSaid = await SayAsync(deviceKey, cancel).ConfigureAwait(false);
-            await Task.WhenAll(desk.NextPictures().Select(r => ShowAsync(deviceKey, r, cancel))).ConfigureAwait(false);
-            return desk.ShowsPictures ? Longest(PicturesEvery - time.GetElapsedTime(began), TimeSpan.Zero) : allSaid ? WhenNobodyWatches : TryAgain;
-        }
-        catch (DeviceKeyRefusedException)
-        {
-            desk.EndAll();
-            return WhenNobodyWatches;
-        }
-    }
-
-    private async Task<bool> SayAsync(string deviceKey, CancellationToken cancel)
-    {
         foreach (var answer in desk.ToSay())
         {
             try
@@ -50,13 +37,39 @@ public sealed class LiveSender(IServerConnection server, LiveDesk desk, TimeProv
             }
             catch (ServerUnreachableException)
             {
-                return false;
+                return TryAgain;
+            }
+            catch (DeviceKeyRefusedException)
+            {
+                desk.EndAll();
+                return WhenNobodyWatches;
             }
 
             desk.Said(answer);
         }
 
-        return true;
+        return WhenNobodyWatches;
+    }
+
+    /// <summary>One round of pictures for each viewer of pictures.</summary>
+    public async Task<TimeSpan> ShowAsync(CancellationToken cancel)
+    {
+        if (key() is not { } deviceKey)
+        {
+            return WhenNobodyWatches;
+        }
+
+        var began = time.GetTimestamp();
+        try
+        {
+            await Task.WhenAll(desk.NextPictures().Select(r => ShowAsync(deviceKey, r, cancel))).ConfigureAwait(false);
+            return desk.ShowsPictures ? Longest(PicturesEvery - time.GetElapsedTime(began), TimeSpan.Zero) : WhenNobodyWatches;
+        }
+        catch (DeviceKeyRefusedException)
+        {
+            desk.EndAll();
+            return WhenNobodyWatches;
+        }
     }
 
     private async Task ShowAsync(string deviceKey, PictureRound round, CancellationToken cancel)

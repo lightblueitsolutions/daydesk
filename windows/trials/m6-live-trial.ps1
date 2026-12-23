@@ -23,13 +23,13 @@ function Start-Viewer([string] $Name, [string] $Browser) {
     $folder = "$env:TEMP\live-$Name"
     if ($Browser -like '*firefox*') {
         New-Item -ItemType Directory -Force $folder | Out-Null
+        # Firefox fetches its H.264 part a while after its first start. Nothing else about it is different from what people have.
         Set-Content "$folder\user.js" 'user_pref("browser.aboutwelcome.enabled", false); user_pref("datareporting.policy.dataSubmissionEnabled", false); user_pref("browser.shell.checkDefaultBrowser", false);'
         return Start-Process $Browser -PassThru -ArgumentList '-no-remote', '-profile', "`"$folder`"", '-new-window', "`"$page`""
     }
     return Start-Process $Browser -PassThru -ArgumentList '--no-first-run', '--no-default-browser-check', "--user-data-dir=`"$folder`"", "--app=`"$page`""
 }
 function Stop-Viewer($Viewer) { if ($Viewer -and -not $Viewer.HasExited) { $Viewer.CloseMainWindow() | Out-Null; if (-not $Viewer.WaitForExit(8000)) { Stop-Process -Id $Viewer.Id -Force -ErrorAction SilentlyContinue } } }
-function Get-Rule { @(Get-NetFirewallRule -DisplayName 'DayDesk Device Manager' -ErrorAction SilentlyContinue) }
 
 try {
     if (Get-Service $service -ErrorAction SilentlyContinue) { throw 'DayDesk is already on this machine.' }
@@ -41,7 +41,8 @@ try {
     Set-Answer -Version 1 -Record $true -Screenshots $sharp
     Start-StandIn $StandIn $answers
     Start-Process $Setup -ArgumentList '--quiet', '--code', 'DEMO-ENROL-CODE', '--server', $site -Wait
-    $rule = Get-Rule
+    $rule = @(Get-NetFirewallRule -DisplayName 'DayDesk Device Manager' -ErrorAction SilentlyContinue)
+    $facts.firewallRules = $rule.Count
     $checks['Windows lets nobody call the program from outside'] = $rule.Count -eq 1 -and "$($rule[0].Direction) $($rule[0].Action) $($rule[0].Enabled)" -eq 'Inbound Block True'
     Wait-For { Get-Window $title } 60 | Out-Null
 
@@ -53,12 +54,12 @@ try {
     Start-Sleep -Seconds 5
 
     foreach ($name in $browsers.Keys) {
-        $from = @(Get-Messages 'check-in').Count
-        $watch = [Diagnostics.Stopwatch]::StartNew()
         $viewer = Start-Viewer $name $browsers[$name]
-        Wait-For { @(Get-Said $name).Count -gt 0 } 100 | Out-Null
-        $checkIns = @(Get-Messages 'check-in').Count - $from
-        $facts["$name.checkIns"] = "$checkIns in $([math]::Round($watch.Elapsed.TotalSeconds)) s"
+        Wait-For { @(Get-Said $name).Count -gt 0 } 200 | Out-Null
+        # A viewer asks twice: at the beginning and when the password is renewed.
+        $asked = @(Get-Content $log -Encoding UTF8 | ConvertFrom-Json | Where-Object { $_.path -eq '/viewer/offer' })
+        $checkIns = @(Get-Messages 'check-in' | Where-Object { $asked.Count -ge 2 -and $_.at -ge $asked[-2].at }).Count
+        $facts["$name.checkIns"] = $checkIns
         $saw = @(Get-Said $name)[0]
         $facts[$name] = $saw
         Save-Screen "live-$name.png"

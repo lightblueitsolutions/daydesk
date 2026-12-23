@@ -80,6 +80,48 @@ public sealed class LiveViewTests : IDisposable
         }
     }
 
+    /// <summary>For a viewer on a slow line. A picture that changes everywhere is the hardest there is.</summary>
+    [Fact]
+    public void The_encoder_makes_the_video_smaller_while_it_runs()
+    {
+        const int width = 640;
+        const int height = 480;
+        using var encoder = new LiveEncoder(width, height);
+        using var screen = new SKBitmap(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Opaque));
+        var random = new Random(1);
+        var noise = new byte[screen.ByteCount];
+        var number = 0;
+        var best = BytesOf(30);
+        encoder.BitsASecond = LineQuality.Least;
+        BytesOf(20);
+        var least = BytesOf(30);
+        Assert.True(least * 3 < best, $"{best} bytes at first, {least} later");
+
+        encoder.BitsASecond = LineQuality.Best;
+        BytesOf(20);
+        var again = BytesOf(30);
+        Assert.True(least * 3 < again, $"{least} bytes, then {again}");
+
+        long BytesOf(int pictures)
+        {
+            var bytes = 0L;
+            for (var i = 0; i < pictures; i++, number++)
+            {
+                random.NextBytes(noise);
+                for (var alpha = 3; alpha < noise.Length; alpha += 4)
+                {
+                    noise[alpha] = 255;
+                }
+
+                System.Runtime.InteropServices.Marshal.Copy(noise, 0, screen.GetPixels(), noise.Length);
+                screen.NotifyPixelsChanged();
+                bytes += encoder.Write(screen, TimeSpan.FromSeconds((double)number / LiveEncoder.PicturesASecond), wholePicture: false).Length;
+            }
+
+            return bytes;
+        }
+    }
+
     [Fact]
     public async Task The_real_screen_reaches_a_viewer_and_stops_with_the_order()
     {
@@ -137,6 +179,6 @@ public sealed class LiveViewTests : IDisposable
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         var pieces = 0;
         Speakers.Listen(_ => pieces++, stop.Token);
-        Assert.True(pieces >= 0);
+        Assert.True(pieces > 0 || !stop.IsCancellationRequested, "It neither gave sound nor came back.");
     }
 }

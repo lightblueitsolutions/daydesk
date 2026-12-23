@@ -60,6 +60,8 @@ internal sealed class HelperApp : ApplicationContext
             TellDisplays();
             while (await _frames.ReadAsync<HelperOrders>(CancellationToken.None).ConfigureAwait(false) is { } orders)
             {
+                // Not by way of the windows' thread: the end of a live view must not wait for one that is busy.
+                _live.Follow(orders.Capture ? orders.Live : null);
                 _onScreenThread.BeginInvoke(() => Follow(orders));
             }
         }
@@ -68,11 +70,11 @@ internal sealed class HelperApp : ApplicationContext
             // Without the service there is nothing to do here. A new one starts a new helper.
         }
 
+        _live.Dispose();
         _onScreenThread.BeginInvoke(() =>
         {
             _watcher.Dispose();
             _clips.Follow(null);
-            _live.Dispose();
             _toShow = null;
             _notice?.TakeAway();
             ExitThread();
@@ -83,7 +85,6 @@ internal sealed class HelperApp : ApplicationContext
     {
         _watcher.IsOn = orders.Capture;
         _clips.Follow(orders.Capture ? orders.Clip : null);
-        _live.Follow(orders.Capture ? orders.Live : null);
         if (orders is { Capture: true, Shot: { } shot } && shot.Id != _lastShot)
         {
             _lastShot = shot.Id;

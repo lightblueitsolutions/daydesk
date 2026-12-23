@@ -214,10 +214,10 @@ public sealed class AgentLoop(
             var key = store.DeviceKey ?? await EnrolAsync(cancel).ConfigureAwait(false);
             var accountTold = await CheckInAsync(key, cancel).ConfigureAwait(false);
             _nextRetry = FirstRetry;
-            await UploadAsync(key, cancel).ConfigureAwait(false);
+            var allSent = await UploadAsync(key, cancel).ConfigureAwait(false);
 
             // The first settings after a set-up allow the account to be named, so it is named at once.
-            return accountTold != AccountToName() ? Soon
+            return !allSent || accountTold != AccountToName() ? Soon
                 : Asked.Commands.Any(c => c.Name == AgentCommand.LiveStart) ? CheckInWhileWatched
                 : CheckInEvery;
         }
@@ -347,36 +347,47 @@ public sealed class AgentLoop(
         }
     }
 
-    /// <summary>Has its own retry timing: a broken upload must not make a healthy PC look offline.</summary>
-    private async Task UploadAsync(string key, CancellationToken cancel)
+    /// <summary>
+    /// Has its own retry timing: a broken upload must not make a healthy PC look offline. False when more
+    /// waits than one round takes, so that a check-in comes in between.
+    /// </summary>
+    private async Task<bool> UploadAsync(string key, CancellationToken cancel)
     {
         // Counted from Windows' own running time: the clock can be put right in between.
         if (_uploadFailedAt is { } failedAt && time.GetElapsedTime(failedAt) < _uploadWait)
         {
-            return;
+            return true;
         }
 
         try
         {
             await SendWaitingAsync(key, cancel).ConfigureAwait(false);
-            await SendActivityAsync(key, cancel).ConfigureAwait(false);
+            var allSent = await SendActivityAsync(key, cancel).ConfigureAwait(false);
             _nextUploadRetry = FirstRetry;
             _uploadFailedAt = null;
+            return allSent;
         }
         catch (ServerUnreachableException problem)
         {
             _uploadFailedAt = time.GetTimestamp();
             _uploadWait = problem is ServerBusyException ? BusyWait : _nextUploadRetry;
             _nextUploadRetry = Longer(_nextUploadRetry);
+            return true;
         }
     }
 
     /// <summary>Sends what the recorder left, the oldest first, and as much of it at once as the site takes.</summary>
-    private async Task SendActivityAsync(string key, CancellationToken cancel)
+    private async Task<bool> SendActivityAsync(string key, CancellationToken cancel)
     {
         var atOnce = MostParts;
+        var began = time.GetTimestamp();
         while (outbox is not null && NextParts(outbox, atOnce) is { Names.Count: > 0 } next)
         {
+            if (time.GetElapsedTime(began) > CheckInWhileWatched)
+            {
+                return false;
+            }
+
             var batch = new UploadBatch(IdOf(next.Names), [], Minutes: next.Part.Minutes, Apps: next.Part.Apps);
             try
             {
@@ -402,6 +413,8 @@ public sealed class AgentLoop(
             // More at once again: one bad part must not use up the calls that the site allows in an hour.
             atOnce = Math.Min(MostParts, atOnce * 2);
         }
+
+        return true;
     }
 
     private (List<string> Names, ActivityPart Part) NextParts(Outbox from, int atOnce)

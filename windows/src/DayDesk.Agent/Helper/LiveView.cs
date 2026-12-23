@@ -13,9 +13,11 @@ namespace DayDesk.Agent.Helper;
 /// </summary>
 internal sealed class LiveView(Action<HelperReport> tell) : IDisposable
 {
-    private const int LongestSide = 1920;
-    private const int LongestFresh = 1280;
+    private const int LongestSide = 1280;
     private static readonly TimeSpan FreshEvery = TimeSpan.FromSeconds(2.5);
+
+    /// <summary>A whole picture is large. On a line that loses much, one after another would only make it lose more.</summary>
+    private static readonly TimeSpan WholeAtMostEvery = TimeSpan.FromSeconds(1);
 
     private readonly Lock _gate = new();
     private readonly Dictionary<Guid, Viewer> _viewers = [];
@@ -65,6 +67,7 @@ internal sealed class LiveView(Action<HelperReport> tell) : IDisposable
                 {
                     _viewers[order.Id] = viewer = new Viewer(order, new VideoCall(order.Sound));
                     viewer.Call.NeedsKeyPicture += () => Film(viewer);
+                    viewer.Call.LossHeard += viewer.Line.Heard;
                 }
 
                 var (old, isNew) = (viewer.Order, viewer.Answering.IsCompleted && viewer.OfferNo == 0);
@@ -108,7 +111,8 @@ internal sealed class LiveView(Action<HelperReport> tell) : IDisposable
             }
 
             var answer = await viewer.Call.AnswerAsync(order.Offer!, order.Servers ?? [], CancellationToken.None).ConfigureAwait(false);
-            tell(new HelperReport(Live: new LiveNews(order.Id, order.OfferNo, answer, NoVideo: answer is null, Problem: answer is null ? "the browser takes no H.264" : null)));
+            tell(new HelperReport(Live: new LiveNews(order.Id, order.OfferNo, answer, NoVideo: answer is null, Problem: answer is not null ? null
+                : order.Offer!.Contains("H264/", StringComparison.OrdinalIgnoreCase) ? "the browser's offer can't be read" : "the browser takes no H.264")));
         }
         catch (ObjectDisposedException)
         {
@@ -140,7 +144,7 @@ internal sealed class LiveView(Action<HelperReport> tell) : IDisposable
                 Start(() => Run(film));
             }
 
-            film.NeedsWholePicture = true;
+            film.NeedsWhole = true;
             if (viewer.Order.Sound && !_listens)
             {
                 _listens = true;
@@ -164,23 +168,21 @@ internal sealed class LiveView(Action<HelperReport> tell) : IDisposable
         var place = Rectangle.Empty;
         var clock = Stopwatch.StartNew();
         var last = TimeSpan.Zero;
+        var lastWhole = -WholeAtMostEvery;
         try
         {
             for (var number = 0L; ; number++)
             {
-                var due = TimeSpan.FromSeconds((double)number / LiveEncoder.PicturesASecond);
-                if (due > clock.Elapsed)
-                {
-                    Thread.Sleep(due - clock.Elapsed);
-                }
+                Pace.Until(TimeSpan.FromSeconds((double)number / LiveEncoder.PicturesASecond), clock);
 
                 // A slow PC shows fewer pictures and doesn't fall behind.
                 number = Math.Max(number, (long)(clock.Elapsed.TotalSeconds * LiveEncoder.PicturesASecond));
-                if (!GoesOn(film, out var viewers))
+                if (!GoesOn(film, clock.Elapsed - lastWhole >= WholeAtMostEvery, out var viewers, out var whole))
                 {
                     return;
                 }
 
+                var isSent = false;
                 try
                 {
                     if (PlaceOf(film.Screen) is not { } now)
@@ -189,7 +191,7 @@ internal sealed class LiveView(Action<HelperReport> tell) : IDisposable
                         continue;
                     }
 
-                    if (now != place)
+                    if (camera is null || now != place)
                     {
                         camera?.Dispose();
                         camera = null;
@@ -197,27 +199,43 @@ internal sealed class LiveView(Action<HelperReport> tell) : IDisposable
                         place = now;
                     }
 
-                    using var screen = camera!.Take(withPointer: true);
+                    using var screen = camera.Take(withPointer: true);
                     using var picture = Pictures.Fit(screen, LongestSide, blur: false);
                     if (encoder is null || encoder.Width != picture.Width || encoder.Height != picture.Height)
                     {
                         encoder?.Dispose();
                         encoder = null;
                         encoder = new LiveEncoder(picture.Width, picture.Height);
-                        film.NeedsWholePicture = true;
+                        whole = true;
                     }
 
+                    // They share one film, so the slowest line decides.
+                    encoder.BitsASecond = viewers.Min(v => v.Line.BitsASecond);
+
                     var at = clock.Elapsed;
-                    var written = encoder.Write(picture, at, film.TakeNeed());
+                    var written = encoder.Write(picture, at, whole);
                     if (written.Length > 0)
                     {
-                        viewers.ForEach(v => v.Call.Show(written, at - last));
+                        // Someone who moved to another screen in the meantime gets nothing of this one any more.
+                        viewers.FindAll(v => v.Order.Screen == film.Screen).ForEach(v => v.Call.Show(written, at - last));
                         last = at;
+                        lastWhole = whole ? at : lastWhole;
+                        isSent = true;
                     }
                 }
                 catch (Win32Exception)
                 {
                     // Windows shows a screen of its own for a moment, and that one isn't shown to anyone.
+                }
+                finally
+                {
+                    if (whole && !isSent)
+                    {
+                        lock (_gate)
+                        {
+                            film.NeedsWhole = true;
+                        }
+                    }
                 }
             }
         }
@@ -237,13 +255,23 @@ internal sealed class LiveView(Action<HelperReport> tell) : IDisposable
         }
     }
 
-    /// <summary>In one step with the end of the film, so that whoever comes at that moment gets a new one.</summary>
-    private bool GoesOn(ScreenFilm film, out List<Viewer> viewers)
+    /// <summary>
+    /// All in one step: whoever comes when the film ends gets a new one, and whoever comes while a picture is made
+    /// gets a whole one next.
+    /// </summary>
+    private bool GoesOn(ScreenFilm film, bool mayBeWhole, out List<Viewer> viewers, out bool whole)
     {
         lock (_gate)
         {
             viewers = ViewersOf(v => v.Order.Screen == film.Screen);
-            return viewers.Count > 0 || !_films.Remove(film.Screen);
+            whole = film.NeedsWhole && mayBeWhole;
+            film.NeedsWhole &= !whole;
+            if (viewers.Count == 0)
+            {
+                _films.Remove(film.Screen);
+            }
+
+            return viewers.Count > 0;
         }
     }
 
@@ -318,7 +346,7 @@ internal sealed class LiveView(Action<HelperReport> tell) : IDisposable
             PictureLibrary.LoadFrom(AppContext.BaseDirectory);
             using var camera = new Camera(place);
             using var screen = camera.Take(withPointer: true);
-            tell(new HelperReport(LiveShot: new LiveShot(number, blur, Pictures.Write(screen, blur, LongestFresh).Picture)));
+            tell(new HelperReport(LiveShot: new LiveShot(number, blur, Pictures.Write(screen, blur, LongestSide).Picture)));
         }
         catch (Exception problem)
         {
@@ -333,6 +361,8 @@ internal sealed class LiveView(Action<HelperReport> tell) : IDisposable
     {
         public VideoCall Call => call;
 
+        public LineQuality Line { get; } = new(TimeProvider.System);
+
         public LiveOrder Order { get; set; } = order;
 
         /// <summary>The newest offer that is being answered or was.</summary>
@@ -343,15 +373,21 @@ internal sealed class LiveView(Action<HelperReport> tell) : IDisposable
 
     private sealed class ScreenFilm(int screen)
     {
-        private int _needs = 1;
-
         public int Screen => screen;
 
-        public bool NeedsWholePicture
-        {
-            set => Interlocked.Exchange(ref _needs, value ? 1 : 0);
-        }
+        /// <summary>Read and written under the lock.</summary>
+        public bool NeedsWhole { get; set; } = true;
+    }
+}
 
-        public bool TakeNeed() => Interlocked.Exchange(ref _needs, 0) == 1;
+internal static class Pace
+{
+    public static void Until(TimeSpan due, Stopwatch clock)
+    {
+        var left = due - clock.Elapsed;
+        if (left > TimeSpan.Zero)
+        {
+            Thread.Sleep(left);
+        }
     }
 }

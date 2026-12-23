@@ -6,19 +6,27 @@ namespace DayDesk.Agent;
 /// Keeps one helper running in each Windows account that DayDesk records, and none in any other.
 /// It looks every few seconds, and at once when Windows says that something changed.
 /// </summary>
-internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk desk, LiveDesk live, Pacer heartbeat, Pacer sending, Pacer showing) : IDisposable
+internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk desk, LiveDesk live, Pacer heartbeat, Pacer sending, Pacer saying, Pacer showing) : IDisposable
 {
     private static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan TimeToSignOut = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan HardwareAgain = TimeSpan.FromMinutes(10);
 
-    /// <summary>A helper says something every 10 seconds. Counted in looks, not minutes: a PC that slept missed none.</summary>
+    /// <summary>
+    /// A helper says something every 10 seconds. Counted in looks, not minutes: a PC that slept missed none.
+    /// Looks that follow each other closely count as one.
+    /// </summary>
     private const int MostSilentLooks = 24;
+    private static readonly TimeSpan OneLook = TimeSpan.FromSeconds(2);
 
     private readonly Dictionary<int, Helper> _helpers = [];
-    private readonly Pacer _pace = new(TimeProvider.System);
+
+    /// <summary>Soon after each event: a live view has to end when the screen locks.</summary>
+    private readonly Pacer _pace = new(TimeProvider.System, shortest: TimeSpan.FromMilliseconds(300));
+
     private HardwareFacts? _hardware;
     private long _hardwareAt;
+    private long _listenedAt;
 
     public void LookAgain() => _pace.Nudge();
 
@@ -63,6 +71,8 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
             heartbeat.Nudge();
         }
 
+        var listens = Environment.TickCount64 - _listenedAt >= OneLook.TotalMilliseconds;
+        _listenedAt = listens ? Environment.TickCount64 : _listenedAt;
         foreach (var (session, helper) in _helpers.ToList())
         {
             var person = people.FirstOrDefault(p => p.Session == session && p.Account.Fingerprint == helper.Account.Fingerprint);
@@ -84,7 +94,11 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
                     process.EndStuck();
                 }
 
-                helper.SilentLooks = process.WasHeard() ? 0 : helper.SilentLooks + 1;
+                if (listens)
+                {
+                    helper.SilentLooks = process.WasHeard() ? 0 : helper.SilentLooks + 1;
+                }
+
                 if (helper.SilentLooks > MostSilentLooks)
                 {
                     process.EndSilent();
@@ -224,7 +238,7 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
         if (report.Live is { } told)
         {
             live.Take(helper.Account, told);
-            showing.Nudge();
+            saying.Nudge();
         }
 
         if (report.LiveShot is { } fresh && live.Take(helper.Account, fresh))

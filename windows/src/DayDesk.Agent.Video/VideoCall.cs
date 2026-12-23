@@ -27,6 +27,9 @@ public sealed class VideoCall(bool withSound) : IDisposable
     /// <summary>A browser can begin only with a whole picture. It is raised at the beginning, and when a browser lost its thread.</summary>
     public event Action? NeedsKeyPicture;
 
+    /// <summary>About each second: how much of the video got lost on its way, from 0 to 1.</summary>
+    public event Action<double>? LossHeard;
+
     public bool IsConnected
     {
         get
@@ -76,7 +79,17 @@ public sealed class VideoCall(bool withSound) : IDisposable
             connection.onconnectionstatechange += state => Changed(connection, state);
             connection.OnReceiveReport += (_, kind, report) =>
             {
-                if (kind == SDPMediaTypesEnum.video && report.Feedback?.Header is { PacketType: RTCPReportTypesEnum.PSFB } head
+                if (kind != SDPMediaTypesEnum.video)
+                {
+                    return;
+                }
+
+                foreach (var heard in report.ReceiverReport?.ReceptionReports ?? [])
+                {
+                    LossHeard?.Invoke(heard.FractionLost / 256.0);
+                }
+
+                if (report.Feedback?.Header is { PacketType: RTCPReportTypesEnum.PSFB } head
                     && head.PayloadFeedbackMessageType is PSFBFeedbackTypesEnum.PLI or PSFBFeedbackTypesEnum.FIR)
                 {
                     NeedsKeyPicture?.Invoke();

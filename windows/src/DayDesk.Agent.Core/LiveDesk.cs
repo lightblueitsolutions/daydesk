@@ -45,7 +45,8 @@ public sealed class LiveDesk(TimeProvider time, ServerClock clock)
     {
         lock (_gate)
         {
-            if (ReferenceEquals(asked, _asked))
+            // Two places call this. Whoever comes late must not bring back what has ended.
+            if (ReferenceEquals(asked, _asked) || (asked.Of is not null && asked.At < _asked.At))
             {
                 return;
             }
@@ -113,8 +114,9 @@ public sealed class LiveDesk(TimeProvider time, ServerClock clock)
                 Say(new LiveAnswer(view.Id, account.Fingerprint, Refused: LiveRefusal.NoVideo));
                 Decide();
             }
-            else if (news.Answer is { Length: <= LongestAnswer } answer && answer.StartsWith("v=0", StringComparison.Ordinal))
+            else if (view.Answered != order.OfferNo && news.Answer is { Length: <= LongestAnswer } answer && answer.StartsWith("v=0", StringComparison.Ordinal))
             {
+                view.Answered = order.OfferNo;
                 Say(new LiveAnswer(view.Id, account.Fingerprint, news.OfferNo, answer));
             }
         }
@@ -149,7 +151,7 @@ public sealed class LiveDesk(TimeProvider time, ServerClock clock)
         {
             foreach (var view in _views.Values.Where(v => v.Account == account))
             {
-                view.Order = null;
+                (view.Order, view.Answered) = (null, null);
             }
 
             Renew();
@@ -181,7 +183,7 @@ public sealed class LiveDesk(TimeProvider time, ServerClock clock)
         lock (_gate)
         {
             var rounds = new List<PictureRound>();
-            foreach (var view in _views.Values.Where(HasPictures))
+            foreach (var view in _views.Values.Where(IsReady))
             {
                 rounds.Add(new PictureRound(
                     view.Id, view.Account.Fingerprint, view.Order?.Blur == true, [.. view.Arrived.Values.OrderBy(s => s.Screen)], [.. view.Next.Values.OrderBy(p => p.Screen)]));
@@ -213,14 +215,25 @@ public sealed class LiveDesk(TimeProvider time, ServerClock clock)
         }
     }
 
-    /// <summary>Whether the sender has something to do.</summary>
-    public bool HasWork
+    public bool HasAnswers
     {
         get
         {
             lock (_gate)
             {
-                return _toSay.Count > 0 || _views.Values.Any(HasPictures);
+                return _toSay.Count > 0;
+            }
+        }
+    }
+
+    /// <summary>Whether a round of pictures can go. What has arrived goes with the next picture, not in a call of its own.</summary>
+    public bool HasPictures
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _views.Values.Any(IsReady);
             }
         }
     }
@@ -260,8 +273,7 @@ public sealed class LiveDesk(TimeProvider time, ServerClock clock)
         }
     }
 
-    private bool HasPictures(View view) =>
-        view.Command is { Video: false } && (_rules?.Screenshots is null || view.Next.Count > 0 || view.Arrived.Count > 0);
+    private bool IsReady(View view) => view.Command is { Video: false } && (_rules?.Screenshots is null || view.Next.Count > 0);
 
     private void Decide()
     {
@@ -330,7 +342,12 @@ public sealed class LiveDesk(TimeProvider time, ServerClock clock)
         }
     }
 
-    private void Say(LiveAnswer answer) => _toSay.Add((answer, time.GetTimestamp()));
+    /// <summary>The newest word about a view is the one that counts.</summary>
+    private void Say(LiveAnswer answer)
+    {
+        _toSay.RemoveAll(a => a.Answer.Id == answer.Id);
+        _toSay.Add((answer, time.GetTimestamp()));
+    }
 
     private void Over(Guid id)
     {
@@ -354,6 +371,9 @@ public sealed class LiveDesk(TimeProvider time, ServerClock clock)
         public LiveOrder? Order { get; set; }
 
         public bool HasNoVideo { get; set; }
+
+        /// <summary>The offer that has its answer. A second answer to it is no helper of ours.</summary>
+        public int? Answered { get; set; }
 
         public bool HasShown { get; set; }
 
