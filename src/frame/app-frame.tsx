@@ -10,6 +10,7 @@ import { appPages, forgetArrival } from "@/modules/sign-in/addresses";
 import { useTerms } from "@/modules/words/context";
 import type { Words } from "@/modules/words/words";
 import { projectCode, projectStatuses, taskCode, type ProjectStatus, type WorkMenu } from "@/modules/work/work";
+import { printsPage } from "@/modules/printing/prints";
 import { mayOpenUninstall, uninstallPage } from "@/modules/uninstall/uninstall";
 import { TimerContext, useTimerNow } from "@/modules/work/timer-now";
 import { showToast } from "@/ui/toast";
@@ -35,6 +36,8 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/mon-input": { trail: [], title: "Typing and mouse", menu: "mon" },
   "/mon-recordings": { trail: [], title: "Recordings", menu: "mon" },
   "/mon-shots": { trail: [], title: "Screenshots", menu: "mon" },
+  "/mon-ocr": { trail: [], title: "Screen text", menu: "mon" },
+  "/mon-print": { trail: [], title: "Print jobs", menu: "mon" },
   "/mon-uninstall": { trail: [], title: "Uninstall requests", menu: "mon" },
   "/set-home": { trail: [], title: "Settings", menu: "settings" },
   "/set-org": master("Organisation Profile"),
@@ -206,6 +209,11 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
                   label: "Recordings",
                   icon: facts.rights.includes("recordings.view") ? ("record" as const) : ("lock" as const),
                 },
+                {
+                  href: "/mon-ocr",
+                  label: "Screen text",
+                  icon: facts.rights.includes("screen_text.view") ? ("search" as const) : ("lock" as const),
+                },
               ],
             },
           ]
@@ -241,6 +249,15 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
                   })),
                 ],
               })),
+            },
+          ]
+        : []),
+      ...(facts.monitors
+        ? [
+            {
+              label: "Other logs",
+              closed: true,
+              links: [{ href: printsPage, label: "Print jobs", icon: "document" as const }],
             },
           ]
         : []),

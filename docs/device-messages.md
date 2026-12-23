@@ -1,6 +1,6 @@
 # What the Windows program and the site say to each other
 
-The program calls eleven addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a PC that is set up (M2, M3, and M5 to M7).
+The program calls twelve addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a PC that is set up (M2, M3, M5 to M7, and M13).
 
 Every call but the first carries the PC's own key: `Authorization: Bearer <device key>`.
 
@@ -77,12 +77,13 @@ All parts but `batchId` and `events` may be left out. At most 120 batches an hou
 | `apps` | 1,000 | What was in front, and when |
 | `hardware` | | At the first upload after a start, when it changes, and when a check-in says `record: true` for the first time. Before the PC is set up it isn't kept |
 | `notices` | 50 | Each monitoring notice that was confirmed |
+| `prints` | 500 | Each print job. At most 2,000 an hour from one PC |
 
 **Times** are server time: the program corrects its own clock with the `serverTime` of the last check-in. A minute or an app older than 10 days, or in the future, is refused. So is what comes after 10,000 apps from one PC in a day.
 
 **Sending again is safe.** Something that arrives twice is saved once, as it was the first time. So send a minute only when it is over.
 
-**The reply** names what can't be saved: `refused` has ids (of events, apps and notices), and `refusedMinutes` has the `at` of minutes, as it was sent. It is left out when it is empty. The site refuses what happened while the PC wasn't set up, in a private account of an employee's own PC, or for a person who isn't monitored.
+**The reply** names what can't be saved: `refused` has ids (of events, apps, notices and print jobs), and `refusedMinutes` has the `at` of minutes, as it was sent. It is left out when it is empty. The site refuses what happened while the PC wasn't set up, in a private account of an employee's own PC, or for a person who isn't monitored.
 
 ### A minute
 
@@ -118,6 +119,22 @@ Nothing is noted while the screen is locked or during Private time. The site dro
 
 `id`, `account`, `version` (the `noticeVersion` that was shown) and `at` (when the person confirmed it).
 
+### A print job
+
+| Part | What it is |
+|---|---|
+| `id` | An id of its own, the same each time it is sent |
+| `at` | When it was sent to the printer |
+| `account` | The fingerprint of the account that printed |
+| `document` | The document's name as Windows shows it, at most 300 characters. Left out when it has none |
+| `printer` | The printer's name |
+| `pages`, `copies` | Whole numbers from 1 |
+| `colour` | True when it was printed in colour |
+| `app` | The program it was printed from, named as in `apps` |
+| `pageImages` | True when this printer's driver lets the program make an image of each page. False is shown on the site as "Page image not available for this printer." |
+
+Printing belongs to the whole PC, so nothing is sent from an employee's own PC, and nothing from Private time. The site refuses both. It also throws a print job away, with its page images, when a minute sent later says that it was Private time.
+
 ## `upload-link` and `media-done`, for each screenshot
 
 Pictures don't go through the site. For each one the program:
@@ -143,7 +160,14 @@ Both files are WebP (04-architecture.md section 21). The longest side of the pic
 
 **The reply** is `done: false` with `type`, `picture` and `small`, or only `done: true` when this picture is already there. Asking again gives links to the same places, so the program can go on where it stopped. What the last request said is what counts.
 
-`media-done` has only the `id`. `saved: false` means that the site gave up waiting, a day after the first link: start again with `upload-link`, and send both files again.
+| Part of `media-done` | What it is |
+|---|---|
+| `id` | The one of the `upload-link`, `clip-link` or `page-link` before it |
+| `text` | What the program read on the screenshot, or on the clip, line by line, with Windows' own text reader: at most 20,000 characters. An empty text says that there was nothing to read. Left out when it couldn't be read, and for the image of a printed page |
+
+The program reads the picture before it says `media-done`, because the text can't be added later. A picture that is blurred isn't read, and the site keeps no text of one. For a clip, read about one picture in 5 seconds, and send each line once.
+
+`saved: false` means that the site gave up waiting, a day after the first link: start again with `upload-link`, and send both files again.
 
 **400** means that the site will never take this picture: the PC wasn't set up, the account or the person isn't monitored, it was Private time, or the settings of that moment had switched screenshots off or blur on for 2 minutes or more. Delete it from the PC. **403 from the file store** means that a link ended or a size was wrong: ask for new links. **503** from the site means that it has no file store for now: keep the picture and try later.
 
@@ -169,6 +193,19 @@ The file is an MP4 with H.264 video and **no sound track**. It is made for watch
 - During Private time no clip is made. When Private time begins, the clip ends and is thrown away: the site refuses a clip that touches a minute of Private time.
 - A clip that couldn't be sent stays on the PC and goes later, for up to 10 days. In the meantime the site says that it failed.
 - **400** means that the site will never take this clip. Delete it. The other answers are as for a screenshot.
+
+## `page-link`, for the image of a printed page
+
+Only for a print job that was sent with `pageImages: true`, and after the `upload-batch` it was in. It goes as a screenshot does: ask for a link, send the file with a `PUT` and `Content-Type: image/webp`, then say `media-done`.
+
+| Part | What it is |
+|---|---|
+| `id` | An id of its own for the image, the same each time it is sent |
+| `print` | The `id` of the print job |
+| `page` | The number of the page, from 1 to 500: later pages of a longer job get no image. One image for each page, however many copies |
+| `bytes` | The exact size, at most 5,000,000 |
+
+The longest side is at most 1,600 pixels. The reply is `done: false` with `type` and `picture`, or only `done: true` when this page is already there. **400** means that the site will never take it, for example because the print job turned out to be from Private time: delete it from the PC.
 
 ## Live view
 

@@ -43,13 +43,13 @@ export const NoShots = () => (
   </>
 );
 
-type Props = ShotsDay & { day: string; today: string; mayBlur: boolean };
+type Props = ShotsDay & { day: string; today: string; mayBlur: boolean; mayRead: boolean };
 type Open = { at: string; replay?: boolean; on: string };
 /** A little under the 5 minutes that a link works. */
 const LINKS_WORK = 280_000;
 
 /** One hour of one day of one person's screenshots. The times are those of the person's own place. */
-export function Shots({ day, today, mayBlur, ...of }: Props) {
+export function Shots({ day, today, mayBlur, mayRead, ...of }: Props) {
   const router = useRouter();
   const { location } = useTerms();
   const [, start] = useTransition();
@@ -241,6 +241,7 @@ export function Shots({ day, today, mayBlur, ...of }: Props) {
           replay={open.replay}
           timeZone={of.time_zone}
           mayBlur={mayBlur}
+          mayRead={mayRead}
           onClose={() => setOpen(undefined)}
         />
       )}

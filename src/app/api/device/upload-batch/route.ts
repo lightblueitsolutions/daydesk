@@ -11,6 +11,7 @@ export const POST = deviceEntrance({
     apps: message.apps,
     hardware: message.hardware,
     notices: message.notices,
+    logs: { prints: message.prints },
   }),
   reply: (result) => {
     const minutes = result.refused_minutes as string[];

@@ -6,6 +6,7 @@ import { POST as enrol } from "@/app/api/device/enrol/route";
 import { POST as mediaDone } from "@/app/api/device/media-done/route";
 import { POST as uploadBatch } from "@/app/api/device/upload-batch/route";
 import { POST as clipLink } from "@/app/api/device/clip-link/route";
+import { POST as pageLink } from "@/app/api/device/page-link/route";
 import { POST as liveAnswer } from "@/app/api/device/live-answer/route";
 import { POST as livePictures } from "@/app/api/device/live-pictures/route";
 import { POST as uninstallCode } from "@/app/api/device/uninstall-code/route";
@@ -135,6 +136,7 @@ describe("the messages of a PC that is set up", () => {
       minutes: example.minutes.map((minute) => ({ ...minute, at: later(minute.at) })),
       apps: example.apps.map((app) => ({ ...app, from: later(app.from), to: later(app.to) })),
       notices: example.notices.map((notice) => ({ ...notice, at: later(notice.at) })),
+      prints: example.prints.map((print) => ({ ...print, at: later(print.at) })),
     };
     expect(await (await send(uploadBatch, batch, key)).json()).toEqual(captured.uploadBatch.replyWhenAllIsKept);
     const kept = async (columns: string, table: string) =>
@@ -149,6 +151,17 @@ describe("the messages of a PC that is set up", () => {
     expect(await kept("account_name, notice_version", "notice_confirmations")).toEqual([
       { account_name: "DEMO-PC-01\\asha", notice_version: 1 },
     ]);
+    expect(await kept("document, printer, pages, copies, is_colour, app_name, has_images", "print_jobs")).toEqual([
+      {
+        document: "Shipping bill.pdf",
+        printer: "Port-Laser-01",
+        pages: 3,
+        copies: 2,
+        is_colour: false,
+        app_name: "Adobe Acrobat",
+        has_images: true,
+      },
+    ]);
 
     // A screenshot from the same minute.
     const shot = { ...captured.uploadLink.request, id: randomUUID(), at: later(captured.uploadLink.request.at) };
@@ -161,7 +174,9 @@ describe("the messages of a PC that is set up", () => {
     const month = shot.at.slice(0, 7);
     for (const link of [place.picture, place.small])
       expect(new URL(link).pathname).toMatch(new RegExp(`^/test/${customer}/${pc.id}/${month}/[0-9a-f-]{36}\\.webp$`));
-    expect(await (await send(mediaDone, { id: shot.id }, key)).json()).toEqual(captured.mediaDone.reply);
+    const read = { ...captured.mediaDone.request, id: shot.id };
+    expect(await (await send(mediaDone, read, key)).json()).toEqual(captured.mediaDone.reply);
+    expect(await kept("screen_text", "screenshots")).toEqual([{ screen_text: read.text }]);
     expect(await kept("screen_no, bytes, reason, is_blurred", "screenshots")).toEqual([
       { screen_no: 1, bytes: 214_300, reason: "schedule", is_blurred: false },
     ]);
@@ -170,6 +185,18 @@ describe("the messages of a PC that is set up", () => {
       captured.mediaDone.replyWhenGivenUp,
     );
     expect((await send(uploadLink, { ...shot, id: randomUUID(), screen: "first" }, key)).status).toBe(400);
+
+    // The image of a page that was printed.
+    const sheet = captured.pageLink.request;
+    const sheetPlace = (await (await send(pageLink, sheet, key)).json()) as typeof captured.pageLink.reply;
+    expect(sheetPlace).toEqual({ ...captured.pageLink.reply, picture: expect.any(String) });
+    expect(new URL(sheetPlace.picture).pathname).toMatch(
+      new RegExp(`^/test/${customer}/${pc.id}/${month}/[0-9a-f-]{36}\\.webp$`),
+    );
+    expect(await (await send(mediaDone, { id: sheet.id }, key)).json()).toEqual(captured.mediaDone.reply);
+    expect(await (await send(pageLink, sheet, key)).json()).toEqual(captured.pageLink.replyWhenItIsThere);
+    expect((await send(pageLink, { ...sheet, id: randomUUID(), page: 4 }, key)).status).toBe(400);
+    expect((await send(pageLink, { ...sheet, id: "sheet" }, key)).status).toBe(400);
 
     // Someone pressed Record a moment before.
     const clip = { ...captured.clipLink.request, at: new Date().toISOString() };

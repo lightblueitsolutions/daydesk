@@ -87,6 +87,20 @@
           "version": 1,
           "at": "2026-12-22T06:09:30+00:00"
         }
+      ],
+      "prints": [
+        {
+          "id": "c1f7e1f0-3f0a-4d59-9b0c-5b0f3a1d7e01",
+          "at": "2026-12-22T06:10:20+00:00",
+          "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+          "document": "Shipping bill.pdf",
+          "printer": "Port-Laser-01",
+          "pages": 3,
+          "copies": 2,
+          "colour": false,
+          "app": "Adobe Acrobat",
+          "pageImages": true
+        }
       ]
     },
     "replyWhenAllIsKept": {
@@ -221,9 +235,26 @@
       "goOn": false
     }
   },
+  "pageLink": {
+    "request": {
+      "id": "9a1f6f0e-2c55-4c4e-8d51-7f0d1a2b3c01",
+      "print": "c1f7e1f0-3f0a-4d59-9b0c-5b0f3a1d7e01",
+      "page": 1,
+      "bytes": 81200
+    },
+    "reply": {
+      "done": false,
+      "type": "image/webp",
+      "picture": "https://files.example/a-link-for-5-minutes"
+    },
+    "replyWhenItIsThere": {
+      "done": true
+    }
+  },
   "mediaDone": {
     "request": {
-      "id": "3d3c1b52-0f0a-4c39-9f1c-6a2f0e6d9a11"
+      "id": "3d3c1b52-0f0a-4c39-9f1c-6a2f0e6d9a11",
+      "text": "Shipping bill SB-77120\nSubmission failed"
     },
     "reply": {
       "saved": true

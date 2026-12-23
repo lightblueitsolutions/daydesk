@@ -212,6 +212,16 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     [...ofEmployee, ...inStores, orgId],
   );
   await query(
+    `with job as (
+       insert into public.print_jobs (entity_id, pc_id, person_id, location_id, area_id, sent_id, printed_at, document, printer,
+         pages, copies, is_colour, app_name, has_images)
+       values ($1, $2, $3, $4, $5, gen_random_uuid(), now() - interval '9 days', 'Test page', 'Printer', 1, 1, false, 'Notepad', true)
+       returning entity_id, id)
+     insert into public.print_pages (entity_id, print_job_id, page_no, file_path, bytes)
+     select entity_id, id, 1, $6 || '/1.webp', 1000 from job`,
+    [...ofEmployee, ...inStores, orgId],
+  );
+  await query(
     `insert into public.live_view_sessions (entity_id, pc_id, person_id, location_id, area_id, viewer_id, kind, started_at,
        ends_at, ended_at, end_reason)
      values ($1, $2, $3, $4, $5, $6, 'video', now() - interval '9 days', now() - interval '9 days', now() - interval '9 days',
