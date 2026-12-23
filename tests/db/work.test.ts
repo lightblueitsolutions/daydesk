@@ -923,6 +923,9 @@ it("the menu lists the projects the person sees, and how much of their own work 
       projects: 2,
       my_open_tasks: 0,
       flags: 0,
+      sheets: 0,
+      untagged: true,
+      reports: true,
       totals: { active: 1, on_hold: 0, completed: 1 },
       listed: [
         { code: "P001", name: "P001 work", status: "active" },

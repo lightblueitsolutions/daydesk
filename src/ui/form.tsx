@@ -421,7 +421,7 @@ export function Switch({ label, ...rest }: { label: string } & Omit<ComponentPro
   );
 }
 
-export function SettingRow({ title, detail, children }: { title: string; detail: string; children: ReactNode }) {
+export function SettingRow({ title, detail, children }: { title: string; detail?: string; children: ReactNode }) {
   return (
     <div className="setrow">
       <div className="tx">

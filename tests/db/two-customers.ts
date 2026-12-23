@@ -383,6 +383,20 @@ export async function createCustomer(query: Query, name: string, orgId: string):
      values ($1, $2, $3, $4, current_date - 9, 'Solitaire', 5, 'not_allowed', 'open')`,
     [id, timer, task, people.employee.id],
   );
+  const sheet = await one(
+    `insert into public.timesheets (entity_id, person_id, week_start) values ($1, $2, date_trunc('week', current_date)::date - 21)
+     returning id`,
+    [id, people.employee.id],
+  );
+  await query(
+    `insert into public.timesheet_lines (entity_id, timesheet_id, day, typed_min, typed_as)
+     values ($1, $2, date_trunc('week', current_date)::date - 21, 60, 'added')`,
+    [id, sheet],
+  );
+  await query(
+    "insert into public.self_reports (entity_id, person_id, day, finished) values ($1, $2, current_date - 9, 'All')",
+    [id, people.employee.id],
+  );
   for (const person of [people.employee, people.owner]) {
     await query(
       `insert into public.saved_views (entity_id, person_id, name, layout, show)

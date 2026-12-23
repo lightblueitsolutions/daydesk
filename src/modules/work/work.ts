@@ -18,6 +18,12 @@ export type WorkMenu = {
   my_open_tasks: number;
   /** Yesterday's open flags. Nothing for someone who may not read about them. */
   flags: number | null;
+  /** Timesheets that wait for this person. Nothing for someone who approves none. */
+  sheets: number | null;
+  /** Whether time without a timer is theirs to see. */
+  untagged: boolean;
+  /** Whether the company asks for a daily report. */
+  reports: boolean;
   totals: Record<ProjectStatus, number>;
   /** 50 of each status at most. */
   listed: { code: string; name: string; status: ProjectStatus }[];

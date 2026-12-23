@@ -63,6 +63,10 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/work-tasks": { trail: [], title: `All ${task.many}`, menu: "work" },
   "/work-recurring": { trail: [], title: "Recurring and checklists", menu: "work" },
   "/work-templates": { trail: [], title: "Templates", menu: "work" },
+  "/work-timesheets": { trail: [], title: "Timesheets", menu: "work" },
+  "/work-eod": { trail: [], title: "Daily report", menu: "work" },
+  "/work-untagged": { trail: [], title: "Untagged time", menu: "work" },
+  "/work-estimates": { trail: [], title: "Estimated vs actual", menu: "work" },
   "/work-check": { trail: [], title: `${task.One} vs activity`, menu: "work" },
   "/work-org": { trail: [], title: "Org chart and archive", menu: "work" },
   "/work-fields": {
@@ -247,21 +251,30 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
             },
           ]
         : []),
-      ...(facts.work?.flags != null
-        ? [
-            {
-              label: "Time",
-              links: [
+      {
+        label: "Time",
+        links: [
+          {
+            href: "/work-timesheets",
+            label: "Timesheets",
+            icon: "calendar-grid",
+            count: facts.work?.sheets ?? undefined,
+          },
+          ...(facts.work?.reports ? [{ href: "/work-eod", label: "Daily report", icon: "document" as const }] : []),
+          ...(facts.work?.untagged ? [{ href: "/work-untagged", label: "Untagged time", icon: "tag" as const }] : []),
+          ...(facts.work?.flags != null
+            ? [
                 {
                   href: "/work-check",
                   label: `${task.One} vs activity`,
                   icon: "compare" as const,
                   count: facts.work.flags,
                 },
-              ],
-            },
-          ]
-        : []),
+              ]
+            : []),
+          { href: "/work-estimates", label: "Estimated vs actual", icon: "chart" },
+        ],
+      },
       { label: "People", links: [{ href: "/work-org", label: "Org chart and archive", icon: "users" }] },
       account(facts),
     ],

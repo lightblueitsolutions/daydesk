@@ -336,19 +336,3 @@ function LimitsPopup(props: { listed: Limited[]; company: Pick<ChecksPage, "long
     </FormPopup>
   );
 }
-
-/** For someone whose role doesn't read what the check found. */
-export function NotForEmployees() {
-  const { task } = useTerms();
-  return (
-    <>
-      <WorkHead title={`${task.One} vs activity`} />
-      <div className="card">
-        <div className="empty">
-          <Icon name="lock" size={20} />
-          <p style={{ marginTop: 8 }}>Employees never see monitoring-based check results.</p>
-        </div>
-      </div>
-    </>
-  );
-}

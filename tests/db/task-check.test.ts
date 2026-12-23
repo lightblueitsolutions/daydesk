@@ -3,6 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { createPool, type Query, type Row } from "./client";
 import { addTask, asked, refused, withTwoCustomers } from "./people-ask";
 import type { Customer, Person } from "./two-customers";
+import { after, at, timed, used, yesterday } from "./worked";
 
 const pool = createPool();
 afterAll(() => pool.end());
@@ -12,68 +13,6 @@ const start: ReturnType<typeof withTwoCustomers> = (work) =>
     await query("update public.entities set reporting_chain = 'direct'");
     await work(query, a, b);
   });
-
-// Everything happens yesterday, in India, where the made-up customers' locations are.
-const yesterday = new Date(Date.now() + 5.5 * 3_600_000 - 86_400_000).toISOString().slice(0, 10);
-const at = (time: string) => new Date(`${yesterday}T${time}+05:30`);
-const after = (time: string, minutes: number) => new Date(at(time).getTime() + minutes * 60_000);
-
-/** A timer on a task, that ran from a time on: "w40 p10 w20" is work, a pause and work again. */
-async function timed(
-  query: Query,
-  a: Customer,
-  from: string,
-  parts: string,
-  more: { task?: string; who?: Person } = {},
-) {
-  const { task = a.task, who = a.people.employee } = more;
-  const lengths = parts
-    .split(" ")
-    .map((part) => ({ kind: part[0] === "w" ? "work" : "paused", lasts: +part.slice(1) }));
-  const [entry] = await query<{ id: string }>(
-    `insert into public.timer_entries (entity_id, task_id, person_id, started_at, ended_at, state, stop_reason)
-     values ($1, $2, $3, $4, $5, 'stopped', 'person') returning id`,
-    [
-      a.id,
-      task,
-      who.id,
-      at(from),
-      after(
-        from,
-        lengths.reduce((sum, { lasts }) => sum + lasts, 0),
-      ),
-    ],
-  );
-  let begins = 0;
-  for (const { kind, lasts } of lengths) {
-    await query(
-      "insert into public.timer_segments (entity_id, timer_entry_id, from_at, to_at, kind) values ($1, $2, $3, $4, $5)",
-      [a.id, entry!.id, after(from, begins), after(from, (begins += lasts)), kind],
-    );
-  }
-  return entry!.id;
-}
-
-/** What the employee's PC sent: "Tally 40, youtube.com 3, private 10". A name with a dot is a website, in a browser. */
-async function used(query: Query, a: Customer, from: string, what: string) {
-  let begins = 0;
-  for (const part of what.split(", ")) {
-    const [, name, lasts] = /^(.+) (\d+)$/.exec(part)!;
-    const [starts, ends] = [after(from, begins), after(from, (begins += Number(lasts)))];
-    const here = [a.id, a.pcs.employee, a.people.employee.id, a.locations.head, a.areas.stores, starts, ends];
-    await query(
-      `insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state, keys)
-       select $1, $2, $3, $4, $5, m, $8, $9 from generate_series($6::timestamptz, $7::timestamptz - interval '1 minute', '1 minute') m`,
-      [...here, name === "private" ? "private" : "active", name === "private" ? 0 : 20],
-    );
-    if (name !== "private")
-      await query(
-        `insert into public.app_usage (entity_id, pc_id, person_id, location_id, area_id, started_at, ended_at, id, app_name, site_host)
-         values ($1, $2, $3, $4, $5, $6, $7, gen_random_uuid(), $8, $9)`,
-        [...here, name!.includes(".") ? "Google Chrome" : name, name!.includes(".") ? name : null],
-      );
-  }
-}
 
 /** The lists of a customer: Tally is productive already. */
 async function lists(query: Query, a: Customer, items: [verdict: string, kind: string, name: string, team?: string][]) {

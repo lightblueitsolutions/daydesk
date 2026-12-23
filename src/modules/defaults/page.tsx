@@ -37,7 +37,7 @@ export function CompanyDefaults(props: {
       save={(value) => choose({ [key]: value })}
     />
   );
-  const onOff = (key: "discard_idle" | "timer_pause" | "check_on", label: string) => (
+  const onOff = (key: "discard_idle" | "timer_pause" | "check_on" | "self_report" | "day_report", label: string) => (
     <Switch
       label={label}
       checked={shown[key]}
@@ -105,6 +105,10 @@ export function CompanyDefaults(props: {
           >
             {number("timer_safety", "Safety stop, in hours", 1, 24, "hours")}
           </SettingRow>
+          <SettingRow title="Daily self-report" detail="Employees fill a short report">
+            {onOff("self_report", "Daily self-report")}
+          </SettingRow>
+          <SettingRow title="End-of-day report">{onOff("day_report", "End-of-day report")}</SettingRow>
         </Panel>
         <Panel title={`${task.One}-vs-activity check`}>
           <SettingRow

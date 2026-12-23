@@ -10,6 +10,10 @@ export type Defaults = {
   timer_pause: boolean;
   /** In hours. */
   timer_safety: number;
+  /** Whether people write what they finished and what is in their way. */
+  self_report: boolean;
+  /** Whether they write what they finished and what they plan for tomorrow. */
+  day_report: boolean;
   check_on: boolean;
   /** For apps that are allowed but not expected on the work. */
   check_long: number;

@@ -2700,5 +2700,169 @@
       "title": "Front Desk Executive",
       "manager": "o24"
     }
+  ],
+  "sheets": [
+    {
+      "who": "Divya Nair",
+      "state": "submitted",
+      "approver": "Arjun Menon",
+      "hours": [354, 396, 408, 408, 420, 270, 0]
+    },
+    {
+      "who": "Rahul Varma",
+      "state": "approved",
+      "approver": "Arjun Menon",
+      "hours": [378, 408, 426, 444, 498, 258, 0]
+    },
+    {
+      "who": "Sneha Kurian",
+      "state": "draft",
+      "approver": "Arjun Menon",
+      "hours": [414, 450, 474, 348, 336, 0, 0]
+    },
+    {
+      "who": "Thomas Mathew",
+      "state": "submitted",
+      "approver": "Arjun Menon",
+      "hours": [432, 474, 336, 486, 486, 0, 0]
+    },
+    {
+      "who": "Faizal Rahman",
+      "state": "draft",
+      "approver": "Arjun Menon",
+      "hours": [408, 420, 378, 348, 360, 0, 0]
+    },
+    {
+      "who": "Priya Deshpande",
+      "state": "approved",
+      "approver": "Arjun Menon",
+      "hours": [318, 378, 468, 486, 468, 0, 0]
+    },
+    {
+      "who": "Meera Pillai",
+      "state": "submitted",
+      "approver": "Rahul Varma",
+      "hours": [408, 336, 330, 366, 300, 210, 0]
+    },
+    {
+      "who": "Karthik Iyer",
+      "state": "submitted",
+      "approver": "Rahul Varma",
+      "hours": [468, 360, 336, 408, 408, 270, 0]
+    },
+    {
+      "who": "Nikhil Das",
+      "state": "draft",
+      "approver": "Rahul Varma",
+      "hours": [348, 420, 450, 378, 492, 240, 0]
+    },
+    {
+      "who": "Fathima Noor",
+      "state": "approved",
+      "approver": "Rahul Varma",
+      "hours": [396, 426, 336, 348, 510, 0, 0]
+    },
+    {
+      "who": "Ayesha Siddiqui",
+      "state": "submitted",
+      "approver": "Priya Deshpande",
+      "hours": [384, 492, 336, 480, 480, 0, 0]
+    },
+    {
+      "who": "Rohan Kulkarni",
+      "state": "approved",
+      "approver": "Priya Deshpande",
+      "hours": [324, 324, 318, 420, 480, 0, 0]
+    },
+    {
+      "who": "Vishnu Prasad",
+      "state": "approved",
+      "approver": "Sneha Kurian",
+      "hours": [504, 498, 324, 384, 300, 258, 0]
+    },
+    {
+      "who": "Lakshmi Menon",
+      "state": "draft",
+      "approver": "Sneha Kurian",
+      "hours": [456, 438, 330, 486, 492, 222, 0]
+    },
+    {
+      "who": "Sameer Khan",
+      "state": "draft",
+      "approver": "Sneha Kurian",
+      "hours": [372, 312, 432, 384, 486, 258, 0]
+    },
+    {
+      "who": "Joseph Antony",
+      "state": "draft",
+      "approver": "Thomas Mathew",
+      "hours": [504, 330, 420, 342, 438, 246, 0]
+    },
+    {
+      "who": "Reshma Krishnan",
+      "state": "returned",
+      "approver": "Thomas Mathew",
+      "hours": [348, 468, 300, 450, 366, 0, 0]
+    },
+    {
+      "who": "Sanjay Patil",
+      "state": "submitted",
+      "approver": "Thomas Mathew",
+      "hours": [426, 432, 432, 492, 456, 240, 0]
+    },
+    {
+      "who": "Anjali Thomas",
+      "state": "submitted",
+      "approver": "Faizal Rahman",
+      "hours": [354, 330, 396, 318, 426, 264, 0]
+    },
+    {
+      "who": "Ravi Shankar",
+      "state": "submitted",
+      "approver": "Faizal Rahman",
+      "hours": [324, 342, 342, 468, 486, 216, 0]
+    },
+    {
+      "who": "Suresh Babu",
+      "state": "submitted",
+      "approver": "Faizal Rahman",
+      "hours": [462, 498, 312, 432, 390, 0, 0]
+    },
+    {
+      "who": "Biju George",
+      "state": "approved",
+      "approver": "Faizal Rahman",
+      "hours": [390, 444, 390, 426, 486, 0, 0]
+    },
+    {
+      "who": "Shalini Raj",
+      "state": "submitted",
+      "approver": "Rahul Varma",
+      "hours": [498, 492, 420, 330, 372, 0, 0]
+    },
+    {
+      "who": "Aditya Rao",
+      "state": "submitted",
+      "approver": "Rahul Varma",
+      "hours": [390, 384, 450, 462, 384, 0, 0]
+    },
+    {
+      "who": "Neha Bhat",
+      "state": "submitted",
+      "approver": "Rahul Varma",
+      "hours": [480, 396, 432, 492, 306, 0, 0]
+    },
+    {
+      "who": "Pooja Shetty",
+      "state": "approved",
+      "approver": "Priya Deshpande",
+      "hours": [372, 324, 390, 426, 456, 0, 0]
+    },
+    {
+      "who": "Deepak Nambiar",
+      "state": "draft",
+      "approver": "Faizal Rahman",
+      "hours": [438, 462, 378, 438, 384, 228, 0]
+    }
   ]
 }
