@@ -131,14 +131,16 @@ describe("the shift of a day", () => {
 
   it("is chosen again when an upload shows an earlier start, from the shifts there were on that day", async () => {
     await withPcs(async (query, a) => {
+      // With a shift until 23:00 yesterday goes on until 03:30, and this needs a day that is over.
+      const before = dayBefore(1);
       await add(query, a, a.teams.desk, "08:00", "17:00", "Early");
       await add(query, a, a.teams.desk, "14:00", "23:00", "Late");
-      await work(query, "14:00", "k".repeat(30), closedDay);
-      expect(await dayOf(query, a, closedDay)).toMatchObject({ shift: "14:00-23:00", is_late: false });
+      await work(query, "14:00", "k".repeat(30), before);
+      expect(await dayOf(query, a, before)).toMatchObject({ shift: "14:00-23:00", is_late: false });
       await query("delete from public.shifts where entity_id = $1", [a.id]);
       await add(query, a, a.teams.desk, "08:30", "12:00", "New");
-      await work(query, "08:30", "k".repeat(30), closedDay);
-      expect(await dayOf(query, a, closedDay)).toMatchObject({ shift: "08:00-17:00", is_late: true, extra_min: 0 });
+      await work(query, "08:30", "k".repeat(30), before);
+      expect(await dayOf(query, a, before)).toMatchObject({ shift: "08:00-17:00", is_late: true, extra_min: 0 });
     });
   });
 
