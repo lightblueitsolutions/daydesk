@@ -145,13 +145,13 @@ button.li {
 button.li:last-child {
   border-bottom: 0;
 }
-.li:has(a.cover) {
+:is(.li, .kcard):has(a.cover) {
   position: relative;
 }
-.li a.cover {
+:is(.li, .kcard) a.cover {
   color: inherit;
 }
-.li a.cover::after {
+:is(.li, .kcard) a.cover::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -195,6 +195,30 @@ button.cb::before {
 }
 button.cb:disabled {
   cursor: default;
+}
+
+/* A card of the board. Dragging it changes its status, and where nothing can be dragged a list on the card does. */
+.kcol.over {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+.kcard .inp {
+  position: relative;
+  z-index: 1;
+  display: none;
+  width: 100%;
+  margin-top: var(--space-2);
+}
+@media (max-width: 900px), (hover: none) {
+  .kcard .inp {
+    display: block;
+  }
+}
+.gantt .gl a {
+  color: inherit;
+}
+.btn.ghost[aria-pressed="true"] {
+  color: var(--accent);
 }
 
 .menu-tools {

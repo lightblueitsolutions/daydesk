@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { expectEasyToUse } from "./easy-to-use";
-import { flip, newCustomer, signIn, sql } from "./people";
+import { flip, newCustomer, signIn, sql, startOf } from "./people";
 
 const toast = (page: Page) => page.locator(".toast.on");
 const banners = (page: Page) => page.getByRole("region", { name: "Message from DayDesk" }).filter({ visible: true });
@@ -24,9 +24,9 @@ async function customerWithSeats() {
     [customer.id],
   );
   /** Signs a person in and opens a page. */
-  const openAs = async (page: Page, person: { username: string }, address: string) => {
+  const openAs = async (page: Page, person: { username: string }, address: string, base = "admin") => {
     await signIn(page, person.username);
-    await page.waitForURL("/me-profile");
+    await page.waitForURL(startOf(base));
     await page.goto(address);
   };
   return { ...customer, owner, openAs };
@@ -201,6 +201,6 @@ test("a message from DayDesk stands on every page until it is closed, and a late
   await expect(banners(page)).toHaveText([late]);
 
   await page.context().clearCookies();
-  await customer.openAs(page, await customer.add("employee"), "/me-profile");
+  await customer.openAs(page, await customer.add("employee"), "/me-profile", "employee");
   await expect(banners(page)).toHaveText([text]);
 });

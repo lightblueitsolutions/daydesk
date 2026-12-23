@@ -15,12 +15,14 @@ import { RecordNameContext } from "./record-name";
 import type { FrameProps, Menu } from "./types";
 import { useBell } from "./use-bell";
 
-type Place = { trail: string[]; title: string; menu: "me" | "mon" | "work" | "settings"; link?: string };
+type Place = { trail: string[]; title: string; menu: "me" | "mon" | "work" | "settings" | "module"; link?: string };
 
 const master = (title: string): Place => ({ trail: ["Settings", "Master Settings"], title, menu: "settings" });
 
 const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], Place> => ({
   "/me-profile": { trail: [], title: "My profile", menu: "me" },
+  // The same page from both modules.
+  "/search": { trail: [], title: "Search", menu: "module" },
   "/mon-pcs": { trail: [], title: "All PCs", menu: "mon" },
   "/mon-people": { trail: [], title: "People", menu: "mon" },
   "/mon-input": { trail: [], title: "Typing and mouse", menu: "mon" },
@@ -44,6 +46,8 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/set-checklist": { trail: [], title: "First-login checklist", menu: "mon" },
   "/set-audit": { trail: ["Settings", "Audit Trail"], title: "Audit Trail", menu: "settings" },
   "/mon-capture": { trail: ["Settings", "Rule Settings", "Monitoring"], title: "Capture Settings", menu: "settings" },
+  "/work-home": { trail: [], title: "Work dashboard", menu: "work" },
+  "/work-my": { trail: [], title: "My Work", menu: "work" },
   "/work-projects": { trail: [], title: project.Many, menu: "work" },
   "/work-tasks": { trail: [], title: `All ${task.many}`, menu: "work" },
 });
@@ -94,7 +98,7 @@ const account = ({ stepsLeft }: MenuFacts) => ({
 
 const projectOrder: ProjectStatus[] = ["active", "completed", "on_hold"];
 
-const menus: Record<Place["menu"], (facts: MenuFacts, words: Words) => Menu> = {
+const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: Words) => Menu> = {
   me: ({ username, userNumber }) => ({
     key: "me",
     title: "Me",
@@ -170,6 +174,13 @@ const menus: Record<Place["menu"], (facts: MenuFacts, words: Words) => Menu> = {
     note: "work.daydesk.in",
     sections: [
       {
+        label: "Overview",
+        links: [
+          { href: "/work-home", label: "Dashboard", icon: "home" },
+          { href: "/work-my", label: "My Work", icon: "checkbox", count: facts.work?.my_open_tasks },
+        ],
+      },
+      {
         label: `${project.Many} and ${task.many}`,
         links: [
           { href: "/work-projects", label: project.Many, icon: "folder", count: facts.work?.projects },
@@ -219,7 +230,7 @@ export function AppFrame({
   arrived,
   children,
   ...frame
-}: Omit<FrameProps, "menu" | "place" | "settings" | "notices"> &
+}: Omit<FrameProps, "menu" | "place" | "settings" | "notices" | "search"> &
   MenuFacts & {
     bell: Bell | undefined;
     /** What to say once, right after the sign-in. */
@@ -230,7 +241,10 @@ export function AppFrame({
   const [record, setRecord] = useState<{ path: string; name: string }>();
   const words = useTerms();
   const notices = useBell(bell, frame.timeZone, words);
-  const asked = placeOf(path, words);
+  const here = placeOf(path, words);
+  const inUse = frame.modules.find((one) => one.key === frame.module) ?? frame.modules[0];
+  const menu = here.menu === "module" ? ((inUse?.key ?? "me") as "mon" | "work" | "me") : here.menu;
+  const asked = { ...here, menu };
   // The page then says that it doesn't exist, and the menu around it mustn't say otherwise.
   const { link } = asked;
   const closed =
@@ -240,7 +254,9 @@ export function AppFrame({
         ? !work
         : asked.menu === "mon" &&
           !(link === "/mon-pcs" ? pcsToSettle : link === "/set-checklist" ? stepsLeft : monitors);
-  const place = closed ? notFound : { ...asked, title: record?.path === path ? record.name : asked.title };
+  const place = closed
+    ? { ...notFound, menu: "me" as const }
+    : { ...asked, title: record?.path === path ? record.name : asked.title };
   // Monitor and Work share one address everywhere but on the live site, so the page itself says which one it is.
   const inModule = place.menu === "work" || place.menu === "mon" ? place.menu : frame.module;
   useEffect(() => {
@@ -254,6 +270,13 @@ export function AppFrame({
       {...notices}
       module={inModule}
       settings={settingsFor(rights).length ? settingsHome : undefined}
+      search={
+        monitors
+          ? { hint: `Search people, PCs, ${words.task.many}` }
+          : work
+            ? { hint: `Search ${words.task.many}` }
+            : undefined
+      }
       reminders={frame.reminders?.filter((reminder) => reminder.href !== place.link)}
       place={place}
       menu={menus[place.menu](

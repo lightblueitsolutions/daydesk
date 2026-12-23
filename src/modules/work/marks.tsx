@@ -1,5 +1,16 @@
 import { Badge, Tag } from "@/ui/marks";
-import { isLate, isThisWeek, nearDay, priorities, statuses, type Priority, type Status, type TaskLine } from "./work";
+import {
+  isLate,
+  isThisWeek,
+  nearDay,
+  priorities,
+  projectStatuses,
+  statuses,
+  type Priority,
+  type ProjectStatus,
+  type Status,
+  type TaskLine,
+} from "./work";
 
 export const PriorityMark = ({ priority }: { priority: Priority }) =>
   priority === "urgent" || priority === "high" ? (
@@ -13,22 +24,21 @@ export function StatusBadge({ status }: { status: Status }) {
   return <Badge kind={kind}>{words}</Badge>;
 }
 
+export function ProjectBadge({ status }: { status: ProjectStatus }) {
+  const [words, kind] = projectStatuses[status];
+  return <Badge kind={kind}>{words}</Badge>;
+}
+
 /** The due date, and whether it needs attention. */
-export const Due = ({ task, today }: { task: Pick<TaskLine, "due_on" | "status">; today: string }) => (
-  <>
-    <span className="mono">{nearDay(task.due_on, today)}</span>
-    {isLate(task, today) ? (
-      <>
-        {" "}
-        <Badge kind="danger">Overdue</Badge>
-      </>
-    ) : (
-      isThisWeek(task, today) && (
-        <>
-          {" "}
-          <Tag>This week</Tag>
-        </>
-      )
-    )}
-  </>
-);
+export function Due({ task, today }: { task: Pick<TaskLine, "due_on" | "status">; today: string }) {
+  const late = isLate(task, today);
+  const soon = isThisWeek(task, today);
+  return (
+    <span>
+      <span className="mono">{nearDay(task.due_on, today)}</span>
+      {(late || soon) && " "}
+      {late && <Badge kind="danger">Overdue</Badge>}
+      {soon && <Tag>This week</Tag>}
+    </span>
+  );
+}

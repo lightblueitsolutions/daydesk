@@ -306,6 +306,18 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     "insert into public.task_history (entity_id, task_id, actor_id, actor_name, field) values ($1, $2, $3, 'lead Test', 'created')",
     [id, task, people.lead.id],
   );
+  for (const person of [people.employee, people.owner]) {
+    await query(
+      `insert into public.saved_views (entity_id, person_id, name, layout, show)
+       values ($1, $2, 'Late ones', 'table', 'overdue')`,
+      [id, person.id],
+    );
+    await query("insert into public.task_favourites (entity_id, task_id, person_id) values ($1, $2, $3)", [
+      id,
+      task,
+      person.id,
+    ]);
+  }
   for (const person of [people.employee, people.owner])
     await query(
       `insert into public.notifications (entity_id, person_id, event, facts, link)

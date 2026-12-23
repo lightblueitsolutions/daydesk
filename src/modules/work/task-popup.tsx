@@ -6,21 +6,29 @@ import { Button } from "@/ui/button";
 import { FormPopup, SelectField, TextField } from "@/ui/form";
 import { addTask } from "./actions";
 import { pick } from "./project-popup";
-import { optionsOf, priorities, type Choices } from "./work";
+import { optionsOf, priorities, type Choices, type Status } from "./work";
 
 type Where = {
   choices: Choices;
   /** The project and board that the page shows. */
   project?: string;
   board?: string;
+  /** The column of the board that asked. */
+  status?: Status;
 };
 
 export function NewTask({ label, small, ...where }: Where & { label?: string; small?: boolean }) {
+  const inColumn = Boolean(where.status);
   const { task } = useTerms();
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button look="main" small={small} icon={small ? undefined : "plus"} onClick={() => setOpen(true)}>
+      <Button
+        look={inColumn ? "quiet" : "main"}
+        small={small}
+        icon={small && !inColumn ? undefined : "plus"}
+        onClick={() => setOpen(true)}
+      >
         {label ?? `New ${task.one}`}
       </Button>
       {open && <NewTaskPopup {...where} onClose={() => setOpen(false)} />}
@@ -28,7 +36,7 @@ export function NewTask({ label, small, ...where }: Where & { label?: string; sm
   );
 }
 
-function NewTaskPopup({ choices, project: here = "", board, onClose }: Where & { onClose: () => void }) {
+function NewTaskPopup({ choices, project: here = "", board, status, onClose }: Where & { onClose: () => void }) {
   const { project, task } = useTerms();
   const [id] = useState(() => crypto.randomUUID());
   const [chosen, setChosen] = useState(here);
@@ -63,6 +71,7 @@ function NewTaskPopup({ choices, project: here = "", board, onClose }: Where & {
         <SelectField name="type" label="Type" options={pick(choices.types.filter((type) => type.name !== "Subtask"))} />
       </div>
       {board && chosen === here && <input type="hidden" name="board" value={board} />}
+      {status && <input type="hidden" name="status" value={status} />}
       <div className="grid g2">
         <SelectField name="assignee" label="Assignee" options={pick(choices.people)} defaultValue={choices.me} />
         <SelectField name="priority" label="Priority" options={optionsOf(priorities)} defaultValue="normal" />

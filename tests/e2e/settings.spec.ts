@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { box, flip, newCustomer, signIn, sql } from "./people";
+import { box, flip, newCustomer, signIn, sql, startOf } from "./people";
 
 const dialog = (page: Page) => page.getByRole("dialog");
 const press = (page: Page, name: string) => page.locator("main").getByRole("button", { name, exact: true }).click();
@@ -16,7 +16,7 @@ async function openAs(page: Page, base: string, address: string, customer?: Awai
   const person = await here.add(base, { firstName: "Omana" });
   await page.context().clearCookies();
   await signIn(page, person.username);
-  await page.waitForURL("/me-profile");
+  await page.waitForURL(startOf(base));
   await page.goto(address);
   return { customer: here, person };
 }
@@ -86,7 +86,7 @@ test.describe("Settings", () => {
       "/set-terms",
     ]) {
       await page.goto(closed);
-      await expect(page).toHaveURL("/me-profile");
+      await expect(page).toHaveURL(startOf("employee"));
     }
   });
 });

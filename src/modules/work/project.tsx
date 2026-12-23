@@ -15,19 +15,18 @@ import { TabBar } from "@/ui/tabs";
 import { archiveProject } from "./actions";
 import { ProjectPopup } from "./project-popup";
 import { NewTask } from "./task-popup";
-import { TaskList } from "./tasks";
-import { nearDay, type Choices, type Filter, type Project, type TasksPage } from "./work";
+import { TaskViews } from "./views";
+import { nearDay, tasksAddress, type Choices, type Look, type Project, type TasksPage } from "./work";
 
 type Props = {
   project: Project;
   board: string;
+  look: Look;
   list: TasksPage;
-  show: Filter;
-  page: number;
   choices: Choices;
 };
 
-export function OneProject({ project, board, list, show, page, choices }: Props) {
+export function OneProject({ project, board, look, list, choices }: Props) {
   const router = useRouter();
   const terms = useTerms();
   const tabs = useId();
@@ -71,7 +70,7 @@ export function OneProject({ project, board, list, show, page, choices }: Props)
             choose={(next) =>
               start(() => {
                 setOpen(next);
-                router.replace(`${path}?board=${next}`, { scroll: false });
+                router.replace(tasksAddress(path, { view: look.view, show: "all", board: next }), { scroll: false });
               })
             }
           />
@@ -83,7 +82,12 @@ export function OneProject({ project, board, list, show, page, choices }: Props)
           aria-labelledby={hasTabs ? `${tabs}-${open}` : undefined}
         >
           {total > 0 ? (
-            <TaskList list={list} show={show} page={page} place={{ path, board }} />
+            <TaskViews
+              list={list}
+              look={{ ...look, board }}
+              place={{ path, project: project.id }}
+              choices={project.may_add ? choices : undefined}
+            />
           ) : (
             <EmptyState text={`This ${terms.project.one} has no ${terms.task.many} yet.`}>
               {project.may_add && (

@@ -13,20 +13,37 @@ const desktop = { width: 1280, height: 1100 };
 const phone = { width: 360, height: 740 };
 
 /**
- * The prototype without what later milestones add: the board, table and Gantt views (M21), templates, repeats,
- * dependencies and own fields (M22), the timer (M23), expected apps (M24) and budgets (M26). It also has a "Blocked"
- * status, which the plan doesn't.
+ * The prototype without what later milestones add: templates, repeats, dependencies and own fields (M22), the timer
+ * (M23), expected apps (M24) and budgets (M26). It also has a "Blocked" status, which the plan doesn't.
  */
-async function openPrototypePage(browser: Browser, address: string, options: { theme: Theme; state?: string }) {
+async function openPrototypePage(
+  browser: Browser,
+  address: string,
+  { view, ...options }: { theme: Theme; state?: string; person?: string; view?: string },
+) {
   const page = await openPrototype(browser, address, { ...options, viewport: desktop });
-  const list = page.locator(".seg button", { hasText: "List" });
-  if (await list.count()) await list.click();
+  await page.evaluate(() => {
+    const tasks = (window as unknown as { D: { tasks: { status: string }[] } }).D.tasks;
+    for (const task of tasks) if (task.status === "Blocked") task.status = "To do";
+    (window as unknown as { rerender: () => void }).rerender();
+  });
+  if (view) await page.locator(".seg button", { hasText: view }).click();
   await page.evaluate(() => {
     const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
     document.querySelector(".runbar")?.remove();
-    document.querySelector(".seg:has(svg)")?.remove();
     document.querySelector(".stack > .grid.g3")?.remove();
-    const later = ["Save view", "From template", "Save as template", "Start", "Add dependency"];
+    document.querySelector(".kcol:nth-child(5)")?.remove();
+    // The columns and the panel about time.
+    for (const head of all("th"))
+      if (/^(Logged|Timer)$/.test(head.textContent!)) {
+        const place = [...head.parentElement!.children].indexOf(head);
+        for (const row of head.closest("table")!.rows) row.cells[place]!.remove();
+      }
+    const today = all(".card").find((card) => card.textContent!.startsWith("Today's task time"));
+    today?.parentElement!.replaceWith(today.previousElementSibling!);
+    for (const words of all(".page-head p"))
+      words.textContent = words.textContent!.replace(/ · only one task timer runs.*/, "");
+    const later = ["From template", "Save as template", "Start", "Add dependency"];
     for (const button of all(".content .btn")) if (later.includes(button.textContent!.trim())) button.remove();
     for (const card of all(".split .card")) if (/^(Timer when|Expected apps)/.test(card.textContent!)) card.remove();
     for (const tab of all(".tabs button")) if (tab.textContent === "Time") tab.remove();
@@ -38,18 +55,27 @@ async function openPrototypePage(browser: Browser, address: string, options: { t
         name.remove();
       }
     for (const choice of all("option")) if (choice.textContent === "Blocked") choice.remove();
+    // The product has 50 on a page.
+    for (const row of all("tbody tr").slice(50)) row.remove();
+    // The prototype leaves the head of a column of buttons empty. Only a screen reader notices.
+    for (const head of all("th")) if (!head.textContent) head.innerHTML = '<span class="sr">Actions</span>';
     // 03-screens.md has the sentence without "Retry.", which the button beside it says.
-    for (const words of all(".ban.danger b")) words.textContent = words.textContent!.replace(" Retry.", "");
+    for (const words of all(".ban.danger b"))
+      words.textContent = words
+        .textContent!.replace(" Retry.", "")
+        // My Work has a sentence of its own for a page that doesn't load.
+        .replace("Couldn't start the timer. Check your connection.", "Couldn't load this page.");
   });
   return page;
 }
 
-/** What the prototype has no button for, although 05-decisions.md asks for it. */
+/** What the prototype doesn't have: buttons that 05-decisions.md asks for, a way to the rest of a list, and names read aloud. */
 const withoutExtras = (page: Page) =>
   page.evaluate(() => {
     for (const button of document.querySelectorAll<HTMLElement>(".page-head .btn, .split .card .btn"))
       if (button.textContent === "Edit" || (button.closest(".split") && button.textContent === "Archive"))
         button.remove();
+    for (const extra of document.querySelectorAll(".split a.li, .kcard .sr")) extra.remove();
   });
 
 const whole = { page: "main.content", sidebar: ".tree", "top bar": "header.topbar" };
@@ -57,17 +83,22 @@ const whole = { page: "main.content", sidebar: ".tree", "top bar": "header.topba
 for (const theme of ["light", "dark"] as const) {
   test.describe(`${theme} view matches the prototype`, () => {
     for (const [scene, address, name] of [
+      ["work", "work-home", "Work dashboard"],
+      ["mine", "work-my", "My Work"],
       ["projects", "work-projects", "Projects"],
       ["tasks", "work-tasks", "All tasks"],
       ["project", "project-P001", "One project"],
       ["task", "task-P001-TSK-004", "One task"],
     ] as const) {
+      // My Work is empty for the person whose pages the others are.
+      const person = scene === "mine" ? "40129300" : undefined;
       test(name, async ({ page, browser }) => {
-        const prototype = await openPrototypePage(browser, address, { theme });
+        const view = scene === "tasks" ? "List" : undefined;
+        const prototype = await openPrototypePage(browser, address, { theme, person, view });
         await openScene(page, scene, theme, desktop);
         await expectEasyToUse(page, name);
         await withoutExtras(page);
-        await expectSamePicture(page, prototype, whole);
+        await expectSamePicture(page, prototype, scene === "mine" ? { page: whole.page } : whole);
         if (scene !== "tasks")
           await expectSameWords(
             page,
@@ -81,7 +112,7 @@ for (const theme of ["light", "dark"] as const) {
         if (scene === "task" && state !== "error") continue;
         if (scene === "project" && state === "loading") continue;
         test(`${name}, ${state}`, async ({ page, browser }) => {
-          const prototype = await openPrototypePage(browser, address, { theme, state });
+          const prototype = await openPrototypePage(browser, address, { theme, state, person });
           await openScene(page, `${scene}-${state}`, theme, desktop);
           await withoutExtras(page);
           const part = scene === "project" || scene === "task" ? ".empty, .ban.danger" : "main.content";
@@ -90,6 +121,29 @@ for (const theme of ["light", "dark"] as const) {
         });
       }
     }
+
+    for (const [view, words] of [
+      ["Board", ".kcol"],
+      ["Table", ":is(th, td)"],
+      ["Gantt", ":is(.gl, .hd span, .legend)"],
+    ] as const)
+      test(`All tasks as ${view}`, async ({ page, browser }) => {
+        const prototype = await openPrototypePage(browser, "work-tasks", { theme, view });
+        await openScene(page, `tasks-${view.toLowerCase()}`, theme, desktop);
+        await expectEasyToUse(page, view);
+        await withoutExtras(page);
+        await expectSamePicture(page, prototype, { page: whole.page });
+        await expectSameWords(page, prototype, `main.content ${words}`);
+      });
+
+    test("Search", async ({ page, browser }) => {
+      const prototype = await openPrototypePage(browser, "work-tasks", { theme });
+      await prototype.locator("#q").fill("ra");
+      await prototype.locator("#q").press("Enter");
+      await openScene(page, "search", theme, desktop);
+      await expectEasyToUse(page, "Search");
+      await expectSamePicture(page, prototype, { page: whole.page });
+    });
 
     test("Comments and history", async ({ page, browser }) => {
       const prototype = await openPrototypePage(browser, "task-P001-TSK-004", { theme });
@@ -135,9 +189,23 @@ for (const theme of ["light", "dark"] as const) {
 
 test("on a phone nothing is cut off", async ({ page }) => {
   for (const scene of [
+    "work",
+    "work-empty",
+    "work-quiet",
+    "mine",
+    "mine-empty",
+    "mine-none",
+    "search",
+    "search-none",
+    "search-tasks",
     "projects",
     "projects-empty",
     "tasks",
+    "tasks-board",
+    "tasks-table",
+    "tasks-gantt",
+    "tasks-odd-board",
+    "tasks-odd-gantt",
     "tasks-none-match",
     "project",
     "project-empty",

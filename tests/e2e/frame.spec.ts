@@ -92,7 +92,8 @@ test("Ctrl K goes to search, and Enter opens the results", async ({ page }) => {
   await expect(page.getByRole("searchbox", { name: "Search" })).toBeFocused();
   await page.keyboard.type("Meera P");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL("/search?q=Meera+P");
+  // Nobody is signed in here, so the page asks for that first and keeps the search.
+  await expect(page).toHaveURL("/sign-in?next=%2Fsearch%3Fq%3DMeera%2BP");
 });
 
 test("the clock ticks in the chosen location's time zone", async ({ page }) => {
@@ -458,7 +459,7 @@ test.describe("on a phone", () => {
       .toBeGreaterThan(250);
     await page.keyboard.type("Meera");
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL("/search?q=Meera");
+    await expect(page).toHaveURL("/sign-in?next=%2Fsearch%3Fq%3DMeera");
   });
 
   test("a pop-up fills the screen", async ({ page }) => {

@@ -211,6 +211,8 @@ test("where two-factor is optional, a person switches it on and off themselves",
   );
   const person = await customer.add("employee");
   await signIn(page, person.username);
+  await page.waitForURL("/work-my");
+  await page.goto("/me-profile");
   const choice = page.getByRole("switch", { name: "Two-factor" });
   await expect(choice).not.toBeChecked();
   await flip(choice);

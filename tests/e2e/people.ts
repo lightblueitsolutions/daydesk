@@ -145,3 +145,6 @@ export async function newestEmailTo(address: string, count = 1) {
 }
 
 export const codeIn = (email: Email) => email.subject.match(/\b\d{6}$/)![0];
+
+/** The page someone with this kind of role starts on: Employees on My Work, people who monitor on My profile. */
+export const startOf = (base: string) => (base === "employee" ? "/work-my" : "/me-profile");

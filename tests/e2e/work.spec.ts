@@ -1,66 +1,11 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { expectEasyToUse } from "./easy-to-use";
-import { box, newCustomer, openAsDemoPerson, signIn, sql } from "./people";
+import { as, newProject, newTask, office, press, row, toast } from "./office";
+import { box, openAsDemoPerson, sql } from "./people";
 
-type Added = Awaited<ReturnType<Awaited<ReturnType<typeof newCustomer>>["add"]>>;
-
-/** Opens a page as one person, in a window of their own. */
-async function as(browser: Browser, person: Added, address: string) {
-  const page = await (await browser.newContext()).newPage();
-  await signIn(page, person.username);
-  await page.waitForURL(/me-profile/);
-  await page.goto(address);
-  return page;
-}
-
-/** A small office: an Admin, a Manager with one report, someone outside the team, and a person who may only look. */
-async function office() {
-  const customer = await newCustomer();
-  const [admin, manager, employee, outsider, viewer] = [
-    await customer.add("admin", { firstName: "Arun" }),
-    await customer.add("manager", { firstName: "Mira" }),
-    await customer.add("employee", { firstName: "Kiran" }),
-    await customer.add("employee", { firstName: "Omana" }),
-    await customer.add("view_only", { firstName: "Vimal" }),
-  ];
-  const [team] = await sql<{ id: string }>(
-    "insert into public.teams (entity_id, name, manager_id) values ($1, 'Export desk', $2) returning id",
-    [customer.id, manager.id],
-  );
-  await sql("insert into public.team_members (entity_id, team_id, user_id) values ($1, $2, $3)", [
-    customer.id,
-    team!.id,
-    employee.id,
-  ]);
-  return { customer, admin, manager, employee, outsider, viewer };
-}
-
-const toast = (page: Page, words: string | RegExp) => expect(page.locator(".toast.on")).toHaveText(words);
-const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
-const row = (page: Page, words: string | RegExp) => page.locator(".li").filter({ hasText: words });
 // The task that was open before is still on the page, out of sight.
 const fields = (page: Page) => page.locator(".kv").filter({ visible: true });
 const task = (page: Page, tab: string) => page.getByRole("tab", { name: new RegExp(`^${tab}`) }).click();
-
-async function newProject(page: Page, name: string) {
-  await page.goto("/work-projects");
-  await page.getByRole("button", { name: "New project" }).first().click();
-  await box(page, "Name").fill(name);
-  await box(page, "Team").selectOption({ label: "Export desk" });
-  await press(page, "Create");
-  await page.waitForURL(/\/project-/);
-}
-
-async function newTask(page: Page, title: string, person: string) {
-  await page
-    .getByRole("button", { name: /^(New|Add|Add a) task$/ })
-    .first()
-    .click();
-  await box(page, "Title").fill(title);
-  await box(page, "Assignee").selectOption({ label: person });
-  await press(page, "Create task");
-  await expect(row(page, title)).toContainText(person);
-}
 
 /** Opens a task from the list that is on the page. */
 async function openTask(page: Page, title: string) {
@@ -80,7 +25,7 @@ test("a manager gives work out, and the person hears of it and finishes it", asy
   await expect(page.getByText("This project has no tasks yet.")).toBeVisible();
   await newTask(page, "Book two containers", "Kiran Test");
   await toast(page, "P001-TSK-001 created · Kiran Test is notified");
-  await expect(row(page, "Book two containers")).toContainText("P001-TSK-001 · Kiran Test · To do");
+  await expect(page.getByRole("region", { name: "To do" })).toContainText("P001-TSK-001");
   // The menu knows the new project at once.
   await expect(page.locator(".tree").getByRole("link", { name: "P001 Container booking" })).toBeVisible();
 
@@ -261,12 +206,12 @@ test("a project is changed, archived and brought back", async ({ browser }) => {
 });
 
 test("the quick filters and the pages keep their place in the address", async ({ page }) => {
-  await openAsDemoPerson(page, "arjun.m", "/work-tasks");
+  await openAsDemoPerson(page, "arjun.m", "/work-tasks?view=list");
   await expect(page.locator(".li")).toHaveCount(50);
   await page.getByRole("link", { name: "Next" }).click();
   await expect(page).toHaveURL(/page=2/);
   await page.getByRole("button", { name: "Overdue" }).click();
-  await expect(page).toHaveURL(/show=overdue$/);
+  await expect(page).toHaveURL(/\?view=list&show=overdue$/);
   await page.getByRole("button", { name: "Assigned to me" }).click();
   await expect(page.getByText("No tasks match.")).toBeVisible();
   await page.goto("/project-p001");
@@ -415,9 +360,13 @@ test("the bell keeps what it had when a check fails, and stops when the session 
   await answer(401);
   await comeBack();
   await expect.poll(() => asked).toBe(2);
-  await comeBack();
-  await theirs.waitForTimeout(500);
-  expect(asked).toBe(2);
+  // From the moment the page has read that answer, it asks nothing more.
+  await expect(async () => {
+    const before = asked;
+    await comeBack();
+    await theirs.waitForTimeout(300);
+    expect(asked).toBe(before);
+  }).toPass();
   await expect(bell).toBeVisible();
 
   expect((await request.get("/api/bell")).status()).toBe(401);

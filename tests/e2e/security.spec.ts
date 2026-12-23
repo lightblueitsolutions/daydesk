@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { box, codeIn, flip, giveApp, newCustomer, newestEmailTo, password, signIn, sql } from "./people";
+import { box, codeIn, flip, giveApp, newCustomer, newestEmailTo, password, signIn, sql, startOf } from "./people";
 
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 const saveChoice = (page: Page) => page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
@@ -34,11 +34,12 @@ test("Settings opens from the top bar for those who may, and closes itself to ev
   for (const base of ["manager", "employee"]) {
     await page.context().clearCookies();
     await signIn(page, (await customer.add(base)).username);
-    await page.waitForURL("/me-profile");
+    const start = startOf(base);
+    await page.waitForURL(start);
     await page.goto("/set-security");
-    await expect(page).toHaveURL(base === "manager" ? "/set-home" : "/me-profile");
+    await expect(page).toHaveURL(base === "manager" ? "/set-home" : start);
     await page.goto("/set-handover");
-    await expect(page).toHaveURL("/me-profile");
+    await expect(page).toHaveURL(start);
   }
 });
 
@@ -153,7 +154,7 @@ test("a Super Admin finds a person's devices, ticks them and signs them out", as
   const person = await customer.add("employee", { firstName: "Bindu" });
   const other = await (await browser.newContext()).newPage();
   await signIn(other, person.username);
-  await other.waitForURL("/me-profile");
+  await other.waitForURL(startOf("employee"));
   await box(page, "Find a person").fill("bindu");
   await press(page, "Find");
   await expect(page.getByRole("checkbox", { name: /^Omana Test/ })).toHaveCount(0);

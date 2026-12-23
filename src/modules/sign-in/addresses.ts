@@ -22,8 +22,11 @@ export const appPages = [
   "/set-checklist",
   "/set-audit",
   "/mon-capture",
+  "/work-home",
+  "/work-my",
   "/work-projects",
   "/work-tasks",
+  "/search",
 ] as const;
 
 /** Pages for one record. The prototype's address, such as /pc-PC-001, leads to a page in a folder of its own. */
@@ -37,10 +40,14 @@ export const recordPages = {
 /** Says how the sign-in went, until the next page has shown it. */
 export const arrivedCookie = "arrived";
 
-/** Where a person lands. */
-export const firstPage = "/me-profile";
+/** Where a person lands. It leads each one to the page they start on. */
+export const firstPage = "/home";
+
+/** People who monitor start on My profile until their summary exists (M11), and everyone else with Work on My Work. */
+export const startPage = (inWork: boolean) => (inWork ? "/work-my" : "/me-profile");
 
 export const isAppPage = (path: string) =>
+  path === firstPage ||
   appPages.some((page) => path === page || path.startsWith(`${page}/`)) ||
   Object.entries(recordPages)
     .flat()

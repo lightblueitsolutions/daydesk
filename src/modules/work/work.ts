@@ -1,4 +1,5 @@
 import { duration, shortDay } from "@/lib/formats";
+import { daysAfter } from "@/modules/activity/day";
 import type { Words } from "@/modules/words/words";
 import type { Mark } from "@/ui/marks";
 
@@ -65,14 +66,25 @@ export type TaskLine = {
   assignee: string;
   status: Status;
   priority: Priority;
+  start_on: string | null;
   due_on: string | null;
   estimate_min: number | null;
   labels: string[];
   comments: number;
   subtasks: number;
   subtasks_done: number;
+  may_edit: boolean;
 };
-export type TasksPage = { found: number; today: string; tasks: TaskLine[] };
+/** A way of looking at tasks that a person kept under a name. */
+export type SavedView = Named & { layout: View; show: Filter; project: string | null; board: string | null };
+export type TasksPage = {
+  found: number;
+  /** How many there are of each status, on all pages. */
+  counts: Record<Status, number>;
+  today: string;
+  tasks: TaskLine[];
+  views: SavedView[];
+};
 
 export type TaskName = { id: string; code: string; title: string };
 export type Change = { field: string; was: string | null; now_is: string | null };
@@ -82,7 +94,6 @@ export type TaskFile = { id: string; name: string; bytes: number; by: string; at
 
 export type Task = Omit<TaskLine, "assignee" | "subtasks" | "subtasks_done" | "comments"> & {
   description: string | null;
-  start_on: string | null;
   today: string;
   is_billable: boolean;
   is_archived: boolean;
@@ -98,11 +109,60 @@ export type Task = Omit<TaskLine, "assignee" | "subtasks" | "subtasks_done" | "c
   comments: Comment[];
   files: TaskFile[];
   history: (Change & { at: string; by: string })[];
-  may_edit: boolean;
   may_comment: boolean;
   i_watch: boolean;
   can_be_mentioned: Mentionable[];
   can_be_parent: TaskName[];
+};
+
+type Brief = { code: string; title: string; due_on: string; assignee: string };
+export type WorkHome = {
+  today: string;
+  projects: number;
+  active: number;
+  completed: number;
+  on_hold: number;
+  /** Active ones with a task past its due date. */
+  overdue_projects: number;
+  tasks: number;
+  done: number;
+  people: number;
+  due_this_week: number;
+  overdue: number;
+  /** 50 at most. */
+  listed: {
+    code: string;
+    name: string;
+    is_sub: boolean;
+    owner: string;
+    status: ProjectStatus;
+    tasks: number;
+    done: number;
+    due_on: string | null;
+  }[];
+  /** 8 at most of each. */
+  upcoming: Brief[];
+  late: Brief[];
+};
+
+export const myTabs = [
+  ["open", "Open"],
+  ["watching", "Watching"],
+  ["favourites", "Favourites"],
+  ["done", "Done"],
+] as const;
+export type MyTab = (typeof myTabs)[number][0];
+export const myTabOf = (asked: unknown): MyTab => myTabs.find(([key]) => key === asked)?.[0] ?? "open";
+
+export type MyWork = {
+  found: number;
+  today: string;
+  counts: Record<MyTab, number>;
+  tasks: (Pick<TaskLine, "id" | "code" | "title" | "status" | "priority" | "due_on"> & {
+    project: string | null;
+    is_favourite: boolean;
+  })[];
+  projects: { code: string; name: string }[];
 };
 
 /** What the pop-ups offer to pick from. */
@@ -120,8 +180,9 @@ export type Choices = {
   next_code: string | null;
 };
 
-/** How many projects or tasks the database puts on a page. */
+/** How many projects or tasks are on a page. A board holds more, because its columns stand side by side. */
 export const onAPage = 50;
+export const onABoard = 200;
 
 export const statuses: Record<Status, [string, Mark]> = {
   todo: ["To do", "offline"],
@@ -148,14 +209,68 @@ export const filters = [
 export type Filter = (typeof filters)[number][0];
 export const filterOf = (asked: unknown): Filter => filters.find(([value]) => value === asked)?.[0] ?? "all";
 
+export const views = [
+  ["list", "List", "list"],
+  ["board", "Board", "board"],
+  ["table", "Table", "table"],
+  ["gantt", "Gantt", "gantt"],
+] as const;
+export type View = (typeof views)[number][0];
+export const viewOf = (asked: unknown): View => views.find(([value]) => value === asked)?.[0] ?? "board";
+
+/** What a list of tasks shows, as its address keeps it. */
+export type Look = { view: View; show: Filter; page?: number; board?: string };
+
+export function tasksAddress(path: string, { view, show, page = 1, board }: Look) {
+  const asked = new URLSearchParams({
+    ...(board && { board }),
+    ...(view !== "board" && { view }),
+    ...(show !== "all" && { show }),
+    ...(page > 1 && { page: `${page}` }),
+  });
+  return asked.size ? `${path}?${asked}` : path;
+}
+
 export const projectCode = (typed: string) => /^[A-Z0-9]{2,10}$/.exec(typed.toUpperCase())?.[0];
 export const taskCode = (typed: string) => /^(?:[A-Z0-9]{2,10}-)?TSK-\d{1,9}$/.exec(typed.toUpperCase())?.[0];
 
 /** 2027-01-05 as "05 Jan", with the year when it is more than about half a year away. */
 export function nearDay(date: string | null, today: string) {
   if (!date) return "—";
-  const daysAway = Math.abs(Date.parse(date) - Date.parse(today)) / 86_400_000;
+  const daysAway = Math.abs(daysBetween(today, date));
   return shortDay(date, daysAway < 180 ? date : "").replace(/^\d /, "0$&");
+}
+
+const daysBetween = (one: string, other: string) => Math.round((Date.parse(other) - Date.parse(one)) / 86_400_000);
+
+/** "22–28 Dec": a day and some days after it. */
+export function dayRange(first: string, days: number) {
+  const [start, end] = [first, daysAfter(first, days)].map((date) => shortDay(date, date));
+  const [day, month] = start!.split(" ");
+  return `${end!.endsWith(month!) ? day : start}–${end}`;
+}
+
+type Dated = Pick<TaskLine, "start_on" | "due_on" | "estimate_min">;
+/** The Gantt view has 14 columns of 3 days each, from two weeks ago. */
+const [ganttColumns, ganttDays] = [14, 3];
+export const ganttDates = (today: string) =>
+  Array.from({ length: ganttColumns }, (_, place) => daysAfter(today, place * ganttDays - 14));
+
+/** From when to when a task goes. A start or an end that nobody set comes from the estimate, at 8 hours a day. */
+function lasts({ start_on, due_on, estimate_min }: Dated) {
+  const more = Math.max(1, Math.ceil((estimate_min ?? 0) / 480)) - 1;
+  if (due_on) return { from: start_on ?? daysAfter(due_on, -more), to: due_on };
+  return start_on ? { from: start_on, to: daysAfter(start_on, more) } : undefined;
+}
+
+/** Where the bar of a task lies. What lies before the first or after the last column stays at that edge. */
+export function barOf(task: Dated, today: string) {
+  const when = lasts(task);
+  if (!when) return undefined;
+  const [column, end] = [when.from, when.to].map((date) =>
+    Math.max(0, Math.min(ganttColumns - 1, Math.floor((daysBetween(today, date) + 14) / ganttDays))),
+  );
+  return { ...when, column: column!, columns: end! - column! + 1 };
 }
 
 export const isLate = (task: Pick<TaskLine, "due_on" | "status">, today: string) =>
@@ -163,7 +278,7 @@ export const isLate = (task: Pick<TaskLine, "due_on" | "status">, today: string)
 /** Today and the six days after it. */
 export function isThisWeek(task: Pick<TaskLine, "due_on" | "status">, today: string) {
   if (!task.due_on || task.status === "done") return false;
-  const daysAway = (Date.parse(task.due_on) - Date.parse(today)) / 86_400_000;
+  const daysAway = daysBetween(today, task.due_on);
   return daysAway >= 0 && daysAway <= 6;
 }
 

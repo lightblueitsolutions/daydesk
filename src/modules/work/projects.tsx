@@ -8,8 +8,9 @@ import { PageHead, Panel } from "@/ui/page";
 import { Pager } from "@/ui/pager";
 import { EmptyState } from "@/ui/states";
 import { Table } from "@/ui/table";
+import { ProjectBadge } from "./marks";
 import { ProjectPopup } from "./project-popup";
-import { nearDay, onAPage, projectStatuses, type Choices, type ProjectLine, type ProjectsPage } from "./work";
+import { nearDay, onAPage, type Choices, type ProjectLine, type ProjectsPage } from "./work";
 
 /** `choices` is given to people who may create projects. */
 export function ProjectsHead({ choices }: { choices?: Choices }) {
@@ -23,7 +24,7 @@ export function ProjectsHead({ choices }: { choices?: Choices }) {
   );
 }
 
-function NewProject({ choices, small }: { choices: Choices; small?: boolean }) {
+export function NewProject({ choices, small }: { choices: Choices; small?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -74,10 +75,7 @@ export function ProjectList({ list, page, today, choices }: Props) {
           },
           {
             head: "Status",
-            cell: (one) => {
-              const [words, kind] = projectStatuses[one.status];
-              return <Badge kind={kind}>{words}</Badge>;
-            },
+            cell: (one) => <ProjectBadge status={one.status} />,
           },
           { head: "Due", cell: (one) => <span className="mono">{nearDay(one.due_on, today)}</span> },
         ]}

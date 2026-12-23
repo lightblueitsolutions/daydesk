@@ -7,7 +7,16 @@ import { signInFetch } from "@/lib/database/sign-in-fetch";
 import { addressIn, askedPageHeader, hostIn } from "@/lib/database/visitor";
 import { within } from "@/lib/within";
 import { isConsoleHost } from "@/modules/console/host";
-import { firstPage, isAppPage, isStep, landing, signInPage, stepPage, steps } from "@/modules/sign-in/addresses";
+import {
+  firstPage,
+  isAppPage,
+  isStep,
+  landing,
+  signInPage,
+  startPage,
+  stepPage,
+  steps,
+} from "@/modules/sign-in/addresses";
 
 const signIn = "/sign-in";
 const lockedPage = "/locked";
@@ -41,6 +50,7 @@ export async function proxy(request: NextRequest) {
     if (session.state === "unknown") return pathname === "/" ? go(firstPage) : goOn();
     if (session.owes) return pathname === session.owes ? goOn() : go(stepPage(session.owes, { next: wanted }));
     if (session.state === "locked") return pathname === lockedPage ? goOn() : go(lockedPage);
+    if (session.start) return go(session.start);
     if (pathname === signIn || pathname === "/") return go(landing(searchParams.get("next")));
     return pathname === steps.newPassword || pathname === lockedPage ? go(firstPage) : goOn();
   };
@@ -63,7 +73,7 @@ function toConsole(request: NextRequest) {
 
 type State = "ended" | "locked" | "signed in" | "unknown";
 type Step = (typeof steps)[keyof typeof steps];
-type Session = { state: State; owes?: Step };
+type Session = { state: State; owes?: Step; start?: string };
 type Changed = { name: string; value: string; options: object }[];
 
 /** Asks the database on each full page load. Moving between pages only renews the sign-in: every read checks it anyway. */
@@ -93,7 +103,12 @@ async function checkSession(request: NextRequest): Promise<Session & { changed: 
     if (!check.data) return { state: "ended" };
     const { must_change_password, second_step, locked } = check.data;
     const step = second_step === "code" ? steps.code : second_step ? steps.setUp : undefined;
-    return { state: locked ? "locked" : "signed in", owes: must_change_password ? steps.newPassword : step };
+    const owes = must_change_password ? steps.newPassword : step;
+    if (locked || owes || request.nextUrl.pathname !== firstPage)
+      return { state: locked ? "locked" : "signed in", owes };
+    // Answered here, because a page that has begun can't send on a browser whose scripts haven't loaded.
+    const inWork = await person.rpc("starts_in_work");
+    return { state: "signed in", start: inWork.error ? undefined : startPage(inWork.data === true) };
   };
   const session = await within(3000, ask());
   // Nobody is signed out because the internet or the database had a bad moment. The cookies stay as they were.

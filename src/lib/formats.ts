@@ -6,6 +6,10 @@ export function day(date: string) {
   return `${number} ${months[month! - 1]} ${year}`;
 }
 
+/** 2026-12-22 as "Tue 22 Dec". */
+export const weekdayOf = (date: string) =>
+  `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(date).getUTCDay()]} ${shortDay(date, date)}`;
+
 /** 2026-12-31 as "31 Dec" during 2026, and with the year after that. `today` may also be a date such as 2026-12-22. */
 export function shortDay(date: string, today: Date | string) {
   const year = typeof today === "string" ? today.slice(0, 4) : today.getFullYear();
