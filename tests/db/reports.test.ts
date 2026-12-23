@@ -567,6 +567,24 @@ describe("what a report shows", () => {
     });
   });
 
+  it("alerts about other people only, whoever reads them", async () => {
+    await start(async (query, a) => {
+      const { admin, lead, employee } = a.people;
+      for (const { id } of [admin, lead, employee])
+        await query(
+          "insert into public.alerts (entity_id, pc_id, person_id, type, fired_at) values ($1, $2, $3, 'tamper', $4)",
+          [a.id, a.pcs.employee, id, at("10:00")],
+        );
+      const about = async (person: Person, filters: Row = {}) =>
+        (await rows(query, person, "alerts", filters)).map((row) => row.number).sort();
+      const [me, boss, worker] = await Promise.all([admin, lead, employee].map((person) => numberOf(query, person)));
+      expect(await about(admin)).toEqual([boss, worker].sort());
+      expect(await about(admin, { person: me })).toEqual([]);
+      expect(await about(lead)).not.toContain(boss);
+      expect(await about(lead)).toContain(worker);
+    });
+  });
+
   it("alerts of the place where the PC stands, and the project's own when only the project is chosen", async () => {
     await start(async (query, a) => {
       const { admin, employee } = a.people;

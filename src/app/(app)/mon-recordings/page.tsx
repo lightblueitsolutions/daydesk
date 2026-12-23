@@ -4,6 +4,8 @@ import { dateIn } from "@/modules/activity/day";
 import { getMe } from "@/modules/me/data";
 import { getClips } from "@/modules/recordings/data";
 import { Recordings, RecordingsHead } from "@/modules/recordings/page";
+import { getKeptFor } from "@/modules/retention/data";
+import { periodWords } from "@/modules/retention/retention";
 import { settingsFor } from "@/modules/settings/pages";
 import { firstPage } from "@/modules/sign-in/addresses";
 import { RightMissing } from "@/ui/locked";
@@ -32,14 +34,19 @@ export default async function RecordingsPage({ searchParams }: { searchParams: P
   const page = pageOf(asked.page);
   return (
     <>
-      <RecordingsHead />
+      <RecordingsHead kept={periodWords(await getKeptFor("recording"))} />
       <Suspense key={page} fallback={<LoadingState />}>
-        <List page={page} today={dateIn(time_zone)} opensPcs={rights.includes("pcs.view")} />
+        <List
+          page={page}
+          today={dateIn(time_zone)}
+          opensPcs={rights.includes("pcs.view")}
+          mayExport={rights.includes("media.export")}
+        />
       </Suspense>
     </>
   );
 }
 
-const List = async (props: { page: number; today: string; opensPcs: boolean }) => (
+const List = async (props: { page: number; today: string; opensPcs: boolean; mayExport: boolean }) => (
   <Recordings {...await getClips(props.page)} {...props} />
 );

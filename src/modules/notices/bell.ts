@@ -54,6 +54,7 @@ const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: 
     `Timesheet ${state === "approved" ? "approved" : "rejected"}`,
     `Week ${weekWords(String(week), today)}${note ? ` · "${note}"` : ""}`,
   ],
+  export_failed: () => ["Couldn't make your export", "Open it and start again"],
   report_ready: ({ name, days }, { words }) => [
     "Your report is ready",
     `${reportTitle(String(name), words)} · open it within ${days ? `${days} days` : "24 hours"}`,

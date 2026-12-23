@@ -34,7 +34,8 @@ export const getScorecard = async (week: string | undefined, page: number, size 
   run<Scorecard>(await asPerson(), "scorecard_page", { week: week ?? null, page, per_page: size });
 
 /** A report that was made in the background, for as long as its file is there. */
-export const openMade = async (id: string) => run<MadeFile | null>(await asPerson(), "export_open", { id });
+export const openMade = async (id: string) =>
+  run<(Omit<MadeFile, "path"> & { path: string | null }) | null>(await asPerson(), "export_open", { id });
 
 /** The same for the link in an email to someone outside the company. The link is the key, so nobody has to sign in. */
 export const openShared = (token: string) => run<MadeFile | null>(asServer(), "export_shared", { token });

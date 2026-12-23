@@ -1,7 +1,8 @@
 import * as Sentry from "@sentry/nextjs";
 import { asServer, run } from "@/lib/database/clients";
-import { deleteOldFiles } from "@/lib/file-store/clean-up";
+import { deleteExpired, deleteOldFiles } from "@/lib/file-store/clean-up";
 import { hasSchedulerKey } from "@/lib/scheduler-key";
+import { makeWaitingExport } from "@/modules/export/make";
 import { sendWaitingMessages } from "@/modules/messages/send";
 import { makeWaitingReports } from "@/modules/reports/make";
 
@@ -10,7 +11,7 @@ export const maxDuration = 300;
 
 type Failing = { job: string; problem: string };
 
-/** The scheduler's tick, each minute (04-architecture.md section 20). The database runs whatever is due, and asks for messages, for files to delete and for large reports. */
+/** The scheduler's tick, each minute (04-architecture.md section 20). The database runs whatever is due, and asks for messages, for files to delete, for data that is too old for large reports and for the next part of an export. */
 export async function GET(request: Request) {
   if (!hasSchedulerKey(request)) return new Response(null, { status: 404 });
   const failing = await run<Failing[]>(asServer(), "jobs_run");
@@ -19,7 +20,13 @@ export async function GET(request: Request) {
   // The scheduler may call the site by another name than people do.
   const origin = process.env.VERCEL_ENV === "production" ? "https://daydesk.in" : new URL(request.url).origin;
   // One that fails doesn't stop the others.
-  const steps = await Promise.allSettled([sendWaitingMessages(origin), deleteOldFiles(), makeWaitingReports()]);
+  const steps = await Promise.allSettled([
+    sendWaitingMessages(origin),
+    deleteOldFiles(),
+    deleteExpired(),
+    makeWaitingReports(),
+    makeWaitingExport(),
+  ]);
   for (const step of steps) if (step.status === "rejected") throw step.reason;
   return Response.json({ failing: failing.length }, { headers: { "Cache-Control": "no-store" } });
 }

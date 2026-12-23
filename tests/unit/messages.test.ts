@@ -382,6 +382,7 @@ describe("the bell", () => {
       ["Task due tomorrow: P001-TSK-004", "Confirm"],
     ],
     ["export_ready", {}, ["Your export is ready", "Open it to save the file"]],
+    ["export_failed", {}, ["Couldn't make your export", "Open it and start again"]],
     ["report_ready", { name: "prints" }, ["Your report is ready", "Print jobs · open it within 24 hours"]],
     ["report_failed", { name: "prints" }, ["Couldn't make your report", "Print jobs · open it and ask again"]],
   ])("knows %s", (event, facts, words) => expect(said(event, facts)).toEqual(words));

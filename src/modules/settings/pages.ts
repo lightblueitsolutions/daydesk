@@ -132,6 +132,13 @@ const groups: SettingsGroup[] = [
         right: "company.view",
       },
       {
+        href: "/set-retention",
+        label: "Data Retention",
+        icon: "history",
+        about: () => "How long each kind of data is kept",
+        right: "retention.view",
+      },
+      {
         href: "/set-notifications",
         label: "Notifications",
         icon: "bell",

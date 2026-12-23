@@ -21,9 +21,10 @@ const [ABOVE, BESIDE] = [4, 6];
 /** As many rows decide how wide the columns are. */
 const SAMPLE = 200;
 
-// The light colours of tokens.css: --ink, --ink-muted, --line and --surface-sunken.
 const colour = (hex: string) => [1, 3, 5].map((at) => (parseInt(hex.slice(at, at + 2), 16) / 255).toFixed(3)).join(" ");
-const [INK, MUTED, RULE, SHADE] = ["#121519", "#48525A", "#DADEE1", "#F4F5F6"].map(colour);
+/** The light colours of tokens.css: --ink, --ink-muted, --line and --surface-sunken. */
+export const paperColours = ["#121519", "#48525A", "#DADEE1", "#F4F5F6"] as const;
+const [INK, MUTED, RULE, SHADE] = paperColours.map(colour);
 
 const fonts = ["Regular", "Semibold"].map((weight) =>
   join(process.cwd(), "windows/src/DayDesk.Agent/Fonts", `SourceSans3-${weight}.ttf`),

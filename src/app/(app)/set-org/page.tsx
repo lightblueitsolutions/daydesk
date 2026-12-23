@@ -4,6 +4,7 @@ import { dayOf } from "@/lib/dates";
 import { phoneText } from "@/lib/phone";
 import { getCompany } from "@/modules/company/data";
 import { EditCompany } from "@/modules/company/edit";
+import { exportPage } from "@/modules/export/export";
 import { openSettings } from "@/modules/settings/server";
 import { getWords } from "@/modules/company/mine";
 import { ButtonLink } from "@/ui/button";
@@ -50,6 +51,11 @@ export default async function OrganisationProfilePage() {
           </p>
         </Panel>
         <Panel title="Whole-organisation actions">
+          {me.super_admin && (
+            <SettingRow title="Export all data" detail="One zip with every record and a Screenshots folder">
+              <ButtonLink href={exportPage}>Open</ButtonLink>
+            </SettingRow>
+          )}
           <SettingRow
             title="Hand over Super Admin"
             detail={me.super_admin ? "Move the top role to another person" : "Only the Super Admin can do this"}

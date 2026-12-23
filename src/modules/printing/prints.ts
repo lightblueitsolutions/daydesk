@@ -12,7 +12,7 @@ export type Print = {
   copies: number;
   colour: boolean;
   app: string | null;
-  /** Nothing without the right to them. `coming`: the PC hasn't sent one yet. `deleted`: they are over a year old. */
+  /** Nothing without the right to them. `coming`: the PC hasn't sent one yet. `deleted`: the retention setting deleted them. */
   images: "here" | "coming" | "not_available" | "deleted" | null;
 };
 export type Prints = { found: number; more: boolean; rows: Print[] };
@@ -28,7 +28,7 @@ export const mostPages = 500;
 export const imageWords = {
   coming: "Not sent by the PC yet.",
   not_available: "Page image not available for this printer.",
-  deleted: "Deleted after 1 year.",
+  deleted: "Deleted under your retention setting.",
 };
 /** Whose it is when it is nobody's: "PC-023 (Shared)". */
 export const pcWords = ({ pc, use }: Pick<Print, "pc" | "use">) => (use === "shared" ? `${pc} (Shared)` : pc);

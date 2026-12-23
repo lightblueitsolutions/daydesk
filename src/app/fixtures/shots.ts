@@ -20,10 +20,10 @@ const shot = (time: string, app: string, title: string, more: Partial<Shot> = {}
 
 const base: ShotsDay = {
   choices: demoPeople.people.map(({ number, name }) => ({ key: number, name })),
-  key: "40128338",
+  who: "40128338",
   name: "Divya Nair",
   time_zone: "Asia/Kolkata",
-  expired: false,
+  expired: null,
   off: false,
   blur: false,
   setting: { level: "default", minutes: 5, use: "personal", location: "Head Office" },

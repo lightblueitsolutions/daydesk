@@ -20,12 +20,12 @@ export type Locked = { from: string; minutes: number; pc: string };
 /** One hour of a day, for a person or for a PC whose pictures belong to nobody. */
 export type ShotsDay = {
   choices: { key: string; name: string }[];
-  /** A User ID or the number of a PC. */
-  key: string;
+  /** A User ID or the number of a PC. Not called `key`: React keeps that name for itself, and the page wouldn't get it. */
+  who: string;
   name: string;
   time_zone: string;
-  /** So long ago that the retention setting has deleted them. */
-  expired: boolean;
+  /** How many months screenshots are kept, when the day is longer ago than that. */
+  expired: number | null;
   off: boolean;
   blur: boolean;
   /** Given to those who may see the capture settings. */

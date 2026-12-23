@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { ExportClip } from "@/modules/export/media-popup";
 import { Button } from "@/ui/button";
 import { Badge, Tag } from "@/ui/marks";
 import { PageHead, Panel } from "@/ui/page";
@@ -21,10 +22,11 @@ import {
 } from "./clips";
 import { Player } from "./player";
 
-export const RecordingsHead = () => (
+/** `kept`: "6 months". */
+export const RecordingsHead = ({ kept }: { kept: string }) => (
   <PageHead
     title="Recordings"
-    description="Clips saved by a rule or by the Record button in live view. Kept 6 months (retention). Never contain sound."
+    description={`Clips saved by a rule or by the Record button in live view. Kept ${kept} (retention). Never contain sound.`}
   />
 );
 
@@ -33,11 +35,13 @@ type Props = Clips & {
   today: string;
   /** Whether the reader may open the page of a PC. */
   opensPcs: boolean;
+  mayExport: boolean;
 };
 
 /** Every clip of those whom the reader sees, the newest first. */
-export function Recordings({ found, clips, page, today, opensPcs }: Props) {
+export function Recordings({ found, clips, page, today, opensPcs, mayExport }: Props) {
   const [open, setOpen] = useState<Clip>();
+  const [exporting, setExporting] = useState<Clip>();
   if (!found) return <EmptyState text="No recordings yet. Rules or the Record button in live view create them." />;
   return (
     <>
@@ -68,9 +72,20 @@ export function Recordings({ found, clips, page, today, opensPcs }: Props) {
               head: "",
               cell: (clip) =>
                 clip.state === "saved" ? (
-                  <Button small icon="play" onClick={() => setOpen(clip)}>
-                    Play
-                  </Button>
+                  <span className="row nw">
+                    <Button small icon="play" onClick={() => setOpen(clip)}>
+                      Play
+                    </Button>
+                    {mayExport && (
+                      <Button
+                        small
+                        icon="download"
+                        title="Export"
+                        aria-label={`Export ${clip.number}`}
+                        onClick={() => setExporting(clip)}
+                      />
+                    )}
+                  </span>
                 ) : clip.state === "failed" ? (
                   <Badge kind="danger">{failedWords(clip)}</Badge>
                 ) : (
@@ -82,6 +97,7 @@ export function Recordings({ found, clips, page, today, opensPcs }: Props) {
         <Pager page={page} size={clipsOnAPage} total={found} address={(other) => `${recordingsPage}?page=${other}`} />
       </Panel>
       {open && <Player key={open.id} clip={open} today={today} onClose={() => setOpen(undefined)} />}
+      {exporting && <ExportClip clip={exporting} onClose={() => setExporting(undefined)} />}
     </>
   );
 }

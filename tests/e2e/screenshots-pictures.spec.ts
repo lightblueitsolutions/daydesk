@@ -1,15 +1,22 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { expectSamePicture, expectSameWords, openPrototype, openScene, type Theme } from "../pictures/compare";
+import {
+  expectSamePart,
+  expectSamePicture,
+  expectSameWords,
+  openPrototype,
+  openScene,
+  type Theme,
+} from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
 
 const desktop = { width: 1280, height: 1100 };
 const phone = { width: 360, height: 740 };
 
-/** The prototype without Export, which comes with M28. */
+/** The prototype without the buttons of an empty page. */
 async function openPrototypePage(browser: Browser, options: { theme: Theme; state?: string; person?: string }) {
   const page = await openPrototype(browser, "mon-shots", { ...options, viewport: desktop });
   await page.evaluate(() => {
-    for (const button of document.querySelectorAll(".page-head .btn, .empty .btn")) button.remove();
+    for (const button of document.querySelectorAll(".empty .btn")) button.remove();
   });
   return page;
 }
@@ -30,6 +37,15 @@ for (const theme of ["light", "dark"] as const) {
         prototype,
         "main.content :is(h1, h2, .page-head p, .btn, .hours, .axis, .muted, .shot)",
       );
+    });
+
+    test("Export screenshots", async ({ page, browser }) => {
+      const prototype = await openPrototypePage(browser, { theme });
+      await openScene(page, "shots", theme, desktop);
+      await prototype.locator('.page-head [data-act="export-media"]').click();
+      await page.locator(".page-head").getByRole("button", { name: "Export" }).click();
+      await expectEasyToUse(page, "Export screenshots");
+      await expectSamePart(page, prototype, "pop-up", ".ov.on .box");
     });
 
     for (const [state, words] of [
