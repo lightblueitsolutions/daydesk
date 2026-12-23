@@ -50,7 +50,7 @@ try {
     $early = Start-Viewer 'early' $browsers.chrome
     $checks['before the notice is confirmed the viewer sees nothing'] = $null -ne (Wait-For { (Get-Said 'early').refused -eq 'notice' } 90)
     Stop-Viewer $early
-    Press-Button (Get-Window $title) 'I have read this'
+    Press-Button (Get-OpenWindow $title) 'I have read this'
     Start-Sleep -Seconds 5
 
     foreach ($name in $browsers.Keys) {

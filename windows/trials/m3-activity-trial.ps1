@@ -69,7 +69,7 @@ try {
     [Hands]::Type(50, 0)
     Start-Sleep -Seconds 65
     $checks['before the notice is confirmed nothing is kept'] = -not (Get-ChildItem "$dataFolder\waiting" -ErrorAction SilentlyContinue)
-    Press-Button (Get-Window $title) 'I have read this'
+    Press-Button (Get-OpenWindow $title) 'I have read this'
     Wait-For { @(Get-Uploads 'notices').Count -gt 0 } 20 | Out-Null
     Start-Sleep -Seconds 3
 

@@ -22,7 +22,7 @@ function Open-Removal {
 }
 function Set-Box([string] $Text) {
     $kind = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
-    $box = (Get-Window $title).FindFirst('Descendants', $kind)
+    $box = (Get-OpenWindow $title).FindFirst('Descendants', $kind)
     $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Text)
 }
 function Wait-Text([string] $Text) { $null -ne (Wait-For { (Get-WindowTexts (Get-Window $title)) -contains $Text } 20) }
@@ -34,7 +34,7 @@ try {
     Start-StandIn $StandIn $answers
     Start-Process $Setup -ArgumentList '--quiet', '--code', 'DEMO-ENROL-CODE', '--server', 'http://localhost:5080' -Wait
     Wait-For { Get-Window $notice } 60 | Out-Null
-    Press-Button (Get-Window $notice) 'I have read this'
+    Press-Button (Get-OpenWindow $notice) 'I have read this'
     Start-Sleep -Seconds 3
 
     # ---- ways around the approval, for an administrator
@@ -59,9 +59,9 @@ try {
     Save-Screen 'uninstall-1.png'
     $checks['it asks for an approver'] = Wait-Text 'Uninstalling needs approval from someone at your company.'
     Set-Box '40128338'
-    Press-Button (Get-Window $title) 'Send code to approver'
+    Press-Button (Get-OpenWindow $title) 'Send code to approver'
     $checks['without internet it is refused'] = Wait-Text 'Uninstall not approved. 4 tries left this hour.'
-    Press-Button (Get-Window $title) 'Cancel'
+    Press-Button (Get-OpenWindow $title) 'Cancel'
     Wait-For { $window.HasExited } 10 | Out-Null
     while (([datetimeoffset]::UtcNow - $offlineFrom).TotalSeconds -lt 190) {
         [System.Windows.Forms.Cursor]::Position = New-Object Drawing.Point((200 + (Get-Random 200)), (200 + (Get-Random 200)))
@@ -81,17 +81,17 @@ try {
     # ---- wrong and right
     Open-Removal
     Set-Box '40999999'
-    Press-Button (Get-Window $title) 'Send code to approver'
+    Press-Button (Get-OpenWindow $title) 'Send code to approver'
     $checks['a wrong User ID gets no hint'] = Wait-Text 'Uninstall not approved. 4 tries left this hour.'
     Save-Screen 'uninstall-2.png'
     Set-Box '40128338'
-    Press-Button (Get-Window $title) 'Send code to approver'
+    Press-Button (Get-OpenWindow $title) 'Send code to approver'
     $checks['the right one gets a box for the code'] = Wait-Text 'We emailed a 6-digit code to the approver. Ask them for it.'
     $from = @(Get-Messages 'check-in').Count
     Start-Sleep -Seconds 12
     $checks['while it waits the program checks in every 5 seconds'] = @(Get-Messages 'check-in').Count - $from -ge 2
     Set-Box '000000'
-    Press-Button (Get-Window $title) 'Approve and uninstall'
+    Press-Button (Get-OpenWindow $title) 'Approve and uninstall'
     $checks['a wrong code is refused'] = Wait-Text 'Uninstall not approved. 2 tries left this hour.'
     Save-Screen 'uninstall-3.png'
     $checks['nothing was removed yet'] = (Get-Service $service).Status -eq 'Running'
@@ -102,7 +102,7 @@ try {
     Start-Sleep -Seconds 3
     $stander = Start-Process "$env:SystemRoot\System32\cmd.exe" -ArgumentList '/k' -WorkingDirectory $dataFolder -PassThru -WindowStyle Minimized
     Set-Box '271604'
-    Press-Button (Get-Window $title) 'Approve and uninstall'
+    Press-Button (Get-OpenWindow $title) 'Approve and uninstall'
     $checks['the right code starts the removal'] = Wait-Text 'Approved. Uninstall is running.'
     Save-Screen 'uninstall-4.png'
     $facts.secondsUntilRemoved = Wait-For { -not (Test-Path $listKey) -and -not (Test-Path $programFolder) } 120
@@ -129,7 +129,7 @@ try {
         $checks['an open folder keeps nothing but itself'] = $facts.leftOfTheData.Count -eq 0
         Remove-Item $dataFolder -Force
     }
-    if ($window -and -not $window.HasExited) { Press-Button (Get-Window 'DayDesk Device Manager') 'OK' }
+    if ($window -and -not $window.HasExited) { Press-Button (Get-OpenWindow 'DayDesk Device Manager') 'OK' }
 }
 catch {
     $checks["stopped early: $_ $($_.ScriptStackTrace)"] = $false

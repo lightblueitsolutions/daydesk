@@ -197,6 +197,7 @@ export function demoPc(number: string): PcPage {
     signedIn: null,
     stopsToday: 0,
     removedAt: null,
+    keyCancelled: false,
     unsentSince: null,
     noticeAt: null,
     accounts: [],

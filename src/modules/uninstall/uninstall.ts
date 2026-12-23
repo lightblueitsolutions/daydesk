@@ -10,7 +10,7 @@ export type UninstallRequest = {
   typed: string;
   tries: number;
   state: "waiting" | "refused" | "approved" | "removed";
-  reason: "unknown" | "no_right" | "offline" | "replaced" | null;
+  reason: "unknown" | "no_right" | "offline" | "replaced" | "key_cancelled" | null;
   /** Who got the code, or nothing. */
   approver: string | null;
   /** The reader is that approver. */
@@ -36,6 +36,7 @@ const why = {
   no_right: "this person can't approve",
   offline: "the PC was offline",
   replaced: "asked again",
+  key_cancelled: "the PC's key was cancelled",
 };
 
 export function statusOf({ state, reason, approver, open, late, unsent }: UninstallRequest): [Mark, string] {

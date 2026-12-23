@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as, createPool, type Query, type Row } from "./client";
+import { demoAsInThePrototype } from "./demo-seats";
 
 // Two connections at once, on Demo Exports, whose PC-029 waits for a seat. Nothing here is kept.
 const pool = createPool();
@@ -51,9 +52,17 @@ async function signedIn(query: Query, base = "super_admin", place = 0) {
 }
 
 const clean = () => pool.query("delete from public.program_rollouts; delete from public.program_versions");
-beforeAll(clean);
+beforeAll(async () => {
+  await clean();
+  await pool.query(["begin", ...demoAsInThePrototype, "commit"].join("; "));
+});
 afterAll(async () => {
   await clean();
+  // As every other test expects it.
+  await pool.query(`update public.subscriptions set pc_seats = 31 where entity_id = ${demo}`);
+  await pool.query(
+    `update public.seat_requests set state = 'approved', decided_at = now() where entity_id = ${demo} and sequence = 7`,
+  );
   await pool.end();
 });
 

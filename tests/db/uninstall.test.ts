@@ -249,6 +249,29 @@ describe("removing DayDesk from a PC", () => {
     });
   });
 
+  it("a cancelled key ends what waits for a code and what was approved, and nothing says later that it ran", async () => {
+    await withCustomer(async (query, a) => {
+      const { owner } = a.people;
+      const [waiting, approved] = [randomUUID(), randomUUID()];
+      await request(query, "stores", waiting, await numberOf(query, owner));
+      await sendCode(query, waiting, "111111");
+      await request(query, "employee", approved, await numberOf(query, owner));
+      await sendCode(query, approved, "271604");
+      expect(await approve(query, owner, approved, "271604")).toBeNull();
+      for (const pc of [a.pcs.stores, a.pcs.employee])
+        await as(query, owner.signIn, () => query("select public.pc_key_cancel($1)", [pc]));
+      const { requests } = await list(query, owner);
+      expect(requests.map(({ state, reason, open }) => [state, reason, open])).toEqual([
+        ["refused", "key_cancelled", false],
+        ["refused", "key_cancelled", false],
+      ]);
+      expect(await approveRefusal(query, owner, waiting, "111111")).toBe("expired");
+      await query("update public.pcs set last_seen_at = now() - interval '3 days' where entity_id = $1", [a.id]);
+      await query("select app.job_uninstalls()");
+      expect((await audited(query, a)).filter((detail) => detail.includes("was removed"))).toEqual([]);
+    });
+  });
+
   it("a wrong code is a try of the PC, and the right one still works after the last", async () => {
     await withCustomer(async (query, a) => {
       const { owner } = a.people;

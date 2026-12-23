@@ -353,6 +353,46 @@ describe("cancelling and renewing", () => {
     });
   });
 
+  it("a cancelled PC gives back its seat and its people, and its page says so. What it recorded stays", async () => {
+    await withCustomer(async (query, a) => {
+      await query(
+        `insert into public.subscriptions (entity_id, plan, pc_seats, work_seats, price, pc_price, work_price, currency,
+            term_start, term_end)
+          values ($1, 'both', 1, 5, 'custom', 1, 1, 'INR', current_date - 10, current_date + 300)`,
+        [a.id],
+      );
+      const seats = () =>
+        query("select seat_state, person_id, removed_at is not null as removed from public.pcs where id = $1", [
+          a.pcs.employee,
+        ]);
+      const page = () =>
+        as(query, a.people.admin.signIn, () => query("select public.pc_page('PC-001', now()) as page"));
+      expect(await seats()).toMatchObject([{ seat_state: "ok", removed: false }]);
+      expect((await page())[0]!.page).toMatchObject({ removedAt: null, keyCancelled: false });
+      await as(query, a.people.admin.signIn, () => query("select public.pc_key_cancel($1)", [a.pcs.employee]));
+      expect(await seats()).toEqual([{ seat_state: "unassigned", person_id: null, removed: true }]);
+      expect((await page())[0]!.page).toMatchObject({ keyCancelled: true });
+      expect(
+        await query("select count(*)::int as with_seat from public.pcs where entity_id = $1 and seat_state = 'ok'", [
+          a.id,
+        ]),
+      ).toEqual([{ with_seat: 1 }]);
+    });
+  });
+
+  it("cancelling also works for a PC that never had a key, as those of Demo Exports", async () => {
+    await withCustomer(async (query, a) => {
+      await query("delete from public.device_keys where pc_id = $1", [a.pcs.employee]);
+      await as(query, a.people.admin.signIn, () => query("select public.pc_key_cancel($1)", [a.pcs.employee]));
+      expect(
+        await query("select seat_state, removed_at is not null as gone from public.pcs where id = $1", [
+          a.pcs.employee,
+        ]),
+      ).toEqual([{ seat_state: "unassigned", gone: true }]);
+      expect(await query("select from public.audit_log where action = 'PC key cancelled'")).toHaveLength(1);
+    });
+  });
+
   it("a PC cancelled before its first check-in gets no new key by asking again", async () => {
     await withCustomer(async (query, a) => {
       const request = randomUUID();
@@ -551,7 +591,7 @@ describe("a big customer", () => {
 });
 
 describe("Demo Exports", () => {
-  it("has the prototype's 30 PCs, and the next one to join is PC-031", async () => {
+  it("has the prototype's 30 PCs, and a seat for the next one to join, which is PC-031", async () => {
     await trial(pool, async (query) => {
       const [demo] = await query<{ id: string }>("select id from public.entities where is_demo");
       const pcs = await query<{ number: string; seat_state: string }>(
@@ -559,10 +599,11 @@ describe("Demo Exports", () => {
         [demo!.id],
       );
       expect(pcs).toHaveLength(30);
-      expect(pcs.filter((pc) => pc.seat_state !== "ok")).toEqual([
-        { number: "PC-028", seat_state: "unassigned" },
-        { number: "PC-029", seat_state: "waiting" },
+      expect(pcs.filter((pc) => pc.seat_state !== "ok")).toEqual([{ number: "PC-028", seat_state: "unassigned" }]);
+      const [free] = await query("select pc_seats - 29 as seats from public.subscriptions where entity_id = $1", [
+        demo!.id,
       ]);
+      expect(free).toEqual({ seats: 2 });
       await query(
         "insert into public.enrolment_codes (entity_id, code_hash) values ($1, app.fingerprint('demo-test'))",
         [demo!.id],

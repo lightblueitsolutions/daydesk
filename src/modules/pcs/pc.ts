@@ -59,8 +59,10 @@ export type PcPage = Pc & {
   signedIn: string | null;
   stopsToday: number;
   noticeAt: string | null;
-  /** When DayDesk was removed from it. */
+  /** When DayDesk was removed from it, or an Admin cancelled its key. */
   removedAt: string | null;
+  /** An Admin cancelled its key, so it can send nothing any more. DayDesk may still be on it, until it is online. */
+  keyCancelled: boolean;
   /** The time of the oldest thing that it still keeps. */
   unsentSince: string | null;
   accounts: Account[];
@@ -88,6 +90,9 @@ export const backToAllPcs = { href: "/mon-pcs", label: "All PCs" };
 
 /** Monitor is a part of DayDesk, and PCs are a part of Monitor. A role needs both. */
 export const mayOpenPcs = (rights: string[]) => rights.includes("monitoring.view") && rights.includes("pcs.view");
+
+/** The installer holds a new code of the company, which only someone who manages PCs may make. */
+export const mayDownload = (rights: string[]) => rights.includes("program.download") && rights.includes("pcs.manage");
 
 /** The PC's number from an address. Nothing when no PC can have it. */
 export const pcNumber = (typed: string) => (/^PC-\d{3,9}$/i.test(typed) ? typed.toUpperCase() : undefined);
