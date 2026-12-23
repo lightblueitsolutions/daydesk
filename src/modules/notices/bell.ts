@@ -23,6 +23,12 @@ const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: 
     `${words.task.One} assigned: ${code}`,
     `${title}${due_on ? ` · due ${nearDay(due_on, today)}` : ""}`,
   ],
+  uninstall_tried: ({ pc, approver, sent_to, offline }) => [
+    `Uninstall attempt on ${pc}`,
+    sent_to
+      ? `Waiting for ${sent_to} to approve`
+      : `Not approved · ${offline ? "the PC was offline" : `approver User ID ${approver || "left empty"}`}`,
+  ],
   mentioned: ({ code, by, words }) => [`@mention on ${code}`, `${by}: "${words}"`],
 };
 

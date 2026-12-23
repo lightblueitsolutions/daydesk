@@ -64,6 +64,19 @@ export const codeEmail = (to: Email["to"], purpose: keyof typeof codeNames, code
   ].join("\n\n"),
 });
 
+/** Unlike any other code, this one is meant to be passed on. */
+export const uninstallCodeEmail = (to: Email["to"], pc: string, company: string, code: string): Email => ({
+  to,
+  subject: `DayDesk: your uninstall code is ${code}`,
+  text: [
+    `Hello ${to.name},`,
+    `Someone at ${pc} of ${company} wants to remove DayDesk from that PC, and typed your User ID.`,
+    `If you agree, tell them this code, or enter it yourself under Monitor, Uninstall requests: ${code}. It works once, for 10 minutes.`,
+    "If you don't agree, do nothing. DayDesk then stays on that PC.",
+    "DayDesk",
+  ].join("\n\n"),
+});
+
 /** The same words for both people, because each may forget what they agreed to. */
 export const handoverEmail = (to: Email["to"], from: string, next: string, code: string): Email => ({
   to,

@@ -13,6 +13,7 @@ import {
   tellApart,
   startOfDay,
   stateOf,
+  storeWords,
   whenOf,
   type Account,
   type Hardware,
@@ -70,6 +71,18 @@ describe("a PC's times", () => {
     expect(lastSeen(seen("2025-12-19T18:52:00+05:30"), at)).toBe("19 Dec 2025 18:52");
     expect(lastSeen(seen(null), at)).toBe("—");
     expect(lastSeen(seen("2026-12-22T00:10:00+05:30"), at)).toBe("00:10");
+  });
+
+  it("says how much of its 7 days a PC has used to keep what it couldn't send", () => {
+    const store = (change: Partial<PcPage>) =>
+      storeWords({ ...seen("2026-12-22T11:40:00+05:30"), unsentSince: null, ...change }, at);
+    expect(store({})).toBe("Empty");
+    expect(store({ unsentSince: "2026-12-20T23:00:00+05:30" })).toBe("2 of 7 days used");
+    expect(store({ unsentSince: "2026-12-22T08:00:00+05:30" })).toBe("Less than 1 of 7 days used");
+    expect(store({ lastSeenAt: "2026-12-19T18:52:00+05:30" })).toBe("3 of 7 days used");
+    expect(store({ lastSeenAt: "2026-12-01T18:52:00+05:30" })).toBe("7 of 7 days used");
+    expect(store({ lastSeenAt: null })).toBe("Empty");
+    expect(store({ lastSeenAt: "2026-12-19T18:52:00+05:30", seat: "waiting" })).toBe("Empty");
   });
 
   it("flags a clock more than 5 minutes off, either way", () => {
@@ -198,6 +211,8 @@ describe("the monitoring notice of a PC", () => {
     mode: "background",
     signedIn: null,
     stopsToday: 0,
+    removedAt: null,
+    unsentSince: null,
     noticeAt: null,
     accounts: [],
     hardware: null,

@@ -64,6 +64,24 @@ const cases: [Queued["event"], Record<string, unknown>, string, string[]][] = [
     "Update 0.3.0 was stopped",
     ["2 of the 40 PCs that were given version 0.3.0"],
   ],
+  [
+    "uninstall_tried",
+    { pc: "PC-020", approver: "40128338", sent_to: "Divya Nair", offline: null },
+    "Someone tried to remove DayDesk from PC-020",
+    ["at PC-020 of Test Traders", "User ID 40128338.", "It stays on that PC unless Divya Nair approves"],
+  ],
+  [
+    "uninstall_tried",
+    { pc: "PC-020", approver: "", sent_to: null, offline: null },
+    "Someone tried to remove DayDesk from PC-020",
+    ["tried to remove DayDesk.", "It wasn't approved."],
+  ],
+  [
+    "uninstall_tried",
+    { pc: "PC-020", approver: "40128338", sent_to: null, offline: "yes" },
+    "Someone tried to remove DayDesk from PC-020",
+    ["The PC was offline at that time"],
+  ],
 ];
 
 it.each(cases)("%s says what happened and what to do", (event, facts, subject, parts) => {

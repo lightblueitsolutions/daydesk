@@ -8,12 +8,15 @@ import { POST as uploadBatch } from "@/app/api/device/upload-batch/route";
 import { POST as clipLink } from "@/app/api/device/clip-link/route";
 import { POST as liveAnswer } from "@/app/api/device/live-answer/route";
 import { POST as livePictures } from "@/app/api/device/live-pictures/route";
+import { POST as uninstallCode } from "@/app/api/device/uninstall-code/route";
+import { POST as uninstallDone } from "@/app/api/device/uninstall-done/route";
+import { POST as uninstallRequest } from "@/app/api/device/uninstall-request/route";
 import { POST as uploadLink } from "@/app/api/device/upload-link/route";
 import captured from "../../windows/messages/captured-data.json";
 import messages from "../../windows/messages/messages.json";
 import { createPool } from "./client";
 
-// The three addresses the Windows program calls, against the real database functions. These calls are really saved, so
+// The addresses the Windows program calls, against the real database functions. These calls are really saved, so
 // they use a customer of their own, which is removed at the end.
 
 vi.mock("server-only", () => ({}));
@@ -47,6 +50,7 @@ beforeAll(async () => {
     [String(randomInt(1_000_000_000, 9_999_999_999))],
   );
   customer = rows[0]!.id;
+  await pool.query("select app.create_default_roles($1)", [customer]);
   await pool.query(
     `insert into public.subscriptions (entity_id, plan, pc_seats, work_seats, price, pc_price, work_price, currency, term_start,
        term_end) values ($1, 'monitoring', 5, 0, 'custom', 1, 0, 'INR', current_date - 1, current_date + 1)`,
@@ -63,7 +67,7 @@ afterAll(async () => {
   // Only the database's owner can lift the audit trail's guard. Here that is the test, on the temporary database.
   await pool.query(`begin;
     alter table public.audit_log disable trigger add_only;
-    ${["audit_log", "alerts", "pcs", "users", "roles", "subscriptions", "enrolment_codes", "areas", "locations"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
+    ${["audit_log", "alerts", "notifications", "pcs", "user_logins", "users", "roles", "subscriptions", "enrolment_codes", "areas", "locations"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
     delete from public.entities where id = '${customer}';
     alter table public.audit_log enable always trigger add_only;
     commit`);
@@ -190,7 +194,6 @@ describe("the messages of a PC that is set up", () => {
 
     // Someone opened a live view a moment before.
     const { videoCommand, picturesCommand, shotCommand } = captured.live;
-    await pool.query("select app.create_default_roles($1)", [customer]);
     const { rows: viewers } = await pool.query<{ id: string }>(
       `insert into public.users (entity_id, user_number, first_name, role_id, home_location_id, area_id, status)
        select $1, app.new_user_number(), 'Viewer', id, $2, $3, 'active' from public.roles where entity_id = $1 and base = 'admin'
@@ -260,6 +263,57 @@ it("a PC that is chosen for an update is told so when it checks in, in the agree
   } finally {
     await pool.query(clean);
   }
+});
+
+it("a PC asks for its removal, tries a code, hears that it was approved and says goodbye, in the agreed words", async () => {
+  const { uninstallRequest: asking, uninstallCode: typing, uninstall, uninstallDone: leaving } = captured;
+  const key = await joined();
+  // The example's own number belongs to someone at Demo Exports.
+  const { rows } = await pool.query<{ approver: string }>(
+    `with place as (insert into public.locations (entity_id, name, short_name) values ($1, 'Annex', 'Annex') returning id),
+       area as (insert into public.areas (entity_id, location_id, name) select $1, id, 'Desk' from place returning id, location_id),
+       role as (insert into public.role_permissions (entity_id, role_id, permission)
+         select $1, id, 'uninstall.approve' from public.roles where entity_id = $1 and base = 'admin' returning role_id),
+       person as (insert into public.users (entity_id, user_number, first_name, role_id, home_location_id, area_id, status)
+         select $1, app.new_user_number(), 'Divya', role_id, area.location_id, area.id, 'active' from role, area
+         returning id, user_number),
+       sign_in as (insert into auth.users (id, email) values (gen_random_uuid(), gen_random_uuid() || '@sign-in.example') returning id)
+     insert into public.user_logins (entity_id, user_id, auth_user_id, username, email)
+     select $1, person.id, sign_in.id, 'divya.entrance', 'divya@mail.test' from person, sign_in
+     returning (select user_number from person) as approver`,
+    [customer],
+  );
+  // The server's own key isn't here, so no code leaves. The browser tests send one.
+  expect(await (await send(uninstallRequest, { ...asking.request, ...rows[0] }, key)).json()).toEqual({
+    ...asking.replyWhenACodeWasSent,
+    state: "not_sent",
+  });
+  await pool.query(
+    `insert into public.sign_in_codes (entity_id, user_id, purpose, code_hash, uninstall_id)
+     select entity_id, approver_id, 'uninstall', app.fingerprint($2), id from public.uninstall_requests where id = $1`,
+    [asking.request.id, typing.request.code],
+  );
+  const wrong = await send(uninstallCode, { ...typing.request, code: "000000" }, key);
+  expect(await wrong.json()).toEqual(typing.replyWhenWrong);
+  expect(await (await send(uninstallCode, typing.request, key)).json()).toEqual(typing.replyWhenRight);
+  expect(await (await send(uninstallRequest, asking.requestAboutAnOfflineTry, key)).json()).toEqual(
+    asking.replyAboutAnOfflineTry,
+  );
+  expect(await (await send(uninstallRequest, { ...asking.request, id: randomUUID() }, key)).json()).toEqual(
+    asking.replyWhenApprovedAlready,
+  );
+  const otherPc = await joined();
+  const other = (id: string) => send(uninstallRequest, { id, approver: "40128999" }, otherPc);
+  const refused = [];
+  for (let one = 0; one < 6; one++) refused.push(await (await other(randomUUID())).json());
+  expect(refused[1]).toEqual(asking.replyWhenRefused);
+  expect(Object.keys(refused[5] as object)).toEqual(Object.keys(asking.replyWhenTooMany));
+
+  const told = (await (await send(checkIn, messages.checkIn.request, key)).json()) as { commands: unknown };
+  expect(told.commands).toEqual([uninstall.command]);
+  expect((await send(uninstallDone, { id: randomUUID() }, key)).status).toBe(400);
+  expect(await (await send(uninstallDone, leaving.request, key)).json()).toEqual(leaving.reply);
+  expect((await send(uninstallDone, leaving.request, key)).status).toBe(401);
 });
 
 describe("the same join request sent twice at once", () => {

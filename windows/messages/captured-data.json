@@ -231,5 +231,31 @@
     "replyWhenGivenUp": {
       "saved": false
     }
+  },
+  "uninstallRequest": {
+    "request": { "id": "3f0c2d5e-54a1-4f0f-9d7c-0a4b8e6c1d20", "approver": "40128338" },
+    "requestAboutAnOfflineTry": {
+      "id": "8b1f7a36-0c2e-4a53-8b4d-5f2a9e7c6b11",
+      "approver": "40128338",
+      "offline": true,
+      "at": "2026-12-21T09:30:00+05:30"
+    },
+    "replyWhenACodeWasSent": { "state": "code_sent", "triesLeft": 4 },
+    "replyWhenRefused": { "state": "refused", "triesLeft": 3 },
+    "replyWhenTooMany": { "state": "too_many", "waitSeconds": 3600 },
+    "replyWhenApprovedAlready": { "state": "approved", "id": "3f0c2d5e-54a1-4f0f-9d7c-0a4b8e6c1d20" },
+    "replyAboutAnOfflineTry": { "state": "refused" }
+  },
+  "uninstallCode": {
+    "request": { "id": "3f0c2d5e-54a1-4f0f-9d7c-0a4b8e6c1d20", "code": "271604" },
+    "replyWhenWrong": { "state": "refused", "triesLeft": 3, "codeTriesLeft": 2 },
+    "replyWhenRight": { "state": "approved" }
+  },
+  "uninstall": {
+    "command": { "name": "uninstall", "id": "3f0c2d5e-54a1-4f0f-9d7c-0a4b8e6c1d20" }
+  },
+  "uninstallDone": {
+    "request": { "id": "3f0c2d5e-54a1-4f0f-9d7c-0a4b8e6c1d20" },
+    "reply": { "done": true }
   }
 }

@@ -24,6 +24,7 @@ import {
   ownershipWords,
   shortName,
   stateOf,
+  storeWords,
   usedAs,
   type Choices,
   type Hardware,
@@ -44,7 +45,7 @@ type Props = {
 /** One PC: its set-up, how it is doing now, its hardware and its Windows accounts. */
 export function OnePc({ pc, when, choices, requestSeats }: Props) {
   const terms = useTerms();
-  const [kind, words] = stateOf(pc, when);
+  const [kind, words] = pc.removedAt ? (["offline", "Removed"] as const) : stateOf(pc, when);
   const status = <Badge kind={kind}>{words}</Badge>;
   const clockOff = clockMinutesOff(pc);
   const days = daysOffline(pc, when);
@@ -70,7 +71,7 @@ export function OnePc({ pc, when, choices, requestSeats }: Props) {
         actions={
           <>
             {status}
-            {choices && <SetUpButton pc={pc} choices={choices} />}
+            {choices && !pc.removedAt && <SetUpButton pc={pc} choices={choices} />}
           </>
         }
       />
@@ -80,7 +81,13 @@ export function OnePc({ pc, when, choices, requestSeats }: Props) {
             <b>Waiting for seat.</b> Installed beyond paid seats; this PC captures nothing until a seat is free.
           </Banner>
         )}
-        {pc.seat === "unassigned" && (
+        {pc.removedAt && (
+          <Banner icon="shield" info>
+            <b>DayDesk was removed from this PC</b> on {momentWords(pc.removedAt, when, true)}, with approval. What it
+            recorded stays.
+          </Banner>
+        )}
+        {pc.seat === "unassigned" && !pc.removedAt && (
           <Banner icon="warning" action={choices && <SetUpNowButton />}>
             <b>Unassigned.</b> It captures only health and tamper events until you set its use, {terms.area.one} and
             person.
@@ -91,7 +98,7 @@ export function OnePc({ pc, when, choices, requestSeats }: Props) {
             <b>{pc.person} is not monitored.</b> This PC records for nobody until that changes.
           </Banner>
         )}
-        {days > 0 && (
+        {days > 0 && !pc.removedAt && (
           <Banner icon="clock" info>
             Offline {count(days, "day")}.{pc.seat !== "waiting" && " Data will upload when it reconnects."}
           </Banner>
@@ -120,6 +127,7 @@ export function OnePc({ pc, when, choices, requestSeats }: Props) {
                 ["Last seen", lastSeen(pc, when), true],
                 ["Program", `${pc.programVersion} · protected service`, true],
                 ["Clock", clock(pc, clockOff)],
+                ["Offline store", storeWords(pc, when)],
                 [
                   "Tamper events",
                   pc.stopsToday ? <Badge kind="danger">{`${count(pc.stopsToday, "stop")} today`}</Badge> : "None",
