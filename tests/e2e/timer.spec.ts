@@ -74,7 +74,9 @@ test("a person times one task at a time, on every page and in every tab", async 
   await page.goto("/work-my");
   await expect(line(page, "Book two containers").first()).toContainText("1h 33m");
   const today = page.locator(".card").filter({ visible: true, hasText: "Today's task time" });
-  await expect(today).toContainText("1h 33m");
+  // Before 1:33 at night a part of it was yesterday, and today's list begins at midnight.
+  const [hour, minute] = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata" }).split(":").map(Number);
+  await expect(today).toContainText(hour! * 60 + minute! > 93 ? "1h 33m" : /00:00\S*P001-TSK-001/);
 
   // Pausing in another tab shows here when the person comes back.
   const other = await page.context().newPage();
