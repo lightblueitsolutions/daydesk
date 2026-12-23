@@ -12,6 +12,7 @@ import {
   upload,
   uploadCall,
   uploadValues,
+  closedDay,
   yesterday,
 } from "./device-data";
 import { createCustomer, createTwoCustomers, keyOf, printOf, type Customer, type Person } from "./two-customers";
@@ -425,31 +426,31 @@ describe("a day that changed later", () => {
 
   it("a day off isn't called offline any more once the PC is in contact again", async () => {
     await withCustomer(async (query, a) => {
-      await query("update public.pcs set last_seen_at = $2 where id = $1", [a.pcs.employee, at("18:00", dayBefore(1))]);
+      await query("update public.pcs set last_seen_at = $2 where id = $1", [a.pcs.employee, at("18:00", dayBefore(2))]);
       await query("select app.job_day_close()");
-      expect(await summary(query, a.people.employee.id)).toMatchObject({ state: "no_data" });
+      expect(await summary(query, a.people.employee.id, closedDay)).toMatchObject({ state: "no_data" });
       await as(query, null, () =>
         query("select public.device_check_in($1, 0, '0.2.0', now())", [keyOf(orgA, "employee")]),
       );
-      expect(await summary(query, a.people.employee.id)).toBeUndefined();
+      expect(await summary(query, a.people.employee.id, closedDay)).toBeUndefined();
     });
   });
 });
 
 describe("a day with nothing", () => {
   const offline = (query: Query, pc: string) =>
-    query("update public.pcs set last_seen_at = $2 where id = $1", [pc, at("08:00", dayBefore(2))]);
+    query("update public.pcs set last_seen_at = $2 where id = $1", [pc, at("08:00", dayBefore(3))]);
 
   it("says there is no data when the PC was offline, and nothing at all when the PC reported since", async () => {
     await withCustomer(async (query, a) => {
       await offline(query, a.pcs.employee);
       await query("update public.pcs set last_seen_at = now() where id = $1", [a.pcs.stores]);
       await query("select app.job_day_close()");
-      expect(await summary(query, a.people.employee.id)).toMatchObject({ state: "no_data", worked_min: 0 });
-      expect(await summary(query, a.pcs.stores)).toBeUndefined();
-      expect(await summary(query, a.people.outsider.id)).toBeUndefined(); // Has no PC.
-      await upload(query, "employee", { minutes: minutes("10:00", "k") });
-      expect(await summary(query, a.people.employee.id)).toMatchObject({ state: "complete", worked_min: 1 });
+      expect(await summary(query, a.people.employee.id, closedDay)).toMatchObject({ state: "no_data", worked_min: 0 });
+      expect(await summary(query, a.pcs.stores, closedDay)).toBeUndefined();
+      expect(await summary(query, a.people.outsider.id, closedDay)).toBeUndefined(); // Has no PC.
+      await upload(query, "employee", { minutes: minutes("10:00", "k", "someone", closedDay) });
+      expect(await summary(query, a.people.employee.id, closedDay)).toMatchObject({ state: "complete", worked_min: 1 });
     });
   });
 
@@ -460,8 +461,8 @@ describe("a day with nothing", () => {
       await query("delete from public.pc_assignments where pc_id = $1 and pc_use = 'shared'", [a.pcs.stores]);
       await account(query, a, a.pcs.stores, "outsider", a.people.outsider);
       await query("select app.job_day_close()");
-      expect(await summary(query, a.people.outsider.id)).toMatchObject({ state: "no_data" });
-      expect(await summary(query, a.pcs.stores)).toBeUndefined();
+      expect(await summary(query, a.people.outsider.id, closedDay)).toMatchObject({ state: "no_data" });
+      expect(await summary(query, a.pcs.stores, closedDay)).toBeUndefined();
     });
   });
 
@@ -673,8 +674,8 @@ describe("the background jobs", () => {
       await query("delete from app.days_to_sum");
       // The clock of the person's place is asked for by budgets too, and it is about to break.
       await query("delete from app.budgets_to_look_at");
-      await upload(query, "employee", { minutes: minutes("10:00", "k") });
-      await upload(query, "stores", { minutes: minutes("10:00", "k") });
+      await upload(query, "employee", { minutes: minutes("10:00", "k", "someone", closedDay) });
+      await upload(query, "stores", { minutes: minutes("10:00", "k", "someone", closedDay) });
       const [works] = await query<{ words: string }>(
         "select pg_get_functiondef('app.zone_of(uuid, uuid)'::regprocedure) as words",
       );
@@ -695,7 +696,7 @@ describe("the background jobs", () => {
       expect(await runJobs(query)).toEqual([{ job: "summaries", problem: "P0001" }]);
       await query(works!.words);
       await query("update app.days_to_sum set due_at = now()");
-      expect(await summary(query, a.people.employee.id)).toMatchObject({ worked_min: 1 });
+      expect(await summary(query, a.people.employee.id, closedDay)).toMatchObject({ worked_min: 1 });
       expect(await waiting()).toEqual([]);
     });
   });

@@ -2,7 +2,17 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
 import { createPool, type Query, type Row } from "./client";
-import { account, at, dayBefore, forSeveral, upload, withPcsOn, yesterday, type Minute } from "./device-data";
+import {
+  account,
+  at,
+  closedDay,
+  dayBefore,
+  forSeveral,
+  upload,
+  withPcsOn,
+  yesterday,
+  type Minute,
+} from "./device-data";
 import { asked, refused } from "./people-ask";
 import { printOf, type Customer, type Person } from "./two-customers";
 
@@ -416,10 +426,22 @@ describe("input that is too regular", () => {
   it("is flagged too when a program that moves the mouse by itself was in front", () =>
     start(async (query, a) => {
       await upload(query, "employee", {
-        minutes: typed("10:00", 30, 5),
+        minutes: typed("10:00", 30, 5, 0, "someone", closedDay),
         apps: [
-          { id: randomUUID(), account: printOf("someone"), from: at("10:00"), to: at("10:20"), app: "Mouse Jiggler" },
-          { id: randomUUID(), account: printOf("someone"), from: at("10:20"), to: at("10:30"), app: "Notepad" },
+          {
+            id: randomUUID(),
+            account: printOf("someone"),
+            from: at("10:00", closedDay),
+            to: at("10:20", closedDay),
+            app: "Mouse Jiggler",
+          },
+          {
+            id: randomUUID(),
+            account: printOf("someone"),
+            from: at("10:20", closedDay),
+            to: at("10:30", closedDay),
+            app: "Notepad",
+          },
         ],
       });
       await query("select app.job_summaries()");
@@ -513,17 +535,22 @@ describe("the other flags, after the day is closed", () => {
 
   it("work outside the working hours counts from 30 minutes a day", () =>
     start(async (query, a) => {
-      await work(query, "employee", typed("10:00", 30, 40), typed("20:31", 29, 40));
+      const late = (from: string, lasts: number) => typed(from, lasts, 40, 0, "someone", closedDay);
+      await work(query, "employee", late("10:00", 30), late("20:31", 29));
       expect(await flags(query, a)).toEqual([]);
-      await work(query, "employee", typed("21:00", 1, 40));
+      await work(query, "employee", late("21:00", 1));
       expect(await flags(query, a)).toMatchObject([
-        { kind: "off_hours", detail: { minutes: 30, at: at("20:31").toISOString().replace(".000Z", "+00:00") } },
+        {
+          kind: "off_hours",
+          detail: { minutes: 30, at: at("20:31", closedDay).toISOString().replace(".000Z", "+00:00") },
+        },
       ]);
     }));
 
   it("an unproductive app is unusual the first time that someone uses it", () =>
     start(async (query, a) => {
-      await usual(query, a, 6);
+      const back = closedDay === yesterday ? 0 : 1;
+      await usual(query, a, 6 + back, 1 + back);
       const [group] = await query<{ id: string }>(
         `insert into public.productivity_groups (entity_id, verdict) values ($1, 'unproductive')
          on conflict (entity_id, team_id, verdict) do update set verdict = excluded.verdict returning id`,
@@ -533,7 +560,7 @@ describe("the other flags, after the day is closed", () => {
         "insert into public.productivity_items (entity_id, group_id, kind, name) values ($1, $2, 'site', 'movies.example')",
         [a.id, group!.id],
       );
-      const film = (from: string, to: string, day = yesterday) => ({
+      const film = (from: string, to: string, day = closedDay) => ({
         id: randomUUID(),
         account: printOf("someone"),
         from: at(from, day),
@@ -541,10 +568,13 @@ describe("the other flags, after the day is closed", () => {
         app: "Google Chrome",
         address: "https://movies.example/tonight",
       });
-      await upload(query, "employee", { minutes: typed("10:00", 20, 40), apps: [film("10:00", "10:20")] });
+      await upload(query, "employee", {
+        minutes: typed("10:00", 20, 40, 0, "someone", closedDay),
+        apps: [film("10:00", "10:20")],
+      });
       await query("select app.job_summaries()");
       expect(await flags(query, a)).toMatchObject([{ kind: "new_app", detail: { app: "movies.example" } }]);
-      const before = dayBefore(1);
+      const before = dayBefore(1 + back);
       await query("delete from public.daily_summaries where entity_id = $1 and day = $2", [a.id, before]);
       await upload(query, "employee", {
         minutes: typed("10:00", 20, 40, 0, "someone", before),
@@ -553,7 +583,7 @@ describe("the other flags, after the day is closed", () => {
       await query("insert into app.days_to_sum (entity_id, person_id, day, due_at) values ($1, $2, $3, now())", [
         a.id,
         a.people.employee.id,
-        yesterday,
+        closedDay,
       ]);
       await query("select app.job_summaries()");
       expect(await flags(query, a)).toMatchObject([{ kind: "new_app", day: before }]);

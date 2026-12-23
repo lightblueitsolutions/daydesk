@@ -94,9 +94,11 @@ export const attacks: Attack[] = [
     first: ["update public.recordings set screen_text = 'Price list' where entity_id = $1"],
   },
   { call: "screenshot_blur('{screenshots}', 'A bank page')" },
-  { call: "media_export('{new}', '{users:user_number}', (now() - interval '9 days')::date, null, false, 'zip')" },
   {
-    call: "media_export('{new}', '{pcs:number}', (now() - interval '9 days')::date, null, false, 'zip')",
+    call: "media_export('{new}', '{users:user_number}', (now() at time zone 'Asia/Kolkata' - interval '9 days')::date, null, false, 'zip')",
+  },
+  {
+    call: "media_export('{new}', '{pcs:number}', (now() at time zone 'Asia/Kolkata' - interval '9 days')::date, null, false, 'zip')",
     says: "nothing",
   },
   { call: "recording_open('{recordings}')" },
