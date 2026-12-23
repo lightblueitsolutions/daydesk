@@ -185,8 +185,9 @@ test("a message from DayDesk stands on every page until it is closed, and a late
     [text, customer.id],
   );
   await sql(
-    `insert into public.payments (entity_id, subscription_id, invoice_number, amount, currency, due_on, covers_until)
-     select entity_id, id, 'LATE', 100, 'INR', app.today() - 2, app.today() + 30 from public.subscriptions
+    `insert into public.payments (entity_id, subscription_id, invoice_number, amount, currency, due_on, covers_until,
+       created_at)
+     select entity_id, id, 'LATE', 100, 'INR', app.today() - 2, app.today() + 30, now() - interval '9 days' from public.subscriptions
      where entity_id = $1`,
     [customer.id],
   );
