@@ -2,7 +2,7 @@
 
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
-import { PageHead, Panel } from "@/ui/page";
+import { Panel } from "@/ui/page";
 import { Pager } from "@/ui/pager";
 import { Person } from "@/ui/people";
 import { useSaving } from "@/ui/saving";
@@ -10,8 +10,9 @@ import { Table } from "@/ui/table";
 import { orgTree, type ArchivePage, type OrgNode, type OrgPerson } from "./setup";
 import { restore } from "./setup-actions";
 import { nearDay, onAPage } from "./work";
+import { WorkHead } from "./timer-parts";
 
-export const OrgHead = () => <PageHead title="Org chart and archive" />;
+export const OrgHead = () => <WorkHead title="Org chart and archive" />;
 
 /** Who reports to whom, and what was moved out of the lists. */
 export function OrgAndArchive({ people, archive, page }: { people: OrgPerson[]; archive: ArchivePage; page: number }) {

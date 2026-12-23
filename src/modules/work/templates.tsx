@@ -5,7 +5,7 @@ import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { FormPopup, TextField, useMistake } from "@/ui/form";
 import { Tag } from "@/ui/marks";
-import { PageHead, Panel } from "@/ui/page";
+import { Panel } from "@/ui/page";
 import { EmptyState } from "@/ui/states";
 import { Table } from "@/ui/table";
 import { ProjectPopup } from "./project-popup";
@@ -13,12 +13,13 @@ import { Removable } from "./removable";
 import { boardsTyped, taskToType, type Template, type TemplatesPage, type TypedTask } from "./setup";
 import { removeTemplate, saveTemplate } from "./setup-actions";
 import type { Choices, Named } from "./work";
+import { WorkHead } from "./timer-parts";
 
 /** `types` is given to people who may make templates. */
 export function TemplatesHead({ types }: { types?: Named[] }) {
   const { project, task } = useTerms();
   return (
-    <PageHead
+    <WorkHead
       title="Templates"
       description={`Boards, ${task.many}, estimated time, day offsets and default assignee roles. Starting a ${project.one} copies the template; later template edits don't change existing ${project.many}.`}
       actions={types && <NewTemplate types={types} />}

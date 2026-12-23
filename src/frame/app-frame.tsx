@@ -10,6 +10,7 @@ import { useTerms } from "@/modules/words/context";
 import type { Words } from "@/modules/words/words";
 import { projectCode, projectStatuses, taskCode, type ProjectStatus, type WorkMenu } from "@/modules/work/work";
 import { mayOpenUninstall, uninstallPage } from "@/modules/uninstall/uninstall";
+import { TimerContext, useTimerNow } from "@/modules/work/timer-now";
 import { showToast } from "@/ui/toast";
 import { Frame } from "./frame";
 import { RecordNameContext } from "./record-name";
@@ -276,6 +277,7 @@ export function AppFrame({
   const [record, setRecord] = useState<{ path: string; name: string }>();
   const words = useTerms();
   const notices = useBell(bell, frame.timeZone, words);
+  const timer = useTimerNow(work?.timer);
   const here = placeOf(path, words);
   const inUse = frame.modules.find((one) => one.key === frame.module) ?? frame.modules[0];
   const menu = here.menu === "module" ? ((inUse?.key ?? "me") as "mon" | "work" | "me") : here.menu;
@@ -300,26 +302,39 @@ export function AppFrame({
     forgetArrival();
   }, [arrived]);
   return (
-    <Frame
-      {...frame}
-      {...notices}
-      module={inModule}
-      settings={settingsFor(rights).length ? settingsHome : undefined}
-      search={
-        monitors
-          ? { hint: `Search people, PCs, ${words.task.many}` }
-          : work
-            ? { hint: `Search ${words.task.many}` }
-            : undefined
-      }
-      reminders={frame.reminders?.filter((reminder) => reminder.href !== place.link)}
-      place={place}
-      menu={menus[place.menu](
-        { username, userNumber, monitors, pcsToSettle, stepsLeft, work, rights, fullName, ...frame, module: inModule },
-        words,
-      )}
-    >
-      <RecordNameContext value={setRecord}>{children}</RecordNameContext>
-    </Frame>
+    <TimerContext value={timer}>
+      <Frame
+        {...frame}
+        {...notices}
+        module={inModule}
+        settings={settingsFor(rights).length ? settingsHome : undefined}
+        search={
+          monitors
+            ? { hint: `Search people, PCs, ${words.task.many}` }
+            : work
+              ? { hint: `Search ${words.task.many}` }
+              : undefined
+        }
+        reminders={frame.reminders?.filter((reminder) => reminder.href !== place.link)}
+        place={place}
+        menu={menus[place.menu](
+          {
+            username,
+            userNumber,
+            monitors,
+            pcsToSettle,
+            stepsLeft,
+            work,
+            rights,
+            fullName,
+            ...frame,
+            module: inModule,
+          },
+          words,
+        )}
+      >
+        <RecordNameContext value={setRecord}>{children}</RecordNameContext>
+      </Frame>
+    </TimerContext>
   );
 }

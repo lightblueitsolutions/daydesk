@@ -600,6 +600,7 @@ describe("the scheduled jobs", () => {
         "usage",
         "usual_lunch",
         "verdicts",
+        "work_timers",
       ]);
     });
   });

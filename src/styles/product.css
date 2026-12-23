@@ -502,3 +502,11 @@ button.stage {
   text-align: left;
   cursor: pointer;
 }
+
+/* Three choices in a third of the page: their words stay on one line, instead of being cut off below. */
+@media (min-width: 641px) {
+  .grid.g3 .seg button {
+    padding: 0 5px;
+    white-space: nowrap;
+  }
+}

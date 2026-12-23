@@ -2,6 +2,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { Frame } from "@/frame/frame";
+import { TimerContext } from "@/modules/work/timer-now";
+import type { TimerNow } from "@/modules/work/timer";
 import type { FrameProps } from "@/frame/types";
 import { menus } from "./menus";
 
@@ -101,22 +103,24 @@ const locations = {
 };
 
 export async function DemoFrame(
-  props: Pick<FrameProps, "module" | "place"> & { menu: keyof typeof menus; children: ReactNode },
+  props: Pick<FrameProps, "module" | "place"> & { menu: keyof typeof menus; timer?: TimerNow; children: ReactNode },
 ) {
   const device = await cookies();
   const chosen = device.get("location")?.value ?? "";
   const closed = (device.get("closed-banners")?.value ?? "").split(",");
   return (
-    <Frame
-      {...demo}
-      announcements={{ ...demo.announcements, closed }}
-      locations={{ ...locations, chosen }}
-      module={props.module}
-      menu={menus[props.menu]}
-      place={props.place}
-      signOut={signOut}
-    >
-      {props.children}
-    </Frame>
+    <TimerContext value={props.timer}>
+      <Frame
+        {...demo}
+        announcements={{ ...demo.announcements, closed }}
+        locations={{ ...locations, chosen }}
+        module={props.module}
+        menu={menus[props.menu]}
+        place={props.place}
+        signOut={signOut}
+      >
+        {props.children}
+      </Frame>
+    </TimerContext>
   );
 }

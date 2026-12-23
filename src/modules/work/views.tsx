@@ -16,7 +16,7 @@ import { Table } from "@/ui/table";
 import { removeView, saveView } from "./actions";
 import { TaskBoard } from "./board";
 import { Gantt } from "./gantt";
-import { Due, PriorityMark, StatusBadge } from "./marks";
+import { Due, loggedWords, PriorityMark, StatusBadge } from "./marks";
 import { NewTask } from "./task-popup";
 import {
   filters,
@@ -220,6 +220,7 @@ function TaskTable({ list }: { list: TasksPage }) {
             cell: (one) => (one.estimate_min === null ? "—" : `${minutesToHours(one.estimate_min)}h`),
             number: true,
           },
+          { head: "Logged", cell: (one) => loggedWords(one.logged_min), number: true },
           {
             head: "Labels",
             cell: (one) =>

@@ -6,9 +6,9 @@ import { getChoices, getProject, getTasks, openWork } from "@/modules/work/data"
 import { OneProject } from "@/modules/work/project";
 import { filterOf, projectCode, viewOf, type Look } from "@/modules/work/work";
 import { NotFound } from "@/ui/not-found";
-import { PageHead } from "@/ui/page";
 import { pageOf } from "@/ui/pager";
 import { LoadingState } from "@/ui/states";
+import { WorkHead } from "@/modules/work/timer-parts";
 
 type Props = {
   params: Promise<{ code: string }>;
@@ -31,7 +31,7 @@ export default async function ProjectPage({ params, searchParams }: Props) {
     <Suspense
       fallback={
         <>
-          <PageHead back={{ href: "/work-projects", label: project.Many }} title={code} />
+          <WorkHead back={{ href: "/work-projects", label: project.Many }} title={code} />
           <LoadingState />
         </>
       }

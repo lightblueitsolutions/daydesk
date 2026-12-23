@@ -13,7 +13,7 @@ const desktop = { width: 1280, height: 1100 };
 const phone = { width: 360, height: 740 };
 
 /**
- * The prototype without what later milestones add: the timer (M23), expected apps (M24) and budgets (M26). It also has a
+ * The prototype without what later milestones add: expected apps (M24) and budgets (M26). It also has a
  * "Blocked" status, which the plan doesn't.
  */
 async function openPrototypePage(
@@ -30,22 +30,13 @@ async function openPrototypePage(
   if (view) await page.locator(".seg button", { hasText: view }).click();
   await page.evaluate(() => {
     const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
-    document.querySelector(".runbar")?.remove();
-    document.querySelector(".stack > .grid.g3")?.remove();
+    for (const card of all(".stack > .grid.g3 .card"))
+      if (/^(Budget|Expected apps)/.test(card.textContent!)) card.remove();
     document.querySelector(".kcol:nth-child(5)")?.remove();
-    // The columns and the panel about time.
-    for (const head of all("th"))
-      if (/^(Logged|Timer)$/.test(head.textContent!)) {
-        const place = [...head.parentElement!.children].indexOf(head);
-        for (const row of head.closest("table")!.rows) row.cells[place]!.remove();
-      }
-    const today = all(".card").find((card) => card.textContent!.startsWith("Today's task time"));
-    today?.parentElement!.replaceWith(today.previousElementSibling!);
-    for (const words of all(".page-head p"))
-      words.textContent = words.textContent!.replace(/ · only one task timer runs.*/, "");
-    for (const button of all(".content .btn")) if (button.textContent!.trim() === "Start") button.remove();
-    for (const card of all(".split .card")) if (/^(Timer when|Expected apps)/.test(card.textContent!)) card.remove();
-    for (const tab of all(".tabs button")) if (tab.textContent === "Time") tab.remove();
+    // Their words take two lines there, and are cut off below the first.
+    for (const choice of all(".grid.g3 .seg button"))
+      Object.assign(choice.style, { padding: "0 5px", whiteSpace: "nowrap" });
+    for (const card of all(".split .card")) if (/^Expected apps/.test(card.textContent!)) card.remove();
     // The prototype's own way out of a page that it shows empty on purpose.
     for (const button of all(".empty .btn")) if (button.textContent === "Back to normal view") button.remove();
     // A note to the people who build it, about lists that exist now.
@@ -171,6 +162,45 @@ for (const theme of ["light", "dark"] as const) {
       }
     });
 
+    test("Time on a task", async ({ page, browser }) => {
+      const prototype = await openPrototypePage(browser, "task-P001-TSK-004", { theme });
+      await openScene(page, "task", theme, desktop);
+      for (const one of [page, prototype]) await one.getByRole("tab", { name: "Time" }).click();
+      // Those come with the check of tasks against activity (M24).
+      await prototype
+        .locator(".split .card .card", { hasText: "Task-vs-activity flags" })
+        .evaluate((flags) => flags.parentElement!.remove());
+      await expectEasyToUse(page, "Time");
+      await withoutExtras(page);
+      await expectSamePart(page, prototype, "Time", ".split .card");
+      await expectSameWords(page, prototype, ".split .stack:first-child :is(.kpi, th, td)");
+    });
+
+    test("A running timer, and one that stopped by itself", async ({ page, browser }) => {
+      const prototype = await openPrototypePage(browser, "work-my", { theme, person: "40129300" });
+      await prototype.evaluate(() => {
+        const { S, rerender } = window as unknown as { S: { timers: object }; rerender: () => void };
+        S.timers = { "40129300": { task: "P004-TSK-003", acc: 2_885_000, paused: true } };
+        rerender();
+      });
+      await openScene(page, "mine-timer", theme, desktop);
+      // The person in the prototype has no Settings beside it, and another name.
+      for (const one of [page, prototype])
+        await one.locator(".viewas").evaluate((button) => (button.style.width = "160px"));
+      await page.locator(".topbar [aria-label=Settings]").evaluate((button) => button.remove());
+      await expectEasyToUse(page, "My Work with a timer");
+      await expectSamePicture(page, prototype, { "running task": ".runbar", "in the top bar": ".tmr" });
+      await expectSameWords(page, prototype, "main.content :is(.runbar, td .row)");
+
+      const stopped = await openPrototypePage(browser, "task-P004-TSK-019", { theme });
+      await openScene(page, "task-stopped", theme, desktop);
+      await expectSamePart(page, stopped, "stopped", ".ban.danger");
+      await expectSameWords(page, stopped, "main.content .ban.danger");
+      for (const one of [page, stopped]) await one.getByRole("button", { name: "Edit time with reason" }).click();
+      await expectEasyToUse(page, "Edit tracked time");
+      await expectSameWords(page, stopped, ".ov.on label");
+    });
+
     test("New task", async ({ page, browser }) => {
       const prototype = await openPrototypePage(browser, "work-tasks", { theme });
       await openScene(page, "tasks", theme, desktop);
@@ -203,43 +233,46 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("on a phone nothing is cut off", async ({ page }) => {
-  for (const scene of [
-    "work",
-    "work-empty",
-    "work-quiet",
-    "mine",
-    "mine-empty",
-    "mine-none",
-    "search",
-    "search-none",
-    "search-tasks",
-    "projects",
-    "projects-empty",
-    "tasks",
-    "tasks-board",
-    "tasks-table",
-    "tasks-gantt",
-    "tasks-odd-board",
-    "tasks-odd-gantt",
-    "tasks-none-match",
-    "project",
-    "project-empty",
-    "project-archived",
-    "task",
-    "task-done",
-    "task-full",
-    "recurring",
-    "recurring-empty",
-    "templates",
-    "templates-empty",
-    "fields",
-    "fields-empty",
-    "org",
-    "org-empty",
-  ]) {
+for (const scene of [
+  "work",
+  "work-empty",
+  "work-quiet",
+  "mine",
+  "mine-timer",
+  "mine-stopped",
+  "mine-empty",
+  "mine-none",
+  "search",
+  "search-none",
+  "search-tasks",
+  "projects",
+  "projects-empty",
+  "tasks",
+  "tasks-board",
+  "tasks-table",
+  "tasks-gantt",
+  "tasks-odd-board",
+  "tasks-odd-gantt",
+  "tasks-none-match",
+  "project",
+  "project-empty",
+  "project-archived",
+  "task",
+  "task-done",
+  "task-stopped",
+  "task-full",
+  "recurring",
+  "recurring-empty",
+  "templates",
+  "templates-empty",
+  "fields",
+  "fields-empty",
+  "org",
+  "org-empty",
+]) {
+  test(`on a phone nothing is cut off: ${scene}`, async ({ page }) => {
     await openScene(page, scene, "light", phone);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth), scene).toBe(phone.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(phone.width);
     await expectEasyToUse(page, scene);
-  }
-});
+  });
+}

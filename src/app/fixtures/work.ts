@@ -20,6 +20,7 @@ import type {
   Template,
   TemplatesPage,
 } from "@/modules/work/setup";
+import type { TimeLine, TimerNow } from "@/modules/work/timer";
 import { daysAfter } from "@/modules/activity/day";
 import made from "./work.json";
 
@@ -33,7 +34,11 @@ export const demoProjects = {
 } satisfies ProjectsPage;
 export const noProjects: ProjectsPage = { found: 0, may_create: true, shows_clients: true, projects: [] };
 
-export const demoProject = made.project as Project;
+export const demoProject = {
+  ...made.project,
+  idle_pause: "inherit",
+  company_pauses: true,
+} as Project;
 export const newProject: Project = {
   ...demoProject,
   children: [],
@@ -80,8 +85,27 @@ export const oddTasks: TasksPage = {
 export const demoBoard = page(made.board);
 export const noTasks = page([]);
 
+/** One time on a task, on 21 December in India. */
+const ran = (from: string, to: string, minutes: number, more: Partial<TimeLine> = {}): TimeLine => ({
+  id: from,
+  who: "Karthik Iyer",
+  started_at: `2026-12-21T${from}:00+05:30`,
+  ended_at: `2026-12-21T${to}:00+05:30`,
+  minutes,
+  stop_reason: "stopped",
+  edit_reason: null,
+  edited_by: null,
+  may_edit: true,
+  ...more,
+});
+
 export const demoTask = {
   ...made.task,
+  idle_pause: "inherit",
+  tells_idle: true,
+  safety_hours: 10,
+  may_start: true,
+  time: { may_edit: true, entries: [ran("09:42", "11:15", 93), ran("14:05", "15:40", 95)], stopped: null },
   feedback: null,
   checklist: [],
   recurring: null,
@@ -93,6 +117,29 @@ export const demoTask = {
     { id: "f2", name: "Buyer PO no.", kind: "text", choices: [], value: null },
   ],
 } as unknown as Task;
+/** A timer that was forgotten, and one whose time was put right. */
+export const stoppedTask: Task = {
+  ...demoTask,
+  time: {
+    may_edit: true,
+    entries: [
+      ran("08:00", "08:45", 45, {
+        stop_reason: "safety",
+        edit_reason: "Left at a quarter to nine",
+        edited_by: "Rahul Varma",
+      }),
+      ran("09:42", "19:42", 600, { stop_reason: "safety" }),
+    ],
+    stopped: {
+      id: "09:42",
+      who: "Karthik Iyer",
+      at: "2026-12-21T19:42:00+05:30",
+      hours: 10,
+      minutes: 600,
+      is_mine: false,
+    },
+  },
+};
 /** What the prototype has only in parts: a checklist, a repeat, and things it waits for. */
 export const fullTask: Task = {
   ...demoTask,
@@ -130,6 +177,9 @@ export const doneTask: Task = {
   files: [],
   history: [],
   may_edit: false,
+  may_start: false,
+  logged_min: null,
+  time: { may_edit: false, entries: [], stopped: null },
   may_comment: false,
   can_be_mentioned: [],
   can_be_parent: [],
@@ -264,12 +314,45 @@ export const quietHome: WorkHome = {
   due_this_week: 0,
   overdue: 0,
 };
-export const demoMine = made.mine as MyWork;
+/** The prototype has the same time twice. */
+const today = (id: string, from: string, to: string) => ({
+  id,
+  code: "P004-TSK-003",
+  title: null,
+  started_at: `2026-12-22T${from}:00+05:30`,
+  ended_at: `2026-12-22T${to}:00+05:30`,
+  minutes: 93,
+});
+export const demoMine = {
+  ...made.mine,
+  tells_idle: true,
+  time_today: [today("e1", "09:42", "11:15"), today("e2", "11:20", "12:05")],
+} as MyWork;
+export const demoTimer = {
+  safety_hours: 10,
+  tells_idle: true,
+  timer: {
+    id: "e3",
+    code: "P004-TSK-003",
+    title: "Write product descriptions",
+    project: "Trade fair catalogue 2027",
+    state: "paused",
+    seconds: 2885,
+    pauses: true,
+  },
+  stopped: null,
+} satisfies TimerNow;
+export const forgotten: TimerNow = {
+  ...demoTimer,
+  timer: null,
+  stopped: { id: "e0", code: "P004-TSK-019", hours: 10 },
+};
 export const noWork: MyWork = {
   ...demoMine,
   found: 0,
   counts: { open: 0, watching: 0, favourites: 0, done: 0 },
   tasks: [],
+  time_today: [],
   projects: [],
 };
 export const demoFound = made.search as SearchResults;

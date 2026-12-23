@@ -919,6 +919,7 @@ it("the menu lists the projects the person sees, and how much of their own work 
   await start(async (query, a) => {
     await query("update public.projects set status = 'completed' where id = $1", [a.projects.sales]);
     expect(await asked(query, a.people.lead, "public.work_menu()")).toEqual({
+      timer: { safety_hours: 10, tells_idle: true, timer: null, stopped: null },
       projects: 2,
       my_open_tasks: 0,
       totals: { active: 1, on_hold: 0, completed: 1 },

@@ -23,6 +23,12 @@ export function momentOf(iso: string, timeZone: string) {
   return `${dayOf(iso, timeZone)}, ${part("hour")}:${part("minute")}`;
 }
 
+/** 14:05. */
+export function timeOf(iso: string, timeZone: string) {
+  const part = partsOf(iso, timeZone);
+  return `${part("hour")}:${part("minute")}`;
+}
+
 /** 04 Mar 14:05, with the year when it isn't this year. For lists where the newest matters most. */
 export function shortMomentOf(iso: string, timeZone: string, now = new Date()) {
   const thisYear = partsOf(iso, timeZone)("year") === partsOf(now.toISOString(), timeZone)("year");
