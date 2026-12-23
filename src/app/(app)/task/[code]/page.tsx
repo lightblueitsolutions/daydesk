@@ -6,8 +6,8 @@ import { getChoices, getTask, openWork } from "@/modules/work/data";
 import { OneTask } from "@/modules/work/task";
 import { taskCode } from "@/modules/work/work";
 import { NotFound } from "@/ui/not-found";
-import { PageHead } from "@/ui/page";
 import { LoadingState } from "@/ui/states";
+import { WorkHead } from "@/modules/work/timer-parts";
 
 type Props = { params: Promise<{ code: string }> };
 
@@ -27,7 +27,7 @@ export default async function TaskPage({ params }: Props) {
     <Suspense
       fallback={
         <>
-          <PageHead back={{ href: "/work-tasks", label: `All ${task.many}` }} title={code} />
+          <WorkHead back={{ href: "/work-tasks", label: `All ${task.many}` }} title={code} />
           <LoadingState />
         </>
       }

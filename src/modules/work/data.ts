@@ -1,7 +1,9 @@
 import "server-only";
 
 import { cache } from "react";
-import { asPerson, run } from "@/lib/database/clients";
+import * as Sentry from "@sentry/nextjs";
+import { asPerson, run, sessionEnded } from "@/lib/database/clients";
+import { within } from "@/lib/within";
 import { getMe } from "@/modules/me/data";
 import {
   onABoard,
@@ -17,10 +19,22 @@ import {
   type WorkHome,
   type WorkMenu,
 } from "./work";
+import type { TimerNow } from "./timer";
 import type { ArchivePage, FieldsPage, OrgPerson, RecurringPage, TemplatesPage } from "./setup";
 
 /** What the Work menu holds. Nothing for someone without a Work login. */
 export const getWorkMenu = cache(async () => run<WorkMenu | null>(await asPerson(), "work_menu"));
+
+/** The person's timer now, "ended" when nobody with a Work login is signed in, and nothing without an answer in time. */
+export async function askTimer(): Promise<TimerNow | "ended" | undefined> {
+  const asked = asPerson()
+    .then(async (person) => (await run<TimerNow | null>(person, "my_timer")) ?? ("ended" as const))
+    .catch((error) => {
+      if (sessionEnded(error)) return "ended" as const;
+      Sentry.captureException(error);
+    });
+  return within(2_000, asked);
+}
 
 /** Who opened a page of Work. Nobody when Work isn't theirs. */
 export async function openWork() {

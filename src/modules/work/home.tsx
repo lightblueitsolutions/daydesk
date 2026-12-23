@@ -6,18 +6,19 @@ import { count } from "@/lib/formats";
 import { useTerms } from "@/modules/words/context";
 import { Figures } from "@/ui/figures";
 import { Icon } from "@/ui/icon";
-import { PageHead, Panel } from "@/ui/page";
+import { Panel } from "@/ui/page";
 import { EmptyState } from "@/ui/states";
 import { Table } from "@/ui/table";
 import { ProjectBadge } from "./marks";
 import { NewProject } from "./projects";
 import { dayRange, nearDay, type Choices, type WorkHome } from "./work";
+import { StoppedNote, WorkHead } from "./timer-parts";
 
 /** `choices` is given to people who may create projects. */
 export function HomeHead({ projects, choices }: { projects: number; choices?: Choices }) {
   const { project } = useTerms();
   return (
-    <PageHead
+    <WorkHead
       title="Work dashboard"
       description={`${count(projects, project.one, project.many)} you can see`}
       actions={choices && <NewProject choices={choices} />}
@@ -31,12 +32,16 @@ export function Home({ home, choices }: { home: WorkHome; choices?: Choices }) {
   const { today } = home;
   if (!home.projects && !home.tasks)
     return (
-      <EmptyState text={choices ? `No ${project.many} yet. Create one.` : `No ${project.many} yet.`}>
-        {choices && <NewProject small choices={choices} />}
-      </EmptyState>
+      <div className="stack">
+        <StoppedNote />
+        <EmptyState text={choices ? `No ${project.many} yet. Create one.` : `No ${project.many} yet.`}>
+          {choices && <NewProject small choices={choices} />}
+        </EmptyState>
+      </div>
     );
   return (
     <div className="stack">
+      <StoppedNote />
       <Figures
         figures={[
           {

@@ -2,6 +2,7 @@ import { duration, shortDay } from "@/lib/formats";
 import { daysAfter } from "@/modules/activity/day";
 import type { Words } from "@/modules/words/words";
 import type { Mark } from "@/ui/marks";
+import type { IdleChoice, StoppedTime, TimeLine, TimerNow } from "./timer";
 import { repeatFromHistory, type FieldKind, type Recurring } from "./setup";
 
 /** What the pages of Work show, as the database answers it. The rules live in the database. */
@@ -11,6 +12,7 @@ export type Priority = "low" | "normal" | "high" | "urgent";
 export type ProjectStatus = "active" | "on_hold" | "completed";
 
 export type WorkMenu = {
+  timer: TimerNow;
   projects: number;
   my_open_tasks: number;
   totals: Record<ProjectStatus, number>;
@@ -55,6 +57,10 @@ export type Project = Named & {
   has_hidden_parent: boolean;
   children: { code: string; name: string }[];
   boards: Board[];
+  /** Nothing for someone who may not read about idle time, like what the company chose. */
+  idle_pause: IdleChoice | null;
+  /** Whether timers pause while the PC is idle when the project doesn't say. */
+  company_pauses: boolean | null;
   may_edit: boolean;
   may_add: boolean;
 };
@@ -70,10 +76,15 @@ export type TaskLine = {
   start_on: string | null;
   due_on: string | null;
   estimate_min: number | null;
+  /** Nothing when this person may not read the time of whoever has the task. */
+  logged_min: number | null;
   labels: string[];
   comments: number;
   subtasks: number;
   subtasks_done: number;
+  /** The lines of its checklist. */
+  checks: number;
+  checks_done: number;
   may_edit: boolean;
 };
 /** A way of looking at tasks that a person kept under a name. */
@@ -93,7 +104,18 @@ export type Mentionable = Named & { first: string; title: string | null };
 export type Comment = { id: string; by: string; at: string; words: string; mentions: (Named & { said: string })[] };
 export type TaskFile = { id: string; name: string; bytes: number; by: string; at: string };
 
-export type Task = Omit<TaskLine, "assignee" | "subtasks" | "subtasks_done" | "comments"> & {
+export type Task = Omit<TaskLine, "assignee" | "subtasks" | "subtasks_done" | "comments" | "checks" | "checks_done"> & {
+  /** Whether this person may read about idle time. */
+  tells_idle: boolean;
+  idle_pause: IdleChoice | null;
+  safety_hours: number;
+  may_start: boolean;
+  time: {
+    /** Whether this person may correct the time of others. */
+    may_edit: boolean;
+    entries: TimeLine[];
+    stopped: StoppedTime | null;
+  };
   description: string | null;
   today: string;
   is_billable: boolean;
@@ -169,11 +191,22 @@ export const myTabOf = (asked: unknown): MyTab => myTabs.find(([key]) => key ===
 export type MyWork = {
   found: number;
   today: string;
+  tells_idle: boolean;
   counts: Record<MyTab, number>;
-  tasks: (Pick<TaskLine, "id" | "code" | "title" | "status" | "priority" | "due_on"> & {
+  tasks: (Pick<TaskLine, "id" | "code" | "title" | "status" | "priority" | "due_on" | "logged_min"> & {
     project: string | null;
     is_favourite: boolean;
+    may_start: boolean;
   })[];
+  /** The times their timers ran today. The last one has no end while it still runs. */
+  time_today: {
+    id: string;
+    code: string;
+    title: string | null;
+    started_at: string;
+    ended_at: string | null;
+    minutes: number;
+  }[];
   projects: { code: string; name: string }[];
 };
 
@@ -352,6 +385,8 @@ export const taskBoxes = (task: Task) => ({
   fields: Object.fromEntries(task.fields.map(({ id, value }) => [id, value])) as Record<string, string | null>,
 });
 
+const idleChoices: Record<IdleChoice, string> = { inherit: "Default", on: "Pause when idle", off: "Don't pause" };
+
 /** One line of a task's history: what the person did, after their name. */
 export function change({ field, was, now_is }: Change, { task }: Words, today: string) {
   if (field === "created") return `created the ${task.one}`;
@@ -381,6 +416,7 @@ export function change({ field, was, now_is }: Change, { task }: Words, today: s
     due_on: ["due date", (value) => nearDay(value, today)],
     estimate_min: ["estimate", (value) => duration(Number(value))],
     recurring: ["repeats", repeatFromHistory],
+    idle_pause: ["timer when PC is idle", (value) => idleChoices[value as IdleChoice] ?? value],
     is_billable: ["billable", (value) => (value === "true" ? "Yes" : "No")],
   };
   const [name, inWords] = read[field] ?? [field, (value: string) => value];

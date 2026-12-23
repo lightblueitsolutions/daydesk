@@ -275,3 +275,111 @@ describe("two parents that are set at the same moment", () => {
     });
   });
 });
+
+describe("the task timer", () => {
+  /** A made-up employee of Demo Exports, signed in on both connections, with two tasks of their own. */
+  const twoTabs = (
+    work: (
+      one: Query,
+      two: Query,
+      waits: () => Promise<unknown>,
+      who: { person: string; tasks: string[] },
+    ) => Promise<void>,
+  ) =>
+    together(async (one, two, waits) => {
+      const signIn = randomUUID();
+      const [person] = await pool
+        .query(
+          `select u.id from public.users u join public.roles r on r.id = u.role_id
+           where u.entity_id = ${demo} and r.base = 'employee' and u.has_work_login order by u.user_number limit 1`,
+        )
+        .then(({ rows }) => rows as { id: string }[]);
+      const [login] = (await pool.query("select auth_user_id from public.user_logins where user_id = $1", [person!.id]))
+        .rows as { auth_user_id: string | null }[];
+      const tasks = [randomUUID(), randomUUID()];
+      const say = (sql: string, values: unknown[]) => pool.query(sql, values);
+      // Both connections must see all this, so it is really there until the test is over.
+      await say("insert into auth.users (id, email) values ($1, $2)", [signIn, `${signIn}@sign-in.example`]);
+      await say("insert into auth.sessions (id, user_id) values ($1, $1)", [signIn]);
+      await say("update public.user_logins set auth_user_id = $1 where user_id = $2", [signIn, person!.id]);
+      await say(
+        `insert into public.sessions (entity_id, user_id, auth_session_id, second_step_at, second_step_method)
+         values (${demo}, $2, $1, now(), 'app')`,
+        [signIn, person!.id],
+      );
+      for (const [place, task] of tasks.entries())
+        await say(
+          `insert into public.tasks (id, entity_id, sequence, code, type_id, title, assignee_id, created_by)
+           select $1, ${demo}, $3::int, 'TSK-' || $3::int, t.id, 'Two tabs', $2, $2 from public.task_types t
+           where t.entity_id = ${demo} and t.name = 'Task'`,
+          [task, person!.id, 990_001 + place],
+        );
+      try {
+        const inTab =
+          (query: Query): Query =>
+          (sql, values) =>
+            as(query, signIn, () => query(sql, values));
+        await work(inTab(one), inTab(two), waits, { person: person!.id, tasks });
+      } finally {
+        for (const query of [one, two]) await query("rollback");
+        await say(
+          `delete from public.timer_segments s using public.timer_entries e
+           where e.id = s.timer_entry_id and e.task_id = any ($1)`,
+          [tasks],
+        );
+        for (const table of ["timer_entries", "task_history", "task_watchers"])
+          await say(`delete from public.${table} where task_id = any ($1)`, [tasks]);
+        await say("delete from public.tasks where id = any ($1)", [tasks]);
+        await say("delete from public.sessions where auth_session_id = $1", [signIn]);
+        await say("update public.user_logins set auth_user_id = $1 where user_id = $2", [
+          login!.auth_user_id,
+          person!.id,
+        ]);
+        await say("delete from auth.users where id = $1", [signIn]);
+      }
+    });
+
+  it("Start in two tabs at once leaves one timer running", async () => {
+    await twoTabs(async (one, two, waits, { person, tasks }) => {
+      await two("select public.timer_start($1)", [tasks[1]]);
+      const first = one<{ answer: Row }>("select public.timer_start($1) as answer", [tasks[0]]);
+      await waits();
+      await two("commit");
+      expect((await first)[0]!.answer).toMatchObject({ did: "started", stopped: "TSK-990002" });
+      await one("commit");
+      expect(
+        (
+          await pool.query(
+            `select t.code, e.state, e.stop_reason from public.timer_entries e join public.tasks t on t.id = e.task_id
+             where e.person_id = $1 and e.task_id = any ($2) order by e.started_at`,
+            [person, tasks],
+          )
+        ).rows,
+      ).toEqual([
+        { code: "TSK-990002", state: "stopped", stop_reason: "other_task" },
+        { code: "TSK-990001", state: "running", stop_reason: null },
+      ]);
+    });
+  });
+
+  it("someone who is deactivated while they press Start has no timer afterwards", async () => {
+    await twoTabs(async (one, two, waits, { person, tasks }) => {
+      // As user_deactivate does it: the person is held first, then changed.
+      await two("select 1");
+      const client = await pool.connect();
+      try {
+        await client.query("begin");
+        await client.query("select from public.users where id = $1 for update", [person]);
+        const started = one("select public.timer_start($1)", [tasks[0]]).catch((error: Error) => error.message);
+        await waits();
+        await client.query("update public.users set status = 'deactivated' where id = $1", [person]);
+        await client.query("commit");
+        expect(await started).toBe("forbidden");
+      } finally {
+        await client.query("rollback");
+        client.release();
+        await pool.query("update public.users set status = 'active' where id = $1", [person]);
+      }
+    });
+  });
+});

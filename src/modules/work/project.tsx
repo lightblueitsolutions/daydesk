@@ -8,7 +8,7 @@ import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { FormPopup, TextField } from "@/ui/form";
 import { Icon } from "@/ui/icon";
-import { PageHead, Panel } from "@/ui/page";
+import { Panel } from "@/ui/page";
 import { useSaving } from "@/ui/saving";
 import { EmptyState } from "@/ui/states";
 import { TabBar } from "@/ui/tabs";
@@ -19,6 +19,7 @@ import { templateFromProject } from "./setup-actions";
 import { NewTask } from "./task-popup";
 import { TaskViews } from "./views";
 import { nearDay, tasksAddress, type Choices, type Look, type Project, type TasksPage } from "./work";
+import { IdlePanel, WorkHead } from "./timer-parts";
 
 type Props = {
   project: Project;
@@ -46,6 +47,20 @@ export function OneProject({ project, board, look, list, choices, makesTemplates
       <Head project={project} board={board} choices={choices} makesTemplates={makesTemplates} />
       <div className="stack">
         {project.is_archived && <Archived project={project} />}
+        {project.idle_pause && (
+          <div className="grid g3">
+            <IdlePanel
+              title={`${terms.task.One} timer when PC is idle`}
+              kind="project"
+              record={project}
+              chosen={project.idle_pause}
+              inherits="Company default"
+              note={`Company default: ${project.company_pauses ? "pause" : "don't pause"}. ${terms.task.Many} can override this. ${terms.task.One} time only; worked time still follows monitoring.`}
+              done={`Idle rule saved for ${project.code}`}
+              mayEdit={project.may_edit && !project.is_archived}
+            />
+          </div>
+        )}
         {project.children.length > 0 && (
           <Panel title={`Sub-${terms.project.many}`} flush>
             {project.children.map((child) => (
@@ -118,7 +133,7 @@ function Head({ project, board, choices, makesTemplates }: Omit<Props, "look" | 
   ];
   return (
     <>
-      <PageHead
+      <WorkHead
         back={{ href: "/work-projects", label: terms.project.Many }}
         over={
           <>

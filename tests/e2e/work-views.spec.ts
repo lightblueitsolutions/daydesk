@@ -208,15 +208,21 @@ test("an Employee starts on My Work, and marks what matters", async ({ browser }
   await expect(theirs).toHaveURL(/tab=favourites$/);
   await expect(theirs.getByRole("link", { name: "Renew the internet plan" })).toBeVisible();
   await theirs.getByRole("link", { name: "Renew the internet plan" }).click();
-  await press(theirs, "Start");
-  await toast(theirs, "TSK-0001 → In progress");
+  // The list has a Start button as well.
+  await expect(theirs.getByRole("heading", { level: 1 }).filter({ visible: true })).toHaveText(
+    "Renew the internet plan",
+  );
+  await theirs.getByRole("button", { name: "Start", exact: true }).filter({ visible: true }).click();
+  // Starting the timer also moves the task on.
+  await toast(theirs, "Timer started on TSK-0001");
+  await expect(theirs.getByLabel("Status").filter({ visible: true })).toHaveValue("in_progress");
   await expect(theirs.getByRole("button", { name: "Start" }).filter({ visible: true })).toHaveCount(0);
   await press(theirs, "Complete");
   await toast(theirs, "TSK-0001 completed");
   await theirs.goto("/work-my");
   await expect(theirs.getByText("Nothing here.")).toBeVisible();
   await theirs.getByRole("tab", { name: "Done 1" }).click();
-  await expect(theirs.locator("tbody tr")).toContainText("Renew the internet plan");
+  await expect(theirs.getByRole("tabpanel").locator("tbody tr")).toContainText("Renew the internet plan");
   await theirs.goto("/");
   await expect(theirs).toHaveURL(/\/work-my$/);
 });

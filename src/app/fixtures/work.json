@@ -174,10 +174,13 @@
       "start_on": null,
       "due_on": "2026-12-10",
       "estimate_min": 180,
+      "logged_min": 187,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -191,10 +194,13 @@
       "start_on": null,
       "due_on": "2026-12-13",
       "estimate_min": 240,
+      "logged_min": 282,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -208,10 +214,13 @@
       "start_on": null,
       "due_on": "2026-12-23",
       "estimate_min": 300,
+      "logged_min": 236,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 3,
       "subtasks_done": 1,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -225,10 +234,13 @@
       "start_on": null,
       "due_on": "2026-12-22",
       "estimate_min": 180,
+      "logged_min": 37,
       "labels": ["urgent-buyer"],
       "comments": 3,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -242,10 +254,13 @@
       "start_on": null,
       "due_on": "2026-12-25",
       "estimate_min": 120,
+      "logged_min": 26,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -259,10 +274,13 @@
       "start_on": null,
       "due_on": "2026-12-27",
       "estimate_min": 120,
+      "logged_min": 0,
       "labels": ["finance"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -276,10 +294,13 @@
       "start_on": null,
       "due_on": "2026-12-28",
       "estimate_min": 60,
+      "logged_min": 0,
       "labels": ["print"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -293,10 +314,13 @@
       "start_on": null,
       "due_on": "2026-12-31",
       "estimate_min": 60,
+      "logged_min": 0,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -310,10 +334,13 @@
       "start_on": null,
       "due_on": "2027-01-05",
       "estimate_min": 60,
+      "logged_min": 0,
       "labels": ["finance"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -327,10 +354,13 @@
       "start_on": null,
       "due_on": "2026-12-24",
       "estimate_min": 180,
+      "logged_min": 171,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -344,10 +374,13 @@
       "start_on": null,
       "due_on": "2026-12-26",
       "estimate_min": 120,
+      "logged_min": 0,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -361,10 +394,13 @@
       "start_on": null,
       "due_on": "2026-12-23",
       "estimate_min": 120,
+      "logged_min": 34,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -378,10 +414,13 @@
       "start_on": null,
       "due_on": "2026-12-27",
       "estimate_min": 180,
+      "logged_min": 0,
       "labels": ["finance"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -395,10 +434,13 @@
       "start_on": null,
       "due_on": "2026-12-20",
       "estimate_min": 120,
+      "logged_min": 142,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -412,10 +454,13 @@
       "start_on": null,
       "due_on": "2026-12-07",
       "estimate_min": 360,
+      "logged_min": 374,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -429,10 +474,13 @@
       "start_on": null,
       "due_on": "2026-12-24",
       "estimate_min": 300,
+      "logged_min": 292,
       "labels": ["q1"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -446,10 +494,13 @@
       "start_on": null,
       "due_on": "2026-12-26",
       "estimate_min": 480,
+      "logged_min": 423,
       "labels": ["q1"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -463,10 +514,13 @@
       "start_on": null,
       "due_on": "2026-12-29",
       "estimate_min": 240,
+      "logged_min": 0,
       "labels": ["q1"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -480,10 +534,13 @@
       "start_on": null,
       "due_on": "2026-12-30",
       "estimate_min": 120,
+      "logged_min": 0,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -497,10 +554,13 @@
       "start_on": null,
       "due_on": "2026-12-31",
       "estimate_min": 180,
+      "logged_min": 0,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -514,10 +574,13 @@
       "start_on": null,
       "due_on": "2026-12-21",
       "estimate_min": 120,
+      "logged_min": 79,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -531,10 +594,13 @@
       "start_on": null,
       "due_on": "2026-12-25",
       "estimate_min": 360,
+      "logged_min": 302,
       "labels": ["finance"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -548,10 +614,13 @@
       "start_on": null,
       "due_on": "2027-01-01",
       "estimate_min": 240,
+      "logged_min": 0,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -565,10 +634,13 @@
       "start_on": null,
       "due_on": "2027-01-03",
       "estimate_min": 300,
+      "logged_min": 0,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -582,10 +654,13 @@
       "start_on": null,
       "due_on": "2026-12-24",
       "estimate_min": 180,
+      "logged_min": 61,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -599,10 +674,13 @@
       "start_on": null,
       "due_on": "2027-01-09",
       "estimate_min": 120,
+      "logged_min": 0,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -616,10 +694,13 @@
       "start_on": null,
       "due_on": "2026-12-23",
       "estimate_min": 240,
+      "logged_min": 88,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -633,10 +714,13 @@
       "start_on": null,
       "due_on": "2026-12-22",
       "estimate_min": 600,
+      "logged_min": 187,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -650,10 +734,13 @@
       "start_on": null,
       "due_on": "2026-12-28",
       "estimate_min": 960,
+      "logged_min": 464,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -667,10 +754,13 @@
       "start_on": null,
       "due_on": "2026-12-27",
       "estimate_min": 720,
+      "logged_min": 505,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -684,10 +774,13 @@
       "start_on": null,
       "due_on": "2027-01-01",
       "estimate_min": 360,
+      "logged_min": 0,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -701,10 +794,13 @@
       "start_on": null,
       "due_on": "2027-01-03",
       "estimate_min": 480,
+      "logged_min": 0,
       "labels": ["finance"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -718,10 +814,13 @@
       "start_on": null,
       "due_on": "2026-12-16",
       "estimate_min": 120,
+      "logged_min": 119,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -735,10 +834,13 @@
       "start_on": null,
       "due_on": "2027-01-11",
       "estimate_min": 360,
+      "logged_min": 0,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -752,10 +854,13 @@
       "start_on": null,
       "due_on": "2027-01-12",
       "estimate_min": 60,
+      "logged_min": 0,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -769,10 +874,13 @@
       "start_on": null,
       "due_on": "2027-01-05",
       "estimate_min": 120,
+      "logged_min": 0,
       "labels": ["finance"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -786,10 +894,13 @@
       "start_on": null,
       "due_on": "2026-12-19",
       "estimate_min": 60,
+      "logged_min": 51,
       "labels": ["finance"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -803,10 +914,13 @@
       "start_on": null,
       "due_on": "2027-01-06",
       "estimate_min": 60,
+      "logged_min": 0,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -820,10 +934,13 @@
       "start_on": null,
       "due_on": "2026-12-25",
       "estimate_min": 240,
+      "logged_min": 208,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -837,10 +954,13 @@
       "start_on": null,
       "due_on": "2026-12-29",
       "estimate_min": 840,
+      "logged_min": 231,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -854,10 +974,13 @@
       "start_on": null,
       "due_on": "2027-01-09",
       "estimate_min": 60,
+      "logged_min": 0,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -871,10 +994,13 @@
       "start_on": null,
       "due_on": "2027-01-07",
       "estimate_min": 120,
+      "logged_min": 0,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -888,10 +1014,13 @@
       "start_on": null,
       "due_on": "2027-01-13",
       "estimate_min": 60,
+      "logged_min": 0,
       "labels": ["print"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -905,10 +1034,13 @@
       "start_on": null,
       "due_on": "2027-01-10",
       "estimate_min": 120,
+      "logged_min": 0,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -922,10 +1054,13 @@
       "start_on": null,
       "due_on": "2026-12-12",
       "estimate_min": 60,
+      "logged_min": 64,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -939,10 +1074,13 @@
       "start_on": null,
       "due_on": "2026-12-26",
       "estimate_min": 540,
+      "logged_min": 394,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -956,10 +1094,13 @@
       "start_on": null,
       "due_on": "2026-12-19",
       "estimate_min": 120,
+      "logged_min": 98,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -973,10 +1114,13 @@
       "start_on": null,
       "due_on": "2026-12-22",
       "estimate_min": 360,
+      "logged_min": 156,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -990,10 +1134,13 @@
       "start_on": null,
       "due_on": "2026-12-22",
       "estimate_min": 240,
+      "logged_min": 158,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1007,10 +1154,13 @@
       "start_on": null,
       "due_on": "2026-12-24",
       "estimate_min": 120,
+      "logged_min": 0,
       "labels": ["q1"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1024,10 +1174,13 @@
       "start_on": null,
       "due_on": "2026-12-25",
       "estimate_min": 60,
+      "logged_min": 0,
       "labels": ["print"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1041,10 +1194,13 @@
       "start_on": null,
       "due_on": "2026-12-23",
       "estimate_min": 60,
+      "logged_min": 42,
       "labels": ["q1"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1058,10 +1214,13 @@
       "start_on": null,
       "due_on": "2026-12-17",
       "estimate_min": 180,
+      "logged_min": 157,
       "labels": ["print"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1075,10 +1234,13 @@
       "start_on": null,
       "due_on": "2026-12-26",
       "estimate_min": 240,
+      "logged_min": 102,
       "labels": ["print"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1092,10 +1254,13 @@
       "start_on": null,
       "due_on": "2026-12-30",
       "estimate_min": 180,
+      "logged_min": 0,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1109,10 +1274,13 @@
       "start_on": null,
       "due_on": "2027-01-01",
       "estimate_min": 120,
+      "logged_min": 0,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1126,10 +1294,13 @@
       "start_on": null,
       "due_on": "2026-12-24",
       "estimate_min": 60,
+      "logged_min": 20,
       "labels": ["q1"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1143,10 +1314,13 @@
       "start_on": null,
       "due_on": "2026-12-28",
       "estimate_min": 120,
+      "logged_min": 0,
       "labels": ["urgent-buyer"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1160,10 +1334,13 @@
       "start_on": null,
       "due_on": "2026-11-22",
       "estimate_min": 600,
+      "logged_min": 537,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1177,10 +1354,13 @@
       "start_on": null,
       "due_on": "2026-11-27",
       "estimate_min": 240,
+      "logged_min": 271,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1194,10 +1374,13 @@
       "start_on": null,
       "due_on": "2026-11-28",
       "estimate_min": 60,
+      "logged_min": 56,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1211,10 +1394,13 @@
       "start_on": null,
       "due_on": "2027-01-16",
       "estimate_min": 240,
+      "logged_min": 0,
       "labels": ["export"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1228,10 +1414,13 @@
       "start_on": null,
       "due_on": "2027-01-31",
       "estimate_min": 360,
+      "logged_min": 0,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1245,10 +1434,13 @@
       "start_on": null,
       "due_on": "2026-12-26",
       "estimate_min": 60,
+      "logged_min": 0,
       "labels": ["admin"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1262,10 +1454,13 @@
       "start_on": null,
       "due_on": "2026-11-12",
       "estimate_min": 60,
+      "logged_min": 55,
       "labels": ["admin"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1279,10 +1474,13 @@
       "start_on": null,
       "due_on": "2026-12-25",
       "estimate_min": 120,
+      "logged_min": 40,
       "labels": ["admin"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1296,10 +1494,13 @@
       "start_on": null,
       "due_on": "2026-12-30",
       "estimate_min": 60,
+      "logged_min": 0,
       "labels": ["admin"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     }
   ],
@@ -1315,10 +1516,13 @@
       "start_on": null,
       "due_on": "2026-12-10",
       "estimate_min": 180,
+      "logged_min": 187,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1332,10 +1536,13 @@
       "start_on": null,
       "due_on": "2026-12-23",
       "estimate_min": 300,
+      "logged_min": 236,
       "labels": ["design"],
       "comments": 0,
       "subtasks": 3,
       "subtasks_done": 1,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1349,10 +1556,13 @@
       "start_on": null,
       "due_on": "2026-12-25",
       "estimate_min": 120,
+      "logged_min": 26,
       "labels": ["docs"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1366,10 +1576,13 @@
       "start_on": null,
       "due_on": "2026-12-28",
       "estimate_min": 60,
+      "logged_min": 0,
       "labels": ["print"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     },
     {
@@ -1383,10 +1596,13 @@
       "start_on": null,
       "due_on": "2027-01-05",
       "estimate_min": 60,
+      "logged_min": 0,
       "labels": ["finance"],
       "comments": 0,
       "subtasks": 0,
       "subtasks_done": 0,
+      "checks": 0,
+      "checks_done": 0,
       "may_edit": true
     }
   ],
@@ -1404,6 +1620,7 @@
     "priority": "high",
     "due_on": "2026-12-22",
     "estimate_min": 180,
+    "logged_min": 37,
     "labels": ["urgent-buyer"],
     "comments": [
       {
@@ -2124,7 +2341,9 @@
         "priority": "normal",
         "due_on": "2026-12-27",
         "project": "Trade fair catalogue 2027",
-        "is_favourite": false
+        "is_favourite": false,
+        "logged_min": 505,
+        "may_start": true
       },
       {
         "id": "P004-TSK-005",
@@ -2134,7 +2353,9 @@
         "priority": "normal",
         "due_on": "2027-01-03",
         "project": "Trade fair catalogue 2027",
-        "is_favourite": false
+        "is_favourite": false,
+        "logged_min": 0,
+        "may_start": true
       },
       {
         "id": "P004-TSK-007",
@@ -2144,7 +2365,9 @@
         "priority": "low",
         "due_on": "2027-01-11",
         "project": "Trade fair catalogue 2027",
-        "is_favourite": false
+        "is_favourite": false,
+        "logged_min": 0,
+        "may_start": true
       },
       {
         "id": "P004-TSK-012",
@@ -2154,7 +2377,9 @@
         "priority": "normal",
         "due_on": "2026-12-25",
         "project": "Trade fair catalogue 2027",
-        "is_favourite": false
+        "is_favourite": false,
+        "logged_min": 208,
+        "may_start": true
       },
       {
         "id": "P004-TSK-014",
@@ -2164,7 +2389,9 @@
         "priority": "low",
         "due_on": "2027-01-09",
         "project": "Trade fair catalogue 2027",
-        "is_favourite": false
+        "is_favourite": false,
+        "logged_min": 0,
+        "may_start": true
       },
       {
         "id": "P004-TSK-015",
@@ -2174,7 +2401,9 @@
         "priority": "low",
         "due_on": "2027-01-07",
         "project": "Trade fair catalogue 2027",
-        "is_favourite": false
+        "is_favourite": false,
+        "logged_min": 0,
+        "may_start": true
       },
       {
         "id": "TSK-0019",
@@ -2184,7 +2413,9 @@
         "priority": "low",
         "due_on": "2026-12-25",
         "project": null,
-        "is_favourite": false
+        "is_favourite": false,
+        "logged_min": 40,
+        "may_start": true
       }
     ],
     "projects": [

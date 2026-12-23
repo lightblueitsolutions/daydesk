@@ -34,6 +34,9 @@ import {
   demoProject,
   demoProjects,
   demoTask,
+  demoTimer,
+  forgotten,
+  stoppedTask,
   demoTasks,
   doneTask,
   newProject,
@@ -64,6 +67,7 @@ import { MyTasks, MyWorkHead } from "@/modules/work/mine";
 import { TaskViews } from "@/modules/work/views";
 import { Results, SearchHead } from "@/modules/search/results";
 import type { SearchResults } from "@/modules/search/search";
+import type { TimerNow } from "@/modules/work/timer";
 import type { TasksPage, View } from "@/modules/work/work";
 import type { Wall } from "@/modules/live/live";
 import { LiveHead, LiveWall } from "@/modules/live/page";
@@ -126,7 +130,11 @@ const locationHead = (
   />
 );
 
-type Scene = Pick<FrameProps, "module" | "place"> & { menu: "mon" | "settings" | "work"; page: ReactNode };
+type Scene = Pick<FrameProps, "module" | "place"> & {
+  menu: "mon" | "settings" | "work";
+  timer?: TimerNow;
+  page: ReactNode;
+};
 
 const locationMaster = (state: ReactNode): Scene => ({
   module: "mon",
@@ -586,10 +594,21 @@ const scenes: Record<string, Scene> = {
   "work-empty": workHome(<Home home={emptyHome} choices={workChoices} />, 0),
   "work-quiet": workHome(<Home home={quietHome} />, 0),
   "work-error": workHome(<FailedState text="Couldn't load the dashboard." />, demoHome.projects),
-  mine: myWork(<MyTasks mine={demoMine} tab="open" page={1} />, demoMine.counts.open),
+  mine: myWork(<MyTasks timeZone="Asia/Kolkata" mine={demoMine} tab="open" page={1} />, demoMine.counts.open),
+  "mine-timer": {
+    ...myWork(<MyTasks timeZone="Asia/Kolkata" mine={demoMine} tab="open" page={1} />, 7),
+    timer: demoTimer,
+  },
+  "mine-stopped": {
+    ...myWork(<MyTasks timeZone="Asia/Kolkata" mine={demoMine} tab="open" page={1} />, 7),
+    timer: forgotten,
+  },
   "mine-loading": myWork(<LoadingState />, demoMine.counts.open),
-  "mine-empty": myWork(<MyTasks mine={noWork} tab="open" page={1} />, 0),
-  "mine-none": myWork(<MyTasks mine={{ ...demoMine, found: 0, tasks: [] }} tab="watching" page={1} />, 7),
+  "mine-empty": myWork(<MyTasks timeZone="Asia/Kolkata" mine={noWork} tab="open" page={1} />, 0),
+  "mine-none": myWork(
+    <MyTasks timeZone="Asia/Kolkata" mine={{ ...demoMine, found: 0, tasks: [] }} tab="watching" page={1} />,
+    7,
+  ),
   "mine-error": myWork(<FailedState />, demoMine.counts.open),
   search: search("ra", demoFound),
   "search-none": search("no such thing", nothingFound),
@@ -626,6 +645,7 @@ const scenes: Record<string, Scene> = {
     "Project",
   ),
   task: task(<OneTask task={demoTask} timeZone="Asia/Kolkata" choices={workChoices} />),
+  "task-stopped": task(<OneTask task={stoppedTask} timeZone="Asia/Kolkata" choices={workChoices} />),
   "task-full": task(<OneTask task={fullTask} timeZone="Asia/Kolkata" choices={workChoices} />),
   "task-done": task(<OneTask task={doneTask} timeZone="Asia/Kolkata" />),
   "task-error": task(
