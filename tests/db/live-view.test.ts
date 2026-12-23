@@ -580,6 +580,14 @@ describe("Screenshot in live view", () => {
       expect(await told(query, a.pcs.employee)).toEqual([]);
     });
   });
+
+  it("and a clip isn't made of them either, because it is a kept picture too", async () => {
+    await withCustomer(async (query, a) => {
+      await screenshotsOff(query, a, a.people.employee);
+      expect(await askRefusal(query, a.people.owner, "public.record_start($1)", a.pcs.employee)).toBe("invalid: off");
+      expect(await told(query, a.pcs.employee)).toEqual([]);
+    });
+  });
 });
 
 type Wall = {

@@ -6,7 +6,7 @@ namespace DayDesk.Agent;
 /// Keeps one helper running in each Windows account that DayDesk records, and none in any other.
 /// It looks every few seconds, and at once when Windows says that something changed.
 /// </summary>
-internal sealed class Supervisor(AgentLoop loop, Recorder recorder, Pacer heartbeat) : IDisposable
+internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk desk, Pacer heartbeat, Pacer sending) : IDisposable
 {
     private static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan TimeToSignOut = TimeSpan.FromSeconds(10);
@@ -52,7 +52,9 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, Pacer heartb
     {
         var people = Sessions.Now();
         var inFront = people.FirstOrDefault(p => p.InFront);
-        recorder.SetFront(inFront is not null && loop.MayKeep(inFront) ? inFront : null);
+        var rules = inFront is null ? null : loop.RulesFor(inFront);
+        recorder.SetFront(rules is null ? null : inFront);
+        desk.SetFront(rules is null ? null : inFront, rules);
         var inUse = inFront?.Account;
         if (loop.AccountInUse != inUse)
         {
@@ -65,6 +67,7 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, Pacer heartb
             var person = people.FirstOrDefault(p => p.Session == session && p.Account.Fingerprint == helper.Account.Fingerprint);
             if (person is null || loop.OrdersFor(person) is null)
             {
+                desk.HelperEnded(helper.Account);
                 helper.Process?.Dispose();
                 _helpers.Remove(session);
             }
@@ -74,6 +77,11 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, Pacer heartb
             }
             else if (helper.Process is { } process)
             {
+                if (desk.IsStuck(helper.Account))
+                {
+                    process.EndStuck();
+                }
+
                 helper.SilentLooks = process.WasHeard() ? 0 : helper.SilentLooks + 1;
                 if (helper.SilentLooks > MostSilentLooks)
                 {
@@ -137,6 +145,12 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, Pacer heartb
             }
         }
 
+        if (orders.Capture)
+        {
+            var (shot, clip) = desk.OrdersFor(person.Account);
+            orders = orders with { Shot = shot, Clip = clip };
+        }
+
         helper.Process.Tell(orders);
     }
 
@@ -152,6 +166,7 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, Pacer heartb
             return;
         }
 
+        desk.HelperEnded(helper.Account);
         var how = helper.Process!.End;
         helper.Process.Dispose();
         helper.Process = null;
@@ -181,6 +196,26 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, Pacer heartb
         if (report.Seen is { } sample)
         {
             recorder.Seen(helper.Account, sample);
+        }
+
+        if (report.Picture is { } picture)
+        {
+            desk.Take(helper.Account, picture);
+            sending.Nudge();
+        }
+
+        if (report.PictureProblem is { } problem)
+        {
+            desk.PictureFailed(problem);
+        }
+
+        if (report.Clip is { } news)
+        {
+            desk.Take(helper.Account, news);
+            if (news.IsLast)
+            {
+                sending.Nudge();
+            }
         }
 
         if (report.Displays is { Count: <= 16 } displays)
