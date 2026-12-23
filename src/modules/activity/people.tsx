@@ -93,7 +93,11 @@ export function PeopleList({
                     ({ worked, state }) => duration(worked) + (state === "partial" && day !== today ? " so far" : ""),
                   ),
               },
-              { head: "Idle", number: true, cell: ({ day }) => figure(day, ({ idle }) => duration(idle)) },
+              {
+                head: "Idle",
+                number: true,
+                cell: ({ day }) => figure(day, ({ idle }) => (idle === null ? null : duration(idle))),
+              },
               {
                 head: "Private",
                 number: true,

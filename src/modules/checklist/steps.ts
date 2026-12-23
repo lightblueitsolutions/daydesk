@@ -12,7 +12,7 @@ export const steps: { step: Step; says: (words: Words) => string; href?: string 
   },
   { step: "teams", says: ({ team }) => `Create ${team.many}`, href: "/set-teams" },
   { step: "users", says: () => "Add users", href: "/set-users" },
-  { step: "profile", says: () => "Set up the productivity profile" },
+  { step: "profile", says: () => "Set up the productivity profile", href: "/mon-profiles" },
   { step: "program", says: () => "Download the program and install it", href: "/mon-pcs" },
 ];
 

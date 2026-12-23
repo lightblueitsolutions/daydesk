@@ -140,9 +140,11 @@ export function CaptureSettingsPage({ settings, choices, liveSound }: CaptureSet
   );
 }
 
-const OnOff = ({ isOn }: { isOn: boolean }) => <Badge kind={isOn ? "success" : "offline"}>{isOn ? "On" : "Off"}</Badge>;
+export const OnOff = ({ isOn }: { isOn: boolean }) => (
+  <Badge kind={isOn ? "success" : "offline"}>{isOn ? "On" : "Off"}</Badge>
+);
 
-function LiveSound({ isOn }: { isOn: boolean }) {
+export function LiveSound({ isOn }: { isOn: boolean }) {
   const [saving, save] = useSaving();
   const [shown, show] = useOptimistic(isOn);
   return (

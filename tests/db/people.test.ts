@@ -837,6 +837,7 @@ describe("the set-up checklist", () => {
 
   it("ticks each step when it is done, or when someone says so", async () => {
     await start(async (query, a) => {
+      await query("delete from public.productivity_items where entity_id = $1", [a.id]);
       expect(await asked<Steps>(query, a.people.admin, steps)).toEqual({
         locations: true,
         areas: true,

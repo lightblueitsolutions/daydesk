@@ -18,6 +18,8 @@ export const appPages = [
   "/set-roles",
   "/set-terms",
   "/set-teams",
+  "/mon-profiles",
+  "/set-company",
   "/set-security",
   "/set-support",
   "/set-handover",
