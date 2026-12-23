@@ -18,6 +18,7 @@
     "test": "vitest run --project unit",
     "test:db": "vitest run --project db",
     "test:browser": "playwright test --trace off",
+    "test:speed": "playwright test --trace off --config playwright.speed.config.ts",
     "check:secrets": "node scripts/check-secrets.ts"
   },
   "dependencies": {

@@ -498,6 +498,30 @@ describe("an invitation", () => {
     });
   });
 
+  it("makes an address wait after 20 wrong links in 10 minutes, and counts nothing else", async () => {
+    await withCustomer(async (query, a) => {
+      await invite(query, a);
+      const from = (address: string | null, link = token) =>
+        asServer(query, () => call(query, "public.invite_open($1, $2)", [link, address]));
+      const shared = (address: string) =>
+        asServer(query, () => call(query, "public.export_shared($1, $2)", ["0".repeat(64), address]));
+      for (let time = 0; time < 30; time++) expect(await from("203.0.113.7")).toMatchObject({ company: "Customer A" });
+      for (let time = 0; time < 19; time++) expect(await from("203.0.113.7", hash(`guess ${time}`))).toBeNull();
+      expect(await from("203.0.113.7")).toMatchObject({ company: "Customer A" });
+      // A made-up link to a shared report counts as well.
+      expect(await shared("203.0.113.7")).toBeNull();
+      const waits = { wait_seconds: 900 };
+      expect(await from("203.0.113.7", hash("one more"))).toEqual(waits);
+      expect(await from("203.0.113.7")).toEqual(waits);
+      expect(await shared("203.0.113.7")).toEqual(waits);
+      // Others aren't held up, nor is a visitor whose address isn't known.
+      expect(await from("203.0.113.8")).toMatchObject({ company: "Customer A" });
+      expect(await from(null)).toMatchObject({ company: "Customer A" });
+      await query("update app.limits set locked_until = now() - interval '1 second'");
+      expect(await from("203.0.113.7")).toMatchObject({ company: "Customer A" });
+    });
+  });
+
   it("lets the person join once, with the username they choose", async () => {
     await withCustomer(async (query, a) => {
       const person = await invite(query, a);

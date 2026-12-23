@@ -2,6 +2,8 @@ import "server-only";
 
 import { cache } from "react";
 import { asPerson, asServer, run } from "@/lib/database/clients";
+import { visitorAddress } from "@/lib/database/visitor";
+import type { Waits } from "@/modules/sign-in/data";
 import { scoresOnAPage, type Scorecard } from "./pages";
 import type { Answer, Filters, Format, ReportChoices, ReportName } from "./reports";
 import type { SchedulesPage } from "./schedules";
@@ -38,7 +40,8 @@ export const openMade = async (id: string) =>
   run<(Omit<MadeFile, "path"> & { path: string | null }) | null>(await asPerson(), "export_open", { id });
 
 /** The same for the link in an email to someone outside the company. The link is the key, so nobody has to sign in. */
-export const openShared = (token: string) => run<MadeFile | null>(asServer(), "export_shared", { token });
+export const openShared = async (token: string) =>
+  run<MadeFile | Waits | null>(asServer(), "export_shared", { token, from_ip: await visitorAddress() });
 
 export const getSchedules = async () => run<SchedulesPage>(await asPerson(), "schedules_page");
 

@@ -1,0 +1,44 @@
+name: Outside packages
+
+# Whether a package that DayDesk uses has a known weakness: with every change, and each morning for the ones found since.
+on:
+  workflow_call:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  website:
+    name: Website
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 26 }
+      - run: npm audit --audit-level=moderate
+
+  windows:
+    name: Windows program
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with: { global-json-file: windows/global.json }
+      - run: dotnet restore DayDesk.Windows.slnx --locked-mode
+        working-directory: windows
+      - name: Look for known weaknesses
+        shell: pwsh
+        working-directory: windows
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $found = dotnet list DayDesk.Windows.slnx package --vulnerable --include-transitive --format json | Out-String
+          $found
+          $projects = ($found | ConvertFrom-Json).projects
+          if (-not $projects) { throw 'No project was looked at.' }
+          if ($projects | Where-Object { $_.frameworks }) { throw 'A package has a known weakness.' }

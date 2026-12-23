@@ -2,6 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "regions": ["bom1"],
+  "git": {
+    "deploymentEnabled": {
+      "sentry-waits-*": false
+    }
+  },
   "crons": [
     {
       "path": "/api/jobs",
