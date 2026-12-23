@@ -42,7 +42,9 @@ On an employee's own PC the site forgets every account that isn't a chosen work 
 | `accounts` | What to do in each account that is named here. A `fingerprint` that is empty belongs to a work account that hasn't checked in yet; compare its name |
 | `otherAccounts` | What to do in every other account |
 
-For an account: `record` (false: capture nothing there), `mode` (`interactive` shows prompts; `background` shows none, but the program stays listed in Windows and the notice is still shown once) and `privateTime` (whether to offer the Private time button).
+For an account: `record` (false: capture nothing there), `mode` (`interactive` shows prompts; `background` shows none, but the program stays listed in Windows and the notice is still shown once), `privateTime` (whether to offer the Private time button) and `screenshots`.
+
+`screenshots` is how to take them in that account, already worked out from the Capture Settings: `everyMinutes` (1, 2, 5, 10, 15, 20, 30, 45, 60, 90, 120, 150, 180, 210 or 240) and `blur` (true: blur each picture on the PC, before it is kept or sent). It is `null` when screenshots are off, and left out where `record` is false. Either way, take none.
 
 ### Commands in the reply
 

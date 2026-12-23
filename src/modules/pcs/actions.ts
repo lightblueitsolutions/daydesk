@@ -57,7 +57,12 @@ export async function matchAccount(
     `/pc-${account.pc}`,
     "pc_account_match",
     { account_id: account.id, person_id: person || null },
-    { duplicate: { fields: { person: "This person is already tied to another account on this PC." } } },
+    {
+      duplicate: { fields: { person: "This person is already tied to another account on this PC." } },
+      own_monitoring: {
+        fields: { person: "This PC has a capture setting of its own, so someone else has to match you." },
+      },
+    },
   );
   if (!saved.ok) return saved;
   if (saved.answer.warning) return quiet;

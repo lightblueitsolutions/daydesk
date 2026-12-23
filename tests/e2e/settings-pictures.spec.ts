@@ -28,14 +28,16 @@ const looks: Record<string, Look> = {
           "set-support",
           "set-users",
           "set-audit",
+          "mon-capture",
         ];
         for (const entry of document.querySelectorAll<HTMLAnchorElement>(".setitem"))
           if (!built.includes(entry.hash.slice(1))) entry.remove();
         for (const card of document.querySelectorAll(".setcard")) if (!card.querySelector(".setitem")) card.remove();
         const about = (page: string) => document.querySelector(`.setitem[href="#${page}"] p`);
-        const [company, places, teams] = ["set-org", "set-locations", "set-teams"].map(about);
+        const [company, places, teams, capture] = ["set-org", "set-locations", "set-teams", "mon-capture"].map(about);
         company!.textContent = "Name, Organisation ID, GSTIN, sites and handover";
         places!.textContent = "Locations and the areas inside them";
+        capture!.textContent = "How often screenshots are taken, at 4 levels";
         teams!.textContent = "The manager, people and places of each team";
       }),
     parts: { title: ".page-head", cards: ".setgrid" },
@@ -90,6 +92,20 @@ const looks: Record<string, Look> = {
           when.textContent = when.textContent!.replace(/^(\d\d \w+) /, "$1 2026, ");
       }),
     parts: { title: ".page-head", filters: "main .stack > .row", entries: "main .card" },
+  },
+  // A pop-up's look is the same everywhere. The example names nobody, the clipboard and location switches come with M14
+  // and sound with M6, and a setting can be taken away.
+  "mon-capture": {
+    change: (prototype) =>
+      prototype.evaluate(() => {
+        const about = document.querySelector(".page-head .muted")!;
+        about.textContent = about.textContent!.replace("Location", "location");
+        document.querySelector("main .stack .ban.info span")!.textContent =
+          "Example: a person's own setting comes before the one of the PC, their role, their location and the company default.";
+        document.querySelectorAll("main .stack > .card")[1]!.remove();
+      }),
+    parts: { title: ".page-head", example: "main .ban.info", heading: "main .card .ch" },
+    popups: ["Add an override", "Edit", "Remove"],
   },
 };
 

@@ -1,0 +1,191 @@
+"use client";
+
+import { useState } from "react";
+import { usedAs } from "@/modules/pcs/pc";
+import { useTerms } from "@/modules/words/context";
+import type { Words } from "@/modules/words/words";
+import { Button } from "@/ui/button";
+import { FormPopup, SelectField } from "@/ui/form";
+import { Icon } from "@/ui/icon";
+import { Badge, Neutral } from "@/ui/marks";
+import { PageHead, Panel } from "@/ui/page";
+import { Table } from "@/ui/table";
+import { removeCapture, saveCapture } from "./actions";
+import {
+  every,
+  frequencies,
+  nameAmong,
+  type CaptureChoice,
+  type CaptureSetting,
+  type CaptureSettings,
+  type Level,
+  type Use,
+} from "./capture";
+
+const levelWords = ({ location }: Words): Record<Level, string> => ({
+  person: "1 · Person or PC",
+  pc: "1 · Person or PC",
+  role: "2 · Role",
+  location: `3 · ${location.One}`,
+  company: "4 · Company default",
+});
+type Open = { kind: "new" } | { kind: "edit" | "remove"; setting: CaptureSetting };
+
+/** Every setting in the order in which it wins. */
+export function CaptureSettingsPage({ settings, choices }: CaptureSettings) {
+  const terms = useTerms();
+  const { location, team } = terms;
+  const [open, setOpen] = useState<Open>();
+  const close = () => setOpen(undefined);
+  const levels = levelWords(terms);
+  const nameOf = (setting: CaptureSetting) => nameAmong(setting, settings) ?? `${usedAs[setting.target as Use]} PCs`;
+  return (
+    <>
+      <PageHead
+        title="Capture Settings"
+        description={`Order used: person or PC → role → ${location.one} → company default for that PC type. Never by ${team.one}, because people move between ${team.many}.`}
+        actions={
+          choices && (
+            <Button look="main" icon="plus" onClick={() => setOpen({ kind: "new" })}>
+              Add an override
+            </Button>
+          )
+        }
+      />
+      <div className="stack">
+        <div className="ban info">
+          <Icon name="layers" />
+          <span className="sp">
+            {`Example: a person's own setting comes before the one of the PC, their role, their ${location.one} and the company default.`}
+          </span>
+        </div>
+        <Panel title="Settings in order of priority" flush>
+          <Table
+            rows={settings}
+            rowKey={({ level, target }) => level + target}
+            empty="Nothing here yet."
+            columns={[
+              { head: "Level", cell: ({ level }) => levels[level] },
+              { head: "Who or what", cell: nameOf },
+              {
+                head: "Screenshots",
+                cell: ({ minutes, off }) =>
+                  off ? <Badge kind="offline">Screenshots off</Badge> : <span className="mono">{every(minutes)}</span>,
+              },
+              { head: "Blur", cell: ({ blur }) => (blur ? <Neutral>Blur on</Neutral> : "—") },
+              ...(choices
+                ? [
+                    {
+                      head: "",
+                      cell: (setting: CaptureSetting) =>
+                        setting.own ? (
+                          <span className="subtle">Your own</span>
+                        ) : (
+                          <span className="row">
+                            <Button small onClick={() => setOpen({ kind: "edit", setting })}>
+                              Edit
+                            </Button>
+                            {setting.level !== "company" && (
+                              <Button small look="quiet" onClick={() => setOpen({ kind: "remove", setting })}>
+                                Remove
+                              </Button>
+                            )}
+                          </span>
+                        ),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </Panel>
+      </div>
+      {open?.kind === "new" && <NewSetting choices={choices ?? []} onClose={close} />}
+      {open?.kind === "edit" && (
+        <FormPopup
+          title="Edit capture setting"
+          note={nameOf(open.setting)}
+          save={(typed) => {
+            typed.set("level", open.setting.level);
+            typed.set("target", open.setting.target);
+            return saveCapture(typed, false);
+          }}
+          done={saved}
+          onClose={close}
+        >
+          <Shots {...open.setting} />
+        </FormPopup>
+      )}
+      {open?.kind === "remove" && (
+        <FormPopup
+          title={`Remove the setting of ${nameOf(open.setting)}?`}
+          save={() => removeCapture(open.setting.level, open.setting.target)}
+          saveLabel="Remove"
+          done="Removed · reaches PCs within 1 minute"
+          danger
+          onClose={close}
+        >
+          <p>The next setting in the order is used instead.</p>
+        </FormPopup>
+      )}
+    </>
+  );
+}
+
+const saved = "Saved · reaches PCs within 1 minute";
+
+function NewSetting({ choices, onClose }: { choices: CaptureChoice[]; onClose: () => void }) {
+  const { location } = useTerms();
+  const [group, setGroup] = useState("person");
+  const inGroup = choices.filter(({ level }) => (level === "pc" ? "person" : level) === group);
+  // People first, then PCs.
+  const options = [
+    ...inGroup.filter(({ level }) => level !== "pc"),
+    ...inGroup.filter(({ level }) => level === "pc"),
+  ].map((choice) => ({ value: `${choice.level}:${choice.target}`, label: nameAmong(choice, inGroup)! }));
+  return (
+    <FormPopup
+      title="Add an override"
+      save={async (typed) => {
+        const [level, target] = String(typed.get("who") ?? "").split(":");
+        if (!level || !target) return { ok: false, fields: { who: "Everyone and everything here has a setting." } };
+        typed.set("level", level);
+        typed.set("target", target);
+        return saveCapture(typed, true);
+      }}
+      done={saved}
+      onClose={onClose}
+    >
+      <SelectField
+        name="group"
+        label="Level"
+        options={[
+          { value: "person", label: "Person or PC" },
+          { value: "role", label: "Role" },
+          { value: "location", label: location.One },
+        ]}
+        value={group}
+        onChange={(event) => setGroup(event.target.value)}
+      />
+      <SelectField key={group} name="who" label="Who or what" options={options} />
+      <Shots minutes={10} blur={false} off={false} />
+    </FormPopup>
+  );
+}
+
+const Shots = ({ minutes, blur, off }: Pick<CaptureSetting, "minutes" | "blur" | "off">) => (
+  <>
+    <SelectField
+      name="minutes"
+      label="Screenshot frequency"
+      hint="From 1 minute to 4 hours. Each screen is captured separately."
+      options={frequencies.map((step) => ({ value: String(step), label: every(step) }))}
+      defaultValue={minutes}
+    />
+    <label className="row small" style={{ marginBottom: 8 }}>
+      <input type="checkbox" name="blur" defaultChecked={blur} /> Blur screenshots
+    </label>
+    <label className="row small">
+      <input type="checkbox" name="off" defaultChecked={off} /> Screenshots off
+    </label>
+  </>
+);

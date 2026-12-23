@@ -1,4 +1,5 @@
 import { count } from "@/lib/formats";
+import type { PcShots } from "@/modules/capture/capture";
 import type { Mark } from "@/ui/marks";
 
 type Mode = "background" | "interactive";
@@ -60,6 +61,8 @@ export type PcPage = Pc & {
   noticeAt: string | null;
   accounts: Account[];
   hardware: Hardware | null;
+  /** Empty until the PC is set up, when its person isn't monitored, and for people who may not see the settings. */
+  screenshots: PcShots | null;
 };
 
 /** One page of the list. A location's count is of all its PCs that the filter lets through. */

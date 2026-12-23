@@ -7,9 +7,10 @@ const desktop = { width: 1280, height: 1800 };
 const phone = { width: 360, height: 740 };
 
 /**
- * The prototype without what later milestones add: the download, screenshots (M5), the offline store and the promise to
+ * The prototype without what later milestones add: the download, the offline store and the promise to
  * keep 7 days on the PC (M6), networks and captures. A PC that isn't set up has no use, owner or person yet. With what
- * the prototype doesn't have: the monitoring notice, which 06-build-plan.md M2 asks for.
+ * the prototype doesn't have: the monitoring notice, which 06-build-plan.md M2 asks for. Its Screenshots line contradicts
+ * its own Capture Settings page, which is right.
  */
 async function openPrototypePage(browser: Browser, address: string, options: { theme: Theme; state?: string }) {
   const page = await openPrototype(browser, address, { ...options, viewport: desktop });
@@ -25,7 +26,14 @@ async function openPrototypePage(browser: Browser, address: string, options: { t
 
     const facts = new Map(all(".kv dt").map((name) => [name.textContent!, name]));
     const set = (name: string, value: string) => (facts.get(name)!.nextElementSibling!.innerHTML = value);
-    for (const name of ["Offline store", "Screenshots"]) {
+    const shots = facts.get("Screenshots")?.nextElementSibling;
+    const place = facts.get("Location")?.nextElementSibling?.textContent;
+    if (shots?.textContent === "10 min (company default)")
+      shots.textContent = place === "Mumbai Branch" ? "10 min, blurred (Mumbai Branch)" : "5 min (company default)";
+    if (shots && facts.get("PC use")!.nextElementSibling!.textContent === "Multi-user")
+      shots.textContent = "Per account";
+    if (shots && place === "Warehouse") shots.textContent = "15 min (Warehouse)";
+    for (const name of ["Offline store", ...(location.hash === "#pc-PC-028" ? ["Screenshots"] : [])]) {
       facts.get(name)?.nextElementSibling?.remove();
       facts.get(name)?.remove();
     }

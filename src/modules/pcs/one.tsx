@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { count } from "@/lib/formats";
+import { shotsWords } from "@/modules/capture/capture";
 import { useTerms } from "@/modules/words/context";
 import type { Words } from "@/modules/words/words";
 import { Icon, type IconName } from "@/ui/icon";
@@ -189,6 +190,7 @@ function setUp(pc: PcPage, when: When, { location, area }: Words): Fact[] {
         ],
     ["Mode", use === "shared" ? "Behaves like Background" : use === "multi_user" ? "Per account" : (mode ?? "—")],
     ["Notice", noticeOf(pc, when)],
+    ...(pc.screenshots ? [["Screenshots", shotsWords(pc.screenshots, use, pc.location)] as Fact] : []),
   ];
 }
 
