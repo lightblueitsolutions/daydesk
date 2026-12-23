@@ -75,6 +75,8 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 | 24 December 2026 | 0.1.5 | Key presses: 804 in 7 minutes, in line with the text that was entered. An exact count of 1,000 is still to be done. |
 | 24 December 2026 | 0.1.5 | Live view: moving video on another computer, and it ended when the viewer closed it. |
 | 24 December 2026 | 0.1.5 | A rule that blocks a website: DayDesk's page showed within 40 seconds of saving the rule, with one alert. Switched off, the site opened again within about a minute. |
+| 24 December 2026 | 0.1.5 | A rule that warns: its window showed after the minute that the rule gives, with one alert. "This is for work" is still to be tried. |
+| 24 December 2026 | 0.1.5 | The question after a pause: asked when the person was back, and the answer is on the site under the right person. |
 
 ## Still to be tested on a real PC
 
@@ -140,7 +142,7 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 - M14: a scan from Windows Scan and from a scanner maker's own app shows with the scanner, the app and the file's name. Saving an ordinary PDF or picture from Word, a browser or a photo program is never taken for a scan.
 - M14: with clipboard logging off nothing is logged; on, copied text shows with at most 1,000 characters and a picture only as "Image copied". Nothing that a password manager copies is logged.
 - M14: joining another Wi-Fi network, a cable, and two minutes without internet show on Network.
-- M14: three wrong passwords at the Windows sign-in within 10 minutes raise an alert on a Personal and a Multi-user PC, and nothing on a Shared PC. What is typed as an unknown name is never sent.
+- M14: three wrong passwords at the Windows sign-in within 10 minutes raise an alert on a Personal and a Multi-user PC, and nothing on a Shared PC. An hour of browsing in Chrome, with many new tabs, raises none: 0.1.5 took the browser's own tries for a person's. What is typed as an unknown name is never sent.
 - M14: location snapshots name the right town for an office line and for a phone's hotspot.
 - M14: the monitoring notice names printing, scans, USB, copied text, the network, about where the PC is and failed sign-ins, before any of it is recorded.
 - M14: the Private time button pauses every kind of capture at once. It stays on after the limit, after a lock and after a restart, until the person ends it.

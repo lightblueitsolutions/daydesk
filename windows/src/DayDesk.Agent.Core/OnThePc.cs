@@ -42,9 +42,9 @@ public static class PrivateWords
 
 /// <summary>
 /// What Windows' own security log says about someone who failed to sign in (its event 4625). Type is the way of
-/// signing in, and Status and SubStatus are Windows' reasons.
+/// signing in, Status and SubStatus are Windows' reasons, and Program is the file of the program that asked.
 /// </summary>
-public sealed record SignInFailure(int Type, string? Name, uint Status, uint SubStatus)
+public sealed record SignInFailure(int Type, string? Name, uint Status, uint SubStatus, string? Program)
 {
     private const int AtTheScreen = 2;
     private const int Unlocking = 7;
@@ -67,8 +67,15 @@ public sealed record SignInFailure(int Type, string? Name, uint Status, uint Sub
         0xC000015B, // may not sign in in this way
     ];
 
-    /// <summary>Someone at this PC, not another program or PC.</summary>
-    public bool IsByPerson => Type is AtTheScreen or Unlocking or ByRemoteDesktop or AtTheScreenOffline or UnlockingOffline;
+    /// <summary>
+    /// Someone at this PC, not another program or PC. Browsers try the account with an empty password by themselves, in
+    /// the same way as someone at the screen, so only Windows' own programs count, and a try that names no program.
+    /// </summary>
+    public bool IsByPerson(string windowsPrograms) => IsAtThisPc
+        && (string.IsNullOrWhiteSpace(Program) || Program == "-"
+            || Program.StartsWith(windowsPrograms.TrimEnd('\\') + '\\', StringComparison.OrdinalIgnoreCase));
+
+    private bool IsAtThisPc => Type is AtTheScreen or Unlocking or ByRemoteDesktop or AtTheScreenOffline or UnlockingOffline;
 
     /// <summary>People type passwords into the name's box, so an unknown name is never kept.</summary>
     public string? KnownName => OfKnownAccounts.Contains(SubStatus != 0 ? SubStatus : Status) && !string.IsNullOrWhiteSpace(Name) && Name != "-" ? Name.Trim() : null;

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using DayDesk.Agent.Core;
 using DayDesk.Agent.Helper;
@@ -228,9 +229,11 @@ public sealed partial class OnThePcWindowsTests
             Assert.Null(watch.Problem);
             Assert.Equal(3u, AuditPolicy.Now());
             Thread.Sleep(1000);
+            // This test's own program isn't part of Windows, as a browser isn't: Windows writes its try down, and nobody hears it.
             Assert.False(LogonUser(Environment.UserName, ".", "not the password", 2, 0, out _));
+            FailByWindows(Environment.UserName);
             Wait(() => heard.Count >= 1);
-            Assert.False(LogonUser("MyPassword1", ".", "not the password", 2, 0, out _));
+            FailByWindows("MyPassword1");
             Wait(() => heard.Count >= 2);
             Assert.Equal([Environment.UserName, null], heard.Select(h => h.KnownName));
             Assert.Null(watch.Problem);
@@ -260,6 +263,17 @@ public sealed partial class OnThePcWindowsTests
         }
 
         Assert.True(isIt());
+    }
+
+    /// <summary>The same try by a program of Windows itself.</summary>
+    private static void FailByWindows(string name)
+    {
+        const string how = "[DllImport(\"advapi32.dll\", CharSet = CharSet.Unicode)] public static extern bool LogonUser(string n, string d, string p, int t, int v, out System.IntPtr k);";
+        var script = $"$a = Add-Type -Name A -Namespace T -PassThru -MemberDefinition '{how}'; $k = [IntPtr]::Zero; if ($a::LogonUser('{name}', '.', 'not the password', 2, 0, [ref] $k)) {{ exit 1 }}";
+        var shell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+        using var run = Process.Start(new ProcessStartInfo(shell, ["-NoProfile", "-EncodedCommand", Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script))]) { CreateNoWindow = true })!;
+        run.WaitForExit();
+        Assert.Equal(0, run.ExitCode);
     }
 
     [LibraryImport("user32.dll")]
