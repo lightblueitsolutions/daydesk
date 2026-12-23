@@ -33,6 +33,8 @@ export type Summary = {
     day: Figures | null;
     /** A letter for each 10 minutes of the day. */
     marks: string | null;
+    /** The minute of the clock at which the day began for this person. */
+    begins: number;
   }[];
   late_or_missing: {
     number: string;

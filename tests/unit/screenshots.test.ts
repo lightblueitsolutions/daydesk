@@ -54,6 +54,10 @@ describe("the words on Screenshots", () => {
     // A PC that was only locked at night doesn't count, unless that hour is open.
     expect(hoursShown(hours([2, 0], [10, 1]), 10)).toEqual({ from: 7, to: 18 });
     expect(hoursShown(hours([2, 0]), 2)).toEqual({ from: 0, to: 23 });
+    // The day began at 02:00, or in the afternoon for someone who works at night.
+    expect(hoursShown(hours([0, 1], [10, 1]), 10, 90)).toEqual({ from: 2, to: 25 });
+    expect(hoursShown(hours([10, 1]), 10, 90)).toEqual({ from: 7, to: 18 });
+    expect(hoursShown(hours([8, 1], [16, 1]), 16, 840)).toEqual({ from: 14, to: 37 });
     expect(hourSpan(9)).toBe("09:00–10:00");
   });
 });

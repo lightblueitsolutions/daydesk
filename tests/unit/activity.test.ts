@@ -6,7 +6,9 @@ import {
   dateIn,
   dayLabel,
   daysToChoose,
+  columnHours,
   hoursShown,
+  placeOf,
   known,
   nameAmong,
   productiveShare,
@@ -86,17 +88,43 @@ describe("the day", () => {
   });
 });
 
+const workingDay = { from: 7 * 60, to: 23 * 60 };
 it("the bar runs from 07:00 to 23:00, and over the whole day for someone who worked outside that", () => {
   const at = (minute: number): Slot => ({ minute, kind: "neutral", pc: "PC-001" });
-  expect(hoursShown([])).toMatchObject({ from: 7, to: 23 });
-  expect(hoursShown([at(7 * 60), at(22 * 60 + 50)])).toMatchObject({ from: 7, to: 23 });
-  expect(hoursShown([at(6 * 60 + 50)])).toMatchObject({ from: 0, to: 24 });
-  expect(hoursShown([at(23 * 60)])).toMatchObject({ from: 0, to: 24 });
-  expect(hoursShown([at(9 * 60)], [{ minute: 380, words: "Tampering" }])).toMatchObject({ from: 0, to: 24 });
-  expect(hoursShown([at(9 * 60)], [{ minute: 560, words: "Tampering" }])).toMatchObject({ from: 7, to: 23 });
+  expect(hoursShown([])).toMatchObject(workingDay);
+  expect(hoursShown([at(7 * 60), at(22 * 60 + 50)])).toMatchObject(workingDay);
+  expect(hoursShown([at(6 * 60 + 50)])).toMatchObject({ from: 0, to: 1440 });
+  expect(hoursShown([at(23 * 60)])).toMatchObject({ from: 0, to: 1440 });
+  expect(hoursShown([at(9 * 60)], [{ minute: 380, words: "Tampering" }])).toMatchObject({ from: 0, to: 1440 });
+  expect(hoursShown([at(9 * 60)], [{ minute: 560, words: "Tampering" }])).toMatchObject(workingDay);
   // A PC that was only left on overnight.
-  for (const kind of ["locked", "idle"] as const)
-    expect(hoursShown([{ ...at(0), kind }])).toMatchObject({ from: 7, to: 23 });
+  for (const kind of ["locked", "idle"] as const) expect(hoursShown([{ ...at(0), kind }])).toMatchObject(workingDay);
+});
+
+it("the bar begins where the person's day does, so work after midnight stands at its end", () => {
+  const at = (minute: number): Slot => ({ minute, kind: "neutral", pc: "PC-001" });
+  const late = [at(10 * 60), at(20)];
+  expect(hoursShown(late, [], 120)).toEqual({
+    from: 120,
+    to: 1560,
+    axis: ["02:00", "08:00", "14:00", "20:00", "02:00"],
+  });
+  expect(hoursShown(late, [], 0).axis).toEqual(["00:00", "06:00", "12:00", "18:00", "24:00"]);
+  // The evening of someone who works at night comes before their morning, also when both are within 07:00 to 23:00.
+  expect(hoursShown([at(22 * 60), at(7 * 60)], [], 840)).toMatchObject({ from: 840, to: 2280 });
+  expect(hoursShown([at(9 * 60)], [], 120)).toMatchObject(workingDay);
+  expect(hoursShown([at(9 * 60)], [], 1380)).toMatchObject(workingDay);
+  expect([placeOf(10 * 60, 120), placeOf(20, 120), placeOf(120, 120), placeOf(20, 0)]).toEqual([480, 1340, 0, 20]);
+  // Half of the shifts give a start at half past, and some an odd minute. The bar has pieces of 10 minutes.
+  expect(hoursShown(late, [], 97)).toEqual({
+    from: 90,
+    to: 1530,
+    axis: ["01:30", "07:30", "13:30", "19:30", "01:30"],
+  });
+  // An hour has one column, and the one in which a day ends and begins stands at the end.
+  expect(columnHours(hoursShown(late, [], 90))).toEqual([...Array.from({ length: 22 }, (_, n) => n + 2), 0, 1]);
+  expect(columnHours(hoursShown(late, [], 0))).toEqual(Array.from({ length: 24 }, (_, n) => n));
+  expect(columnHours(hoursShown([]))).toEqual(Array.from({ length: 17 }, (_, n) => n + 7));
 });
 
 it("a first name stands for a person on the bars, unless two of them share it", () => {

@@ -337,6 +337,20 @@ describe("a day's screenshots", () => {
     });
   });
 
+  it("open at the first hour of that day, not at the one after midnight that ends it", async () => {
+    await withCustomer(async (query, a) => {
+      await query("delete from public.shifts where entity_id = $1", [a.id]);
+      await query(
+        "insert into public.shifts (entity_id, team_id, name, starts, ends) values ($1, $2, 'General', '09:30', '18:30')",
+        [a.id, a.teams.desk],
+      );
+      await take(query, "employee", { at: at("10:05", dayBefore(2)) });
+      await take(query, "employee", { at: at("00:30", dayBefore(1)) });
+      const day = (await dayOf(query, a.people.owner, await numberOf(query, a.people.employee), dayBefore(2)))!;
+      expect([day.hour, day.hours.map(({ hour }) => hour)]).toEqual([10, [10, 0]]);
+    });
+  });
+
   it("say where one was due while the screen was locked", async () => {
     await withCustomer(async (query, a) => {
       await upload(query, "employee", {

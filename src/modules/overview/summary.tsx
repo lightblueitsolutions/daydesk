@@ -173,7 +173,7 @@ export function SummaryPage({ summary, day, today, team, page, mayDownload, chil
                       head: "Day",
                       cell: (row) => (
                         <div style={{ minWidth: 180 }}>
-                          <DayBar slots={slotsOf(row.marks)} label={barWords(row.day, label)} />
+                          <DayBar slots={slotsOf(row.marks)} begins={row.begins} label={barWords(row.day, label)} />
                         </div>
                       ),
                     },

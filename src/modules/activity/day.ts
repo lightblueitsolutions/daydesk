@@ -56,6 +56,10 @@ export type DayMark = { minute: number; words: string };
 export type PersonDay = Omit<Listed, "pcs" | "now"> & {
   teams: string[];
   time_zone: string;
+  /** The minute of the clock at which this day began for the person. What they did before it stands at the day's end. */
+  begins: number;
+  from_at: string;
+  to_at: string;
   /** Minutes of Private time that the company allows in a day. */
   private_limit: number;
   slots: Slot[];
@@ -177,13 +181,32 @@ export const clockIn = (moment: string, timeZone: string) =>
     new Date(moment),
   );
 
-/** From 07:00 to 23:00, or the whole day for someone who did anything outside that. A PC left on isn't that. */
-export const hoursShown = (slots: Slot[], marks: DayMark[] = []) =>
-  [...slots.filter(({ kind }) => kind !== "locked" && kind !== "idle"), ...marks].some(
-    ({ minute }) => minute < 7 * 60 || minute >= 23 * 60,
-  )
-    ? { from: 0, to: 24, axis: ["00:00", "06:00", "12:00", "18:00", "24:00"] }
-    : { from: 7, to: 23, axis: ["07:00", "10:00", "13:00", "16:00", "19:00", "23:00"] };
+/** How many minutes after the beginning of a day, for a minute of the clock. */
+export const placeOf = (minute: number, begins: number) => (minute - begins + 1440) % 1440;
+
+/**
+ * From 07:00 to 23:00, or the whole day for someone who did anything outside that. A PC left on isn't that. The whole day
+ * runs from the minute at which it began for the person, so `to` can be 1560 for 2 in the night.
+ */
+export const hoursShown = (slots: Slot[], marks: DayMark[] = [], begins = 0) => {
+  const isWhole =
+    (begins > 7 * 60 && begins < 23 * 60) ||
+    [...slots.filter(({ kind }) => kind !== "locked" && kind !== "idle"), ...marks].some(
+      ({ minute }) => minute < 7 * 60 || minute >= 23 * 60,
+    );
+  if (!isWhole) return { from: 7 * 60, to: 23 * 60, axis: ["07:00", "10:00", "13:00", "16:00", "19:00", "23:00"] };
+  const from = Math.floor(begins / 10) * 10;
+  return {
+    from,
+    to: from + 1440,
+    axis: [0, 6, 12, 18, 24].map((after) => clock(from ? (from + after * 60) % 1440 : after * 60)),
+  };
+};
+
+/** The hours that have a column. The one in which a day ends and begins stands at its end. */
+export const columnHours = ({ from, to }: { from: number; to: number }) =>
+  // The column of 23:00 has its place too, as in the bar's last label.
+  Array.from({ length: Math.min(24, (to - from) / 60 + 1) }, (_, n) => (Math.ceil(from / 60) + n) % 24);
 
 /** The list, on the day that the person's page shows. */
 export const backToPeople = (day?: string) => ({
