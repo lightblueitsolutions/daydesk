@@ -66,6 +66,15 @@ const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: 
     const alert = facts as unknown as AlertFacts;
     return [alertTitle(alert, words), alertText(alert, words)];
   },
+  rule_fired: (facts, { words }) => {
+    const alert = facts as unknown as AlertFacts;
+    const where = alert.who && alert.pc ? ` on ${alert.pc}` : "";
+    return [alertTitle(alert, words), `${alertText(alert, words)}${where}`];
+  },
+  rule_reminder: (facts, { words }) => [
+    "A reminder from your company",
+    `${nameOf(facts as unknown as AlertFacts, words)} · please keep to the work policy on this PC`,
+  ],
   my_alert: (facts, { words }) => {
     const alert = facts as unknown as AlertFacts;
     return [`Your alert: ${nameOf(alert, words)}`, alertText(alert, words)];

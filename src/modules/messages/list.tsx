@@ -16,7 +16,16 @@ import { Table } from "@/ui/table";
 import { TabBar } from "@/ui/tabs";
 import { switchChannel } from "./actions";
 import type { Delivery, MessagesPage } from "./data";
-import { channelNames, channels, messageEvents, type Channel, type EventType } from "./events";
+import {
+  channelNames,
+  channelOf,
+  channels,
+  messageEvents,
+  messageNames,
+  ruleEvent,
+  type Channel,
+  type EventType,
+} from "./events";
 import { listed, reasonWords, type TemplateTab } from "./wording";
 
 const address = (tab: TemplateTab) => (tab === "messages" ? "/set-templates" : `/set-templates?tab=${tab}`);
@@ -63,6 +72,7 @@ export function TemplateTabs(props: {
 type Shown = "all" | EventType;
 const filters: [Shown, string][] = [
   ["all", "All"],
+  ["Rules", "From rules"],
   ["Monitoring", "Monitoring"],
   ["Work", "Work"],
   ["People", "People"],
@@ -74,7 +84,9 @@ export function MessageList({ page }: { page: MessagesPage }) {
   const [shown, setShown] = useState<Shown>("all");
   const [sought, setSought] = useState("");
   const settings = new Map(page.events.map((event) => [event.key, event]));
-  const rows = messageEvents(words).filter(
+  // A rule stands below the events, the newest first.
+  const rules = page.events.flatMap(({ key, name }) => (name ? [ruleEvent({ key, name })] : []));
+  const rows = [...messageEvents(words), ...rules].filter(
     ({ type, name, key }) =>
       settings.has(key) &&
       (shown === "all" || type === shown) &&
@@ -114,24 +126,27 @@ export function MessageList({ page }: { page: MessagesPage }) {
               wrap: true,
               cell: ({ name, key }) => (
                 <>
-                  <b>{name}</b>
+                  <b>{name}</b> {settings.get(key)!.is_new && <Badge kind="warning">New</Badge>}
                   <br />
                   <span className="mono small muted">{key}</span>
                 </>
               ),
             },
-            { head: "Type", cell: ({ type }) => <Tag>{type}</Tag> },
+            { head: "Type", cell: ({ type }) => <Tag>{type === "Rules" ? "From a rule" : type}</Tag> },
             {
               head: "Channels on",
-              cell: ({ key, locked }) => {
+              cell: ({ key, locked, channels }) => {
                 const on = channels.filter(
                   (channel) =>
-                    settings.get(key)!.on[channel] && (page.channels[channel] || (locked && channel === "email")),
+                    settings.get(key)!.on[channel] &&
+                    (page.channels[channelOf(channel)] || (locked && channel === "email")),
                 );
                 return on.length ? (
                   <span className="row" style={{ gap: 4 }}>
                     {on.map((channel) => (
-                      <Tag key={channel}>{channelNames[channel]}</Tag>
+                      <Tag key={channel}>
+                        {channel === "push_employee" ? "Push to employee" : messageNames[channel]}
+                      </Tag>
                     ))}
                   </span>
                 ) : (
@@ -151,7 +166,10 @@ export function MessageList({ page }: { page: MessagesPage }) {
           ]}
         />
       </Panel>
-      <p className="note">In-app notifications always go out and can&apos;t be switched off.</p>
+      <p className="note">
+        In-app notifications always go out and can&apos;t be switched off. A rule that notifies someone appears here by
+        itself as soon as it is saved, marked New until its wording is saved once.
+      </p>
     </div>
   );
 }
@@ -278,6 +296,7 @@ const shortNames: Record<Channel, string> = { push: "Push", email: "Email", sms:
 
 function Result({ result, reason, channel }: Delivery) {
   if (result === "sent") return <Badge kind="success">Sent</Badge>;
+  if (result === "skipped") return <Neutral>Skipped: Background mode</Neutral>;
   if (result === "not_allowed" && channel === "push") return <Badge kind="warning">Not allowed in browser yet</Badge>;
   const why = reasonWords(reason, channel);
   return (
@@ -308,7 +327,19 @@ export function DeliveryLog(props: {
           empty="Nothing here yet."
           columns={[
             { head: "When", cell: ({ at }) => <span className="mono">{shortMomentOf(at, timeZone)}</span> },
-            { head: "Event", cell: ({ event }) => <span className="mono small">{event}</span> },
+            {
+              head: "Event",
+              cell: ({ event, name }) => (
+                <>
+                  <span className="mono small">{event}</span>
+                  {name && (
+                    <div className="small muted" style={{ whiteSpace: "normal", minWidth: 160 }}>
+                      {name}
+                    </div>
+                  )}
+                </>
+              ),
+            },
             { head: "Channel", cell: ({ channel }) => shortNames[channel] },
             { head: "To", cell: ({ to }) => to ?? "—" },
             { head: "Result", cell: Result },

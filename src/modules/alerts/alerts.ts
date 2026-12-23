@@ -1,5 +1,6 @@
 import { momentOf, timeOf } from "@/lib/dates";
 import { count } from "@/lib/formats";
+import { firedWords } from "@/modules/rules/rules";
 import { ownWords, type OwnWord, type Words } from "@/modules/words/words";
 import { minutesToHours } from "@/modules/work/work";
 import type { IconName } from "@/ui/icon";
@@ -17,7 +18,7 @@ export type AlertFacts = {
   pc?: string;
   task?: string;
   project?: string;
-  detail?: Record<string, string | number>;
+  detail?: Record<string, string | number | boolean>;
 };
 
 const names: Record<string, (words: Words, limit?: number) => string> = {
@@ -34,14 +35,17 @@ const names: Record<string, (words: Words, limit?: number) => string> = {
   over_estimate: ({ task }) => `${task.One} over estimate`,
   over_budget: () => "Over budget",
   seat_waiting: () => "Waiting for seat",
+  rule: () => "Rule",
 };
 /** `limit` is the one the alert had, or its rule has now. */
 export const alertName = (type: string, words: Words, limit?: number | null) =>
   names[type]?.(words, limit ?? undefined) ?? "Alert";
 
-/** Its name with the limit that it had. */
-export const nameOf = ({ type, detail }: AlertFacts, words: Words) =>
-  alertName(type, words, detail?.limit === undefined ? undefined : Number(detail.limit));
+/** Its name with the limit that it had. The alert of a rule has the name of the rule. */
+export const nameOf = ({ type, detail }: { type: string; detail?: AlertFacts["detail"] | null }, words: Words) =>
+  detail?.rule
+    ? String(detail.rule)
+    : alertName(type, words, detail?.limit === undefined ? undefined : Number(detail.limit));
 
 const urgent = ["failed_signins", "tamper", "pc_silent", "uninstall"];
 /** Something may be wrong with a PC. The rest is about somebody's day. */
@@ -78,6 +82,10 @@ const texts: Record<string, (alert: AlertFacts & { zone: string }, words: Words)
     return `${name} has used ${used} of its ${by === "money" ? "money" : "hours"}`;
   },
   seat_waiting: ({ pc }) => `${pc} waits for a seat and records nothing`,
+  rule: (alert) => {
+    const words = firedWords(alert);
+    return `${words[0]!.toUpperCase()}${words.slice(1)}${alert.count! > 1 ? ` ·${times(alert.count)}` : ""}`;
+  },
 };
 
 /** What happened, in one line without a full stop. */
@@ -152,6 +160,8 @@ export type Dispute = {
   number: string;
   who: string;
   type: string;
+  /** Names the rule that raised it. */
+  detail?: AlertFacts["detail"] | null;
   comment: string;
   state: DisputeState;
 };

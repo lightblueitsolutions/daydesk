@@ -55,6 +55,7 @@ test.describe("Settings", () => {
       "Security and Sign-in",
       "Notifications",
       "Capture Settings",
+      "Rules",
       "Alert Rules",
       "Shifts and Breaks",
       "Audit Trail",
@@ -71,6 +72,7 @@ test.describe("Settings", () => {
       "Security and Sign-in",
       "Notifications",
       "Capture Settings",
+      "Rules",
       "Alert Rules",
       "Shifts and Breaks",
     ]);
@@ -85,6 +87,7 @@ test.describe("Settings", () => {
       "Productivity Profiles",
       "Fields, Task Types and Skills",
       "Capture Settings",
+      "Rules",
       "Alert Rules",
       "Shifts and Breaks",
     ]);
@@ -106,6 +109,7 @@ test.describe("Settings", () => {
       "/set-teams",
       "/mon-profiles",
       "/mon-capture",
+      "/mon-rules",
       "/mon-alertrules",
       "/mon-shifts",
     ]) {

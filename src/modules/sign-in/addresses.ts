@@ -41,6 +41,7 @@ export const appPages = [
   "/set-import",
   "/set-audit",
   "/mon-capture",
+  "/mon-rules",
   "/mon-alertrules",
   "/mon-shifts",
   "/work-home",
@@ -76,6 +77,7 @@ export const recordPages = {
   "/report-": "/report/",
   "/rep-file-": "/rep-file/",
   "/tpl-": "/tpl/",
+  "/rule-": "/rule/",
 } as const;
 
 /** Says how the sign-in went, until the next page has shown it. */

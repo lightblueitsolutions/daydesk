@@ -3,11 +3,12 @@ import type { Email } from "@/lib/email";
 import { count, day, duration, money } from "@/lib/formats";
 import { alertText, nameOf, type AlertFacts } from "@/modules/alerts/alerts";
 import { reportTitle } from "@/modules/reports/reports";
+import { firedWords } from "@/modules/rules/rules";
 import { siteAddress } from "@/modules/sign-in/addresses";
 import { ownWords, type OwnWord, type Words } from "@/modules/words/words";
 import { weekWords } from "@/modules/work/reconcile";
 import { minutesToHours } from "@/modules/work/work";
-import { letter, messageEvents, type Channel, type Wording } from "./events";
+import { letter, messageEvents, ruleWording, type Channel, type Wording } from "./events";
 import { payBy, seatWords, type LateInvoice, type Seats } from "./facts";
 import { fill, type Values } from "./wording";
 
@@ -45,6 +46,30 @@ const tell = <Facts>(teller: (facts: Facts, told: Told) => Values) => teller as 
 
 const named = ({ code, title }: { code: string; title: string | null }) => [code, title].filter(Boolean).join(" ");
 
+type RuleFired = AlertFacts & {
+  display_name?: string;
+  employee_id?: string;
+  manager?: string;
+  location?: string;
+  area?: string;
+};
+const aboutRule = tell((fired: RuleFired, { words, zone }) => {
+  const who = fired.who ?? "Someone";
+  return {
+    rule_name: nameOf(fired, words),
+    employee_name: who,
+    display_name: [fired.display_name ?? who, fired.employee_id].filter(Boolean).join(" · "),
+    employee_id: fired.employee_id ?? "",
+    manager_name: fired.manager ?? "",
+    pc_name: fired.pc ?? "",
+    location_name: fired.location ?? "",
+    area_name: fired.area ?? "",
+    what_happened: firedWords(fired),
+    date: dayOf(fired.at, zone),
+    time: timeOf(fired.at, zone),
+  };
+});
+
 const values: Record<string, Teller> = {
   two_factor_required: tell(({ from }: { from: string }, { zone }) => ({ last_day: dayOf(from, zone) })),
   alert_raised: tell((alert: AlertFacts, { words, zone }) => ({
@@ -61,6 +86,8 @@ const values: Record<string, Teller> = {
     decision: alert.state,
     reply: `${alertText(alert, words)}.`,
   })),
+  rule_fired: aboutRule,
+  rule_reminder: aboutRule,
   alerts_digest: tell(({ count: all, alerts }: { count: number; alerts: AlertFacts[] }, { words, zone }) => ({
     alerts_count: count(all, "alert"),
     alert_list: [
@@ -169,16 +196,23 @@ export function linkTo(path: string, origin: string) {
 /** A company's words, or DayDesk's, with everything filled in. */
 export function written(wording: Wording, values: Values): Wording {
   // Hello, without a name, to an address outside the company.
-  const body = values.user_name ? wording.body : wording.body.replace(/ \{\{\s*user_name\s*\}\}/g, "");
+  const named = values.user_name ? wording.body : wording.body.replace(/ \{\{\s*user_name\s*\}\}/g, "");
+  // Not every company gives its people an employee ID.
+  const body = values.employee_id ? named : named.replace(/ \(\{\{\s*employee_id\s*\}\}\)/g, "");
   return { title: fill(wording.title, values).replace(/\s*[\r\n]+\s*/g, " "), body: fill(body, values) };
 }
 
 function write(waiting: Waiting, origin: string) {
   const words = ownWords(waiting.words);
   const { company, zone, at } = waiting;
-  const event = messageEvents(words).find(({ key }) => key === waiting.message);
   const teller = values[waiting.event];
-  const wording = waiting.wording ?? event?.wording[waiting.channel];
+  const standard =
+    waiting.message === "rule.reminder"
+      ? ruleWording.push_employee
+      : waiting.message === "rule.fired"
+        ? ruleWording[waiting.channel]
+        : messageEvents(words).find(({ key }) => key === waiting.message)?.wording[waiting.channel];
+  const wording = waiting.wording ?? standard;
   if (!teller || !wording) throw new Error(`No words for the message ${waiting.event}`);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Date(at));
   return written(wording, {

@@ -2,7 +2,7 @@
 
 import { change } from "@/modules/settings/server";
 import type { SaveResult } from "@/ui/form";
-import { channels, type Channel, type Wording } from "./events";
+import { messageNames, type Channel, type Message, type Wording } from "./events";
 
 const list = "/set-templates";
 const notifications = "/set-notifications";
@@ -12,15 +12,21 @@ export const switchChannel = async (channel: Channel, is_on: boolean): Promise<S
 
 /** What a company typed for one event. `null` goes back to DayDesk's own words. */
 export type Typed = {
-  wording: Partial<Record<Channel, (Wording & { dlt_id?: string }) | null>>;
-  is_on: Partial<Record<Channel, boolean>>;
+  wording: Partial<Record<Message, (Wording & { dlt_id?: string }) | null>>;
+  is_on: Partial<Record<Message, boolean>>;
 };
 export async function saveWording(event: string, { wording, is_on }: Typed): Promise<SaveResult> {
-  const known = channels.flatMap((channel) =>
+  const names = {
+    ...messageNames,
+    push: "push notification",
+    email: "email",
+    push_employee: "push notification to the employee",
+  };
+  const known = Object.entries(names).flatMap(([channel, name]) =>
     ["title", "body", "dlt_id"].map((box) => [
       `invalid: ${channel}.${box}`,
       {
-        problem: `The ${channel === "email" ? "email" : channel === "push" ? "push notification" : "SMS"} is empty or too long.`,
+        problem: `The ${name} is empty or too long.`,
       },
     ]),
   );

@@ -493,6 +493,26 @@ export async function createCustomer(query: Query, name: string, orgId: string):
      values ($1, now() - interval '9 days', 'task.assigned', 'push', $2, 'not_allowed')`,
     [id, people.employee.id],
   );
+  const scope = await one("insert into public.scope_sets (entity_id) values ($1) returning id", [id]);
+  await query(
+    "insert into public.scope_items (entity_id, scope_set_id, side, kind) values ($1, $2, 'include', 'all')",
+    [id, scope],
+  );
+  const rule = await one(
+    `insert into public.rules (entity_id, sequence, name, type, trigger, scope_set_id, valid_mode, valid_until, actions)
+     values ($1, 1, 'USB drives', 'usb', '{"kinds": ["storage"]}', $2, 'until', current_date - 30, '{"email_to": true}') returning id`,
+    [id, scope],
+  );
+  await query("insert into public.email_recipients (entity_id, rule_id, outside_email) values ($1, $2, $3)", [
+    id,
+    rule,
+    `audit@${orgId}.example.com`,
+  ]);
+  await query(
+    `insert into public.rule_fires (entity_id, rule_id, pc_id, sent_id, location_id, area_id, fired_at)
+     values ($1, $2, $3, gen_random_uuid(), $4, $5, now() - interval '40 days')`,
+    [id, rule, pcs.stores, locations.head, areas.stores],
+  );
   for (const person of [people.employee, people.owner]) {
     await query(
       `insert into public.saved_views (entity_id, person_id, name, layout, show)

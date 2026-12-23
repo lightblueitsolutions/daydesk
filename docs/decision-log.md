@@ -651,3 +651,25 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M16 | A PC shows no alert about a try to remove DayDesk from it | The uninstall window has just said that it was reported | A second window |
 | 2026-12-23 | M16 | The answer to the idle question changes no figure | It is what someone says, not what was measured. The manager sees both side by side | Counting a meeting as work |
 | 2026-12-23 | M16 | The answers stand in a small table under the timeline of the person's day, only when there are any | The prototype says "beside the idle time" and shows no place for it | A mark on the timeline |
+| 2026-12-23 | M17 | DayDesk has its own short lists of well-known sites for "Category: Shopping" and seven others. A company names any other site itself | 03-screens.md offers categories and doesn't say who fills them | A paid list of sites |
+| 2026-12-23 | M17 | The audit trail names the domain of an outside address that a rule writes to, never the whole address | It has to show where data can go without spreading a contact detail | The whole address |
+| 2026-12-23 | M17 | A deleted rule stops at once and keeps its row | Its alerts, pictures and clips still have to name it | Deleting its history |
+| 2026-12-23 | M17 | Alerts silenced for today also hold back rules about a late start and a silent PC | Someone who asked for quiet about these means both | Only the built-in alerts |
+| 2026-12-23 | M17 | Without a shift, "during shift hours" means Monday to Saturday, 09:30 to 18:30 | The same hours as on the other pages | A rule that never counts |
+| 2026-12-23 | M17 | A site or an app counts for minutes in a row. A pause under 30 seconds doesn't break it | "For at least 2 minutes" is one sitting | Adding up the day |
+| 2026-12-23 | M17 | A finish is judged early 10 minutes after the shift's end, and taken back when data that comes later says otherwise | A PC sends its data every 5 minutes | Judging at midnight |
+| 2026-12-23 | M17 | A rule about Private time takes no picture and no clip | DC-3: nothing is captured during Private time | Taking one when it ends |
+| 2026-12-23 | M17 | An address outside DayDesk gets emails only. People of the company who monitor also have it in their bell | There is no bell without a sign-in | No outside addresses |
+| 2026-12-23 | M17 | "When a chosen app is open" means that it was in front last, within 10 minutes | A PC says what is in front, not what is open behind it | Asking the PC for every open window |
+| 2026-12-23 | M17 | One clip for each time that a rule fires, and its alerts within 10 minutes are one | As for the other alerts | A clip for each minute |
+| 2026-12-23 | M17 | The words that a rule looks for are never repeated in an alert or a message | They can be private, and messages leave DayDesk | Quoting them |
+| 2026-12-23 | M17 | The list of rules counts, for each reader, only the people and PCs that they see, and says when a rule last fired only about others | In Background mode nobody hears that they were noticed | The same numbers for everyone |
+| 2026-12-23 | M17 | An outside address that later signs in here is treated as that person from then on, and one of someone who left gets nothing | 03-screens.md section 9.2: nobody in Background mode is told about themselves | Writing to the address as it was typed |
+| 2026-12-23 | M17 | A rule about failed sign-ins or a stopped DayDesk covers a Multi-user PC by its place while nobody known is signed in | Both happen before anyone signs in | Missing them |
+| 2026-12-23 | M17 | A PC reads the window in front for a rule about words, apart from screenshots, and keeps nothing of it | The prototype says "every few seconds", and screenshots can be an hour apart | The text of screenshots only |
+| 2026-12-23 | M17 | People who may only read rules see no counts in the editor | A count over people they don't see would say something about them | Counting their own people only |
+| 2026-12-23 | M17 | A rule's alert isn't shown to its person on the PC, unless the rule warns them | The rule itself says what the person sees | A window for each alert |
+| 2026-12-23 | M17 | A new rule about Private time starts with the company's own limit | One number less to look up | 60 minutes |
+| 2026-12-23 | M17 | The Alerts report lists each rule by its name | "Rule" says nothing in a report | One line for all rules |
+| 2026-12-23 | M17 | What was ticked and can't be done now, such as noting the place while that is switched off, stays readable and can be unticked | Text that someone can act on has to be readable for everyone | Dimming it, as in the prototype |
+| 2026-12-23 | M17 | The email of a rule greets whoever reads it, with {{user_name}} | It also goes to people who aren't the manager | {{manager_name}}, as in the prototype |

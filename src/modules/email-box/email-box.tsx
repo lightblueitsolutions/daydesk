@@ -24,13 +24,17 @@ type Props = {
   first?: Chosen[];
   /** Said as soon as someone outside the company is chosen. */
   outside?: string;
+  /** Without its label above it, where a tick box beside it says what it is. */
+  isBare?: boolean;
+  /** Told of who is chosen and what is still typed, for a page that shows it elsewhere too. */
+  onChange?: (chosen: Chosen[], typed: string) => void;
 };
 
 const wholeAddress = "Type a full email address, for example name@company.com.";
 const pickOne = "Pick a person, or type a full email address.";
 
 /** Chooses who gets an email (03-screens.md section 9.2). Its form reads it with recipientsFrom. */
-export function EmailBox({ name, label, first = [], outside }: Props) {
+export function EmailBox({ name, label, first = [], outside, isBare, onChange }: Props) {
   const id = useId();
   const refused = useMistake(name);
   const [chosen, setChosen] = useState(first);
@@ -62,6 +66,9 @@ export function EmailBox({ name, label, first = [], outside }: Props) {
       form?.removeEventListener("submit", send);
     };
   }, []);
+
+  const tell = useEffectEvent(() => onChange?.(chosen, typed));
+  useEffect(() => tell(), [chosen, typed]);
 
   const known = found?.typed === asked;
   const people = (asked && found?.answer?.people) || [];
@@ -155,108 +162,111 @@ export function EmailBox({ name, label, first = [], outside }: Props) {
   };
 
   const says = mistake ?? refused;
+  const inside = (
+    <div className="empick" ref={box}>
+      <div className="emchips">
+        {chosen.map((one) => {
+          const called = "user" in one ? one.name : one.email;
+          return (
+            <span className="sc-chip inc" title={one.email} key={one.email}>
+              <Icon name={isOutside(one) ? "mail" : "user"} size={12} />
+              <span>{called}</span>
+              {isOutside(one) && !unsure.includes(one.email) && <small className="subtle">outside address</small>}
+              <button
+                type="button"
+                aria-label={`Remove ${called}`}
+                onClick={() => change(chosen.filter((other) => other !== one))}
+              >
+                <Icon name="close" size={12} />
+              </button>
+            </span>
+          );
+        })}
+      </div>
+      <input type="hidden" name={name} value={JSON.stringify(chosen)} />
+      <input
+        ref={input}
+        id={id}
+        name={`${name}_typed`}
+        className="inp"
+        type="text"
+        inputMode="email"
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        role="combobox"
+        aria-label={isBare ? label : undefined}
+        aria-expanded={isOpen}
+        aria-controls={`${id}-list`}
+        aria-autocomplete="list"
+        aria-activedescendant={isOpen && options[at] ? `${id}-${at}` : undefined}
+        aria-invalid={says ? true : undefined}
+        aria-describedby={`${id}-hint`}
+        placeholder="Search people, or type an email address"
+        value={typed}
+        onChange={(event) => type(event.target.value)}
+        onKeyDown={press}
+      />
+      <div className="emlist" hidden={!isOpen}>
+        <div role="listbox" id={`${id}-list`} aria-label={label}>
+          {options.map((one, place) => (
+            <button
+              type="button"
+              role="option"
+              id={`${id}-${place}`}
+              key={one.email}
+              aria-selected={place === at}
+              tabIndex={-1}
+              className={place === at ? "emopt on" : "emopt"}
+              ref={place === at ? (option) => option?.scrollIntoView({ block: "nearest" }) : undefined}
+              onClick={() => add(one)}
+            >
+              {"user" in one ? (
+                <>
+                  <Avatar name={one.name} />
+                  <span className="bd">
+                    <b>
+                      <Matched text={one.name} typed={asked} />
+                    </b>
+                    <small>
+                      <Matched
+                        text={[one.email, people.find(({ id }) => id === one.user)?.title].filter(Boolean).join(" · ")}
+                        typed={asked}
+                      />
+                    </small>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Icon name="mail" size={16} />
+                  <span className="bd">
+                    <b>Use {one.email}</b>
+                    <small>Not one of your users</small>
+                  </span>
+                </>
+              )}
+            </button>
+          ))}
+        </div>
+        <p className="small muted emnote" role="status" hidden={!note()}>
+          {note()}
+        </p>
+      </div>
+      {outside && (
+        <p className="small emwarn" role="status" hidden={!leaves}>
+          {outside}
+        </p>
+      )}
+      <span className={says ? "hint bad" : "hint"} id={`${id}-hint`} aria-live="polite">
+        {says}
+      </span>
+    </div>
+  );
+  if (isBare) return inside;
   return (
     <div className="fld">
       <label htmlFor={id}>{label}</label>
-      <div className="empick" ref={box}>
-        <div className="emchips">
-          {chosen.map((one) => {
-            const called = "user" in one ? one.name : one.email;
-            return (
-              <span className="sc-chip inc" title={one.email} key={one.email}>
-                <Icon name={isOutside(one) ? "mail" : "user"} size={12} />
-                <span>{called}</span>
-                {isOutside(one) && !unsure.includes(one.email) && <small className="subtle">outside address</small>}
-                <button
-                  type="button"
-                  aria-label={`Remove ${called}`}
-                  onClick={() => change(chosen.filter((other) => other !== one))}
-                >
-                  <Icon name="close" size={12} />
-                </button>
-              </span>
-            );
-          })}
-        </div>
-        <input type="hidden" name={name} value={JSON.stringify(chosen)} />
-        <input
-          ref={input}
-          id={id}
-          name={`${name}_typed`}
-          className="inp"
-          type="text"
-          inputMode="email"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          role="combobox"
-          aria-expanded={isOpen}
-          aria-controls={`${id}-list`}
-          aria-autocomplete="list"
-          aria-activedescendant={isOpen && options[at] ? `${id}-${at}` : undefined}
-          aria-invalid={says ? true : undefined}
-          aria-describedby={`${id}-hint`}
-          placeholder="Search people, or type an email address"
-          value={typed}
-          onChange={(event) => type(event.target.value)}
-          onKeyDown={press}
-        />
-        <div className="emlist" hidden={!isOpen}>
-          <div role="listbox" id={`${id}-list`} aria-label={label}>
-            {options.map((one, place) => (
-              <button
-                type="button"
-                role="option"
-                id={`${id}-${place}`}
-                key={one.email}
-                aria-selected={place === at}
-                tabIndex={-1}
-                className={place === at ? "emopt on" : "emopt"}
-                ref={place === at ? (option) => option?.scrollIntoView({ block: "nearest" }) : undefined}
-                onClick={() => add(one)}
-              >
-                {"user" in one ? (
-                  <>
-                    <Avatar name={one.name} />
-                    <span className="bd">
-                      <b>
-                        <Matched text={one.name} typed={asked} />
-                      </b>
-                      <small>
-                        <Matched
-                          text={[one.email, people.find(({ id }) => id === one.user)?.title]
-                            .filter(Boolean)
-                            .join(" · ")}
-                          typed={asked}
-                        />
-                      </small>
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Icon name="mail" size={16} />
-                    <span className="bd">
-                      <b>Use {one.email}</b>
-                      <small>Not one of your users</small>
-                    </span>
-                  </>
-                )}
-              </button>
-            ))}
-          </div>
-          <p className="small muted emnote" role="status" hidden={!note()}>
-            {note()}
-          </p>
-        </div>
-        {outside && (
-          <p className="small emwarn" role="status" hidden={!leaves}>
-            {outside}
-          </p>
-        )}
-        <span className={says ? "hint bad" : "hint"} id={`${id}-hint`} aria-live="polite">
-          {says}
-        </span>
-      </div>
+      {inside}
     </div>
   );
 

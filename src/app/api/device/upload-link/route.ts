@@ -18,6 +18,7 @@ export const POST = deviceEntrance({
     thumb_bytes: message.smallBytes,
     is_blurred: message.blurred,
     reason: message.reason,
+    fire: message.fire,
   }),
   reply: ({ done, path, thumb_path }, { bytes, smallBytes }) =>
     done

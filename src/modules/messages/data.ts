@@ -11,9 +11,11 @@ export const deliveriesOnAPage = 50;
 export type Delivery = {
   at: string;
   event: string;
+  /** The name of the rule that sent it. */
+  name?: string | null;
   channel: Channel;
   to: string | null;
-  result: "sent" | "failed" | "not_allowed" | "waiting";
+  result: "sent" | "failed" | "not_allowed" | "waiting" | "skipped";
   reason: string | null;
 };
 export const getDeliveries = async (page: number) =>
