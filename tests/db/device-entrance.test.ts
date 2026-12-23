@@ -272,6 +272,7 @@ describe("the messages of a PC that is set up", () => {
         commands?: unknown[];
       };
       expect(reply.wakeChannel).toMatch(/^[0-9a-f]{64}$/);
+      expect(reply.wakeAddress).toMatch(/^wss?:\/\/.+\/realtime\/v1\/websocket\?apikey=.+$/);
       return reply.commands;
     };
     expect(await live()).toEqual([{ ...videoCommand, seconds: 300 }, shotCommand]);
@@ -442,6 +443,7 @@ it("a PC that is chosen for an update is told so when it checks in, in the agree
       ...messages.checkIn.replyWithAnUpdate,
       serverTime: expect.any(String),
       wakeChannel: expect.any(String),
+      wakeAddress: expect.any(String),
     });
   } finally {
     await pool.query(clean);

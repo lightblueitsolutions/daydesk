@@ -12,6 +12,7 @@ internal sealed class HelperApp : ApplicationContext
     private readonly System.Windows.Forms.Timer _stillHere = new() { Interval = 10_000 };
     private readonly Watcher _watcher;
     private readonly ClipMaker _clips;
+    private readonly LiveView _live;
     private Guid _lastShot;
     private NoticeOrder? _toShow;
     private NoticeWindow? _notice;
@@ -23,11 +24,13 @@ internal sealed class HelperApp : ApplicationContext
         _frames = new Frames(_pipe);
         _watcher = new Watcher(Tell);
         _clips = new ClipMaker(news => TellAsync(new HelperReport(Clip: news)));
+        _live = new LiveView(Tell);
         _ = Task.Run(ListenAsync);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => TellDisplays();
         Microsoft.Win32.SystemEvents.SessionEnding += (_, _) =>
         {
             Tell(new HelperReport(SigningOut: true));
+            _live.Follow(null);
 
             // Windows gives a program 5 seconds here. What there is of a clip still counts.
             _clips.EndNow(TimeSpan.FromSeconds(4));
@@ -57,6 +60,8 @@ internal sealed class HelperApp : ApplicationContext
             TellDisplays();
             while (await _frames.ReadAsync<HelperOrders>(CancellationToken.None).ConfigureAwait(false) is { } orders)
             {
+                // Not by way of the windows' thread: the end of a live view must not wait for one that is busy.
+                _live.Follow(orders.Capture ? orders.Live : null);
                 _onScreenThread.BeginInvoke(() => Follow(orders));
             }
         }
@@ -65,6 +70,7 @@ internal sealed class HelperApp : ApplicationContext
             // Without the service there is nothing to do here. A new one starts a new helper.
         }
 
+        _live.Dispose();
         _onScreenThread.BeginInvoke(() =>
         {
             _watcher.Dispose();

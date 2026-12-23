@@ -24,6 +24,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\DayDesk.Agent.Core\DayDesk.Agent.Core.csproj" />
+    <ProjectReference Include="..\DayDesk.Agent.Video\DayDesk.Agent.Video.csproj" />
     <InternalsVisibleTo Include="DayDesk.Agent.Tests" />
   </ItemGroup>
 </Project>

@@ -629,6 +629,26 @@ public sealed class ActivityTests : IDisposable
         Assert.InRange(_server.Uploads, 60, 100);
     }
 
+    /// <summary>Someone may want to watch, or the settings may have changed, while days of work are on their way.</summary>
+    [Fact]
+    public async Task A_long_backlog_does_not_hold_up_the_next_check_in()
+    {
+        KeepParts(600);
+        _server.WhileUploading = () => _time.Advance(TimeSpan.FromSeconds(3));
+        var loop = Loop();
+        var before = _time.GetTimestamp();
+        var wait = await loop.RunOnceAsync(CancellationToken.None);
+        Assert.InRange(_time.GetElapsedTime(before).TotalSeconds, 3, 10);
+        Assert.InRange(wait.TotalSeconds, 0, 5);
+
+        while (wait < TimeSpan.FromMinutes(1))
+        {
+            wait = await loop.RunOnceAsync(CancellationToken.None);
+        }
+
+        Assert.Equal(600, _server.Batches.Values.Sum(b => b.Minutes!.Count));
+    }
+
     [Fact]
     public async Task What_an_account_did_waits_until_the_site_has_heard_of_it()
     {

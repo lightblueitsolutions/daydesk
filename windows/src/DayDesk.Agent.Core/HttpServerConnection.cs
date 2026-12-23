@@ -52,6 +52,12 @@ public sealed class HttpServerConnection : IServerConnection, IDisposable
     public async Task<MediaDoneReply> MediaDoneAsync(string deviceKey, MediaDoneRequest request, CancellationToken cancel) =>
         await PostAsync<MediaDoneReply>("api/device/media-done", deviceKey, request, cancel).ConfigureAwait(false);
 
+    public async Task<LiveReply> LiveAnswerAsync(string deviceKey, LiveAnswer answer, CancellationToken cancel) =>
+        await PostAsync<LiveReply>("api/device/live-answer", deviceKey, answer, cancel).ConfigureAwait(false);
+
+    public async Task<LivePicturesReply> LivePicturesAsync(string deviceKey, LivePicturesRequest request, CancellationToken cancel) =>
+        await PostAsync<LivePicturesReply>("api/device/live-pictures", deviceKey, request, cancel).ConfigureAwait(false);
+
     public async Task<PutAnswer> PutAsync(string link, string type, Stream file, CancellationToken cancel)
     {
         if (!Uri.TryCreate(link, UriKind.Absolute, out var place) || (place.Scheme != Uri.UriSchemeHttps && !(_isStandIn && place.IsLoopback)))
@@ -104,7 +110,7 @@ public sealed class HttpServerConnection : IServerConnection, IDisposable
                 throw key is null ? new ServerRefusedException("expired") : new DeviceKeyRefusedException();
             }
 
-            if (body is UploadBatch or UploadLinkRequest or ClipLinkRequest or MediaDoneRequest && reply.StatusCode is HttpStatusCode.BadRequest
+            if (body is UploadBatch or UploadLinkRequest or ClipLinkRequest or MediaDoneRequest or LiveAnswer or LivePicturesRequest && reply.StatusCode is HttpStatusCode.BadRequest
                 or HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.UnprocessableEntity)
             {
                 throw new BatchRefusedException();

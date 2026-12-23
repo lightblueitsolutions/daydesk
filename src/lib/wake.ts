@@ -3,6 +3,10 @@ import "server-only";
 import { asServer, run } from "./database/clients";
 import { databaseUrl, publishableKey, serverKey } from "./database/keys";
 
+/** Where a PC listens for that. The key in it is the one that every browser has. */
+export const wakeAddress = () =>
+  `${databaseUrl().replace(/^http/, "ws")}/realtime/v1/websocket?apikey=${encodeURIComponent(publishableKey())}`;
+
 /**
  * Tells PCs "check in now" (04-architecture.md section 3.6). The message is always empty: what there is to do comes with the
  * check-in, for which the PC needs its own key. These are the only public channels in DayDesk. Without this a PC hears of it

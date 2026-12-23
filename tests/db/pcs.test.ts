@@ -523,6 +523,8 @@ describe("a big customer", () => {
         `insert into public.areas (entity_id, location_id, name) select $1, $2, 'Area ' || n from generate_series(1, 300) n`,
         [a.id, a.locations.head],
       );
+      // A seat for each of them. Without it 2,000 alerts are raised first, and those took longer than the list itself.
+      await query("update public.subscriptions set pc_seats = 3000 where entity_id = $1 and status = 'active'", [a.id]);
       await query(
         `insert into public.pcs (entity_id, sequence, windows_name, windows_version, program_version, seat_state, pc_use,
            ownership, location_id, area_id)
@@ -540,6 +542,10 @@ describe("a big customer", () => {
         );
         expect(seen).toEqual({ pcs: 2000, placed: 2000 });
       }
+      await query("set local statement_timeout = 0");
+      expect(
+        await query("select seat_state, count(*)::int as pcs from public.pcs where windows_name = 'BIG' group by 1"),
+      ).toEqual([{ seat_state: "ok", pcs: 2000 }]);
     });
   });
 });

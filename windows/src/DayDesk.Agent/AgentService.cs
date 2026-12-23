@@ -10,6 +10,8 @@ internal sealed class AgentService : ServiceBase
     private readonly CancellationTokenSource _stop = new();
     private readonly Pacer _heartbeat = new(TimeProvider.System);
     private readonly Pacer _sending = new(TimeProvider.System);
+    private readonly Pacer _saying = new(TimeProvider.System, shortest: TimeSpan.FromMilliseconds(200));
+    private readonly Pacer _showing = new(TimeProvider.System, shortest: TimeSpan.FromMilliseconds(200));
     private AgentLoop? _loop;
     private HttpServerConnection? _server;
     private Supervisor? _supervisor;
@@ -47,12 +49,18 @@ internal sealed class AgentService : ServiceBase
         var pictures = new MediaBox(Folders.Pictures, store.OutboxKey);
         var desk = new CaptureDesk(TimeProvider.System, loop.Clock, pictures);
         var sender = new MediaSender(_server, pictures, TimeProvider.System, loop.KeyFor);
-        var supervisor = _supervisor = new Supervisor(loop, recorder, desk, _heartbeat, _sending);
+        var live = new LiveDesk(TimeProvider.System, loop.Clock);
+        var shower = new LiveSender(_server, live, TimeProvider.System, () => loop.IsCancelled ? null : store.DeviceKey);
+        var wake = new WakeListener(() => loop.Wake, _heartbeat.Nudge);
+        var supervisor = _supervisor = new Supervisor(loop, recorder, desk, live, _heartbeat, _sending, _saying, _showing);
         _work = Task.WhenAll(
-            Task.Run(() => _heartbeat.RunAsync(stop => RoundAsync(loop, supervisor, stop), _stop.Token)),
+            Task.Run(() => _heartbeat.RunAsync(stop => RoundAsync(loop, live, supervisor, stop), _stop.Token)),
             Task.Run(() => supervisor.RunAsync(_stop.Token)),
             Task.Run(() => _sending.RunAsync(stop => SendAsync(loop, sender, pictures, stop), _stop.Token)),
-            Task.Run(() => TickAsync(loop, recorder, desk, supervisor, _stop.Token)));
+            Task.Run(() => _saying.RunAsync(stop => LiveAsync(shower.SayAsync, stop), _stop.Token)),
+            Task.Run(() => _showing.RunAsync(stop => LiveAsync(shower.ShowAsync, stop), _stop.Token)),
+            Task.Run(() => wake.RunAsync(_stop.Token)),
+            Task.Run(() => TickAsync(loop, recorder, desk, live, wake, supervisor, _saying, _showing, _stop.Token)));
     }
 
     /// <summary>Someone signed in or out, locked the PC, or another account came to the front.</summary>
@@ -69,7 +77,7 @@ internal sealed class AgentService : ServiceBase
 
     protected override void OnShutdown() => End(StopReason.WindowsShutdown);
 
-    private static async Task<TimeSpan> RoundAsync(AgentLoop loop, Supervisor supervisor, CancellationToken stop)
+    private static async Task<TimeSpan> RoundAsync(AgentLoop loop, LiveDesk live, Supervisor supervisor, CancellationToken stop)
     {
         var refused = loop.Refused;
         var wait = TimeSpan.FromMinutes(1);
@@ -92,7 +100,8 @@ internal sealed class AgentService : ServiceBase
             Log.Write($"The server refused {loop.Refused - refused} of what was sent");
         }
 
-        // The settings may have changed what happens in each Windows account.
+        // The settings may have changed what happens in each Windows account, and someone may want to watch now.
+        live.Follow(loop.Asked);
         supervisor.LookAgain();
         return wait;
     }
@@ -124,10 +133,28 @@ internal sealed class AgentService : ServiceBase
         return TimeSpan.FromMinutes(1);
     }
 
-    private static async Task TickAsync(AgentLoop loop, Recorder recorder, CaptureDesk desk, Supervisor supervisor, CancellationToken stop)
+    private static async Task<TimeSpan> LiveAsync(Func<CancellationToken, Task<TimeSpan>> round, CancellationToken stop)
+    {
+        try
+        {
+            return await round(stop).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // The program is stopping.
+        }
+        catch (Exception problem)
+        {
+            Log.Write($"Showing the screen failed: {problem.GetType().Name}");
+        }
+
+        return TimeSpan.FromMinutes(1);
+    }
+
+    private static async Task TickAsync(AgentLoop loop, Recorder recorder, CaptureDesk desk, LiveDesk live, WakeListener wake, Supervisor supervisor, Pacer saying, Pacer showing, CancellationToken stop)
     {
         using var second = new PeriodicTimer(TimeSpan.FromSeconds(1));
-        string? told = null;
+        var told = new Dictionary<string, string?>();
         while (!stop.IsCancellationRequested)
         {
             try
@@ -135,12 +162,26 @@ internal sealed class AgentService : ServiceBase
                 await second.WaitForNextTickAsync(stop).ConfigureAwait(false);
                 recorder.Tick();
                 desk.Follow(loop.Asked, loop.RulesFor);
-                if (desk.Tick())
+                live.Follow(loop.Asked);
+                if (desk.Tick() | live.Tick())
                 {
                     supervisor.LookAgain();
                 }
 
-                Tell(recorder.Problem ?? desk.Problem);
+                if (live.HasAnswers)
+                {
+                    saying.Nudge();
+                }
+
+                if (live.HasPictures)
+                {
+                    showing.Nudge();
+                }
+
+                Tell("activity", recorder.Problem);
+                Tell("pictures", desk.Problem);
+                Tell("live view", live.Problem);
+                Tell("wake-up", wake.Problem);
             }
             catch (OperationCanceledException)
             {
@@ -148,19 +189,19 @@ internal sealed class AgentService : ServiceBase
             }
             catch (Exception problem)
             {
-                Tell(problem.GetType().Name);
+                Tell("each second", problem.GetType().Name);
             }
         }
 
         // Said once, not each second. What couldn't be written now is written with the next minute.
-        void Tell(string? problem)
+        void Tell(string where, string? problem)
         {
-            if (problem is not null && problem != told)
+            if (problem is not null && problem != told.GetValueOrDefault(where))
             {
-                Log.Write($"Something could not be kept: {problem}");
+                Log.Write($"Something went wrong, {where}: {problem}");
             }
 
-            told = problem;
+            told[where] = problem;
         }
     }
 

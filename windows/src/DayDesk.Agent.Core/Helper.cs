@@ -4,13 +4,26 @@ namespace DayDesk.Agent.Core;
 public sealed record SignedIn(int Session, WindowsAccount Account, bool InFront, bool IsLocked);
 
 /// <summary>What the service tells its helper in one Windows account. Notice is null once it was confirmed.</summary>
-public sealed record HelperOrders(bool Capture, NoticeOrder? Notice, ShotOrder? Shot = null, ClipOrder? Clip = null);
+public sealed record HelperOrders(bool Capture, NoticeOrder? Notice, ShotOrder? Shot = null, ClipOrder? Clip = null, IReadOnlyList<LiveOrder>? Live = null);
 
 /// <summary>Take one picture of this screen, or of each screen when it is 0. It is an order once for each id.</summary>
 public sealed record ShotOrder(Guid Id, int Screen, bool Blur);
 
 /// <summary>Make a clip of this screen that becomes so long in all. When the order goes away the clip ends, and what there is counts.</summary>
 public sealed record ClipOrder(Guid Id, int Screen, int Seconds, bool Blur);
+
+/// <summary>
+/// Let this screen be seen for as long as the order is there, as video or as fresh pictures. A new OfferNo is
+/// answered as well. Sound is that of the speakers. There is no way to ask for the microphone or the camera.
+/// </summary>
+public sealed record LiveOrder(
+    Guid Id, bool Video, int Screen, bool Blur, bool Sound = false, int OfferNo = 0, string? Offer = null, IReadOnlyList<RelayServer>? Servers = null);
+
+/// <summary>What became of an offer: an answer, or that this PC can't make video. Problem is for the program's own log.</summary>
+public sealed record LiveNews(Guid Order, int OfferNo, string? Answer = null, bool NoVideo = false, string? Problem = null);
+
+/// <summary>A fresh picture of one screen, for all who watch it as pictures. It is never kept on the PC.</summary>
+public sealed record LiveShot(int Screen, bool Blurred, byte[] Picture);
 
 /// <summary>One screen as a WebP picture, with its small copy. Order is the ShotOrder's id.</summary>
 public sealed record TakenPicture(Guid Order, int Screen, bool Blurred, byte[] Picture, byte[] Small);
@@ -34,4 +47,6 @@ public sealed record HelperReport(
     Sample? Seen = null,
     TakenPicture? Picture = null,
     ClipNews? Clip = null,
-    string? PictureProblem = null);
+    string? PictureProblem = null,
+    LiveNews? Live = null,
+    LiveShot? LiveShot = null);
