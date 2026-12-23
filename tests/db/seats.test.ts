@@ -30,7 +30,7 @@ const seatOf = async (query: Query, pc: string) =>
   (await query<{ seat_state: string }>("select seat_state from public.pcs where id = $1", [pc]))[0]!.seat_state;
 const emails = (query: Query, event: string) =>
   query<{ user_id: string; admin_id: string; facts: Row }>(
-    "select user_id, admin_id, facts from app.emails where event = $1",
+    "select user_id, admin_id, facts from app.outbox where event = $1",
     [event],
   );
 const requestSeats = (query: Query, person: Person, pcs: number, work: number, id: string = randomUUID()) =>
@@ -588,6 +588,9 @@ describe("the scheduled jobs", () => {
       expect(jobs.map((job) => job.name)).toEqual([
         "budgets",
         "day_close",
+        "day_summaries",
+        "digests",
+        "due_tasks",
         "estimates",
         "files",
         "live",
@@ -627,15 +630,15 @@ describe("usage totals", () => {
 });
 
 describe("the email queue", () => {
-  it("hands an email out with the person's address of that moment, at most 3 times, and forgets it once sent", async () => {
+  it("hands an email out with the person's address of that moment, twice at most, and forgets it once sent", async () => {
     await withBoth(async (query, admin, a) => {
-      await query("delete from app.emails");
+      await query("delete from app.outbox");
       const first = await requestSeats(query, a.people.owner, 1, 0);
       await decide(query, admin, first.id, false);
       await query("update public.user_logins set email = 'new@example.com' where user_id = $1", [a.people.owner.id]);
       type Waiting = { id: string; event: string; email: string; name: string; company: string; facts: Row };
-      const take = () => ask<Waiting[]>(query, "emails_take()");
-      await query("delete from app.emails where event = 'seats_requested'");
+      const take = () => ask<Waiting[]>(query, "messages_take('{email}')");
+      await query("delete from app.outbox where event = 'seats_requested'");
       const [email] = await take();
       expect(email).toMatchObject({
         event: "seats_declined",
@@ -645,40 +648,38 @@ describe("the email queue", () => {
         facts: { number: "SR-01" },
       });
       expect(await take()).toEqual([]);
-      for (let i = 0; i < 2; i++) {
-        await query("update app.emails set next_at = now()");
-        expect(await take()).toHaveLength(1);
-      }
-      await query("update app.emails set next_at = now()");
+      await query("update app.outbox set next_at = now()");
+      expect(await take()).toHaveLength(1);
+      await query("update app.outbox set next_at = now()");
       expect(await take()).toEqual([]);
 
       const second = await requestSeats(query, a.people.owner, 1, 0);
       await decide(query, admin, second.id, false);
-      await query("delete from app.emails where event = 'seats_requested'");
+      await query("delete from app.outbox where event = 'seats_requested'");
       const [next] = await take();
-      await ask(query, "email_sent($1)", [next!.id]);
-      expect(await query("select from app.emails")).toHaveLength(0);
+      await ask(query, "message_done($1)", [next!.id]);
+      expect(await query("select from app.outbox")).toHaveLength(0);
     });
   });
 
   it("goes to nobody who has left, and drops what is 2 days old", async () => {
     await withBoth(async (query, admin, a) => {
-      await query("delete from app.emails");
+      await query("delete from app.outbox");
       for (let i = 0; i < 2; i++) {
         const { id } = await requestSeats(query, a.people.owner, 1, 0);
         await decide(query, admin, id, false);
-        await query("delete from app.emails where event = 'seats_requested'");
-        if (i === 0) await query("update app.emails set created_at = now() - interval '2 days'");
+        await query("delete from app.outbox where event = 'seats_requested'");
+        if (i === 0) await query("update app.outbox set drop_at = now()");
       }
-      expect(await ask<Row[]>(query, "emails_take()")).toHaveLength(1);
-      await query("update app.emails set next_at = now()");
+      expect(await ask<Row[]>(query, "messages_take('{email}')")).toHaveLength(1);
+      await query("update app.outbox set next_at = now()");
       // A company always keeps one Super Admin.
       await query("update public.users set role_id = (select role_id from public.users where id = $1) where id = $2", [
         a.people.owner.id,
         a.people.admin.id,
       ]);
       await query("update public.users set status = 'deactivated' where id = $1", [a.people.owner.id]);
-      expect(await ask<Row[]>(query, "emails_take()")).toHaveLength(0);
+      expect(await ask<Row[]>(query, "messages_take('{email}')")).toHaveLength(0);
     });
   });
 });
