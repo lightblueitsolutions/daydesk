@@ -671,6 +671,8 @@ describe("the background jobs", () => {
   it("a day that can't be worked out goes to the back of the queue, and the others go on", async () => {
     await withCustomer(async (query, a) => {
       await query("delete from app.days_to_sum");
+      // The clock of the person's place is asked for by budgets too, and it is about to break.
+      await query("delete from app.budgets_to_look_at");
       await upload(query, "employee", { minutes: minutes("10:00", "k") });
       await upload(query, "stores", { minutes: minutes("10:00", "k") });
       const [works] = await query<{ words: string }>(

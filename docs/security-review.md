@@ -168,6 +168,8 @@ The database tests check points 1, 2, 3 and 5, and that nobody can write directl
 | `app.work_seat_free(customer)` | Whether one more Work login may be added. It holds the company's seats until the change is saved. Not open to anyone |
 | `app.my_task_ids()`, `app.my_project_ids()` | The tasks and projects they see: their own, those of the people they see, and those of their teams' projects. Everything that hangs off a task goes by the first one |
 | `app.viewers_of(task)` | Everyone who can see one task, for mentions. Not open to anyone |
+| `app.budget_project_ids(person)` | The projects whose budget they may read: every one for Super Admins and Admins, and those of their teams or their own for others whose role has the right. An Employee has none |
+| `app.budget_line(...)` | A budget as one reader may see it. Amounts used, and whether the money is used up, are left out for whoever may not read rates: by changing a timer they could find out what an hour costs |
 | `app.next_number(customer, 'pc')` | The customer's next number. Not open to anyone |
 | `app.fingerprint(secret)` | What is kept of a key or a code. Not open to anyone |
 | `app.write_audit(...)` | Adds an audit row. A contact detail that changed becomes "changed", and one typed into the note is hidden |

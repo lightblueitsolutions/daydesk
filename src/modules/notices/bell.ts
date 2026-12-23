@@ -1,4 +1,5 @@
 import { shortMomentOf } from "@/lib/dates";
+import { money } from "@/lib/formats";
 import type { Notice } from "@/frame/types";
 import type { Words } from "@/modules/words/words";
 import { weekWords } from "@/modules/work/reconcile";
@@ -37,6 +38,10 @@ const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: 
   task_over_estimate: ({ code, title, estimate_min, percent }, { words }) => [
     `${words.task.One} over its estimate: ${code}`,
     `${title ? `${title} · ` : ""}${percent}% or more over ${minutesToHours(Number(estimate_min))}h`,
+  ],
+  over_budget: ({ code, name, budget_min, budget_amount, currency }, { words }) => [
+    `${words.project.One} over its budget: ${code}`,
+    `${name} · all of ${budget_min ? `${minutesToHours(Number(budget_min))}h` : money(Number(budget_amount), String(currency))} is used`,
   ],
   timesheet_waiting: ({ who, week }, { today }) => [
     "Timesheet to approve",

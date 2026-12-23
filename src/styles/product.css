@@ -392,6 +392,11 @@ button.cb:disabled {
     height: auto;
     min-height: var(--row);
   }
+  /* So does a value with small print under it. */
+  table.t td:has(> div > .mini) {
+    height: auto;
+    min-height: var(--row);
+  }
   table.t td:has(.btn, .inp, .sw) {
     align-items: center;
   }

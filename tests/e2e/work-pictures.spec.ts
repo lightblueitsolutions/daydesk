@@ -13,7 +13,7 @@ const desktop = { width: 1280, height: 1100 };
 const phone = { width: 360, height: 740 };
 
 /**
- * The prototype without budgets, which come with M26. It also has a "Blocked" status, which the plan doesn't.
+ * The prototype has a "Blocked" status, which the plan doesn't.
  */
 async function openPrototypePage(
   browser: Browser,
@@ -29,7 +29,6 @@ async function openPrototypePage(
   if (view) await page.locator(".seg button", { hasText: view }).click();
   await page.evaluate(() => {
     const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
-    for (const card of all(".stack > .grid.g3 .card")) if (/^Budget/.test(card.textContent!)) card.remove();
     document.querySelector(".kcol:nth-child(5)")?.remove();
     // Their words take two lines there, and are cut off below the first.
     for (const choice of all(".grid.g3 .seg button"))
@@ -44,7 +43,7 @@ async function openPrototypePage(
     // The prototype leaves the head of a column of buttons empty. Only a screen reader notices.
     for (const head of all("th"))
       if (!head.textContent)
-        head.innerHTML = `<span class="sr">${document.querySelector("td .bar") ? "Share of the estimate" : "Actions"}</span>`;
+        head.innerHTML = `<span class="sr">${!document.querySelector("td .bar") ? "Actions" : document.querySelector("h1")!.textContent === "Budgets" ? "Share of the budget" : "Share of the estimate"}</span>`;
     // 03-screens.md says "Within" where the prototype has only the share.
     for (const badge of all("td .badge.success"))
       badge.lastChild!.textContent = badge
@@ -60,7 +59,9 @@ async function openPrototypePage(
         // The empty page of Task vs activity says this one, for the situation that it is about.
         .replace("Check not available: no PC assigned.", "Couldn't load this page.")
         // A timesheet that can't be sent says this one, beside its button.
-        .replace("Couldn't submit. 2 days have no entries.", "Couldn't load this page.");
+        .replace("Couldn't submit. 2 days have no entries.", "Couldn't load this page.")
+        // Clients says this one in the pop-up that archives.
+        .replace("This client has projects. Archive it instead.", "Couldn't load this page.");
   });
   return page;
 }
@@ -77,7 +78,7 @@ const withoutExtras = (page: Page) =>
       if (extra.matches("select, p *") || extra.textContent === "Change limits") extra.remove();
     // A box for the checklist under the one for subtasks, and a way to change what a list holds.
     document.querySelector('[aria-label="New checklist item"]')?.closest("form")!.remove();
-    for (const button of document.querySelectorAll(".li > .btn, td > .btn"))
+    for (const button of document.querySelectorAll(".li > .btn, td > .btn, td > .row > .btn"))
       if (/^Edit(?! time with reason)/.test(button.getAttribute("aria-label") ?? button.textContent!)) {
         button.remove();
       }
@@ -107,6 +108,9 @@ for (const theme of ["light", "dark"] as const) {
       ["untagged", "work-untagged", "Untagged time"],
       ["checks", "work-check", "Task vs activity"],
       ["estimates", "work-estimates", "Estimated vs actual"],
+      ["clients", "work-clients", "Clients"],
+      ["rates", "work-rates", "Rates and Currencies"],
+      ["budgets", "work-budgets", "Budgets"],
       ["recurring", "work-recurring", "Recurring and checklists"],
       ["templates", "work-templates", "Templates"],
       ["fields", "work-fields", "Fields, types and skills"],
@@ -134,7 +138,7 @@ for (const theme of ["light", "dark"] as const) {
         if (scene === "task" && state !== "error") continue;
         if (scene === "project" && state === "loading") continue;
         // Never empty as a whole: there are always types, and people. Each panel says for itself that it has nothing.
-        if ((scene === "fields" || scene === "org") && state === "empty") continue;
+        if (["fields", "org", "rates"].includes(scene) && state === "empty") continue;
         test(`${name}, ${state}`, async ({ page, browser }) => {
           const prototype = await openPrototypePage(browser, address, { theme, state, person });
           await openScene(page, `${scene}-${state}`, theme, desktop);
@@ -309,6 +313,16 @@ for (const scene of [
   "estimates",
   "estimates-empty",
   "estimates-odd",
+  "clients",
+  "clients-empty",
+  "clients-odd",
+  "clients-read",
+  "rates",
+  "rates-empty",
+  "rates-odd",
+  "budgets",
+  "budgets-empty",
+  "budgets-odd",
   "recurring",
   "recurring-empty",
   "templates",

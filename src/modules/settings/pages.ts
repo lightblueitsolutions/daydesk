@@ -96,6 +96,13 @@ const groups: SettingsGroup[] = [
         about: ({ task }) => `Custom fields, neutral ${task.one} types, skills`,
         right: "masters.view",
       },
+      {
+        href: "/work-rates",
+        label: "Rates and Currencies",
+        icon: "receipt",
+        about: ({ project }) => `Billing rates per person, role or ${project.one}`,
+        right: "clients.view",
+      },
     ],
   },
   {

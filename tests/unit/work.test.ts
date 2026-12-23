@@ -128,6 +128,14 @@ test("each notification says what happened and opens its page", () => {
     "Arrange insurance · 10% or more over 10h",
   ]);
   expect(said("task_over_estimate", { ...over, title: null })[1]).toBe("10% or more over 10h");
+  const spent = { code: "P001", name: "Container booking", budget_min: 6000, budget_amount: null, currency: "INR" };
+  expect(said("over_budget", spent)).toEqual([
+    "Project over its budget: P001",
+    "Container booking · all of 100h is used",
+  ]);
+  expect(said("over_budget", { ...spent, budget_min: null, budget_amount: 240000 })[1]).toBe(
+    "Container booking · all of ₹2,40,000 is used",
+  );
   expect(said("timesheet_waiting", { who: "Kiran Test", week: "2026-12-14" })).toEqual([
     "Timesheet to approve",
     "Kiran Test · week 14–20 Dec",

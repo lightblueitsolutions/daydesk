@@ -13,6 +13,8 @@ export async function expectEasyToUse(page: Page, where: string) {
 
 /** The same for a page where nothing moves. */
 export async function expectReadable(page: Page, where: string) {
+  // The title of the page that opens now can arrive a moment after its content.
+  await expect(page).toHaveTitle(/\S/);
   // Not as a script on the page: the console's pages refuse every script but their own.
   if (!(await page.evaluate(() => "axe" in window))) await page.evaluate(checker);
   const problems = await page.evaluate(async () => {
