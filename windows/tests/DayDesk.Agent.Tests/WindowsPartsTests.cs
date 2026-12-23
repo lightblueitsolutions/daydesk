@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using DayDesk.Agent.Core;
 using DayDesk.Agent.Helper;
+using Microsoft.Win32;
 using Xunit;
 
 namespace DayDesk.Agent.Tests;
@@ -275,6 +276,15 @@ public sealed class WindowsPartsTests
         var given = new Exchange(place, kept);
         given.Prepare(new MemoryStream("two"u8.ToArray()));
         Assert.Equal("one", File.ReadAllText(place));
+
+        // Windows knows by now what to put back after a power cut, and finds it at any moment from here on.
+        using (var session = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager")!)
+        {
+            var moves = (string[])session.GetValue("PendingFileRenameOperations", Array.Empty<string>())!;
+            Assert.EndsWith(place, moves[Array.IndexOf(moves, @"\??\" + kept) + 1], StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Equal("one", File.ReadAllText(kept));
         given.Undo();
         Assert.Equal([place], Directory.GetFiles(folder));
 

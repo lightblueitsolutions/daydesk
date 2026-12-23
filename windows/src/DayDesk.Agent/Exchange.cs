@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 
 namespace DayDesk.Agent;
@@ -12,8 +13,12 @@ namespace DayDesk.Agent;
 internal sealed partial class Exchange(string place, string kept)
 {
     private readonly string _fresh = Aside(place);
+    private bool _hasLeft;
 
-    /// <summary>The long part, while the program still runs.</summary>
+    /// <summary>
+    /// The long part, while the program still runs. Windows notes only a file that is there, so a copy waits under that name
+    /// until the file itself takes its place. An update without this safety doesn't begin.
+    /// </summary>
     public void Prepare(Stream from)
     {
         Installer.WithRetries(() =>
@@ -23,12 +28,17 @@ internal sealed partial class Exchange(string place, string kept)
             from.CopyTo(copy);
             copy.Flush(flushToDisk: true);
         });
-        AtNextStart(kept, place);
+        Installer.WithRetries(() => Installer.CopyToDisk(place, kept));
+        if (!AtNextStart(kept, place))
+        {
+            throw new Win32Exception(Marshal.GetLastPInvokeError());
+        }
     }
 
     public void Do()
     {
-        Installer.WithRetries(() => File.Move(place, kept));
+        Installer.WithRetries(() => File.Move(place, kept, overwrite: true));
+        _hasLeft = true;
         try
         {
             Installer.WithRetries(() => File.Move(_fresh, place));
@@ -40,10 +50,14 @@ internal sealed partial class Exchange(string place, string kept)
         }
     }
 
-    /// <summary>The one before comes back. Does nothing when it never left.</summary>
+    /// <summary>The one before comes back. When it never left, only its copy goes.</summary>
     public void Undo()
     {
-        if (File.Exists(kept))
+        if (!_hasLeft)
+        {
+            File.Delete(kept);
+        }
+        else if (File.Exists(kept))
         {
             if (File.Exists(place))
             {
@@ -75,11 +89,11 @@ internal sealed partial class Exchange(string place, string kept)
     }
 
     /// <summary>Moves a file when Windows starts again, before any program does, or deletes it. When it isn't there then, nothing happens.</summary>
-    public static void AtNextStart(string from, string? to)
+    public static bool AtNextStart(string from, string? to)
     {
         const int replace = 1;
         const int atNextStart = 4;
-        MoveFileEx(from, to, to is null ? atNextStart : atNextStart | replace);
+        return MoveFileEx(from, to, to is null ? atNextStart : atNextStart | replace);
     }
 
     private static string Aside(string path) => $"{path}.{Guid.NewGuid():N}{Installer.AsideEnding}";

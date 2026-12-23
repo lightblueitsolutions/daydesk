@@ -24,8 +24,8 @@ public sealed class UpdateDesk(
     private const string PartEnding = ".part";
     private const long Largest = 1_000_000_000;
 
-    /// <summary>Beside the file itself: its copy in the program's folder, and some room for what is recorded.</summary>
-    private const int TimesItsSize = 3;
+    /// <summary>Beside the file itself: its copy in the program's folder, one of the version before, and some room for what is recorded.</summary>
+    private const int TimesItsSize = 4;
     private static readonly TimeSpan Often = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan LongestRetry = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan WhileDiskIsFull = TimeSpan.FromHours(1);

@@ -518,7 +518,7 @@ internal static class Installer
         DeleteOldPrograms(Path.GetDirectoryName(to)!);
     }
 
-    private static void CopyToDisk(string from, string to)
+    internal static void CopyToDisk(string from, string to)
     {
         using var source = File.OpenRead(from);
         using var copy = File.Create(to);

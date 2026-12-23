@@ -255,7 +255,7 @@ public sealed class UpdateTests : IDisposable
     [Fact]
     public async Task A_disk_without_room_is_left_alone()
     {
-        _free = 200_000;
+        _free = 399_999;
         Assert.Equal(TimeSpan.FromHours(1), await Round());
         Assert.Empty(_server.FetchedFrom);
     }
