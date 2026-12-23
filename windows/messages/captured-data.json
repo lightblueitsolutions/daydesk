@@ -2,7 +2,17 @@
   "about": "What the Windows program sends and is told once a PC is set up (M2, M3 and later). The site's tests send these messages to the real addresses. docs/device-messages.md explains each part. All values are made up.",
   "notInTheProgramYet": {
     "about": "Parts that the site takes and the Windows program doesn't send yet. Whoever adds a part to the site's side names it here. Whoever builds it into the program takes it out.",
-    "uploadBatch": ["prints", "usb", "scans", "network", "disputes", "idleAnswers", "ruleFires", "ruleAnswers"]
+    "uploadBatch": [
+      "prints",
+      "usb",
+      "scans",
+      "network",
+      "disputes",
+      "idleAnswers",
+      "ruleFires",
+      "ruleAnswers",
+      "steadyInput"
+    ]
   },
   "checkIn": {
     "request": {
@@ -178,6 +188,18 @@
           "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
           "fire": "0d5a3f0e-9f55-4d0e-9a29-0a8b1f1f3d01",
           "note": "Boxes for the samples"
+        }
+      ],
+      "steadyInput": [
+        {
+          "id": "0d5a3f0e-9f55-4d0e-9a29-0a8b1f1f3d03",
+          "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+          "from": "2026-12-22T04:00:00+00:00",
+          "to": "2026-12-22T04:45:00+00:00",
+          "gap": 30.0,
+          "input": "moves",
+          "app": "Notepad",
+          "tool": "Mouse Jiggler"
         }
       ]
     },

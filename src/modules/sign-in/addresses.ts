@@ -11,6 +11,7 @@ export const appPages = [
   "/mon-pcs",
   "/mon-live",
   "/mon-people",
+  "/mon-insights",
   "/mon-targets",
   "/mon-input",
   "/mon-recordings",

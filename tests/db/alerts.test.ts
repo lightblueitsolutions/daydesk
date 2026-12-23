@@ -121,6 +121,7 @@ describe("Alert Rules", () => {
         "tamper - admin+super_admin instant",
         "pc_silent 15 admin instant",
         "unmatched_account - admin instant",
+        "possible_other_user - manager+admin instant",
         "over_break - manager digest",
         "over_private - manager digest",
         "uninstall - super_admin+admin instant",

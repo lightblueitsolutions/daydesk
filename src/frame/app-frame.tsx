@@ -11,6 +11,7 @@ import { useTerms } from "@/modules/words/context";
 import type { Words } from "@/modules/words/words";
 import { importPage } from "@/modules/import/kinds";
 import { aboutReports, reportNamed, reportsPage, schedulesPage, scorecardPage } from "@/modules/reports/reports";
+import { insightsPage } from "@/modules/insights/insights";
 import { targetsPage } from "@/modules/targets/targets";
 import { projectCode, projectStatuses, taskCode, type ProjectStatus, type WorkMenu } from "@/modules/work/work";
 import { devicesPage, locationPage, networkPage, signInsPage } from "@/modules/pc-logs/logs";
@@ -42,6 +43,7 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/mon-pcs": { trail: [], title: "All PCs", menu: "mon" },
   "/mon-live": { trail: [], title: "Live view", menu: "mon" },
   "/mon-people": { trail: [], title: "People", menu: "mon" },
+  "/mon-insights": { trail: [], title: "Anomalies and risk", menu: "mon" },
   "/mon-targets": { trail: [], title: "Targets", menu: "mon" },
   "/mon-input": { trail: [], title: "Typing and mouse", menu: "mon" },
   "/mon-recordings": { trail: [], title: "Recordings", menu: "mon" },
@@ -261,6 +263,7 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
               label: "People",
               links: [
                 { href: "/mon-people", label: "People", icon: "users" as const },
+                { href: insightsPage, label: "Anomalies and risk", icon: "sparkle" as const },
                 { href: targetsPage, label: "Targets", icon: "chart" as const },
                 { href: "/mon-input", label: "Typing and mouse", icon: "sliders" as const },
               ],

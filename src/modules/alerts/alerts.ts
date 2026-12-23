@@ -29,6 +29,7 @@ const names: Record<string, (words: Words, limit?: number) => string> = {
   tamper: () => "Tampering",
   pc_silent: (_words, limit) => (limit ? `PC silent ${count(limit, "minute")}` : "PC silent"),
   unmatched_account: () => "Unmatched Windows account",
+  possible_other_user: () => "Possible other user",
   over_break: () => "Over break",
   over_private: () => "Private time over limit",
   uninstall: () => "Uninstall attempt",
@@ -47,11 +48,24 @@ export const nameOf = ({ type, detail }: { type: string; detail?: AlertFacts["de
     ? String(detail.rule)
     : alertName(type, words, detail?.limit === undefined ? undefined : Number(detail.limit));
 
-const urgent = ["failed_signins", "tamper", "pc_silent", "uninstall"];
-/** Something may be wrong with a PC. The rest is about somebody's day. */
+const urgent = ["failed_signins", "tamper", "pc_silent", "uninstall", "possible_other_user"];
+/** Something may be wrong with a PC, or with who is at it. The rest is about somebody's day. */
 export const isUrgent = (type: string) => urgent.includes(type);
 
 const times = (number = 1) => (number > 1 ? ` ${number} times` : "");
+
+/** What about someone's typing, clicks or hours is far from their last 30 days. */
+export const unlikeWords = (detail: AlertFacts["detail"], zone: string) => {
+  const { typing, usual_typing, clicks, usual_clicks, from, to, usual_from, usual_to } = detail ?? {};
+  const parts = [
+    typing !== undefined && `typing ${typing} WPM vs usual ${usual_typing} WPM`,
+    clicks !== undefined && `clicks ${clicks} a minute vs usual ${usual_clicks}`,
+    from !== undefined &&
+      `hours ${timeOf(String(from), zone)}–${timeOf(String(to), zone)} vs usual ${usual_from}–${usual_to}`,
+  ];
+  const words = parts.filter(Boolean).join("; ");
+  return words && words[0]!.toUpperCase() + words.slice(1);
+};
 
 const texts: Record<string, (alert: AlertFacts & { zone: string }, words: Words) => string> = {
   late_login: ({ zone, detail: { first_at, shift_from, grace } = {} }) =>
@@ -67,6 +81,7 @@ const texts: Record<string, (alert: AlertFacts & { zone: string }, words: Words)
   failed_signins: ({ pc, count: tries = 0 }) => `${count(tries, "failed sign-in")} on ${pc}`,
   tamper: ({ pc, count }) => `The program on ${pc} was stopped${times(count)}`,
   unmatched_account: ({ pc }) => `A Windows account on ${pc} isn't matched to anyone`,
+  possible_other_user: ({ detail, zone }) => unlikeWords(detail, zone),
   over_break: ({ detail: { over, took, policy } = {} }) =>
     over === "short"
       ? `${count(Number(took), "short break")} (policy ${policy})`
@@ -223,6 +238,7 @@ const when: Record<string, (limit: number, words: Words) => string> = {
   tamper: () => "Program stopped (one alert per 10 min)",
   pc_silent: (limit) => `No contact for ${limit} min in work hours`,
   unmatched_account: () => "New account on a Company-owned Multi-user PC",
+  possible_other_user: () => "Typing, clicks or hours far from last 30 days",
   over_break: () => "Break longer than policy",
   over_private: (limit) => `More than ${limit} min a day`,
   uninstall: () => "Every attempt",

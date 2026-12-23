@@ -25,6 +25,7 @@ export const POST = deviceEntrance({
       idleAnswers: message.idleAnswers,
       ruleFires: message.ruleFires,
       ruleAnswers: message.ruleAnswers,
+      steadyInput: message.steadyInput,
       // About where the PC is, by the network that this comes from. The database notes it only when that is switched on.
       place: placeIn(headers),
     },

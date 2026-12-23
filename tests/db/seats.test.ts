@@ -597,6 +597,7 @@ describe("the scheduled jobs", () => {
         "files",
         "live",
         "notifications",
+        "patterns",
         "recordings",
         "recurring",
         "report_schedules",

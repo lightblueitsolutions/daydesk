@@ -136,6 +136,7 @@ All parts but `batchId` and `events` may be left out. At most 120 batches an hou
 | `usb`, `scans`, `clipboard`, `network`, `signIns`, `privateTimes` | 500 each | What happened on the PC, see "The other logs". At most 2,000 an hour from one PC, all six together |
 | `disputes`, `idleAnswers` | 50, 100 | What an Interactive person said on the PC, see "Alerts and the idle question" |
 | `ruleFires`, `ruleAnswers` | 100 each | What rules did, see "When a rule fired" |
+| `steadyInput` | 50 | Input that is too regular to come from a hand, see "Input that is too regular" |
 
 **Times** are server time: the program corrects its own clock with the `serverTime` of the last check-in. A minute or an app older than 10 days, or in the future, is refused. So is what comes after 10,000 apps from one PC in a day.
 
@@ -267,6 +268,26 @@ At most 100 in a batch, and 300 an hour from one PC. After that the whole batch 
 **"This is for work"** on the warning goes in `ruleAnswers`: `id`, `account`, `fire` (the `id` above) and `note` (at most 200 characters, left out when it is empty). At most 100 in a batch. The alert then says so.
 
 **What the site judged** comes as the command `rule`: `id`, `type` and `do`. The program does what `do` says, once for each `id`, and names that `id` as `fire`. It comes for 10 minutes. It sends no `ruleFires` for it. During Private time it takes no picture and no clip for it, and does only `warn` and `lock`.
+
+### Input that is too regular
+
+A small program or a gadget can move the mouse at a fixed pace, so that a PC looks busy. The program notices the pace, never what was typed or clicked. While moves or clicks keep coming with **the same gap, within 0.2 second, and no key is pressed**, it remembers when that began. After 30 minutes it sends an entry in `steadyInput`, once more with the same `id` and a later `to` in each upload while it goes on, and a last time when it ends.
+
+| Part | What it is |
+|---|---|
+| `id` | An id of its own, the same each time it is sent |
+| `account` | The fingerprint of the account in use |
+| `from`, `to` | The first and the last such input so far: 30 minutes at least, a day at most |
+| `gap` | The usual gap in seconds, from 1 to 600, with one decimal. Moves less than a second apart are one move |
+| `input` | `moves` or `clicks` |
+| `app` | The program that was in front for most of it, named as in `apps` |
+| `tool` | A program that was running and is known to move or click by itself: its name has one of the parts in `windows/messages/input-tools.json` in it, in small or capital letters. Left out when none was. No other running program is named |
+
+It ends at a key press, at a gap that differs by more than 0.2 second, at a lock and when Private time begins. Input that Windows marks as made by a program (`LLMHF_INJECTED`) counts like any other, because remote support makes it too.
+
+The site makes a flag of it for a person to look at (Anomalies and risk). Nothing happens on the PC, and nobody's hours change. An accessibility tool can be allowed on the site; the program sends its input all the same. The site refuses what is shorter, what overlaps another entry, what falls in Private time or in a minute with key presses, and what comes from a Shared PC, where nobody knows whose it is. When the minutes with key presses come later, the flag goes.
+
+**The monitoring notice has to name this** before the program sends it (DC-3): that DayDesk notices input too regular to come from a person, and typing, clicks or hours that are unlike what is usual for that person.
 
 ## `upload-link` and `media-done`, for each screenshot
 
