@@ -2,6 +2,7 @@ import { duration, shortDay } from "@/lib/formats";
 import { daysAfter } from "@/modules/activity/day";
 import type { Words } from "@/modules/words/words";
 import type { Mark } from "@/ui/marks";
+import type { CheckLine } from "./checks";
 import type { IdleChoice, StoppedTime, TimeLine, TimerNow } from "./timer";
 import { repeatFromHistory, type FieldKind, type Recurring } from "./setup";
 
@@ -15,6 +16,8 @@ export type WorkMenu = {
   timer: TimerNow;
   projects: number;
   my_open_tasks: number;
+  /** Yesterday's open flags. Nothing for someone who may not read about them. */
+  flags: number | null;
   totals: Record<ProjectStatus, number>;
   /** 50 of each status at most. */
   listed: { code: string; name: string; status: ProjectStatus }[];
@@ -61,6 +64,8 @@ export type Project = Named & {
   idle_pause: IdleChoice | null;
   /** Whether timers pause while the PC is idle when the project doesn't say. */
   company_pauses: boolean | null;
+  /** The apps and websites that go with it. Nothing for someone who may not read what the check says. */
+  expected: { names: string[]; may_edit: boolean } | null;
   may_edit: boolean;
   may_add: boolean;
 };
@@ -109,6 +114,9 @@ export type Task = Omit<TaskLine, "assignee" | "subtasks" | "subtasks_done" | "c
   tells_idle: boolean;
   idle_pause: IdleChoice | null;
   safety_hours: number;
+  /** Nothing for someone who may not read what the check says. */
+  expected: { from_project: string[]; own: string[]; may_edit: boolean } | null;
+  flags: CheckLine[] | null;
   may_start: boolean;
   time: {
     /** Whether this person may correct the time of others. */

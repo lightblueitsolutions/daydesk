@@ -61,6 +61,16 @@ const noted = taken.late.map((number) => {
   };
 });
 
+type Flag = NonNullable<Summary["flags"]>["lines"][number];
+const flag = (who: string, code: string, app: string | null, minutes: number, tier: Flag["tier"]): Flag => ({
+  id: `${code} ${app}`,
+  who,
+  code,
+  app,
+  minutes,
+  tier,
+  limit: tier === "not_allowed" ? 2 : 10,
+});
 export const demoSummary: Summary = {
   teams: taken.teams.map((name) => ({ id: name, name })),
   manages_no_team: false,
@@ -74,6 +84,17 @@ export const demoSummary: Summary = {
   silent: 0,
   rows,
   late_or_missing: noted,
+  flags: {
+    found: 6,
+    lines: [
+      flag("Karthik Iyer", "P001-TSK-004", "youtube.com", 6, "not_allowed"),
+      flag("Karthik Iyer", "P001-TSK-004", "web.whatsapp.com", 14, "allowed_not_expected"),
+      flag("Reshma Krishnan", "P003-TSK-001", "Google Chrome", 18, "allowed_not_expected"),
+      flag("Anjali Thomas", "P009-TSK-003", "instagram.com", 3, "not_allowed"),
+      flag("Sanjay Patil", "P003-TSK-004", "shopping.example", 4, "not_allowed"),
+      flag("Aditya Rao", "P004-TSK-019", null, 600, "stopped"),
+    ],
+  },
 };
 export const noSummary: Summary = {
   ...demoSummary,
@@ -94,6 +115,7 @@ export const oddSummary: Summary = {
   manages_no_team: true,
   people: 120,
   noted: 31,
+  flags: null,
   rows: rows.slice(0, 6).map((row, place) => ({
     ...row,
     name: place ? row.name : "Venkata Subramanian Ramachandran Krishnamoorthy",

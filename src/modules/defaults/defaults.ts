@@ -6,6 +6,15 @@ export type Defaults = {
   rounding: number;
   reporting_chain: "whole" | "direct";
   private_limit: number;
+  /** Whether task timers pause while the PC is idle. */
+  timer_pause: boolean;
+  /** In hours. */
+  timer_safety: number;
+  check_on: boolean;
+  /** For apps that are allowed but not expected on the work. */
+  check_long: number;
+  /** For apps that are on no allowed list. */
+  check_short: number;
 };
 
 export const roundings = [0, 5, 10, 15];

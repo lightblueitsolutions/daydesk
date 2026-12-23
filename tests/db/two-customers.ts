@@ -376,6 +376,13 @@ export async function createCustomer(query: Query, name: string, orgId: string):
      select entity_id, id, started_at, ended_at, 'work' from public.timer_entries where id = $1`,
     [timer],
   );
+  await query("insert into public.expected_apps (entity_id, task_id, name) values ($1, $2, 'Abacus')", [id, other]);
+  await query("insert into public.check_limits (entity_id, task_id, long_minutes) values ($1, $2, 30)", [id, other]);
+  await query(
+    `insert into public.task_checks (entity_id, timer_entry_id, task_id, person_id, day, app_or_site, minutes, tier, state)
+     values ($1, $2, $3, $4, current_date - 9, 'Solitaire', 5, 'not_allowed', 'open')`,
+    [id, timer, task, people.employee.id],
+  );
   for (const person of [people.employee, people.owner]) {
     await query(
       `insert into public.saved_views (entity_id, person_id, name, layout, show)

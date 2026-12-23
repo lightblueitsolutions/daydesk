@@ -7,6 +7,7 @@ import { clockIn, dateIn, dayLabel, known, productiveShare, type Figures as Day 
 import { DayBar, Legend } from "@/modules/activity/timeline";
 import { whenOf, momentWords } from "@/modules/pcs/pc";
 import { day as dateWords, count, duration, weekdayOf } from "@/lib/formats";
+import { checksAddress } from "@/modules/work/checks";
 import { useTerms } from "@/modules/words/context";
 import { Button, ButtonLink } from "@/ui/button";
 import { Chips } from "@/ui/chips";
@@ -58,7 +59,7 @@ export function SummaryPage({ summary, day, today, team, page, children }: Props
   const words = useTerms();
   const [, start] = useTransition();
   const [chosen, choose] = useOptimistic(team ?? everyone);
-  const { worked, people, average, productive, late, noted, silent } = summary;
+  const { worked, people, average, productive, late, noted, silent, flags } = summary;
   const label = dayLabel(day, today);
   const personPage = (number: string) => `/person-${number}?day=${day}`;
   return (
@@ -125,9 +126,13 @@ export function SummaryPage({ summary, day, today, team, page, children }: Props
                   value: productive === null ? "—" : `${productive}%`,
                   note: "of worked time, average",
                 },
-                // The flags come with the task-vs-activity check (M24).
                 // words-ok: the name of a flag, whatever a company calls its tasks
-                { label: "Off-task flags", mark: "danger", value: "—", note: count(late, "late login") },
+                {
+                  label: "Off-task flags",
+                  mark: "danger",
+                  value: flags?.found ?? "—",
+                  note: count(late, "late login"),
+                },
               ]}
             />
             <div className="split">
@@ -177,30 +182,62 @@ export function SummaryPage({ summary, day, today, team, page, children }: Props
                   address={(other) => addressOf(summaryPage, { team, page: other })}
                 />
               </Panel>
-              <Panel title="Late or missing" flush>
-                {summary.late_or_missing.map((one) => {
-                  // The line below the name says when it was the PC.
-                  const [kind, words] = statusWords[one.status === "late" ? "late" : "missing"]!;
-                  return (
-                    <Link key={one.number} className="li" href={personPage(one.number)}>
-                      <span className={`ic ${one.status === "late" ? "warning" : "danger"}`}>
-                        <Icon name={one.status === "late" ? "clock" : "warning"} size={14} />
-                      </span>
-                      <div className="bd">
-                        <b>{one.name}</b>
-                        <p>{reason(one, day)}</p>
+              <div className="stack">
+                <Panel title="Late or missing" flush>
+                  {summary.late_or_missing.map((one) => {
+                    // The line below the name says when it was the PC.
+                    const [kind, words] = statusWords[one.status === "late" ? "late" : "missing"]!;
+                    return (
+                      <Link key={one.number} className="li" href={personPage(one.number)}>
+                        <span className={`ic ${one.status === "late" ? "warning" : "danger"}`}>
+                          <Icon name={one.status === "late" ? "clock" : "warning"} size={14} />
+                        </span>
+                        <div className="bd">
+                          <b>{one.name}</b>
+                          <p>{reason(one, day)}</p>
+                        </div>
+                        <Badge kind={kind}>{words}</Badge>
+                      </Link>
+                    );
+                  })}
+                  {summary.noted > summary.late_or_missing.length && (
+                    <div className="li">
+                      <span className="small muted">{`And ${summary.noted - summary.late_or_missing.length} more, in the list of people.`}</span>
+                    </div>
+                  )}
+                  {summary.noted === 0 && <div className="empty">Nobody was late or missing.</div>}
+                </Panel>
+                {flags && (
+                  <Panel
+                    // words-ok: the name of a flag, whatever a company calls its tasks
+                    title={`Off-task flags (${words.task.one}-vs-activity check)`}
+                    flush
+                    actions={
+                      <Link className="small" href={checksAddress({ day })}>
+                        Open the check
+                      </Link>
+                    }
+                  >
+                    {flags.lines.map((line) => (
+                      <Link key={line.id} className="li" href={checksAddress({ day })}>
+                        <span className="ic danger">
+                          <Icon name="warning" size={14} />
+                        </span>
+                        <div className="bd">
+                          <b>{`${line.who} · ${line.app ?? "—"}`}</b>
+                          <p>{`${line.code} · ${flagWords(line)}`}</p>
+                        </div>
+                      </Link>
+                    ))}
+                    {flags.found > flags.lines.length && (
+                      <div className="li">
+                        <span className="small muted">{`And ${flags.found - flags.lines.length} more, on the page of the check.`}</span>
                       </div>
-                      <Badge kind={kind}>{words}</Badge>
-                    </Link>
-                  );
-                })}
-                {summary.noted > summary.late_or_missing.length && (
-                  <div className="li">
-                    <span className="small muted">{`And ${summary.noted - summary.late_or_missing.length} more, in the list of people.`}</span>
-                  </div>
+                    )}
+                    {flags.found === 0 && <div className="empty">No flags.</div>}
+                  </Panel>
                 )}
-                {summary.noted === 0 && <div className="empty">Nobody was late or missing.</div>}
-              </Panel>
+              </div>
             </div>
           </>
         )}
@@ -217,6 +254,12 @@ const time = (moment: string | null | undefined, timeZone: string) =>
   moment ? <span className="mono">{clockIn(moment, timeZone)}</span> : "—";
 const barWords = (of: Day | null, label: string) =>
   figure(of, ({ worked }) => `Worked ${duration(worked)} on ${label}`).replace("—", `No data for ${label}`);
+
+/** What was open in place of the work, and for how long. */
+const flagWords = ({ tier, minutes, limit }: NonNullable<Summary["flags"]>["lines"][number]) =>
+  tier === "stopped"
+    ? `Stopped automatically after ${count(Math.round(minutes / 60), "hour")}`
+    : `${minutes} min · ${tier === "not_allowed" ? "on no allowed list" : "allowed but not expected"} (${limit}-min limit)`;
 
 /** Why someone stands in the list. */
 function reason(one: Summary["late_or_missing"][number], day: string) {

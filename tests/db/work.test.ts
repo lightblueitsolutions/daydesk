@@ -922,6 +922,7 @@ it("the menu lists the projects the person sees, and how much of their own work 
       timer: { safety_hours: 10, tells_idle: true, timer: null, stopped: null },
       projects: 2,
       my_open_tasks: 0,
+      flags: 0,
       totals: { active: 1, on_hold: 0, completed: 1 },
       listed: [
         { code: "P001", name: "P001 work", status: "active" },

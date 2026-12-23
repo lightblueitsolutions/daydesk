@@ -211,9 +211,26 @@ declare
   my_base constant text := (app.role_of(me)).base;
   mine constant uuid[] := app.my_person_ids();
   my_teams constant uuid[] := app.my_team_ids();
+  -- What the task-vs-activity check left open that day. Nothing for someone who can't open that page.
+  worker constant public.users := app.work_person(me);
+  flags jsonb;
 begin
   if not app.can('monitoring.view') then
     raise exception 'forbidden';
+  end if;
+  if worker.id is not null and app.can('checks.view') then
+    with open_ones as materialized (
+      select f.*, row_number() over (order by f.started_at, f.who, f.person_id, f.name) as place from app.found_on(worker, on_day) f
+      where f.is_open and (in_team is null or (in_team = any (my_teams)
+        and exists (select from public.team_members m where m.entity_id = customer and m.team_id = in_team and m.user_id = f.person_id)))
+    )
+    select jsonb_build_object('found', count(*), 'lines', coalesce(jsonb_agg(jsonb_build_object('id', o.line -> 'id', 'who', o.who, 'code', o.code,
+        'app', o.name, 'minutes', o.line -> 'minutes', 'tier', o.line -> 'tier',
+        'limit', case when o.line ->> 'tier' = 'not_allowed' then w.short_minutes else w.long_minutes end) order by o.place)
+        filter (where o.place <= 20), '[]'))
+      into flags from open_ones o
+      left join lateral (select l.* from public.users u, public.tasks t, app.limits_for(u, t) l
+        where o.place <= 20 and u.id = o.person_id and t.id = o.task_id) w on true;
   end if;
   return (
     with everyone as materialized (
@@ -259,7 +276,7 @@ begin
       'manages_no_team', my_base in ('manager', 'view_only')
         and not exists (select from public.teams t where t.entity_id = customer and t.manager_id = me),
       'people', t.people, 'worked', t.worked, 'average', t.average, 'productive', t.productive, 'late', t.late, 'noted', t.noted,
-      'quiet', q.is_quiet, 'silent', t.silent,
+      'quiet', q.is_quiet, 'silent', t.silent, 'flags', flags,
       'rows', case when q.is_quiet then '[]' else (select coalesce(jsonb_agg(jsonb_build_object(
           'number', s.user_number, 'name', s.name, 'title', u.title, 'area', a.name, 'time_zone', s.time_zone,
           'status', s.status, 'day', app.day_figures(s.figures),

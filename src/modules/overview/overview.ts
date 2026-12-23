@@ -1,3 +1,4 @@
+import type { CheckLine } from "@/modules/work/checks";
 import { nowWords, type Figures, type Listed, type Slot } from "@/modules/activity/day";
 import type { Pc } from "@/modules/pcs/pc";
 import type { Mark } from "@/ui/marks";
@@ -43,6 +44,11 @@ export type Summary = {
     shift_to: string | null;
     last_seen_at: string | null;
   }[];
+  /** What the task-vs-activity check left open, the first of them by line. Nothing for who can't open that page. */
+  flags: {
+    found: number;
+    lines: (Pick<CheckLine, "id" | "who" | "code" | "app" | "minutes" | "tier"> & { limit: number })[];
+  } | null;
 };
 
 /** Who is working now. Above 5,000 people it is one location at a time, and `choices` has all of them. */

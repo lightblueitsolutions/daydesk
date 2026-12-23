@@ -147,6 +147,17 @@ test("each company default saves at once", async ({ page }) => {
   await flip(page.getByRole("switch", { name: "Live view sound" }));
   await expect(toast(page)).toHaveText("Live view sound switched on");
 
+  await flip(page.getByRole("switch", { name: "Pause when idle" }));
+  await saved();
+  await flip(page.getByRole("switch", { name: "Check on" }));
+  await saved();
+  await box(page, "Safety stop, in hours").fill("12");
+  await box(page, "Safety stop, in hours").press("Enter");
+  await saved();
+  await box(page, "Short limit, in minutes").fill("61");
+  await box(page, "Short limit, in minutes").blur();
+  await expect(toast(page)).toHaveText("Couldn't save. The short limit can be 1 to 60 minutes.");
+
   const limit = box(page, "Private time daily limit, in minutes");
   await limit.fill("5");
   await limit.blur();
@@ -159,4 +170,8 @@ test("each company default saves at once", async ({ page }) => {
   await expect(box(page, "Rounding")).toHaveValue("15");
   await expect(page.getByRole("button", { name: "Direct reportees" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("switch", { name: "Live view sound" })).toBeChecked();
+  await expect(page.getByRole("switch", { name: "Pause when idle" })).not.toBeChecked();
+  await expect(page.getByRole("switch", { name: "Check on" })).not.toBeChecked();
+  await expect(box(page, "Safety stop, in hours")).toHaveValue("12");
+  await expect(box(page, "Short limit, in minutes")).toHaveValue("2");
 });

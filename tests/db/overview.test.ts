@@ -347,6 +347,89 @@ type Board = {
     people: { name: string; area: string; state: string; day: string; since: string | null; worked: number | null }[];
   }[];
 };
+describe("off-task flags on the summary", () => {
+  type Flags = { found: number; lines: (Row & { app: string | null })[] } | null;
+  const flagsOf = async (query: Query, by: Person, team: string | null = null) =>
+    ((await summary(query, by, team)) as unknown as { flags: Flags }).flags;
+  /** What the check found in one timer of yesterday. */
+  const flagged = async (
+    query: Query,
+    a: Customer,
+    who: Person,
+    found: [app: string, tier: string, state: string][],
+  ) => {
+    const [entry] = await query<{ id: string }>(
+      `insert into public.timer_entries (entity_id, task_id, person_id, started_at, ended_at, state, stop_reason)
+       values ($1, $2, $3, $4, $5, 'stopped', 'person') returning id`,
+      [a.id, a.task, who.id, at("10:00"), at("11:00")],
+    );
+    for (const [app, tier, state] of found)
+      await query(
+        `insert into public.task_checks (entity_id, timer_entry_id, task_id, person_id, day, app_or_site, minutes, tier, state)
+         values ($1, $2, $3, $4, $5, $6, 14, $7, $8)`,
+        [a.id, entry!.id, a.task, who.id, yesterday, app, tier, state],
+      );
+  };
+
+  it("are yesterday's open ones, each with the limit that it passed", async () => {
+    await withPcs(async (query, a) => {
+      await flagged(query, a, a.people.employee, [
+        ["youtube.com", "not_allowed", "open"],
+        ["Chrome", "allowed_not_expected", "open"],
+        ["Tally", "expected", "fine"],
+      ]);
+      await query("update public.entities set check_short_minutes = 3 where id = $1", [a.id]);
+      const flags = await flagsOf(query, a.people.owner);
+      expect(flags!.found).toBe(2);
+      expect(flags!.lines).toEqual([
+        expect.objectContaining({
+          who: "employee Test",
+          app: "Chrome",
+          minutes: 14,
+          tier: "allowed_not_expected",
+          limit: 10,
+        }),
+        expect.objectContaining({
+          who: "employee Test",
+          app: "youtube.com",
+          minutes: 14,
+          tier: "not_allowed",
+          limit: 3,
+        }),
+      ]);
+      expect(
+        (await flagsOf(query, a.people.owner, a.teams.desk))!.found +
+          (await flagsOf(query, a.people.owner, a.teams.sales))!.found,
+      ).toBe(2);
+    });
+  });
+
+  it("shows 20 of them and counts all", async () => {
+    await withPcs(async (query, a) => {
+      const many = Array.from(
+        { length: 23 },
+        (_, n) => [`site${n}.example`, "not_allowed", "open"] as [string, string, string],
+      );
+      await flagged(query, a, a.people.employee, many);
+      const flags = await flagsOf(query, a.people.owner);
+      expect([flags!.found, flags!.lines.length]).toEqual([23, 20]);
+    });
+  });
+
+  it("are left out for someone who can't open the check: without the right, or without Work", async () => {
+    await withPcs(async (query, a) => {
+      await flagged(query, a, a.people.employee, [["youtube.com", "not_allowed", "open"]]);
+      const { admin } = a.people;
+      expect((await flagsOf(query, admin))!.found).toBe(1);
+      await query("update public.users set has_work_login = false where id = $1", [admin.id]);
+      expect(await flagsOf(query, admin)).toBeNull();
+      await query("update public.users set has_work_login = true where id = $1", [admin.id]);
+      await query("delete from public.role_permissions where entity_id = $1 and permission = 'checks.view'", [a.id]);
+      expect(await flagsOf(query, admin)).toBeNull();
+    });
+  });
+});
+
 const board = (query: Query, by: Person, place: string | null = null, page = 1) =>
   asked<Board>(query, by, "public.now_board($1, $2)", [place, page]);
 

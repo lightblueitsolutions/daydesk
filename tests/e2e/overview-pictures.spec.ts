@@ -6,7 +6,7 @@ const desktop = { width: 1280, height: 1900 };
 const phone = { width: 360, height: 740 };
 
 /**
- * The prototype without what later milestones add: the downloads (M27) and the task-vs-activity check (M24). The board
+ * The prototype without what a later milestone adds: the downloads (M27). The board
  * counts who was active in the last 15 minutes, and its line about nobody knowing that they are watched doesn't fit a
  * product that says so (06-build-plan.md, section 1). A shift stands there by its hours.
  */
@@ -24,9 +24,6 @@ async function openPrototypePage(
     };
     for (const button of all(".page-head .btn")) if (/^Download/.test(button.textContent!)) button.remove();
     for (const button of all(".empty .btn")) if (button.textContent === "Back to normal view") button.remove();
-    for (const panel of all(".split .card")) if (/^Off-task flags/.test(panel.textContent!)) panel.remove();
-    for (const tile of all(".kpi"))
-      if (/^Off-task flags/.test(tile.textContent!)) tile.querySelector(".metric")!.textContent = "—";
     swap(".kpi .small", "in the last 10 minutes", "in the last 15 minutes");
     swap(".page-head .muted", "Per branch: people", "Per location: people");
     swap(".page-head .muted", / Nobody on a PC.*/, "");
