@@ -1,0 +1,202 @@
+namespace DayDesk.Agent.Core;
+
+/// <summary>
+/// Sends pictures and clips: asks for links, puts the files straight into the file store, and says that they
+/// are there (docs/device-messages.md). It has its own round, so a slow line never holds up the heartbeat.
+/// </summary>
+/// <param name="keyFor">The device key, when something of this account may be sent now.</param>
+public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProvider time, Func<string, string?> keyFor)
+{
+    private static readonly TimeSpan LookEvery = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan FirstRetry = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan LongestRetry = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan BusyWait = TimeSpan.FromMinutes(10);
+
+    /// <summary>So many in a row are the store's fault, not that of one file.</summary>
+    private const int MostFailures = 3;
+    private static readonly TimeSpan LongestAside = TimeSpan.FromHours(1);
+
+    private readonly Dictionary<Guid, (TimeSpan For, long Since)> _aside = [];
+    private TimeSpan _nextRetry = FirstRetry;
+    private long _failedAt;
+    private TimeSpan _wait;
+
+    /// <summary>What the site would never accept, for the program's own log.</summary>
+    public int Refused { get; private set; }
+
+    /// <summary>Sends what waits, and says how long to wait before the next round.</summary>
+    public async Task<TimeSpan> RunOnceAsync(CancellationToken cancel)
+    {
+        // A new picture is no reason to ask a busy site again.
+        if (_wait - time.GetElapsedTime(_failedAt) is { Ticks: > 0 } left)
+        {
+            return left;
+        }
+
+        _wait = TimeSpan.Zero;
+        try
+        {
+            // The list is read anew after each one: something may have been asked for meanwhile.
+            var failures = 0;
+            foreach (var gone in _aside.Keys.Where(id => !box.Has(id)).ToList())
+            {
+                _aside.Remove(gone);
+            }
+
+            while (box.Waiting().FirstOrDefault(i => !IsAside(i.Id) && keyFor(i.Account) is not null) is { } item)
+            {
+                cancel.ThrowIfCancellationRequested();
+                if (keyFor(item.Account) is not { } key)
+                {
+                    continue;
+                }
+
+                if (await SendAsync(key, item, cancel).ConfigureAwait(false))
+                {
+                    failures = 0;
+                    continue;
+                }
+
+                // The others don't wait for one that doesn't get through.
+                PutAside(item.Id);
+                if (++failures == MostFailures)
+                {
+                    return Later(NextRetry());
+                }
+            }
+
+            _nextRetry = FirstRetry;
+            return LookEvery;
+        }
+        catch (ServerBusyException)
+        {
+            return Later(BusyWait);
+        }
+        catch (ServerUnreachableException)
+        {
+            return Later(NextRetry());
+        }
+        catch (DeviceKeyRefusedException)
+        {
+            // The heartbeat finds that out too, and deals with it.
+            return LookEvery;
+        }
+
+        TimeSpan Later(TimeSpan wait)
+        {
+            _failedAt = time.GetTimestamp();
+            return _wait = wait;
+        }
+    }
+
+    private TimeSpan NextRetry()
+    {
+        var wait = _nextRetry;
+        _nextRetry = wait * 2 < LongestRetry ? wait * 2 : LongestRetry;
+        return wait;
+    }
+
+    private bool IsAside(Guid id) => _aside.TryGetValue(id, out var aside) && time.GetElapsedTime(aside.Since) < aside.For;
+
+    private void PutAside(Guid id)
+    {
+        var wait = _aside.TryGetValue(id, out var before) ? before.For * 2 : LookEvery;
+        _aside[id] = (wait < LongestAside ? wait : LongestAside, time.GetTimestamp());
+    }
+
+    /// <summary>False when it has to wait.</summary>
+    private async Task<bool> SendAsync(string key, MediaItem item, CancellationToken cancel)
+    {
+        const int tries = 2;
+        try
+        {
+            if (!IsWhole(item))
+            {
+                box.Remove(item.Id);
+                return true;
+            }
+
+            for (var i = 0; i < tries; i++)
+            {
+                var link = item.Kind == MediaKind.Clip
+                    ? await server.ClipLinkAsync(key, new ClipLinkRequest(item.Id, item.At, item.Account, item.Seconds, item.Screen, item.Bytes), cancel).ConfigureAwait(false)
+                    : await server.UploadLinkAsync(
+                        key,
+                        new UploadLinkRequest(item.Id, MediaKind.Screenshot, item.At, item.Account, item.Screen, item.Bytes, item.SmallBytes, item.Blurred, item.Reason),
+                        cancel).ConfigureAwait(false);
+                var put = link.Done ? PutAnswer.Saved : await PutAllAsync(item, link, cancel).ConfigureAwait(false);
+                if (put == PutAnswer.Failed)
+                {
+                    return false;
+                }
+
+                if (link.Done || (put == PutAnswer.Saved
+                    && (await server.MediaDoneAsync(key, new MediaDoneRequest(item.Id), cancel).ConfigureAwait(false)).Saved))
+                {
+                    box.Remove(item.Id);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        catch (BatchRefusedException)
+        {
+            Refused++;
+            box.Remove(item.Id);
+            return true;
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+        {
+            // Windows doesn't let it be opened now. The others don't wait for it.
+            return false;
+        }
+    }
+
+    private async Task<PutAnswer> PutAllAsync(MediaItem item, LinkReply link, CancellationToken cancel)
+    {
+        var whole = await PutAsync(item, link, link.Clip ?? link.Picture, small: false, cancel).ConfigureAwait(false);
+        return whole != PutAnswer.Saved || item.Kind == MediaKind.Clip
+            ? whole
+            : await PutAsync(item, link, link.Small, small: true, cancel).ConfigureAwait(false);
+    }
+
+    private async Task<PutAnswer> PutAsync(MediaItem item, LinkReply link, string? place, bool small, CancellationToken cancel)
+    {
+        if (place is null || link.Type is null || box.Open(item, small) is not { } file)
+        {
+            return PutAnswer.Failed;
+        }
+
+        await using (file.ConfigureAwait(false))
+        {
+            return await server.PutAsync(place, link.Type, file, cancel).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Read once before it is sent: a damaged file would fail again and again halfway.</summary>
+    private bool IsWhole(MediaItem item)
+    {
+        try
+        {
+            return LengthOf(false) == item.Bytes && (item.Kind == MediaKind.Clip || LengthOf(true) == item.SmallBytes);
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+
+        long LengthOf(bool small)
+        {
+            using var file = box.Open(item, small);
+            var buffer = new byte[1 << 16];
+            var length = 0L;
+            for (int read; file is not null && (read = file.Read(buffer)) > 0;)
+            {
+                length += read;
+            }
+
+            return length;
+        }
+    }
+}

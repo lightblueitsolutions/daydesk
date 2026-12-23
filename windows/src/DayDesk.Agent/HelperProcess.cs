@@ -52,6 +52,9 @@ internal sealed partial class HelperProcess : IDisposable
     /// <summary>Ends one that doesn't answer. Someone may have halted it, so this counts as ended by a person.</summary>
     public void EndSilent() => EndProcess();
 
+    /// <summary>Ends one in which something hangs by no fault of the person.</summary>
+    public void EndStuck() => EndProcess(byUs: true);
+
     /// <summary>Windows' own codes for a program that failed by itself start with C or E. Task Manager gives 1.</summary>
     internal static bool IsCrash(int code) => (uint)code >> 28 is 0xC or 0xE;
 
