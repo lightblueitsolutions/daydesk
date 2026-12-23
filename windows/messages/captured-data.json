@@ -1,8 +1,8 @@
 {
-  "about": "What the Windows program sends and is told once a PC is set up (M2, M3 and M5). The site's tests send these messages to the real addresses. docs/device-messages.md explains each part. All values are made up.",
+  "about": "What the Windows program sends and is told once a PC is set up (M2, M3 and later). The site's tests send these messages to the real addresses. docs/device-messages.md explains each part. All values are made up.",
   "notInTheProgramYet": {
     "about": "Parts that the site takes and the Windows program doesn't send yet. Whoever adds a part to the site's side names it here. Whoever builds it into the program takes it out.",
-    "uploadBatch": ["prints", "usb", "scans", "network", "disputes", "idleAnswers"]
+    "uploadBatch": ["prints", "usb", "scans", "network", "disputes", "idleAnswers", "ruleFires", "ruleAnswers"]
   },
   "checkIn": {
     "request": {
@@ -159,6 +159,23 @@
           "answer": "meeting",
           "note": "Weekly stock review"
         }
+      ],
+      "ruleFires": [
+        {
+          "id": "0d5a3f0e-9f55-4d0e-9a29-0a8b1f1f3d01",
+          "rule": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b01",
+          "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+          "at": "2026-12-22T06:12:00+00:00",
+          "what": "shop.example"
+        }
+      ],
+      "ruleAnswers": [
+        {
+          "id": "0d5a3f0e-9f55-4d0e-9a29-0a8b1f1f3d02",
+          "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+          "fire": "0d5a3f0e-9f55-4d0e-9a29-0a8b1f1f3d01",
+          "note": "Boxes for the samples"
+        }
       ]
     },
     "replyWhenAllIsKept": {
@@ -189,6 +206,18 @@
     },
     "replyWhenItIsThere": {
       "done": true
+    },
+    "requestOfARule": {
+      "id": "3d3c1b52-0f0a-4c39-9f1c-6a2f0e6d9a12",
+      "kind": "screenshot",
+      "at": "2026-12-22T06:12:01+00:00",
+      "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+      "screen": 1,
+      "bytes": 214300,
+      "smallBytes": 9120,
+      "blurred": false,
+      "reason": "rule",
+      "fire": "0d5a3f0e-9f55-4d0e-9a29-0a8b1f1f3d01"
     }
   },
   "record": {
@@ -209,6 +238,107 @@
       "text": "Idle for 40 minutes (limit 30)"
     }
   },
+  "rules": {
+    "inTheSettings": [
+      {
+        "id": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b01",
+        "type": "web",
+        "minutes": 2,
+        "sites": ["shop.example"],
+        "during": [
+          {
+            "days": [1, 2, 3, 4, 5, 6],
+            "from": "09:30",
+            "to": "18:30"
+          }
+        ],
+        "zone": "Asia/Kolkata",
+        "noTimer": true,
+        "do": {
+          "screenshot": true,
+          "record": 2,
+          "warn": true
+        }
+      },
+      {
+        "id": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b02",
+        "type": "web",
+        "minutes": 5,
+        "app": "Solitaire",
+        "outside": [
+          {
+            "days": [1, 2, 3, 4, 5, 6],
+            "from": "09:30",
+            "to": "18:30"
+          }
+        ],
+        "zone": "Asia/Kolkata",
+        "do": {
+          "lock": true
+        }
+      },
+      {
+        "id": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b03",
+        "type": "word",
+        "words": "price list",
+        "in": ["Excel", "Word"],
+        "do": {
+          "screenshots": 5
+        }
+      },
+      {
+        "id": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b04",
+        "type": "idle",
+        "minutes": 30,
+        "days": [6, 7],
+        "zone": "Asia/Kolkata",
+        "do": {}
+      },
+      {
+        "id": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b05",
+        "type": "hours",
+        "from": "22:00",
+        "to": "06:00",
+        "zone": "Asia/Kolkata",
+        "do": {
+          "screenshot": true
+        }
+      },
+      {
+        "id": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b06",
+        "type": "usb",
+        "kinds": ["storage", "printing"],
+        "until": "2026-12-31T18:30:00+00:00",
+        "do": {
+          "screenshot": true
+        }
+      },
+      {
+        "id": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b07",
+        "type": "signin",
+        "tries": 3,
+        "minutes": 10,
+        "do": {}
+      },
+      {
+        "id": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b08",
+        "type": "clip",
+        "words": "price list",
+        "whenApp": "Excel",
+        "do": {
+          "screenshot": true
+        }
+      }
+    ],
+    "command": {
+      "name": "rule",
+      "id": "5c3e1a7f-2b4d-4e6f-8a90-1b2c3d4e5f60",
+      "type": "late",
+      "do": {
+        "screenshot": true
+      }
+    }
+  },
   "clipLink": {
     "request": {
       "id": "b0a4a1de-7f4e-4a0b-9a53-0c6a4c1b7e22",
@@ -225,6 +355,15 @@
     },
     "replyWhenItIsThere": {
       "done": true
+    },
+    "requestOfARule": {
+      "id": "b0a4a1de-7f4e-4a0b-9a53-0c6a4c1b7e23",
+      "at": "2026-12-22T06:12:04.2+00:00",
+      "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+      "seconds": 120,
+      "screen": 1,
+      "bytes": 11534336,
+      "fire": "0d5a3f0e-9f55-4d0e-9a29-0a8b1f1f3d01"
     }
   },
   "live": {

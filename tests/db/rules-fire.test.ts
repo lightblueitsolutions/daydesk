@@ -1,0 +1,822 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, describe, expect, it } from "vitest";
+import { as, createPool, type Query, type Row } from "./client";
+import { at, minutes, orgA, piece, upload, withPcsOn, yesterday } from "./device-data";
+import { asked, refused } from "./people-ask";
+import { keyOf, printOf, type Customer, type Person } from "./two-customers";
+
+const pool = createPool();
+afterAll(() => pool.end());
+
+/** The employee is at their own PC, in Interactive mode, and reports to the manager. There is no rule yet. */
+const atThePc = (work: (query: Query, a: Customer) => Promise<void>) =>
+  withPcsOn(pool, async (query, a) => {
+    for (const table of [
+      "email_recipients",
+      "rule_fires",
+      "alerts",
+      "rules",
+      "notifications",
+      "screenshots",
+      "message_log",
+    ])
+      await query(`delete from public.${table} where entity_id = $1`, [a.id]);
+    await query("delete from app.outbox");
+    await query("update public.capture_settings set shots_off = false, blur = false where entity_id = $1", [a.id]);
+    await query("update public.users set mode_override = 'interactive', reporting_manager_id = $2 where id = $1", [
+      a.people.employee.id,
+      a.people.manager.id,
+    ]);
+    await work(query, a);
+  });
+const setMode = (query: Query, person: Person, mode: string) =>
+  query("update public.users set mode_override = $2 where id = $1", [person.id, mode]);
+
+const pick = (kind: string, target: string | null, side = "include") => ({
+  side,
+  kind,
+  target_id: target,
+  location_ids: null,
+});
+type Saved = { id: string; number: string };
+const rule = (query: Query, a: Customer, more: Row = {}, was: string | null = null) =>
+  asked<Saved>(query, a.people.admin, "public.rule_save($1, $2)", [
+    was,
+    {
+      name: "Shopping sites",
+      type: "web",
+      trigger: { what: "Category: Shopping", minutes: 2 },
+      scope: [pick("person", a.people.employee.id)],
+      valid_mode: "always",
+      actions: { shot1: true },
+      ...more,
+    },
+  ]);
+
+type Reply = {
+  settings: { version: number; accounts: Row[]; otherAccounts: Row } | null;
+  commands?: Row[];
+  timer_running?: boolean;
+};
+const checkIn = (query: Query, pc = "employee", name: string | null = "someone", version: number | null = null) =>
+  as(query, null, async () => {
+    const [row] = await query<{ reply: Reply }>(
+      `select public.device_check_in(device_key => $1, settings_version => $3, program_version => '0.3.0', pc_clock => now(),
+         account => $2) as reply`,
+      [keyOf(orgA, pc), name && JSON.stringify({ name, fingerprint: printOf(name) }), version],
+    );
+    return row!.reply;
+  });
+/** What the PC is told to watch for in the account of whoever is there. */
+const told = async (query: Query, pc = "employee") =>
+  ((await checkIn(query, pc)).settings!.otherAccounts.rules ?? []) as Row[];
+const commands = async (query: Query, pc?: string, name?: string) =>
+  ((await checkIn(query, pc, name)).commands ?? []).filter((command) => command.name === "rule");
+
+const fire = (made: Saved, more: Row = {}) => ({
+  id: randomUUID(),
+  rule: made.id,
+  account: printOf("someone"),
+  at: new Date().toISOString(),
+  ...more,
+});
+const send = (query: Query, logs: Record<string, unknown>, pc = "employee") => upload(query, pc, { logs });
+type Alert = { id: string; type: string; person_id: string; pc_id: string; count: number; detail: Row; state: string };
+const alerts = (query: Query, a: Customer) =>
+  query<Alert>(
+    "select id, type, person_id, pc_id, count, detail, state from public.alerts where entity_id = $1 and type = 'rule' order by fired_at, ctid",
+    [a.id],
+  );
+const queue = (query: Query) =>
+  query<{
+    channel: string;
+    event: string;
+    user_id: string | null;
+    outside_email: string | null;
+    facts: Row;
+    link: string;
+  }>(
+    "select channel, event, user_id, outside_email, facts, link from app.outbox where event like 'rule%' order by channel, ctid",
+  );
+const bell = (query: Query, person: Person) =>
+  query<{ event: string; facts: Row; link: string }>(
+    "select event, facts, link from public.notifications where person_id = $1 order by ctid",
+    [person.id],
+  );
+const opensBrowser = (query: Query, person: Person) =>
+  asked(query, person, "public.push_allow($1, 'their-key', 'their-secret', $2)", [
+    `https://push.example/${person.id}`,
+    `browser-${person.id}`,
+  ]);
+
+describe("what the PC is told to watch for", () => {
+  it("hears of a new rule at its next check-in, and that it is over", () =>
+    atThePc(async (query, a) => {
+      const before = (await checkIn(query)).settings!.version;
+      expect((await checkIn(query, "employee", "someone", before)).settings).toBeNull();
+      const made = await rule(query, a, {
+        actions: { shots: 5, rec: 2, warn: true, block: true, lock: true, push_manager: true, loc: true },
+      });
+      const reply = await checkIn(query, "employee", "someone", before);
+      expect(reply.settings!.version).toBe(before + 1);
+      expect(reply.settings!.otherAccounts.rules).toEqual([
+        {
+          id: made.id,
+          type: "web",
+          sites: expect.arrayContaining(["amazon.in", "flipkart.com"]),
+          minutes: 2,
+          // Location and messages are the site's work.
+          do: { screenshots: 5, record: 2, warn: true, block: true, lock: true },
+        },
+      ]);
+      await asked(query, a.people.admin, "public.rule_toggle($1, false)", [made.id]);
+      expect(await told(query)).toEqual([]);
+      expect((await checkIn(query)).settings!.otherAccounts).not.toHaveProperty("rules");
+    }));
+
+  it.each<[string, Row, Row]>([
+    ["web", { what: "youtube.com", minutes: 0 }, { sites: ["youtube.com"], minutes: 0 }],
+    ["web", { what: "Excel", minutes: 1 }, { app: "Excel", minutes: 1 }],
+    ["word", { what: "Failed", apps: "icegate.gov.in, Excel" }, { words: "Failed", in: ["icegate.gov.in", "Excel"] }],
+    ["idle", { minutes: 30 }, { minutes: 30 }],
+    ["hours", { from: "22:00", to: "06:00" }, { from: "22:00", to: "06:00", zone: "Asia/Kolkata" }],
+    ["usb", { kinds: ["storage", "printing"] }, { kinds: ["storage", "printing"] }],
+    ["signin", { tries: 3, minutes: 10 }, { tries: 3, minutes: 10 }],
+    ["clip", { what: "Price list" }, { words: "Price list" }],
+  ])("the PC watches for %s %j", (type, trigger, sent) =>
+    atThePc(async (query, a) => {
+      await query("update public.entities set clipboard_since = now() where id = $1", [a.id]);
+      const made = await rule(query, a, { type, trigger });
+      expect(await told(query)).toEqual([{ id: made.id, type, ...sent, do: { screenshot: true } }]);
+    }),
+  );
+
+  it("leaves to the site what the PC can't know, and the clipboard while its log is off", () =>
+    atThePc(async (query, a) => {
+      for (const [type, trigger] of [
+        ["late", { minutes: 15 }],
+        ["priv", { minutes: 60 }],
+        ["offline", { minutes: 15 }],
+        ["pattern", { minutes: 10 }],
+        ["tamper", { kinds: ["stopped"] }],
+        ["clip", { what: "Price list" }],
+      ] as const)
+        await rule(query, a, { type, trigger });
+      expect(await told(query)).toEqual([]);
+    }));
+
+  it("covers whom the scope covers, and nobody it leaves out", () =>
+    atThePc(async (query, a) => {
+      const covers = async (...scope: unknown[]) => {
+        await query("update public.rules set deleted_at = now() where entity_id = $1", [a.id]);
+        await rule(query, a, { scope });
+        return [(await told(query)).length, (await told(query, "stores")).length];
+      };
+      expect(await covers(pick("all", null))).toEqual([1, 1]);
+      expect(await covers(pick("location", a.locations.head))).toEqual([1, 1]);
+      expect(await covers(pick("location", a.locations.branch))).toEqual([0, 0]);
+      expect(await covers(pick("area", a.areas.stores))).toEqual([1, 1]);
+      expect(await covers(pick("team", a.teams.desk))).toEqual([1, 0]);
+      expect(await covers(pick("team", a.teams.sales))).toEqual([0, 0]);
+      expect(await covers(pick("all", null), pick("person", a.people.employee.id, "exclude"))).toEqual([0, 1]);
+      expect(await covers(pick("all", null), pick("area", a.areas.stores, "exclude"))).toEqual([0, 0]);
+      expect(
+        await covers({
+          side: "include",
+          kind: "same_area",
+          target_id: a.areas.sales,
+          location_ids: [a.locations.branch],
+        }),
+      ).toEqual([0, 0]);
+      await query("update public.users set is_monitored = false where id = $1", [a.people.employee.id]);
+      expect((await covers(pick("all", null)))[0]).toBe(0);
+    }));
+
+  it("skips the warning in Background mode, and pictures where they are off", () =>
+    atThePc(async (query, a) => {
+      await rule(query, a, { actions: { warn: true, shot1: true, rec: 2, lock: true } });
+      await setMode(query, a.people.employee, "background");
+      expect((await told(query))[0]!.do).toEqual({ screenshot: true, record: 2, lock: true });
+      await query("delete from public.capture_settings where entity_id = $1", [a.id]);
+      await query(
+        "insert into public.capture_settings (entity_id, level, person_id, shot_minutes, shots_off) values ($1, 'person', $2, 5, true)",
+        [a.id, a.people.employee.id],
+      );
+      expect((await told(query))[0]!.do).toEqual({ lock: true });
+    }));
+
+  it("says when it holds: the days, the shift, the end, a timer and an app", () =>
+    atThePc(async (query, a) => {
+      const holds = async (more: Row) => {
+        await query("update public.rules set deleted_at = now() where entity_id = $1", [a.id]);
+        await rule(query, a, { type: "idle", trigger: { minutes: 30 }, ...more });
+        const [one] = await told(query);
+        const { id, type, minutes: _minutes, do: _do, ...when } = one ?? {};
+        return { is: one && [typeof id, type], ...when };
+      };
+      const during = (conditions: Row) => holds({ valid_mode: "while", conditions });
+      await query("delete from public.shifts where entity_id = $1", [a.id]);
+      // Without a shift: the working week that DayDesk starts with.
+      expect(await during({ shift: true })).toMatchObject({
+        zone: "Asia/Kolkata",
+        during: [{ days: [1, 2, 3, 4, 5, 6], from: "09:30", to: "18:30" }],
+      });
+      await query(
+        "insert into public.shifts (entity_id, team_id, name, starts, ends) values ($1, $2, 'Night', '22:00', '06:00')",
+        [a.id, a.teams.desk],
+      );
+      const night = [{ days: [1, 2, 3, 4, 5, 6, 7], from: "22:00", to: "06:00" }];
+      expect(await during({ shift: true, days: [1, 7] })).toMatchObject({ during: night, days: [1, 7] });
+      expect(await during({ off_shift: true })).toMatchObject({ outside: night });
+      expect(await during({ no_timer: true, app: "Tally" })).toMatchObject({ noTimer: true, whenApp: "Tally" });
+      expect(await holds({ valid_mode: "until", valid_until: "2099-03-31" })).toMatchObject({
+        until: "2099-03-31T18:30:00+00:00",
+      });
+      await query(
+        "update public.rules set valid_until = current_date - 2 where entity_id = $1 and deleted_at is null",
+        [a.id],
+      );
+      expect(await told(query)).toEqual([]);
+      // Settled on the site.
+      expect(await during({ pc_use: ["shared"] })).toEqual({ is: undefined });
+      expect(await during({ pc_use: ["personal"], ownership: ["company"] })).toEqual({ is: ["string", "idle"] });
+      expect(await during({ ownership: ["employee"] })).toEqual({ is: undefined });
+    }));
+
+  it("says whether a task timer runs, only when a rule asks", () =>
+    atThePc(async (query, a) => {
+      await query("delete from public.timer_segments where entity_id = $1", [a.id]);
+      await query("delete from public.timer_entries where entity_id = $1", [a.id]);
+      await rule(query, a);
+      expect(await checkIn(query)).not.toHaveProperty("timer_running");
+      await rule(query, a, { valid_mode: "while", conditions: { no_timer: true } });
+      expect((await checkIn(query)).timer_running).toBe(false);
+      await asked(query, a.people.employee, "public.timer_start($1)", [a.task]);
+      expect((await checkIn(query)).timer_running).toBe(true);
+    }));
+});
+
+describe("a rule that fires on the PC", () => {
+  it("raises one alert, names what happened, and is counted once", () =>
+    atThePc(async (query, a) => {
+      const made = await rule(query, a);
+      const one = fire(made, { what: "amazon.in" });
+      expect((await send(query, { ruleFires: [one] })).refused).toEqual([]);
+      expect((await send(query, { ruleFires: [one] })).refused).toEqual([]);
+      expect(await alerts(query, a)).toMatchObject([
+        {
+          person_id: a.people.employee.id,
+          pc_id: a.pcs.employee,
+          count: 1,
+          detail: { rule: "Shopping sites", number: "RL-01", rule_type: "web", what: "amazon.in", minutes: 2 },
+        },
+      ]);
+      // Again within 10 minutes is the same alert.
+      await send(query, { ruleFires: [fire(made, { what: "flipkart.com" })] });
+      expect(await alerts(query, a)).toMatchObject([{ count: 2 }]);
+      const page = await asked<{ rules: Row[]; figures: Row }>(query, a.people.admin, "public.rules_page()");
+      expect(page.rules[0]).toMatchObject({ last_fired_for: "employee Test", last_fired_at: expect.any(String) });
+    }));
+
+  it("never keeps the word that was seen or copied", () =>
+    atThePc(async (query, a) => {
+      await query("update public.entities set clipboard_since = now() - interval '1 hour' where id = $1", [a.id]);
+      for (const type of ["word", "clip"]) {
+        const made = await rule(query, a, { type, trigger: { what: "Price list" }, actions: { push_manager: true } });
+        await send(query, { ruleFires: [fire(made, { what: "Price list of Acme" })] });
+      }
+      const kept = JSON.stringify([await alerts(query, a), await queue(query), await bell(query, a.people.manager)]);
+      expect(await alerts(query, a)).toHaveLength(2);
+      expect(kept).not.toMatch(/price list/i);
+    }));
+
+  it("refuses what doesn't fit: another's rule, a private minute, someone it doesn't cover, one that is gone", () =>
+    atThePc(async (query, a) => {
+      const made = await rule(query, a);
+      const forManager = await rule(query, a, { scope: [pick("person", a.people.manager.id)] });
+      const late = await rule(query, a, { type: "late", trigger: { minutes: 15 } });
+      const clip = await rule(query, a, { type: "clip", trigger: { what: "x" } });
+      const gone = await rule(query, a);
+      await asked(query, a.people.admin, "public.rule_delete($1)", [gone.id]);
+      await upload(query, "employee", { minutes: minutes("11:00", "p") });
+      const bad = [
+        fire({ id: randomUUID(), number: "" }),
+        fire(forManager),
+        fire(late),
+        fire(clip),
+        fire(gone),
+        fire(made, { at: at("11:00").toISOString() }),
+        fire(made, { at: new Date(Date.now() - 11 * 86_400_000).toISOString() }),
+        fire(made, { rule: "nonsense" }),
+      ];
+      const good = fire(made);
+      expect((await send(query, { ruleFires: [...bad, good] })).refused.sort()).toEqual(bad.map(({ id }) => id).sort());
+      expect(await alerts(query, a)).toHaveLength(1);
+      // The rule covered them when it fired.
+      await query("update public.rules set changed_at = now() - interval '1 day' where id = $1", [made.id]);
+      const earlier = fire(made, { at: new Date(Date.now() - 3_600_000).toISOString() });
+      await rule(query, a, { scope: [pick("person", a.people.manager.id)] }, made.id);
+      expect((await send(query, { ruleFires: [earlier] })).refused).toEqual([]);
+    }));
+
+  it("goes away with what turned out to be Private time", () =>
+    atThePc(async (query, a) => {
+      const made = await rule(query, a);
+      await send(query, {
+        ruleFires: [fire(made, { at: at("11:05").toISOString() }), fire(made, { at: at("15:00").toISOString() })],
+      });
+      expect(await alerts(query, a)).toHaveLength(2);
+      await send(query, {
+        privateTimes: [
+          {
+            id: randomUUID(),
+            account: printOf("someone"),
+            from: at("11:00").toISOString(),
+            to: at("11:30").toISOString(),
+          },
+        ],
+      });
+      expect(await alerts(query, a)).toHaveLength(1);
+      expect(await query("select id from public.rule_fires where entity_id = $1", [a.id])).toHaveLength(1);
+    }));
+
+  it("works on a Shared PC, where it is about nobody", () =>
+    atThePc(async (query, a) => {
+      const made = await rule(query, a, { scope: [pick("area", a.areas.stores)], actions: { push_manager: true } });
+      const one = fire(made, { account: printOf("counter"), what: "amazon.in" });
+      expect((await send(query, { ruleFires: [one] }, "stores")).refused).toEqual([]);
+      expect(await alerts(query, a)).toMatchObject([{ person_id: null, pc_id: a.pcs.stores }]);
+      // Nobody has a manager here, so the Admins hear of it in the app.
+      expect((await bell(query, a.people.admin)).map(({ event }) => event)).toEqual(["rule_fired"]);
+      expect(await queue(query)).toEqual([]);
+    }));
+
+  it("notes where the PC is, when the company has that on", () =>
+    atThePc(async (query, a) => {
+      await query("delete from public.location_snapshots where entity_id = $1", [a.id]);
+      const made = await rule(query, a, { actions: { loc: true } });
+      const places = () => query("select person_id, place from public.location_snapshots where entity_id = $1", [a.id]);
+      await query("update public.entities set location_since = null where id = $1", [a.id]);
+      await send(query, { ruleFires: [fire(made)], place: "Kochi, India" });
+      expect(await places()).toEqual([]);
+      await query("update public.entities set location_since = now() - interval '1 day' where id = $1", [a.id]);
+      await send(query, { ruleFires: [fire(made)], place: "Kochi, India" });
+      expect(await places()).toEqual([{ person_id: a.people.employee.id, place: "Kochi, India" }]);
+      await send(query, { place: "Kochi, India" });
+      expect(await places()).toHaveLength(1);
+    }));
+
+  it("keeps that the person said it was for work", () =>
+    atThePc(async (query, a) => {
+      const made = await rule(query, a, { actions: { warn: true } });
+      const one = fire(made, { what: "amazon.in" });
+      const answer = { id: randomUUID(), account: printOf("someone"), fire: one.id, note: " Buying toner " };
+      const other = { ...answer, id: randomUUID(), fire: randomUUID() };
+      expect((await send(query, { ruleFires: [one], ruleAnswers: [answer, other] })).refused).toEqual([other.id]);
+      expect(await alerts(query, a)).toMatchObject([{ detail: { for_work: true, work_note: "Buying toner" } }]);
+      await setMode(query, a.people.employee, "background");
+      expect((await send(query, { ruleAnswers: [{ ...answer, id: randomUUID() }] })).refused).toHaveLength(1);
+    }));
+});
+
+describe("whom a rule tells", () => {
+  const all = (a: Customer) => ({
+    push_manager: true,
+    email_manager: true,
+    push_users: [a.people.lead.id],
+    email_to: { users: [a.people.manager.id, a.people.auditor.id], addresses: ["ca@example.org"] },
+    push_employee: true,
+  });
+  const ways = async (query: Query) =>
+    (await queue(query)).map(({ channel, event, user_id, outside_email }) => [
+      channel,
+      event,
+      user_id ?? outside_email,
+    ]);
+
+  it("tells each of them once in each way, with a link and never a picture", () =>
+    atThePc(async (query, a) => {
+      for (const person of [a.people.manager, a.people.lead, a.people.employee]) await opensBrowser(query, person);
+      const made = await rule(query, a, { actions: all(a) });
+      await send(query, { ruleFires: [fire(made, { what: "amazon.in" })] });
+      const [{ id }] = (await alerts(query, a)) as [Alert];
+      expect((await ways(query)).sort()).toEqual(
+        [
+          ["email", "rule_fired", a.people.manager.id],
+          ["email", "rule_fired", a.people.auditor.id],
+          ["email", "rule_fired", "ca@example.org"],
+          ["push", "rule_fired", a.people.manager.id],
+          ["push", "rule_fired", a.people.lead.id],
+          ["push", "rule_reminder", a.people.employee.id],
+        ].sort(),
+      );
+      const outside = (await queue(query)).find(({ outside_email }) => outside_email)!;
+      expect(outside.link).toBe(`/mon-alerts?alert=${id}`);
+      expect(outside.facts).toMatchObject({
+        own_event: "rule.RL-01",
+        who: "employee Test",
+        pc: "PC-001",
+        manager: "manager Test",
+        location: "Head",
+        area: "Stores",
+        detail: { rule: "Shopping sites", what: "amazon.in" },
+      });
+      expect((await bell(query, a.people.manager)).map(({ event }) => event)).toEqual(["rule_fired"]);
+      expect((await bell(query, a.people.employee)).map(({ event, link }) => [event, link])).toEqual([
+        ["rule_reminder", "/me-alerts"],
+      ]);
+      // The same alert again tells nobody again.
+      await query("delete from app.outbox");
+      await send(query, { ruleFires: [fire(made)] });
+      expect(await queue(query)).toEqual([]);
+    }));
+
+  it("never tells someone in Background mode about themselves, and the log says skipped", () =>
+    atThePc(async (query, a) => {
+      await setMode(query, a.people.employee, "background");
+      await opensBrowser(query, a.people.employee);
+      const me = a.people.employee.id;
+      const made = await rule(query, a, {
+        actions: { push_employee: true, push_users: [me], email_to: { users: [me], addresses: [] } },
+      });
+      await send(query, { ruleFires: [fire(made)] });
+      expect(await queue(query)).toEqual([]);
+      expect(await bell(query, a.people.employee)).toEqual([]);
+      const log = await asked<{ rows: Row[] }>(query, a.people.admin, "public.deliveries_page(1)");
+      expect(log.rows.map(({ event, name, channel, to, result }) => [event, name, channel, to, result]).sort()).toEqual(
+        [
+          ["rule.RL-01", "Shopping sites", "email", "employee Test", "skipped"],
+          ["rule.RL-01", "Shopping sites", "push", "employee Test", "skipped"],
+        ],
+      );
+      // About someone else they are told.
+      const other = await rule(query, a, {
+        actions: { email_to: { users: [me], addresses: [] } },
+        scope: [pick("area", a.areas.stores)],
+      });
+      await send(query, { ruleFires: [fire(other, { account: printOf("counter") })] }, "stores");
+      expect(await ways(query)).toEqual([["email", "rule_fired", me]]);
+    }));
+
+  it("tells the Admins in the app when there is no reporting manager", () =>
+    atThePc(async (query, a) => {
+      await query("update public.users set reporting_manager_id = null where id = $1", [a.people.employee.id]);
+      const made = await rule(query, a, { actions: { email_manager: true, push_manager: true, sms_manager: true } });
+      await send(query, { ruleFires: [fire(made)] });
+      expect(await queue(query)).toEqual([]);
+      for (const person of [a.people.admin, a.people.owner])
+        expect((await bell(query, person)).map(({ event }) => event)).toEqual(["rule_fired"]);
+    }));
+
+  it("sends nothing on a channel that the company switched off, and follows who left", () =>
+    atThePc(async (query, a) => {
+      const made = await rule(query, a, { actions: { ...all(a), push_employee: undefined, sms_manager: true } });
+      await asked(query, a.people.admin, "public.channel_switch('email', false)");
+      await asked(query, a.people.admin, "public.channel_switch('push', false)");
+      await send(query, { ruleFires: [fire(made)] });
+      expect(await ways(query)).toEqual([]);
+      await asked(query, a.people.admin, "public.channel_switch('email', true)");
+      await query("update public.users set status = 'deactivated' where id = $1", [a.people.auditor.id]);
+      await query("delete from public.alerts where entity_id = $1", [a.id]);
+      await send(query, { ruleFires: [fire(made)] });
+      expect((await ways(query)).map(([, , who]) => who).sort()).toEqual(
+        [a.people.manager.id, "ca@example.org"].sort(),
+      );
+    }));
+
+  type Taken = { event: string; message: string; email: string | null; wording: Row | null };
+  it("hands the sender the rule's own words", () =>
+    atThePc(async (query, a) => {
+      await opensBrowser(query, a.people.employee);
+      const made = await rule(query, a, { actions: { email_manager: true, push_employee: true } });
+      await asked(query, a.people.admin, "public.template_message_save('rule.RL-01', $1, '{}')", [
+        { email: { title: "Look", body: "{{what_happened}}" }, push_employee: { title: "Hello", body: "Mind it" } },
+      ]);
+      await send(query, { ruleFires: [fire(made)] });
+      const [row] = await query<{ taken: Taken[] }>("select public.messages_take('{email,push}') as taken");
+      expect(
+        row!.taken
+          .filter(({ event }) => event.startsWith("rule"))
+          .map(({ event, message, wording }) => [event, message, wording?.title])
+          .sort(),
+      ).toEqual([
+        ["rule_fired", "rule.fired", "Look"],
+        ["rule_reminder", "rule.reminder", "Hello"],
+      ]);
+      for (const { id } of row!.taken as unknown as { id: string }[])
+        await query("select public.message_done($1)", [id]);
+      const log = await asked<{ rows: Row[] }>(query, a.people.admin, "public.deliveries_page(1)");
+      expect(log.rows.map(({ event, result }) => [event, result])).toEqual([
+        ["rule.RL-01", "sent"],
+        ["rule.RL-01", "sent"],
+      ]);
+    }));
+});
+
+describe("pictures and clips that a rule asked for", () => {
+  const link = (query: Query, more: Row = {}, pc = "employee") =>
+    as(query, null, async () => {
+      const sent = {
+        id: randomUUID(),
+        at: new Date().toISOString(),
+        reason: "rule",
+        fire: null,
+        account: "someone",
+        ...more,
+      };
+      const [row] = await query<{ reply: Row }>(
+        `select public.device_upload_link(device_key => $1, media_id => $2, kind => 'screenshot', taken_at => $3, account => $4,
+           screen_no => 1, bytes => 1000, thumb_bytes => 100, is_blurred => false, reason => $5, fire => $6) as reply`,
+        [keyOf(orgA, pc), sent.id, sent.at, printOf(sent.account as string), sent.reason, sent.fire],
+      );
+      return { id: sent.id as string, ...row!.reply };
+    });
+  const no = async (doing: Promise<unknown>) =>
+    doing.then(
+      () => "taken",
+      (error: Error) => error.message,
+    );
+  /** Each refusal ends the statement, so it goes back to where it was. */
+  const denied = async (query: Query, doing: () => Promise<unknown>) => {
+    await query("savepoint try");
+    const answer = await no(doing());
+    await query("rollback to savepoint try");
+    return answer;
+  };
+  const ago = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+
+  it("takes a screenshot only for a rule that fired and asks for one", () =>
+    atThePc(async (query, a) => {
+      const made = await rule(query, a, { actions: { shots: 5 } });
+      const quiet = await rule(query, a, { actions: { lock: true } });
+      const [one, two] = [fire(made, { at: ago(30) }), fire(quiet, { at: ago(30) })];
+      await send(query, { ruleFires: [one, two] });
+      expect(await denied(query, () => link(query, { at: ago(30) }))).toBe("invalid");
+      expect(await denied(query, () => link(query, { at: ago(30), fire: randomUUID() }))).toBe("invalid");
+      expect(await denied(query, () => link(query, { at: ago(30), fire: two.id }))).toBe("invalid");
+      expect(await denied(query, () => link(query, { at: ago(15), fire: one.id }))).toBe("invalid");
+      expect(await denied(query, () => link(query, { at: ago(30), fire: one.id, account: "counter" }, "stores"))).toBe(
+        "invalid",
+      );
+      const { id } = await link(query, { at: ago(26), fire: one.id });
+      await as(query, null, () => query("select public.device_media_done($1, $2)", [keyOf(orgA, "employee"), id]));
+      expect(await query("select reason, rule_id from public.screenshots where entity_id = $1", [a.id])).toEqual([
+        { reason: "rule", rule_id: made.id },
+      ]);
+    }));
+
+  const clip = (query: Query, more: Row = {}) =>
+    as(query, null, async () => {
+      const sent = { id: randomUUID(), at: ago(20), seconds: 120, fire: null, ...more };
+      const [row] = await query<{ reply: Row }>(
+        `select public.device_clip_link(device_key => $1, recording => $2, started_at => $3, account => $4, seconds => $5,
+           screen_no => 1, bytes => 1000, fire => $6) as reply`,
+        [keyOf(orgA, "employee"), sent.id, sent.at, printOf("someone"), sent.seconds, sent.fire],
+      );
+      return { id: sent.id as string, ...row!.reply };
+    });
+
+  it("takes one clip for each time that it fired", () =>
+    atThePc(async (query, a) => {
+      await query("delete from public.recordings where entity_id = $1", [a.id]);
+      const made = await rule(query, a, { type: "word", trigger: { what: "Failed" }, actions: { rec: 2 } });
+      const quiet = await rule(query, a, { actions: { lock: true } });
+      const [one, two] = [fire(made, { at: ago(20) }), fire(quiet, { at: ago(20) })];
+      await send(query, { ruleFires: [one, two] });
+      expect(await denied(query, () => clip(query))).toBe("invalid");
+      expect(await denied(query, () => clip(query, { fire: two.id }))).toBe("invalid");
+      expect(await denied(query, () => clip(query, { fire: one.id, seconds: 170 }))).toBe("invalid");
+      expect(await denied(query, () => clip(query, { fire: one.id, at: ago(5) }))).toBe("invalid");
+      // It can begin half a minute before the word appeared.
+      const first = await clip(query, { fire: one.id, at: ago(20.5), seconds: 150 });
+      // Asked again, for example because the answer got lost.
+      expect(await clip(query, { fire: one.id, at: ago(20.5), seconds: 150, id: first.id })).toMatchObject({
+        done: false,
+      });
+      expect(await denied(query, () => clip(query, { fire: one.id }))).toBe("invalid");
+      // The PC has nothing to do for it any more.
+      expect(((await checkIn(query)).commands ?? []).filter(({ name }) => name === "record")).toEqual([]);
+      await as(query, null, () =>
+        query("select public.device_media_done($1, $2)", [keyOf(orgA, "employee"), first.id]),
+      );
+      expect(
+        await query("select reason, rule_id, state, seconds from public.recordings where entity_id = $1", [a.id]),
+      ).toEqual([{ reason: "rule", rule_id: made.id, state: "saved", seconds: 150 }]);
+    }));
+});
+
+describe("a rule that the site judges", () => {
+  const day = (query: Query, a: Customer) =>
+    query("select app.sum_day($1, $2, null, $3)", [a.id, a.people.employee.id, yesterday]);
+  const settled = (query: Query, a: Customer) =>
+    query("update public.rules set changed_at = now() - interval '9 days' where entity_id = $1", [a.id]);
+  const withShift = async (query: Query, a: Customer) => {
+    await query("delete from public.shifts where entity_id = $1", [a.id]);
+    await query(
+      "insert into public.shifts (entity_id, team_id, name, starts, ends) values ($1, $2, 'Day', '09:30', '18:30')",
+      [a.id, a.teams.desk],
+    );
+  };
+
+  it("late start: once, after the rule's own grace, and not for before the rule was made", () =>
+    atThePc(async (query, a) => {
+      await withShift(query, a);
+      await rule(query, a, { type: "late", trigger: { minutes: 20 }, actions: { shot1: true, push_manager: true } });
+      await upload(query, "employee", { minutes: minutes("09:51", "kkk") });
+      await day(query, a);
+      expect(await alerts(query, a)).toEqual([]);
+      await settled(query, a);
+      await day(query, a);
+      await day(query, a);
+      expect(await alerts(query, a)).toMatchObject([
+        {
+          count: 1,
+          person_id: a.people.employee.id,
+          pc_id: a.pcs.employee,
+          detail: { rule_type: "late", part: "late", minutes: 20 },
+        },
+      ]);
+    }));
+
+  it("early finish: when the shift is over", () =>
+    atThePc(async (query, a) => {
+      await withShift(query, a);
+      await rule(query, a, { type: "late", trigger: { minutes: 20 } });
+      await settled(query, a);
+      await upload(query, "employee", { minutes: [...minutes("09:30", "k"), ...minutes("18:05", "k")] });
+      await day(query, a);
+      const look = (time: string) => query("select app.fire_early_finish($1)", [at(time)]);
+      await look("18:35");
+      expect(await alerts(query, a)).toEqual([]);
+      await look("18:41");
+      await look("18:42");
+      expect(await alerts(query, a)).toMatchObject([{ count: 1, detail: { part: "early" } }]);
+    }));
+
+  it("private time over the rule's own limit, once a day", () =>
+    atThePc(async (query, a) => {
+      await rule(query, a, { type: "priv", trigger: { minutes: 3 } });
+      await settled(query, a);
+      await upload(query, "employee", { minutes: minutes("12:00", "ppp") });
+      await day(query, a);
+      expect(await alerts(query, a)).toEqual([]);
+      await upload(query, "employee", { minutes: minutes("13:00", "pp") });
+      await day(query, a);
+      await day(query, a);
+      expect(await alerts(query, a)).toMatchObject([{ count: 1, detail: { rule_type: "priv", minutes: 3 } }]);
+    }));
+
+  it("a PC that went silent, for as long as the rule says", () =>
+    atThePc(async (query, a) => {
+      await withShift(query, a);
+      await query("update public.alert_rules set is_on = false where entity_id = $1 and type = 'pc_silent'", [a.id]);
+      await rule(query, a, { type: "offline", trigger: { minutes: 25 }, actions: { push_manager: true } });
+      await settled(query, a);
+      await upload(query, "employee", { minutes: [...minutes("09:30", "k"), ...minutes("10:30", "k")] });
+      // The other PC stays on, so it isn't a power cut.
+      await upload(query, "stores", { minutes: minutes("10:00", "k".repeat(60), "counter") });
+      await day(query, a);
+      await query("update public.pcs set last_seen_at = $2 where id = $1", [a.pcs.employee, at("10:31")]);
+      await query("update public.pcs set last_seen_at = $2 where id = $1", [a.pcs.stores, at("10:57")]);
+      const look = (time: string) => query("select app.raise_silent_pcs($1)", [at(time)]);
+      await look("10:50");
+      expect(await alerts(query, a)).toEqual([]);
+      await look("10:57");
+      await look("10:58");
+      expect(await alerts(query, a)).toMatchObject([
+        {
+          count: 1,
+          pc_id: a.pcs.employee,
+          person_id: a.people.employee.id,
+          detail: { rule_type: "offline", minutes: 25 },
+        },
+      ]);
+    }));
+
+  it("DayDesk stopped, blocked, or a removal that was tried", () =>
+    atThePc(async (query, a) => {
+      await rule(query, a, { name: "Stopped", type: "tamper", trigger: { kinds: ["stopped"] } });
+      await rule(query, a, { name: "Blocked", type: "tamper", trigger: { kinds: ["blocked"] } });
+      await rule(query, a, { name: "Removal", type: "tamper", trigger: { kinds: ["removal"] } });
+      const event = (how?: string) =>
+        as(query, null, () =>
+          query("select public.device_upload_batch($1, $2, $3)", [
+            keyOf(orgA, "employee"),
+            randomUUID(),
+            JSON.stringify([{ id: randomUUID(), kind: "tamper", at: new Date().toISOString(), ...(how && { how }) }]),
+          ]),
+        );
+      const names = async () => (await alerts(query, a)).map(({ detail, count }) => [detail.rule, count]);
+      await event();
+      expect(await names()).toEqual([["Stopped", 1]]);
+      await event("blocked");
+      expect(await names()).toEqual([
+        ["Stopped", 1],
+        ["Blocked", 1],
+      ]);
+      await as(query, null, () =>
+        query("select public.device_uninstall_request($1, $2, '12345678')", [keyOf(orgA, "employee"), randomUUID()]),
+      );
+      expect(await names()).toEqual([
+        ["Stopped", 1],
+        ["Blocked", 1],
+        ["Removal", 1],
+      ]);
+    }));
+
+  it("asks the PC to act, for 10 minutes, while the same person is there", () =>
+    atThePc(async (query, a) => {
+      await withShift(query, a);
+      await rule(query, a, {
+        type: "tamper",
+        trigger: { kinds: ["removal"] },
+        actions: { shots: 3, warn: true, push_manager: true },
+      });
+      await as(query, null, () =>
+        query("select public.device_uninstall_request($1, $2, '12345678')", [keyOf(orgA, "employee"), randomUUID()]),
+      );
+      const [fired] = await query<{ id: string }>("select id from public.rule_fires where entity_id = $1", [a.id]);
+      const command = { name: "rule", id: fired!.id, type: "tamper", do: { screenshots: 3, warn: true } };
+      expect(await commands(query)).toEqual([command]);
+      expect(await commands(query)).toEqual([command]);
+      await setMode(query, a.people.employee, "background");
+      expect(await commands(query)).toEqual([{ ...command, do: { screenshots: 3 } }]);
+      await query("update public.rule_fires set created_at = now() - interval '11 minutes' where id = $1", [fired!.id]);
+      expect(await commands(query)).toEqual([]);
+    }));
+
+  it("holds only while its conditions are true", () =>
+    atThePc(async (query, a) => {
+      await withShift(query, a);
+      const removal = (conditions: Row) =>
+        rule(query, a, { type: "tamper", trigger: { kinds: ["removal"] }, valid_mode: "while", conditions });
+      const holds = async (conditions: Row, time: string) => {
+        const { id } = await removal(conditions);
+        const [row] = await query<{ holds: boolean }>(
+          "select app.rule_holds(r, $2, $3, $4) as holds from public.rules r where r.id = $1",
+          [id, a.pcs.employee, a.people.employee.id, at(time)],
+        );
+        return row!.holds;
+      };
+      expect(await holds({ shift: true }, "12:00")).toBe(true);
+      expect(await holds({ shift: true }, "19:00")).toBe(false);
+      expect(await holds({ off_shift: true }, "12:00")).toBe(false);
+      expect(await holds({ off_shift: true }, "19:00")).toBe(true);
+      const weekday = new Date(`${yesterday}T12:00:00Z`).getUTCDay() || 7;
+      expect(await holds({ days: [weekday] }, "12:00")).toBe(true);
+      expect(await holds({ days: [(weekday % 7) + 1] }, "12:00")).toBe(false);
+      await upload(query, "employee", {
+        minutes: minutes("11:55", "kkkkkk"),
+        apps: [piece("11:55", "12:00", "Tally Prime")],
+      });
+      expect(await holds({ app: "tally" }, "11:58")).toBe(true);
+      expect(await holds({ app: "Excel" }, "11:58")).toBe(false);
+      await query("delete from public.timer_segments where entity_id = $1", [a.id]);
+      await query("delete from public.timer_entries where entity_id = $1", [a.id]);
+      expect(await holds({ no_timer: true }, "12:00")).toBe(true);
+      await asked(query, a.people.employee, "public.timer_start($1)", [a.task]);
+      expect(await holds({ no_timer: true }, "12:00")).toBe(false);
+    }));
+
+  it("stays quiet where alerts are silenced for today", () =>
+    atThePc(async (query, a) => {
+      await withShift(query, a);
+      await rule(query, a, { type: "late", trigger: { minutes: 20 }, actions: { shot1: true, push_manager: true } });
+      await settled(query, a);
+      await query(
+        "insert into public.alert_silences (entity_id, location_id, day, silenced_by) values ($1, $2, $3, $4)",
+        [a.id, a.locations.head, yesterday, a.people.admin.id],
+      );
+      await upload(query, "employee", { minutes: minutes("10:30", "kkk") });
+      await day(query, a);
+      expect(await alerts(query, a)).toEqual([]);
+      expect(await commands(query)).toEqual([]);
+    }));
+});
+
+describe("what people see of it", () => {
+  it("is an alert like any other, and the person can say that it is wrong", () =>
+    atThePc(async (query, a) => {
+      const made = await rule(query, a);
+      await send(query, { ruleFires: [fire(made, { what: "amazon.in" })] });
+      const page = await asked<{ alerts: Row[] }>(query, a.people.admin, "public.alerts_page('new', 1)");
+      expect(page.alerts).toMatchObject([{ type: "rule", detail: { rule: "Shopping sites", what: "amazon.in" } }]);
+      const mine = await asked<{ alerts: Row[] }>(query, a.people.employee, "public.my_alerts(1)");
+      expect(mine.alerts).toMatchObject([{ type: "rule", detail: { rule: "Shopping sites" } }]);
+      // The rule says itself whether the person is told on the PC.
+      expect(((await checkIn(query)).commands ?? []).filter(({ name }) => name === "alert")).toEqual([]);
+      expect(await refused(query, a.people.outsider, "public.alerts_page('new', 1)")).toBe("forbidden");
+    }));
+
+  it("counts what rules did yesterday", () =>
+    atThePc(async (query, a) => {
+      const made = await rule(query, a, { actions: { shot1: true, push_manager: true } });
+      await settledBefore(query, a);
+      const one = fire(made, { at: at("12:00").toISOString() });
+      await send(query, { ruleFires: [one, fire(made, { at: at("16:00").toISOString() }), fire(made)] });
+      const page = await asked<{ yesterday: Row }>(query, a.people.admin, "public.rules_page()");
+      expect(page.yesterday).toEqual({ fired: 2, shots: 0, clips: 0, notices: 2 });
+    }));
+  const settledBefore = (query: Query, a: Customer) =>
+    query("update public.rules set changed_at = now() - interval '9 days' where entity_id = $1", [a.id]);
+});

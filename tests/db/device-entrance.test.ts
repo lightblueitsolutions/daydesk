@@ -68,7 +68,8 @@ afterAll(async () => {
   // Only the database's owner can lift the audit trail's guard. Here that is the test, on the temporary database.
   await pool.query(`begin;
     alter table public.audit_log disable trigger add_only;
-    ${["audit_log", "alerts", "notifications", "message_log", "pcs", "user_logins", "users", "roles", "subscriptions", "enrolment_codes", "areas", "locations"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
+    ${["audit_log", "rule_fires", "alerts", "notifications", "message_log", "recordings", "rules", "scope_items", "scope_sets", "pcs", "user_logins", "users", "roles", "subscriptions", "enrolment_codes", "areas", "locations"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
+    delete from app.old_files where path like '${customer}/%';
     delete from public.entities where id = '${customer}';
     alter table public.audit_log enable always trigger add_only;
     commit`);
@@ -136,6 +137,9 @@ describe("the messages of a PC that is set up", () => {
       // Those come from an Interactive person, and this PC is Shared.
       disputes: undefined,
       idleAnswers: undefined,
+      // No rule covers it.
+      ruleFires: undefined,
+      ruleAnswers: undefined,
       minutes: example.minutes.map((minute) => ({ ...minute, at: later(minute.at) })),
       apps: example.apps.map((app) => ({ ...app, from: later(app.from), to: later(app.to) })),
       notices: example.notices.map((notice) => ({ ...notice, at: later(notice.at) })),
@@ -228,7 +232,7 @@ describe("the messages of a PC that is set up", () => {
     const clip = { ...captured.clipLink.request, at: new Date().toISOString() };
     await pool.query(
       `insert into public.recordings (id, entity_id, sequence, pc_id, location_id, area_id, screen_no, wanted_seconds, reason)
-       select $2, entity_id, 1, id, location_id, area_id, 1, 120, 'rule' from public.pcs where id = $1`,
+       select $2, entity_id, app.next_number(entity_id, 'recording'), id, location_id, area_id, 1, 120, 'rule' from public.pcs where id = $1`,
       [pc.id, clip.id],
     );
     const hears = (await (await send(checkIn, captured.checkIn.request, key)).json()) as { commands: unknown[] };
@@ -295,11 +299,10 @@ describe("the messages of a PC that is set up", () => {
   });
 });
 
-it("the PC of an Interactive person shows their alert, and sends a dispute and an answer, in the agreed words", async () => {
-  const key = await joined();
-  await send(checkIn, captured.checkIn.request, key);
+/** Puts Asha at that PC, in Interactive mode, for 9 days already. */
+async function atWork(key: string) {
   const { rows } = await pool.query<{ pc: string; person: string }>(
-    `with place as (insert into public.locations (entity_id, name, short_name) values ($1, 'Yard', 'Yard') returning id),
+    `with place as (insert into public.locations (entity_id, name, short_name) values ($1, 'Yard ' || left($2::text, 8), left($2::text, 8)) returning id),
        area as (insert into public.areas (entity_id, location_id, name) select $1, id, 'Desk' from place returning id, location_id)
      insert into public.users (entity_id, user_number, first_name, role_id, home_location_id, area_id, status, is_monitored, mode_override)
        select $1, app.new_user_number(), 'Asha', r.id, area.location_id, area.id, 'active', true, 'interactive'
@@ -314,6 +317,13 @@ it("the PC of an Interactive person shows their alert, and sends a dispute and a
     [pc, person],
   );
   await pool.query("update public.pc_assignments set starts_at = now() - interval '9 days' where pc_id = $1", [pc]);
+  return { pc, person };
+}
+
+it("the PC of an Interactive person shows their alert, and sends a dispute and an answer, in the agreed words", async () => {
+  const key = await joined();
+  await send(checkIn, captured.checkIn.request, key);
+  const { person } = await atWork(key);
   const { command } = captured.alert;
   await pool.query(
     `insert into public.alerts (id, entity_id, person_id, type, fired_at, detail)
@@ -336,6 +346,82 @@ it("the PC of an Interactive person shows their alert, and sends a dispute and a
   expect(await kept("comment, state", "alert_disputes")).toEqual([{ comment: disputes[0]!.comment, state: "waiting" }]);
   expect(await kept("answer, note", "idle_answers")).toEqual([{ answer: "meeting", note: "Weekly stock review" }]);
   expect((await (await send(checkIn, captured.checkIn.request, key)).json()) as object).not.toHaveProperty("commands");
+});
+
+it("a PC hears of its rules, says that one fired and what the person answered, and does what the site judged, in the agreed words", async () => {
+  const key = await joined();
+  await send(checkIn, captured.checkIn.request, key);
+  const { pc, person } = await atWork(key);
+  await pool.query("update public.entities set clipboard_since = now() - interval '9 days' where id = $1", [customer]);
+  await pool.query("update public.capture_settings set shots_off = false where entity_id = $1", [customer]);
+  const { inTheSettings, command } = captured.rules;
+  const conditions: Record<string, object> = {
+    0: { shift: true, no_timer: true },
+    1: { off_shift: true },
+    3: { days: [6, 7] },
+    7: { app: "Excel" },
+  };
+  // What the examples say, as the pages save it.
+  const all: Record<string, unknown>[] = [
+    ...inTheSettings,
+    { id: "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b09", type: "late", minutes: 15, do: command.do },
+  ];
+  for (const [n, { id, type, do: does, ...example }] of all.entries()) {
+    const asks = does as Record<string, unknown>;
+    const { minutes, tries, from, to, kinds, sites, app, words, in: apps } = example as Record<string, unknown>;
+    const what = (sites as string[] | undefined)?.[0] ?? app ?? words;
+    const trigger = { what, minutes, tries, from, to, kinds, apps: (apps as string[] | undefined)?.join(", ") };
+    const { screenshot: shot1, screenshots: shots, record: rec, warn, lock } = asks;
+    await pool.query(
+      `with scope as (insert into public.scope_sets (entity_id) values ($2) returning id),
+         everyone as (insert into public.scope_items (entity_id, scope_set_id, side, kind) select $2, id, 'include', 'all' from scope)
+       insert into public.rules (id, entity_id, sequence, name, type, trigger, scope_set_id, valid_mode, valid_until, conditions,
+           actions, changed_at)
+         select $1, $2, $3, $4, $5, $6, id, $7, $8, $9, $10, now() - interval '20 days' from scope`,
+      [
+        id,
+        customer,
+        n + 1,
+        `Rule ${n + 1}`,
+        type,
+        JSON.stringify(trigger),
+        conditions[n] ? "while" : example.until ? "until" : "always",
+        example.until ? "2026-12-31" : null,
+        conditions[n] ?? {},
+        { shot1, shots, rec, warn, lock, ...(!Object.keys(asks).length && { push_manager: true }) },
+      ],
+    );
+  }
+  const told = async () =>
+    (await (await send(checkIn, { ...captured.checkIn.request, settingsVersion: 0 }, key)).json()) as {
+      settings: { otherAccounts: { rules: unknown[] } };
+      timerRunning?: boolean;
+      commands?: unknown[];
+    };
+  const first = await told();
+  expect(first.settings.otherAccounts.rules).toEqual(inTheSettings);
+  expect(first.timerRunning).toBe(false);
+
+  const { ruleFires, ruleAnswers } = captured.uploadBatch.request;
+  const at = new Date(Date.now() - 60_000).toISOString();
+  const batch = { batchId: randomUUID(), events: [], ruleFires: ruleFires.map((one) => ({ ...one, at })), ruleAnswers };
+  expect(await (await send(uploadBatch, batch, key)).json()).toEqual(captured.uploadBatch.replyWhenAllIsKept);
+  const { rows } = await pool.query(
+    "select detail ->> 'what' as what, detail ->> 'work_note' as note from public.alerts where entity_id = $1 and type = 'rule'",
+    [customer],
+  );
+  expect(rows).toEqual([{ what: "shop.example", note: "Boxes for the samples" }]);
+  const shot = { ...captured.uploadLink.requestOfARule, at: new Date().toISOString() };
+  expect((await send(uploadLink, shot, key)).status).toBe(200);
+  const clip = { ...captured.clipLink.requestOfARule, at };
+  expect((await send(clipLink, clip, key)).status).toBe(200);
+
+  await pool.query(
+    `insert into public.rule_fires (entity_id, rule_id, pc_id, sent_id, person_id, location_id, area_id, fired_at, for_pc, once)
+     select entity_id, $3, id, $2, $4, location_id, area_id, now(), true, 'today' from public.pcs where id = $1`,
+    [pc, command.id, "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b09", person],
+  );
+  expect((await told()).commands).toEqual([command]);
 });
 
 it("a PC that is chosen for an update is told so when it checks in, in the agreed words", async () => {

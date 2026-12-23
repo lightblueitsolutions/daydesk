@@ -149,6 +149,8 @@ type Productivity = Someone & Target & Record<"worked" | "productive" | "neutral
 type App = { name: string; kind: "app" | "site"; people: number; minutes: number; share: number | null };
 type Alert = Someone & {
   type: string;
+  /** The name of the rule, for an alert of a rule. */
+  rule: string | null;
   location: string | null;
   area: string | null;
   times: number;
@@ -303,7 +305,7 @@ export function columnsOf(name: ReportName, answer: Answer, words: Words): AnyCo
     }
     case "alerts":
       return table<Alert>(
-        { head: "Alert", cell: ({ type }) => text(alertName(type, words)) },
+        { head: "Alert", cell: ({ type, rule }) => text(rule ?? alertName(type, words)) },
         personColumn,
         ...place,
         { head: "Times", number: true, cell: ({ times }) => count(times) },

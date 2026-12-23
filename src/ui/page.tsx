@@ -39,9 +39,10 @@ export function Panel(props: { title: ReactNode; actions?: ReactNode; flush?: bo
 }
 
 /** What is known about one thing, line by line. The third part of a fact asks for the font of numbers and codes. */
-export function Facts({ facts, style }: { facts: [string, ReactNode, boolean?][]; style?: CSSProperties }) {
+export function Facts(props: { facts: [string, ReactNode, boolean?][]; small?: boolean; style?: CSSProperties }) {
+  const { facts, small, style } = props;
   return (
-    <dl className="kv" style={style}>
+    <dl className={small ? "kv small" : "kv"} style={style}>
       {facts.map(([name, value, mono], place) => (
         <Fragment key={place}>
           <dt>{name}</dt>

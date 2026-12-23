@@ -1,5 +1,5 @@
 import type { Words } from "@/modules/words/words";
-import { channelNames, channels, type Channel, type MessageEvent, type Wording } from "./events";
+import { channelNames, channels, type Channel, type Message, type MessageEvent, type Wording } from "./events";
 
 const placeholder = /\{\{([^{}]*)\}\}/g;
 
@@ -30,20 +30,25 @@ export function smsSize(text: string) {
   return `${text.length} characters · ${messages} SMS`;
 }
 
-type Switches = Partial<Record<Channel, boolean>>;
+type Switches = Partial<Record<Message, boolean>>;
 /** An event as the company has set it. */
 export type EventSettings = {
   key: string;
   on: Switches;
-  wording: Partial<Record<Channel, Wording & { dlt_id: string | null }>>;
+  wording: Partial<Record<Message, Wording & { dlt_id: string | null }>>;
+  /** Of a rule: its name, and whether nobody has saved its words yet. */
+  name?: string;
+  is_new?: boolean;
 };
 
 /** How many events use each channel. */
 export const listed = (events: Pick<EventSettings, "on">[]) =>
-  Object.fromEntries(channels.map((channel) => [channel, events.filter(({ on }) => on[channel]).length])) as Record<
-    Channel,
-    number
-  >;
+  Object.fromEntries(
+    channels.map((channel) => [
+      channel,
+      events.filter(({ on }) => on[channel] || (channel === "push" && on.push_employee)).length,
+    ]),
+  ) as Record<Channel, number>;
 
 const service: Record<Channel, string> = {
   email: "The email service",

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
 import { momentWords, type When } from "@/modules/pcs/pc";
+import { ruleAddress } from "@/modules/rules/rules";
 import { useTerms } from "@/modules/words/context";
 import { Button, ButtonLink } from "@/ui/button";
 import { SidePanel } from "@/ui/dialog";
@@ -17,7 +18,6 @@ import { Table } from "@/ui/table";
 import { TabBar } from "@/ui/tabs";
 import { addNote, decideDispute, resolveAlert, silenceToday, undoSilence } from "./actions";
 import {
-  alertName,
   alertRulesPage,
   alertsAddress,
   alertsOnAPage,
@@ -240,8 +240,21 @@ function OneAlert(props: { alert: OpenAlert; when: When; mayDecide: boolean; onC
                   ] as [string, React.ReactNode],
                 ]
               : []),
-            ["Sent", sentWords(alert.delivery)],
-            ["Recipients", alert.send_to.map((role) => roleNames[role]).join(", ")],
+            // Who hears of it is chosen in the rule.
+            ...(alert.type === "rule"
+              ? ([
+                  [
+                    "Rule",
+                    <Link key="rule" href={ruleAddress(String(alert.detail?.number))}>
+                      {String(alert.detail?.number)}
+                    </Link>,
+                  ],
+                  ...(alert.detail?.for_work ? [["This is for work", alert.detail.work_note ?? "Said on the PC"]] : []),
+                ] as [string, React.ReactNode][])
+              : ([
+                  ["Sent", sentWords(alert.delivery)],
+                  ["Recipients", alert.send_to.map((role) => roleNames[role]).join(", ")],
+                ] as [string, React.ReactNode][])),
             ...(alert.resolved_by ? [["Resolved by", alert.resolved_by] as [string, string]] : []),
           ]}
         />
@@ -320,7 +333,7 @@ function Disputes({ disputes, mayDecide }: { disputes: Dispute[]; mayDecide: boo
         columns={[
           { head: "Dispute", cell: ({ number }) => <span className="mono">{number}</span> },
           { head: "Person", cell: ({ who }) => who },
-          { head: "Alert", cell: ({ type }) => alertName(type, words) },
+          { head: "Alert", cell: (dispute) => nameOf(dispute, words) },
           { head: "Their comment", wrap: true, cell: ({ comment }) => comment },
           {
             head: "Status",

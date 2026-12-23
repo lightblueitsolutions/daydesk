@@ -170,6 +170,7 @@ export const menus = {
         links: [
           { href: "/mon-capture", label: "Capture Settings", icon: "capture" },
           { href: "/mon-rules", label: "Rules", icon: "bolt" },
+          { href: "/mon-rules", label: "Rules", icon: "bolt" },
           { href: "/mon-alertrules", label: "Alert Rules", icon: "bell" },
           { href: "/mon-shifts", label: "Shifts and Breaks", icon: "clock" },
         ],

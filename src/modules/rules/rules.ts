@@ -1,0 +1,373 @@
+import { day } from "@/lib/formats";
+import type { AlertFacts } from "@/modules/alerts/alerts";
+import { isAddress, withLeft, type Recipients } from "@/modules/messages/recipients";
+import { itemWords, type ScopeItem } from "@/modules/scope/scope";
+import type { Words } from "@/modules/words/words";
+import type { IconName } from "@/ui/icon";
+
+export const rulesPage = "/mon-rules";
+export const newRule = "/rule-new";
+export const ruleAddress = (number: string) => `/rule-${number}`;
+
+/** The 12 things that a rule can watch for (03-screens.md section 8.1). */
+export const ruleTypes = {
+  web: ["Website or app used", "globe", "A site, app or category is used for a set time"],
+  word: ["Word seen on screen", "search", "A word or phrase appears on screen (read on the PC)"],
+  idle: ["Idle too long", "clock", "No keyboard or mouse for longer than a limit"],
+  late: ["Late start or early finish", "calendar", "First or last activity outside the shift, after grace"],
+  hours: ["Activity outside working hours", "moon", "The PC is used before or after set hours"],
+  usb: ["USB device or printing", "upload", "A USB drive, printer or scanner is used"],
+  signin: ["Failed Windows sign-ins", "key", "Wrong passwords on the PC in a short time"],
+  priv: ["Private time over the limit", "eye-off", "Private time passes the daily limit (Interactive only)"],
+  offline: ["PC offline or silent", "power", "The PC stops reporting during working hours"],
+  pattern: [
+    "Someone else may be on this PC",
+    "users",
+    "Typing and mouse habits stop matching the usual person (Personal and Multi-user PCs)",
+  ],
+  tamper: [
+    "DayDesk stopped or removal tried",
+    "shield",
+    "The DayDesk program is stopped or blocked, or someone tries to remove it",
+  ],
+  clip: ["Word copied to the clipboard", "document", "A chosen word or number is copied (needs clipboard logging on)"],
+} as const satisfies Record<string, readonly [string, IconName, string]>;
+export type RuleType = keyof typeof ruleTypes;
+export const typeNames = Object.keys(ruleTypes) as RuleType[];
+
+export type Trigger = {
+  what?: string;
+  /** For "Late start or early finish" it is the grace. */
+  minutes?: number;
+  apps?: string;
+  from?: string;
+  to?: string;
+  kinds?: string[];
+  tries?: number;
+};
+export const kindNames: Partial<Record<RuleType, Record<string, string>>> = {
+  usb: { storage: "USB storage", printing: "Printing", scanning: "Scanning" },
+  tamper: { stopped: "Stopped", blocked: "Blocked by antivirus or firewall", removal: "Removal attempted" },
+};
+
+export type Conditions = {
+  shift?: boolean;
+  off_shift?: boolean;
+  /** Monday is 1. */
+  days?: number[];
+  pc_use?: string[];
+  ownership?: string[];
+  no_timer?: boolean;
+  app?: string;
+};
+export const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+export const pcUses = { personal: "Personal", multi_user: "Multi-user", shared: "Shared" } as const;
+export const ownerships = { company: "Company-owned", employee: "Employee-owned" } as const;
+/** In the order of the editor. */
+export const conditionNames = (words: Words): [keyof Conditions, string][] => [
+  ["shift", "during shift hours"],
+  ["off_shift", "outside shift hours"],
+  ["days", "on chosen days"],
+  ["pc_use", "on chosen PC types"],
+  ["ownership", "on chosen PC ownership"],
+  ["no_timer", `when no ${words.task.one} timer is running`],
+  ["app", "when a chosen app is open"],
+];
+
+export type Named = { id: string; name: string };
+export type Actions = {
+  loc?: boolean;
+  shot1?: boolean;
+  /** Minutes. */
+  shots?: number;
+  rec?: number;
+  warn?: boolean;
+  block?: boolean;
+  lock?: boolean;
+  email_manager?: boolean;
+  push_manager?: boolean;
+  push_users?: Named[];
+  email_to?: Recipients;
+  push_employee?: boolean;
+  sms_manager?: boolean;
+};
+export type ActionName = keyof Actions;
+export const actionNames: Record<ActionName, [string, IconName]> = {
+  // words-ok: where the PC is on the map
+  loc: ["Capture location now", "pin"],
+  shot1: ["Take one screenshot", "capture"],
+  shots: ["Take a screenshot every minute", "capture"],
+  rec: ["Start a screen recording", "record"],
+  warn: ["Warn the employee on screen", "warning"],
+  block: ["Block the site or app", "lock"],
+  lock: ["Lock the PC", "lock"],
+  email_manager: ["Email their reporting manager", "mail"],
+  push_manager: ["Push notification to their reporting manager", "bell"],
+  push_users: ["Push notification to chosen users", "users"],
+  email_to: ["Email to people or addresses you choose", "mail"],
+  push_employee: ["Push notification to the employee", "message"],
+  sms_manager: ["SMS to their reporting manager", "message"],
+};
+export const onThePc: ActionName[] = ["loc", "shot1", "shots", "rec", "warn", "block", "lock"];
+export const tellSomeone: ActionName[] = [
+  "email_manager",
+  "push_manager",
+  "push_users",
+  "email_to",
+  "push_employee",
+  "sms_manager",
+];
+/** Left out, without a word, for someone in Background mode. */
+export const interactiveOnly: ActionName[] = ["warn", "push_employee"];
+
+/** What a rule says, saved or not. */
+export type RuleWords = {
+  type?: RuleType;
+  trigger: Trigger;
+  scope: ScopeItem[];
+  valid_mode: "always" | "until" | "while";
+  valid_until: string | null;
+  conditions: Conditions;
+  actions: Actions;
+};
+export type Rule = RuleWords & {
+  id: string;
+  number: string;
+  name: string;
+  type: RuleType;
+  is_on: boolean;
+  state: "active" | "off" | "expired";
+  last_fired_at: string | null;
+  /** Nothing when it was a PC, or someone the reader doesn't see. */
+  last_fired_for: string | null;
+};
+export type ListedRule = Rule & { people: number };
+export type RulesPage = {
+  may_change: boolean;
+  figures: { active: number; not_active: number; waiting: number; waiting_pcs: string[] };
+  yesterday: { fired: number; shots: number; clips: number; notices: number };
+  rules: ListedRule[];
+};
+export type RulePage = {
+  may_change: boolean;
+  rule: Rule | null;
+  company: {
+    clipboard: boolean;
+    location: boolean;
+    private_limit: number;
+    channels: Record<"push" | "email" | "sms", boolean>;
+  };
+  categories: string[];
+  can_push: Named[];
+};
+export type RulePreview = {
+  people: number;
+  pcs: number;
+  background: number;
+  /** The first few of them. */
+  offline: string[];
+  offline_count: number;
+  employee_owned: number;
+  no_manager: number;
+  /** Nothing where only the PC could have said. */
+  would_have_fired: number | null;
+};
+
+const either = new Intl.ListFormat("en-GB", { type: "disjunction" });
+const both = new Intl.ListFormat("en-GB");
+
+const kindWords: Record<string, string> = { storage: "a USB drive", printing: "a printer", scanning: "a scanner" };
+const triggers: Record<RuleType, (trigger: Trigger) => string> = {
+  web: ({ what, minutes = 0 }) =>
+    minutes ? `uses ${what || "a chosen site or app"} for ${minutes} min` : `opens ${what || "a chosen site or app"}`,
+  word: ({ what, apps }) => `has "${what || "…"}" on screen${apps ? ` in ${apps}` : ""}`,
+  idle: ({ minutes }) => `is idle more than ${minutes ?? "…"} min`,
+  late: ({ minutes }) => `starts more than ${minutes ?? "…"} min late or leaves more than ${minutes ?? "…"} min early`,
+  hours: ({ from, to }) => `uses the PC between ${from || "…"} and ${to || "…"}`,
+  usb: ({ kinds = [] }) => `uses ${either.format(kinds.map((kind) => kindWords[kind]!)) || "a USB device or printer"}`,
+  signin: ({ tries, minutes }) => `has ${tries ?? "…"} failed Windows sign-ins in ${minutes ?? "…"} min`,
+  priv: ({ minutes }) => `goes over ${minutes ?? "…"} min of Private time in a day`,
+  offline: ({ minutes }) => `has a PC silent for ${minutes ?? "…"} min in shift`,
+  pattern: ({ minutes }) => `seems not to be the usual person at their PC for ${minutes ?? "…"} min`,
+  tamper: ({ kinds = [] }) =>
+    kinds.length
+      ? `has ${either.format(kinds.map((kind) => ({ stopped: "DayDesk stopped", blocked: "DayDesk blocked", removal: "a removal of DayDesk tried" })[kind]!))} on their PC`
+      : "has something done to DayDesk on their PC",
+  clip: ({ what }) => `copies "${what || "…"}" to the clipboard`,
+};
+
+const actionWords = (actions: Actions) =>
+  [...onThePc, ...tellSomeone]
+    .filter((name) => actions[name])
+    .map((name) => {
+      const named = (some: string[], nobody: string) => (some.length ? both.format(some) : nobody);
+      switch (name) {
+        case "shots":
+          return `take a screenshot every minute for ${actions.shots || "…"} min`;
+        case "rec":
+          return `record the screen for ${actions.rec || "…"} min`;
+        case "push_manager":
+        case "push_employee":
+          return `send a push notification to ${name === "push_manager" ? "their reporting manager" : "the employee"}`;
+        case "push_users":
+          return `send a push notification to ${named(
+            actions.push_users!.map((one) => one.name),
+            "chosen users",
+          )}`;
+        case "email_to": {
+          const { users, addresses } = actions.email_to!;
+          return `email ${named([...users.map((one) => one.name), ...addresses], "the people you choose")}`;
+        }
+        case "sms_manager":
+          return "send an SMS to their reporting manager";
+        default: {
+          const [words] = actionNames[name];
+          return words[0]!.toLowerCase() + words.slice(1);
+        }
+      }
+    });
+
+const daysOf = (days: number[]) => both.format([...days].sort().map((one) => dayNames[one - 1]!));
+const conditionWords = ({ days, pc_use, ownership, app, ...rest }: Conditions, words: Words) => [
+  ...(rest.shift ? ["during shift hours"] : []),
+  ...(rest.off_shift ? ["outside shift hours"] : []),
+  ...(days ? [`on ${days.length ? daysOf(days) : "chosen days"}`] : []),
+  ...(pc_use ? [`on ${either.format(pc_use.map((use) => pcUses[use as keyof typeof pcUses])) || "chosen"} PCs`] : []),
+  ...(ownership
+    ? [`on ${either.format(ownership.map((one) => ownerships[one as keyof typeof ownerships])) || "chosen"} PCs`]
+    : []),
+  ...(rest.no_timer ? [`when no ${words.task.one} timer is running`] : []),
+  ...(app !== undefined ? [`when ${app || "a chosen app"} is open`] : []),
+];
+
+function covered(scope: ScopeItem[], words: Words) {
+  const named = (side: ScopeItem["side"]) => scope.filter((item) => item.side === side);
+  const [include, exclude] = [named("include"), named("exclude")];
+  if (!include.length) return "anyone in scope";
+  const said = include.some(({ kind }) => kind === "all")
+    ? "anyone in the company"
+    : `${include.every(({ kind }) => kind === "person") ? "" : "anyone in "}${include.map((item) => itemWords(item, words)).join(" + ")}`;
+  return said + (exclude.length ? `, except ${exclude.map((item) => itemWords(item, words)).join(", ")},` : "");
+}
+
+/** The whole rule as one sentence. It is exactly what the rule does. */
+export function sentence(rule: RuleWords, words: Words) {
+  const { type, trigger, scope, valid_mode, valid_until, conditions, actions } = rule;
+  const does = actionWords(actions).join(", ") || "…";
+  const valid = {
+    always: () => "with no end date",
+    until: () => `until ${valid_until ? day(valid_until) : "…"}`,
+    while: () => `only ${conditionWords(conditions, words).join(" and ") || "…"}`,
+  }[valid_mode]();
+  return `When ${covered(scope, words)} ${type ? triggers[type](trigger) : "…"}, ${does}. Valid ${valid}.`;
+}
+
+export const validWords = ({ valid_mode, valid_until }: Pick<Rule, "valid_mode" | "valid_until">) =>
+  valid_mode === "until" ? `Until ${day(valid_until!)}` : valid_mode === "while" ? "Conditional" : "No end date";
+
+/** What happened when a rule fired, to follow a person's name. A word that was seen or copied is never in it. */
+export function firedWords({ detail = {} }: Pick<AlertFacts, "detail">) {
+  const { rule_type, what, minutes, part, from, to, tries } = detail;
+  const phrases: Record<RuleType, () => string> = {
+    web: () => {
+      const site = what ?? "a site or app that this rule names";
+      return Number(minutes) ? `used ${site} for ${minutes} min` : `opened ${site}`;
+    },
+    word: () => "had a word on screen that this rule watches for",
+    idle: () => `was idle for more than ${minutes} min`,
+    late: () =>
+      part === "early" ? `finished more than ${minutes} min early` : `started more than ${minutes} min late`,
+    hours: () => `used the PC between ${from} and ${to}`,
+    usb: () => `used ${what ?? "a USB device or printer"}`,
+    signin: () => `had ${tries} failed Windows sign-ins in ${minutes} min`,
+    priv: () => `went over ${minutes} min of Private time`,
+    offline: () => `went silent for ${minutes} min`,
+    pattern: () => `seemed not to be the usual person for ${minutes} min`,
+    tamper: () =>
+      ({
+        blocked: "had DayDesk blocked by antivirus or a firewall",
+        removal: "had a removal of DayDesk tried",
+      })[String(part)] ?? "had DayDesk stopped",
+    clip: () => "copied a word or number that this rule watches for",
+  };
+  return phrases[rule_type as RuleType]?.() ?? "did what this rule watches for";
+}
+
+/** The boxes of block 2 when a type is picked (03-screens.md section 8.1). */
+export function startOf(type: RuleType, privateLimit: number): Trigger {
+  const starts: Record<RuleType, Trigger> = {
+    web: { what: "", minutes: 2 },
+    word: { what: "", apps: "" },
+    idle: { minutes: 30 },
+    late: { minutes: 15 },
+    hours: { from: "22:00", to: "06:00" },
+    usb: { kinds: [] },
+    signin: { tries: 3, minutes: 10 },
+    priv: { minutes: privateLimit },
+    offline: { minutes: 15 },
+    pattern: { minutes: 10 },
+    tamper: { kinds: [] },
+    clip: { what: "" },
+  };
+  return starts[type];
+}
+
+const isBetween = (number: number | undefined, least: number, most: number) =>
+  Number.isInteger(number) && number! >= least && number! <= most;
+
+function triggerProblem(type: RuleType, { what, minutes, from, to, kinds, tries }: Trigger) {
+  if (type === "web" || type === "word") if (!what?.trim()) return "Fill in what triggers it";
+  if (type === "clip" && !what?.trim()) return "Type the word or number to watch for";
+  if (type === "usb" && !kinds?.length) return "Tick at least one device kind";
+  if (type === "tamper" && !kinds?.length) return "Tick at least one thing to watch for";
+  if (type === "hours" && !(from && to)) return "Fill in both times";
+  if (type === "hours" && from === to) return "The two times must differ";
+  if (type === "signin" && !isBetween(tries, 1, 50)) return "The failed sign-ins must be from 1 to 50";
+  const [least, most] = [type === "web" || type === "late" ? 0 : 1, type === "late" ? 240 : 720];
+  if ("minutes" in startOf(type, 1) && !isBetween(minutes, least, most))
+    return `The minutes must be from ${least} to ${most}`;
+}
+
+function validProblem({ valid_mode, valid_until, conditions }: RuleWords) {
+  if (valid_mode === "until" && !valid_until) return "Pick the last day";
+  if (valid_mode !== "while") return;
+  const { shift, off_shift, days, pc_use, ownership, app } = conditions;
+  if (!Object.values(conditions).some((one) => one !== undefined && one !== false))
+    return "Tick at least one condition";
+  if (shift && off_shift) return "It can't be during and outside shift hours at the same time";
+  if (days && !days.length) return "Pick at least one day";
+  if (pc_use && !pc_use.length) return "Pick at least one PC type";
+  if (ownership && !ownership.length) return "Pick at least one PC ownership";
+  if (app !== undefined && !app.trim()) return "Type the app that must be open";
+}
+
+/** Why a rule can't be saved yet. `open` is what someone began and didn't finish. */
+export function problemsIn(name: string, rule: RuleWords, open: { left: string; waiting: boolean }) {
+  const { type, scope, actions } = rule;
+  const to = actions.email_to && withLeft(actions.email_to, open.left);
+  const hasNobody = to && !to.users.length && !to.addresses.length;
+  const left =
+    to && JSON.stringify(to) === JSON.stringify(actions.email_to) && !isAddress(open.left) && open.left.trim();
+  const problems: [number, string | false | undefined][] = [
+    [1, !type && "Pick a type"],
+    [2, type && triggerProblem(type, rule.trigger)],
+    [3, open.waiting && "You ticked something but didn't add it. Add it, or press Cancel there"],
+    [3, !open.waiting && !scope.some(({ side }) => side === "include") && "Add who it applies to"],
+    [4, validProblem(rule)],
+    [5, !Object.keys(actions).length && "Tick at least one action"],
+    [5, actions.shots !== undefined && !isBetween(actions.shots, 1, 30) && "Screenshots can go on for 1 to 30 minutes"],
+    [5, actions.rec !== undefined && !isBetween(actions.rec, 1, 10) && "A recording can take 1 to 10 minutes"],
+    [5, actions.push_users?.length === 0 && 'Pick at least one user, or untick "Push notification to chosen users"'],
+    [5, left && `"${left}" is not a person or a full email address`],
+    [
+      5,
+      hasNobody &&
+        !left &&
+        'Add at least one person or email address, or untick "Email to people or addresses you choose"',
+    ],
+  ];
+  return [
+    ...(name.trim() ? [] : ["Give the rule a name."]),
+    ...problems.flatMap(([block, words]) => (words ? [`${words} (block ${block}).`] : [])),
+  ];
+}

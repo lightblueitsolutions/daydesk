@@ -4,9 +4,17 @@ export const channels = ["push", "email", "sms"] as const;
 export type Channel = (typeof channels)[number];
 export const channelNames: Record<Channel, string> = { push: "Push notification", email: "Email", sms: "SMS" };
 
+/** What a message is written for. A rule also has words for the person it is about. */
+export type Message = Channel | "push_employee";
+export const messageNames: Record<Message, string> = {
+  ...channelNames,
+  push_employee: "Push notification to the employee",
+};
+export const channelOf = (message: Message): Channel => (message === "push_employee" ? "push" : message);
+
 /** `title` is the subject of an email. An SMS has none. */
 export type Wording = { title: string; body: string };
-export type EventType = "Monitoring" | "Work" | "People" | "Security";
+export type EventType = "Monitoring" | "Work" | "People" | "Security" | "Rules";
 
 export type MessageEvent = {
   key: string;
@@ -19,9 +27,11 @@ export type MessageEvent = {
   needs?: string;
   /** Its email goes out whatever anyone switched off. */
   locked: boolean;
-  channels: Channel[];
+  channels: Message[];
   /** The words until the company writes its own. */
-  wording: Partial<Record<Channel, Wording>>;
+  wording: Partial<Record<Message, Wording>>;
+  /** The number of the rule that sends it. */
+  rule?: string;
 };
 
 const forAll = ["user_name", "company_name", "link", "date", "time"];
@@ -354,6 +364,60 @@ export const messageEvents = (words: Words): MessageEvent[] =>
     },
   }));
 
+/** What the database calls the messages of every rule. The words of each rule are kept under its number. */
+export const ruleMessages = ["rule.fired", "rule.reminder"];
+export const rulePlaceholders = [
+  "employee_name",
+  "display_name",
+  "employee_id",
+  "manager_name",
+  "pc_name",
+  "location_name",
+  "area_name",
+  "rule_name",
+  "what_happened",
+  "time",
+  "date",
+  "link",
+  "company_name",
+  "user_name",
+];
+
+/** What a rule sends until the company writes its own words (03-screens.md section 10.4). */
+export const ruleWording: Record<Message, Wording> = {
+  push: { title: "{{rule_name}}", body: "{{display_name}} {{what_happened}} on {{pc_name}} at {{time}}." },
+  email: {
+    title: "Rule alert: {{rule_name}} · {{display_name}}",
+    body: [
+      "Hello {{user_name}},",
+      "{{employee_name}} ({{employee_id}}) {{what_happened}} on {{pc_name}} at {{location_name}}, {{date}} {{time}}.",
+      "Open it in DayDesk: {{link}}",
+      "{{company_name}}",
+    ].join("\n\n"),
+  },
+  sms: { title: "", body: "{{rule_name}}: {{display_name}} {{what_happened}} on {{pc_name}} at {{time}}." },
+  push_employee: {
+    title: "A reminder from {{company_name}}",
+    body: "Please keep to the work policy on this PC. Tap to see the rule.",
+  },
+};
+
+/** A rule that tells someone, as an event of Template Master. */
+export const ruleEvent = ({ key, name }: { key: string; name: string }): MessageEvent => {
+  const rule = key.slice("rule.".length);
+  return {
+    key,
+    rule,
+    type: "Rules",
+    name: `Rule: ${name}`,
+    about: `Sent when rule ${rule} fires. Who gets it is set in the rule. Messages never contain screenshots, recordings or screen text; they link to DayDesk.`,
+    placeholders: rulePlaceholders,
+    locked: false,
+    channels: [...channels, "push_employee"],
+    wording: ruleWording,
+  };
+};
+
 /** How every email of DayDesk begins and ends. */
 export const letter = (paragraphs: string[]) => ["Hello {{user_name}},", ...paragraphs, "DayDesk"].join("\n\n");
 
@@ -400,4 +464,16 @@ export const sampleValues = ({ task }: Words): Record<string, string> => ({
   summary: "Your DayDesk invoice INV-7 is 4 days overdue",
   invoice_number: "INV-7",
   report_name: "Attendance",
+  display_name: "Karthik · DEX-0110",
+  employee_id: "DEX-0110",
+  manager_name: "Rahul Nair",
+  location_name: "Head Office",
+  area_name: "Sales",
+});
+
+/** The same for a rule. */
+export const ruleSamples = (words: Words, rule: string) => ({
+  ...sampleValues(words),
+  rule_name: rule,
+  what_happened: "used Category: Shopping for 2 min",
 });

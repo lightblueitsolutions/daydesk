@@ -160,6 +160,13 @@ const groups: SettingsGroup[] = [
         right: "capture.view",
       },
       {
+        href: "/mon-rules",
+        label: "Rules",
+        icon: "bolt",
+        about: () => "Watch for something on a PC, then capture, warn or notify",
+        right: "rules.view",
+      },
+      {
         href: "/mon-alertrules",
         label: "Alert Rules",
         icon: "bell",

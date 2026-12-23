@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { useTerms } from "@/modules/words/context";
+import { ruleAddress } from "@/modules/rules/rules";
 import { Button } from "@/ui/button";
 import { Popup } from "@/ui/dialog";
 import { Switch } from "@/ui/form";
@@ -12,20 +13,40 @@ import { PageHead, Panel } from "@/ui/page";
 import { useSaving } from "@/ui/saving";
 import { resetWording, saveWording, type Typed } from "./actions";
 import type { MessagesPage } from "./data";
-import { channelNames, messageEvents, sampleValues, type Channel, type MessageEvent, type Wording } from "./events";
+import {
+  channelNames,
+  channelOf,
+  messageEvents,
+  messageNames,
+  ruleEvent,
+  ruleSamples,
+  sampleValues,
+  type Message,
+  type MessageEvent,
+  type Wording,
+} from "./events";
 import { fill, smsSize, templatesBack, unknownIn, type EventSettings, type Values } from "./wording";
 
-type Words = Partial<Record<Channel, Wording>>;
+type Words = Partial<Record<Message, Wording>>;
 type Field = HTMLInputElement | HTMLTextAreaElement;
-type Box = `${Channel}.${"title" | "body"}`;
+type Box = `${Message}.${"title" | "body"}`;
 
 const icons = { push: "bell", email: "mail", sms: "message" } as const;
+/** On the page of a rule each message says who gets it. */
+const readers: Record<Message, string> = {
+  push: "Push to the reporting manager and chosen users",
+  email: "Email to the reporting manager and chosen people or addresses",
+  sms: "SMS to the reporting manager",
+  push_employee: "Push to the employee (Interactive mode only)",
+};
 
 type Props = { settings: EventSettings; company: string; channels: MessagesPage["channels"] };
 
 /** Every channel of one event on one page. Changes are kept together with Save. */
 export function OneMessage(props: Props) {
-  const event = messageEvents(useTerms()).find(({ key }) => key === props.settings.key);
+  const words = useTerms();
+  const { key, name } = props.settings;
+  const event = name ? ruleEvent({ key, name }) : messageEvents(words).find((one) => one.key === key);
   // Its key: what the server has now fills the boxes again after a reset.
   return event && <Editor key={JSON.stringify(props.settings)} event={event} {...props} />;
 }
@@ -40,10 +61,11 @@ function Editor({ event, settings, company, channels }: Props & { event: Message
   const [problems, setProblems] = useState<string[]>();
   const [saving, save] = useSaving();
   const last = useRef<{ box: Box; field: Field }>(null);
-  const values: Values = { ...sampleValues(terms), company_name: company };
+  const samples = settings.name ? ruleSamples(terms, settings.name) : sampleValues(terms);
+  const values: Values = { ...samples, company_name: company };
 
   const type = (box: Box, text: string) => {
-    const [channel, part] = box.split(".") as [Channel, keyof Wording];
+    const [channel, part] = box.split(".") as [Message, keyof Wording];
     setWords((now) => ({ ...now, [channel]: { ...now[channel]!, [part]: text } }));
   };
   const hold = (box: Box, field: Field) => {
@@ -77,17 +99,31 @@ function Editor({ event, settings, company, channels }: Props & { event: Message
       const isStandard = now.title === standard.title && now.body === standard.body && !number;
       typed.wording[channel] = isStandard ? null : { ...now, ...(channel === "sms" && { dlt_id: number }) };
     }
-    save(() => saveWording(event.key, typed), "Saved");
+    save(() => saveWording(event.key, typed), event.rule ? "Saved · the rule uses this wording from now on" : "Saved");
   };
 
   return (
     <>
-      <PageHead back={templatesBack} over={event.type} title={event.name} description={event.about} />
+      <PageHead
+        back={templatesBack}
+        over={event.rule ? "From a rule" : event.type}
+        title={event.name}
+        description={
+          event.rule ? (
+            <>
+              {event.about} <Link href={ruleAddress(event.rule)}>Open the rule</Link>
+            </>
+          ) : (
+            event.about
+          )
+        }
+      />
       <div className="rgrid">
         <div className="stack">
           {event.channels.map((channel) => {
             const locked = channel === "email" && event.locked;
             const now = words[channel]!;
+            const by = channelOf(channel);
             const box = (part: "title" | "body") => ({
               box: `${channel}.${part}` as const,
               value: now[part],
@@ -97,34 +133,40 @@ function Editor({ event, settings, company, channels }: Props & { event: Message
               <section key={channel} className="card">
                 <div className="ch">
                   <h2 className="card-title">
-                    <Icon name={icons[channel]} size={14} /> {channelNames[channel]}
+                    <Icon name={icons[by]} size={14} /> {event.rule ? readers[channel] : channelNames[by]}
                   </h2>
-                  {locked ? (
+                  {event.rule ? (
+                    on[channel] ? (
+                      <Badge kind="success">Used by this rule</Badge>
+                    ) : (
+                      <span className="small muted">Not used by this rule</span>
+                    )
+                  ) : locked ? (
                     <Badge kind="success">{event.type === "Security" ? "Always on (security)" : "Always on"}</Badge>
                   ) : (
                     <Switch
-                      label={channelNames[channel]}
+                      label={channelNames[by]}
                       checked={on[channel] ?? false}
                       onChange={(change) => setOn({ ...on, [channel]: change.target.checked })}
                     />
                   )}
                 </div>
                 <div className="cb">
-                  {!channels[channel] && !locked && (
+                  {!channels[by] && !locked && (
                     <div className="ban" style={{ marginBottom: 10 }}>
                       <StatusMark kind="offline" />
                       <span className="small">
-                        {channelNames[channel]} is off for the company, so this won&apos;t send.{" "}
+                        {channelNames[by]} is off for the company, so this won&apos;t send.{" "}
                         <Link href="/set-templates?tab=channels">Channels</Link>
                       </span>
                     </div>
                   )}
-                  {channel === "push" && <TextBox label="Title" most={50} {...box("title")} onHold={hold} />}
+                  {by === "push" && <TextBox label="Title" most={50} {...box("title")} onHold={hold} />}
                   {channel === "email" && <TextBox label="Subject" {...box("title")} onHold={hold} />}
                   <TextBox
                     label="Message"
                     rows={channel === "email" ? 6 : 3}
-                    most={channel === "push" ? 160 : undefined}
+                    most={by === "push" ? 160 : undefined}
                     {...box("body")}
                     onHold={hold}
                   />
@@ -223,9 +265,9 @@ function problemsIn(event: MessageEvent, words: Words) {
     ...[...new Set(unknown)].map((name) => `{{${name}}} is not a placeholder for this event. Use one from the list.`),
     ...event.channels.flatMap((channel) => {
       const { title, body } = words[channel]!;
-      if (!body.trim()) return [`${channelNames[channel]}: the message is empty.`];
+      if (!body.trim()) return [`${messageNames[channel]}: the message is empty.`];
       if (channel !== "sms" && !title.trim())
-        return [`${channelNames[channel]}: the ${channel === "email" ? "subject" : "title"} is empty.`];
+        return [`${messageNames[channel]}: the ${channel === "email" ? "subject" : "title"} is empty.`];
       if (channel === "email" && needs && !new RegExp(`\\{\\{\\s*${needs}\\s*\\}\\}`).test(body))
         return [`Email: the message needs {{${needs}}}, or nobody can use it.`];
       return [];
@@ -279,7 +321,18 @@ function Previews(props: { event: MessageEvent; words: Words; on: EventSettings[
   return shown.map((channel) => {
     const { title, body } = words[channel]!;
     const text = fill(body, values);
-    const looks: Record<Channel, ReactNode> = {
+    const push = (
+      <div className="row nw" style={{ gap: 8, alignItems: "flex-start" }}>
+        <span className="ic accent">
+          <Icon name="bell" size={14} />
+        </span>
+        <div>
+          <b className="small">{fill(title, values)}</b>
+          <div className="small">{text}</div>
+        </div>
+      </div>
+    );
+    const looks: Record<Message, ReactNode> = {
       email: (
         <>
           <div className="small muted">Subject</div>
@@ -301,22 +354,13 @@ function Previews(props: { event: MessageEvent; words: Words; on: EventSettings[
           </div>
         </>
       ),
-      push: (
-        <div className="row nw" style={{ gap: 8, alignItems: "flex-start" }}>
-          <span className="ic accent">
-            <Icon name="bell" size={14} />
-          </span>
-          <div>
-            <b className="small">{fill(title, values)}</b>
-            <div className="small">{text}</div>
-          </div>
-        </div>
-      ),
+      push,
+      push_employee: push,
     };
     return (
       <div key={channel} style={{ padding: "10px 0", borderBottom: "1px solid var(--line)" }}>
         <div className="overline" style={{ marginBottom: 4 }}>
-          {channelNames[channel]}
+          {messageNames[channel]}
         </div>
         {looks[channel]}
       </div>
