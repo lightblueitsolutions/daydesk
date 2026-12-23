@@ -87,6 +87,16 @@ public sealed class Outbox
         }
     }
 
+    /// <summary>Whether the site doesn't have this part yet. Its time may have been put right, but it stays the same part.</summary>
+    public bool Has(string name)
+    {
+        var id = "-" + name.Split('-')[^1];
+        lock (_gate)
+        {
+            return Array.Exists([Finished, TimeIsGuessed], ending => Files(ending).Exists(n => n.EndsWith(id, StringComparison.Ordinal) && !_gone.Contains(n)));
+        }
+    }
+
     /// <summary>When the oldest part that waits began.</summary>
     public DateTimeOffset? Oldest() => Waiting() is [var first, ..] ? MadeAt(first) : null;
 
@@ -198,10 +208,8 @@ public sealed class Outbox
                 if (Read<ActivityPart>(name, TimeIsGuessed) is { IsEmpty: false, Guess: { } guess } part)
                 {
                     var right = part.Moved(guess.ClockOffset - learned.Offset);
-                    var ends = right.Apps.Select(a => a.To).Concat(right.Minutes.Select(m => m.At)).Max();
-
                     // The clock was set anew in between, so nobody knows when that was.
-                    if (guess.Run == learned.Guess.Run || ends <= learned.Start)
+                    if (guess.Run == learned.Guess.Run || right.Ends <= learned.Start)
                     {
                         WriteFile(Dated(right.Begins, name.Split('-')[^1]), Finished, right);
                     }

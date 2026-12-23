@@ -48,11 +48,12 @@ internal sealed class AgentService : ServiceBase
         var recorder = _recorder = new Recorder(TimeProvider.System, loop.Clock, outbox);
         var pictures = new MediaBox(Folders.Pictures, store.OutboxKey);
         var desk = new CaptureDesk(TimeProvider.System, loop.Clock, pictures);
-        var sender = new MediaSender(_server, pictures, TimeProvider.System, loop.KeyFor);
+        var sender = new MediaSender(_server, pictures, TimeProvider.System, loop.KeyFor, outbox.Has);
+        var prints = new PrintDesk(TimeProvider.System, loop.Clock, outbox, pictures);
         var live = new LiveDesk(TimeProvider.System, loop.Clock);
         var shower = new LiveSender(_server, live, TimeProvider.System, () => loop.IsCancelled ? null : store.DeviceKey);
         var wake = new WakeListener(() => loop.Wake, _heartbeat.Nudge);
-        var supervisor = _supervisor = new Supervisor(loop, recorder, desk, live, _heartbeat, _sending, _saying, _showing);
+        var supervisor = _supervisor = new Supervisor(loop, recorder, desk, prints, live, _heartbeat, _sending, _saying, _showing);
         loop.OldestPicture = () => pictures.Waiting().Min(i => (DateTimeOffset?)i.At);
         var farewell = new Farewell(
             _server, loop, TimeProvider.System, () => store.DeviceKey,
@@ -84,7 +85,7 @@ internal sealed class AgentService : ServiceBase
             Task.Run(() => _saying.RunAsync(stop => LiveAsync(shower.SayAsync, stop), _stop.Token)),
             Task.Run(() => _showing.RunAsync(stop => LiveAsync(shower.ShowAsync, stop), _stop.Token)),
             Task.Run(() => wake.RunAsync(_stop.Token)),
-            Task.Run(() => TickAsync(loop, recorder, desk, live, wake, supervisor, _saying, _showing, _stop.Token)));
+            Task.Run(() => TickAsync(loop, recorder, desk, prints, live, wake, supervisor, _saying, _showing, _stop.Token)));
     }
 
     /// <summary>Someone signed in or out, locked the PC, or another account came to the front.</summary>
@@ -197,7 +198,7 @@ internal sealed class AgentService : ServiceBase
         return TimeSpan.FromMinutes(1);
     }
 
-    private static async Task TickAsync(AgentLoop loop, Recorder recorder, CaptureDesk desk, LiveDesk live, WakeListener wake, Supervisor supervisor, Pacer saying, Pacer showing, CancellationToken stop)
+    private static async Task TickAsync(AgentLoop loop, Recorder recorder, CaptureDesk desk, PrintDesk prints, LiveDesk live, WakeListener wake, Supervisor supervisor, Pacer saying, Pacer showing, CancellationToken stop)
     {
         using var second = new PeriodicTimer(TimeSpan.FromSeconds(1));
         var told = new Dictionary<string, string?>();
@@ -226,6 +227,7 @@ internal sealed class AgentService : ServiceBase
 
                 Tell("activity", recorder.Problem);
                 Tell("pictures", desk.Problem);
+                Tell("printing", prints.Problem);
                 Tell("live view", live.Problem);
                 Tell("wake-up", wake.Problem);
             }

@@ -46,11 +46,11 @@ internal sealed class ClipMaker(Func<ClipNews, Task> tell)
         try
         {
             PictureLibrary.LoadFrom(AppContext.BaseDirectory);
-            var (clip, seconds) = Record(order);
+            var (clip, seconds, text) = Record(order);
             for (int number = 0, at = 0; at < clip.Length; number++, at += PieceSize)
             {
                 var end = Math.Min(clip.Length, at + PieceSize);
-                await tell(new ClipNews(order.Id, Number: number, Bytes: clip[at..end], IsLast: end == clip.Length, Seconds: seconds)).ConfigureAwait(false);
+                await tell(new ClipNews(order.Id, Number: number, Bytes: clip[at..end], IsLast: end == clip.Length, Seconds: seconds, Text: end == clip.Length ? text : null)).ConfigureAwait(false);
             }
         }
         catch (Exception problem)
@@ -60,8 +60,9 @@ internal sealed class ClipMaker(Func<ClipNews, Task> tell)
         }
     }
 
-    private (byte[] Clip, int Seconds) Record(ClipOrder order)
+    private (byte[] Clip, int Seconds, string? Text) Record(ClipOrder order)
     {
+        var words = new ClipText(order.Blur);
         var place = PlaceOf(order.Screen) ?? throw new InvalidOperationException("There is no such screen.");
         var camera = new Camera(place);
         try
@@ -97,6 +98,7 @@ internal sealed class ClipMaker(Func<ClipNews, Task> tell)
                     using var fitting = Pictures.Fit(screen, Pictures.LongestSide, order.Blur);
                     using var picture = fitting.Width == width && fitting.Height == height ? null : Pictures.Resize(fitting, width, height);
                     film.Add(picture ?? fitting, now);
+                    words.See(screen, now);
                     last = now;
                 }
                 catch (System.ComponentModel.Win32Exception)
@@ -114,7 +116,7 @@ internal sealed class ClipMaker(Func<ClipNews, Task> tell)
             }
 
             // Up to the last picture: a PC that slept meanwhile filmed nothing.
-            return (film.Finish(), Math.Max(1, (int)Math.Round(last.TotalSeconds + (1.0 / Film.PicturesASecond))));
+            return (film.Finish(), Math.Max(1, (int)Math.Round(last.TotalSeconds + (1.0 / Film.PicturesASecond))), words.Finish());
         }
         finally
         {

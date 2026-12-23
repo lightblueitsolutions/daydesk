@@ -3,8 +3,13 @@ namespace DayDesk.Agent.Core;
 /// <summary>Someone who is signed in to Windows. Only the account in front is in use.</summary>
 public sealed record SignedIn(int Session, WindowsAccount Account, bool InFront, bool IsLocked);
 
-/// <summary>What the service tells its helper in one Windows account. Notice is null once it was confirmed.</summary>
-public sealed record HelperOrders(bool Capture, NoticeOrder? Notice, ShotOrder? Shot = null, ClipOrder? Clip = null, IReadOnlyList<LiveOrder>? Live = null);
+/// <summary>
+/// What the service tells its helper in one Windows account. Notice is null once it was confirmed. Prints: note
+/// what is printed from now on.
+/// </summary>
+public sealed record HelperOrders(
+    bool Capture, NoticeOrder? Notice, ShotOrder? Shot = null, ClipOrder? Clip = null, IReadOnlyList<LiveOrder>? Live = null,
+    bool Prints = false);
 
 /// <summary>Take one picture of this screen, or of each screen when it is 0. It is an order once for each id.</summary>
 public sealed record ShotOrder(Guid Id, int Screen, bool Blur);
@@ -25,15 +30,25 @@ public sealed record LiveNews(Guid Order, int OfferNo, string? Answer = null, bo
 /// <summary>A fresh picture of one screen, for all who watch it as pictures. It is never kept on the PC.</summary>
 public sealed record LiveShot(int Screen, bool Blurred, byte[] Picture);
 
-/// <summary>One screen as a WebP picture, with its small copy. Order is the ShotOrder's id.</summary>
-public sealed record TakenPicture(Guid Order, int Screen, bool Blurred, byte[] Picture, byte[] Small);
+/// <summary>One screen as a WebP picture, with its small copy. Order is the ShotOrder's id. Text is null when it couldn't be read.</summary>
+public sealed record TakenPicture(Guid Order, int Screen, bool Blurred, byte[] Picture, byte[] Small, string? Text = null);
+
+/// <summary>A print job, once Windows has all of it. Before is how long ago it was sent to the printer.</summary>
+/// <param name="Job">A number of its own, made by the helper.</param>
+/// <param name="PageImages">Whether an image of each page follows.</param>
+public sealed record PrintNews(
+    Guid Job, TimeSpan Before, string? Document, string Printer, int Pages, int Copies, bool Colour, string App, bool PageImages);
+
+/// <summary>One page of that job as a WebP picture. Page counts from 1.</summary>
+public sealed record PrintedPage(Guid Job, int Page, byte[] Picture);
 
 /// <summary>
 /// How the clip of this order goes. Began comes first. Then, once it is over, its bytes come in pieces from
-/// number 0 on, and the last one says how long it is. Failed means that there will be none,
+/// number 0 on, and the last one says how long it is and what could be read on it. Failed means that there will be none,
 /// and Problem says why, for the program's own log.
 /// </summary>
-public sealed record ClipNews(Guid Order, bool Began = false, bool Failed = false, int Number = 0, byte[]? Bytes = null, bool IsLast = false, int Seconds = 0, string? Problem = null);
+public sealed record ClipNews(Guid Order, bool Began = false, bool Failed = false, int Number = 0, byte[]? Bytes = null, bool IsLast = false, int Seconds = 0, string? Problem = null,
+    string? Text = null);
 
 /// <summary>
 /// What the helper tells the service. One part is filled in each time, or none: then it only says
@@ -49,4 +64,6 @@ public sealed record HelperReport(
     ClipNews? Clip = null,
     string? PictureProblem = null,
     LiveNews? Live = null,
-    LiveShot? LiveShot = null);
+    LiveShot? LiveShot = null,
+    PrintNews? Print = null,
+    PrintedPage? Page = null);

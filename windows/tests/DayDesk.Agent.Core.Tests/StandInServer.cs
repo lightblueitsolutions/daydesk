@@ -119,6 +119,7 @@ internal sealed class StandInServer : IServerConnection
     public List<object> LinksAsked { get; } = [];
     public Dictionary<string, (string Type, byte[] Bytes)> Files { get; } = [];
     public List<Guid> MediaThere { get; } = [];
+    public Dictionary<Guid, string?> Texts { get; } = [];
 
     public Task<LinkReply> UploadLinkAsync(string deviceKey, UploadLinkRequest request, CancellationToken cancel) =>
         Task.FromResult(LinkFor(deviceKey, request.Id, request) ? new LinkReply(true)
@@ -127,6 +128,12 @@ internal sealed class StandInServer : IServerConnection
     public Task<LinkReply> ClipLinkAsync(string deviceKey, ClipLinkRequest request, CancellationToken cancel) =>
         Task.FromResult(LinkFor(deviceKey, request.Id, request) ? new LinkReply(true)
             : new LinkReply(false, "video/mp4", Clip: $"{request.Id}/{request.Bytes}/clip"));
+
+    public Task<LinkReply> PageLinkAsync(string deviceKey, PageLinkRequest request, CancellationToken cancel) =>
+        !Batches.Values.Any(b => b.Prints?.Any(p => p.Id == request.Print) == true)
+            ? throw new BatchRefusedException()
+            : Task.FromResult(LinkFor(deviceKey, request.Id, request) ? new LinkReply(true)
+                : new LinkReply(false, "image/webp", Picture: $"{request.Id}/{request.Bytes}/page"));
 
     public async Task<PutAnswer> PutAsync(string link, string type, Stream file, CancellationToken cancel)
     {
@@ -159,6 +166,7 @@ internal sealed class StandInServer : IServerConnection
         }
 
         MediaThere.Add(request.Id);
+        Texts[request.Id] = request.Text;
         return Task.FromResult(new MediaDoneReply(true));
     }
 

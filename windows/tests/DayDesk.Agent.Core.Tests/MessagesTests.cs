@@ -34,12 +34,15 @@ public sealed class MessagesTests
     {
         AssertWritten<UploadLinkRequest>("uploadLink", Captured);
         AssertWritten<ClipLinkRequest>("clipLink", Captured);
+        AssertWritten<PageLinkRequest>("pageLink", Captured);
         AssertWritten<MediaDoneRequest>("mediaDone", Captured);
 
         var link = Read<LinkReply>("uploadLink", "reply", Captured);
         Assert.Equal((false, "image/webp", true, true), (link.Done, link.Type, link.Picture is not null, link.Small is not null));
         Assert.True(Read<LinkReply>("uploadLink", "replyWhenItIsThere", Captured).Done);
         Assert.StartsWith("https://", Read<LinkReply>("clipLink", "reply", Captured).Clip!, StringComparison.Ordinal);
+        Assert.StartsWith("https://", Read<LinkReply>("pageLink", "reply", Captured).Picture!, StringComparison.Ordinal);
+        Assert.True(Read<LinkReply>("pageLink", "replyWhenItIsThere", Captured).Done);
         Assert.True(Read<MediaDoneReply>("mediaDone", "reply", Captured).Saved);
         Assert.False(Read<MediaDoneReply>("mediaDone", "replyWhenGivenUp", Captured).Saved);
         Assert.Equal(
