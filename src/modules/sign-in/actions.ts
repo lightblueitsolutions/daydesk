@@ -3,10 +3,9 @@
 import { redirect } from "next/navigation";
 import { asPerson, asServer, refusedWith, run } from "@/lib/database/clients";
 import { visitorAddress } from "@/lib/database/visitor";
-import { sendEmail } from "@/lib/email";
 import type { FormAnswer } from "@/ui/form";
+import { sendDirect } from "@/modules/messages/send";
 import { firstPage, signInPage } from "./addresses";
-import { codeEmail, wrongPasswordsEmail, type CodePurpose } from "./emails";
 import {
   endSession,
   enter,
@@ -52,7 +51,13 @@ export async function signIn(_last: FormAnswer, typed: FormData): Promise<FormAn
     const { owners = [], person: who = "" } = start;
     later(() =>
       Promise.all(
-        owners.map((owner) => sendEmail(wrongPasswordsEmail({ email: owner.email, name: owner.first_name }, who))),
+        owners.map((owner) =>
+          sendDirect({
+            event: "signin.failed_web",
+            to: { email: owner.email, name: owner.first_name },
+            values: { employee_name: who },
+          }),
+        ),
       ),
     );
     await longEnough;
@@ -128,6 +133,9 @@ async function withCode(
   }
 }
 
+type CodePurpose = "sign_in" | "reset";
+const codeEvents = { sign_in: "signin.code", reset: "password.reset_requested" };
+
 async function sendCode(purpose: CodePurpose, name: string, from_ip: string | null) {
   const code = newCode();
   const to = await run<{ email: string; first_name: string } | null>(asServer(), "code_request", {
@@ -136,7 +144,12 @@ async function sendCode(purpose: CodePurpose, name: string, from_ip: string | nu
     new_code_hash: fingerprint(code),
     from_ip,
   });
-  if (to) await sendEmail(codeEmail({ email: to.email, name: to.first_name }, purpose, code));
+  if (to)
+    await sendDirect({
+      event: codeEvents[purpose],
+      to: { email: to.email, name: to.first_name },
+      values: { code, code_expiry: "10 minutes" },
+    });
 }
 
 /** The new password that comes first when an Admin asked for one. */

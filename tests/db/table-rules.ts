@@ -157,7 +157,7 @@ const openToSignedIn = [
   "project_save(uuid,jsonb,boolean)",
   "projects_page(integer)",
   "push_allow(text,text,text,text)",
-  "push_here(text,boolean)",
+  "push_here(text)",
   "push_remove(text)",
   "rate_delete(uuid)",
   "rate_save(uuid,jsonb,boolean)",

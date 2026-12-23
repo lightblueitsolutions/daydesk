@@ -167,14 +167,19 @@ create table app.push_subscriptions (
   public_key text not null check (char_length(public_key) between 1 and 200),
   secret text not null check (char_length(secret) between 1 and 100),
   browser text not null check (char_length(browser) between 10 and 100),
-  is_paused boolean not null default false,
+  session_id uuid references public.sessions (id) on delete set null,
   created_at timestamptz not null default now(),
   unique (user_id, browser)
 );
 comment on table app.push_subscriptions is 'The browsers in which someone allowed messages. Nobody reads the keys.';
 comment on column app.push_subscriptions.browser is 'Both sites know a browser by the same mark, so that it gets a message once.';
-comment on column app.push_subscriptions.is_paused is 'Signed out there. The next sign-in of the same person goes on.';
+comment on column app.push_subscriptions.session_id is 'The sign-in in that browser. Once it ends nothing is sent there, until the same person signs in again.';
 create index push_subscriptions_browser on app.push_subscriptions (browser);
+create index push_subscriptions_session on app.push_subscriptions (session_id);
+create function app.browsers_of(person uuid) returns setof app.push_subscriptions
+language sql stable set search_path = '' as $$
+  select s.* from app.push_subscriptions s where s.user_id = person and exists (select from app.live_sessions l where l.id = s.session_id);
+$$;
 
 create table app.outbox (
   id uuid primary key default gen_random_uuid(),
@@ -263,7 +268,7 @@ begin
   foreach way in array by loop
     continue when not app.message_is_on(person.entity_id, message.key, way);
     if way = 'push' then
-      if not exists (select from app.push_subscriptions s where s.user_id = person.id and not s.is_paused) then
+      if not exists (select from app.browsers_of(person.id)) then
         perform app.log_message(person.entity_id, message.key, way, person.id, 'not_allowed');
         continue;
       end if;
@@ -343,6 +348,13 @@ language sql set search_path = '' as $$
   insert into app.email_days as d (day, sent) values (app.today(), 1) on conflict (day) do update set sent = d.sent + 1;
 $$;
 
+-- A company's own words, in the form the website reads them.
+create function app.words_of(customer uuid) returns jsonb
+language sql stable set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('word', t.word, 'singular', t.singular, 'plural', t.plural)), '[]')
+  from public.terminology t where t.entity_id = customer;
+$$;
+
 -- What is due on these channels, with each person's address and browsers of this moment. What nobody answered for comes
 -- once more after 10 minutes.
 create function public.messages_take(channels text[]) returns jsonb
@@ -369,12 +381,12 @@ begin
   )
   select jsonb_agg(jsonb_build_object('id', t.id, 'channel', t.channel, 'event', t.event, 'message', t.message,
       'email', coalesce(l.email, a.email, t.outside_email), 'name', coalesce(u.first_name, a.name), 'company', e.name,
-      'zone', coalesce(app.zone_of(u.id, null), e.time_zone, 'Asia/Kolkata'), 'words', app.own_words(e.id), 'facts', t.facts, 'link', t.link,
+      'zone', coalesce(app.zone_of(u.id, null), e.time_zone, 'Asia/Kolkata'), 'words', app.words_of(e.id), 'facts', t.facts, 'link', t.link,
       'at', t.created_at, 'wording', (select jsonb_build_object('title', m.title, 'body', m.body) from public.message_templates m
         where m.entity_id = e.id and m.event = t.message and m.channel = t.channel),
       'browsers', case when t.channel = 'push' then (
         select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'endpoint', s.endpoint, 'public_key', s.public_key, 'secret', s.secret)), '[]')
-        from app.push_subscriptions s where s.user_id = u.id and not s.is_paused) end) order by t.created_at)
+        from app.browsers_of(u.id) s) end) order by t.created_at)
     into taken
     from these t
     left join public.users u on u.id = t.user_id and u.status = 'active'
@@ -385,7 +397,7 @@ begin
   return coalesce(taken, '[]');
 end $$;
 
--- How it went. `gone` names the browsers that no longer take messages.
+-- How it went. `gone` names the browsers that no longer take messages. Nothing is sent to a made-up address, so there is no second try.
 create function public.message_done(message uuid, problem text default null, gone uuid[] default '{}') returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -401,6 +413,8 @@ begin
     if one.channel = 'email' then
       perform app.count_email();
     end if;
+  elsif problem = 'made_up' then
+    perform app.close_message(one, 'not_allowed', problem);
   elsif one.tries >= 2 then
     perform app.close_message(one, 'failed', problem);
   end if;
@@ -410,7 +424,7 @@ end $$;
 create function public.message_direct(event text, address text) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('is_on', app.message_is_on(e.id, message_direct.event, 'email'), 'company', e.name,
-    'zone', app.zone_of(u.id, null), 'words', app.own_words(e.id),
+    'zone', app.zone_of(u.id, null), 'words', app.words_of(e.id),
     'wording', (select jsonb_build_object('title', m.title, 'body', m.body) from public.message_templates m
       where m.entity_id = e.id and m.event = message_direct.event and m.channel = 'email'))
   from public.user_logins l join public.users u on u.id = l.user_id join public.entities e on e.id = l.entity_id
@@ -424,7 +438,8 @@ begin
   if problem is null then
     perform app.count_email();
   end if;
-  perform app.log_message(l.entity_id, message_note.event, 'email', l.user_id, case when problem is null then 'sent' else 'failed' end, problem)
+  perform app.log_message(l.entity_id, message_note.event, 'email', l.user_id,
+      case when problem is null then 'sent' when problem = 'made_up' then 'not_allowed' else 'failed' end, problem)
     from public.user_logins l where l.email = lower(address);
 end $$;
 
@@ -449,8 +464,8 @@ begin
   delete from app.push_subscriptions s where s.browser = push_allow.browser or s.endpoint = push_allow.endpoint;
   delete from app.push_subscriptions s where s.id in (
     select o.id from app.push_subscriptions o where o.user_id = me order by o.created_at desc offset 19);
-  insert into app.push_subscriptions (user_id, endpoint, public_key, secret, browser)
-    values (me, endpoint, public_key, secret, browser);
+  insert into app.push_subscriptions (user_id, endpoint, public_key, secret, browser, session_id)
+    values (me, endpoint, public_key, secret, browser, (app.my_session()).id);
 end $$;
 
 create function public.push_remove(browser text) returns void
@@ -458,20 +473,17 @@ language sql security definer set search_path = '' as $$
   delete from app.push_subscriptions s where s.user_id = (select app.my_user_id()) and s.browser = push_remove.browser;
 $$;
 
--- Someone signed in or out in this browser.
-create function public.push_here(browser text, signed_in boolean) returns void
+-- Someone signed in in this browser.
+create function public.push_here(browser text) returns void
 language plpgsql security definer set search_path = '' as $$
-#variable_conflict use_variable
 declare
   me constant uuid := app.my_user_id();
 begin
   if me is null then
     return;
   end if;
-  if signed_in then
-    delete from app.push_subscriptions s where s.browser = browser and s.user_id <> me;
-  end if;
-  update app.push_subscriptions s set is_paused = not signed_in where s.browser = browser and s.user_id = me;
+  delete from app.push_subscriptions s where s.browser = push_here.browser and s.user_id <> me;
+  update app.push_subscriptions s set session_id = (app.my_session()).id where s.browser = push_here.browser and s.user_id = me;
 end $$;
 
 create or replace function app.end_access(person uuid) returns void
@@ -702,7 +714,7 @@ begin
     'tasks', coalesce((select s.is_on from public.notification_settings s where s.entity_id = me.entity_id and s.user_id = me.id and s.event = 'tasks'), true),
     'summary', coalesce((select s.is_on from public.notification_settings s where s.entity_id = me.entity_id and s.user_id = me.id and s.event = 'summary'), false),
     'may_have_summary', app.can('monitoring.view'),
-    'browsers', (select coalesce(jsonb_agg(s.browser), '[]') from app.push_subscriptions s where s.user_id = me.id));
+    'browsers', (select coalesce(jsonb_agg(s.browser), '[]') from app.browsers_of(me.id) s));
 end $$;
 
 create function public.notification_save(choice text, is_on boolean) returns void
@@ -718,12 +730,12 @@ begin
   perform app.set_message_switch(me.entity_id, me.id, choice, 'email', is_on);
 end $$;
 
-revoke execute on function public.push_allow(text, text, text, text), public.push_remove(text), public.push_here(text, boolean),
+revoke execute on function public.push_allow(text, text, text, text), public.push_remove(text), public.push_here(text),
   public.messages_page(), public.channel_switch(text, boolean), public.template_message_save(text, jsonb, jsonb),
   public.template_message_reset(text), public.deliveries_page(int), public.notifications_page(),
   public.alert_rule_switch(text, boolean), public.work_push_save(boolean), public.my_notifications(),
   public.notification_save(text, boolean) from public;
-grant execute on function public.push_allow(text, text, text, text), public.push_remove(text), public.push_here(text, boolean),
+grant execute on function public.push_allow(text, text, text, text), public.push_remove(text), public.push_here(text),
   public.messages_page(), public.channel_switch(text, boolean), public.template_message_save(text, jsonb, jsonb),
   public.template_message_reset(text), public.deliveries_page(int), public.notifications_page(),
   public.alert_rule_switch(text, boolean), public.work_push_save(boolean), public.my_notifications(),

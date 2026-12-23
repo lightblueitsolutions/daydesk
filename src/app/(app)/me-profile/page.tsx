@@ -2,17 +2,27 @@ import type { Metadata } from "next";
 import { getMe } from "@/modules/me/data";
 import { UsernameForm } from "@/modules/me/username";
 import { mySessions } from "@/modules/sessions/data";
-import { BrowserAlertsRow } from "@/modules/notices/browser-alerts-row";
+import { getMyNotifications } from "@/modules/messages/data";
+import { browserMark } from "@/modules/notices/browser-mark";
+import { MyMessages } from "@/modules/notices/my-rows";
 import { MySessions } from "@/modules/sessions/panels";
 import { getTwoFactor } from "@/modules/two-factor/data";
 import { TwoFactorRows } from "@/modules/two-factor/panel";
+import { getWorkMenu } from "@/modules/work/data";
 import { Facts, PageHead, Panel } from "@/ui/page";
 
 export const metadata: Metadata = { title: "My profile" };
 export const instant = false;
 
 export default async function MyProfilePage() {
-  const [me, twoFactor, sessions] = await Promise.all([getMe(), getTwoFactor("/me-profile"), mySessions()]);
+  const [me, twoFactor, sessions, messages, browser, work] = await Promise.all([
+    getMe(),
+    getTwoFactor("/me-profile"),
+    mySessions(),
+    getMyNotifications(),
+    browserMark(),
+    getWorkMenu(),
+  ]);
   const facts: [string, string | null, boolean?][] = [
     ["User ID", me.user_number, true],
     ["Organisation ID", me.org_id, true],
@@ -36,7 +46,13 @@ export default async function MyProfilePage() {
           </Panel>
           <Panel title="Sign-in">
             <TwoFactorRows mine={twoFactor} />
-            <BrowserAlertsRow />
+            <MyMessages
+              tasks={messages.tasks}
+              summary={messages.summary}
+              mayHaveSummary={messages.may_have_summary}
+              works={Boolean(work)}
+              pushIsOn={Boolean(browser && messages.browsers.includes(browser))}
+            />
           </Panel>
         </div>
         <MySessions sessions={sessions} timeZone={me.time_zone} />

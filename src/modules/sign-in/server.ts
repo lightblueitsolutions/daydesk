@@ -9,12 +9,13 @@ import { asPerson, asServer, DatabaseRefusal, run } from "@/lib/database/clients
 import { cookieDomain, cookieOptions } from "@/lib/database/cookie";
 import { serverKey } from "@/lib/database/keys";
 import { siteHost, visitorAddress, visitorPlace } from "@/lib/database/visitor";
-import { sendEmail } from "@/lib/email";
 import type { Me } from "@/modules/me/data";
+import { secondStepWording } from "@/modules/messages/events";
+import { sendDirect } from "@/modules/messages/send";
+import { signedInHere } from "@/modules/notices/browser-mark";
 import type { FormAnswer } from "@/ui/form";
 import { arrivedCookie, landing, signInPage, siteAddress, stepPage, steps } from "./addresses";
 import { deviceFrom } from "./device";
-import { codeEmail } from "./emails";
 
 export type Person = Awaited<ReturnType<typeof asPerson>>;
 
@@ -82,6 +83,7 @@ export async function arrive(person: Person, going: Going): Promise<never> {
   const me = await run<Me | null>(person, "me");
   // Someone who owes nothing and still sees nothing belongs to a locked company.
   if (!me) redirect("/locked");
+  await signedInHere(person);
   const wanted = going.site === "work" ? "work" : "monitor";
   const site = me.rights.includes("monitoring.view") ? wanted : "work";
   // Read once by the next page, which shows it as a short message.
@@ -129,7 +131,13 @@ export async function sendSecondStep(session: string) {
     session,
     new_code_hash: fingerprint(code),
   });
-  if (to) await sendEmail(codeEmail({ email: to.email, name: to.first_name }, "two_factor", code));
+  if (to)
+    await sendDirect({
+      event: "signin.code",
+      to: { email: to.email, name: to.first_name },
+      values: { code, code_expiry: "10 minutes" },
+      standard: secondStepWording,
+    });
 }
 
 const computerCookie = "daydesk-computer";

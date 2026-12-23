@@ -1,6 +1,8 @@
-import { shortMomentOf } from "@/lib/dates";
-import { money } from "@/lib/formats";
+import { dayOf, shortMomentOf } from "@/lib/dates";
+import { count as many, money } from "@/lib/formats";
 import type { Notice } from "@/frame/types";
+import { alertText, alertTitle, type AlertFacts } from "@/modules/alerts/alerts";
+import { payBy, seatWords, type LateInvoice, type Seats } from "@/modules/messages/facts";
 import type { Words } from "@/modules/words/words";
 import { weekWords } from "@/modules/work/reconcile";
 import { minutesToHours, nearDay } from "@/modules/work/work";
@@ -51,6 +53,28 @@ const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: 
     `Timesheet ${state === "approved" ? "approved" : "rejected"}`,
     `Week ${weekWords(String(week), today)}${note ? ` · "${note}"` : ""}`,
   ],
+  alert_raised: (facts, { words }) => {
+    const alert = facts as unknown as AlertFacts;
+    return [alertTitle(alert, words), alertText(alert, words)];
+  },
+  two_factor_required: ({ from }, { timeZone }) => [
+    "Set up two-factor sign-in",
+    `Your role needs it by ${dayOf(String(from), timeZone)}`,
+  ],
+  seat_waiting: ({ pc }) => [`${pc} waits for a seat`, "It records nothing until a seat is free"],
+  seats_approved: (facts) => [`Seat request ${facts.number} approved`, seatWords(facts as unknown as Seats, "more ")],
+  seats_declined: (facts) => [`Seat request ${facts.number} declined`, seatWords(facts as unknown as Seats)],
+  invoice_reminder: (facts) => [
+    `Invoice ${facts.number} is ${many(Number(facts.overdue_days), "day")} overdue`,
+    `Pay ${payBy(facts as unknown as LateInvoice)} to avoid a lock`,
+  ],
+  account_locked: ({ number, overdue_days }) => [
+    "DayDesk was locked",
+    `Invoice ${number} was ${many(Number(overdue_days), "day")} overdue`,
+  ],
+  task_due: ({ code, title }, { words }) => [`${words.task.One} due tomorrow: ${code}`, `${title}`],
+  export_ready: () => ["Your export is ready", "Open it to save the file"],
+  report_ready: ({ name }) => ["Report ready", `${name}`],
   mentioned: ({ code, by, words }) => [`@mention on ${code}`, `${by}: "${words}"`],
 };
 

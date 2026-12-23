@@ -4,10 +4,9 @@ import * as Sentry from "@sentry/nextjs";
 import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { asPerson, asServer, refusedWith, run } from "@/lib/database/clients";
-import { sendEmail } from "@/lib/email";
 import { decryptSecret, newBackupCodes, stepOfCode } from "@/lib/two-factor";
+import { sendDirect } from "@/modules/messages/send";
 import { landing, stepPage, steps } from "@/modules/sign-in/addresses";
-import { backupCodeEmail } from "@/modules/sign-in/emails";
 import {
   arrive,
   failed,
@@ -104,7 +103,13 @@ async function checkBackupCode(mine: TwoFactor, code: string) {
     typed_code_hash: fingerprint(plain(code)),
   });
   if (!tried.ok) return wrong(tried);
-  later(() => sendEmail(backupCodeEmail({ email: tried.email, name: tried.first_name }, tried.left)));
+  later(() =>
+    sendDirect({
+      event: "security.backup_code_used",
+      to: { email: tried.email, name: tried.first_name },
+      values: { codes_left: `${tried.left}` },
+    }),
+  );
 }
 
 /** Sets two-factor up, or changes how it is done. Nothing is kept until one code was right. */

@@ -1,5 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { createPool, type Query, type Row } from "./client";
+import { messageEvents } from "@/modules/messages/events";
+import { productWords } from "@/modules/words/words";
+import { createPool, trial, type Query, type Row } from "./client";
 import { addTask, asked, refused, withTwoCustomers } from "./people-ask";
 import { ask } from "./product-admin";
 import type { Customer, Person } from "./two-customers";
@@ -90,6 +92,23 @@ describe("a message for a person", () => {
       expect(await query("select from app.outbox")).toEqual([]);
       expect(await log(query, a)).toEqual([{ event: "task.assigned", channel: "push", result: "sent", reason: null }]);
       expect(await log(query, b)).toEqual([]);
+    });
+  });
+
+  it("brings the company's own words along", async () => {
+    await start(async (query, a) => {
+      await query("delete from public.terminology where entity_id = $1", [a.id]);
+      await query(
+        "insert into public.terminology (entity_id, word, singular, plural) values ($1, 'task', 'Job', 'Jobs')",
+        [a.id],
+      );
+      const own = [{ word: "task", singular: "Job", plural: "Jobs" }];
+      await allow(query, a.people.employee);
+      await assign(query, a);
+      expect(await take(query)).toMatchObject([{ words: own }]);
+      expect(await ask(query, "message_direct('signin.code', $1)", ["employee.7302948156@example.com"])).toMatchObject({
+        words: own,
+      });
     });
   });
 
@@ -200,9 +219,29 @@ describe("a message for an address outside the company", () => {
   });
 });
 
+describe("the list of messages", () => {
+  it("is the same in the database and on the website", async () => {
+    const inDatabase = await trial(pool, (query) =>
+      query("select key, channels, placeholders, email_locked as locked, needs from app.message_events order by place"),
+    );
+    expect(inDatabase).toEqual(
+      messageEvents(productWords).map(({ key, channels, placeholders, locked, needs = null }) => ({
+        key,
+        channels,
+        placeholders,
+        locked,
+        needs,
+      })),
+    );
+  });
+});
+
 describe("browsers that allow messages", () => {
   const mine = (query: Query, person: Person) =>
-    query("select endpoint, is_paused from app.push_subscriptions where user_id = $1 order by endpoint", [person.id]);
+    query(
+      "select s.endpoint, b.id is not null as is_open from app.push_subscriptions s left join app.browsers_of($1) b on b.id = s.id where s.user_id = $1 order by s.endpoint",
+      [person.id],
+    );
 
   it("get each message once, also when both sites were allowed in one browser", async () => {
     await start(async (query, a) => {
@@ -210,8 +249,8 @@ describe("browsers that allow messages", () => {
       await allow(query, a.people.employee, "https://push.example/work");
       await allow(query, a.people.employee, "https://push.example/phone", "browser-two-5678");
       expect(await mine(query, a.people.employee)).toEqual([
-        { endpoint: "https://push.example/phone", is_paused: false },
-        { endpoint: "https://push.example/work", is_paused: false },
+        { endpoint: "https://push.example/phone", is_open: true },
+        { endpoint: "https://push.example/work", is_open: true },
       ]);
       await assign(query, a);
       expect(await channels(query, a.people.employee)).toEqual(["push"]);
@@ -223,16 +262,25 @@ describe("browsers that allow messages", () => {
     await start(async (query, a) => {
       const { employee, lead } = a.people;
       await allow(query, employee);
-      await asked(query, employee, "public.push_here('browser-one-1234', false)");
-      expect(await mine(query, employee)).toEqual([{ endpoint, is_paused: true }]);
+      await query("update public.sessions set ended_at = now() where user_id = $1", [employee.id]);
+      expect(await mine(query, employee)).toEqual([{ endpoint, is_open: false }]);
       await assign(query, a);
       expect(await queue(query, employee)).toEqual([]);
       expect(await log(query, a)).toMatchObject([{ result: "not_allowed" }]);
 
-      await asked(query, employee, "public.push_here('browser-one-1234', true)");
-      expect(await mine(query, employee)).toEqual([{ endpoint, is_paused: false }]);
+      // The same browser signs in again: a new session for the same person.
+      await query(
+        `with old as (
+           update public.sessions set auth_session_id = gen_random_uuid() where user_id = $1
+           returning (select s.auth_session_id from public.sessions s where s.id = sessions.id), entity_id, user_id)
+         insert into public.sessions (auth_session_id, entity_id, user_id, second_step_at) select o.*, now() from old o`,
+        [employee.id],
+      );
+      expect(await mine(query, employee)).toEqual([{ endpoint, is_open: false }]);
+      await asked(query, employee, "public.push_here('browser-one-1234')");
+      expect(await mine(query, employee)).toEqual([{ endpoint, is_open: true }]);
 
-      await asked(query, lead, "public.push_here('browser-one-1234', true)");
+      await asked(query, lead, "public.push_here('browser-one-1234')");
       expect(await mine(query, employee)).toEqual([]);
       await allow(query, employee);
       await allow(query, lead);

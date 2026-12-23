@@ -8,8 +8,9 @@ import { sendEmail } from "@/lib/email";
 import { getMyCompany, getWords } from "@/modules/company/mine";
 import { getMe } from "@/modules/me/data";
 import { change } from "@/modules/settings/server";
+import { sendDirect } from "@/modules/messages/send";
 import { siteAddress } from "@/modules/sign-in/addresses";
-import { invitationEmail, newAddressEmail, oldAddressEmail, twoFactorResetEmail } from "@/modules/sign-in/emails";
+import { newAddressEmail, oldAddressEmail } from "@/modules/sign-in/emails";
 import { failed, fingerprint, later, makeSignIn, newCode, secret, wayBack, words } from "@/modules/sign-in/server";
 import { passwordProblem, usernameProblem } from "@/modules/sign-in/words";
 import type { SaveResult } from "@/ui/form";
@@ -102,7 +103,11 @@ type Invited = { email: string; first_name: string; company: string };
 
 async function sendInvitation(to: Invited, link: string) {
   const address = `${siteAddress("monitor", await siteHost())}/invite/${link}`;
-  await sendEmail(invitationEmail({ email: to.email, name: to.first_name }, to.company, address));
+  await sendDirect({
+    event: "user.invited",
+    to: { email: to.email, name: to.first_name },
+    values: { company_name: to.company, link: address, code_expiry: "7 days" },
+  });
 }
 
 export async function addUser(typed: FormData): Promise<SaveResult> {
@@ -235,7 +240,9 @@ export async function resetTwoFactor(person: string): Promise<SaveResult> {
   );
   if (!reset.ok || !reset.answer) return reset;
   const { email, first_name } = reset.answer;
-  later(() => sendEmail(twoFactorResetEmail({ email, name: first_name }, me.name)));
+  later(() =>
+    sendDirect({ event: "security.2fa_reset", to: { email, name: first_name }, values: { changed_by: me.name } }),
+  );
   return { ok: true };
 }
 
