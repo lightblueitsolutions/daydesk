@@ -63,11 +63,18 @@ Outside services or keys that are missing. Each is built and tested against a st
 | The video relay and the wake-up channel | In the tests the browser and the PC reach each other directly, and a stand-in wakes the PC. The program's connection through a relay is tested with a relay on the same machine. The site's calls to both services are tested against made-up answers. The live site has the keys | M6 |
 | A certificate to sign the Windows program | The program is unsigned. It is for internal trials only | M1; signing is needed before the pilot |
 
+## Passed on a real PC
+
+Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone is finished once nothing of it is left in the list below.
+
+| Date | Version | What passed |
+|---|---|---|
+| 23 December 2026 | 0.1.2 | The installer from Download installer opened on the PC and joined the live site with its company code within 2 minutes. The notice was confirmed once and is on record. Activity, screenshots, a recording and a live view each arrived. |
+| 24 December 2026 | 0.1.5 | A newer installer over an older one: the same PC, key, person and notice, no second PC, no stop reported, and it went on recording. |
+
 ## Still to be tested on a real PC
 
-- M1: Download installer on All PCs gives a file that Windows opens after its warning about an unknown program. The program isn't signed yet (DC-4).
 - M1: after Cancel key, that PC stops recording within a minute, and DayDesk is uninstalled there without a code.
-- M1: install with a company code against the live site. The PC shows as Unassigned within 2 minutes.
 - M1: a stop on that PC appears on One PC, with one alert.
 - M1: the clock set 12 minutes off shows as flagged on One PC.
 - M1: the program starts again by itself after Windows restarts, and that isn't reported as a stop.
