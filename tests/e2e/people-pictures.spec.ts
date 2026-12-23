@@ -19,7 +19,8 @@ const phone = { width: 360, height: 740 };
 async function openPrototypePage(browser: Browser, address: string, options: { theme: Theme; state?: string }) {
   const page = await openPrototype(browser, address, { ...options, viewport: desktop });
   await page.evaluate(() => {
-    for (const extra of document.querySelectorAll(".page-head .btn, .empty .btn, .ch a, .sbar .pin")) extra.remove();
+    for (const extra of document.querySelectorAll(".page-head .btn, .empty .btn, .ch a, .sbar .pin"))
+      if (extra.textContent !== "Custom") extra.remove();
     for (const note of document.querySelectorAll(".kpi .small"))
       if (note.textContent?.startsWith("limit")) note.textContent = "";
     for (const badge of document.querySelectorAll(".li .badge.warning"))
@@ -50,6 +51,23 @@ for (const theme of ["light", "dark"] as const) {
       });
     }
 
+    test("Typing and mouse", async ({ page, browser }) => {
+      const prototype = await openPrototypePage(browser, "mon-input", { theme });
+      await openScene(page, "typing", theme, desktop);
+      await expectEasyToUse(page, "Typing and mouse");
+      await expectSamePicture(page, prototype, { page: "main.content", sidebar: ".tree", "top bar": "header.topbar" });
+      await expectSameWords(page, prototype, "main.content :is(h1, h2, th, td, .page-head, .hrow)");
+    });
+
+    for (const state of ["loading", "empty", "error"]) {
+      test(`Typing and mouse, ${state}`, async ({ page, browser }) => {
+        const prototype = await openPrototypePage(browser, "mon-input", { theme, state });
+        await openScene(page, `typing-${state}`, theme, desktop);
+        await expectSamePicture(page, prototype, { page: "main.content" });
+        await expectSameWords(page, prototype, "main.content :is(.empty, .ban)");
+      });
+    }
+
     for (const [scene, number] of [
       ["person", "40128634"],
       ["person-offline", "40128782"],
@@ -73,7 +91,15 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 test("a phone shows each person as a card, and nothing is cut off", async ({ page }) => {
-  for (const scene of ["people", "people-empty", "person", "person-offline"]) {
+  for (const scene of [
+    "people",
+    "people-empty",
+    "person",
+    "person-offline",
+    "typing",
+    "typing-mouse-only",
+    "typing-empty",
+  ]) {
     await openScene(page, scene, "light", phone);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), scene).toBe(phone.width);
     await expectEasyToUse(page, scene);

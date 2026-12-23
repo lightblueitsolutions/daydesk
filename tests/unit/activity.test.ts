@@ -8,6 +8,7 @@ import {
   daysToChoose,
   hoursShown,
   known,
+  nameAmong,
   productiveShare,
   typingSpeed,
   type Figures,
@@ -89,4 +90,14 @@ it("the bar runs from 07:00 to 23:00, and over the whole day for someone who wor
   // A PC that was only left on overnight.
   for (const kind of ["locked", "idle"] as const)
     expect(hoursShown([{ ...at(0), kind }])).toMatchObject({ from: 7, to: 23 });
+});
+
+it("a first name stands for a person on the bars, unless two of them share it", () => {
+  const person = (number: string, name: string, short: string) => ({ number, name, short });
+  const people = [
+    person("1", "Asha Nair", "Asha"),
+    person("2", "Asha Menon", "Asha"),
+    person("3", "Rahul Varma", "Rahul"),
+  ];
+  expect(people.map((one) => nameAmong(one, people))).toEqual(["Asha Nair", "Asha Menon", "Rahul"]);
 });
