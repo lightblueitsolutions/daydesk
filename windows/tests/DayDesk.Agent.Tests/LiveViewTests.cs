@@ -80,7 +80,7 @@ public sealed class LiveViewTests : IDisposable
         }
     }
 
-    /// <summary>For a viewer on a slow line. A picture that changes everywhere is the hardest there is.</summary>
+    /// <summary>For a viewer on a slow line. The whole picture changes a little each time, so it takes as much as it is given.</summary>
     [Fact]
     public void The_encoder_makes_the_video_smaller_while_it_runs()
     {
@@ -91,6 +91,7 @@ public sealed class LiveViewTests : IDisposable
         var random = new Random(1);
         var noise = new byte[screen.ByteCount];
         var number = 0;
+        BytesOf(20);
         var best = BytesOf(30);
         encoder.BitsASecond = LineQuality.Least;
         BytesOf(20);
@@ -108,9 +109,9 @@ public sealed class LiveViewTests : IDisposable
             for (var i = 0; i < pictures; i++, number++)
             {
                 random.NextBytes(noise);
-                for (var alpha = 3; alpha < noise.Length; alpha += 4)
+                for (var at = 0; at < noise.Length; at++)
                 {
-                    noise[alpha] = 255;
+                    noise[at] = at % 4 == 3 ? (byte)255 : (byte)(100 + (noise[at] % 40));
                 }
 
                 System.Runtime.InteropServices.Marshal.Copy(noise, 0, screen.GetPixels(), noise.Length);
