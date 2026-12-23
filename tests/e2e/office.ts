@@ -7,7 +7,7 @@ export type Added = Awaited<ReturnType<Awaited<ReturnType<typeof newCustomer>>["
 export async function as(browser: Browser, person: Added, address: string) {
   const page = await (await browser.newContext()).newPage();
   await signIn(page, person.username);
-  await page.waitForURL(/me-profile|work-my/);
+  await page.waitForURL(/mon-home|work-my/);
   await page.goto(address);
   return page;
 }

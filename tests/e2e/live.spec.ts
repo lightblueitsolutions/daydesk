@@ -86,7 +86,7 @@ async function start(page: Page, name: string) {
   const person = await customer.add("employee", { firstName: "Asha" });
   const pc = await newPc(customer, person);
   await signIn(page, owner.username);
-  await page.waitForURL(/me-profile/);
+  await page.waitForURL(/mon-home/);
   return { customer, owner, person, pc };
 }
 const window_ = (page: Page) => page.getByRole("dialog");
@@ -300,7 +300,7 @@ test("leaving the page ends the view, and coming back finds the wall", async ({ 
   await expect(window_(page)).toBeVisible();
   await told(pc, "live_start", ({ offer }) => Boolean(offer));
   await page.goBack();
-  await page.waitForURL(/mon-pcs/);
+  await page.waitForURL(/mon-home/);
   await expect(window_(page)).toHaveCount(0);
   await expect.poll(() => auditOf(customer)).toHaveLength(2);
   await page.goForward();
@@ -362,7 +362,7 @@ test("the 26th view is refused, and so is a person without the right", async ({ 
   const manager = await customer.add("manager", { firstName: "Meera" });
   await page.context().clearCookies();
   await signIn(page, manager.username);
-  await page.waitForURL(/me-profile/);
+  await page.waitForURL(/mon-home/);
   await page.goto("/mon-live");
   await expect(page.getByText("Your role doesn't have this right")).toBeVisible();
 });

@@ -323,6 +323,7 @@ describe("working now", () => {
 
 type Place = {
   name: string;
+  area: string | null;
   found: number;
   areas: { id: string; name: string; count: number; pcs: { number: string; person?: string }[] }[];
 };
@@ -341,7 +342,9 @@ describe("one location", () => {
       const one = (await place(query, a.people.admin, null, a.areas.stores))!;
       expect(one.name).toBe("Head");
       expect(one.areas.map(({ name }) => name)).toEqual(["Stores"]);
+      expect([seen.area, one.area]).toEqual([null, "Stores"]);
       expect((await place(query, a.people.admin, a.locations.branch))!.found).toBe(0);
+      expect(await place(query, a.people.admin, a.locations.head, null, 9)).toMatchObject({ found: 2, areas: [] });
     });
   });
 

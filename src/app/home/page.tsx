@@ -7,6 +7,6 @@ export const instant = false;
 
 /** Leads each person to the page they start on. A full page load is led there by the proxy already. */
 export default async function Page() {
-  const [inWork] = await Promise.all([run<boolean>(await asPerson(), "starts_in_work"), getMe()]);
-  redirect(startPage(inWork));
+  const [startsAt] = await Promise.all([run<string | null>(await asPerson(), "starts_at"), getMe()]);
+  redirect(startPage(startsAt));
 }

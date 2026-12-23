@@ -348,11 +348,12 @@ begin
       select * from listed f where f.place > (greatest(page, 1)::bigint - 1) * 50 and f.place <= greatest(page, 1)::bigint * 50
     )
     select jsonb_build_object('id', place.id, 'name', place.name, 'city', place.city, 'address', place.address,
+      'area', case when in_area is not null then (select a.name from areas a) end,
       'time_zone', place.time_zone, 'found', (select count(*) from pcs),
-      'areas', (select jsonb_agg(jsonb_build_object('id', a.id, 'name', a.name,
+      'areas', (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'name', a.name,
           'count', (select count(*) from pcs p where p.area_id = a.id),
           'pcs', (select coalesce(jsonb_agg(app.pc_card(p, people) order by s.place), '[]')
-            from shown s join public.pcs p on p.id = s.id where s.area_id = a.id)) order by a.turn)
+            from shown s join public.pcs p on p.id = s.id where s.area_id = a.id)) order by a.turn), '[]')
         from areas a
         -- An area without PCs stands on the first page.
         where exists (select from shown s where s.area_id = a.id)
@@ -472,5 +473,20 @@ begin
       'week', (select jsonb_agg(jsonb_build_object('day', d.day, 'figures', d.figures) order by d.day) from days d where d.day < today)));
 end $$;
 
-grant execute on function public.summary_day(date, uuid, int), public.now_board(uuid, int), public.place_page(uuid, uuid, int),
+-- Where a person starts: people who monitor on yesterday's summary, others with Work on My Work, and the rest on their profile.
+create function public.starts_at() returns text
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  me constant uuid := app.my_user_id();
+begin
+  return case
+    when me is null then null
+    when app.role_may(app.role_of(me), 'monitoring.view') then 'monitor'
+    when (app.work_person(me)).id is not null then 'work'
+    else 'profile' end;
+end $$;
+-- The website that is live while this arrives still asks the older one.
+comment on function public.starts_in_work() is 'Not used any more: public.starts_at() took its place.';
+
+grant execute on function public.starts_at(), public.summary_day(date, uuid, int), public.now_board(uuid, int), public.place_page(uuid, uuid, int),
   public.places_menu(), public.my_day() to authenticated;

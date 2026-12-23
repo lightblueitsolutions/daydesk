@@ -87,6 +87,25 @@ import { Four, One } from "../live-windows";
 import { demoClips, noClips, oddClips } from "../clips";
 import { demoShots, noShots, oddShots, shotsOff, small } from "../shots";
 import { demoSubscription } from "../subscription";
+import {
+  crowdNow,
+  demoArea,
+  demoMyDay,
+  demoPlace,
+  demoSummary,
+  demoWorkingNow,
+  emptyMyDay,
+  emptyPlace,
+  nobodyNow,
+  noSummary,
+  oddPlace,
+  oddSummary,
+} from "../overview";
+import { BoardHead, WorkingNow } from "@/modules/overview/board";
+import { MyDay, MyDayHead } from "@/modules/overview/my-day";
+import type { Board, MyDay as Days, Place as OnePlace, Summary } from "@/modules/overview/overview";
+import { NoAccess, PlaceHead, PlacePage } from "@/modules/overview/place";
+import { SummaryHead, SummaryPage } from "@/modules/overview/summary";
 
 async function createTeam(typed: FormData): Promise<SaveResult> {
   "use server";
@@ -238,6 +257,55 @@ const uninstall = (page: ReactNode): Scene => ({
 });
 const uninstallList = (requests: UninstallRequests, mayApprove = true) =>
   uninstall(<UninstallList {...requests} page={1} when={demoNow} mayApprove={mayApprove} />);
+
+const summary = (page: Summary | ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "Yesterday's summary", link: "/mon-home" },
+  page: isData<Summary>(page, "rows") ? (
+    <SummaryPage summary={page} {...demoDay} page={1} />
+  ) : (
+    <>
+      <SummaryHead day={demoDay.day} people={demoSummary.people} />
+      {page}
+    </>
+  ),
+});
+const board = (page: Board | ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "Working now", link: "/mon-now" },
+  page: isData<Board>(page, "places") ? (
+    <WorkingNow board={page} page={1} today={demoDay.today} timeZone="Asia/Kolkata" />
+  ) : (
+    <>
+      <BoardHead actions={<Button icon="refresh">Refresh</Button>} />
+      {page}
+    </>
+  ),
+});
+const onePlace = (page: OnePlace | ReactNode, title = "Head Office", link = "/loc-ho"): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: ["Places"], title, link },
+  page: isData<OnePlace>(page, "areas") ? <PlacePage place={page} when={demoNow} page={1} path={link} /> : page,
+});
+const myDay = (page: Days | ReactNode): Scene => ({
+  module: "work",
+  menu: "work",
+  place: { trail: [], title: "My Day", link: "/me-day" },
+  page: isData<Days>(page, "week") ? (
+    <MyDay days={page} />
+  ) : (
+    <>
+      <MyDayHead over="Interactive mode" />
+      {page}
+    </>
+  ),
+});
+function isData<Data extends object>(page: unknown, has: keyof Data): page is Data {
+  return typeof page === "object" && page !== null && has in page;
+}
 
 const live = (page: ReactNode): Scene => ({
   module: "mon",
@@ -420,6 +488,33 @@ const scenes: Record<string, Scene> = {
   "people-loading": people(<LoadingState />),
   "people-empty": people(<PeopleList hidden={0} monitored={0} found={0} people={[]} {...demoDay} find="" page={1} />),
   "people-error": people(<FailedState text="Couldn't load people." />),
+  summary: summary(demoSummary),
+  "summary-odd": summary(oddSummary),
+  "summary-loading": summary(<LoadingState />),
+  "summary-empty": summary(noSummary),
+  "summary-error": summary(<FailedState text="Couldn't load the summary." />),
+  now: board(demoWorkingNow),
+  "now-crowd": board(crowdNow),
+  "now-loading": board(<LoadingState />),
+  "now-empty": board(nobodyNow),
+  "now-error": board(<FailedState text="Live board paused: reconnecting." />),
+  place: onePlace(demoPlace),
+  "place-area": onePlace(demoArea, "Sales", "/area-ho-sales"),
+  "place-odd": onePlace(oddPlace),
+  "place-loading": onePlace(<LoadingState />),
+  "place-empty": onePlace(emptyPlace),
+  "place-closed": onePlace(<NoAccess />),
+  "place-error": onePlace(
+    <>
+      <PlaceHead place={demoPlace} title="Head Office" />
+      <FailedState />
+    </>,
+  ),
+  "my-day": myDay(demoMyDay),
+  "my-day-loading": myDay(<LoadingState />),
+  "my-day-empty": myDay(emptyMyDay),
+  "my-day-error": myDay(<FailedState />),
+  "my-day-closed": { ...myDay(null), page: <MyDay days={null} /> },
   live: liveWall(demoWall),
   "live-odd": liveWall(oddWall),
   "live-empty": liveWall(noWall),

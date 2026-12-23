@@ -7,7 +7,7 @@ const toast = (page: Page) => page.locator(".toast.on");
 async function openAs(page: Page, username: string) {
   await page.context().clearCookies();
   await signIn(page, username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
   await page.goto("/mon-capture");
 }
 

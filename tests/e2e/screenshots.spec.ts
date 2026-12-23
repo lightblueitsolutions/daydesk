@@ -66,7 +66,7 @@ test("a PC's screenshots can be looked at hour by hour, opened, replayed and blu
 
   const [who] = await sql<{ user_number: string }>("select user_number from public.users where id = $1", [person.id]);
   await signIn(page, owner.username);
-  await page.waitForURL(/me-profile/);
+  await page.waitForURL(/mon-home/);
   await page.goto(`/person-${who!.user_number}`);
   await page.getByRole("link", { name: "Screenshots" }).last().click();
   await expect(page.getByRole("heading", { name: /^Asha Test · .* · 10:00–11:00$/ })).toBeVisible();
@@ -156,7 +156,7 @@ test("a role without the right is told so, and a reader without it finds no butt
   await newPc(customer, person);
   const [who] = await sql<{ user_number: string }>("select user_number from public.users where id = $1", [person.id]);
   await signIn(page, admin.username);
-  await page.waitForURL(/me-profile/);
+  await page.waitForURL(/mon-home/);
   await page.goto(`/person-${who!.user_number}`);
   await expect(page.getByRole("heading", { name: "Asha Test" })).toBeVisible();
   await expect(page.locator("main").getByRole("link", { name: "Screenshots" })).toHaveCount(0);

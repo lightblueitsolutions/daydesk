@@ -48,7 +48,7 @@ test("fewer than 5 typing minutes show no speed, and an Employee finds no such p
     [owner.id, employee.id],
   );
   await signIn(page, owner.username);
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
   await page.goto("/mon-input");
   await expect(row(page, "Meera Test").getByRole("cell")).toHaveText([/Meera Test/, "—", "3 / min", "10m", "900"]);
   await expect(row(page, "Karthik Test").getByRole("cell")).toHaveText([

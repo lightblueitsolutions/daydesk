@@ -107,8 +107,8 @@ async function checkSession(request: NextRequest): Promise<Session & { changed: 
     if (locked || owes || request.nextUrl.pathname !== firstPage)
       return { state: locked ? "locked" : "signed in", owes };
     // Answered here, because a page that has begun can't send on a browser whose scripts haven't loaded.
-    const inWork = await person.rpc("starts_in_work");
-    return { state: "signed in", start: inWork.error ? undefined : startPage(inWork.data === true) };
+    const startsAt = await person.rpc("starts_at");
+    return { state: "signed in", start: startsAt.error ? undefined : startPage(startsAt.data) };
   };
   const session = await within(3000, ask());
   // Nobody is signed out because the internet or the database had a bad moment. The cookies stay as they were.
