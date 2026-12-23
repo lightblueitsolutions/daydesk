@@ -19,7 +19,8 @@ language sql stable security definer set search_path = '' as $$
 $$;
 create function app.items_people(items public.scope_items[]) returns setof uuid
 language sql stable security definer set search_path = '' as $$
-  select u.id from public.users u where u.area_id in (select app.items_areas(items))
+  select u.id from public.users u
+  where u.entity_id = (items[1]).entity_id and u.area_id in (select app.items_areas(items))
   union
   select u.id
   from unnest(items) i

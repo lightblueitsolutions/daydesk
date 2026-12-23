@@ -10,9 +10,20 @@ const row = (page: Page, name: string) => page.locator("main tbody tr").filter({
 const edit = (page: Page, name: string) => row(page, name).getByRole("button", { name: "Edit" }).click();
 const view = (page: Page, name: string) => row(page, name).getByRole("button", { name: "View" }).click();
 
-/** A customer with a manager and an employee, and User Master opened as someone of this kind in it. */
+/** A customer that pays for this many Work logins. */
+async function customerWithSeats(count = 5) {
+  const customer = await newCustomer();
+  await sql(
+    `insert into public.subscriptions (entity_id, plan, pc_seats, work_seats, price, pc_price, work_price, currency,
+       term_start, term_end) values ($1, 'both', 2, $2, 'custom', 450, 90, 'INR', '2026-12-01', '2027-11-30')`,
+    [customer.id, count],
+  );
+  return customer;
+}
+
+/** User Master opened as someone of this kind in it. */
 async function openAs(page: Page, base: string, here?: Customer, address = "/set-users") {
-  const customer = here ?? (await newCustomer());
+  const customer = here ?? (await customerWithSeats());
   const person = await customer.add(base, { firstName: "Omana" });
   await page.context().clearCookies();
   await signIn(page, person.username);
@@ -34,7 +45,7 @@ const fresh = () => `lakshmi.${Date.now() % 1e8}${Math.floor(Math.random() * 100
 test.describe("Add a user", () => {
   test("explains each wrong box, keeps what was typed, and emails an invitation that works", async ({ page }) => {
     const { customer } = await openAs(page, "admin");
-    const taken = await (await newCustomer()).add("employee");
+    const taken = await (await customerWithSeats()).add("employee");
     await page.getByRole("button", { name: "Add a user" }).click();
     await press(page, "Save");
     await expect(dialog(page).getByText("Enter a name.")).toBeVisible();
@@ -79,6 +90,26 @@ test.describe("Add a user", () => {
     await expect(row(page, "Biju")).toBeVisible();
   });
 
+  test("is refused a Work login when every Work seat is used, and says how many are", async ({ page }) => {
+    const customer = await customerWithSeats(2);
+    await customer.add("employee", { firstName: "Meera" });
+    await openAs(page, "super_admin", customer);
+    await expect(page.locator("main .page-head")).toContainText("2 active people · 2 of 2 Work seats used.");
+    await page.getByRole("button", { name: "Add a user" }).click();
+    await field(page, "Full name").fill("Lakshmi Rao");
+    await field(page, "Username (product-wide)").fill(fresh());
+    await field(page, "Email").fill(`${fresh()}@mail.test`);
+    await field(page, "Role").selectOption("Employee");
+    await press(page, "Save");
+    await expect(
+      dialog(page).getByText("All Work seats are used. Add seats before creating this login."),
+    ).toBeVisible();
+
+    // The plan is the Super Admin's business.
+    await openAs(page, "admin", customer);
+    await expect(page.locator("main .page-head")).toContainText("3 active people. Every person");
+  });
+
   test("can set the password at once, and make them change it", async ({ page }) => {
     await openAs(page, "admin");
     const username = fresh();
@@ -113,7 +144,7 @@ test.describe("Add a user", () => {
 
 test.describe("One person", () => {
   test("keeps every box, and shows whom their viewing scope covers before it is saved", async ({ page }) => {
-    const customer = await newCustomer();
+    const customer = await customerWithSeats();
     const manager = await customer.add("manager", { firstName: "Rahul" });
     await customer.add("employee", { firstName: "Meera" });
     await openAs(page, "admin", customer);
@@ -178,7 +209,7 @@ test.describe("One person", () => {
   test("takes the same area in several locations as one pick, and teams, and never loses a tick by accident", async ({
     page,
   }) => {
-    const customer = await newCustomer();
+    const customer = await customerWithSeats();
     const person = await customer.add("manager", { firstName: "Rahul" });
     const [branch] = await sql<{ id: string }>(
       "insert into public.locations (entity_id, name, short_name) values ($1, 'Mumbai', 'MUM') returning id",
@@ -215,7 +246,7 @@ test.describe("One person", () => {
   });
 
   test("doesn't let an Admin change their own role and monitoring, or the Super Admin", async ({ page }) => {
-    const customer = await newCustomer();
+    const customer = await customerWithSeats();
     await customer.add("super_admin", { firstName: "Arjun" });
     await openAs(page, "admin", customer);
     await edit(page, "Omana Test");
@@ -228,7 +259,7 @@ test.describe("One person", () => {
   });
 
   test("gets a new email address only with the code sent to it", async ({ page }) => {
-    const customer = await newCustomer();
+    const customer = await customerWithSeats();
     const person = await customer.add("employee", { firstName: "Meera" });
     await openAs(page, "super_admin", customer);
     await edit(page, "Meera Test");
@@ -250,7 +281,7 @@ test.describe("One person", () => {
   });
 
   test("gets their sign-in back from an Admin: a new link, two-factor and a new password", async ({ page }) => {
-    const customer = await newCustomer();
+    const customer = await customerWithSeats();
     const invited = await customer.add("employee", { firstName: "Nila", invited: true });
     const person = await customer.add("employee", { firstName: "Meera" });
     await sql(
@@ -283,7 +314,7 @@ test.describe("One person", () => {
 
 test.describe("Leaving", () => {
   test("explains what happens, keeps the person in the list, and can be taken back", async ({ page }) => {
-    const customer = await newCustomer();
+    const customer = await customerWithSeats();
     const person = await customer.add("employee", { firstName: "Meera" });
     await openAs(page, "admin", customer);
     await edit(page, "Meera Test");
@@ -319,7 +350,7 @@ test.describe("Leaving", () => {
 });
 
 test("a Manager sees only the people of their teams and scope, and can only look", async ({ page }) => {
-  const customer = await newCustomer();
+  const customer = await customerWithSeats();
   await customer.add("employee", { firstName: "Meera" });
   const [far] = await sql<{ id: string }>(
     "insert into public.locations (entity_id, name, short_name) values ($1, 'Mumbai', 'MUM') returning id",
@@ -363,7 +394,7 @@ test("a Manager sees only the people of their teams and scope, and can only look
 test("the set-up checklist ticks itself, or by hand, and stays on the first page until it is done", async ({
   page,
 }) => {
-  const customer = await newCustomer();
+  const customer = await customerWithSeats();
   await customer.add("employee");
   await openAs(page, "admin", customer, "/me-profile");
   const card = page.locator("main .card").filter({ hasText: "Set-up checklist" });
