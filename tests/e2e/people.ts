@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { createPool, type Row } from "../db/client";
+import { zoneWithMidday } from "../midday";
 import { localDatabase } from "./local-database";
 import { codeAt, encryptSecret, newSecret } from "../../src/lib/two-factor";
 import { emailAddress, testAuthenticatorKey } from "./stand-ins";
@@ -63,6 +64,10 @@ export async function newCustomer(name = "Test Traders", { twoFactor = false } =
   };
   return { id: entity!.id, add };
 }
+
+/** Moves a customer to where it is the middle of the day now. */
+export const whereItIsMidday = (customer: { id: string }) =>
+  sql("update public.locations set time_zone = $2 where entity_id = $1", [customer.id, zoneWithMidday()]);
 
 /** An invitation link for a person, as the product makes it. */
 export async function invitationFor(person: { id: string }) {

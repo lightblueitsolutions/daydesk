@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
 import { as, newProject, newTask, office, press, toast, type Added } from "./office";
-import { box, sql } from "./people";
+import { box, sql, whereItIsMidday } from "./people";
 
 const bar = (page: Page) => page.locator(".runbar").filter({ visible: true });
 const line = (page: Page, title: string) => page.locator("main tr").filter({ visible: true, hasText: title });
@@ -30,7 +30,8 @@ async function withTasks(browser: Parameters<typeof as>[0]) {
 }
 
 test("a person times one task at a time, on every page and in every tab", async ({ browser }) => {
-  const { employee } = await withTasks(browser);
+  const { customer, employee } = await withTasks(browser);
+  await whereItIsMidday(customer);
   const page = await as(browser, employee, "/work-my");
   await expect(bar(page)).toHaveCount(0);
   await expect(page.getByText("No task time today.")).toBeVisible();

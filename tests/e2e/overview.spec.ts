@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "./test";
 import { at, hash, newPc, tell } from "./made-up-pc";
-import { newCustomer, signIn, sql } from "./people";
+import { newCustomer, signIn, sql, whereItIsMidday } from "./people";
 
 const link = (page: Page, name: string) => page.locator(".tree").getByRole("link", { name, exact: true });
 // The page before stays in the document, hidden, so "main" alone finds two.
@@ -85,7 +85,8 @@ test("Monitor opens on yesterday: who worked, who was late, and one team at a ti
 });
 
 test("the board finds news by itself, and says when it can't", async ({ page }) => {
-  const { owner, checkIn, worked } = await office("Board Traders");
+  const { customer, owner, checkIn, worked } = await office("Board Traders");
+  await whereItIsMidday(customer);
   await page.clock.install();
   await signIn(page, owner.username);
   await link(page, "Working now").click();

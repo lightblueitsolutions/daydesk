@@ -18,6 +18,7 @@ function release(version: string, text = version) {
 beforeEach(() => {
   files.clear();
   rolledOut = null;
+  isLocked = false;
   asked = [];
   release("0.1.2");
   vi.stubEnv("PROGRAM_RELEASES", releases);
@@ -35,6 +36,7 @@ beforeEach(() => {
         pathname === `/download/windows-v${newest.version}/DayDeskDeviceManager.exe` ? new Uint8Array(inside) : null,
       );
     }
+    if (method === "DELETE" && isLocked) return new Response(null, { status: 503 });
     if (method === "DELETE") return new Response(null, { status: files.delete(pathname) ? 204 : 404 });
     if (method === "POST" && searchParams.has("uploads")) return new Response("<UploadId>one</UploadId>");
     if (method === "POST") return new Response("<CompleteMultipartUploadResult/>");
@@ -56,6 +58,7 @@ afterEach(() => {
 
 const at = (minute: number) => new Date(Date.UTC(2027, 0, 4, 5, minute));
 let rolledOut: string | null = null;
+let isLocked = false;
 const inUse = async () => rolledOut;
 const programs = () => [...files.keys()].filter((path) => path.endsWith(".exe")).sort();
 
@@ -110,6 +113,24 @@ describe("the Windows program in the file store", () => {
     rolledOut = "0.1.5";
     await comes("0.1.6", 40);
     expect(programs()).toEqual(["0.1.5", "0.1.6"].map((version) => `/files/programs/${version}.exe`));
+  });
+
+  it("deletes one that couldn't be deleted when the next version comes", async () => {
+    for (const [version, minute] of [
+      ["0.1.2", 0],
+      ["0.1.3", 10],
+    ] as const) {
+      release(version);
+      await storeNewestProgram(inUse, at(minute));
+    }
+    isLocked = true;
+    release("0.1.4");
+    await expect(storeNewestProgram(inUse, at(20))).rejects.toThrow("503");
+    expect((await newestProgram())?.version).toBe("0.1.4");
+    isLocked = false;
+    release("0.1.5");
+    await storeNewestProgram(inUse, at(30));
+    expect(programs()).toEqual(["/files/programs/0.1.4.exe", "/files/programs/0.1.5.exe"]);
   });
 
   it("gives a link to a version only while its file is there", async () => {

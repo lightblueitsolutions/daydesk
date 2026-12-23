@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { as, createPool, refusal, trial, type Query, type Row } from "./client";
-import { account, dayBefore, minutes, orgA, piece, upload, yesterday } from "./device-data";
+import { account, dayBefore, dayFromNow, minutes, orgA, piece, upload, yesterday } from "./device-data";
 import { createCustomer, createTwoCustomers, type Customer, type Person } from "./two-customers";
 
 const pool = createPool();
@@ -269,16 +269,16 @@ describe("one person's day", () => {
       await query("update public.pcs set pc_use = 'multi_user' where id = $1", [a.pcs.stores]);
       await query("delete from public.pc_assignments where pc_id = $1 and pc_use = 'shared'", [a.pcs.stores]);
       await account(query, a, a.pcs.stores, "one", a.people.employee);
-      await upload(query, "employee", { minutes: minutes("10:00", "k") });
-      await upload(query, "stores", { minutes: minutes("10:10", "k", "one") });
-      await upload(query, "stores", { minutes: minutes("10:10", "kkk", "one", dayBefore(6)) });
+      await upload(query, "employee", { minutes: minutes("10:00", "k", "someone", dayFromNow(-1)) });
+      await upload(query, "stores", { minutes: minutes("10:10", "k", "one", dayFromNow(-1)) });
+      await upload(query, "stores", { minutes: minutes("10:10", "kkk", "one", dayFromNow(-7)) });
       await query("select app.job_summaries()");
-      const day = (await dayOf(query, a.people.admin, a.people.employee, dayBefore(6)))!;
-      expect(day.week.map((row) => row.day)).toEqual([0, 1, 2, 3, 4, 5, 6].map(dayBefore).reverse());
+      const day = (await dayOf(query, a.people.admin, a.people.employee, dayFromNow(-7)))!;
+      expect(day.week.map((row) => row.day)).toEqual([-7, -6, -5, -4, -3, -2, -1].map(dayFromNow));
       expect(day.week[0]).toMatchObject({ worked: 3 });
       expect(day.week[6]).toMatchObject({ worked: 2 });
       expect(day.week[3]).toMatchObject({ worked: null });
-      const both = (await dayOf(query, a.people.admin, a.people.employee))!;
+      const both = (await dayOf(query, a.people.admin, a.people.employee, dayFromNow(-1)))!;
       expect(both.slots.map((slot) => slot.pc)).toEqual(["PC-001", "PC-002"]);
       expect(both.pcs.map((pc) => pc.number)).toEqual(["PC-001", "PC-002"]);
     });

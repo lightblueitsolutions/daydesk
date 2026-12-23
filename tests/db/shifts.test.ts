@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { as, asServer, createPool, type Query, type Row } from "./client";
-import { at, dayBefore, minutes, upload, withPcsOn, yesterday } from "./device-data";
+import { at, dayBefore, dayFromNow, minutes, upload, withPcsOn, yesterday } from "./device-data";
 import { asked, refused, withTwoCustomers } from "./people-ask";
 import type { Customer, Person } from "./two-customers";
 
@@ -239,8 +239,8 @@ describe("overnight work", () => {
     ["09:30", "18:30", "02:00"],
   ])("a shift %s to %s that is added during the day leaves its start where it was", async (starts, ends, next) => {
     await withPcs(async (query, a) => {
-      const today = dayBefore(-1);
-      const tomorrow = dayBefore(-2);
+      const today = dayFromNow(0);
+      const tomorrow = dayFromNow(1);
       await query(
         `insert into public.daily_summaries (entity_id, person_id, day, state, worked_min, neutral_min, time_zone, day_from, day_to)
          values ($1, $2, $3, 'partial', 60, 60, 'Asia/Kolkata', $4, $5)`,
@@ -248,8 +248,8 @@ describe("overnight work", () => {
       );
       await add(query, a, a.teams.desk, starts, ends);
       expect(await hours(query, a, today)).toBe(`${today} 00:00 ${tomorrow} ${next}`);
-      expect(await hours(query, a, tomorrow)).toBe(`${tomorrow} ${next} ${dayBefore(-3)} ${next}`);
-      expect(await hours(query, a)).toBe(`${yesterday} ${next} ${today} 00:00`);
+      expect(await hours(query, a, tomorrow)).toBe(`${tomorrow} ${next} ${dayFromNow(2)} ${next}`);
+      expect(await hours(query, a, dayFromNow(-1))).toBe(`${dayFromNow(-1)} ${next} ${today} 00:00`);
       // Without the shift again, the day doesn't end before what it already holds.
       await query("update public.daily_summaries set day_to = $2 where person_id = $1", [
         a.people.employee.id,

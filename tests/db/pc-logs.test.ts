@@ -13,6 +13,7 @@ import {
   uploadCall,
   uploadValues,
   withPcsOn,
+  whereItIsMidday,
   yesterday,
   type Minute,
 } from "./device-data";
@@ -643,6 +644,7 @@ describe("the network", () => {
 
   it("lists today's connections and drops of each PC, and an end that comes later", async () => {
     await withPcs(async (query, a) => {
+      await whereItIsMidday(query, a);
       const cable = connected("09:00:00", null, { kind: "cable", name: "DEX-OFFICE", from: ago(30) });
       const drop = connected("09:00:00", null, { kind: "drop", name: null, from: ago(40), to: ago(38) });
       const before = connected("09:00:00", "10:00:00");
@@ -660,6 +662,7 @@ describe("the network", () => {
 
   it("knows that a connection without an end is over once the PC has a later one of its kind", async () => {
     await withPcs(async (query, a) => {
+      await whereItIsMidday(query, a);
       const lost = connected("09:00:00", null, { from: ago(300) });
       const cable = connected("09:00:00", null, { kind: "cable", name: "DESK", from: ago(200) });
       await send(query, "employee", { network: [lost, cable, connected("09:00:00", null, { from: ago(10) })] });
@@ -670,6 +673,7 @@ describe("the network", () => {
 
   it("takes the end of a connection that began weeks ago", async () => {
     await withPcs(async (query, a) => {
+      await whereItIsMidday(query, a);
       const cable = connected();
       await send(query, "employee", { network: [cable] });
       await query("update public.network_events set started_at = now() - interval '20 days' where sent_id = $1", [

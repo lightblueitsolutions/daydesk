@@ -269,5 +269,5 @@ test("the summary, People, one person's day and the scorecard can be downloaded"
   expect((await wordsOfPdf(card.file)).join(" ")).toContain("Weekly scorecard");
 
   await page.goto("/mon-home");
-  await expect(main(page).getByRole("link", { name: "Working now" })).toBeVisible();
+  await expect(main(page).getByRole("link", { name: "Working now", exact: true })).toBeVisible();
 });

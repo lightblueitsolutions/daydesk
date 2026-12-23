@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { as, call, createPool, type Query, type Row } from "./client";
-import { at, dayBefore, forSeveral, minutes, piece, upload, withPcsOn, yesterday } from "./device-data";
+import { at, dayBefore, dayFromNow, forSeveral, minutes, piece, upload, withPcsOn, yesterday } from "./device-data";
 import { asked, refused, withTwoCustomers } from "./people-ask";
 import type { Customer, Person } from "./two-customers";
 
@@ -675,20 +675,26 @@ describe("My Day", () => {
   it("has the six figures of today and of each of the last 7 days, and nothing else", async () => {
     await withPcs(async (query, a) => {
       await upload(query, "employee", {
-        minutes: minutes("10:00", `${"k".repeat(20)}${".".repeat(10)}`),
-        apps: [piece("10:00", "10:20", "Tally")],
+        minutes: minutes("10:00", `${"k".repeat(20)}${".".repeat(10)}`, "someone", dayFromNow(-1)),
+        apps: [
+          {
+            ...piece("10:00", "10:20", "Tally"),
+            from: at("10:00", dayFromNow(-1)).toISOString(),
+            to: at("10:20", dayFromNow(-1)).toISOString(),
+          },
+        ],
       });
       await upload(query, "employee", { minutes: lately("kkk") });
       await sumUp(query);
       const seen = (await myDay(query, a.people.employee))!;
       expect(Object.keys(seen).sort()).toEqual(["date", "time_zone", "today", "week"]);
-      expect(seen).toMatchObject({ date: dayBefore(-1), time_zone: "Asia/Kolkata" });
+      expect(seen).toMatchObject({ date: dayFromNow(0), time_zone: "Asia/Kolkata" });
       expect(Object.keys(seen.today!).sort()).toEqual(figures);
-      expect(seen.week.map(({ day }) => day)).toEqual([7, 6, 5, 4, 3, 2, 1].map((n) => dayBefore(n - 1)));
+      expect(seen.week.map(({ day }) => day)).toEqual([7, 6, 5, 4, 3, 2, 1].map((n) => dayFromNow(-n)));
       const { figures: last } = seen.week.at(-1)!;
       expect(Object.keys(last!).sort()).toEqual(figures);
       expect(last).toMatchObject({ worked: 20, productive: 20, break: 0, idle: 10 });
-      expect(new Date(last!["first_at"] as string)).toEqual(at("10:00"));
+      expect(new Date(last!["first_at"] as string)).toEqual(at("10:00", dayFromNow(-1)));
       expect(seen.week[0]!.figures).toBeNull();
       expect(JSON.stringify(seen)).not.toContain("Tally");
     });
@@ -696,12 +702,14 @@ describe("My Day", () => {
 
   it("doesn't count a break as idle time too, and leaves out idle time that isn't kept", async () => {
     await withPcs(async (query, a) => {
-      await upload(query, "employee", { minutes: minutes("10:00", `${"k".repeat(20)}${".".repeat(30)}k`) });
+      await upload(query, "employee", {
+        minutes: minutes("10:00", `${"k".repeat(20)}${".".repeat(30)}k`, "someone", dayFromNow(-1)),
+      });
       await sumUp(query);
       await query(
         `update public.daily_summaries set break_min = 10, breaks = tstzmultirange(tstzrange($3, $4))
          where person_id = $1 and day = $2`,
-        [a.people.employee.id, yesterday, at("10:30"), at("10:40")],
+        [a.people.employee.id, dayFromNow(-1), at("10:30", dayFromNow(-1)), at("10:40", dayFromNow(-1))],
       );
       const last = async () => (await myDay(query, a.people.employee))!.week.at(-1)!.figures;
       expect(await last()).toMatchObject({ idle: 20, break: 10 });
