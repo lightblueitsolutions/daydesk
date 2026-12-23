@@ -118,9 +118,15 @@ test("the main pages open within half a second with millions of rows", async ({ 
           },
           body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: asked } }),
         });
-        const said = (await response.json()) as { result?: { isError?: boolean; content: { text: string }[] } };
+        const answer = await response.text();
+        // An app of 2025 gets its answer as an event.
+        const said = JSON.parse(/^data: (.+)$/m.exec(answer)?.[1] ?? answer) as {
+          result?: { isError?: boolean; content: { text: string }[] };
+        };
         if (time) took.push(performance.now() - began);
-        expect(said.result?.isError ? said.result.content[0]!.text : response.status, `${username}, ${name}`).toBe(200);
+        expect(said.result?.isError === true ? said.result.content[0]!.text : said.result?.content.length, name).toBe(
+          1,
+        );
       }
       took.sort((a, b) => a - b);
       const line = `${place + 1} assistant, ${name}: ${Math.round(took[2]!)} ms, at most ${Math.round(took[3]!)} ms`;
