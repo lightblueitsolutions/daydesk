@@ -1,18 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { as, createPool, type Query, type Row } from "./client";
-import {
-  at,
-  dayFromNow,
-  forSeveral,
-  minutes,
-  orgA,
-  piece,
-  signedIn,
-  upload,
-  withPcsOn,
-  yesterday,
-} from "./device-data";
+import { at, forSeveral, minutes, orgA, piece, signedIn, upload, withPcsOn, yesterday } from "./device-data";
 import { asked, refused } from "./people-ask";
 import { keyOf, printOf, type Customer, type Person } from "./two-customers";
 
@@ -972,8 +961,8 @@ describe("pictures and clips that come late", () => {
 });
 
 describe("a rule that the site judges", () => {
-  const day = (query: Query, a: Customer, which = yesterday) =>
-    query("select app.sum_day($1, $2, null, $3)", [a.id, a.people.employee.id, which]);
+  const day = (query: Query, a: Customer) =>
+    query("select app.sum_day($1, $2, null, $3)", [a.id, a.people.employee.id, yesterday]);
   const withShift = async (query: Query, a: Customer) => {
     await query("delete from public.shifts where entity_id = $1", [a.id]);
     await query(
@@ -1060,12 +1049,12 @@ describe("a rule that the site judges", () => {
     atThePc(async (query, a) => {
       await rule(query, a, { type: "priv", trigger: { minutes: 3 } });
       await settled(query, a);
-      await upload(query, "employee", { minutes: minutes("12:00", "ppp", "someone", dayFromNow(-1)) });
-      await day(query, a, dayFromNow(-1));
+      await upload(query, "employee", { minutes: minutes("12:00", "ppp") });
+      await day(query, a);
       expect(await alerts(query, a)).toEqual([]);
-      await upload(query, "employee", { minutes: minutes("13:00", "pp", "someone", dayFromNow(-1)) });
-      await day(query, a, dayFromNow(-1));
-      await day(query, a, dayFromNow(-1));
+      await upload(query, "employee", { minutes: minutes("13:00", "pp") });
+      await day(query, a);
+      await day(query, a);
       expect(await alerts(query, a)).toMatchObject([{ count: 1, detail: { rule_type: "priv", minutes: 3 } }]);
     }));
 
@@ -1264,9 +1253,8 @@ describe("what people see of it", () => {
     atThePc(async (query, a) => {
       const made = await rule(query, a, { actions: { shot1: true, push_manager: true } });
       await settled(query, a);
-      const one = fire(made, { at: at("12:00", dayFromNow(-1)).toISOString() });
-      const two = fire(made, { at: at("16:00", dayFromNow(-1)).toISOString() });
-      await send(query, { ruleFires: [one, two, fire(made)] });
+      const one = fire(made, { at: at("12:00").toISOString() });
+      await send(query, { ruleFires: [one, fire(made, { at: at("16:00").toISOString() }), fire(made)] });
       const page = await asked<{ yesterday: Row }>(query, a.people.admin, "public.rules_page()");
       expect(page.yesterday).toEqual({ fired: 2, shots: 0, clips: 0, notices: 2 });
     }));

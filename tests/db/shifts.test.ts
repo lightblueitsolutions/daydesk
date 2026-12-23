@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { as, asServer, createPool, type Query, type Row } from "./client";
-import { at, dayBefore, dayFromNow, minutes, upload, withPcsOn, yesterday } from "./device-data";
+import { at, closedDay, dayBefore, minutes, upload, withPcsOn, yesterday } from "./device-data";
 import { asked, refused, withTwoCustomers } from "./people-ask";
 import type { Customer, Person } from "./two-customers";
 
@@ -133,12 +133,12 @@ describe("the shift of a day", () => {
     await withPcs(async (query, a) => {
       await add(query, a, a.teams.desk, "08:00", "17:00", "Early");
       await add(query, a, a.teams.desk, "14:00", "23:00", "Late");
-      await work(query, "14:00", "k".repeat(30));
-      expect(await dayOf(query, a)).toMatchObject({ shift: "14:00-23:00", is_late: false });
+      await work(query, "14:00", "k".repeat(30), closedDay);
+      expect(await dayOf(query, a, closedDay)).toMatchObject({ shift: "14:00-23:00", is_late: false });
       await query("delete from public.shifts where entity_id = $1", [a.id]);
       await add(query, a, a.teams.desk, "08:30", "12:00", "New");
-      await work(query, "08:30", "k".repeat(30));
-      expect(await dayOf(query, a)).toMatchObject({ shift: "08:00-17:00", is_late: true, extra_min: 0 });
+      await work(query, "08:30", "k".repeat(30), closedDay);
+      expect(await dayOf(query, a, closedDay)).toMatchObject({ shift: "08:00-17:00", is_late: true, extra_min: 0 });
     });
   });
 
@@ -239,8 +239,8 @@ describe("overnight work", () => {
     ["09:30", "18:30", "02:00"],
   ])("a shift %s to %s that is added during the day leaves its start where it was", async (starts, ends, next) => {
     await withPcs(async (query, a) => {
-      const today = dayFromNow(0);
-      const tomorrow = dayFromNow(1);
+      const today = dayBefore(-1);
+      const tomorrow = dayBefore(-2);
       await query(
         `insert into public.daily_summaries (entity_id, person_id, day, state, worked_min, neutral_min, time_zone, day_from, day_to)
          values ($1, $2, $3, 'partial', 60, 60, 'Asia/Kolkata', $4, $5)`,
@@ -248,8 +248,8 @@ describe("overnight work", () => {
       );
       await add(query, a, a.teams.desk, starts, ends);
       expect(await hours(query, a, today)).toBe(`${today} 00:00 ${tomorrow} ${next}`);
-      expect(await hours(query, a, tomorrow)).toBe(`${tomorrow} ${next} ${dayFromNow(2)} ${next}`);
-      expect(await hours(query, a, dayFromNow(-1))).toBe(`${dayFromNow(-1)} ${next} ${today} 00:00`);
+      expect(await hours(query, a, tomorrow)).toBe(`${tomorrow} ${next} ${dayBefore(-3)} ${next}`);
+      expect(await hours(query, a)).toBe(`${yesterday} ${next} ${today} 00:00`);
       // Without the shift again, the day doesn't end before what it already holds.
       await query("update public.daily_summaries set day_to = $2 where person_id = $1", [
         a.people.employee.id,
@@ -307,18 +307,17 @@ describe("overnight work", () => {
       await query("delete from app.days_to_sum");
       await query("select app.job_day_close()");
       await query("select app.job_summaries()");
+      const next = new Date(Date.parse(closedDay) + 86_400_000).toISOString().slice(0, 10);
       const due = () =>
         query<{ day: string; due: string }>(
           `select day::text, to_char(due_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI') as due
            from app.days_to_sum where person_id = $1 and due_at > now() order by day`,
           [a.people.employee.id],
         );
-      const [open] = await query<{ open: boolean }>("select now() < $1::timestamptz as open", [
-        at("14:00", dayBefore(-1)),
-      ]);
-      const expected = open!.open ? [{ day: yesterday, due: `${dayBefore(-1)} 16:00` }] : [];
+      const [open] = await query<{ open: boolean }>("select now() < $1::timestamptz as open", [at("14:00", next)]);
+      const expected = open!.open ? [{ day: closedDay, due: `${next} 16:00` }] : [];
       expect(await due()).toEqual(expected);
-      await work(query, "22:30", "kkk");
+      await work(query, "22:30", "kkk", closedDay);
       await query("select app.job_summaries()");
       expect(await due()).toEqual(expected);
     });

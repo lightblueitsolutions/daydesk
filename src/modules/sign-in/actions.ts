@@ -6,6 +6,7 @@ import { visitorAddress } from "@/lib/database/visitor";
 import type { FormAnswer } from "@/ui/form";
 import { sendDirect } from "@/modules/messages/send";
 import { firstPage, signInPage } from "./addresses";
+import { openInvitation } from "./data";
 import {
   endSession,
   enter,
@@ -187,6 +188,9 @@ export async function acceptInvitation(_last: FormAnswer, typed: FormData): Prom
   if (fields.username || fields.password) return { fields, typed: { username } };
   try {
     const server = asServer();
+    const invitation = await openInvitation(secret(typed, "link"));
+    if (invitation && "wait_seconds" in invitation)
+      return { problem: tooManyTries(invitation.wait_seconds), typed: { username } };
     await run(server, "invite_claim", { link_hash, wanted_username: username });
     const address = await makeSignIn(password, (id) =>
       run(server, "invite_finish", { link_hash, new_auth_user_id: id }),
@@ -207,9 +211,9 @@ export async function usernameIsFree(wanted: string, link?: string) {
   if (usernameProblem(wanted)) return undefined;
   try {
     if (link === undefined) return await run<boolean>(await asPerson(), "username_free", { wanted, from_ip: null });
-    const server = asServer();
-    if (!(await run(server, "invite_open", { link_hash: fingerprint(link) }))) return undefined;
-    return await run<boolean>(server, "username_free", { wanted, from_ip: await visitorAddress() });
+    const invitation = await openInvitation(link);
+    if (!invitation || "wait_seconds" in invitation) return undefined;
+    return await run<boolean>(asServer(), "username_free", { wanted, from_ip: await visitorAddress() });
   } catch {
     // Saving checks again, so a failure here only means there is no early answer.
     return undefined;

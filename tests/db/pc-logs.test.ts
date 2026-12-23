@@ -13,7 +13,6 @@ import {
   uploadCall,
   uploadValues,
   withPcsOn,
-  whereItIsMidday,
   yesterday,
   type Minute,
 } from "./device-data";
@@ -644,9 +643,11 @@ describe("the network", () => {
 
   it("lists today's connections and drops of each PC, and an end that comes later", async () => {
     await withPcs(async (query, a) => {
-      await whereItIsMidday(query, a);
-      const cable = connected("09:00:00", null, { kind: "cable", name: "DEX-OFFICE", from: ago(30) });
-      const drop = connected("09:00:00", null, { kind: "drop", name: null, from: ago(40), to: ago(38) });
+      // Soon after midnight the day is still short, and then all of it happens closer together.
+      const soFar = ((Date.now() + 5.5 * 3_600_000) % 86_400_000) / 60_000;
+      const today = (minutesAgo: number) => ago(minutesAgo * Math.min(1, soFar / 41));
+      const cable = connected("09:00:00", null, { kind: "cable", name: "DEX-OFFICE", from: today(30) });
+      const drop = connected("09:00:00", null, { kind: "drop", name: null, from: today(40), to: today(38) });
       const before = connected("09:00:00", "10:00:00");
       expect(await send(query, "employee", { network: [cable, drop, before] })).toEqual(kept);
       const rows = async () => (await network(query, a.people.admin)).rows!;
@@ -654,15 +655,14 @@ describe("the network", () => {
         { pc: "PC-001", kind: "cable", name: "DEX-OFFICE", to: null },
         { pc: "PC-001", kind: "drop", name: null, to: expect.any(String) },
       ]);
-      await send(query, "employee", { network: [{ ...cable, to: ago(5) }] });
-      await send(query, "employee", { network: [{ ...cable, to: ago(1) }] });
-      expect(Date.parse((await rows())[0]!.to as string)).toBeLessThan(Date.now() - 4 * 60_000);
+      await send(query, "employee", { network: [{ ...cable, to: today(5) }] });
+      await send(query, "employee", { network: [{ ...cable, to: today(1) }] });
+      expect(Date.parse((await rows())[0]!.to as string)).toBeLessThan(Date.parse(today(4)));
     });
   });
 
   it("knows that a connection without an end is over once the PC has a later one of its kind", async () => {
     await withPcs(async (query, a) => {
-      await whereItIsMidday(query, a);
       const lost = connected("09:00:00", null, { from: ago(300) });
       const cable = connected("09:00:00", null, { kind: "cable", name: "DESK", from: ago(200) });
       await send(query, "employee", { network: [lost, cable, connected("09:00:00", null, { from: ago(10) })] });
@@ -673,7 +673,6 @@ describe("the network", () => {
 
   it("takes the end of a connection that began weeks ago", async () => {
     await withPcs(async (query, a) => {
-      await whereItIsMidday(query, a);
       const cable = connected();
       await send(query, "employee", { network: [cable] });
       await query("update public.network_events set started_at = now() - interval '20 days' where sent_id = $1", [

@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # For a change that a workflow made by itself (sentry-autofix.yml): GitHub doesn't start the checks for those.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -161,6 +163,28 @@ jobs:
         if: always()
         with: { name: "windows-trials-${{ strategy.job-index }}", path: "${{ runner.temp }}/trial", retention-days: 7 }
 
+  packages:
+    name: Outside packages
+    uses: ./.github/workflows/packages.yml
+
+  speed:
+    name: Speed with millions of rows
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - name: Start the temporary database
+        run: npx supabase start
+      - run: npm run build:test
+      - run: npx playwright install chromium
+      - run: npm run test:speed
+      - name: Delete the temporary database
+        if: always()
+        run: npx supabase stop --no-backup
+
   secrets:
     name: Secret check
     runs-on: ubuntu-latest
@@ -173,13 +197,13 @@ jobs:
       - name: Look for keys in every file and in every commit of this change
         run: node scripts/check-secrets.ts "$BASE"
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
 
   # The one check that the rule on main needs. A failed, cancelled or skipped check fails it.
   all:
     name: All checks passed
     if: always()
-    needs: [style, types, unit, database, browser, windows, windows-trials, secrets]
+    needs: [style, types, unit, database, browser, windows, windows-trials, packages, speed, secrets]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

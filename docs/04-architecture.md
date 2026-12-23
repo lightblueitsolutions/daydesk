@@ -402,6 +402,8 @@ Each is worked out **once per request**, not once per row (§13.2). Each table i
 | `SENTRY_DSN` | Where server and Windows program errors go. Not secret | Vercel, production and preview; the Windows program | The owner |
 | `NEXT_PUBLIC_SENTRY_DSN` | Where browser errors go. Public by design | Vercel, production and preview | The owner |
 | `SENTRY_AUTH_TOKEN` | Readable error reports | Vercel, production and preview; GitHub secrets only if a check needs it | The owner |
+| `SENTRY_READ_TOKEN` | Reads the live site's errors, so that Claude can mend them. It may read only | GitHub secrets | The owner |
+| `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` | Lets Claude write those changes on GitHub. The first uses the owner's subscription, the second is paid by use | GitHub secrets | The owner |
 | Device key (one per PC) | Proves which PC is sending | That PC, encrypted; fingerprint in the database | Made automatically |
 | Product ID | Console sign-in | Password manager; database. Never GitHub | Made once, saved by the owner |
 | Code-signing certificate | Later: signs the installer | The signing service | The owner, before the pilot (DC-4) |

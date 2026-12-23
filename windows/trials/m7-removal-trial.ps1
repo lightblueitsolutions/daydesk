@@ -123,7 +123,8 @@ try {
     $facts.lastMinuteSent = $lastMinute.ToString('o')
     $checks['the last work was sent before that'] = $lastSent -ge $lastWork
     $checks['so was the minute that had only begun'] = $lastMinute -gt $lastWork.AddMinutes(-1)
-    if ($stander -and -not $stander.HasExited) { Stop-Process -Id $stander.Id }
+    # Whoever is told to stop still holds the folder for a moment.
+    if ($stander -and -not $stander.HasExited) { Stop-Process -Id $stander.Id; $null = $stander.WaitForExit(10000) }
     if (Test-Path $dataFolder) {
         $facts.leftOfTheData = @(Get-ChildItem $dataFolder -Recurse -Force | ForEach-Object { $_.FullName })
         $checks['an open folder keeps nothing but itself'] = $facts.leftOfTheData.Count -eq 0

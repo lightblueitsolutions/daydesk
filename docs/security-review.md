@@ -167,6 +167,8 @@ A browser's message address comes from the browser, so the site sends only to th
 
 The server key skips row security, so a function it needs is granted to `service_role` by name, and tables never are.
 
+Whoever opens 20 invitation or shared links that don't exist within 10 minutes waits 15 minutes, by network address. A link that was right once never counts, so an office behind one address can open its own.
+
 ## The console
 
 DayDesk's own people sign in at `product.admin.console.daydesk.in`, apart from customers. Any other address answers 404 for its pages, that address answers 404 for the product's, and previews have no console.
@@ -199,6 +201,20 @@ The database tests check points 1, 2, 3 and 5, and that nobody can write directl
 3. In the same migration: row security on, one read rule for `authenticated`, and `grant select`. The rule starts with `entity_id = (select app.my_entity_id())`. Then `and`, and a check of role or scope, or both. A table that the whole company may read is named in `openToTheCompany` in `tests/db/table-rules.ts` with its reason. Every helper is inside `(select ...)`.
 4. No direct writing. A change goes through a checked function that also calls `app.write_audit` in the same transaction.
 5. A row for the table in `tests/db/two-customers.ts`, so the A-against-B test covers it.
+
+## Tried as an attacker
+
+These tests run with every change, against two companies of which each table has rows:
+
+| Test | What it tries |
+|---|---|
+| `tests/db/attack.test.ts` | Each role of one company calls every function that is open, with the other company's IDs in every place. Nothing of the other company comes back, and none of its rows changes. A new function that takes an ID, a code or an answer and has no call in `attack-calls.ts` fails it |
+| `tests/e2e/addresses-apart.spec.ts` | Each role opens every page, list, file and download of the other company by its address |
+| `tests/e2e/scripts-as-text.spec.ts` | Every word that a company can type, or that a PC can send, holds a script. All pages, the console included, show it as text. Only two files write raw HTML, and neither with words from outside |
+| `tests/db/sign-in.test.ts`, `tests/db/two-factor.test.ts`, `tests/db/console.test.ts` | Too many tries to sign in, to reset, with a code, with a link and at the console wait or stop |
+| Outside packages (`packages.yml`) | Known weaknesses of the packages of the website and of the Windows program. From "moderate" on, the check fails |
+
+What an error of the live site says can come from a stranger, and Claude reads it to mend the error. So the work is split (`sentry-autofix.yml`). Where Claude writes, it can't run anything or reach the internet, and may write only in `src` and `tests/unit`. Where its code is tried, there is no key. The job that may push and merge never runs that code. `scripts/sentry/judge.ts` decides from the change alone, as git itself gives it, whether a person must look first. Only a few changed lines of an ordinary page, for an error in the usual words of a browser, go live without one. A change that repeats what an error said is stopped, because the repository is public. No preview is built of a change that waits.
 
 ## Helpers
 

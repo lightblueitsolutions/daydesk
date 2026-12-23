@@ -8,7 +8,8 @@ import { sitePort } from "./stand-ins";
 
 const site = `http://127.0.0.1:${sitePort}`;
 export const hash = (text: string) => createHash("sha256").update(text).digest("hex");
-/** Yesterday in India, where the made-up customers are. Asked for each time, because a run can go on past midnight. */
+/** Yesterday in India, where the made-up customers are. */
+/** Asked each time, because a run of all tests can go on past midnight. */
 const yesterday = () => new Date(Date.now() + 5.5 * 3_600_000 - 86_400_000).toISOString().slice(0, 10);
 export const at = (time: string) => new Date(`${yesterday()}T${time}+05:30`).toISOString();
 

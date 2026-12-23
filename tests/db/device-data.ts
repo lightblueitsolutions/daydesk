@@ -1,18 +1,16 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import { as, trial, type Query, type Row } from "./client";
-import { zoneWithMidday } from "../midday";
 import { createCustomer, keyOf, printOf, type Customer, type Person } from "./two-customers";
 
 /** The made-up customer whose PCs send what is below. */
 export const orgA = "7302948156";
 
-// Everything happens yesterday, in India, where the made-up customer's locations are. A day is closed at 02:00, so before
-// that hour the last closed day is the one before.
-export const yesterday = new Date(Date.now() + (5.5 - 2 - 24) * 3_600_000).toISOString().slice(0, 10);
-/** So many days after today, by the clock there. */
-export const dayFromNow = (days: number) =>
-  new Date(Date.now() + (5.5 + days * 24) * 3_600_000).toISOString().slice(0, 10);
+// Everything happens yesterday, in India, where the made-up customer's locations are.
+const dayAt = (hours: number) => new Date(Date.now() + hours * 3_600_000 - 86_400_000).toISOString().slice(0, 10);
+export const yesterday = dayAt(5.5);
+/** The newest day that is closed. That happens 2 hours after its end, so until 2 at night it is the day before yesterday. */
+export const closedDay = dayAt(3.5);
 export const at = (time: string, day = yesterday) => new Date(`${day}T${time}+05:30`);
 export const dayBefore = (days: number) =>
   new Date(Date.parse(yesterday) - days * 86_400_000).toISOString().slice(0, 10);
@@ -65,10 +63,6 @@ export const account = async (query: Query, a: Customer, pc: string, name: strin
   await query("update public.pc_assignments set starts_at = now() - interval '30 days' where pc_id = $1", [pc]);
   return made!.id;
 };
-
-/** Moves the made-up customer to where it is the middle of the day now. */
-export const whereItIsMidday = (query: Query, a: Customer) =>
-  query("update public.locations set time_zone = $2 where entity_id = $1", [a.id, zoneWithMidday()]);
 
 /** Customer A, with someone signed in on the employee's PC and on the Shared one, both online. */
 export const withPcsOn = (pool: Pool, work: (query: Query, a: Customer) => Promise<void>) =>
