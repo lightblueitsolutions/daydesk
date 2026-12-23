@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getMe } from "@/modules/me/data";
-import { getPc } from "@/modules/pcs/data";
-
+import { getChoices, getPc } from "@/modules/pcs/data";
 import { OnePc } from "@/modules/pcs/one";
 import { backToAllPcs, mayOpenPcs, pcNumber } from "@/modules/pcs/pc";
 import { firstPage } from "@/modules/sign-in/addresses";
@@ -35,14 +34,28 @@ export default async function OnePcPage({ params }: Props) {
         </>
       }
     >
-      <One number={number} timeZone={me.time_zone} mayAsk={maySeeSubscription(me.rights)} />
+      <One
+        number={number}
+        timeZone={me.time_zone}
+        maySetUp={me.rights.includes("pcs.manage")}
+        mayAsk={maySeeSubscription(me.rights)}
+      />
     </Suspense>
   );
 }
 
-async function One({ number, timeZone, mayAsk }: { number: string; timeZone: string; mayAsk: boolean }) {
-  const found = await getPc(number, timeZone);
+async function One(props: { number: string; timeZone: string; maySetUp: boolean; mayAsk: boolean }) {
+  const [found, choices] = await Promise.all([
+    getPc(props.number, props.timeZone),
+    props.maySetUp ? getChoices() : null,
+  ]);
   if (!found) return <NotFound home={backToAllPcs.href} />;
-  const subscription = mayAsk && found.pc.seat === "waiting" && (await getSubscription());
-  return <OnePc {...found} requestSeats={subscription && <RequestSeats inBanner subscription={subscription} />} />;
+  const subscription = props.mayAsk && found.pc.seat === "waiting" && (await getSubscription());
+  return (
+    <OnePc
+      {...found}
+      choices={choices}
+      requestSeats={subscription && <RequestSeats inBanner subscription={subscription} />}
+    />
+  );
 }

@@ -19,8 +19,8 @@ import { Popup } from "./dialog";
 import { StatusMark } from "./marks";
 import { showToast } from "./toast";
 
-/** What saving answers: done, with a message of its own if it has one and with what still needs doing, or what to fix, field by field in words that say
- * how. */
+/** What saving answers: done, in words of its own if need be and with what still needs doing, or what to fix, field by
+ * field in words that say how. */
 export type SaveResult =
   { ok: true; done?: string; unfinished?: string } | { ok: false; problem?: string; fields?: Record<string, string> };
 
