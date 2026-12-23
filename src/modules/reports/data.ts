@@ -1,11 +1,14 @@
 import "server-only";
 
 import { cache } from "react";
-import { asPerson, run } from "@/lib/database/clients";
+import { asPerson, asServer, run } from "@/lib/database/clients";
 import { scoresOnAPage, type Scorecard } from "./pages";
-import type { Answer, Filters, ReportChoices, ReportName } from "./reports";
+import type { Answer, Filters, Format, ReportChoices, ReportName } from "./reports";
+import type { SchedulesPage } from "./schedules";
 
 export const rowsOnAPage = 50;
+
+type MadeFile = { path: string; report: ReportName; format: Format; made_on: string };
 
 /** One page of a report, or of some of its days as they were known at one moment. */
 export const getReport = async (
@@ -31,5 +34,16 @@ export const getScorecard = async (week: string | undefined, page: number, size 
   run<Scorecard>(await asPerson(), "scorecard_page", { week: week ?? null, page, per_page: size });
 
 /** A report that was made in the background, for as long as its file is there. */
-export const openMade = async (id: string) =>
-  run<{ path: string; report: ReportName; made_on: string } | null>(await asPerson(), "export_open", { id });
+export const openMade = async (id: string) => run<MadeFile | null>(await asPerson(), "export_open", { id });
+
+/** The same for the link in an email to someone outside the company. The link is the key, so nobody has to sign in. */
+export const openShared = (token: string) => run<MadeFile | null>(asServer(), "export_shared", { token });
+
+export const getSchedules = async () => run<SchedulesPage>(await asPerson(), "schedules_page");
+
+/** For the menu. Without an answer it shows no number. */
+export async function countSchedules() {
+  const person = await asPerson();
+  const { count } = await person.from("report_schedules").select("id", { count: "exact", head: true });
+  return count ?? 0;
+}

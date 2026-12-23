@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { DatabaseRefusal } from "@/lib/database/clients";
 import { dateIn, daysAfter } from "@/modules/activity/day";
 import { getWords } from "@/modules/company/mine";
-import { getMe } from "@/modules/me/data";
+import { getMe, type Me } from "@/modules/me/data";
 import { getChoices, getReport, rowsOnAPage } from "@/modules/reports/data";
 import { ReportFilters } from "@/modules/reports/filters";
 import { ReportHead, ReportRows } from "@/modules/reports/report";
@@ -55,14 +55,14 @@ export default async function ReportPage({ params, searchParams }: Props) {
         </>
       }
     >
-      <Report name={name} filters={filters} page={page} today={today} />
+      <Report name={name} filters={filters} page={page} today={today} me={me} />
     </Suspense>
   );
 }
 
-type Shown = { name: ReportName; filters: Filters & { from: string; to: string }; page: number; today: string };
+type Shown = { name: ReportName; filters: Filters & { from: string; to: string }; page: number; today: string; me: Me };
 
-async function Report({ name, filters, page, today }: Shown) {
+async function Report({ name, filters, page, today, me }: Shown) {
   const choices = await getChoices(filters.project);
   if (!choices.reports.includes(name)) return <NotFound home={reportsPage} />;
   const answer = await getReport(name, filters, page).catch((error): Answer => {
@@ -72,7 +72,12 @@ async function Report({ name, filters, page, today }: Shown) {
   });
   return (
     <>
-      <ReportHead name={name} filters={filters} large={answer.large} />
+      <ReportHead
+        name={name}
+        filters={filters}
+        large={answer.large}
+        schedule={me.rights.includes("reports.schedule") ? { reports: choices.reports, me } : undefined}
+      />
       <div className="stack">
         <ReportFilters name={name} filters={filters} choices={choices} today={today} />
         <ReportRows name={name} answer={answer} filters={filters} page={page} size={rowsOnAPage} />

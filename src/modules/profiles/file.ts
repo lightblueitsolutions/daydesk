@@ -2,19 +2,23 @@ import { mostRows, verdicts, type SheetRow } from "./list";
 
 const mostBytes = 2_000_000;
 
-/** The rows of a spreadsheet, read in the browser: the file itself never leaves it. */
-export async function readList(file: File): Promise<{ rows: SheetRow[] } | { problem: string }> {
+/** The cells of a spreadsheet, read in the browser: the file itself never leaves it. */
+export async function readCells(file: File): Promise<{ cells: string[][] } | { problem: string }> {
   if (!file.size) return { problem: "Choose a spreadsheet." };
   if (file.size > mostBytes) return { problem: "This file is too big. 2 MB is the most." };
   const kind = /\.(xlsx|csv)$/i.exec(file.name)?.[1]?.toLowerCase();
   if (!kind) return { problem: "Choose an .xlsx or .csv file." };
-  let cells: string[][];
   try {
-    cells = kind === "csv" ? csvCells(await file.text()) : await xlsxCells(file);
+    return { cells: kind === "csv" ? csvCells(await file.text()) : await xlsxCells(file) };
   } catch {
     return { problem: "This file can't be read. Save it again as .xlsx or .csv." };
   }
-  const rows = listRows(cells);
+}
+
+export async function readList(file: File): Promise<{ rows: SheetRow[] } | { problem: string }> {
+  const read = await readCells(file);
+  if ("problem" in read) return read;
+  const rows = listRows(read.cells);
   if (!rows.length)
     return { problem: "Nothing found in this file. It needs an app or website and a group in each row." };
   if (rows.length > mostRows) return { problem: "This file has too many rows. 5,000 is the most at a time." };
@@ -25,7 +29,10 @@ async function xlsxCells(file: File) {
   // Loaded only when someone imports.
   const { readSheet } = await import("read-excel-file/universal-single-thread");
   const sheet = await readSheet(file);
-  return sheet.map((row) => row.map((cell) => (cell === null ? "" : String(cell))));
+  return sheet.map((row) =>
+    // Excel keeps a day as a moment, at midnight in London.
+    row.map((cell) => (cell === null ? "" : cell instanceof Date ? cell.toISOString().slice(0, 10) : String(cell))),
+  );
 }
 
 /** Cells of a CSV file. Excel writes semicolons in some countries, and a cell in quotes can hold anything. */

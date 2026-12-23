@@ -1,20 +1,18 @@
 "use server";
 
-import { randomBytes } from "node:crypto";
 import { redirect } from "next/navigation";
 import { asPerson, asServer, DatabaseRefusal, run, sessionEnded } from "@/lib/database/clients";
-import { siteHost } from "@/lib/database/visitor";
 import { sendEmail } from "@/lib/email";
 import { getMyCompany, getWords } from "@/modules/company/mine";
 import { getMe } from "@/modules/me/data";
 import { change } from "@/modules/settings/server";
 import { sendDirect } from "@/modules/messages/send";
-import { siteAddress } from "@/modules/sign-in/addresses";
 import { newAddressEmail, oldAddressEmail } from "@/modules/sign-in/emails";
 import { failed, fingerprint, later, makeSignIn, newCode, secret, wayBack, words } from "@/modules/sign-in/server";
 import { passwordProblem, usernameProblem } from "@/modules/sign-in/words";
 import type { SaveResult } from "@/ui/form";
 import type { PersonDetails } from "./data";
+import { newLink, sendInvitation, type Invited } from "./invitation";
 import { emailProblem, mobileFrom, mobileProblem, nameParts } from "./typed";
 
 const page = "/set-users";
@@ -95,19 +93,6 @@ function mistakesIn(typed: FormData, needsLogin: "work" | "sign-in" | undefined)
   };
   const found = Object.entries(fields).filter((field): field is [string, string] => Boolean(field[1]));
   return found.length ? { ok: false as const, fields: Object.fromEntries(found) } : undefined;
-}
-
-const newLink = () => randomBytes(32).toString("base64url");
-
-type Invited = { email: string; first_name: string; company: string };
-
-async function sendInvitation(to: Invited, link: string) {
-  const address = `${siteAddress("monitor", await siteHost())}/invite/${link}`;
-  await sendDirect({
-    event: "user.invited",
-    to: { email: to.email, name: to.first_name },
-    values: { company_name: to.company, link: address, code_expiry: "7 days" },
-  });
 }
 
 export async function addUser(typed: FormData): Promise<SaveResult> {

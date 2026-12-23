@@ -219,17 +219,24 @@ import { DownloadButton } from "@/modules/reports/download";
 import { ReportFilters } from "@/modules/reports/filters";
 import { ReportList, ReportsHead as ReportListHead } from "@/modules/reports/list";
 import { ReportHead, ReportRows } from "@/modules/reports/report";
+import { ScheduleList, SchedulesHead } from "@/modules/reports/schedule-list";
+import type { SchedulesPage } from "@/modules/reports/schedules";
+import { ImportHead, ImportSteps, type Step } from "@/modules/import/import";
 import type { Answer } from "@/modules/reports/reports";
 import { ScorecardHead, ScorecardRows } from "@/modules/reports/scorecard";
 import { Targets, TargetsHead } from "@/modules/targets/page";
 import type { TargetsPage } from "@/modules/targets/targets";
 import {
+  demoImported,
+  demoPreview,
   demoReportChoices,
+  demoSchedules,
   demoFilters,
   demoReport,
   demoScorecard,
   demoTargets,
   emptyReport,
+  goodPreview,
   emptyScorecard,
   largeReport,
   noTargets,
@@ -546,7 +553,7 @@ const report = (answer: Answer | ReactNode): Scene => ({
   place: { trail: ["Reports"], title: "Attendance", link: "/rep-list" },
   page: isData<Answer>(answer, "found") ? (
     <>
-      <ReportHead name="attendance" filters={demoFilters} large={!!answer.large} />
+      <ReportHead name="attendance" filters={demoFilters} large={!!answer.large} schedule={demoSchedules} />
       <div className="stack">
         <ReportFilters name="attendance" filters={demoFilters} choices={demoReportChoices} today={demoDay.today} />
         <ReportRows name="attendance" answer={answer} filters={demoFilters} page={1} size={50} />
@@ -556,6 +563,33 @@ const report = (answer: Answer | ReactNode): Scene => ({
     <>
       <ReportHead name="attendance" filters={demoFilters} />
       {answer}
+    </>
+  ),
+});
+const schedules = (list: SchedulesPage | ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "Scheduled emails", link: "/rep-schedules" },
+  page: isData<SchedulesPage>(list, "schedules") ? (
+    <>
+      <SchedulesHead {...list} />
+      <ScheduleList {...list} />
+    </>
+  ) : (
+    <>
+      <SchedulesHead {...demoSchedules} />
+      {list}
+    </>
+  ),
+});
+const importing = (first?: Step, state?: ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "Import from spreadsheet", link: "/set-import" },
+  page: (
+    <>
+      <ImportHead />
+      {state ?? <ImportSteps kinds={["users", "pcs", "tasks", "apps"]} first={first} />}
     </>
   ),
 });
@@ -904,6 +938,19 @@ const scenes: Record<string, Scene> = {
   "report-loading": report(<LoadingState />),
   "report-empty": report(emptyReport),
   "report-error": report(<FailedState />),
+  schedules: schedules(demoSchedules),
+  "schedules-loading": schedules(<LoadingState />),
+  "schedules-empty": schedules({ ...demoSchedules, schedules: [] }),
+  "schedules-error": schedules(<FailedState />),
+  import: importing(),
+  "import-preview": importing(demoPreview),
+  "import-good": importing(goodPreview),
+  "import-refused": importing({
+    at: "start",
+    problem: 'This file has no column "Username". Download the template and keep its first row as it is.',
+  }),
+  "import-done": importing(demoImported),
+  "import-loading": importing(undefined, <LoadingState />),
   scorecard: scorecard(<ScorecardRows card={demoScorecard} page={1} />),
   "scorecard-loading": scorecard(<LoadingState />),
   "scorecard-empty": scorecard(<ScorecardRows card={emptyScorecard} page={1} />),
