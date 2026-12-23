@@ -6,11 +6,24 @@ import { sendEmail } from "@/lib/email";
 import { siteAddress } from "@/modules/sign-in/addresses";
 import { box, form, type Answers } from "./boxes";
 import { invitationEmail } from "./emails";
-import { html } from "./html";
+import { html, type Part } from "./html";
 import { go, notFound } from "./page";
-import { change, inside, otherPages, pageNumber, read, table, whenNeeded, type SignedIn } from "./pages";
+import { change, folded, inside, otherPages, pageNumber, read, table, whenNeeded, type SignedIn } from "./pages";
+import { openMedia } from "./support";
 import { fingerprint, newToken, report } from "./visit";
-import { count, day, daysLeft, length, money, planNames, statusNames, type Plan, type Status } from "./words";
+import {
+  alreadyDone,
+  count,
+  day,
+  daysLeft,
+  length,
+  money,
+  planNames,
+  statusNames,
+  today,
+  type Plan,
+  type Status,
+} from "./words";
 
 const listed = <K extends string>(names: Record<K, string>) => Object.entries(names) as [K, string][];
 const known = <K extends string>(names: Record<K, string>, asked: string | null) =>
@@ -214,9 +227,6 @@ export const newCustomerPage = (visit: SignedIn, answers: Answers = {}) =>
     ),
   });
 
-/** The day it is in India. */
-const today = () => new Date(Date.now() + 19_800_000).toISOString().slice(0, 10);
-
 type Invited = { email: string; first_name: string; company: string };
 
 async function sendInvitation(visit: SignedIn, { email, first_name, company }: Invited, link: string) {
@@ -329,18 +339,8 @@ export async function customerPage(visit: SignedIn, answers: Answers = {}) {
   const { id, term, payments } = customer;
   const at = `/customers/${id}`;
   const due = payments.filter((payment) => payment.status === "due");
-  /** One change, folded away until it is opened. It stays open when something in it was wrong. */
-  const part = (does: string, words: string, button: string, boxes: Parameters<typeof form>[2]) => {
-    const mine = answers.typed?.does === does;
-    return html`<details ${mine && html`open`}>
-      <summary>${words}</summary>
-      ${form(at, button, [boxes, whenNeeded(visit, `code-${does}`)], {
-        does,
-        request: (mine && answers.typed?.request) || randomUUID(),
-      })}
-    </details>`;
-  };
-  const typedFor = (does: string) => (answers.typed?.does === does ? answers : {});
+  const part = (does: string, words: string, button: string, boxes: (answers: Answers) => Part) =>
+    folded(visit, answers, at, { does, words, button, boxes });
   return inside(visit, {
     title: customer.name,
     done: !answers.problem && whatHappened(visit.query),
@@ -368,19 +368,20 @@ export async function customerPage(visit: SignedIn, answers: Answers = {}) {
         <dd>${day(customer.basis_confirmed_on)}</dd>
       </dl>
       <h2>Changes</h2>
-      ${term && part("plan", "Change the plan", "Save plan", planBoxes(typedFor("plan"), term))}
+      ${term && part("plan", "Change the plan", "Save plan", (typed) => planBoxes(typed, term))}
       ${
         term &&
-        part("renew", "Renew", "Renew", [
+        part("renew", "Renew", "Renew", (typed) => [
           html`<p>A new term starts the day after the last one ends, with the same plan and prices.</p>`,
-          box({ name: "months", label: "Months", digits: true, value: 12 }, typedFor("renew")),
+          box({ name: "months", label: "Months", digits: true, value: 12 }, typed),
         ])
       }
-      ${term && part("invoice", "Add an invoice", "Add invoice", invoiceBoxes(typedFor("invoice"), term))}
-      ${due.length > 0 && part("payment", "Record a payment", "Record payment", paymentBoxes(typedFor("payment"), due))}
-      ${!customer.owner_joined && part("invite", "Send the invitation again", "Send invitation", html`<p>The link in the last invitation stops working.</p>`)}
-      ${customer.status === "active" && part("lock", "Lock this customer", "Lock", html`<p>Its people can't open DayDesk until you unlock it. Nothing is deleted.</p>`)}
-      ${customer.status === "locked" && part("unlock", "Unlock this customer", "Unlock", html`<p>Its people can open DayDesk again at once.</p>`)}
+      ${term && part("invoice", "Add an invoice", "Add invoice", (typed) => invoiceBoxes(typed, term))}
+      ${due.length > 0 && part("payment", "Record a payment", "Record payment", (typed) => paymentBoxes(typed, due))}
+      ${!customer.owner_joined && part("invite", "Send the invitation again", "Send invitation", () => html`<p>The link in the last invitation stops working.</p>`)}
+      ${customer.status === "active" && part("lock", "Lock this customer", "Lock", () => html`<p>Its people can't open DayDesk until you unlock it. Nothing is deleted.</p>`)}
+      ${customer.status === "locked" && part("unlock", "Unlock this customer", "Unlock", () => html`<p>Its people can open DayDesk again at once.</p>`)}
+      ${customer.status !== "cancelled" && part("media", "Open screenshots and recordings", "Open", () => html`<p>Only while the customer's support access is on. The customer's audit trail shows every opening.</p>`)}
       <h2 id="payments">Payments</h2>
       ${
         payments.length === 0
@@ -504,6 +505,7 @@ export function changeCustomer(visit: SignedIn) {
       return done("unlock");
     },
   };
+  if (does === "media") return openMedia(visit, customer!, (answers) => customerPage(visit, answers));
   if (!Object.hasOwn(work, does)) return notFound();
   return change(visit, work[does]!, (answers) => customerPage(visit, answers), {
     problems: {
@@ -519,7 +521,7 @@ export function changeCustomer(visit: SignedIn) {
     refusals: {
       no_list_price: noListPrice,
       "duplicate: number": "This customer already has an invoice with that number.",
-      in_use: "This was already done, perhaps in another window. The page now shows how it is.",
+      in_use: alreadyDone,
       not_found: "It is no longer there. The page now shows how it is.",
     },
   });

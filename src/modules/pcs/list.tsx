@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
 import { count } from "@/lib/formats";
+import { waitingWords, type Subscription } from "@/modules/subscription/plan";
+import { RequestSeats } from "@/modules/subscription/request-seats";
 import { useTerms } from "@/modules/words/context";
 import { Chips } from "@/ui/chips";
 import { Icon } from "@/ui/icon";
@@ -28,10 +30,18 @@ import {
 const address = (show: Filter, page = 1) =>
   `/mon-pcs${show === "all" && page === 1 ? "" : `?${new URLSearchParams({ show, page: `${page}` })}`}`;
 
-type Props = { list: PcsPage; show: Filter; page: number; when: When; mayInstall: boolean };
+type Props = {
+  list: PcsPage;
+  show: Filter;
+  page: number;
+  when: When;
+  mayInstall: boolean;
+  /** The Super Admin's. Everyone else has to ask them for seats. */
+  subscription?: Subscription | null;
+};
 
 /** A page of the PCs the person may see, with one panel for each location. */
-export function PcList({ list, show, page, when, mayInstall }: Props) {
+export function PcList({ list, show, page, when, mayInstall, subscription }: Props) {
   const router = useRouter();
   const { area } = useTerms();
   const [filter, choose] = useOptimistic(show);
@@ -44,15 +54,16 @@ export function PcList({ list, show, page, when, mayInstall }: Props) {
       />
     );
 
+  const [howMany, what] = waitingWords(waiting);
   return (
     <div className="stack">
       {waiting > 0 && (
         <div className="ban">
           <Icon name="warning" />
           <span className="sp">
-            <b>{waiting === 1 ? "1 PC is waiting for a seat." : `${waiting} PCs are waiting for a seat.`}</b>{" "}
-            {waiting === 1 ? "It captures" : "They capture"} nothing until a seat is free.
+            <b>{howMany}</b> {what} {!subscription && "Ask your Super Admin to request more seats."}
           </span>
+          {subscription && <RequestSeats inBanner subscription={subscription} />}
         </div>
       )}
       <Chips

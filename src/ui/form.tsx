@@ -243,7 +243,7 @@ export function FormPopup(props: {
   save: (typed: FormData) => Promise<SaveResult>;
   saveLabel?: string;
   /** The short message after saving. */
-  done: string;
+  done: string | ((typed: FormData) => string);
   danger?: boolean;
   onClose: () => void;
   children: ReactNode;
@@ -283,7 +283,7 @@ export function FormPopup(props: {
       });
       if (!result.ok) return setFailure(result);
       props.onClose();
-      showToast(result.done ?? props.done);
+      showToast(result.done ?? (typeof props.done === "string" ? props.done : props.done(data)));
     });
   };
 

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
 import { refusedWith } from "@/lib/database/clients";
 import { newBackupCodes } from "@/lib/two-factor";
 import { authenticatorBox, box, form, type Answers } from "./boxes";
@@ -58,6 +59,28 @@ export function unread(visit: SignedIn, title: string, error: unknown) {
 }
 
 export const whenNeeded = (visit: SignedIn, id?: string) => !visit.fresh && authenticatorBox(id);
+
+/**
+ * One change, folded away until it is opened. It stays open when something in it was wrong. Changes that stand on a page
+ * more than once, such as one for each request, say in `on` which one they are for.
+ */
+export function folded(
+  visit: SignedIn,
+  answers: Answers,
+  address: string,
+  of: { does: string; on?: string; words: string; button?: string; boxes?: (answers: Answers) => Part },
+) {
+  const { does, on = "", words, button = words } = of;
+  const mine = answers.typed?.does === does && (answers.typed.on ?? "") === on;
+  return html`<details ${mine && html`open`}>
+    <summary>${words}</summary>
+    ${form(address, button, [of.boxes?.(mine ? answers : {}), whenNeeded(visit, `code-${does}${on && `-${on}`}`)], {
+      does,
+      ...(on && { on }),
+      request: (mine && answers.typed?.request) || randomUUID(),
+    })}
+  </details>`;
+}
 
 const couldNot = "Couldn't save. Try again.";
 

@@ -7,9 +7,9 @@ const desktop = { width: 1280, height: 1800 };
 const phone = { width: 360, height: 740 };
 
 /**
- * The prototype without what later milestones add: seats and prices (M9), the download, screenshots (M5), the offline
- * store and the promise to keep 7 days on the PC (M6), networks and captures. A PC that isn't set up has no use, owner
- * or person yet. With what the prototype doesn't have: the monitoring notice, which 06-build-plan.md M2 asks for.
+ * The prototype without what later milestones add: the download, screenshots (M5), the offline store and the promise to
+ * keep 7 days on the PC (M6), networks and captures. A PC that isn't set up has no use, owner or person yet. With what
+ * the prototype doesn't have: the monitoring notice, which 06-build-plan.md M2 asks for.
  */
 async function openPrototypePage(browser: Browser, address: string, options: { theme: Theme; state?: string }) {
   const page = await openPrototype(browser, address, { ...options, viewport: desktop });
@@ -17,9 +17,11 @@ async function openPrototypePage(browser: Browser, address: string, options: { t
     const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
     const isList = location.hash === "#mon-pcs";
     const line = document.querySelector(".page-head .muted");
-    if (isList && line) line.textContent = "Every PC, one panel per location.";
+    // Without its data, the page can't say how many seats are used either.
+    const failed = document.querySelector(".ban.danger");
+    if (failed && line) line.textContent = "Every PC, one panel per location.";
     for (const button of all(".page-head .btn, .stack .ban .btn, .empty .btn"))
-      if (isList || /seats/.test(button.textContent!)) button.remove();
+      if (isList && (failed ? button.closest(".page-head") : !/^Request/.test(button.textContent!))) button.remove();
 
     const facts = new Map(all(".kv dt").map((name) => [name.textContent!, name]));
     const set = (name: string, value: string) => (facts.get(name)!.nextElementSibling!.innerHTML = value);

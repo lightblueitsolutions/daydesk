@@ -65,7 +65,8 @@ describe("the list of PCs", () => {
   it("filters by use, seat and contact", async () => {
     await withCustomer(async (query, a) => {
       await online(query, a.pcs.employee);
-      await query("update public.pcs set seat_state = 'waiting' where id = $1", [a.pcs.stores]);
+      // With one paid seat, the second PC waits.
+      await query("update public.subscriptions set pc_seats = 1 where entity_id = $1", [a.id]);
       const shown = async (show: string) => numbers(await listFor(query, a.people.admin, show));
       expect(await shown("personal")).toEqual(["PC-001"]);
       expect(await shown("shared")).toEqual(["PC-002"]);

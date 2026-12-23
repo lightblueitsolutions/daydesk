@@ -77,8 +77,12 @@ export const go = (to: string) => answer(303, null, { location: to });
 
 export const menu = [
   ["/", "Customers"],
+  ["/seat-requests", "Seat requests"],
   ["/usage", "Usage"],
   ["/prices", "Prices"],
+  ["/banners", "Banners"],
+  ["/program-updates", "Program updates"],
+  ["/support-access", "Support access"],
   ["/activity", "Activity"],
   ["/backup-codes", "Backup codes"],
 ] as const;

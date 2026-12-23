@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { Suspense, type ComponentProps } from "react";
 import { getMe } from "@/modules/me/data";
 import { getPcs } from "@/modules/pcs/data";
 import { AllPcsHead } from "@/modules/pcs/head";
 import { PcList } from "@/modules/pcs/list";
-import { filterOf, mayOpenPcs, whenOf, type Filter } from "@/modules/pcs/pc";
+import { filterOf, mayOpenPcs, whenOf } from "@/modules/pcs/pc";
 import { firstPage } from "@/modules/sign-in/addresses";
+import { getSubscription, maySeeSubscription } from "@/modules/subscription/data";
 import { NotFound } from "@/ui/not-found";
 import { pageOf } from "@/ui/pager";
 import { LoadingState } from "@/ui/states";
@@ -18,22 +19,27 @@ type Props = { searchParams: Promise<Partial<Record<"show" | "page", string | st
 export default async function AllPcsPage({ searchParams }: Props) {
   const [me, asked] = await Promise.all([getMe(), searchParams]);
   if (!mayOpenPcs(me.rights)) return <NotFound home={firstPage} />;
+  const subscription = maySeeSubscription(me.rights) ? await getSubscription() : undefined;
   return (
     <>
-      <AllPcsHead />
+      <AllPcsHead subscription={subscription} />
       <Suspense fallback={<LoadingState />}>
         <List
           show={filterOf(asked.show)}
           page={pageOf(asked.page)}
           timeZone={me.time_zone}
           mayInstall={me.rights.includes("program.download")}
+          subscription={subscription}
         />
       </Suspense>
     </>
   );
 }
 
-async function List(asked: { show: Filter; page: number; timeZone: string; mayInstall: boolean }) {
+async function List({
+  timeZone,
+  ...asked
+}: Pick<ComponentProps<typeof PcList>, "show" | "page" | "mayInstall" | "subscription"> & { timeZone: string }) {
   const list = await getPcs(asked.show, asked.page);
-  return <PcList {...asked} list={list} when={whenOf(new Date().toISOString(), asked.timeZone)} />;
+  return <PcList {...asked} list={list} when={whenOf(new Date().toISOString(), timeZone)} />;
 }

@@ -14,7 +14,8 @@ The order and the tests for each milestone are in 06-build-plan.md.
 | M1 The program joins and stays alive | Built, waiting for the tests on a real PC | The Windows program, its tables, its checked functions and its addresses on the site are built. An install trial on Windows 10 passed, against a stand-in server. All PCs (S13) and One PC's health (S14) are within 2% of the prototype at 1,280 px, light and dark. What only a real PC can prove is listed below. |
 | M2 PC set-up, people and the notice | Unfinished: the site's part is built, the Windows program's is not | Who uses each PC and when, Windows accounts, hardware, and the record of who confirmed the notice. All PCs and One PC show them, and an Admin sets PCs up there. The program's part (the notice, new accounts, hardware) is waiting for a review and a real PC. |
 | M3 Activity: worked, idle, apps and sites | Unfinished: the site's part is built, the Windows program's is not | Minutes, apps and websites, productivity lists and the daily summaries, tested with made-up device data. People (S05) and One person's day (S06) are within 2% of the prototype at 1,280 px, light and dark. Test 2 (overnight work counts on the day its shift started) waits for shifts in M11; until then a day runs from midnight to midnight, as 06-build-plan.md section 7 allows. |
-| M8 Console sign-in and customers | Built, waiting for release | The console opens at its own address only: sign-in in three steps, set-up of a Product Admin, customers, plans, renewals, invoices and payments, prices, usage, activity and backup codes. Changes ask for the second step again. A customer can be locked, and its people then see the locked page (S78), which is within 2% of the prototype at 1,280 px, light and dark. All of it is tested with a made-up Product Admin. |
+| M8 Console sign-in and customers | Done | The console opens at its own address only: sign-in in three steps, set-up of a Product Admin, customers, plans, renewals, invoices and payments, prices, usage, activity and backup codes. Changes ask for the second step again. A customer can be locked, and its people then see the locked page (S78), which is within 2% of the prototype at 1,280 px, light and dark. All of it is tested with a made-up Product Admin. |
+| M9 Seats, lock, banners, support access, updates | Done | Seat requests from Subscription (S51), All PCs and One PC, answered in the console. A PC beyond the paid seats waits and records nothing. Reminders for an unpaid invoice, the lock after 7 days and the end of recording 15 days later run by themselves. Banners, support access for 24 hours (S68) and staged updates are built, with their console pages. The screens are within 2% of the prototype at 1,280 px, light and dark; on a phone each part without a button is. The Windows program doesn't install updates yet, and screenshots and recordings don't exist yet, so support has nothing to open. |
 
 ## Stand-ins
 
@@ -24,6 +25,8 @@ Outside services or keys that are missing. Each is built and tested against a st
 |---|---|---|
 | `ZOHO_CPAAS_EMAIL_KEY`, `EMAIL_API_URL`, `EMAIL_FROM` | The tests send to a stand-in. On the live site no code arrives until these exist | M0.4: invitations and codes. M0.5: emailed second steps and hand-over codes. Until then a second step needs an authenticator app |
 | The same email keys, for the console | The tests send the console's code to a stand-in. On the live site its last sign-in step can't be passed until the keys exist, and nothing takes its place | M8: signing in to the console |
+| The same email keys, for seats, invoices and updates | The tests send to a stand-in. On the live site these emails wait. One that is 2 days old by the time the keys exist is dropped | M9: seat requests, invoice reminders, the lock and stopped updates |
+| The part of the Windows program that gets and installs an update | Tests answer as PCs would. The agreed message is in device-messages.md | M9: staged updates |
 | A real Product Admin | A made-up one, in the tests only. The owner sets up their own from a private link | M8: using the console |
 | `SEND_EMAIL_HOOK_SECRET` | Not needed: DayDesk sends every code itself | None |
 | `SMS_PROVIDER_API_KEY` | SMS stays off | Later |
@@ -51,6 +54,9 @@ Outside services or keys that are missing. Each is built and tested against a st
 - M3: a private browser window shows its app, and its site if Windows allows it, without a title.
 - M3: a figure on the site matches an hour that a person timed by hand, and arrives within 5 minutes.
 - M3: work done without internet arrives when it is back.
+- M9: a PC set up beyond the paid seats records nothing, and starts within a minute of a seat becoming free.
+- M9: a PC that is told to update gets the file, checks its fingerprint, installs it and reports the new version within 10 minutes. This part of the program isn't built yet.
+- M9: a program whose file has the wrong fingerprint isn't installed.
 
 ## Needed before the pilot
 

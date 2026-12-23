@@ -45,6 +45,14 @@ async function joinPc(request: APIRequestContext, customer: string, pcName: stri
   };
 }
 
+/** A PC records nothing without a paid seat. */
+const payFor = (customer: string, pcs: number) =>
+  sql(
+    `insert into public.subscriptions (entity_id, plan, pc_seats, work_seats, price, pc_price, work_price, currency, term_start,
+       term_end) values ($1, 'both', $2, 5, 'custom', 450, 90, 'INR', '2026-12-01', '2027-11-30')`,
+    [customer, pcs],
+  );
+
 /** The customer's PC as it is once an Admin has given it to a person. */
 const setUpFor = (customer: string, person: string) =>
   sql(
@@ -152,6 +160,7 @@ test("a role without monitoring opens no PC, whatever else it may do", async ({ 
 test("PCs that are set up stand under their location with their person, however many there are", async ({ page }) => {
   const customer = await newCustomer();
   const owner = await customer.add("super_admin", { firstName: "Meera" });
+  await payFor(customer.id, 1002);
   await sql(
     `with place as (
        insert into public.locations (entity_id, name, short_name) values ($1, 'Branch', 'BR') returning id
@@ -209,6 +218,7 @@ test("an Admin sets a new PC up for a person, and then for several", async ({ pa
   const customer = await newCustomer();
   const admin = await customer.add("admin", { firstName: "Meera" });
   await customer.add("employee", { firstName: "Karthik" });
+  await payFor(customer.id, 1);
   const pc = await joinPc(request, customer.id, "SALES-01");
   await pc.checkIn();
   await signIn(page, admin.username);
@@ -273,6 +283,7 @@ test("on an employee's own PC the other Windows accounts are forgotten", async (
   const owner = await customer.add("super_admin");
   const employee = await customer.add("employee", { firstName: "Neha" });
   await sql("update public.users set is_monitored = false where id = $1", [employee.id]);
+  await payFor(customer.id, 1);
   const pc = await joinPc(request, customer.id, "NEHA-LAPTOP");
   await setUpFor(customer.id, owner.id);
   await pc.checkIn(0, "NEHA-LAPTOP\\family");

@@ -31,8 +31,17 @@ import {
 } from "./pc";
 import { MatchButton, SetUpButton, SetUpNowButton } from "./set-up";
 
-/** One PC: its set-up, how it is doing now, its hardware and its Windows accounts. `choices` is for those who may edit. */
-export function OnePc({ pc, when, choices }: { pc: PcPage; when: When; choices?: Choices | null }) {
+type Props = {
+  pc: PcPage;
+  when: When;
+  /** For those who may edit the set-up. */
+  choices?: Choices | null;
+  /** The Super Admin's button for a PC without a seat. */
+  requestSeats?: ReactNode;
+};
+
+/** One PC: its set-up, how it is doing now, its hardware and its Windows accounts. */
+export function OnePc({ pc, when, choices, requestSeats }: Props) {
   const terms = useTerms();
   const [kind, words] = stateOf(pc, when);
   const status = <Badge kind={kind}>{words}</Badge>;
@@ -66,7 +75,7 @@ export function OnePc({ pc, when, choices }: { pc: PcPage; when: When; choices?:
       />
       <div className="stack">
         {pc.seat === "waiting" && (
-          <Banner icon="warning">
+          <Banner icon="warning" action={requestSeats}>
             <b>Waiting for seat.</b> Installed beyond paid seats; this PC captures nothing until a seat is free.
           </Banner>
         )}
