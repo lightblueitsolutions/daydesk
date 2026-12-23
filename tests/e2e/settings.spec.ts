@@ -49,6 +49,7 @@ test.describe("Settings", () => {
       "Teams",
       "Productivity Profiles",
       "Fields, Task Types and Skills",
+      "Rates and Currencies",
       "Company Defaults",
       "Security and Sign-in",
       "Capture Settings",
@@ -81,7 +82,7 @@ test.describe("Settings", () => {
       "Capture Settings",
       "Shifts and Breaks",
     ]);
-    for (const closed of ["/set-org", "/set-roles", "/set-terms", "/set-company", "/set-security"]) {
+    for (const closed of ["/set-org", "/set-roles", "/set-terms", "/set-company", "/set-security", "/work-rates"]) {
       await page.goto(closed);
       await expect(page).toHaveURL("/set-home");
     }
