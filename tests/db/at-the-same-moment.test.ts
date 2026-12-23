@@ -32,14 +32,14 @@ async function together(work: (one: Query, two: Query, waits: () => Promise<unkn
 }
 
 /** Signs someone of Demo Exports in, for one transaction. */
-async function signedIn(query: Query, base = "super_admin") {
+async function signedIn(query: Query, base = "super_admin", place = 0) {
   const signIn = randomUUID();
   await query("insert into auth.users (id, email) values ($1, $2)", [signIn, `${signIn}@sign-in.example`]);
   await query("insert into auth.sessions (id, user_id) values ($1, $1)", [signIn]);
   const [owner] = await query(
     `select u.id from public.users u join public.roles r on r.id = u.role_id
-     where u.entity_id = ${demo} and r.base = $1 and u.has_work_login limit 1`,
-    [base],
+     where u.entity_id = ${demo} and r.base = $1 and u.has_work_login order by u.user_number offset $2 limit 1`,
+    [base, place],
   );
   await query("update public.user_logins set auth_user_id = $1 where user_id = $2", [signIn, owner!.id]);
   await query(
@@ -291,7 +291,7 @@ describe("the task timer", () => {
       const [person] = await pool
         .query(
           `select u.id from public.users u join public.roles r on r.id = u.role_id
-           where u.entity_id = ${demo} and r.base = 'employee' and u.has_work_login order by u.user_number limit 1`,
+           where u.entity_id = ${demo} and r.base = 'employee' and u.has_work_login and app.sees_own_activity(u) order by u.user_number limit 1`,
         )
         .then(({ rows }) => rows as { id: string }[]);
       const [login] = (await pool.query("select auth_user_id from public.user_logins where user_id = $1", [person!.id]))
@@ -362,6 +362,31 @@ describe("the task timer", () => {
     });
   });
 
+  it("two who confirm the same untagged time at once make it one time", async () => {
+    await twoTabs(async (one, two, waits, { person, tasks }) => {
+      const from = "date_trunc('hour', now()) - interval '26 hours'";
+      const minutes = `pc_id = ${pcNamed("PC-029")} and person_id = $1 and minute_at between ${from} and ${from} + interval '9 minutes'`;
+      await pool.query(
+        `insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state, keys)
+         select p.entity_id, p.id, $1, p.location_id, p.area_id, ${from} + m * interval '1 minute', 'active', 20
+         from public.pcs p, generate_series(0, 9) m where p.id = ${pcNamed("PC-029")}`,
+        [person],
+      );
+      try {
+        const confirm = `select public.untagged_confirm($1, ${from}, ${from} + interval '10 minutes', $2)`;
+        await two(confirm, [person, tasks[1]]);
+        const first = one(confirm, [person, tasks[0]]).catch((error: Error) => error.message);
+        await waits();
+        await two("commit");
+        expect(await first).toBe("changed");
+        const { rows } = await pool.query("select task_id from public.timer_entries where task_id = any ($1)", [tasks]);
+        expect(rows).toEqual([{ task_id: tasks[1] }]);
+      } finally {
+        await pool.query(`delete from public.activity_minutes where ${minutes}`, [person]);
+      }
+    });
+  });
+
   it("someone who is deactivated while they press Start has no timer afterwards", async () => {
     await twoTabs(async (one, two, waits, { person, tasks }) => {
       // As user_deactivate does it: the person is held first, then changed.
@@ -381,5 +406,46 @@ describe("the task timer", () => {
         await pool.query("update public.users set status = 'active' where id = $1", [person]);
       }
     });
+  });
+});
+
+describe("a timesheet", () => {
+  it("that two approvers decide about at once is decided once", async () => {
+    const id = randomUUID();
+    await pool.query(
+      `insert into public.timesheets (id, entity_id, person_id, week_start, state, submitted_at)
+       select $1, ${demo}, u.id, '2025-01-06', 'submitted', now() from public.users u join public.roles r on r.id = u.role_id
+       where u.entity_id = ${demo} and r.base = 'employee' order by u.user_number limit 1`,
+      [id],
+    );
+    // Any Manager may decide, for as long as this test runs.
+    const approver = (kind: string) =>
+      pool.query(
+        `update public.approver_settings set kind = $1
+         where role_id = (select id from public.roles where entity_id = ${demo} and name = 'Employee')`,
+        [kind],
+      );
+    try {
+      await approver("manager");
+      await together(async (one, two, waits) => {
+        const [first, second] = [await signedIn(one, "manager"), await signedIn(two, "manager", 1)];
+        const decide = "select public.timesheet_decide(array[$1::uuid], $2, $3)";
+        await as(two, second, () => two(decide, [id, false, "Friday is missing"]));
+        const late = as(one, first, () => one(decide, [id, true, ""])).catch((error: Error) => error.message);
+        await waits();
+        await two("commit");
+        expect(await late).toBe("changed");
+        await one("rollback");
+        const { rows } = await pool.query("select state from public.timesheets where id = $1", [id]);
+        expect(rows).toEqual([{ state: "returned" }]);
+        // What the second one's sign-in left behind.
+        await pool.query("update public.user_logins set auth_user_id = null where auth_user_id = $1", [second]);
+        await pool.query("delete from public.sessions where auth_session_id = $1", [second]);
+        await pool.query("delete from auth.users where id = $1", [second]);
+      });
+    } finally {
+      await approver("reporting_manager");
+      await pool.query("delete from public.timesheets where id = $1", [id]);
+    }
   });
 });

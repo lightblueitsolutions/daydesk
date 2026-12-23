@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 export type Column<Row> = {
   /** Also the label beside the value when the row becomes a card on a phone. Empty for a column of buttons. */
   head: string;
+  /** What a column without a head holds, for people who listen to the page. */
+  about?: string;
   cell: (row: Row) => ReactNode;
   number?: boolean;
   wrap?: boolean;
@@ -28,7 +30,7 @@ export function Table<Row>(props: {
           <tr>
             {props.columns.map((column) => (
               <th key={column.head} scope="col" className={column.number ? "r" : undefined}>
-                {column.head || <span className="sr">Actions</span>}
+                {column.head || <span className="sr">{column.about ?? "Actions"}</span>}
               </th>
             ))}
           </tr>

@@ -21,6 +21,15 @@ import type {
   TemplatesPage,
 } from "@/modules/work/setup";
 import type { CheckLine, ChecksPage } from "@/modules/work/checks";
+import type {
+  EstimatesPage,
+  ReportsPage,
+  Sheet,
+  SheetLine,
+  SheetsPage,
+  UntaggedLine,
+  UntaggedPage,
+} from "@/modules/work/reconcile";
 import type { TimeLine, TimerNow } from "@/modules/work/timer";
 import { daysAfter } from "@/modules/activity/day";
 import made from "./work.json";
@@ -101,6 +110,7 @@ const ran = (from: string, to: string, minutes: number, more: Partial<TimeLine> 
   stop_reason: "stopped",
   edit_reason: null,
   edited_by: null,
+  confirmed_by: null,
   may_edit: true,
   ...more,
 });
@@ -443,3 +453,232 @@ export const nothingFound: SearchResults = {
   pcs: { found: 0, listed: [] },
   tasks: { found: 0, listed: [] },
 };
+
+const share = (one: { logged_min: number; estimate_min: number }) => one.logged_min / one.estimate_min;
+const compared = made.tasks
+  .filter((one) => one.logged_min > 0)
+  .sort((one, other) => share(other) - share(one))
+  .map(({ code, title, assignee, estimate_min, logged_min }) => ({
+    code,
+    title,
+    assignee,
+    estimate_min,
+    actual_min: logged_min,
+  }));
+export const demoEstimates: EstimatesPage = {
+  over_percent: 10,
+  found: compared.length,
+  tasks: compared,
+  projects: [],
+};
+export const noEstimates: EstimatesPage = { over_percent: 10, found: 0, tasks: [], projects: [] };
+/** What the prototype doesn't have: tasks without an estimate, and the sums of projects. */
+export const oddEstimates: EstimatesPage = {
+  over_percent: 10,
+  found: 120,
+  tasks: [
+    ...compared.slice(0, 3),
+    { ...compared[4]!, estimate_min: 90, actual_min: 97 },
+    { ...compared[5]!, estimate_min: null, assignee: null },
+  ],
+  projects: [
+    {
+      code: "P001",
+      name: "Container booking — Dubai order",
+      tasks: 6,
+      without: 2,
+      estimate_min: 1800,
+      actual_min: 2100,
+    },
+    { code: "P004", name: "Trade fair catalogue 2027", tasks: 9, without: 0, estimate_min: 4200, actual_min: 1995 },
+    { code: "P006", name: "Mumbai key accounts — Q1 plan", tasks: 0, without: 3, estimate_min: null, actual_min: null },
+  ],
+};
+
+/** Worked time without a timer, on 21 December in India. */
+const worked = (
+  who: string,
+  [from, to]: [string, string],
+  minutes: number,
+  app: [string, string | null],
+  code: string,
+): UntaggedLine => ({
+  person_id: who,
+  who,
+  is_mine: false,
+  from: `2026-12-21T${from}:00+05:30`,
+  to: `2026-12-21T${to}:00+05:30`,
+  minutes,
+  apps: [{ name: app[0], detail: app[1] }],
+  guess: { id: code, code, title: made.tasks.find((one) => one.code === code)!.title },
+  may_confirm: true,
+});
+const untagged = [
+  worked("Karthik Iyer", ["12:10", "12:48"], 38, ["Microsoft Excel", "Price list Jan 2027.xlsx"], "P001-TSK-004"),
+  worked(
+    "Meera Pillai",
+    ["16:30", "17:05"],
+    35,
+    ["Microsoft Outlook", "Enquiry from Gulf Harbour Foods"],
+    "P001-TSK-007",
+  ),
+  worked("Reshma Krishnan", ["15:15", "15:40"], 25, ["gst.gov.in", null], "P003-TSK-003"),
+];
+export const demoUntagged: UntaggedPage = { found: 3, is_own: false, lines: untagged };
+export const noUntagged: UntaggedPage = { found: 0, is_own: false, lines: [] };
+/** As an Employee sees their own: no apps, and one time that no task fits. */
+export const myUntagged: UntaggedPage = {
+  found: 1,
+  is_own: true,
+  lines: untagged.slice(0, 2).map((line, place) => ({
+    ...line,
+    who: "Karthik Iyer",
+    is_mine: true,
+    apps: null,
+    guess: place ? null : line.guess,
+  })),
+};
+
+const demoWeek = "2026-12-14";
+const sheetLines = made.sheets.map((sheet) => ({
+  ...sheet,
+  id: sheet.who,
+  person_id: sheet.who,
+  note: null,
+  may_decide: sheet.state === "submitted",
+})) as SheetLine[];
+const waiting = sheetLines.filter((line) => line.may_decide).map((line) => line.id!);
+export const demoSheets: SheetsPage = {
+  found: sheetLines.length,
+  waiting: waiting.length,
+  waiting_ids: waiting,
+  elsewhere: [],
+  may_decide: true,
+  lines: sheetLines,
+};
+export const noSheets: SheetsPage = {
+  found: 0,
+  waiting: 0,
+  waiting_ids: [],
+  elsewhere: [],
+  may_decide: true,
+  lines: [],
+};
+/** As someone sees them who may only look. */
+export const seenSheets: SheetsPage = {
+  ...demoSheets,
+  waiting: 0,
+  waiting_ids: [],
+  elsewhere: [],
+  may_decide: false,
+  lines: sheetLines.slice(0, 8).map((line, place) => ({
+    ...line,
+    may_decide: false,
+    ...(place === 2 && { state: "returned", note: "Saturday hours missing task notes" }), // words-ok: made-up note
+    ...(place === 4 && { approver: null }),
+  })),
+};
+const mySheet = (minutes: number[], more: Partial<Sheet> = {}): Sheet => ({
+  id: "mine",
+  week: demoWeek,
+  who: "Neha Bhat",
+  state: "submitted",
+  note: null,
+  with_activity: true,
+  may_change: false,
+  may_decide: false,
+  decided_by: null,
+  approvers: ["Rahul Varma"],
+  days: minutes.map((confirmed, place) => ({
+    day: daysAfter(demoWeek, place),
+    activity_min: confirmed ? confirmed + 20 : null,
+    task_min: confirmed && confirmed - 35,
+    added_min: 0,
+    confirmed_min: confirmed,
+    note: null,
+    is_typed: false,
+  })),
+  ...more,
+});
+const usualWeek = [480, 396, 432, 492, 306, 0, 0];
+export const demoSheet = mySheet(usualWeek);
+/** Someone whose time comes from timers and from what they add. */
+export const handSheet = mySheet(usualWeek, {
+  id: null,
+  state: "draft",
+  with_activity: false,
+  may_change: true,
+  days: demoSheet.days.map((day, place) => ({
+    ...day,
+    activity_min: null,
+    added_min: day.confirmed_min && 35,
+    is_typed: place < 6,
+    note: place === 5 ? "Leave: a wedding in the family, agreed with Rahul on Monday" : null,
+  })),
+});
+export const returnedSheet = mySheet(usualWeek, {
+  state: "returned",
+  note: "Saturday hours missing task notes", // words-ok: made-up note
+  may_change: true,
+  approvers: ["Rahul Varma", "Divya Nair"],
+});
+export const sheetToDecide = { ...demoSheet, may_decide: true };
+
+const reportsPage = (more: Partial<ReportsPage>): ReportsPage => ({
+  self: true,
+  day: true,
+  today: demoChoices.today,
+  may_write: true,
+  has_manager: true,
+  mine: {
+    day: demoChoices.today,
+    at: `${demoChoices.today}T10:00:00+05:30`,
+    finished: "Booked 2 reefer containers; PI-2291 sent for review.",
+    blocked: null,
+    plan: "Confirm stuffing date with the warehouse.",
+  },
+  past: [],
+  found: 0,
+  team: null,
+  ...more,
+});
+const reportOf = (who: string, minute: number) => ({
+  id: who,
+  who,
+  day: "2026-12-21",
+  at: `2026-12-21T18:${minute}:00+05:30`,
+  finished: "Finished 3 tasks · no blockers", // words-ok: what someone wrote
+  blocked: null,
+  plan: null,
+});
+const teamReports = [
+  reportOf("Divya Nair", 28),
+  reportOf("Rahul Varma", 25),
+  reportOf("Sneha Kurian", 22),
+  reportOf("Thomas Mathew", 29),
+  reportOf("Faizal Rahman", 26),
+  reportOf("Priya Deshpande", 23),
+];
+export const demoReports = reportsPage({ found: teamReports.length, team: teamReports });
+export const myReports = reportsPage({
+  past: [{ day: "2026-12-21", at: "2026-12-21T18:24:00+05:30", finished: null, blocked: null, plan: null }],
+});
+/** Everything a report can hold, and people who sent none. */
+export const fullReports = reportsPage({
+  day: false,
+  found: 120,
+  past: [
+    {
+      day: "2026-12-21",
+      at: "2026-12-21T18:24:00+05:30",
+      finished: "Sent the price list.\nCalled the forwarder twice.",
+      blocked: "The forwarder doesn't answer.",
+      plan: "Go there in person.",
+    },
+  ],
+  team: [
+    { ...teamReports[0]!, blocked: "Waiting for the bank's letter of credit", plan: "Call the bank at 10" },
+    { id: "none", who: "Sneha Kurian" },
+  ],
+});
+export const noReports = reportsPage({ mine: null, team: [] });

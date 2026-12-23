@@ -110,12 +110,11 @@ const looks: Record<string, Look> = {
     parts: { title: ".page-head", tabs: "main .tabs", heading: "main .card .ch", heads: "main thead" },
     popups: ["Import", "New team list"],
   },
-  // The self-report and the end-of-day report come with M25, clipboard and location with M14.
+  // Clipboard and location come with M14.
   "set-company": {
     change: (prototype) =>
       prototype.evaluate(() => {
-        const [, timers, , capture] = document.querySelectorAll("main .grid > .card");
-        for (const later of [...timers!.querySelectorAll(".setrow")].slice(2)) later.remove();
+        const [, , , capture] = document.querySelectorAll("main .grid > .card");
         for (const later of [...capture!.querySelectorAll(".setrow")].slice(0, 2)) later.remove();
         capture!.querySelector(".tag")?.remove();
       }),

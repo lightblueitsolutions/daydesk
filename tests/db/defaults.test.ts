@@ -132,6 +132,8 @@ describe("Company Defaults", () => {
         check_on: true,
         check_long: 10,
         check_short: 2,
+        self_report: true,
+        day_report: true,
       });
     });
   });
@@ -154,6 +156,8 @@ describe("Company Defaults", () => {
         check_on: true,
         check_long: 10,
         check_short: 2,
+        self_report: true,
+        day_report: true,
       });
       const entries = await query(
         "select before_after from public.audit_log where entity_id = $1 and target_kind = 'company'",

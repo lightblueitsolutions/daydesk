@@ -2,7 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 import * as Sentry from "@sentry/nextjs";
-import { asPerson, run, sessionEnded } from "@/lib/database/clients";
+import { asPerson, refusedWith, run, sessionEnded } from "@/lib/database/clients";
 import { within } from "@/lib/within";
 import { getMe } from "@/modules/me/data";
 import {
@@ -20,6 +20,14 @@ import {
   type WorkMenu,
 } from "./work";
 import type { ChecksPage, Shown } from "./checks";
+import {
+  peopleAtOnce,
+  type EstimatesPage,
+  type ReportsPage,
+  type Sheet,
+  type SheetsPage,
+  type UntaggedPage,
+} from "./reconcile";
 import type { TimerNow } from "./timer";
 import type { ArchivePage, FieldsPage, OrgPerson, RecurringPage, TemplatesPage } from "./setup";
 
@@ -87,3 +95,32 @@ export const getChecks = async (asked: { day: string; show: Shown; page: number;
     page: asked.page,
     per_page: asked.size ?? onAPage,
   });
+
+export const getEstimates = async (page: number) =>
+  run<EstimatesPage>(await asPerson(), "estimates_page", { page, per_page: onAPage });
+
+/** Worked time without a timer on one day. */
+export const getUntagged = async (asked: { day: string; page: number }) =>
+  run<UntaggedPage>(await asPerson(), "untagged_page", { on_day: asked.day, page: asked.page, per_page: peopleAtOnce });
+
+/** One week of the person who asks, or of someone else. Nothing for those who have no timesheet, or none that the
+ * person may read. */
+export const getSheet = async (week: string, person?: string) =>
+  run<Sheet | null>(await asPerson(), "timesheet_page", { week, person_id: person ?? null }).catch((error) => {
+    if (refusedWith(error, "not_found")) return null;
+    throw error;
+  });
+
+/** The timesheets of others. Nothing for an Employee, who has only their own. */
+export const getSheets = async (asked: { week: string; page: number; size?: number }) =>
+  run<SheetsPage>(await asPerson(), "timesheets_page", {
+    week: asked.week,
+    page: asked.page,
+    per_page: asked.size ?? onAPage,
+  }).catch((error) => {
+    if (refusedWith(error, "not_yours")) return undefined;
+    throw error;
+  });
+
+export const getReports = async (asked: { day: string; page: number }) =>
+  run<ReportsPage>(await asPerson(), "reports_page", { on_day: asked.day, page: asked.page, per_page: onAPage });

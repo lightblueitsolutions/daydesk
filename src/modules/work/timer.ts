@@ -31,6 +31,8 @@ export type TimeLine = {
   stop_reason: string | null;
   edit_reason: string | null;
   edited_by: string | null;
+  /** Who said that this time without a timer belongs here. */
+  confirmed_by: string | null;
   may_edit: boolean;
 };
 export type StoppedTime = Pick<TimeLine, "id" | "who" | "minutes"> & { at: string; hours: number; is_mine: boolean };

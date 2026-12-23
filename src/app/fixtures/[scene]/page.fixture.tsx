@@ -35,6 +35,23 @@ import {
   demoProjects,
   allChecks,
   demoChecks,
+  demoEstimates,
+  demoReports,
+  demoSheet,
+  demoSheets,
+  demoUntagged,
+  fullReports,
+  handSheet,
+  myReports,
+  myUntagged,
+  noEstimates,
+  noReports,
+  noSheets,
+  noUntagged,
+  oddEstimates,
+  returnedSheet,
+  seenSheets,
+  sheetToDecide,
   demoTask,
   noChecks,
   noLists,
@@ -64,8 +81,13 @@ import { RecurringHead, RecurringList } from "@/modules/work/recurring";
 import type { RecurringPage, TemplatesPage } from "@/modules/work/setup";
 import { TemplateList, TemplatesHead } from "@/modules/work/templates";
 import { ProjectList, ProjectsHead } from "@/modules/work/projects";
-import { Checks, ChecksHead, NotForEmployees } from "@/modules/work/checks-page";
+import { Checks, ChecksHead } from "@/modules/work/checks-page";
 import type { ChecksPage, Shown } from "@/modules/work/checks";
+import { Estimates, EstimatesHead } from "@/modules/work/estimates";
+import type { EstimatesPage, ReportsPage, Sheet, SheetsPage, SheetTab, UntaggedPage } from "@/modules/work/reconcile";
+import { Reports, ReportsHead } from "@/modules/work/reports";
+import { OneSheet, Timesheets, TimesheetsHead } from "@/modules/work/timesheets";
+import { Untagged, UntaggedHead } from "@/modules/work/untagged";
 import { OneTask } from "@/modules/work/task";
 import { AllTasksHead } from "@/modules/work/tasks";
 import { Home, HomeHead } from "@/modules/work/home";
@@ -451,6 +473,52 @@ const checksOf = (found: ChecksPage | undefined, show: Shown = "open", state?: R
     </>,
   );
 };
+const estimatesOf = (list: EstimatesPage | undefined, state?: ReactNode) =>
+  workPage(
+    "Estimated vs actual",
+    "/work-estimates",
+    <>
+      <EstimatesHead />
+      {state ?? (list && <Estimates list={list} page={1} />)}
+    </>,
+  );
+const untaggedOf = (list: UntaggedPage | undefined, state?: ReactNode) =>
+  workPage(
+    "Untagged time",
+    "/work-untagged",
+    <>
+      <UntaggedHead look={{ ...demoDay, page: 1 }} />
+      {state ?? (list && <Untagged look={{ ...demoDay, page: 1 }} list={list} timeZone="Asia/Kolkata" />)}
+    </>,
+  );
+type SheetScene = { mine?: Sheet; list?: SheetsPage; tab?: SheetTab; one?: Sheet; state?: ReactNode };
+const sheetsOf = ({ mine, list, tab = "approve", one, state }: SheetScene) => {
+  const look = { week: "2026-12-14", today: demoDay.today, tab, page: 1 };
+  return workPage(
+    "Timesheets",
+    "/work-timesheets",
+    <>
+      <TimesheetsHead look={look} measured={mine?.with_activity ?? true} file={!state} />
+      {state ??
+        (one ? (
+          <OneSheet sheet={one} today={look.today} whose />
+        ) : (
+          <Timesheets look={look} mine={mine ?? null} list={list} />
+        ))}
+    </>,
+  );
+};
+const reportsOf = (list: ReportsPage | undefined, state?: ReactNode) => {
+  const look = { ...demoDay, page: 1 };
+  return workPage(
+    "Daily report",
+    "/work-eod",
+    <>
+      <ReportsHead look={look} asks={list} />
+      {state ?? (list && <Reports look={look} list={list} timeZone="Asia/Kolkata" />)}
+    </>,
+  );
+};
 const templates = (list?: TemplatesPage, state?: ReactNode) =>
   workPage(
     "Templates",
@@ -736,7 +804,31 @@ const scenes: Record<string, Scene> = {
   "checks-no-list": checksOf(noLists),
   "checks-no-pc": checksOf({ ...noChecks, has_pcs: false }),
   "checks-error": checksOf(undefined, "open", <FailedState />),
-  "checks-closed": workPage("Task vs activity", "/work-check", <NotForEmployees />),
+  timesheets: sheetsOf({ list: demoSheets }),
+  "timesheets-loading": sheetsOf({ state: <LoadingState /> }),
+  "timesheets-empty": sheetsOf({ list: noSheets }),
+  "timesheets-error": sheetsOf({ state: <FailedState /> }),
+  "timesheets-mine": sheetsOf({ mine: demoSheet, tab: "mine" }),
+  "timesheets-draft": sheetsOf({ mine: handSheet, tab: "mine" }),
+  "timesheets-returned": sheetsOf({ mine: returnedSheet, list: demoSheets, tab: "mine" }),
+  "timesheets-seen": sheetsOf({ list: seenSheets }),
+  "timesheets-one": sheetsOf({ one: sheetToDecide }),
+  reports: reportsOf(demoReports),
+  "reports-loading": reportsOf(undefined, <LoadingState />),
+  "reports-empty": reportsOf(noReports),
+  "reports-error": reportsOf(undefined, <FailedState />),
+  "reports-mine": reportsOf(myReports),
+  "reports-full": reportsOf(fullReports),
+  untagged: untaggedOf(demoUntagged),
+  "untagged-loading": untaggedOf(undefined, <LoadingState />),
+  "untagged-empty": untaggedOf(noUntagged),
+  "untagged-error": untaggedOf(undefined, <FailedState />),
+  "untagged-mine": untaggedOf(myUntagged),
+  estimates: estimatesOf(demoEstimates),
+  "estimates-loading": estimatesOf(undefined, <LoadingState />),
+  "estimates-empty": estimatesOf(noEstimates),
+  "estimates-error": estimatesOf(undefined, <FailedState />),
+  "estimates-odd": estimatesOf(oddEstimates),
   recurring: recurring(demoRecurring),
   "recurring-loading": recurring(undefined, <LoadingState />),
   "recurring-empty": recurring(noRecurring),
