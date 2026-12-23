@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { duration, grouped } from "@/lib/formats";
 import { ownershipWords, stateOf, usedAs, type When } from "@/modules/pcs/pc";
+import { shotsAddress } from "@/modules/screenshots/shots";
 import { useTerms } from "@/modules/words/context";
+import { ButtonLink } from "@/ui/button";
 import { Figures } from "@/ui/figures";
 import { Icon } from "@/ui/icon";
 import { Badge, Neutral, type Mark } from "@/ui/marks";
@@ -31,7 +33,8 @@ import { Axis, DayBar, HourColumns, Legend, PcBar } from "./timeline";
 const looks: Partial<Record<Day["apps"][number]["verdict"], Mark>> = { productive: "success", unproductive: "danger" };
 
 /** One person's day. `today` is the reader's own date, and the times are those of the person's location. */
-export function PersonDay({ person, day, today, when }: { person: Day; day: string; today: string; when: When }) {
+export function PersonDay(props: { person: Day; day: string; today: string; when: When; opensShots?: boolean }) {
+  const { person, day, today, when } = props;
   const { team } = useTerms();
   const figures = known(person.day);
   const theirToday = dateIn(person.time_zone, new Date(when.now));
@@ -58,7 +61,16 @@ export function PersonDay({ person, day, today, when }: { person: Day; day: stri
         description={`${person.location} › ${person.area} · ${team.Many}: ${person.teams.join(", ") || "—"} · ${
           modeWords[person.mode]
         } mode${person.own_mode ? " (changed for this person)" : " (from role)"}`}
-        actions={<DayPicker day={day} today={today} />}
+        actions={
+          <>
+            <DayPicker day={day} today={today} />
+            {props.opensShots && (
+              <ButtonLink icon="capture" href={shotsAddress(person.number, day)}>
+                Screenshots
+              </ButtonLink>
+            )}
+          </>
+        }
       />
       <div className="stack">
         <Figures

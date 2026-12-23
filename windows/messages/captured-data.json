@@ -1,5 +1,5 @@
 {
-  "about": "What the Windows program sends and is told once a PC is set up (M2 and M3). The site's tests send these messages to the real addresses. docs/device-messages.md explains each part. All values are made up.",
+  "about": "What the Windows program sends and is told once a PC is set up (M2, M3 and M5). The site's tests send these messages to the real addresses. docs/device-messages.md explains each part. All values are made up.",
   "checkIn": {
     "request": {
       "settingsVersion": 1,
@@ -76,5 +76,30 @@
     },
     "replyWhenAllIsKept": { "refused": [] },
     "replyWhenMinutesAreRefused": { "refused": [], "refusedMinutes": ["2026-12-01T06:10:00+00:00"] }
+  },
+  "uploadLink": {
+    "request": {
+      "id": "3d3c1b52-0f0a-4c39-9f1c-6a2f0e6d9a11",
+      "kind": "screenshot",
+      "at": "2026-12-22T06:10:30.5+00:00",
+      "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+      "screen": 1,
+      "bytes": 214300,
+      "smallBytes": 9120,
+      "blurred": false,
+      "reason": "schedule"
+    },
+    "reply": {
+      "done": false,
+      "type": "image/jpeg",
+      "picture": "https://files.example/a-link-for-5-minutes",
+      "small": "https://files.example/another-link-for-5-minutes"
+    },
+    "replyWhenItIsThere": { "done": true }
+  },
+  "mediaDone": {
+    "request": { "id": "3d3c1b52-0f0a-4c39-9f1c-6a2f0e6d9a11" },
+    "reply": { "saved": true },
+    "replyWhenGivenUp": { "saved": false }
   }
 }

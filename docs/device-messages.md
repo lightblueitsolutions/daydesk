@@ -1,6 +1,6 @@
 # What the Windows program and the site say to each other
 
-The program calls three addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a PC that is set up (M2 and M3).
+The program calls five addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a PC that is set up (M2, M3 and M5).
 
 Every call but the first carries the PC's own key: `Authorization: Bearer <device key>`.
 
@@ -108,3 +108,34 @@ Nothing is noted while the screen is locked or during Private time. The site dro
 ### A notice
 
 `id`, `account`, `version` (the `noticeVersion` that was shown) and `at` (when the person confirmed it).
+
+## `upload-link` and `media-done`, for each screenshot
+
+Pictures don't go through the site. For each one the program:
+
+1. asks `upload-link` for two links;
+2. sends the picture and its small copy straight to the file store, with a `PUT` each and the header `Content-Type: image/jpeg`. The links work for 5 minutes, and only for files of exactly the sizes that were named;
+3. says `media-done`. Only then does the screenshot exist on the site.
+
+After 1,500 links within an hour a PC gets no more for 10 minutes, and the answer is 429.
+
+| Part of `upload-link` | What it is |
+|---|---|
+| `id` | An id of its own, the same each time this picture is sent. All screens of one moment have different ids |
+| `kind` | `screenshot` |
+| `at` | When it was taken, in server time. Older than 10 days or in the future is refused |
+| `account` | The fingerprint of the account in use |
+| `screen` | The number of the screen, from 1 to 16. The main screen is 1 |
+| `bytes`, `smallBytes` | The exact sizes. At most 10,000,000 and 200,000 |
+| `blurred` | Whether the PC blurred it, because its settings say so. Both files are then blurred |
+| `reason` | `schedule`, `rule` or `on_demand` |
+
+Both files are JPEG. The picture has the screen's own size, and the small one is 360 pixels wide.
+
+**The reply** is `done: false` with `type`, `picture` and `small`, or only `done: true` when this picture is already there. Asking again gives links to the same places, so the program can go on where it stopped. What the last request said is what counts.
+
+`media-done` has only the `id`. `saved: false` means that the site gave up waiting, a day after the first link: start again with `upload-link`, and send both files again.
+
+**400** means that the site will never take this picture: the PC wasn't set up, the account or the person isn't monitored, it was Private time, or the settings of that moment had switched screenshots off or blur on for 2 minutes or more. Delete it from the PC. **403 from the file store** means that a link ended or a size was wrong: ask for new links. **503** from the site means that it has no file store for now: keep the picture and try later.
+
+No screenshot is taken while the screen is locked or during Private time. The site shows a locked screen from the minutes.

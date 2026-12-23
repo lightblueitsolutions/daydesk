@@ -44,7 +44,7 @@ export const openMedia = (
         body: html`<p>
             Support access is on until ${moment(media.ends_at)}. This opening is in the customer's audit trail.
           </p>
-          <p>There are no screenshots or recordings yet.</p>
+          <p>Screenshots and recordings can't be opened here yet.</p>
           <p><a href="/customers/${customer}">Back to ${media.customer}</a></p>`,
       });
     },
