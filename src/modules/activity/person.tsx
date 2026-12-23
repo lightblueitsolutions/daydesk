@@ -89,8 +89,12 @@ export function PersonDay(props: { person: Day; day: string; today: string; when
             {
               label: "Idle",
               mark: "warning",
-              value: figures ? duration(figures.idle) : "—",
-              note: figures && figures.break > 0 ? `incl. ${duration(figures.break)} break` : "",
+              value: figures && figures.idle !== null ? duration(figures.idle) : "—",
+              note: figures?.idle_discarded
+                ? "Discarded by your company"
+                : figures && figures.break > 0
+                  ? `incl. ${duration(figures.break)} break`
+                  : "",
             },
             {
               label: "Productive",

@@ -29,6 +29,8 @@ const looks: Record<string, Look> = {
           "set-users",
           "set-audit",
           "mon-capture",
+          "mon-profiles",
+          "set-company",
           "work-fields",
         ];
         for (const entry of document.querySelectorAll<HTMLAnchorElement>(".setitem"))
@@ -42,6 +44,7 @@ const looks: Record<string, Look> = {
           "mon-capture",
           "work-fields",
         ].map(about);
+        about("set-company")!.textContent = "Idle, rounding, manager reach, live view sound";
         company!.textContent = "Name, Organisation ID, GSTIN, sites and handover";
         places!.textContent = "Locations and the areas inside them";
         capture!.textContent = "How often screenshots are taken, at 4 levels";
@@ -87,9 +90,9 @@ const looks: Record<string, Look> = {
   "set-checklist": {
     change: (prototype) =>
       prototype.evaluate(() => {
-        const [, , , users, profile] = document.querySelectorAll(".check");
-        users!.querySelector(".sp")!.textContent = "Add users";
-        profile!.querySelector(".btn")!.remove();
+        // Demo Exports has its lists.
+        document.querySelector<HTMLElement>('[data-act="ck"][data-k="profile"]')!.click();
+        document.querySelectorAll(".check")[3]!.querySelector(".sp")!.textContent = "Add users";
       }),
     parts: { title: ".page-head", steps: "main .card" },
   },
@@ -100,6 +103,28 @@ const looks: Record<string, Look> = {
           when.textContent = when.textContent!.replace(/^(\d\d \w+) /, "$1 2026, ");
       }),
     parts: { title: ".page-head", filters: "main .stack > .row", entries: "main .card" },
+  },
+  // Team lists stand in the order of the alphabet, and names apart from their groups.
+  "mon-profiles": {
+    change: (prototype) =>
+      prototype.evaluate(() => {
+        const [, creative, accounts] = document.querySelectorAll("main .tabs button");
+        creative!.before(accounts!);
+      }),
+    parts: { title: ".page-head", tabs: "main .tabs", heading: "main .card .ch", heads: "main thead" },
+    popups: ["Import", "New team list"],
+  },
+  // Task timers and the task-vs-activity check come with M23 to M25, clipboard and location with M14.
+  "set-company": {
+    change: (prototype) =>
+      prototype.evaluate(() => {
+        const [, timers, check, capture] = document.querySelectorAll("main .grid > .card");
+        timers!.remove();
+        check!.remove();
+        for (const later of [...capture!.querySelectorAll(".setrow")].slice(0, 2)) later.remove();
+        capture!.querySelector(".tag")?.remove();
+      }),
+    parts: { title: ".page-head", panels: "main .grid" },
   },
   // A pop-up's look is the same everywhere. The example names nobody, the clipboard and location switches come with M14,
   // and a setting can be taken away.

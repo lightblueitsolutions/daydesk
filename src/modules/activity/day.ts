@@ -7,7 +7,9 @@ export type Figures = {
   first_at: string | null;
   last_at: string | null;
   worked: number;
-  idle: number;
+  /** Nothing on a day for which the company discards idle time. */
+  idle: number | null;
+  idle_discarded: boolean;
   /** A part of idle. */
   break: number;
   private: number;

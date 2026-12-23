@@ -598,6 +598,7 @@ describe("the scheduled jobs", () => {
         "summaries",
         "uninstalls",
         "usage",
+        "verdicts",
         "work_timers",
       ]);
     });

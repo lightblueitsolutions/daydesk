@@ -267,6 +267,10 @@ export async function createCustomer(query: Query, name: string, orgId: string):
   );
   // The same as without a row, so that it changes nothing for a test.
   await query(
+    "insert into public.time_rules (entity_id, set_at, discard_idle, rounding_minutes) values ($1, now() - interval '40 days', false, 0)",
+    [id],
+  );
+  await query(
     "insert into public.capture_settings (entity_id, level, pc_use, shot_minutes) values ($1, 'company', 'multi_user', 5)",
     [id],
   );

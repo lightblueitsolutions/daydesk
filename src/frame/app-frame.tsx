@@ -40,6 +40,12 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/set-roles": master("Role Master"),
   "/set-terms": master("Terminology Master"),
   "/set-teams": master("Teams"), // words-ok: menu label
+  "/mon-profiles": {
+    trail: ["Settings", "Master Settings", "Monitoring"],
+    title: "Productivity Profiles",
+    menu: "settings",
+  },
+  "/set-company": { trail: ["Settings", "Rule Settings", "General"], title: "Company Defaults", menu: "settings" },
   "/set-security": { trail: ["Settings", "Rule Settings", "General"], title: "Security and Sign-in", menu: "settings" },
   "/set-support": { trail: ["Settings", "Rule Settings", "General"], title: "Support Access", menu: "settings" },
   "/set-handover": {

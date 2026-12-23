@@ -27,6 +27,7 @@ function figures(of: Numbers | null): Figures | null {
     last_at: moment(last),
     worked,
     idle,
+    idle_discarded: false,
     break: pause,
     private: inPrivate,
     productive,
