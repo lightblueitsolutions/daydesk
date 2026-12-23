@@ -270,6 +270,16 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     "insert into public.time_rules (entity_id, set_at, discard_idle, rounding_minutes) values ($1, now() - interval '40 days', false, 0)",
     [id],
   );
+  await query("insert into public.break_policies (entity_id, set_at) values ($1, now() - interval '40 days')", [id]);
+  await query(
+    "insert into public.shifts (entity_id, team_id, name, starts, ends) values ($1, $2, 'Any time', '00:00', '23:59')",
+    [id, teams.sales],
+  );
+  // Nobody's lunch is at that place at night, so it finds no break.
+  await query(
+    "insert into public.lunch_windows (entity_id, location_id, from_minute, to_minute) values ($1, $2, 180, 185)",
+    [id, locations.head],
+  );
   await query(
     "insert into public.capture_settings (entity_id, level, pc_use, shot_minutes) values ($1, 'company', 'multi_user', 5)",
     [id],

@@ -31,6 +31,10 @@ const figures = (some: Partial<Figures>): Figures => ({
   typing: 0,
   clicks: 0,
   mouse: 0,
+  extra: 0,
+  late: null,
+  shift_from: null,
+  shift_to: null,
   ...some,
 });
 const today = "2026-12-22";

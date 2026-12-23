@@ -65,7 +65,7 @@ const groups: SettingsGroup[] = [
         href: "/set-teams",
         label: "Teams", // words-ok: menu label
         icon: "users",
-        about: ({ team }) => `The manager, people and places of each ${team.one}`,
+        about: ({ team }) => `Managers' ${team.many} and the shift each ${team.one} follows`,
         right: "masters.view",
       },
     ],
@@ -137,6 +137,13 @@ const groups: SettingsGroup[] = [
         icon: "capture",
         about: () => "How often screenshots are taken, at 4 levels",
         right: "capture.view",
+      },
+      {
+        href: "/mon-shifts",
+        label: "Shifts and Breaks",
+        icon: "clock",
+        about: () => "Working hours, grace time and break limits",
+        right: "rules.view",
       },
     ],
   },

@@ -222,7 +222,7 @@ Tables marked **M** are kept in **monthly slices** (partitions: one table stored
 | `alert_silences` | "Silence alerts for today" per location |
 | `productivity_groups`, `productivity_items` | Apps and sites marked productive, unproductive or neutral; company or team |
 | `capture_settings` | One row per level: company, location, role, person or PC |
-| `shifts`, `break_policies`, `targets` | Working hours, breaks, expected hours and task targets |
+| `shifts`, `break_policies`, `lunch_windows`, `targets` | Working hours, breaks, the learned lunch hour of each place, expected hours and task targets |
 | `anomaly_flags`, `risk_scores` | Items for a person to review. Nothing is deducted automatically |
 | `retention_settings` | How long each data type is kept |
 
@@ -612,7 +612,7 @@ Each one: checks the permission, checks the customer and scope, validates, saves
 | Sign-in | `password_reset_request`, `password_reset_finish`, `password_change`, `two_factor_start`, `two_factor_finish`, `backup_codes_create`, `sessions_end_mine`, `sessions_end_others` (Super Admin only), `auto_sign_out_save` (Super Admin only) |
 | Places | `location_save`, `location_deactivate`, `area_save`, `area_deactivate` |
 | PCs | `pc_assign`, `pc_account_match`, `pc_key_cancel`, `enrolment_code_renew`, `uninstall_request`, `uninstall_approve` |
-| Settings | `rule_save`, `rule_toggle`, `rule_delete`, `alert_rule_save`, `capture_save`, `profile_save`, `shift_save`, `break_save`, `target_save`, `approver_save`, `notification_save` |
+| Settings | `rule_save`, `rule_toggle`, `rule_delete`, `alert_rule_save`, `capture_save`, `profile_save`, `shift_save`, `shift_remove`, `break_save`, `target_save`, `approver_save`, `notification_save` |
 | Media | `media_link` (check, then link), `screenshot_blur`, `live_start`, `live_extend`, `live_end`, `capture_now`, `record_start`, `record_stop` |
 | Messages | `template_message_save`, `template_message_reset`, `channel_switch`, `push_allow`, `push_remove` |
 | Alerts | `alert_review`, `alerts_silence_today`, `alerts_silence_undo`, `dispute_open`, `dispute_decide` |
@@ -806,8 +806,8 @@ All 98 version 1 stories. "Screen" is the page name in the prototype source. The
 | D12 | Targets | `mon-targets` | targets | target_save |
 | D21 | Managers monitored too | `mon-people` | teams, users | Read only |
 | D22 | Not monitored people hidden | `set-users` | users | user_update |
-| D13 | Shifts | `mon-shifts` | shifts | shift_save |
-| D14 | Breaks | `mon-shifts` | break_policies, alerts | break_save |
+| D13 | Shifts | `mon-shifts` | shifts | shift_save, shift_remove |
+| D14 | Breaks | `mon-shifts` | break_policies, lunch_windows, alerts | break_save |
 | D15 | Discard idle, rounding | `set-company` | entities, time_rules, daily_summaries | defaults_save |
 | D17 | Fake activity detection | `mon-insights` | anomaly_flags | Patterns job |
 | D18 | Possible other user | `mon-insights` | anomaly_flags, alerts | Patterns job |

@@ -26,6 +26,7 @@ export const appPages = [
   "/set-checklist",
   "/set-audit",
   "/mon-capture",
+  "/mon-shifts",
   "/work-home",
   "/work-my",
   "/work-projects",

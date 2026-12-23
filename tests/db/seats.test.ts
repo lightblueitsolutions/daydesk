@@ -589,6 +589,7 @@ describe("the scheduled jobs", () => {
         "day_close",
         "files",
         "live",
+        "lunch",
         "notifications",
         "recordings",
         "recurring",

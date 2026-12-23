@@ -81,7 +81,9 @@ export function PersonDay(props: { person: Day; day: string; today: string; when
               value: figures ? duration(figures.worked) : "—",
               note:
                 figures?.first_at && figures.last_at
-                  ? `${clockIn(figures.first_at, person.time_zone)} to ${clockIn(figures.last_at, person.time_zone)}`
+                  ? `${clockIn(figures.first_at, person.time_zone)} to ${clockIn(figures.last_at, person.time_zone)}${
+                      figures.extra ? `, ${duration(figures.extra)} outside the shift` : ""
+                    }`
                   : figures
                     ? ""
                     : missing,
@@ -93,7 +95,8 @@ export function PersonDay(props: { person: Day; day: string; today: string; when
               note: figures?.idle_discarded
                 ? "Discarded by your company"
                 : figures && figures.break > 0
-                  ? `incl. ${duration(figures.break)} break`
+                  ? // A break with the PC locked or off is no idle time.
+                    `${(figures.idle ?? 0) >= figures.break ? "incl." : "and"} ${duration(figures.break)} break`
                   : "",
             },
             {
