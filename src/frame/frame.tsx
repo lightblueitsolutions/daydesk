@@ -29,6 +29,7 @@ export function Frame({ children, ...props }: FrameProps & { children: ReactNode
         ref={side}
         onClick={(event) => (event.target as Element).closest("a") && setMenuOpen(false)}
       >
+        {/* words-ok: the parts of DayDesk, not of a company */}
         <nav className="rail" aria-label="Areas">
           <Link className="brand" href={props.home} aria-label="DayDesk home">
             <Logo />

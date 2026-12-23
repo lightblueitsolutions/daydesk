@@ -33,27 +33,43 @@ const openToSignedIn = [
   "app.my_team_ids()",
   "app.my_user_id()",
   "app.sees_everyone()",
+  "approver_save(uuid,text,uuid)",
+  "area_save(uuid,uuid,text)",
   "auto_sign_out_save(integer,time without time zone)",
+  "company_update(text,text,text)",
   "enrolment_code_renew()",
   "handover_cancel()",
   "handover_confirm(text)",
   "handover_now()",
+  "leaders_list()",
+  "location_deactivate(uuid)",
+  "location_save(uuid,text,text,text,text,text,text,text)",
   "lock_notice()",
   "me()",
+  "my_company()",
   "my_two_factor()",
   "pc_account_match(uuid,uuid)",
   "pc_assign(uuid,text,text,uuid,uuid,text[])",
   "pc_key_cancel(uuid)",
+  "places_list()",
+  "role_delete(uuid)",
+  "role_duplicate(uuid,text)",
+  "role_mode_save(uuid,text)",
+  "role_rename(uuid,text)",
+  "role_rights_save(uuid,text[],boolean)",
   "role_two_factor_counts()",
   "role_two_factor_save(uuid,text,boolean,boolean,integer,boolean,integer)",
+  "roles_list()",
+  "second_step_skip()",
   "session_check()",
   "session_end()",
   "session_start(text,text,text,text,text)",
-  "second_step_skip()",
   "sessions_end_mine()",
   "sessions_end_others(uuid[])",
   "sessions_list(boolean,text)",
-  // These three work for signed-in people of the demo company only. Everyone else needs the server.
+  "team_save(uuid,text,text,uuid)",
+  "teams_list()",
+  "terms_save(jsonb)",
   "two_factor_off()",
   "username_change(text)",
   "username_free(text,text)",
@@ -61,7 +77,10 @@ const openToSignedIn = [
 ];
 
 /** Tables that everyone in the company may read, whatever their role and scope. Each one needs a reason here. */
-const openToTheCompany: string[] = [];
+const openToTheCompany = [
+  // Every screen says these words.
+  "terminology",
+];
 
 /** Schemas that Supabase looks after. Every other schema is ours, so the rules cover it. */
 const supabaseSchemas = [

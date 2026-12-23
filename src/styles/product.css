@@ -244,7 +244,7 @@ button.li:last-child {
   }
 
   /* Search is an icon until it is tapped, then it covers the bar. */
-  .hsearch {
+  .topbar .hsearch {
     position: relative;
     flex: none;
     width: 44px;
@@ -252,7 +252,7 @@ button.li:last-child {
     border-color: transparent;
     background: transparent;
   }
-  .hsearch input {
+  .topbar .hsearch input {
     position: absolute;
     inset: -1px;
     width: 44px;
@@ -260,7 +260,7 @@ button.li:last-child {
     opacity: 0;
     cursor: pointer;
   }
-  .hsearch:focus-within {
+  .topbar .hsearch:focus-within {
     position: absolute;
     inset: 2px var(--space-1);
     z-index: 1;
@@ -268,11 +268,36 @@ button.li:last-child {
     border-color: var(--shell-line);
     background: var(--shell-deep);
   }
-  .hsearch:focus-within input {
+  .topbar .hsearch:focus-within input {
     position: static;
     width: 100%;
     opacity: 1;
     cursor: text;
+  }
+
+  /* In a card with something to tap, each line grows with what is in it. */
+  table.t tr:has(.btn, .inp, .sw) td {
+    height: auto;
+    min-height: var(--row);
+  }
+  table.t td:has(.btn, .inp, .sw) {
+    align-items: center;
+  }
+
+  /* Boxes side by side go under what they are for. */
+  .setrow:has(> .row > .inp) {
+    flex-wrap: wrap;
+  }
+  .setrow:has(> .row > .inp) > .tx {
+    flex-basis: 100%;
+  }
+  .setrow > .row:has(> .inp) {
+    flex: 1;
+    flex-wrap: nowrap;
+  }
+  .setrow > .row > .inp {
+    flex: 1;
+    min-width: 0;
   }
 
   /* Pop-ups fill the screen. */

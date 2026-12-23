@@ -1,3 +1,4 @@
+import { count } from "@/lib/formats";
 import type { Mark } from "@/ui/marks";
 
 export type Pc = {
@@ -14,13 +15,15 @@ export type Pc = {
   clockOffsetSeconds: number;
 };
 
+export const backToAllPcs = { href: "/mon-pcs", label: "All PCs" };
+
 /** Monitor is a part of DayDesk, and PCs are a part of Monitor. A role needs both. */
 export const mayOpenPcs = (rights: string[]) => rights.includes("monitoring.view") && rights.includes("pcs.view");
 
 /** The PC's number from an address. Nothing when no PC can have it. */
 export const pcNumber = (typed: string) => (/^PC-\d{3,9}$/i.test(typed) ? typed.toUpperCase() : undefined);
 
-export const useWords = { personal: "Personal", multi_user: "Multi-user", shared: "Shared" };
+export const usedAs = { personal: "Personal", multi_user: "Multi-user", shared: "Shared" };
 export const ownershipWords = { company: "Company-owned", employee: "Employee-owned" };
 
 export const filters = [
@@ -78,8 +81,6 @@ export function daysOffline(pc: Pc, when: When) {
   const day = (moment: string) => wallClock(new Date(moment), when.timeZone).day;
   return Math.round((day(when.now) - day(pc.lastSeenAt)) / DAY);
 }
-
-export const count = (number: number, one: string) => `${number} ${one}${number === 1 ? "" : "s"}`;
 
 export function stateOf(pc: Pc, when: When): [Mark, string] {
   if (pc.seat === "waiting") return ["warning", "Waiting for seat"];

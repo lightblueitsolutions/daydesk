@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { pcNumber } from "@/modules/pcs/pc";
+import { settingsFor, settingsHome } from "@/modules/settings/pages";
 import { appPages, forgetArrival } from "@/modules/sign-in/addresses";
 import { showToast } from "@/ui/toast";
 import { Frame } from "./frame";
@@ -10,9 +11,17 @@ import type { FrameProps, Menu } from "./types";
 
 type Place = { trail: string[]; title: string; menu: "me" | "mon" | "settings"; link?: string };
 
+const master = (title: string): Place => ({ trail: ["Settings", "Master Settings"], title, menu: "settings" });
+
 const places: Record<(typeof appPages)[number], Place> = {
   "/me-profile": { trail: [], title: "My profile", menu: "me" },
   "/mon-pcs": { trail: [], title: "All PCs", menu: "mon" },
+  "/set-home": { trail: [], title: "Settings", menu: "settings" },
+  "/set-org": master("Organisation Profile"),
+  "/set-locations": master("Location Master"), // words-ok: menu label
+  "/set-roles": master("Role Master"),
+  "/set-terms": master("Terminology Master"),
+  "/set-teams": master("Teams"), // words-ok: menu label
   "/set-security": { trail: ["Settings", "Rule Settings", "General"], title: "Security and Sign-in", menu: "settings" },
   "/set-handover": {
     trail: ["Settings", "Master Settings", "Organisation Profile"],
@@ -32,7 +41,11 @@ function placeOf(path: string): Place {
   return notFound;
 }
 
-type MenuFacts = Pick<FrameProps, "home" | "company" | "modules" | "module" | "settings"> & {
+type MenuFacts = Pick<FrameProps, "home" | "modules" | "module"> & {
+  /** The company's legal name. The top bar has the short one. */
+  fullName: string;
+  /** What the person's role may do. */
+  rights: string[];
   username: string;
   userNumber: string;
   /** Given to people who may open the PCs. */
@@ -46,10 +59,10 @@ const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
     note: `${username} · ${userNumber}`,
     sections: [{ label: "Me", links: [{ href: "/me-profile", label: "My profile", icon: "user" }] }],
   }),
-  settings: ({ home, company, modules, module, settings }) => ({
+  settings: ({ home, fullName, modules, module, rights }) => ({
     key: "settings",
     title: "Settings",
-    note: company,
+    note: fullName,
     sections: [
       {
         label: "Settings",
@@ -59,17 +72,11 @@ const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
             label: `Back to ${modules.find((one) => one.key === module)?.label ?? "DayDesk"}`,
             icon: "chevron-left",
           },
+          // Someone who only takes over Super Admin sees none of the settings yet.
+          ...(settingsFor(rights).length ? [{ href: settingsHome, label: "All settings", icon: "grid" as const }] : []),
         ],
       },
-      // Someone who only takes over Super Admin sees none of the settings yet.
-      ...(settings
-        ? [
-            {
-              label: "Rule Settings · General",
-              links: [{ href: "/set-security", label: "Security and Sign-in", icon: "key" as const }],
-            },
-          ]
-        : []),
+      ...settingsFor(rights).map(({ label, pages }) => ({ label, links: pages })),
     ],
   }),
   mon: ({ pcsToSettle }) => ({
@@ -88,10 +95,12 @@ export function AppFrame({
   username,
   userNumber,
   pcsToSettle,
+  rights,
+  fullName,
   arrived,
   children,
   ...frame
-}: Omit<FrameProps, "menu" | "place"> &
+}: Omit<FrameProps, "menu" | "place" | "settings"> &
   MenuFacts & {
     /** What to say once, right after the sign-in. */
     arrived?: string;
@@ -108,9 +117,10 @@ export function AppFrame({
   return (
     <Frame
       {...frame}
+      settings={settingsFor(rights).length ? settingsHome : undefined}
       reminders={frame.reminders?.filter((reminder) => reminder.href !== place.link)}
       place={place}
-      menu={menus[place.menu]({ username, userNumber, pcsToSettle, ...frame })}
+      menu={menus[place.menu]({ username, userNumber, pcsToSettle, rights, fullName, ...frame })}
     >
       {children}
     </Frame>

@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getMe } from "@/modules/me/data";
 import { getPc } from "@/modules/pcs/data";
-import { backToAllPcs } from "@/modules/pcs/head";
+
 import { OnePc } from "@/modules/pcs/one";
-import { mayOpenPcs, pcNumber } from "@/modules/pcs/pc";
+import { backToAllPcs, mayOpenPcs, pcNumber } from "@/modules/pcs/pc";
 import { firstPage } from "@/modules/sign-in/addresses";
 import { NotFound } from "@/ui/not-found";
 import { PageHead } from "@/ui/page";
