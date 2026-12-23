@@ -160,10 +160,7 @@ button.li:last-child {
   background: var(--surface-sunken);
 }
 
-/* A long name, such as a project's, gives way to the buttons beside it. */
-.topbar :is(.btn, .viewas) {
-  flex: none;
-}
+/* A long name, such as a project's, ends in dots. */
 .topbar .crumb b {
   min-width: 0;
   overflow: hidden;
@@ -283,6 +280,10 @@ button.cb:disabled {
   }
   .sw i {
     inset: 12px 5px;
+  }
+  /* The name of the page gives way to the buttons beside it. */
+  .topbar :is(.btn, .viewas) {
+    flex: none;
   }
   .topbar {
     gap: 0;
