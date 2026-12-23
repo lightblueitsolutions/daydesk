@@ -233,46 +233,46 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("on a phone nothing is cut off", async ({ page }) => {
-  for (const scene of [
-    "work",
-    "work-empty",
-    "work-quiet",
-    "mine",
-    "mine-timer",
-    "mine-stopped",
-    "mine-empty",
-    "mine-none",
-    "search",
-    "search-none",
-    "search-tasks",
-    "projects",
-    "projects-empty",
-    "tasks",
-    "tasks-board",
-    "tasks-table",
-    "tasks-gantt",
-    "tasks-odd-board",
-    "tasks-odd-gantt",
-    "tasks-none-match",
-    "project",
-    "project-empty",
-    "project-archived",
-    "task",
-    "task-done",
-    "task-stopped",
-    "task-full",
-    "recurring",
-    "recurring-empty",
-    "templates",
-    "templates-empty",
-    "fields",
-    "fields-empty",
-    "org",
-    "org-empty",
-  ]) {
+for (const scene of [
+  "work",
+  "work-empty",
+  "work-quiet",
+  "mine",
+  "mine-timer",
+  "mine-stopped",
+  "mine-empty",
+  "mine-none",
+  "search",
+  "search-none",
+  "search-tasks",
+  "projects",
+  "projects-empty",
+  "tasks",
+  "tasks-board",
+  "tasks-table",
+  "tasks-gantt",
+  "tasks-odd-board",
+  "tasks-odd-gantt",
+  "tasks-none-match",
+  "project",
+  "project-empty",
+  "project-archived",
+  "task",
+  "task-done",
+  "task-stopped",
+  "task-full",
+  "recurring",
+  "recurring-empty",
+  "templates",
+  "templates-empty",
+  "fields",
+  "fields-empty",
+  "org",
+  "org-empty",
+]) {
+  test(`on a phone nothing is cut off: ${scene}`, async ({ page }) => {
     await openScene(page, scene, "light", phone);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth), scene).toBe(phone.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(phone.width);
     await expectEasyToUse(page, scene);
-  }
-});
+  });
+}
