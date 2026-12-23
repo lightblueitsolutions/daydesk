@@ -1,4 +1,4 @@
-import { clock, hoursShown, placeOf, verdictWords, type DayMark, type PersonDay, type Slot } from "./day";
+import { clock, columnHours, hoursShown, placeOf, verdictWords, type DayMark, type PersonDay, type Slot } from "./day";
 
 const kinds: Record<Slot["kind"], [string, string]> = {
   productive: ["ok", verdictWords.productive],
@@ -12,8 +12,8 @@ const kinds: Record<Slot["kind"], [string, string]> = {
 
 export const Axis = ({ labels }: { labels: string[] }) => (
   <div className="axis" aria-hidden="true">
-    {labels.map((label) => (
-      <span key={label}>{label}</span>
+    {labels.map((label, place) => (
+      <span key={place}>{label}</span>
     ))}
   </div>
 );
@@ -29,9 +29,9 @@ export function DayBar(props: {
 }) {
   const { slots, large, now, marks = [] } = props;
   const { from, to } = hoursShown(slots, marks, props.begins);
-  const place = (minute: number) => (placeOf(minute, from) / ((to - from) * 60)) * 100;
-  const pieces = Array.from({ length: (to - from) * 6 }, (_, piece) => {
-    const minute = (from * 60 + piece * 10) % 1440;
+  const place = (minute: number) => (placeOf(minute, from) / (to - from)) * 100;
+  const pieces = Array.from({ length: (to - from) / 10 }, (_, piece) => {
+    const minute = (from + piece * 10) % 1440;
     const slot = slots.find((one) => one.minute === minute);
     const [look, words] = kinds[slot?.kind ?? "locked"];
     return { minute, look, title: [`${clock(minute)} ${words}`, slot?.pc].filter(Boolean).join(" · ") };
@@ -58,11 +58,11 @@ export function DayBar(props: {
 export function PcBar(props: { slots: Slot[]; begins: number; first: string; marks: DayMark[] }) {
   const { slots, first } = props;
   const { from, to } = hoursShown(slots, props.marks, props.begins);
-  const width = `${(100 / ((to - from) * 6)).toFixed(3)}%`;
+  const width = `${(1000 / (to - from)).toFixed(3)}%`;
   return (
     <div className="sbar" role="img" aria-label="Which PC was used">
-      {Array.from({ length: (to - from) * 6 }, (_, piece) => {
-        const minute = (from * 60 + piece * 10) % 1440;
+      {Array.from({ length: (to - from) / 10 }, (_, piece) => {
+        const minute = (from + piece * 10) % 1440;
         const pc = slots.find((one) => one.minute === minute)?.pc;
         const look = !pc ? "gap" : pc === first ? "neu" : "alt";
         return (
@@ -94,9 +94,7 @@ export const Legend = () => (
 
 /** How many key presses or clicks there were in each hour. */
 export function HourColumns({ day, count }: { day: PersonDay; count: "keys" | "clicks" }) {
-  const { from, to } = hoursShown(day.slots, [], day.begins);
-  // The column of 23:00 has its place too, as in the bar's last label.
-  const hours = Array.from({ length: Math.min(24, to - from + 1) }, (_, n) => (from + n) % 24);
+  const hours = columnHours(hoursShown(day.slots, [], day.begins));
   const counted = hours.map((hour) => day.hours.find((one) => one.hour === hour)?.[count] ?? 0);
   const most = Math.max(1, ...counted);
   const named = count === "keys" ? "key presses" : "clicks";

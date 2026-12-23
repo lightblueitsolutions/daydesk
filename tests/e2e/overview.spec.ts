@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "./test";
 import { at, hash, newPc, tell } from "./made-up-pc";
-import { expectColumns, newCustomer, signIn, sql, whereItIsMidday } from "./people";
+import { box, expectColumns, newCustomer, signIn, sql, whereItIsMidday } from "./people";
 
 const link = (page: Page, name: string) => page.locator(".tree").getByRole("link", { name, exact: true });
 // The page before stays in the document, hidden, so "main" alone finds two.
@@ -74,6 +74,12 @@ test("work after midnight stands at the end of the evening's charts", async ({ p
   await expect(columns.first()).toHaveAccessibleName("02:00, 0 key presses");
   await expect(columns.nth(8)).toHaveAccessibleName("10:00, 1200 key presses");
   await expect(columns.nth(22)).toHaveAccessibleName("00:00, 800 key presses");
+
+  // The next day has the short bar, and none of the other's labels stay.
+  await worked(Date.parse(at("10:00")), 30);
+  await box(page, "Day").selectOption(at("10:00").slice(0, 10));
+  await page.getByRole("tab", { name: "Screen" }).click();
+  await expect(main(page).locator(".axis").first()).toHaveText("07:0010:0013:0016:0019:0023:00");
 });
 
 test("Monitor opens on yesterday: who worked, who was late, and one team at a time", async ({ page }) => {

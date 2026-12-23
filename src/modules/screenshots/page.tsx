@@ -66,6 +66,8 @@ export function Shots({ day, today, mayBlur, mayRead, mayExport, mayRecordings, 
   const [who, showWho] = useOptimistic(of.who);
   const { from, to } = hoursShown(of.hours, of.hour, of.begins);
   const [hour, showHour] = useOptimistic(of.hour);
+  /** How many hours after the first one that shows. */
+  const step = ((hour ?? from) - from + 24) % 24;
   const [screen, setScreen] = useState("all");
   const [open, setOpen] = useState<Open>();
   const [exporting, setExporting] = useState(false);
@@ -182,7 +184,12 @@ export function Shots({ day, today, mayBlur, mayRead, mayExport, mayRecordings, 
                 })}
               </div>
               <div className="row" style={{ marginTop: 10 }}>
-                <Button small icon="chevron-left" disabled={hour === from} onClick={() => goTo((hour + 23) % 24)}>
+                <Button
+                  small
+                  icon="chevron-left"
+                  disabled={step === 0 || step > to - from}
+                  onClick={() => goTo((hour + 23) % 24)}
+                >
                   Previous hour
                 </Button>
                 <Button
@@ -193,7 +200,7 @@ export function Shots({ day, today, mayBlur, mayRead, mayExport, mayRecordings, 
                 >
                   Play this hour
                 </Button>
-                <Button small icon="chevron-right" disabled={hour === to % 24} onClick={() => goTo((hour + 1) % 24)}>
+                <Button small icon="chevron-right" disabled={step >= to - from} onClick={() => goTo((hour + 1) % 24)}>
                   Next hour
                 </Button>
                 <span className="sp" />

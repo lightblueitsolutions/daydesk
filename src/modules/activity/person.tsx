@@ -59,6 +59,8 @@ export function PersonDay(props: {
         ? "being worked out, ready in a minute"
         : "no data";
   const [hour, minute] = clockIn(when.now, person.time_zone).split(":").map(Number);
+  // Their day can go on after midnight, or begin the evening before.
+  const isNow = Date.parse(when.now) >= Date.parse(person.from_at) && Date.parse(when.now) < Date.parse(person.to_at);
   const marks = (person.alerts ?? []).map(({ at, type, rule }) => {
     const [hour, minute] = clockIn(at, person.time_zone).split(":").map(Number);
     return { minute: hour! * 60 + minute!, words: rule ?? alertName(type, terms) };
@@ -154,7 +156,7 @@ export function PersonDay(props: {
                       .join(", ")}
                     large
                     marks={marks}
-                    now={day === theirToday && person.slots.length ? hour! * 60 + minute! : undefined}
+                    now={isNow && person.slots.length ? hour! * 60 + minute! : undefined}
                   />
                   {marks.length > 0 && (
                     // With a mouse each mark says it itself.

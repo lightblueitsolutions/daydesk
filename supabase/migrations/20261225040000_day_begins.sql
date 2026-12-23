@@ -1,5 +1,5 @@
 -- A person's day doesn't begin at midnight but in their free time, so what they do after midnight belongs to the evening
--- before. Three pages now hear at which hour the day began, and can show those hours at its end instead of its beginning.
+-- before. Three pages now hear at which minute the day began, and can show those hours at its end instead of its beginning.
 -- Nothing else in these functions changes, except that a day of screenshots opens at its own first hour.
 
 create or replace function public.person_day(who text, on_day date) returns jsonb
@@ -63,7 +63,7 @@ begin
       'teams', (select coalesce(jsonb_agg(t.name order by t.name), '[]') from public.team_members m
         join public.teams t on t.id = m.team_id where m.entity_id = customer and m.user_id = person.id),
       'time_zone', zone,
-      'begins', extract(hour from lower(hours) at time zone zone)::int,
+      'begins', app.minute_of((lower(hours) at time zone zone)::time), 'from_at', lower(hours), 'to_at', upper(hours),
       'private_limit', (select e.private_limit_minutes from public.entities e where e.id = customer),
       'day', (select app.day_figures(d) from public.daily_summaries d
         where d.entity_id = customer and d.person_id = person.id and d.day = on_day),
@@ -176,7 +176,7 @@ begin
       'rows', case when q.is_quiet then '[]' else (select coalesce(jsonb_agg(jsonb_build_object(
           'number', s.user_number, 'name', s.name, 'title', u.title, 'area', a.name, 'time_zone', s.time_zone,
           'status', s.status, 'day', app.day_figures(s.figures),
-          'begins', coalesce(extract(hour from (s.figures).day_from at time zone coalesce((s.figures).time_zone, s.time_zone))::int, 0),
+          'begins', coalesce(app.minute_of(((s.figures).day_from at time zone coalesce((s.figures).time_zone, s.time_zone))::time), 0),
           'marks', case when (s.figures).day is not null then coalesce((s.figures).marks, app.day_marks(customer, s.id, on_day)) end) order by s.place), '[]')
         from listed s join public.users u on u.id = s.id join public.areas a on a.id = u.area_id
         where s.place > (greatest(page, 1)::bigint - 1) * 50 and s.place <= greatest(page, 1)::bigint * 50) end,
@@ -240,7 +240,7 @@ begin
   zone := coalesce(app.zone_of(person, case when person is null then pc.id end), 'Asia/Kolkata');
   hours := app.hours_of(person, case when person is null then pc.id end, on_day);
   setting := app.capture_for(pc, person);
-  expired := upper(hours) <= app.kept_from('screenshot');
+  expired := upper(hours) <= (select app.kept_from('screenshot'));
 
   with shots as materialized (
     select s.*, extract(hour from s.taken_at at time zone zone)::int as hour from (
@@ -249,7 +249,7 @@ begin
       union all
       select * from public.screenshots a where person is null and a.entity_id = customer and a.pc_id = pc.id and a.person_id is null
         and a.area_id = any (places) and a.taken_at >= lower(hours) and a.taken_at < upper(hours)) s
-    where s.taken_at > app.kept_from('screenshot') and not app.is_private(s.pc_id, customer, s.taken_at)
+    where s.taken_at > (select app.kept_from('screenshot')) and not app.is_private(s.pc_id, customer, s.taken_at)
   ),
   locked_minutes as (
     select m.pc_id, m.minute_at, m.minute_at - row_number() over (partition by m.pc_id order by m.minute_at) * interval '1 minute' as together
@@ -273,7 +273,7 @@ begin
     select s.* from shots s, at_hour h where s.hour = h.hour order by s.taken_at, s.screen_no, s.id limit 500
   )
   select jsonb_build_object(
-    'begins', extract(hour from lower(hours) at time zone zone)::int,
+    'begins', app.minute_of((lower(hours) at time zone zone)::time),
     'hour', (select h.hour from at_hour h),
     'hours', (select coalesce(jsonb_agg(jsonb_build_object('hour', c.hour, 'shots', c.shots) order by c.since), '[]')
       from (select coalesce(s.hour, l.hour) as hour, count(s.id) as shots, least(min(s.taken_at), min(l.since)) as since
