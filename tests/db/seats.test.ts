@@ -589,6 +589,7 @@ describe("the scheduled jobs", () => {
         "budgets",
         "day_close",
         "estimates",
+        "exports",
         "files",
         "live",
         "notifications",
