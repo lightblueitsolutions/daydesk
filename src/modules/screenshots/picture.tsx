@@ -11,6 +11,8 @@ export function Picture(props: {
   /** In the place of the picture. */
   note?: ReactNode;
   whole?: boolean;
+  /** What the picture is, for someone who can't see it. */
+  alt?: string;
   onShown?: () => void;
   onFailed?: () => void;
 }) {
@@ -39,7 +41,7 @@ export function Picture(props: {
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={link}
-            alt="Screenshot"
+            alt={props.alt ?? "Screenshot"}
             loading={props.whole ? "eager" : "lazy"}
             className={props.whole ? "whole" : undefined}
             onLoad={props.onShown}

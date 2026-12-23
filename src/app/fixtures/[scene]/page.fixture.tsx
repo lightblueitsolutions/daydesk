@@ -82,6 +82,10 @@ import { PcList } from "@/modules/pcs/list";
 import { OnePc } from "@/modules/pcs/one";
 import type { Clips } from "@/modules/recordings/clips";
 import { Recordings, RecordingsHead } from "@/modules/recordings/page";
+import { PrintJobs, PrintJobsHead } from "@/modules/printing/page";
+import type { Prints } from "@/modules/printing/prints";
+import type { Found } from "@/modules/screen-text/found";
+import { Results as TextResults, ScreenTextHead, SearchBox } from "@/modules/screen-text/page";
 import { UninstallHead, UninstallList } from "@/modules/uninstall/page";
 import type { UninstallRequests } from "@/modules/uninstall/uninstall";
 import { demoUninstalls, myUninstalls, noUninstalls, oddUninstalls } from "../uninstall";
@@ -94,6 +98,7 @@ import { SupportHead } from "@/modules/support/head";
 import { SupportAccess } from "@/modules/support/panel";
 import { demoFour, demoWall, noWall, oddWall } from "../live";
 import { Four, One } from "../live-windows";
+import { demoHits, demoPrints, lockedPrints, noHits, noPrints, oddHits, oddPrints, someHits } from "../logs";
 import { demoClips, noClips, oddClips } from "../clips";
 import { demoShots, noShots, oddShots, shotsOff, small } from "../shots";
 import { demoSubscription } from "../subscription";
@@ -228,7 +233,7 @@ const shots = (page: ReactNode): Scene => ({
   place: { trail: [], title: "Screenshots", link: "/mon-shots" },
   page,
 });
-const shotsDay = (day: ShotsDay) => shots(<Shots {...day} {...demoDay} mayBlur />);
+const shotsDay = (day: ShotsDay) => shots(<Shots {...day} {...demoDay} mayBlur mayRead />);
 const shotsState = (state: ReactNode) =>
   shots(
     <>
@@ -257,6 +262,43 @@ const recordingsState = (state: ReactNode) =>
       {state}
     </>,
   );
+
+const screenText = (page: ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "Screen text", link: "/mon-ocr" },
+  page,
+});
+const textResults = (found: Found, sees = true) =>
+  screenText(
+    <>
+      <ScreenTextHead />
+      <div className="stack">
+        <SearchBox words="shipping bill" />
+        <TextResults
+          {...found}
+          words="shipping bill"
+          page={1}
+          today={demoDay.today}
+          timeZone="Asia/Kolkata"
+          opens={{ pcs: sees, screenshots: sees, recordings: sees }}
+        />
+      </div>
+    </>,
+  );
+
+const printing = (page: ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "Print jobs", link: "/mon-print" },
+  page: (
+    <>
+      <PrintJobsHead />
+      {page}
+    </>
+  ),
+});
+const printList = (prints: Prints) => printing(<PrintJobs {...prints} page={1} today={demoDay.today} />);
 
 const uninstall = (page: ReactNode): Scene => ({
   module: "mon",
@@ -571,6 +613,22 @@ const scenes: Record<string, Scene> = {
   "uninstall-empty": uninstallList(noUninstalls),
   "uninstall-loading": uninstall(<LoadingState />),
   "uninstall-error": uninstall(<FailedState />),
+  "screen-text": textResults(demoHits),
+  "screen-text-odd": textResults(oddHits, false),
+  "screen-text-some": textResults(someHits),
+  "screen-text-empty": textResults(noHits),
+  "screen-text-right": screenText(
+    <>
+      <PageHead title="Screen text" />
+      <RightMissing right="screen_text.view" roleMaster />
+    </>,
+  ),
+  prints: printList(demoPrints),
+  "prints-odd": printList(oddPrints),
+  "prints-empty": printList(noPrints),
+  "prints-loading": printing(<LoadingState />),
+  "prints-error": printing(<FailedState />),
+  "prints-locked": printList(lockedPrints),
   recordings: recordingsList(demoClips),
   "recordings-odd": recordingsList(oddClips),
   "recordings-empty": recordingsList(noClips),

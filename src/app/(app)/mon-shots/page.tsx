@@ -48,16 +48,24 @@ export default async function ShotsPage({ searchParams }: { searchParams: Promis
         hour={hourFrom(asked.hour)}
         today={today}
         mayBlur={me.super_admin}
+        mayRead={me.rights.includes("screen_text.view")}
       />
     </Suspense>
   );
 }
 
-type Chosen = { who: string | null; day: string; hour: number | null; today: string; mayBlur: boolean };
+type Chosen = {
+  who: string | null;
+  day: string;
+  hour: number | null;
+  today: string;
+  mayBlur: boolean;
+  mayRead: boolean;
+};
 
-async function One({ who, day, hour, today, mayBlur }: Chosen) {
+async function One({ who, day, hour, ...how }: Chosen) {
   const found = await getShotsDay(who, day, hour);
   if (!found) return <NotFound home={shotsPage} />;
   if (!found.key) return <NoShots />;
-  return <Shots {...found} day={day} today={today} mayBlur={mayBlur} />;
+  return <Shots {...found} day={day} {...how} />;
 }

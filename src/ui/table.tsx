@@ -15,12 +15,14 @@ export function Table<Row>(props: {
   rowKey: (row: Row) => string;
   /** Opens the row's record. The first column becomes the link and covers the row. */
   href?: (row: Row) => string;
+  /** The same for a row that opens in a pop-up. */
+  onOpen?: (row: Row) => void;
   empty: string;
 }) {
   if (props.rows.length === 0) return <div className="empty">{props.empty}</div>;
   return (
     // A table without links is wider than its place on some screens, and then the keyboard must reach it too.
-    <div className="scroll" tabIndex={props.href ? undefined : 0}>
+    <div className="scroll" tabIndex={props.href || props.onOpen ? undefined : 0}>
       <table className="t">
         <thead>
           <tr>
@@ -44,6 +46,10 @@ export function Table<Row>(props: {
                     <Link className="rowlink" href={props.href(row)}>
                       {column.cell(row)}
                     </Link>
+                  ) : place === 0 && props.onOpen ? (
+                    <button type="button" className="rowlink" onClick={() => props.onOpen!(row)}>
+                      {column.cell(row)}
+                    </button>
                   ) : (
                     column.cell(row)
                   )}

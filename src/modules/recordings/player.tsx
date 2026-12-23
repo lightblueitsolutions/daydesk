@@ -1,7 +1,7 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { Button } from "@/ui/button";
 import { Popup } from "@/ui/dialog";
 import { openClip } from "./actions";
@@ -10,8 +10,16 @@ import { lengthWords, placeWords, whenWords, type Clip } from "./clips";
 /** A little under the 5 minutes that a link works. */
 const LINK_WORKS = 280_000;
 
+type Props = {
+  clip: Clip;
+  today: string;
+  onClose: () => void;
+  /** Stands under the clip. */
+  children?: ReactNode;
+};
+
 /** One clip. It never has sound. */
-export function Player({ clip, today, onClose }: { clip: Clip; today: string; onClose: () => void }) {
+export function Player({ clip, today, onClose, children }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const [link, setLink] = useState<string | null>();
   const [problem, setProblem] = useState(false);
@@ -124,6 +132,7 @@ export function Player({ clip, today, onClose }: { clip: Clip; today: string; on
             {placeWords(place)} / {lengthWords(length)}
           </span>
         </div>
+        {children}
       </div>
       <div className="bf">
         <span className="sp" />

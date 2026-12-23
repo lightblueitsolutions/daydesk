@@ -32,14 +32,15 @@ export const piece = (from: string, to: string, app: string, more: Row = {}) => 
   ...more,
 });
 
-export type Sent = { minutes?: unknown[]; apps?: unknown[] };
+export type Sent = { minutes?: unknown[]; apps?: unknown[]; logs?: Record<string, unknown> };
 export const uploadCall = `select public.device_upload_batch(device_key => $1, batch_id => $2, events => '[]', minutes => $3,
-  apps => $4) as reply`;
+  apps => $4, logs => $5) as reply`;
 export const uploadValues = (pc: string, sent: Sent) => [
   keyOf(orgA, pc),
   randomUUID(),
   JSON.stringify(sent.minutes ?? []),
   JSON.stringify(sent.apps ?? []),
+  JSON.stringify(sent.logs ?? {}),
 ];
 export const upload = (query: Query, pc: string, sent: Sent) =>
   as(query, null, async () => {
@@ -81,6 +82,18 @@ export const allow = (query: Query, person: Person, ...rights: string[]) =>
      select entity_id, role_id, unnest($2::text[]) from public.users where id = $1`,
     [person.id, rights],
   );
+
+/** Gives someone a viewing scope with one area in it. */
+export const inScope = async (query: Query, a: Customer, person: Person, area: string) => {
+  const [scope] = await query<{ id: string }>("insert into public.scope_sets (entity_id) values ($1) returning id", [
+    a.id,
+  ]);
+  await query(
+    "insert into public.scope_items (entity_id, scope_set_id, side, kind, target_id) values ($1, $2, 'include', 'area', $3)",
+    [a.id, scope!.id, area],
+  );
+  await query("update public.users set scope_set_id = $2 where id = $1", [person.id, scope!.id]);
+};
 
 /** The PC in Stores as a Multi-user one, as if it had always been that. */
 export const forSeveral = async (query: Query, a: Customer) => {

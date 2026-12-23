@@ -105,26 +105,34 @@ main:focus {
 }
 
 /* A row that opens a record: its first link covers the whole row. */
-.t tr:has(a.rowlink) {
+.t tr:has(.rowlink) {
   position: relative;
   cursor: pointer;
 }
-.t a.rowlink {
+.t .rowlink {
   color: inherit;
 }
-.t a.rowlink::after {
+.t button.rowlink {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.t .rowlink::after {
   content: "";
   position: absolute;
   inset: 0;
 }
-.t a.rowlink:focus-visible {
+.t .rowlink:focus-visible {
   outline: 0;
 }
-.t a.rowlink:focus-visible::after {
+.t .rowlink:focus-visible::after {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
-.t td :is(button, a:not(.rowlink), input, select, label) {
+.t td :is(button:not(.rowlink), a:not(.rowlink), input, select, label) {
   position: relative;
   z-index: 1;
 }
@@ -326,7 +334,7 @@ button.cb:disabled {
 }
 
 @media (min-width: 641px) and (max-width: 900px) {
-  .t tbody tr:has(a.rowlink) td {
+  .t tbody tr:has(.rowlink) td {
     height: 44px;
   }
 }
