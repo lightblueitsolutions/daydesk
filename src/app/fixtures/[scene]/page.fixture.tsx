@@ -8,6 +8,21 @@ import { EmptyState, LoadingState } from "@/ui/states";
 import type { FrameProps } from "@/frame/types";
 import { DemoFrame } from "../demo-frame";
 import { FailedState } from "../failed-state";
+import {
+  demoAiActivity,
+  demoAiRoles,
+  demoAssistants,
+  demoAiLinks,
+  demoLink,
+  noAiActivity,
+  oddAiActivity,
+  oddAsks,
+  oddAiLinks,
+} from "../ai";
+import { ActivityList } from "@/modules/ai/activity-list";
+import { AllowCard } from "@/modules/ai/allow";
+import { MyAssistant } from "@/modules/ai/my-assistant";
+import { ConnectorHead, ConnectorSettings } from "@/modules/ai/settings";
 import { Teams } from "../teams";
 import { demoChoices, demoNow, demoPc, demoPcList, noPcs } from "../pcs";
 import { demoDay, demoPeople, demoPeriod, demoPersonDay, demoTyped, nothingTyped, onlyClicked } from "../activity";
@@ -327,6 +342,73 @@ const support = (until?: string): Scene => ({
       <SupportHead />
       <SupportAccess until={until} />
     </>
+  ),
+});
+
+const indianTime = { timeZone: "Asia/Kolkata", today: "2026-12-22" };
+const connector = (state: ReactNode): Scene => ({
+  module: "mon",
+  menu: "settings",
+  place: { trail: ["Settings", "Rule Settings", "General"], title: "AI Connector (MCP)", link: "/set-mcp" },
+  page: (
+    <>
+      <ConnectorHead />
+      {state}
+    </>
+  ),
+});
+const connectorOf = (connections: typeof demoAiLinks | null, activity = demoAiActivity) =>
+  connector(
+    <div className="stack">
+      <ConnectorSettings
+        {...{ connections, ...indianTime }}
+        roles={demoAiRoles}
+        people={connections?.length ?? 3}
+        link={demoLink}
+        mayChange
+      />
+      {connections && (
+        <ActivityList
+          everyone
+          newest={activity}
+          {...indianTime}
+          assistants={connections.map(({ id, app, person }) => ({ id, name: `${app} of ${person}` }))}
+        />
+      )}
+    </div>,
+  );
+const myAssistant = (changes: Partial<ComponentProps<typeof MyAssistant>> = {}): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "AI Assistant", link: "/me-ai" },
+  page: (
+    <MyAssistant
+      isOn
+      connections={demoAssistants}
+      link={demoLink}
+      activity={{ ...demoAiActivity, rows: demoAiActivity.rows.filter(({ app }) => app === "Claude") }}
+      {...indianTime}
+      {...changes}
+    />
+  ),
+});
+const allowing = (changes: Partial<ComponentProps<typeof AllowCard>> = {}): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "Connect an AI assistant" },
+  page: (
+    <div className="card" style={{ maxWidth: 420 }}>
+      <AllowCard
+        app="Claude"
+        person="Arjun Menon"
+        role="Super Admin"
+        company={demoCompany}
+        refused={null}
+        asked={{ app: "a", back: "https://ai.example/back", challenge: "c", state: null }}
+        no="/fixtures/ai-allow"
+        {...changes}
+      />
+    </div>
   ),
 });
 
@@ -954,6 +1036,20 @@ const scenes: Record<string, Scene> = {
   },
   support: support(),
   "support-on": support("23 Dec 11:40"),
+  "ai-connector": connectorOf(demoAiLinks),
+  "ai-connector-admin": connectorOf(null),
+  "ai-connector-empty": connectorOf([], noAiActivity),
+  "ai-connector-odd": connectorOf(oddAiLinks, oddAiActivity),
+  "ai-connector-loading": connector(<LoadingState />),
+  "ai-connector-error": connector(<FailedState />),
+  "ai-mine": myAssistant(),
+  "ai-mine-off": myAssistant({ isOn: false, connections: [], activity: noAiActivity }),
+  "ai-mine-new": myAssistant({ connections: [], activity: noAiActivity }),
+  "ai-mine-odd": myAssistant({ connections: oddAiLinks, activity: oddAiActivity }),
+  "ai-allow": allowing(),
+  "ai-allow-odd": allowing(oddAsks),
+  "ai-allow-role": allowing({ refused: "role", role: "Employee" }),
+  "ai-allow-switch": allowing({ refused: "switch" }),
   pcs: allPcs(
     <PcList
       installer={demoCompany}

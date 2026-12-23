@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as, createPool, type Query, type Row } from "./client";
+import { withTool } from "./assistant";
 import { demoAsInThePrototype } from "./demo-seats";
 
 // Two connections at once, on Demo Exports, whose PC-029 waits for a seat. Nothing here is kept.
@@ -489,6 +490,43 @@ it("a client or a rate that is sent twice at once is added once", async () => {
       await again;
       expect(await one(`select from public.${table} where id = $1`, [id])).toHaveLength(1);
     });
+});
+
+it("a long call of an assistant holds up neither another call nor whoever ends it, and there are never too many", async () => {
+  const [key, connection] = [`dda_${"a".repeat(64)}`, randomUUID()];
+  const { rows } = await pool.query(
+    `select u.id from public.users u join public.roles r on r.id = u.role_id
+     where u.entity_id = ${demo} and r.base = 'super_admin' and u.status = 'active' order by u.user_number limit 1`,
+  );
+  const person = rows[0]!.id;
+  try {
+    await pool.query("update public.user_logins set ai_on = true where user_id = $1", [person]);
+    await pool.query(
+      `insert into public.ai_connections (id, entity_id, person_id, app_name, second_step, last_used_at)
+       values ($1, ${demo}, $2, 'Together', true, now())`,
+      [connection, person],
+    );
+    await pool.query(
+      `insert into app.ai_keys (connection_id, key_hash, key_until, renew_hash, renew_until)
+       values ($1, app.fingerprint($2), now() + interval '1 hour', 'together', now() + interval '1 hour')`,
+      [connection, key],
+    );
+    await together(async (one, two) => {
+      await two("set local lock_timeout = '1s'");
+      expect(await withTool(one, key, "about_me")).toHaveProperty("answer");
+      expect(await withTool(two, key, "about_me")).toHaveProperty("answer");
+      expect(await two("select app.end_ai(array[$1::uuid], 'person') as ended", [connection])).toEqual([{ ended: 1 }]);
+    });
+    await together(async (one, two) => {
+      await two("select pg_advisory_xact_lock(hashtextextended('ai person:' || $1, n)) from generate_series(1, 4) n", [
+        person,
+      ]);
+      expect(await withTool(one, key, "about_me")).toEqual({ wait_seconds: 5 });
+    });
+  } finally {
+    await pool.query("delete from public.ai_connections where id = $1", [connection]);
+    await pool.query("update public.user_logins set ai_on = false where user_id = $1", [person]);
+  }
 });
 
 it("two ticks at once never take the same message", async () => {

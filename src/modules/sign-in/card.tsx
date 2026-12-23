@@ -42,7 +42,7 @@ export function BesideBrand({ title, words, foot, children }: Beside) {
 export function CardHead({ title, late, children }: { title: string; late?: boolean; children?: ReactNode }) {
   return (
     <div className="ch">
-      <h1 className="card-title">
+      <h1 className="card-title" style={{ overflowWrap: "anywhere" }}>
         {late && <Icon name="clock" size={14} />} {title}
       </h1>
       {children}

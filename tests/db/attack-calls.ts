@@ -7,7 +7,7 @@
 export type Attack = {
   call: string;
   /** Who makes the call when it has to work. A Super Admin, unless it is about the caller's own things. */
-  by?: "employee" | "lead" | "pc";
+  by?: "employee" | "lead" | "pc" | "assistant";
   /** What has to be so in both companies before it works. $1 is the company. */
   first?: string[];
   /**
@@ -36,7 +36,29 @@ const waiting = [
 ];
 const range = `"from": "2026-01-01", "to": "2026-01-31"`;
 
+/** An assistant's calls. It is the person's, so it is tried for every role. */
+const assistant = (tool: string, asked: string): Attack => ({
+  call: `ai_use('{key:assistant}', '${tool}', '${asked}')`,
+  by: "assistant",
+});
+
 export const attacks: Attack[] = [
+  // AI assistants
+  { call: "ai_disconnect('{ai_connections}')" },
+  { call: "ai_activity_page(true, 1, null, '{ai_connections}')" },
+  { call: "role_ai_save('{roles}', false)" },
+  assistant("read_project", `{"project": "{projects:code}"}`),
+  assistant("list_tasks", `{"project": "{projects:code}"}`),
+  assistant("read_task", `{"task": "{tasks:code}"}`),
+  assistant("person_on_day", `{"person": "{users:user_number}", "day": "2026-01-05"}`),
+  assistant("people_on_day", `{"find": "{users:first_name}", "day": "2026-01-05"}`),
+  assistant("run_report", `{"report": "worked", "person": "{users:user_number}", ${range}}`),
+  assistant("run_report", `{"report": "tasktime", "project": "{projects:code}", ${range}}`),
+  assistant("add_task", `{"title": "Count", "project": "{projects:code}", "assignee": "{users:user_number}"}`),
+  assistant("change_task", `{"task": "{tasks:code}", "title": "Count", "assignee": "{users:user_number}"}`),
+  assistant("add_comment", `{"task": "{tasks:code}", "words": "Done"}`),
+  assistant("start_timer", `{"task": "{tasks:code}"}`),
+
   // Alerts, rules and what was noticed
   {
     call: "alert_review('{alerts}', true, 'Seen')",
@@ -391,6 +413,8 @@ export const attacks: Attack[] = [
 
 /** Functions that take answers, but never one that names a record. */
 export const namesNoRecord = [
+  "ai_allow", // an AI app belongs to no company
+  "ai_asks",
   "alert_rule_save", // the kind of an alert, roles and limits
   "break_save",
   "defaults_save",

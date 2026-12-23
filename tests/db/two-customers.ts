@@ -541,6 +541,15 @@ export async function createCustomer(query: Query, name: string, orgId: string):
        values ($1, $2, 'task_assigned', '{"code":"P001-TSK-001","title":"Count the boxes"}', '/task-P001-TSK-001')`,
       [id, person.id],
     );
+  // An assistant that was connected once. Every role but the Super Admin's starts without.
+  await query(
+    `with app as (insert into app.ai_apps (name, return_to) values ('Made-up AI', '{https://ai.example/back}') returning id),
+       connection as (insert into public.ai_connections (entity_id, person_id, app_id, app_name, second_step, ended_at, ended_why)
+         select $1, $2, id, 'Made-up AI', true, now() - interval '1 day', 'role' from app returning id)
+     insert into public.ai_activity (entity_id, person_id, connection_id, app_name, tool, kind, about, result)
+       select $1, $2, id, 'Made-up AI', 'read_task', 'viewed', 'P001-TSK-001', 'done' from connection`,
+    [id, people.employee.id],
+  );
   await query("select app.write_audit($1, $2, 'Setting changed', 'entity', $1, null, null)", [id, people.owner.id]);
   return { id, people, areas, locations, teams, managerScope, pcs, projects, boards, task, client };
 }

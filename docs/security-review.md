@@ -10,6 +10,14 @@ No table. A function that must be open is added to `openToVisitors` in `tests/db
 |---|---|
 | `sign_in_start(name, address)` | A preview link has no server key, so it asks this way. For a visitor it knows Demo Exports' people only, and answers with the random address of their sign-in and the tries left. Everyone else looks like an unknown name, and these tries are counted apart from the site's own |
 
+A person's AI assistant has one:
+
+| Function | Who calls it | What it checks first | What a stranger could do |
+|---|---|---|---|
+| `ai_use` | `/connect-ai`, for each call of an assistant | The key of the connection, of which only the fingerprint is kept and which works for an hour. Then the person's role, their own switch, that they are active, that the connection is live and the company isn't locked | Nothing without the key. With a copied one: what that person may see and do with the 17 tools, for an hour at most, and each call is written down. The person, their Super Admin or the switch in Role Master ends it at once |
+
+The section "AI assistants" says more.
+
 The Windows program calls these thirteen:
 
 | Function | Who calls it | What it checks first | What a stranger could do |
@@ -125,6 +133,12 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `support_access_open`, `support_access_close` | Super Admin only. Lets DayDesk's support open the company's screenshots and recordings for 24 hours at most, or ends it at once. Both are written to the audit trail |
 | `notices` | The banners meant for the caller's own company, and for its Super Admin a late invoice |
 | `lock_notice` | Only when the caller's company is locked: the company's name, and for a Super Admin also the unpaid invoice, whom to write to and the day recording stops. Nothing else of a locked company opens |
+| `ai_asks`, `ai_allow` | What the page with "Allow" shows, and the code for the app after it. The app and the address it gets its answer at must be known. The role and the person's own switch must be on. A try without is written down |
+| `ai_mine`, `ai_switch` | The caller's own assistants, and their own switch. Switching on needs the role |
+| `ai_disconnect` | Ends one of the caller's own assistants or all of them, and for the Super Admin those of others in the company. In the audit trail |
+| `ai_activity_page`, `ai_activity_download` | What the caller's own assistants did, and for the Super Admin those of everyone. The file is for the Super Admin only and in the audit trail |
+| `ai_settings` | The page AI Connector: which roles have it, and for the Super Admin everyone's connections. Needs the right to see roles |
+| `role_ai_save` | Whether a role may connect assistants. Needs the right to edit roles. Off ends the connections of that role. The Super Admin's own role always has it |
 
 Supabase itself is open to anyone who has the public key. It knows people by random addresses only, so it can't be asked whether someone has an account or to try a password. A trigger on `auth.users` refuses a new password unless DayDesk allowed it in the last minute or asked for it.
 
@@ -169,6 +183,8 @@ The server key skips row security, so a function it needs is granted to `service
 
 Whoever opens 20 invitation or shared links that don't exist within 10 minutes waits 15 minutes, by network address. A link that was right once never counts, so an office behind one address can open its own.
 
+For the sign-in of an AI assistant the site runs `ai_app_add`, `ai_code_use`, `ai_key_renew` and `ai_key_end`. Codes and keys are stored as fingerprints. None of these reads a company's data. A used renewal is kept as a fingerprint for 30 days: whoever comes with it again has a copy, and the connection ends.
+
 ## The console
 
 DayDesk's own people sign in at `product.admin.console.daydesk.in`, apart from customers. Any other address answers 404 for its pages, that address answers 404 for the product's, and previews have no console.
@@ -192,6 +208,18 @@ What a PC is told (`pcs.settings`) names its Windows accounts, so signed-in peop
 
 `activity_minutes` and `app_usage` are cut into one table a month. Those stand in the `app` schema, which nobody can reach, so the read rules can't be walked around.
 
+## AI assistants
+
+An assistant signs in with OAuth 2.1 and PKCE, and gets a key that opens `/connect-ai` and nothing else: it isn't a sign-in at Supabase, and no page or table knows it. `ai_use` checks the key, and then the database answers as that person for this one call (`app.ai_now()`), through the functions of the pages. So whatever a page wouldn't show, an assistant doesn't get. The server key has no part in it.
+
+A connection ends with the role, the switch, a new password, a reset second step, a deactivation, or Disconnect. A call holds no lock that another call or an ending waits for, also when it runs for long.
+
+What needs a session of the person goes by `app.my_session()`, which knows no assistant: passwords, second steps, sessions and all that only the Super Admin may do. The functions about assistants themselves refuse an assistant (`app.need_me()`), so none can allow or keep another.
+
+A new tool is a row in `app.ai_tools`, a branch in `app.ai_run` that calls the function of a page, and its words in `src/modules/ai/tools.ts`. It never reads a table itself.
+
+What others wrote reaches the assistant: a comment or the title of a window can hold a command to it. The tools can do little harm for that reason. Each answer goes back as data, and the instructions to the assistant say that it isn't from the person.
+
 ## Adding a customer table
 
 The database tests check points 1, 2, 3 and 5, and that nobody can write directly. A reviewer checks the rest of point 4.
@@ -212,6 +240,7 @@ These tests run with every change, against two companies of which each table has
 | `tests/e2e/addresses-apart.spec.ts` | Each role opens every page, list, file and download of the other company by its address |
 | `tests/e2e/scripts-as-text.spec.ts` | Every word that a company can type, or that a PC can send, holds a script. All pages, the console included, show it as text. Only two files write raw HTML, and neither with words from outside |
 | `tests/db/sign-in.test.ts`, `tests/db/two-factor.test.ts`, `tests/db/console.test.ts` | Too many tries to sign in, to reset, with a code, with a link and at the console wait or stop |
+| `tests/db/ai-connector.test.ts`, `tests/e2e/ai-connector.spec.ts` | An assistant of the other company, without the role, with the switch off, of someone who was deactivated, with an old, copied or wrong key, a code used twice, a changed address, and from another site's page |
 | Outside packages (`packages.yml`) | Known weaknesses of the packages of the website and of the Windows program. From "moderate" on, the check fails |
 
 What an error of the live site says can come from a stranger, and Claude reads it to mend the error. So the work is split (`sentry-autofix.yml`). Where Claude writes, it can't run anything or reach the internet, and may write only in `src` and `tests/unit`. Where its code is tried, there is no key. The job that may push and merge never runs that code. `scripts/sentry/judge.ts` decides from the change alone, as git itself gives it, whether a person must look first. Only a few changed lines of an ordinary page, for an error in the usual words of a browser, go live without one. A change that repeats what an error said is stopped, because the repository is public. No preview is built of a change that waits.

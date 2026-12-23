@@ -31,6 +31,8 @@ export type Me = {
   no_backup_codes: boolean;
   /** They have a page about their own day. */
   my_day: boolean;
+  /** Their role lets them connect an AI assistant. */
+  may_have_ai: boolean;
 };
 
 /** Who is signed in, asked once for a whole page. */

@@ -97,6 +97,9 @@ export function exportLists({ location, area, team, project, task }: Words): Lis
     list("network", `${records}Network history`, ["From", "To", name("Person"), "PC", code("Kind"), name("Network")]),
     list("signins", `${records}Failed sign-ins`, ["When", "PC", name("Account"), name("Person")]),
     list("places_seen", `${records}Location snapshots`, ["When", "PC", name("Person"), wide("Place")]), // words-ok: where a PC is
+    list("ai_activity", `${records}AI activity`, [
+      ...["When", name("Who"), name("AI app"), code("What it did"), code("Kind"), wide("About"), code("Result")],
+    ]),
     list("audit", `${records}Audit trail`, [
       "When",
       name("Who"),

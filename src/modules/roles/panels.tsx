@@ -10,6 +10,8 @@ import { FormPopup, SelectField, SettingRow, Switch, TextField } from "@/ui/form
 import { Tag } from "@/ui/marks";
 import { PageHead, Panel } from "@/ui/page";
 import { useSaving } from "@/ui/saving";
+import { allowRole } from "@/modules/ai/actions";
+import { aiSaid } from "@/modules/ai/activity";
 import { copyRole, deleteRole, renameRole, saveApprover, saveMode, saveRights } from "./actions";
 import type { ApproverKind, Role } from "./data";
 import { rightRows, says, sensitiveRows, stepsHeld } from "./rights";
@@ -138,6 +140,25 @@ export function RoleMaster({ roles: saved, held, superAdmin, leaders }: Props) {
               )}
             </SettingRow>
             {!role.approver && <p className="note">{noApprover}</p>}
+            <SettingRow title="AI connector (MCP)" detail="Each user can connect their own AI assistant; audited">
+              {mayChange ? (
+                <Switch
+                  label={`AI connector for ${role.name}`}
+                  checked={role.ai}
+                  disabled={!mayChangeThis || saving}
+                  onChange={({ target }) =>
+                    change(
+                      role,
+                      { ai: target.checked },
+                      () => allowRole("/set-roles", role.id, target.checked),
+                      aiSaid(target.checked),
+                    )
+                  }
+                />
+              ) : (
+                <Tag>{role.ai ? "On" : "Off"}</Tag>
+              )}
+            </SettingRow>
             <SettingRow title="People with this role" detail={peopleWords(role)}>
               {null}
             </SettingRow>

@@ -54,6 +54,7 @@ test.describe("Settings", () => {
       "Company Defaults",
       "Security and Sign-in",
       "Notifications",
+      "AI Connector (MCP)",
       "Capture Settings",
       "Rules",
       "Alert Rules",
@@ -71,6 +72,7 @@ test.describe("Settings", () => {
       "Company Defaults",
       "Security and Sign-in",
       "Notifications",
+      "AI Connector (MCP)",
       "Capture Settings",
       "Rules",
       "Alert Rules",
@@ -396,7 +398,11 @@ test.describe("Role Master", () => {
     for (const name of ["Rename", "Delete", "Interactive"])
       await expect(page.locator("main").getByRole("button", { name, exact: true })).toHaveCount(0);
     await expect(page.locator("main").getByRole("combobox")).toHaveCount(0);
-    await expect(page.getByRole("switch", { name: /for Super Admin$/ })).toHaveCount(1); // two-factor
+    // Two-factor, and the AI connector, which this role always has.
+    await expect(page.getByRole("switch", { name: /for Super Admin$/ })).toHaveCount(2);
+    const connector = page.getByRole("switch", { name: "AI connector for Super Admin" });
+    await expect(connector).toBeChecked();
+    await expect(connector).toBeDisabled();
   });
 
   test("sensitive rights start switched off, and rights are changed one by one", async ({ page }) => {

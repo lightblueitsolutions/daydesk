@@ -38,6 +38,7 @@ const looks: Record<string, Look> = {
           "set-templates",
           "set-notifications",
           "set-retention",
+          "set-mcp",
         ];
         for (const entry of document.querySelectorAll<HTMLAnchorElement>(".setitem"))
           if (!built.includes(entry.hash.slice(1))) entry.remove();
@@ -132,6 +133,29 @@ const looks: Record<string, Look> = {
       }, real);
     },
     parts: { title: ".page-head", panels: "main .split" },
+  },
+  // The live address, with a button to copy it, and how things stand in the test's company.
+  "set-mcp": {
+    change: async (prototype, page) => {
+      const facts = await page.locator("main dd").evaluateAll((all) => all.map((one) => one.innerHTML));
+      const allowed = await page
+        .locator("main .setrow input")
+        .evaluateAll((all) => all.map((one) => (one as HTMLInputElement).checked));
+      await prototype.evaluate(
+        ({ facts, allowed }) => {
+          const [server, , people] = document.querySelectorAll("main dd");
+          server!.className = "";
+          server!.innerHTML = facts[0]!;
+          people!.innerHTML = facts[2]!;
+          const roles = document.querySelectorAll<HTMLInputElement>("main .setrow input");
+          roles.forEach((box, at) => (box.checked = allowed[at]!));
+          roles[0]!.disabled = true;
+          roles[0]!.closest(".setrow")!.querySelector(".tx span")!.textContent = "Always on for this role";
+        },
+        { facts, allowed },
+      );
+    },
+    parts: { title: ".page-head", panels: "main .grid" },
   },
   "set-retention": {
     parts: { title: ".page-head", heading: "main .card .ch", kinds: "main .card" },

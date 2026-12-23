@@ -526,6 +526,12 @@ button.cb:disabled {
   overflow-wrap: anywhere;
 }
 
+/* So does a long name in a row of settings. */
+.setrow > .tx {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* A real picture where the prototype draws one. */
 .sh-body img {
   width: 100%;

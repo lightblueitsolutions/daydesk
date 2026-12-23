@@ -1,5 +1,6 @@
 import { expect, test } from "../e2e/test";
-import { signIn } from "../e2e/people";
+import { link } from "../e2e/ai-app";
+import { signIn, sql } from "../e2e/people";
 import { largeCompany } from "./fill";
 
 // 06-build-plan.md, M30, test 3: with millions of activity rows, the main pages are there within half a second for 95%
@@ -71,6 +72,68 @@ test("the main pages open within half a second with millions of rows", async ({ 
       all.push(...took);
     }
     await page.context().close();
+  }
+
+  // An assistant (M31) waits for the same functions. Four times each: a person has 60 calls a minute.
+  const day = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+  const questions: [string, Record<string, unknown>][] = [
+    ["about_me", {}],
+    ["my_work", {}],
+    ["list_projects", {}],
+    ["list_tasks", {}],
+    ["read_task", { task: large.task }],
+    ["list_timesheets", { day }],
+    ["working_now", {}],
+    ["people_on_day", { day }],
+    ["person_on_day", { person: large.person, day }],
+    ["list_alerts", {}],
+    ["run_report", { report: "worked", from: day, to: day }],
+  ];
+  for (const [place, username] of [large.admin, large.manager].entries()) {
+    const key = `dda_${String(place).repeat(64)}`;
+    await sql(
+      `update public.roles set ai_allowed = true
+       where base <> 'super_admin' and entity_id = (select entity_id from public.user_logins where username = $1)`,
+      [username],
+    );
+    await sql(
+      `with person as (update public.user_logins set ai_on = true where username = $1 returning user_id, entity_id),
+         made as (insert into public.ai_connections (entity_id, person_id, app_name, second_step)
+           select entity_id, user_id, 'Made-up AI', true from person returning id)
+       insert into app.ai_keys (connection_id, key_hash, key_until, renew_hash, renew_until)
+         select id, app.fingerprint($2), now() + interval '1 hour', $2, now() + interval '1 hour' from made`,
+      [username, key],
+    );
+    for (const [name, asked] of questions) {
+      const took: number[] = [];
+      for (let time = 0; time <= 4; time++) {
+        const began = performance.now();
+        const response = await fetch(link, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+            Accept: "application/json, text/event-stream",
+            "MCP-Protocol-Version": "2025-06-18",
+          },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: asked } }),
+        });
+        const answer = await response.text();
+        // An app of 2025 gets its answer as an event.
+        const said = JSON.parse(/^data: (.+)$/m.exec(answer)?.[1] ?? answer) as {
+          result?: { isError?: boolean; content: { text: string }[] };
+        };
+        if (time) took.push(performance.now() - began);
+        expect(said.result?.isError === true ? said.result.content[0]!.text : said.result?.content.length, name).toBe(
+          1,
+        );
+      }
+      took.sort((a, b) => a - b);
+      const line = `${place + 1} assistant, ${name}: ${Math.round(took[2]!)} ms, at most ${Math.round(took[3]!)} ms`;
+      tell(line);
+      if (took[2]! > goal) slow.push(line);
+      all.push(...took);
+    }
   }
   all.sort((a, b) => a - b);
   const most = all[Math.floor(all.length * 0.95)]!;
