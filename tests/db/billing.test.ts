@@ -404,6 +404,40 @@ describe("budgets", () => {
     });
   });
 
+  it("say so to the roles of their alert rule, at once or in the daily email, from the company's own percentage", async () => {
+    await start(async (query, a) => {
+      const { admin, lead, owner } = a.people;
+      await setBudget(query, a, "2", "1000");
+      await addRate(query, a, { level: "client", target: a.client, amount: "100" });
+      await timed(query, a, "10:00", "w96");
+      await job(query);
+      expect(await told(query, owner)).toEqual([]);
+      await asked(query, admin, "public.alert_rule_switch('over_budget', false)");
+      await asked(query, admin, "public.alert_rule_save('over_budget', $1)", [
+        JSON.stringify({ limit: 80, send_to: ["super_admin", "manager"], delivery: "digest" }),
+      ]);
+      await job(query);
+      expect(await told(query, owner)).toEqual([]);
+      await asked(query, admin, "public.alert_rule_switch('over_budget', true)");
+      await job(query);
+      expect(await told(query, owner)).toMatchObject([
+        { facts: { budget_min: 120, budget_amount: null, percent: 80 } },
+      ]);
+      expect(await told(query, lead)).toHaveLength(1);
+      expect(await told(query, admin)).toEqual([]);
+      expect(await query("select from app.digest_lines where user_id = $1", [owner.id])).toHaveLength(1);
+      expect(await query("select from app.outbox where user_id = $1 and event = 'over_budget'", [owner.id])).toEqual(
+        [],
+      );
+      expect(
+        await query(
+          "select detail ->> 'by' as by, delivery from public.alerts where entity_id = $1 and type = 'over_budget'",
+          [a.id],
+        ),
+      ).toEqual([{ by: "hours", delivery: "digest" }]);
+    });
+  });
+
   it("count a timer that is still running", async () => {
     await start(async (query, a) => {
       await setBudget(query, a, "1");
@@ -478,7 +512,10 @@ describe("budgets", () => {
       expect(await seen()).toEqual([true, true]);
       expect(await told(query, lead)).toMatchObject([{ facts: { budget_min: 600, budget_amount: null } }]);
       expect(await told(query, admin)).toHaveLength(1);
-      expect(await query("select from public.alerts where type = 'over_budget'")).toHaveLength(1);
+      // Two alerts: a Manager finds the one about the hours in Alerts, and never the one about the money (M16).
+      expect(
+        await query("select detail ->> 'by' as by from public.alerts where type = 'over_budget' order by 1"),
+      ).toEqual([{ by: "hours" }, { by: "money" }]);
     });
   });
 

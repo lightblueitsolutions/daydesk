@@ -1,7 +1,7 @@
 import { dayOf, momentOf, timeOf } from "@/lib/dates";
 import type { Email } from "@/lib/email";
 import { count, day, duration, money } from "@/lib/formats";
-import { alertName, alertText, type AlertFacts } from "@/modules/alerts/alerts";
+import { alertText, nameOf, type AlertFacts } from "@/modules/alerts/alerts";
 import { reportTitle } from "@/modules/reports/reports";
 import { siteAddress } from "@/modules/sign-in/addresses";
 import { ownWords, type OwnWord, type Words } from "@/modules/words/words";
@@ -48,12 +48,18 @@ const named = ({ code, title }: { code: string; title: string | null }) => [code
 const values: Record<string, Teller> = {
   two_factor_required: tell(({ from }: { from: string }, { zone }) => ({ last_day: dayOf(from, zone) })),
   alert_raised: tell((alert: AlertFacts, { words, zone }) => ({
-    alert_name: alertName(alert.type, words),
+    alert_name: nameOf(alert, words),
     employee_name: alert.who ?? alert.pc ?? "",
     pc_name: alert.pc ?? "",
     what_happened: alertText(alert, words),
     date: dayOf(alert.at, zone),
     time: timeOf(alert.at, zone),
+  })),
+  // Nobody writes why, so the message says what the alert was about.
+  dispute_decided: tell((alert: AlertFacts & { state: "accepted" | "rejected" }, { words }) => ({
+    alert_name: nameOf(alert, words),
+    decision: alert.state,
+    reply: `${alertText(alert, words)}.`,
   })),
   alerts_digest: tell(({ count: all, alerts }: { count: number; alerts: AlertFacts[] }, { words, zone }) => ({
     alerts_count: count(all, "alert"),
@@ -61,7 +67,7 @@ const values: Record<string, Teller> = {
       ...alerts.map((alert) =>
         [
           momentOf(alert.at, zone).replace(/ \d{4},/, ""),
-          alertName(alert.type, words),
+          nameOf(alert, words),
           alert.who ?? alert.pc,
           alertText(alert, words),
         ]
@@ -128,9 +134,16 @@ const values: Record<string, Teller> = {
     estimate: `${minutesToHours(task.estimate_min)}h`,
   })),
   over_budget: tell(
-    (over: { code: string; name: string; budget_min: number | null; budget_amount: number; currency: string }) => ({
+    (over: {
+      code: string;
+      name: string;
+      budget_min: number | null;
+      budget_amount: number;
+      currency: string;
+      percent?: number;
+    }) => ({
       project_name: `${over.code} ${over.name}`,
-      budget: over.budget_min ? `${minutesToHours(over.budget_min)}h` : money(over.budget_amount, over.currency),
+      budget: `${over.percent ? `${over.percent}%` : "all"} of ${over.budget_min ? `${minutesToHours(over.budget_min)}h` : money(over.budget_amount, over.currency)}`,
     }),
   ),
   timesheet_waiting: tell(({ who, week }: { who: string; week: string }, { today }) => ({

@@ -160,6 +160,13 @@ const groups: SettingsGroup[] = [
         right: "capture.view",
       },
       {
+        href: "/mon-alertrules",
+        label: "Alert Rules",
+        icon: "bell",
+        about: () => "What raises an alert and who gets it",
+        right: "rules.view",
+      },
+      {
         href: "/mon-shifts",
         label: "Shifts and Breaks",
         icon: "clock",
