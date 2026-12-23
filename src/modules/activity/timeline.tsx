@@ -1,4 +1,4 @@
-import { clock, hoursShown, verdictWords, type PersonDay, type Slot } from "./day";
+import { clock, hoursShown, verdictWords, type DayMark, type PersonDay, type Slot } from "./day";
 
 const kinds: Record<Slot["kind"], [string, string]> = {
   productive: ["ok", verdictWords.productive],
@@ -19,16 +19,9 @@ export const Axis = ({ labels }: { labels: string[] }) => (
 );
 
 /** A day in pieces of 10 minutes. Each says its time, what it was and on which PC when the pointer rests on it. */
-export function DayBar(props: {
-  slots: Slot[];
-  label: string;
-  large?: boolean;
-  now?: number;
-  /** What happened, at its minute of the day. */
-  marks?: { minute: number; words: string }[];
-}) {
+export function DayBar(props: { slots: Slot[]; label: string; large?: boolean; now?: number; marks?: DayMark[] }) {
   const { slots, large, now, marks = [] } = props;
-  const { from, to } = hoursShown(slots);
+  const { from, to } = hoursShown(slots, marks);
   const place = (minute: number) => ((minute - from * 60) / ((to - from) * 60)) * 100;
   const pieces = Array.from({ length: (to - from) * 6 }, (_, piece) => {
     const minute = from * 60 + piece * 10;
@@ -45,7 +38,7 @@ export function DayBar(props: {
         <i
           key={one}
           className="pin"
-          style={{ left: `${Math.min(Math.max(place(minute), 0), 100).toFixed(2)}%` }}
+          style={{ left: `${place(minute).toFixed(2)}%` }}
           title={`${clock(minute)} ${words}`}
         />
       ))}
@@ -55,8 +48,8 @@ export function DayBar(props: {
 }
 
 /** Which PC was used, for someone with more than one: the first is grey and the others are dark. */
-export function PcBar({ slots, first }: { slots: Slot[]; first: string }) {
-  const { from, to } = hoursShown(slots);
+export function PcBar({ slots, first, marks }: { slots: Slot[]; first: string; marks: DayMark[] }) {
+  const { from, to } = hoursShown(slots, marks);
   const width = `${(100 / ((to - from) * 6)).toFixed(3)}%`;
   return (
     <div className="sbar" role="img" aria-label="Which PC was used">

@@ -526,6 +526,20 @@ test.describe("Audit Trail", () => {
     await expect(rows.first()).toContainText("Audit trail downloaded");
   });
 
+  test("can be read but not downloaded without the right to export it", async ({ page }) => {
+    const { person } = await openAs(page, "admin", undefined, "/set-audit");
+    await expect(page.getByRole("button", { name: "Download" })).toBeVisible();
+    await sql(
+      `delete from public.role_permissions g using public.users u
+       where u.id = $1 and g.role_id = u.role_id and g.permission = 'audit.export'`,
+      [person.id],
+    );
+    await page.reload();
+    await expect(page.getByText("No audit entries yet.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download" })).toHaveCount(0);
+    expect((await page.request.get("/report/audit/download?format=xlsx")).status()).toBe(404);
+  });
+
   test("doesn't exist for an Employee", async ({ page }) => {
     await openAs(page, "employee", undefined, "/set-audit");
     await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();

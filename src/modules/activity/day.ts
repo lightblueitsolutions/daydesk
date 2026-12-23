@@ -50,6 +50,9 @@ export const peopleOnAPage = 50;
 type Verdict = "productive" | "neutral" | "unproductive";
 export type Slot = { minute: number; kind: Verdict | "idle" | "break" | "private" | "locked"; pc: string | null };
 
+/** Something that happened, at its minute of the day. */
+export type DayMark = { minute: number; words: string };
+
 export type PersonDay = Omit<Listed, "pcs" | "now"> & {
   teams: string[];
   time_zone: string;
@@ -175,8 +178,10 @@ export const clockIn = (moment: string, timeZone: string) =>
   );
 
 /** From 07:00 to 23:00, or the whole day for someone who did anything outside that. A PC left on isn't that. */
-export const hoursShown = (slots: Slot[]) =>
-  slots.some(({ minute, kind }) => (minute < 7 * 60 || minute >= 23 * 60) && kind !== "locked" && kind !== "idle")
+export const hoursShown = (slots: Slot[], marks: DayMark[] = []) =>
+  [...slots.filter(({ kind }) => kind !== "locked" && kind !== "idle"), ...marks].some(
+    ({ minute }) => minute < 7 * 60 || minute >= 23 * 60,
+  )
     ? { from: 0, to: 24, axis: ["00:00", "06:00", "12:00", "18:00", "24:00"] }
     : { from: 7, to: 23, axis: ["07:00", "10:00", "13:00", "16:00", "19:00", "23:00"] };
 

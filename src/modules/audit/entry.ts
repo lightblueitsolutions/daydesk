@@ -110,6 +110,7 @@ export function detailOf({ detail, before, after }: Pick<AuditEntry, "detail" | 
 /** What the page and the file show of an entry. */
 export const entryRow = (entry: AuditEntry, words: Words, timeZone: string) => ({
   id: entry.id,
+  at: entry.at,
   when: momentOf(entry.at, timeZone),
   who: entry.via === "console" && entry.who === "DayDesk" ? "DayDesk support" : entry.who,
   what: entry.what,

@@ -93,6 +93,8 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 test("a phone shows each person as a card, and nothing is cut off", async ({ page }) => {
+  await openScene(page, "person", "light", phone);
+  await expect(page.locator(".note.marks")).toHaveText("Alerts: 09:52 Late login, 14:31 Unproductive apps");
   for (const scene of [
     "people",
     "people-empty",

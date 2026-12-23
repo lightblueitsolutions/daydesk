@@ -82,10 +82,12 @@ begin
           and i.started_at < upper(hours)),
       -- As on the page of alerts: for those who read alerts, and nobody reads those about themselves.
       'alerts', case when app.can('alerts.view') and person.id <> app.my_user_id() then (
-        select coalesce(jsonb_agg(jsonb_build_object('at', a.fired_at, 'type', a.type, 'rule', a.detail ->> 'rule')
-          order by a.fired_at, a.id), '[]')
-        from (select x.* from public.alerts x where x.entity_id = customer and x.person_id = person.id
-          and x.fired_at >= lower(hours) and x.fired_at < upper(hours) order by x.fired_at, x.id limit 200) a) end,
+        -- Some alerts say themselves which day they are about. One about work until midnight is raised at 00:00 of the next.
+        select coalesce(jsonb_agg(jsonb_build_object('at', a.at, 'type', a.type, 'rule', a.detail ->> 'rule') order by a.at, a.id), '[]')
+        from (select x.*, greatest(least(x.fired_at, upper(hours) - interval '1 minute'), lower(hours)) as at
+          from public.alerts x where x.entity_id = customer and x.person_id = person.id
+            and case when x.day is null then x.fired_at >= lower(hours) and x.fired_at < upper(hours) else x.day = on_day end
+          order by x.fired_at, x.id limit 200) a) end,
       'week', (select jsonb_agg(jsonb_build_object('day', g.day, 'worked', d.worked_min, 'productive', d.productive_min)
           order by g.day)
         from (select today.day - n as day from (select app.day_of(person.id, null, now()) as day) today,

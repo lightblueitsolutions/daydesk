@@ -9,6 +9,7 @@ import { getMyCompany } from "@/modules/company/mine";
 import type { Me } from "@/modules/me/data";
 import { getSummary } from "@/modules/overview/data";
 import { idOf } from "@/modules/overview/overview";
+import { grouped } from "@/lib/formats";
 import { getReport, getScorecard } from "@/modules/reports/data";
 import { each, fileName, fileOf, pageAfterPage, reportTable, typeOf, type FileTable } from "@/modules/reports/file";
 import {
@@ -267,7 +268,15 @@ const fromPage: Record<PageFile, (asked: Asked) => Promise<Ready>> = {
     );
     await noteDownload(kind);
     return {
-      table: tableOf("Audit trail", [`Show: ${kinds.find(([one]) => one === kind)![1]}`], auditColumns, rows),
+      table: tableOf(
+        "Audit trail",
+        [
+          `Show: ${kinds.find(([one]) => one === kind)![1]}`,
+          ...(rows.length < mostEntries ? [] : [`Only the newest ${grouped(mostEntries)} entries`]),
+        ],
+        auditColumns(me.time_zone),
+        rows,
+      ),
       name: "audit-trail",
       days: { from: today, to: today },
     };

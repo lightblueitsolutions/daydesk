@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** The widths of 03-screens.md section 11. */
 export const widths = [1280, 768, 360] as const;
@@ -25,8 +25,14 @@ export function tooSmall(place: Locator) {
             ? control.closest("label")
             : null;
       const area = control.getBoundingClientRect();
+      // A small box can be tapped in the space around it.
+      const { content, position, width: wide, height: high } = getComputedStyle(control, "::before");
+      const space = content !== "none" && position === "absolute" ? [parseFloat(wide), parseFloat(high)] : [0, 0];
       const around = whole?.getBoundingClientRect() ?? area;
-      const [width, height] = [Math.max(area.width, around.width), Math.max(area.height, around.height)];
+      const [width, height] = [
+        Math.max(area.width, around.width, space[0]!),
+        Math.max(area.height, around.height, space[1]!),
+      ];
       if (width < 43.9 || height < 43.9)
         small.push(`${control.outerHTML.slice(0, 110)} ${Math.round(width)}x${Math.round(height)}`);
     }
@@ -75,3 +81,13 @@ export const deadButtons = (page: Page) =>
       .filter((one) => !(one.type === "submit" && one.form))
       .map((one) => one.outerHTML.slice(0, 110));
   });
+
+/** Whether these stand one under the other: all from the same left edge, each lower than the one before. */
+export async function expectOneList(parts: Locator) {
+  const boxes = await parts.evaluateAll((all) =>
+    all.map((one) => one.getBoundingClientRect()).map(({ x, y, bottom }) => ({ x, y, bottom })),
+  );
+  expect(boxes.length).toBeGreaterThan(1);
+  expect(new Set(boxes.map(({ x }) => Math.round(x))).size).toBe(1);
+  boxes.slice(1).forEach(({ y }, place) => expect(y).toBeGreaterThanOrEqual(boxes[place]!.bottom));
+}

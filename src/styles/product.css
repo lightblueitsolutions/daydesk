@@ -38,6 +38,21 @@ dialog::backdrop {
 .on-dark {
   display: contents;
 }
+
+/* What the marks on a day are. With a mouse each says it when the pointer rests on it, so there it is only read aloud. */
+.note.marks {
+  margin-top: 4px;
+}
+@media (min-width: 901px) {
+  .note.marks {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
 .on-dark .btn {
   color: var(--shell-muted);
 }
@@ -199,7 +214,7 @@ button.cb {
 button.cb::before {
   content: "";
   position: absolute;
-  inset: -13px;
+  inset: -14px;
 }
 button.cb:disabled {
   cursor: default;
@@ -304,13 +319,25 @@ button.cb:disabled {
     padding-right: 0;
   }
   .sc-chip button {
+    flex: none;
     align-items: center;
     justify-content: center;
     width: 44px;
     height: 44px;
   }
-  label.row:has(> [type="checkbox"]) {
+  label.row:has(> [type="checkbox"]),
+  .check,
+  .hours button {
     min-height: 44px;
+  }
+  /* The space around the box, so that the rows of a checklist don't share it. */
+  .check {
+    padding-block: 0;
+  }
+  button.tag {
+    justify-content: center;
+    min-width: 44px;
+    height: 44px;
   }
   a.li,
   button.li {
@@ -320,6 +347,8 @@ button.cb:disabled {
   .page-head .back,
   .ch a:not(.btn),
   .kv dd > a,
+  .kv dd > div > a,
+  .check a,
   .t td a:not(.btn, .rowlink) {
     display: inline-flex;
     align-items: center;
@@ -369,7 +398,7 @@ button.cb:disabled {
 }
 
 @media (min-width: 641px) and (max-width: 900px) {
-  .t tbody tr:has(a) td {
+  .t tbody tr:has(a, .rowlink) td {
     height: 44px;
   }
 }
@@ -434,7 +463,7 @@ button.cb:disabled {
   }
 
   /* In a card with something to tap, each line grows with what is in it. */
-  table.t tr:has(.btn, .inp, .sw) td {
+  table.t tr:has(.btn, .inp, .sw, td a:not(.rowlink)) td {
     height: auto;
     min-height: var(--row);
   }

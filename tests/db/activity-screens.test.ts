@@ -314,15 +314,18 @@ describe("one person's day", () => {
       // The made-up customer has some of its own.
       await query("update public.alerts set fired_at = fired_at - interval '20 days' where entity_id = $1", [a.id]);
       const [rule] = await query<{ id: string }>("select id from public.rules where entity_id = $1", [a.id]);
-      const alert = (person: Person | null, type: string, at: string, detail?: Row) =>
+      const alert = (person: Person | null, type: string, at: string, detail?: Row, day?: string) =>
         query(
-          `insert into public.alerts (entity_id, person_id, type, fired_at, detail, rule_id)
-           values ($1, $2, $3, $4, $5, $6)`,
-          [a.id, person?.id, type, `${at}+05:30`, detail, type === "rule" ? rule!.id : null],
+          `insert into public.alerts (entity_id, person_id, type, fired_at, detail, rule_id, day)
+           values ($1, $2, $3, $4, $5, $6, $7)`,
+          [a.id, person?.id, type, `${at}+05:30`, detail, type === "rule" ? rule!.id : null, day],
         );
       await alert(a.people.employee, "rule", `${yesterday} 14:31`, { rule: "Night work", other: "stays" });
       await alert(a.people.employee, "late_login", `${yesterday} 10:00`);
       await alert(a.people.employee, "long_idle", `${dayBefore(1)} 23:59`);
+      // Of someone who worked until midnight, and the same of the day before.
+      await alert(a.people.employee, "unproductive_apps", `${dayBefore(-1)} 00:00`, undefined, yesterday);
+      await alert(a.people.employee, "unproductive_apps", `${yesterday} 00:00`, undefined, dayBefore(1));
       await alert(a.people.admin, "late_login", `${yesterday} 10:00`);
       await alert(null, "pc_silent", `${yesterday} 12:00`);
       const marks = async (reader: Person, whose = a.people.employee) =>
@@ -330,6 +333,7 @@ describe("one person's day", () => {
       expect((await marks(a.people.lead))!.map(({ at, ...alert }) => [new Date(at).toISOString(), alert])).toEqual([
         [`${yesterday}T04:30:00.000Z`, { type: "late_login", rule: null }],
         [`${yesterday}T09:01:00.000Z`, { type: "rule", rule: "Night work" }],
+        [`${yesterday}T18:29:00.000Z`, { type: "unproductive_apps", rule: null }],
       ]);
       expect(await marks(a.people.owner, a.people.admin)).toHaveLength(1);
       expect(await marks(a.people.admin, a.people.admin)).toBeNull();

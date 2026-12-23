@@ -92,6 +92,8 @@ it("the bar runs from 07:00 to 23:00, and over the whole day for someone who wor
   expect(hoursShown([at(7 * 60), at(22 * 60 + 50)])).toMatchObject({ from: 7, to: 23 });
   expect(hoursShown([at(6 * 60 + 50)])).toMatchObject({ from: 0, to: 24 });
   expect(hoursShown([at(23 * 60)])).toMatchObject({ from: 0, to: 24 });
+  expect(hoursShown([at(9 * 60)], [{ minute: 380, words: "Tampering" }])).toMatchObject({ from: 0, to: 24 });
+  expect(hoursShown([at(9 * 60)], [{ minute: 560, words: "Tampering" }])).toMatchObject({ from: 7, to: 23 });
   // A PC that was only left on overnight.
   for (const kind of ["locked", "idle"] as const)
     expect(hoursShown([{ ...at(0), kind }])).toMatchObject({ from: 7, to: 23 });

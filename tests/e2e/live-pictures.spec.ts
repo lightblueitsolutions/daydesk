@@ -8,6 +8,7 @@ import {
   type Theme,
 } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
+import { expectOneList } from "./phone";
 
 const desktop = { width: 1280, height: 1100 };
 const phone = { width: 360, height: 740 };
@@ -111,6 +112,8 @@ test("a phone shows one tile under the other, and nothing is cut off", async ({ 
     expect(await page.evaluate(() => document.documentElement.scrollWidth), scene).toBe(phone.width);
     const box = page.locator("dialog .box");
     if (await box.count()) expect(await box.evaluate((one) => one.scrollWidth <= one.clientWidth), scene).toBe(true);
+    if (!scene) await expectOneList(page.locator(".wall > *"));
+    if (scene === "-four") await expectOneList(page.locator(".stage4 > *"));
     await expectEasyToUse(page, scene);
   }
 });

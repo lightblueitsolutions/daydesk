@@ -1,6 +1,7 @@
 import { expect, test, type Browser } from "@playwright/test";
 import { expectSamePicture, expectSameWords, openPrototype, openScene, type Theme } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
+import { expectOneList } from "./phone";
 
 const desktop = { width: 1280, height: 900 };
 const phone = { width: 360, height: 740 };
@@ -54,6 +55,7 @@ test("a phone shows the clips as one list, and nothing is cut off", async ({ pag
   for (const scene of ["recordings", "recordings-odd", "recordings-empty", "recordings-error", "recordings-right"]) {
     await openScene(page, scene, "light", phone);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), scene).toBe(phone.width);
+    if (scene === "recordings") await expectOneList(page.locator("main tbody tr"));
     await expectEasyToUse(page, scene);
   }
 });

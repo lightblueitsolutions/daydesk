@@ -173,7 +173,7 @@ export function sheetsAddress(look: { week: string; tab?: SheetTab; page?: numbe
 /** Hours with one decimal, as in the list of timesheets. */
 export const hourWords = (minutes: number) => (minutes ? (minutes / 60).toFixed(1) : "—");
 export const minuteWords = (minutes: number | null) => (minutes ? duration(minutes) : "—");
-const sumOf = (minutes: number[]) => minutes.reduce((sum, one) => sum + one, 0);
+export const sumOf = (minutes: number[]) => minutes.reduce((sum, one) => sum + one, 0);
 export const totalWords = (hours: number[]) => (sumOf(hours) / 60).toFixed(1);
 
 type SheetColumn = [head: string, minutes: (day: SheetDay) => number | null];

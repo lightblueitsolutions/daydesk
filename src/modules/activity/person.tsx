@@ -17,6 +17,7 @@ import { Tabs } from "@/ui/tabs";
 import {
   backToPeople,
   clickRate,
+  clock,
   clockIn,
   dateIn,
   dayLabel,
@@ -58,7 +59,10 @@ export function PersonDay(props: {
         ? "being worked out, ready in a minute"
         : "no data";
   const [hour, minute] = clockIn(when.now, person.time_zone).split(":").map(Number);
-  const alerts = person.alerts ?? [];
+  const marks = (person.alerts ?? []).map(({ at, type, rule }) => {
+    const [hour, minute] = clockIn(at, person.time_zone).split(":").map(Number);
+    return { minute: hour! * 60 + minute!, words: rule ?? alertName(type, terms) };
+  });
   const usedPcs = [...new Set(person.slots.flatMap((slot) => slot.pc ?? []))].sort();
   return (
     <>
@@ -138,26 +142,29 @@ export function PersonDay(props: {
                 "screen",
                 "Screen",
                 <div key="screen">
-                  <Axis labels={hoursShown(person.slots).axis} />
+                  <Axis labels={hoursShown(person.slots, marks).axis} />
                   <DayBar
                     slots={person.slots}
                     label={[
                       figures ? `Worked ${duration(figures.worked)} on ${label}` : `${missing} for ${label}`,
-                      alerts.length > 0 && count(alerts.length, "alert"),
+                      marks.length > 0 && count(marks.length, "alert"),
                     ]
                       .filter(Boolean)
                       .join(", ")}
                     large
-                    marks={alerts.map(({ at, type, rule }) => {
-                      const [hour, minute] = clockIn(at, person.time_zone).split(":").map(Number);
-                      return { minute: hour! * 60 + minute!, words: rule ?? alertName(type, terms) };
-                    })}
+                    marks={marks}
                     now={day === theirToday && person.slots.length ? hour! * 60 + minute! : undefined}
                   />
+                  {marks.length > 0 && (
+                    // With a mouse each mark says it itself.
+                    <p className="note marks">
+                      {`Alerts: ${marks.map(({ minute, words }) => `${clock(minute)} ${words}`).join(", ")}`}
+                    </p>
+                  )}
                   {usedPcs.length > 1 && (
                     <>
                       <div style={{ marginTop: 6 }}>
-                        <PcBar slots={person.slots} first={usedPcs[0]!} />
+                        <PcBar slots={person.slots} first={usedPcs[0]!} marks={marks} />
                       </div>
                       <p className="note" style={{ marginTop: 4 }}>
                         Second bar: which PC (grey = {usedPcs[0]}, dark = {usedPcs.slice(1).join(", ")}). One timeline

@@ -129,8 +129,11 @@ test("the file of a week has a row for each person", () => {
   expect(rows[0]).toEqual("Person,Mon 14,Tue 15,Wed 16,Thu 17,Fri 18,Sat 19,Sun 20,Total,Status,Approver".split(","));
   expect(rows[1]).toEqual("Kiran Test,5.9,—,—,—,—,—,—,5.9,Rejected,Mira Test".split(","));
   expect(rows[2]!.slice(-3)).toEqual(["0.0", "Draft", "—"]);
-  // Excel can add them up.
-  expect([1, 8].map((place) => columns[place]!.cell(lines[0]).value)).toEqual([5.9, 5.9]);
+  // Excel adds up what was measured, not what was rounded: five days of 8.07 hours are 40.3, not 40.5.
+  const long: SheetLine = { ...lines[0]!, hours: [484, 484, 484, 484, 484, 0, 0] };
+  const days = [1, 2, 3, 4, 5].map((place) => columns[place]!.cell(long).value!);
+  expect(days.reduce((sum, one) => sum + one, 0)).toBeCloseTo(columns[8]!.cell(long).value!);
+  expect(columns[8]!.cell(long)).toMatchObject({ words: "40.3", format: "0.0" });
 });
 
 test("what is said about apps and reports", () => {

@@ -8,6 +8,7 @@ import {
   type Theme,
 } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
+import { expectOneList } from "./phone";
 
 const desktop = { width: 1280, height: 1100 };
 const phone = { width: 360, height: 740 };
@@ -76,6 +77,7 @@ test("a phone shows one picture under the other, and nothing is cut off", async 
   for (const scene of ["shots", "shots-odd", "shots-off", "shots-empty", "shots-error", "shots-right"]) {
     await openScene(page, scene, "light", phone);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), scene).toBe(phone.width);
+    if (scene === "shots") await expectOneList(page.locator(".shots > *"));
     await expectEasyToUse(page, scene);
   }
 });
