@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { pcNumber } from "@/modules/pcs/pc";
 import type { Bell } from "@/modules/notices/bell";
+import { boardPage, idOf, summaryPage, type PlacesMenu } from "@/modules/overview/overview";
 import { settingsFor, settingsHome } from "@/modules/settings/pages";
 import { appPages, forgetArrival } from "@/modules/sign-in/addresses";
 import { useTerms } from "@/modules/words/context";
@@ -23,8 +24,11 @@ const master = (title: string): Place => ({ trail: ["Settings", "Master Settings
 
 const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], Place> => ({
   "/me-profile": { trail: [], title: "My profile", menu: "me" },
-  // The same page from both modules.
+  "/me-day": { trail: [], title: "My Day", menu: "module" },
+  // The same pages from both modules.
   "/search": { trail: [], title: "Search", menu: "module" },
+  "/mon-home": { trail: [], title: "Yesterday's summary", menu: "mon" },
+  "/mon-now": { trail: [], title: "Working now", menu: "mon" },
   "/mon-pcs": { trail: [], title: "All PCs", menu: "mon" },
   "/mon-live": { trail: [], title: "Live view", menu: "mon" },
   "/mon-people": { trail: [], title: "People", menu: "mon" },
@@ -86,6 +90,14 @@ function placeOf(path: string, words: Words): Place {
   const pc = pcNumber(/^\/pc[-/](.+)$/i.exec(path)?.[1] ?? "");
   if (pc) return { trail: ["All PCs"], title: pc, menu: "mon", link: "/mon-pcs" };
   if (/^\/person[-/]\d+$/i.test(path)) return { trail: ["People"], title: "Person", menu: "mon", link: "/mon-people" };
+  const [, kind, id] = /^\/(loc|area)[-/](.+)$/i.exec(path) ?? [];
+  if (idOf(id))
+    return {
+      trail: ["Places"],
+      title: kind!.toLowerCase() === "loc" ? words.location.One : words.area.One,
+      menu: "mon",
+      link: `/${kind!.toLowerCase()}-${idOf(id)}`,
+    };
   const project = projectCode(/^\/project[-/](.+)$/i.exec(path)?.[1] ?? "");
   if (project) return { trail: [words.project.Many], title: project, menu: "work", link: `/project-${project}` };
   const task = taskCode(/^\/task[-/](.+)$/i.exec(path)?.[1] ?? "");
@@ -103,16 +115,23 @@ type MenuFacts = Pick<FrameProps, "home" | "modules" | "module"> & {
   monitors: boolean;
   /** Given to people who may open the PCs. */
   pcsToSettle?: Promise<number>;
+  /** The locations and areas that they see. */
+  places?: PlacesMenu;
+  /** They have a page about their own day. */
+  myDay?: boolean;
   /** Given to people who may set the company up. */
   stepsLeft?: Promise<number>;
   /** Given to people with a Work login. */
   work?: WorkMenu | null;
 };
 
+const myDayLink = (has?: boolean) => (has ? [{ href: "/me-day", label: "My Day", icon: "clock" as const }] : []);
+
 /** The pages about the person and the company, which stand in both modules. */
-const account = ({ stepsLeft }: MenuFacts) => ({
+const account = ({ stepsLeft, myDay }: MenuFacts) => ({
   label: "Account",
   links: [
+    ...myDayLink(myDay),
     { href: "/me-profile", label: "My profile", icon: "user" as const },
     ...(stepsLeft
       ? [{ href: "/set-checklist", label: "Set-up checklist", icon: "checkbox" as const, count: stepsLeft }]
@@ -123,11 +142,13 @@ const account = ({ stepsLeft }: MenuFacts) => ({
 const projectOrder: ProjectStatus[] = ["active", "completed", "on_hold"];
 
 const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: Words) => Menu> = {
-  me: ({ username, userNumber }) => ({
+  me: ({ username, userNumber, myDay }) => ({
     key: "me",
     title: "Me",
     note: `${username} · ${userNumber}`,
-    sections: [{ label: "Me", links: [{ href: "/me-profile", label: "My profile", icon: "user" }] }],
+    sections: [
+      { label: "Me", links: [...myDayLink(myDay), { href: "/me-profile", label: "My profile", icon: "user" }] },
+    ],
   }),
   settings: ({ home, fullName, modules, module, rights }) => ({
     key: "settings",
@@ -149,7 +170,7 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
       ...settingsFor(rights).map(({ label, pages }) => ({ label, links: pages })),
     ],
   }),
-  mon: (facts) => ({
+  mon: (facts, { location, area }) => ({
     key: "mon",
     title: "Monitoring",
     note: "monitor.daydesk.in",
@@ -159,6 +180,8 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
             {
               label: "Overview",
               links: [
+                { href: summaryPage, label: "Yesterday's summary", icon: "home" as const },
+                { href: boardPage, label: "Working now", icon: "clock" as const },
                 {
                   href: "/mon-live",
                   label: "Live view",
@@ -201,6 +224,27 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
                   ? [{ href: uninstallPage, label: "Uninstall requests", icon: "shield" as const }]
                   : []),
               ],
+            },
+          ]
+        : []),
+      ...(facts.places?.length
+        ? [
+            {
+              label: `By ${location.one}`,
+              closed: true,
+              groups: facts.places.map(({ id, name, pcs, areas }) => ({
+                label: name,
+                total: pcs,
+                records: [
+                  { href: `/loc-${id}`, label: `All ${area.many}`, icon: "building" as const },
+                  ...areas.map((one) => ({
+                    href: `/area-${one.id}`,
+                    label: `${one.name} (${one.pcs})`,
+                    mark:
+                      one.pcs === 0 ? ("offline" as const) : one.some_off ? ("warning" as const) : ("success" as const),
+                  })),
+                ],
+              })),
             },
           ]
         : []),
@@ -287,6 +331,8 @@ export function AppFrame({
   userNumber,
   monitors,
   pcsToSettle,
+  places,
+  myDay,
   stepsLeft,
   work,
   bell,
@@ -319,7 +365,11 @@ export function AppFrame({
       : asked.menu === "work"
         ? !work
         : asked.menu === "mon" &&
-          !(link === "/mon-pcs" ? pcsToSettle : link === "/set-checklist" ? stepsLeft : monitors);
+          !(link === "/mon-pcs" || /^\/(loc|area)-/.test(link ?? "")
+            ? pcsToSettle
+            : link === "/set-checklist"
+              ? stepsLeft
+              : monitors);
   const place = closed
     ? { ...notFound, menu: "me" as const }
     : { ...asked, title: record?.path === path ? record.name : asked.title };
@@ -352,6 +402,8 @@ export function AppFrame({
             userNumber,
             monitors,
             pcsToSettle,
+            places,
+            myDay,
             stepsLeft,
             work,
             rights,

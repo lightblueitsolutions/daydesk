@@ -26,7 +26,7 @@ test("a PC asks, the approver enters the code on the site, and DayDesk leaves th
   expect(first.text).toContain("Someone at PC-001 of Removal Traders wants to remove DayDesk");
 
   await signIn(page, owner.username);
-  await page.waitForURL(/me-profile/);
+  await page.waitForURL(/mon-home/);
   await page
     .getByRole("button", { name: /Notifications|Alerts/ })
     .first()
@@ -73,7 +73,7 @@ test("the page is for those who may set PCs up", async ({ page }) => {
   const customer = await newCustomer("Closed Traders");
   const manager = await customer.add("manager", { firstName: "Meera" });
   await signIn(page, manager.username);
-  await page.waitForURL(/me-profile/);
+  await page.waitForURL(/mon-home/);
   await page.goto("/mon-uninstall");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
 });

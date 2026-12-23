@@ -331,7 +331,8 @@ test.describe("an invitation", () => {
     await expect(page.getByText("This username is free.")).toBeVisible();
     await box(page, "New password").fill("Another-2");
     await page.getByRole("button", { name: "Set password and continue" }).click();
-    await expect(page).toHaveURL("/me-profile");
+    await expect(page).toHaveURL("/mon-home");
+    await page.goto("/me-profile");
     await expect(box(page, "Username")).toHaveValue(chosen);
     // The sign-in service doesn't learn the email address, so asking it directly tells nothing.
     const [login] = await sql<{ email: string }>(
@@ -409,7 +410,8 @@ test.describe("a preview link", () => {
     // Nothing there can check a second step, so it is left out.
     await openDemoPerson("divya.n");
     await signIn(page, "divya.n");
-    await expect(page).toHaveURL("/me-profile");
+    await expect(page).toHaveURL("/mon-home");
+    await page.goto("/me-profile");
     await expect(page.getByText("Required for your role")).toBeVisible();
     await page.goto("/two-factor/set-up");
     await expect(page.getByText("Codes aren't available on preview links.")).toBeVisible();

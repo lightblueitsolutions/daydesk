@@ -34,7 +34,7 @@ test("a clip that was asked for is made by the PC, listed and played", async ({ 
   const person = await customer.add("employee", { firstName: "Asha" });
   const pc = await newPc(customer, person);
   await signIn(page, owner.username);
-  await page.waitForURL(/me-profile/);
+  await page.waitForURL(/mon-home/);
   await page.goto("/mon-recordings");
   await expect(page.getByText("No recordings yet. Rules or the Record button in live view create them.")).toBeVisible();
 
@@ -127,7 +127,7 @@ test("an Admin without the right is told so, and sees a lock in the menu", async
   const customer = await newCustomer("Lock Traders");
   const admin = await customer.add("admin", { firstName: "Divya" });
   await signIn(page, admin.username);
-  await page.waitForURL(/me-profile/);
+  await page.waitForURL(/mon-home/);
   await page.goto("/mon-recordings");
   await expect(page.getByText("Your role doesn't have this right")).toBeVisible();
   await expect(page.getByText("Recordings is a sensitive right.")).toBeVisible();

@@ -177,7 +177,7 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M0.7 | Someone who left opens to look at only, with a Reactivate button | Their history stays, and people come back | No way to open them |
 | 2026-12-23 | M0.7 | People are listed in the order they were added | The prototype does so | By name |
 | 2026-12-23 | M0.7 | The Import button and "(or import)" are left out until the import page exists | A button that opens nothing | A button that says "later" |
-| 2026-12-23 | M0.7 | The set-up checklist shows as a card on My profile until every step is done | The home page, where the prototype has it, comes in M12 | Only a line in the menu |
+| 2026-12-23 | M0.7 | The set-up checklist shows as a card on My profile until every step is done | The home page, where the prototype has it, comes in M12, and the card moved there then | Only a line in the menu |
 | 2026-12-23 | M0.7 | A step of the checklist ticks itself when it is done, and can also be ticked by hand | A company may do without teams | Only one of the two |
 | 2026-12-23 | M0.7 | The productivity profile step has no Open button yet | Its page comes in M10 | A link to a page that doesn't exist |
 | 2026-12-23 | M0.7 | The Audit Trail shows the year | Entries are kept for 5 years | The prototype's day and month |
@@ -329,7 +329,7 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M5 | Until rules exist (M13), a rule's clip says "Rule" and the button "Open rules" on the empty page is left out. Export comes with M28 | A button that leads nowhere misleads | Showing them |
 | 2026-12-23 | M5 | The player has its own button and bar, as in the prototype, and starts by itself | There is no sound to surprise anyone | The browser's own controls, which look different in each browser |
 | 2026-12-23 | M5 | Demo Exports has no recordings on the live site | As with screenshots, a database change can't put files into the store | Clips that can't be played |
-| 2026-12-23 | M21 | People who monitor start on My profile until their summary exists (M11). Everyone else with Work starts on My Work | Each lands on a page with something for them | My profile for everyone |
+| 2026-12-23 | M21 | People who monitor start on My profile until their summary exists (M12). Everyone else with Work starts on My Work | Each lands on a page with something for them | My profile for everyone |
 | 2026-12-23 | M21 | Board is the view that opens first, on every page that lists tasks | As in the prototype | List |
 | 2026-12-23 | M21 | There is no "Blocked" column | The build plan has four statuses. The prototype shows a fifth | Adding a status |
 | 2026-12-23 | M21 | Board and Gantt show open tasks first. The board holds 200 a page, the other views 50 | Finished work must not push open work off the page | One long board |
@@ -442,3 +442,21 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M25 | Untagged time goes to a task of that person, or to one that whoever confirms may change. View Only can't confirm | The rule for starting a timer | Every task that both can see |
 | 2026-12-23 | M25 | A daily report belongs to the day on which its page was opened, also when it is sent just after midnight. Older days are closed | Late work is that day's work | The day on which it is sent |
 | 2026-12-23 | M25 | Lowering an estimate below the time that is there tells the reporting manager too | The task is over its estimate from then on | Only when time is added |
+| 2026-12-23 | M12 | People who monitor start on Yesterday's summary, others with Work on My Work, and the rest on My profile. The database answers which | 03-screens.md makes the summary Monitor's home | A choice for each person |
+| 2026-12-23 | M12 | The off-task figure and its panel show yesterday's open flags of the task-vs-activity check, 20 at most. For someone without the right to that check, or without Work, the figure is "—" and the panel is left out. Download comes with reports (M27) | A figure of 0 would say that nobody was off task | Leaving the figure out |
+| 2026-12-23 | M12 | The line "Nobody on a PC is ever shown that they are watched" is left out of Working now | 06-build-plan.md section 1 wins: monitoring is disclosed | A changed line |
+| 2026-12-23 | M12 | On the summary a person is Late, On time, No data (the PC sent nothing), Missing (has a PC, no activity), No PC, or Private time. Without a shift nobody is late, and the status is "—". A PC that sent nothing stands as Missing in the panel "Late or missing", as in the prototype | The prototype shows only some of these | Calling a day without data an absence |
+| 2026-12-23 | M12 | The panel "Late or missing" names 20 people and says how many more there are. The table has 50 on a page | A large company would get a page without an end | Everyone |
+| 2026-12-23 | M12 | "Nobody was late or missing." takes the place of "Everyone was on time." | Without a shift nobody can be on time | The prototype's words |
+| 2026-12-23 | M12 | The marks of a day are in steps of 10 minutes from 07:00 to 23:00. When someone worked outside those hours the bar shows the whole day | Night shifts must be seen too | A fixed bar |
+| 2026-12-23 | M12 | The board shows 50 people for each location. Over 5,000 people it shows one location at a time, with pages | 06-build-plan.md M12, test 3 | All of them at once |
+| 2026-12-23 | M12 | The board asks for news each minute, only while its window is in sight. After a failed look a line says so, with "Try again", and what was there stays | 03-screens.md: "Live board paused: reconnecting." | An empty board |
+| 2026-12-23 | M12 | A location's page shows the areas in the person's scope, and those where they see a PC. A deleted area shows only while a PC is still in it | The menu and the page then always agree | Every area of the location |
+| 2026-12-23 | M12 | A place outside the scope and one that doesn't exist give the same answer: "You don't have access to this location." | Nobody learns that it exists | Two messages |
+| 2026-12-23 | M12 | My Day shows for people in Interactive mode who are monitored. In Background mode it is absent. It keeps the 7 days when today has no activity yet | 03-screens.md section 6. My profile still says in both modes that the PC is monitored | My Day for everyone |
+| 2026-12-23 | M12 | My Day has six figures and no apps, websites, screenshots or typing | 01-prd.md gives an employee their own times only | The manager's view of the day |
+| 2026-12-23 | M12 | "No activity yesterday." stands only when nobody whom the reader sees had any time. When a chosen team is missing while others worked, its people are listed as Missing. When PCs sent nothing, a line under it says how many people that concerns | A whole team that is missing isn't a holiday, and a PC that was off looks the same as one out of contact | Calling every day without work a holiday |
+| 2026-12-23 | M12 | Someone in Background mode who types the address of My Day goes to their first page without a word | 03-screens.md section 6. The prototype has a message there | The prototype's message |
+| 2026-12-23 | M12 | The board links to the day each person is in, by their own clock and shift | A night shift belongs to the day before, and a colleague abroad can be a day ahead | The reader's date |
+| 2026-12-23 | M12 | The marks of a day that is over are kept with its figures, and made again when the day is summed again | Fifty of them took 0.7 seconds to work out for one page | Working them out on each load |
+| 2026-12-23 | M12 | A board asked for a location where the reader sees nobody shows everyone they see | An old bookmark must not show another location as if it were the one asked for | The first location |

@@ -460,7 +460,7 @@ test("the set-up checklist ticks itself, or by hand, and stays on the first page
 }) => {
   const customer = await customerWithSeats();
   await customer.add("employee");
-  await openAs(page, "admin", customer, "/me-profile");
+  await openAs(page, "admin", customer, "/mon-home");
   const card = page.locator("main .card").filter({ hasText: "Set-up checklist" });
   await expect(card).toContainText("3 of 6 done");
   await card.getByRole("link", { name: "Open" }).click();
@@ -474,12 +474,12 @@ test("the set-up checklist ticks itself, or by hand, and stays on the first page
     await expect(step(name)).toHaveClass(/done/);
   }
   await expect(page.getByText("6 of 6 done")).toBeVisible();
-  await page.goto("/me-profile");
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await page.goto("/mon-home");
+  await expect(page.getByText("No activity yesterday.")).toBeVisible();
   await expect(card).toHaveCount(0);
 
   await openAs(page, "manager", customer, "/set-checklist");
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/mon-home");
 });
 
 test.describe("Audit Trail", () => {

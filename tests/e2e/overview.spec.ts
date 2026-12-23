@@ -1,0 +1,190 @@
+import { expect, test, type Page } from "@playwright/test";
+import { at, hash, newPc, tell } from "./made-up-pc";
+import { newCustomer, signIn, sql } from "./people";
+
+const link = (page: Page, name: string) => page.locator(".tree").getByRole("link", { name, exact: true });
+// The page before stays in the document, hidden, so "main" alone finds two.
+const main = (page: Page) => page.getByRole("main");
+const row = (page: Page, name: string) => page.getByRole("row", { name: new RegExp(name) });
+
+const minutes = (from: number, many: number) =>
+  Array.from({ length: many }, (_, n) => ({
+    at: new Date(Math.floor(from / 60_000) * 60_000 + n * 60_000).toISOString(),
+    account: hash("someone"),
+    state: "active",
+    keys: 40,
+    clicks: 0,
+    mouse: false,
+  }));
+
+/** Asha works on a PC of their own, was late yesterday, and is at work now. */
+async function office(name: string) {
+  const customer = await newCustomer(name);
+  const owner = await customer.add("super_admin", { firstName: "Omana" });
+  const asha = await customer.add("employee", { firstName: "Asha" });
+  const pc = await newPc(customer, asha);
+  const checkIn = () =>
+    tell(pc, "check-in", {
+      settingsVersion: null,
+      programVersion: "0.2.0",
+      pcClock: new Date().toISOString(),
+      account: { name: "OFFICE\\asha", fingerprint: hash("someone") },
+    });
+  const worked = async (from: number, many: number) => {
+    await tell(pc, "upload-batch", {
+      batchId: crypto.randomUUID(),
+      events: [],
+      minutes: minutes(from, many),
+      apps: [],
+    });
+    await sql("select app.job_summaries()");
+  };
+  return { customer, owner, asha, pc, checkIn, worked };
+}
+
+test("Monitor opens on yesterday: who worked, who was late, and one team at a time", async ({ page }) => {
+  const { customer, owner, asha, worked } = await office("Summary Traders");
+  await signIn(page, owner.username);
+  await expect(page).toHaveURL("/mon-home");
+  await expect(page.getByText("No activity yesterday.")).toBeVisible();
+  await expect(main(page)).toContainText("2 people in your teams and viewing scope");
+
+  const [team] = await sql<{ id: string }>(
+    `with team as (insert into public.teams (entity_id, name, manager_id) values ($1, 'Dispatch', $2) returning id),
+       member as (insert into public.team_members (entity_id, team_id, user_id) select $1, id, $3 from team),
+       shift as (insert into public.shifts (entity_id, team_id, name, starts, ends, grace_minutes)
+         select $1, id, 'General', '09:30', '18:30', 15 from team)
+     select id from team`,
+    [customer.id, owner.id, asha.id],
+  );
+  await worked(Date.parse(at("10:00")), 30);
+  await page.reload();
+  await expect(row(page, "Asha Test").getByRole("cell")).toHaveText([
+    /Asha Test.*Sales/,
+    "10:00",
+    "10:30",
+    "30m",
+    "0m",
+    "0%",
+    "",
+    "Late",
+  ]);
+  await expect(row(page, "Omana Test")).toContainText("No PC");
+  await expect(main(page).getByRole("link", { name: /First activity 10:00/ })).toContainText("shift 09:30–18:30");
+  await expect(main(page)).toContainText("1 late login");
+
+  await page.getByRole("button", { name: "Dispatch" }).click();
+  await expect(page).toHaveURL(`/mon-home?team=${team!.id}`);
+  await expect(row(page, "Omana Test")).toHaveCount(0);
+  await expect(main(page)).toContainText("1 person in your teams and viewing scope");
+  await page.getByRole("button", { name: "Legend" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Private time");
+  await page.getByRole("button", { name: "Done" }).click();
+  await row(page, "Asha Test").getByRole("link").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Asha Test" })).toBeVisible();
+});
+
+test("the board finds news by itself, and says when it can't", async ({ page }) => {
+  const { owner, checkIn, worked } = await office("Board Traders");
+  await page.clock.install();
+  await signIn(page, owner.username);
+  await link(page, "Working now").click();
+  await expect(page.getByText("Nobody has started yet today.")).toBeVisible();
+  await checkIn();
+  await worked(Date.now() - 5 * 60_000, 5);
+  await page.clock.runFor(61_000);
+  const asha = main(page).getByRole("link", { name: /Asha Test/ });
+  await expect(asha).toContainText(/Sales · since \d\d:\d\d · 5m worked/);
+  await expect(asha).toContainText("Working");
+  await expect(main(page)).toContainText("1/2 working");
+
+  await page.route("**/api/board*", (route) => route.abort());
+  await page.clock.runFor(61_000);
+  const paused = page.getByText("Live board paused: reconnecting.");
+  await expect(paused).toBeVisible();
+  // What was there stays.
+  await expect(asha).toBeVisible();
+  await page.unroute("**/api/board*");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(paused).toHaveCount(0);
+  await main(page).getByRole("button", { name: "Refresh" }).click();
+  await expect(page.locator(".toast.on")).toHaveText(/^Updated \d\d:\d\d$/);
+
+  // Their page opens on the day they are in. Back on the board the news is looked for at once.
+  await asha.click();
+  await expect(page.getByRole("heading", { level: 1, name: "Asha Test" })).toBeVisible();
+  await expect(main(page)).toContainText("(today)");
+  await page.clock.runFor(10_000);
+  const news = page.waitForRequest("**/api/board*");
+  await page.goBack();
+  await news;
+
+  await sql("update public.sessions set ended_at = now() where user_id = $1", [owner.id]);
+  await page.clock.runFor(61_000);
+  await expect(page).toHaveURL(/\/sign-in/);
+});
+
+test("a location shows its areas and PCs, and one outside the scope says so", async ({ page }) => {
+  const { customer, owner, checkIn } = await office("Place Traders");
+  const manager = await customer.add("manager", { firstName: "Mira" });
+  await checkIn();
+  await sql(
+    `with place as (insert into public.locations (entity_id, name, short_name) values ($1, 'Warehouse', 'WH') returning id)
+     insert into public.areas (entity_id, location_id, name) select $1, id, 'Stores' from place`,
+    [customer.id],
+  );
+  await signIn(page, owner.username);
+  await page.locator(".tree summary", { hasText: "By location" }).click();
+  await page.locator(".tree summary", { hasText: "Head Office" }).click();
+  await link(page, "Sales (1)").click();
+  await expect(page).toHaveURL(/\/area-[0-9a-f-]{36}$/);
+  await expect(page.locator(".topbar")).toContainText("Sales");
+  await expect(link(page, "Sales (1)")).toHaveAttribute("aria-current", "page");
+  await main(page)
+    .getByRole("link", { name: /PC-001/ })
+    .click();
+  await expect(page).toHaveURL("/pc-PC-001");
+
+  await page.locator(".tree summary", { hasText: "Warehouse" }).click();
+  const warehouse = page.locator(".tree details", { hasText: "Stores (0)" }).last();
+  await warehouse.getByRole("link", { name: "All areas" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Warehouse" })).toBeVisible();
+  await expect(page.getByText("No PCs here yet.")).toBeVisible();
+
+  const address = page.url();
+  await page.context().clearCookies();
+  await signIn(page, manager.username);
+  await expect(page).toHaveURL("/mon-home");
+  await expect(
+    page.getByText("You manage no team, so this shows the people and PCs in your viewing scope."),
+  ).toBeVisible();
+  await page.goto(address);
+  await expect(page.getByText("You don't have access to this location.")).toBeVisible();
+});
+
+test("My Day is in the menu of someone in Interactive mode, and gone when that is switched off", async ({ page }) => {
+  const { asha, checkIn, worked } = await office("Own Day Traders");
+  await checkIn();
+  await worked(Date.parse(at("10:00")), 30);
+  await signIn(page, asha.username);
+  await link(page, "My Day").click();
+  await expect(page.getByText("No activity today yet.")).toBeVisible();
+  await expect(page.locator("tbody tr").last().getByRole("cell")).toHaveText([
+    /^\w{3} \d+ \w{3}$/,
+    "10:00",
+    "10:30",
+    "30m",
+    "0m",
+    "0m",
+    "0m",
+  ]);
+  await sql("update public.users set mode_override = 'background' where id = $1", [asha.id]);
+  // Nothing is said about it: the page is simply not there for them.
+  await page.goto("/me-day");
+  await expect(page).toHaveURL("/work-my");
+  await expect(link(page, "My Day")).toHaveCount(0);
+  for (const address of ["/mon-home", "/mon-now"]) {
+    await page.goto(address);
+    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  }
+});

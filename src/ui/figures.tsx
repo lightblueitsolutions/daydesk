@@ -2,9 +2,7 @@ import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icon";
 import { StatusMark, type Mark } from "./marks";
 
-export type Figure = { label: string; value: string | number; note?: ReactNode } & (
-  { mark: Mark } | { icon: IconName }
-);
+export type Figure = { label: string; value: ReactNode; note?: ReactNode } & ({ mark: Mark } | { icon: IconName });
 
 /** The large numbers at the top of a page. */
 export const Figures = ({ figures }: { figures: Figure[] }) => (

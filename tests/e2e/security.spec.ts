@@ -10,7 +10,7 @@ async function openSecurity(page: Page) {
   const customer = await newCustomer();
   const owner = await customer.add("super_admin", { firstName: "Omana" });
   await signIn(page, owner.username);
-  await page.waitForURL("/me-profile");
+  await page.waitForURL("/mon-home");
   await page.goto("/set-security");
   return { customer, owner };
 }
@@ -30,7 +30,7 @@ test("Settings opens from the top bar for those who may, and closes itself to ev
   await expect(page.getByRole("heading", { name: "Automatic sign-out" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Signed-in devices" })).toHaveCount(0);
   await menu.getByRole("link", { name: "Back to Monitor" }).click();
-  await expect(page).toHaveURL("/me-profile");
+  await expect(page).toHaveURL("/mon-home");
   for (const base of ["manager", "employee"]) {
     await page.context().clearCookies();
     await signIn(page, (await customer.add(base)).username);
@@ -81,7 +81,7 @@ test("two-factor can't be made weaker without a fresh code, and Super Admin alwa
   };
   await signIn(page, owner.username);
   await verify();
-  await page.waitForURL("/me-profile");
+  await page.waitForURL("/mon-home");
   await page.goto("/set-security");
   await sql("update public.sessions set second_step_at = now() - interval '6 minutes' where user_id = $1", [owner.id]);
   const weaken = async () => {
@@ -104,7 +104,7 @@ test("two-factor can't be made weaker without a fresh code, and Super Admin alwa
 test("a person sets their own two-factor up before they ask it of their own role", async ({ page }) => {
   const customer = await newCustomer();
   await signIn(page, (await customer.add("admin")).username);
-  await page.waitForURL("/me-profile");
+  await page.waitForURL("/mon-home");
   await page.goto("/set-security");
   await roleRow(page, "Admin").getByRole("switch").click();
   await page.getByRole("dialog").getByLabel("Two-factor", { exact: true }).selectOption("Mandatory");
@@ -179,7 +179,7 @@ test("Super Admin moves to someone else when both people have entered their own 
       )
     )[0]!.base;
   await signIn(page, owner.username);
-  await page.waitForURL("/me-profile");
+  await page.waitForURL("/mon-home");
   await page.goto("/set-handover");
   await box(page, "New Super Admin").selectOption("Nila Test · Manager");
   await box(page, "Your next role").selectOption("Admin");
@@ -218,7 +218,7 @@ test("a hand-over can be cancelled, and one with nobody to choose says so", asyn
   const customer = await newCustomer();
   const owner = await customer.add("super_admin");
   await signIn(page, owner.username);
-  await page.waitForURL("/me-profile");
+  await page.waitForURL("/mon-home");
   await page.goto("/set-handover");
   await expect(page.getByText("Nobody else can sign in yet. Add a person first.")).toBeVisible();
   await customer.add("admin");
@@ -233,6 +233,8 @@ test("a hand-over can be cancelled, and one with nobody to choose says so", asyn
 test("a Super Admin's email shows, and nothing on the page changes it", async ({ page }) => {
   const owner = await (await newCustomer()).add("super_admin");
   await signIn(page, owner.username);
+  await page.waitForURL("/mon-home");
+  await page.goto("/me-profile");
   await expect(page.getByText(owner.email)).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(1);
   await expect(box(page, "Username")).toBeVisible();
