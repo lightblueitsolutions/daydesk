@@ -85,9 +85,10 @@ internal class Popup : Form
     }
 
     /// <summary>The prototype's field: a small label, and a box of 30 pixels under it.</summary>
-    protected ConsoleBox AddBox(string name, int longest)
+    /// <param name="isProse">For words. Without it the box is for a number or a code.</param>
+    protected ConsoleBox AddBox(string name, int longest, bool isProse = false)
     {
-        var box = new ConsoleBox(Look, name, longest);
+        var box = new ConsoleBox(Look, name, longest, isProse);
         box.Rescale(Zoom);
         _body.Controls.Add(box);
         var label = NewLabel(name, bold: false, Look.InkMuted);
@@ -157,6 +158,17 @@ internal class Popup : Form
         AccessibleDescription = string.Join('\n', _texts.Where(t => t.Label.Text.Length > 0 && !(t.Box is { } box && _away.Contains(box))).Select(t => t.Label.Text));
         ResumeLayout();
         Invalidate();
+    }
+
+    /// <summary>For a window that stands on the taskbar: its foot stays where it is.</summary>
+    protected void ArrangeUpwards()
+    {
+        var foot = Bottom;
+        Arrange();
+        if (IsHandleCreated && Visible)
+        {
+            Top += foot - Bottom;
+        }
     }
 
     /// <summary>The window came to a screen with another scale, or the scale of this one was changed.</summary>

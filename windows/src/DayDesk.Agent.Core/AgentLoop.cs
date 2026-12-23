@@ -14,7 +14,8 @@ public sealed class AgentLoop(
     TimeProvider time,
     PcFacts facts,
     string enrolmentCode,
-    Outbox? outbox = null)
+    Outbox? outbox = null,
+    Outbox? ruleNews = null)
 {
     private static readonly TimeSpan CheckInEvery = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan CheckInWhileWatched = TimeSpan.FromSeconds(5);
@@ -28,6 +29,10 @@ public sealed class AgentLoop(
 
     /// <summary>While someone watches, a check-in comes every 5 seconds, and the site takes 120 batches in an hour.</summary>
     private static readonly TimeSpan LogsWait = TimeSpan.FromSeconds(50);
+
+    /// <summary>What rules did goes at once. When more comes right after it, that goes together, for the same reason.</summary>
+    private static readonly TimeSpan RulesWait = TimeSpan.FromSeconds(75);
+    private const int MostOfRules = 100;
     private const int MostMinutes = 1500;
     private const int MostApps = 1000;
     private const int MostParts = 60;
@@ -43,6 +48,11 @@ public sealed class AgentLoop(
     private TimeSpan _uploadWait;
     private bool _isBusy;
     private long? _activitySentAt;
+    private long? _rulesSentAt;
+
+    /// <summary>What is left of the wait, when something of the rules waits for it.</summary>
+    private TimeSpan? _rulesLeft;
+    private long? _rulesBusyAt;
 
     // Said by another part of the program while a round may be going on.
     private volatile bool _isHurried;
@@ -62,6 +72,12 @@ public sealed class AgentLoop(
 
     /// <summary>False until the server's settings say otherwise: an Unassigned PC records nothing. Nor does one that leaves.</summary>
     public bool MayRecord => !store.KeyRefused && store.Removal is null && store.Settings is { Record: true };
+
+    /// <summary>Whether the site answered the last time.</summary>
+    public bool IsOnline { get; private set; }
+
+    /// <summary>The rules that count while nobody is signed in, or null when nothing of this PC may be noted then.</summary>
+    public AccountRules? RulesForNobody => MayNoteSignIns ? store.Settings?.OtherAccounts : null;
 
     /// <summary>The removal that was approved, or null.</summary>
     public Guid? Removal => store.Removal;
@@ -84,7 +100,7 @@ public sealed class AgentLoop(
             {
                 return Clock.Base.IsSure && store.BatchInFlight is null && store.WaitingEvents.Count + store.OfflineTries.Count == 0
                     && !store.WaitingNotices.Exists(n => store.AccountsNamed.Contains(n.Account))
-                    && (outbox is null || !outbox.Waiting().Any(name => MayGo(outbox, name)));
+                    && !new[] { outbox, ruleNews }.OfType<Outbox>().Any(box => box.Waiting().Any(name => MayGo(box, name)));
             }
         }
     }
@@ -313,6 +329,7 @@ public sealed class AgentLoop(
 
         // What it kept for the company goes away.
         outbox?.Clear();
+        ruleNews?.Clear();
     }
 
     /// <summary>
@@ -380,16 +397,19 @@ public sealed class AgentLoop(
         {
             var key = store.DeviceKey ?? await EnrolAsync(cancel).ConfigureAwait(false);
             var accountTold = await CheckInAsync(key, cancel).ConfigureAwait(false);
+            IsOnline = true;
             _nextRetry = FirstRetry;
+            _rulesLeft = null;
             var allSent = await UploadAsync(key, cancel).ConfigureAwait(false);
 
             // The first settings after a set-up allow the account to be named, so it is named at once.
             return !allSent || accountTold != AccountToName() ? Soon
                 : Asked.Commands.Any(c => c.Name == AgentCommand.LiveStart) || IsAwaited ? CheckInWhileWatched
-                : CheckInEvery;
+                : _rulesLeft < CheckInEvery ? _rulesLeft.Value : CheckInEvery;
         }
         catch (ServerUnreachableException)
         {
+            IsOnline = false;
             var wait = _nextRetry;
             _nextRetry = Longer(wait);
             return wait;
@@ -444,7 +464,7 @@ public sealed class AgentLoop(
             store.Settings = reply.Settings ?? store.Settings;
 
             // After the settings, so that nobody carries a command out by older ones.
-            Asked = new Asked(reply.Commands ?? [], account, asked);
+            Asked = new Asked(reply.Commands ?? [], account, asked, reply.TimerRunning);
             if (Asked.Commands.FirstOrDefault(c => c.Name == AgentCommand.Uninstall) is { } approved)
             {
                 store.Removal ??= approved.Id;
@@ -482,7 +502,7 @@ public sealed class AgentLoop(
 
             var oldest = store.WaitingEvents.Select(e => (DateTimeOffset?)e.At).Concat(store.WaitingNotices.Select(n => (DateTimeOffset?)n.At))
                 .Concat(store.OfflineTries.Select(t => t.At))
-                .Append(outbox?.Oldest()).Append(OldestPicture?.Invoke()).Min();
+                .Append(outbox?.Oldest()).Append(ruleNews?.Oldest()).Append(OldestPicture?.Invoke()).Min();
             return Clock.ServerNow() - oldest > OldEnoughToTell ? oldest : null;
         }
     }
@@ -570,7 +590,8 @@ public sealed class AgentLoop(
         try
         {
             await SendWaitingAsync(key, cancel).ConfigureAwait(false);
-            var allSent = await SendActivityAsync(key, isHurried, cancel).ConfigureAwait(false);
+            var allSent = await SendRulesAsync(key, isHurried, cancel).ConfigureAwait(false)
+                && await SendActivityAsync(key, isHurried, cancel).ConfigureAwait(false);
 
             // Last: whoever tries again and again must not hold up anything else.
             await SendOfflineTriesAsync(key, cancel).ConfigureAwait(false);
@@ -610,21 +631,66 @@ public sealed class AgentLoop(
         }
     }
 
-    /// <summary>Sends what the recorder left, the oldest first, and as much of it at once as the site takes.</summary>
+    /// <summary>
+    /// They go in a batch without anything else. The site takes only so many in an hour, and when it takes no more,
+    /// nothing else has to wait for it.
+    /// </summary>
+    private async Task<bool> SendRulesAsync(string key, bool isHurried, CancellationToken cancel)
+    {
+        if (ruleNews is null || (_rulesBusyAt is { } busy && time.GetElapsedTime(busy) < BusyWait))
+        {
+            return true;
+        }
+
+        if (!isHurried && _rulesSentAt is { } last && RulesWait - time.GetElapsedTime(last) is var left && left > TimeSpan.Zero)
+        {
+            _rulesLeft = ruleNews.Waiting().Count > 0 ? left : null;
+            return true;
+        }
+
+        _rulesBusyAt = null;
+        try
+        {
+            long? sentAt = null;
+            var allSent = await SendPartsAsync(ruleNews, key, MostOfRules, _ => sentAt = time.GetTimestamp(), cancel).ConfigureAwait(false);
+            _rulesSentAt = sentAt ?? _rulesSentAt;
+            return allSent;
+        }
+        catch (ServerBusyException)
+        {
+            _rulesBusyAt = time.GetTimestamp();
+            return true;
+        }
+    }
+
     private async Task<bool> SendActivityAsync(string key, bool isHurried, CancellationToken cancel)
     {
-        var atOnce = MostParts;
-        var began = time.GetTimestamp();
         var mayWait = !isHurried && _activitySentAt is { } last && time.GetElapsedTime(last) < LogsWait;
-        while (outbox is not null && NextParts(outbox, atOnce) is { Names.Count: > 0 } next)
+        return outbox is null || await SendPartsAsync(outbox, key, MostParts, part =>
         {
-            if (mayWait && next.Part is { Minutes.Count: 0, Apps.Count: 0, Logs.PrivateTimes: null })
+            if (mayWait && part is { Minutes.Count: 0, Apps.Count: 0, Logs.PrivateTimes: null })
+            {
+                return null;
+            }
+
+            mayWait = false;
+            return _activitySentAt = time.GetTimestamp();
+        }, cancel).ConfigureAwait(false);
+    }
+
+    /// <summary>Sends what waits in one of the outboxes, the oldest first, and as much of it at once as the site takes.</summary>
+    /// <param name="begin">Called before each batch. Null: this one, and what comes after it, can wait.</param>
+    private async Task<bool> SendPartsAsync(Outbox from, string key, int most, Func<ActivityPart, long?> begin, CancellationToken cancel)
+    {
+        var atOnce = most;
+        var began = time.GetTimestamp();
+        while (NextParts(from, atOnce) is { Names.Count: > 0 } next)
+        {
+            if (begin(next.Part) is null)
             {
                 return true;
             }
 
-            _activitySentAt = time.GetTimestamp();
-            mayWait = false;
             if (time.GetElapsedTime(began) > CheckInWhileWatched)
             {
                 return false;
@@ -633,7 +699,8 @@ public sealed class AgentLoop(
             var logs = next.Part.Logs;
             var batch = new UploadBatch(
                 IdOf(next.Names), [], Minutes: next.Part.Minutes, Apps: next.Part.Apps, Prints: logs?.Prints, Usb: logs?.Usb, Scans: logs?.Scans,
-                Clipboard: logs?.Clipboard, Network: logs?.Network, SignIns: logs?.SignIns, PrivateTimes: logs?.PrivateTimes);
+                Clipboard: logs?.Clipboard, Network: logs?.Network, SignIns: logs?.SignIns, PrivateTimes: logs?.PrivateTimes,
+                RuleFires: next.Part.Said?.Fires, RuleAnswers: next.Part.Said?.Answers);
             try
             {
                 var reply = await server.UploadAsync(key, batch, cancel).ConfigureAwait(false);
@@ -652,11 +719,11 @@ public sealed class AgentLoop(
 
             foreach (var name in next.Names)
             {
-                outbox.Remove(name);
+                from.Remove(name);
             }
 
             // More at once again: one bad part must not use up the calls that the site allows in an hour.
-            atOnce = Math.Min(MostParts, atOnce * 2);
+            atOnce = Math.Min(most, atOnce * 2);
         }
 
         return true;
@@ -668,6 +735,7 @@ public sealed class AgentLoop(
         var minutes = new List<MinuteRow>();
         var apps = new List<AppPiece>();
         var logs = new PcLogs();
+        RuleNews? said = null;
         foreach (var name in from.Waiting())
         {
             if (names.Count >= atOnce)
@@ -698,7 +766,8 @@ public sealed class AgentLoop(
             }
 
             if (names.Count > 0 && (minutes.Count + part.Minutes.Count > MostMinutes || apps.Count + part.Apps.Count > MostApps
-                    || logs.All.Count() + part.Logs?.All.Count() > PcLogs.Most))
+                    || logs.All.Count() + part.Logs?.All.Count() > PcLogs.Most
+                    || said?.Fires?.Count + part.Said?.Fires?.Count > MostOfRules || said?.Answers?.Count + part.Said?.Answers?.Count > MostOfRules))
             {
                 break;
             }
@@ -707,9 +776,10 @@ public sealed class AgentLoop(
             minutes.AddRange(part.Minutes);
             apps.AddRange(part.Apps);
             logs = part.Logs is { } more ? logs.With(more) : logs;
+            said = part.Said is { } news ? said?.With(news) ?? news : said;
         }
 
-        return (names, new ActivityPart(minutes, apps, Logs: logs));
+        return (names, new ActivityPart(minutes, apps, Logs: logs, Said: said));
     }
 
     /// <summary>One that Windows doesn't open now may go later.</summary>

@@ -16,6 +16,8 @@ internal sealed class StandInServer : IServerConnection
     public bool LoseNextReply { get; set; }
     public bool LoseNextEnrolReply { get; set; }
     public bool UploadsBroken { get; set; }
+
+    public bool BusyWithRules { get; set; }
     public Guid? BadPart { get; set; }
     public string? RefusesApp { get; set; }
     public bool IsBusy { get; set; }
@@ -80,7 +82,7 @@ internal sealed class StandInServer : IServerConnection
             throw new ServerUnreachableException();
         }
 
-        if (IsBusy)
+        if (IsBusy || (BusyWithRules && batch.RuleFires is not null))
         {
             throw new ServerBusyException();
         }

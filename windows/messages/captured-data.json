@@ -2,7 +2,7 @@
   "about": "What the Windows program sends and is told once a PC is set up (M2, M3 and later). The site's tests send these messages to the real addresses. docs/device-messages.md explains each part. All values are made up.",
   "notInTheProgramYet": {
     "about": "Parts that the site takes and the Windows program doesn't send yet. Whoever adds a part to the site's side names it here. Whoever builds it into the program takes it out.",
-    "uploadBatch": ["disputes", "idleAnswers", "ruleFires", "ruleAnswers", "steadyInput"]
+    "uploadBatch": ["disputes", "idleAnswers", "steadyInput"]
   },
   "checkIn": {
     "request": {

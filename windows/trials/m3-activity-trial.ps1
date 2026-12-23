@@ -84,13 +84,7 @@ try {
     $chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
     $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
     $firefox = "$env:ProgramFiles\Mozilla Firefox\firefox.exe"
-    # Without the questions that Firefox asks the first time.
-    $fresh = Join-Path $env:TEMP 'three'
-    New-Item -ItemType Directory -Force $fresh | Out-Null
-    Set-Content (Join-Path $fresh 'user.js') @(
-        'termsofuse.bypassNotification', 'browser.shell.didSkipDefaultBrowserCheckOnFirstRun' | ForEach-Object { "user_pref(`"$_`", true);" }
-        'browser.preonboarding.enabled', 'browser.aboutwelcome.enabled', 'browser.shell.checkDefaultBrowser', 'datareporting.policy.dataSubmissionEnabled' |
-            ForEach-Object { "user_pref(`"$_`", false);" })
+    $fresh = New-FirefoxProfile
     # The private window comes first: then the browser has only just begun and tells the least about itself.
     foreach ($visit in @(
         @($chrome, ($common + "--user-data-dir=$env:TEMP\one" + '--incognito' + $quiet)), @($chrome, ($common + "--user-data-dir=$env:TEMP\one" + $url)),

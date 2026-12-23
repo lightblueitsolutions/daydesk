@@ -57,28 +57,31 @@ public sealed record Sample(int Keys, int Clicks, bool Mouse, FrontWindow? Windo
 public sealed record TimeGuess(Guid Run, TimeSpan ClockOffset);
 
 /// <summary>A few minutes of activity, as they are kept on the PC until the site has them.</summary>
-public sealed record ActivityPart(IReadOnlyList<MinuteRow> Minutes, IReadOnlyList<AppPiece> Apps, TimeGuess? Guess = null, PcLogs? Logs = null)
+public sealed record ActivityPart(IReadOnlyList<MinuteRow> Minutes, IReadOnlyList<AppPiece> Apps, TimeGuess? Guess = null, PcLogs? Logs = null, RuleNews? Said = null)
 {
     [JsonIgnore]
-    public bool IsEmpty => Minutes.Count + Apps.Count + AllLogs.Count() == 0;
+    public bool IsEmpty => Minutes.Count + Apps.Count + AllLogs.Count() == 0 && Said is null;
 
     [JsonIgnore]
-    internal DateTimeOffset Begins => Minutes.Select(m => m.At).Concat(Apps.Select(a => a.From)).Concat(AllLogs.Select(l => l.Begins)).Min();
+    internal DateTimeOffset Begins => Minutes.Select(m => m.At).Concat(Apps.Select(a => a.From)).Concat(AllLogs.Select(l => l.Begins)).Concat(Fires.Select(f => f.At)).Min();
 
     [JsonIgnore]
-    internal DateTimeOffset Ends => Minutes.Select(m => m.At).Concat(Apps.Select(a => a.To)).Concat(AllLogs.Select(l => l.Ends)).Max();
+    internal DateTimeOffset Ends => Minutes.Select(m => m.At).Concat(Apps.Select(a => a.To)).Concat(AllLogs.Select(l => l.Ends)).Concat(Fires.Select(f => f.At)).Max();
 
     /// <summary>The fingerprints of everyone in it.</summary>
     [JsonIgnore]
     internal IEnumerable<string> Accounts =>
-        Minutes.Select(m => m.Account).Concat(Apps.Select(a => a.Account)).Concat(AllLogs.Select(l => l.Account).OfType<string>()).Distinct();
+        Minutes.Select(m => m.Account).Concat(Apps.Select(a => a.Account)).Concat(AllLogs.Select(l => l.Account).OfType<string>())
+            .Concat(Fires.Select(f => f.Account).OfType<string>()).Concat(Said?.Answers?.Select(a => a.Account) ?? []).Distinct();
 
     private IEnumerable<IPcLog> AllLogs => Logs?.All ?? [];
+
+    private IEnumerable<RuleFire> Fires => Said?.Fires ?? [];
 
     /// <summary>With times that are sure now.</summary>
     public ActivityPart Moved(TimeSpan by) => new(
         [.. Minutes.Select(m => m with { At = Minute.Of(m.At + by) })], [.. Apps.Select(a => a with { From = a.From + by, To = a.To + by })],
-        Logs: Logs?.Moved(by));
+        Logs: Logs?.Moved(by), Said: Said?.Moved(by));
 }
 
 /// <summary>What one account did in one minute.</summary>

@@ -13,7 +13,11 @@ public record AccountRules(
     bool Record,
     AccountMode Mode = AccountMode.Background,
     bool PrivateTime = false,
-    ScreenshotRules? Screenshots = null);
+    ScreenshotRules? Screenshots = null)
+{
+    /// <summary>What this PC has to watch for in that account. Null when there is nothing.</summary>
+    public IReadOnlyList<PcRule>? Rules { get; init; }
+}
 
 /// <summary>Fingerprint is null for a work account that was typed in on the site and hasn't checked in yet.</summary>
 public sealed record NamedAccountRules(

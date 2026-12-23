@@ -6,11 +6,12 @@ internal sealed class ConsoleBox : Panel
     private const int Side = 10;
     private readonly Look _look;
     private readonly TextBox _box;
+    private readonly bool _isProse;
     private float _zoom = 1;
 
-    public ConsoleBox(Look look, string name, int longest)
+    public ConsoleBox(Look look, string name, int longest, bool isProse = false)
     {
-        _look = look;
+        (_look, _isProse) = (look, isProse);
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         BackColor = look.Surface;
         Cursor = Cursors.IBeam;
@@ -21,7 +22,7 @@ internal sealed class ConsoleBox : Panel
             BorderStyle = BorderStyle.None,
             BackColor = look.Surface,
             ForeColor = look.Ink,
-            ImeMode = ImeMode.Disable,
+            ImeMode = isProse ? ImeMode.NoControl : ImeMode.Disable,
         };
         _box.GotFocus += (_, _) => Invalidate();
         _box.LostFocus += (_, _) => Invalidate();
@@ -42,7 +43,7 @@ internal sealed class ConsoleBox : Panel
     public void Rescale(float zoom)
     {
         _zoom = zoom;
-        _box.Font = Typeface.Mono(13 * zoom);
+        _box.Font = _isProse ? Typeface.Regular(13 * zoom) : Typeface.Mono(13 * zoom);
         PlaceBox();
     }
 

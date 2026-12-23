@@ -85,6 +85,9 @@ public sealed class LogDesk
 
     public string? Problem { get; private set; }
 
+    /// <summary>Called when storage was plugged in or something was scanned, and noted. A rule may be about it.</summary>
+    public Action<WindowsAccount, UsbKind, string>? Used { get; set; }
+
     /// <summary>Who is in front, and whether what the whole PC does may be noted for them. Private time is looked at here.</summary>
     public void SetFront(WindowsAccount? account, bool mayNote)
     {
@@ -214,16 +217,20 @@ public sealed class LogDesk
 
     /// <summary>Someone failed to sign in to Windows. Name is null when the PC knows no such account.</summary>
     /// <param name="mayNote">Whether this PC notes that at all.</param>
-    public void SignInFailed(string? name, bool isSomeoneSignedIn, bool mayNote)
+    /// <summary>Answers whether it was noted.</summary>
+    public bool SignInFailed(string? name, bool isSomeoneSignedIn, bool mayNote)
     {
         lock (_gate)
         {
-            if (mayNote && (!isSomeoneSignedIn || MayNoteNow) && !_memory.Private.Values.Any(p => p.Span is not null))
+            var isNoted = mayNote && (!isSomeoneSignedIn || MayNoteNow) && !_memory.Private.Values.Any(p => p.Span is not null);
+            if (isNoted)
             {
                 Note(
                     id => new FailedSignIn(id, Now(), isSomeoneSignedIn ? _front?.Fingerprint : null, Words.Clean(name, LongestName)),
                     one => new PcLogs(SignIns: [one]));
             }
+
+            return isNoted;
         }
     }
 
@@ -251,6 +258,7 @@ public sealed class LogDesk
                         id, Now(), account.Fingerprint, Words.Clean(news.Scanner, LongestName) ?? "Unknown scanner", Words.Clean(news.App, LongestName),
                         Words.Clean(news.File, LongestFile)),
                     one => new PcLogs(Scans: [one]));
+                Used?.Invoke(account, UsbKind.Scanning, news.Scanner);
             }
         }
     }
@@ -365,6 +373,7 @@ public sealed class LogDesk
             foreach (var (key, device) in usb.Where(u => before?.ContainsKey(u.Key) == false))
             {
                 NoteUsb(device, UsbEvent.PluggedIn);
+                Used?.Invoke(_front!, UsbKind.Storage, device);
             }
 
             foreach (var (_, device) in (before ?? []).Where(b => !usb.ContainsKey(b.Key)).ToList())

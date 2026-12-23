@@ -2,14 +2,24 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using DayDesk.Agent.Core;
+using Microsoft.Win32;
 
 namespace DayDesk.Agent.Helper;
 
 /// <summary>Says which program and which page is in front.</summary>
 internal sealed partial class Front
 {
+    /// <summary>Compare is asked twice a second. A browser that has just begun shows its box only after a while.</summary>
+    private const int EnoughLooks = 90;
+    private const int MostWindows = 200;
+
     private readonly Browsers _browsers = new();
     private readonly ConcurrentDictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>How often a browser's window was in front without an address box. Only Compare uses it.</summary>
+    private readonly Dictionary<nint, int> _withoutBox = [];
+    private HashSet<string> _registered = [];
+    private long? _registeredAt;
 
     /// <summary>Only the program's name. It takes no time, so it can be asked at the very moment that something happens.</summary>
     public string? AppNow() => ProgramInFront(out _) is { } program ? _names.GetOrAdd(program, NameOf) : null;
@@ -41,6 +51,70 @@ internal sealed partial class Front
         return new FrontWindow(name, page?.IsPrivate == false ? title : null, page?.Address, page?.IsPrivate == true);
     }
 
+    /// <summary>The window in front, to compare it with what is blocked. For one caller at a time.</summary>
+    public InFront? Compare()
+    {
+        if (ProgramInFront(out var window) is not { } program)
+        {
+            return null;
+        }
+
+        const uint mainWindow = 3;
+        var file = Path.GetFileNameWithoutExtension(program);
+        var windowClass = ClassOf(window);
+        var (main, process) = (GetAncestor(window, mainWindow), ProcessOf(window));
+
+        // The question of an add-in can stand before the window of another program, which isn't meant.
+        main = main != 0 && ProcessOf(main) == process ? main : window;
+        var here = new InFront(main, process, file, _names.GetOrAdd(program, NameOf), null, BrowserSight.None, CanClose: IsWindowEnabled(main));
+        if (Browsers.KindOf(file, windowClass) is not { } kind)
+        {
+            return here with { Sight = IsRegistered(file) ? BrowserSight.Hides : BrowserSight.None };
+        }
+
+        if (_browsers.Ask(window, kind, TitleOf(window)) is not { } page || main != window)
+        {
+            return here with { Sight = BrowserSight.Reads };
+        }
+
+        // A window that has shown its box once is one that tells.
+        if (_withoutBox.Count > MostWindows)
+        {
+            _withoutBox.Clear();
+        }
+
+        var looks = _withoutBox[window] = page.HasBox ? int.MinValue : _withoutBox.GetValueOrDefault(window) is >= 0 and var before ? before + 1 : int.MinValue;
+        return here with { Address = page.Address, IsEmpty = page.IsEmpty, Sight = looks > EnoughLooks ? BrowserSight.Hides : BrowserSight.Reads };
+    }
+
+    public void SendAway(nint window, string address) => _browsers.Open(window, address);
+
+    /// <summary>Windows keeps a list of the browsers that were installed.</summary>
+    private bool IsRegistered(string file)
+    {
+        const int readAgainMs = 600_000;
+        if (_registeredAt is not { } at || Environment.TickCount64 - at > readAgainMs)
+        {
+            _registeredAt = Environment.TickCount64;
+            _registered = [.. new[] { Registry.LocalMachine, Registry.CurrentUser }.SelectMany(BrowsersIn)];
+        }
+
+        return _registered.Contains(file.ToUpperInvariant());
+
+        static IEnumerable<string> BrowsersIn(RegistryKey root)
+        {
+            using var list = root.OpenSubKey(@"SOFTWARE\Clients\StartMenuInternet");
+            foreach (var name in list?.GetSubKeyNames() ?? [])
+            {
+                using var command = list!.OpenSubKey($@"{name}\shell\open\command");
+                if (command?.GetValue(null) is string { Length: > 0 } path)
+                {
+                    yield return Path.GetFileNameWithoutExtension(path[0] == '"' ? path[1..].Split('"')[0] : path).ToUpperInvariant();
+                }
+            }
+        }
+    }
+
     private static string? ProgramInFront(out nint window)
     {
         window = GetForegroundWindow();
@@ -57,11 +131,11 @@ internal sealed partial class Front
     /// <summary>The program in front as Windows counts them, or 0. Of an app from the Store it is the app, not its frame.</summary>
     internal static int ProcessInFront()
     {
-        if (ProgramInFront(out var window) is null)
-        {
-            return 0;
-        }
+        return ProgramInFront(out var window) is null ? 0 : ProcessOf(window);
+    }
 
+    private static int ProcessOf(nint window)
+    {
         var inside = IsFrame(window) ? InsideOf(window) : 0;
         _ = GetWindowThreadProcessId(inside != 0 ? inside : window, out var process);
         return process;
@@ -141,6 +215,13 @@ internal sealed partial class Front
 
     [LibraryImport("user32.dll")]
     internal static partial nint GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsWindowEnabled(nint window);
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetAncestor(nint window, uint which);
 
     [LibraryImport("user32.dll", EntryPoint = "GetWindowTextW")]
     private static unsafe partial int GetWindowText(nint window, char* text, int longest);

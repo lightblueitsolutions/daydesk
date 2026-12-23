@@ -125,7 +125,8 @@ jobs:
       fail-fast: false
       matrix:
         # m3-activity locks the screen, which nobody can unlock there, so it comes last.
-        trials: ["m1-install,m2-notice,m5-pictures,m14-logs", "m6-live,m7-removal", "m13-printing,m3-activity"]
+        trials:
+          ["m1-install,m2-notice,m5-pictures,m14-logs", "m6-live,m7-removal", "m13-printing,m3-activity", "m18-rules"]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5

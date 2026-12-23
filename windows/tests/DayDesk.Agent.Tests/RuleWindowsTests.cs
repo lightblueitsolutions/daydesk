@@ -1,0 +1,134 @@
+using DayDesk.Agent.Core;
+using DayDesk.Agent.Helper;
+using Xunit;
+using static DayDesk.Agent.Tests.WindowsPartsTests;
+
+namespace DayDesk.Agent.Tests;
+
+/// <summary>M17 and M18, by the real Windows: the warning of a rule, the window about a blocked app, and time zones.</summary>
+public sealed class RuleWindowsTests
+{
+    [Theory]
+    [InlineData("light", 1f)]
+    [InlineData("dark", 1.25f)]
+    public void A_warning_says_what_is_not_allowed_and_asks_why_it_is_for_work(string name, float scale)
+    {
+        OnScreenThread(() =>
+        {
+            var reasons = new List<string>();
+            using var window = new WarnWindow("youtube.com", reasons.Add, LookOf(name), scale);
+            window.Show();
+            Application.DoEvents();
+            Assert.Equal("DayDesk · Heads up", window.Text);
+            Assert.Equal(["youtube.com isn't allowed here at this time under your company's rules.", "This is for work", "OK, closing it"], Shown(window));
+            Save(window, $"warning-{name}.png");
+
+            var bottom = window.Bottom;
+            Press(window, "This is for work");
+            Assert.True(window.IsAsking);
+            Assert.Equal("Why is this for work?", window.Text);
+            Assert.Equivalent(new[] { "Reason", "Your manager sees this beside the alert.", "Cancel", "Send" }, Shown(window), strict: true);
+            Assert.Equal(bottom, window.Bottom);
+            Save(window, $"warning-reason-{name}.png");
+
+            var box = Everything(window).OfType<TextBox>().Single();
+            box.Text = "  ";
+            Press(window, "Send");
+            Assert.Contains("Write a short reason.", Shown(window));
+            Assert.Empty(reasons);
+            Assert.Equal(bottom, window.Bottom);
+            Save(window, $"warning-no-reason-{name}.png");
+
+            box.Text = " For the buyer ";
+            Assert.All(Everything(window), c => Assert.True(!c.Visible || c.Parent!.ClientRectangle.Contains(c.Bounds), c.Text));
+            Press(window, "Send");
+            Assert.Equal(["For the buyer"], reasons);
+            Assert.True(window.IsDisposed);
+        });
+    }
+
+    [Fact]
+    public void Closing_a_warning_or_its_question_gives_no_answer()
+    {
+        OnScreenThread(() =>
+        {
+            foreach (var buttons in new[] { new[] { "OK, closing it" }, ["This is for work", "Cancel"] })
+            {
+                var window = new WarnWindow(what: null, _ => Assert.Fail("Nobody gave a reason."), Look.Light, 1);
+                window.Show();
+                Application.DoEvents();
+                Assert.Contains("This isn't allowed here at this time under your company's rules.", Shown(window));
+                Array.ForEach(buttons, b => Press(window, b));
+                Assert.True(window.IsDisposed);
+            }
+        });
+    }
+
+    [Fact]
+    public void The_same_warning_shows_once_and_a_new_one_waits_while_someone_is_writing()
+    {
+        OnScreenThread(() =>
+        {
+            var answers = new List<WarnAnswer>();
+            using var notes = new RuleNotes(answers.Add);
+            var (first, second) = (new WarnOrder(Guid.NewGuid(), "youtube.com"), new WarnOrder(Guid.NewGuid(), "x.com"));
+            notes.Follow(first);
+            notes.Follow(first with { });
+            Press(Open(), "This is for work");
+            notes.Follow(second);
+            notes.Follow(null);
+            var writing = Open();
+            Assert.True(writing.IsAsking);
+            Everything(writing).OfType<TextBox>().Single().Text = "For the buyer";
+            Press(writing, "Send");
+            Assert.Equal([new WarnAnswer(first.Fire, "For the buyer")], answers);
+            Assert.Contains("x.com isn't allowed here at this time under your company's rules.", Shown(Open()));
+            notes.Follow(first with { Fire = Guid.NewGuid() });
+            Assert.Contains("youtube.com isn't allowed here at this time under your company's rules.", Shown(Open()));
+            Press(Open(), "OK, closing it");
+            Assert.Empty(Application.OpenForms.OfType<WarnWindow>());
+
+            static WarnWindow Open() => Assert.Single(Application.OpenForms.OfType<WarnWindow>());
+        });
+    }
+
+    [Theory]
+    [InlineData("light", 1f)]
+    [InlineData("dark", 1.25f)]
+    public void The_window_about_a_blocked_app_says_who_closed_it(string name, float scale)
+    {
+        OnScreenThread(() =>
+        {
+            using var window = new AppBlockedWindow("Steam", LookOf(name), scale);
+            window.Show();
+            Application.DoEvents();
+            Assert.Equal(
+                ["This app is blocked by your company.", "DayDesk runs on this PC for your company, and asked Steam to close.", "If you need it for your work, ask your manager.", "OK"],
+                Shown(window));
+            Save(window, $"app-blocked-{name}.png");
+            Press(window, "OK");
+            Assert.True(window.IsDisposed);
+        });
+    }
+
+    [Theory]
+    [InlineData("Asia/Kolkata", 330)]
+    [InlineData("Asia/Dubai", 240)]
+    [InlineData("Etc/UTC", 0)]
+    public void The_hours_of_a_rule_are_those_of_the_company(string name, int minutes) =>
+        Assert.Equal(TimeSpan.FromMinutes(minutes), TimeZones.Of(name)?.BaseUtcOffset);
+
+    [Fact]
+    public void A_zone_that_nobody_knows_is_none() => Assert.Null(TimeZones.Of("Nowhere/At all"));
+
+    private static Look LookOf(string name) => name == "light" ? Look.Light : Look.Dark;
+
+    private static string[] Shown(Form window) =>
+        [.. Everything(window).Where(c => c is Label or Button && c.Text.Length > 0).Select(c => c.Text)];
+
+    private static void Press(Form window, string button)
+    {
+        window.Controls.OfType<Button>().Single(b => b.Visible && b.Text == button).PerformClick();
+        Application.DoEvents();
+    }
+}

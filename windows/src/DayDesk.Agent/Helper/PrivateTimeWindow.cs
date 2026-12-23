@@ -79,13 +79,7 @@ internal sealed class PrivateTimeWindow : Popup
         Show(_end, now is { IsOn: true });
         Show(_ok, now is null);
         AcceptButton = now is null ? _ok : now.IsOn ? _end : _start;
-        var foot = Bottom;
-        Arrange();
-        if (IsHandleCreated && Visible)
-        {
-            // It grows upwards, as it stands on the taskbar.
-            Top += foot - Bottom;
-        }
+        ArrangeUpwards();
     }
 
     protected override void DrawHead(Graphics canvas, RectangleF place) => Look.DrawEyeOff(canvas, Look.ShellInk, place);

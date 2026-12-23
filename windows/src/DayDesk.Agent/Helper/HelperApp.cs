@@ -1,11 +1,12 @@
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using DayDesk.Agent.Core;
 
 namespace DayDesk.Agent.Helper;
 
 /// <summary>Runs in one Windows account, does what the service says, and ends when the service does.</summary>
-internal sealed class HelperApp : ApplicationContext
+internal sealed partial class HelperApp : ApplicationContext
 {
     private readonly NamedPipeClientStream _pipe;
     private readonly Frames _frames;
@@ -23,6 +24,10 @@ internal sealed class HelperApp : ApplicationContext
     private readonly ClipboardWatch _clipboard;
     private readonly ScanWatch _scans;
     private readonly Tray _tray;
+    private readonly Blocker _blocker;
+    private readonly WordWatch _words;
+    private readonly RuleNotes _notes;
+    private Guid? _lastLock;
     private volatile HelperOrders _orders = new(Capture: false, Notice: null);
     private Guid _lastShot;
     private NoticeOrder? _toShow;
@@ -33,13 +38,18 @@ internal sealed class HelperApp : ApplicationContext
         _ = _onScreenThread.Handle;
         _pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
         _frames = new Frames(_pipe);
-        _watcher = new Watcher(Tell);
-        _clips = new ClipMaker(news => TellAsync(new HelperReport(Clip: news)));
+        var front = new Front();
+        _watcher = new Watcher(front, Tell);
+        var last = new LastPictures();
+        _clips = new ClipMaker(news => TellAsync(new HelperReport(Clip: news)), last);
         _live = new LiveView(Tell);
         _printing = new Printing(_watcher.AppInFront, TellAsync);
         _clipboard = new ClipboardWatch(Tell);
         _scans = new ScanWatch(Tell);
         _tray = new Tray(isOn => Tell(new HelperReport(Private: isOn)), () => Follow(_orders));
+        _notes = new RuleNotes(answer => Tell(new HelperReport(Warned: answer)));
+        _blocker = new Blocker(front, news => Tell(new HelperReport(Block: news)), app => _onScreenThread.BeginInvoke(() => _notes.AppIsBlocked(app)));
+        _words = new WordWatch(front, news => Tell(new HelperReport(Word: news)), last);
         _ = Task.Run(ListenAsync);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => TellDisplays();
         Microsoft.Win32.SystemEvents.SessionEnding += (_, _) =>
@@ -95,6 +105,9 @@ internal sealed class HelperApp : ApplicationContext
             _clipboard.Dispose();
             _scans.Dispose();
             _tray.Dispose();
+            _blocker.Dispose();
+            _words.Dispose();
+            _notes.Dispose();
             _toShow = null;
             _notice?.TakeAway();
             ExitThread();
@@ -120,6 +133,15 @@ internal sealed class HelperApp : ApplicationContext
         {
             _lastShot = shot.Id;
             _ = Task.Run(() => TakePictures(shot));
+        }
+
+        _blocker.Follow(orders.Rules, tells: orders.Capture);
+        _words.Follow(orders.Capture ? orders.Rules?.Words : null);
+        _notes.Follow(orders.Rules?.Warn);
+        if (orders.Rules?.Lock is { } fire && fire != _lastLock)
+        {
+            _lastLock = fire;
+            LockWorkStation();
         }
 
         _toShow = orders.Notice;
@@ -201,6 +223,10 @@ internal sealed class HelperApp : ApplicationContext
         _notice.Show();
         _notice.Activate();
     }
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool LockWorkStation();
 
     private void TellDisplays() => Tell(new HelperReport(Displays: Screens.Now()));
 

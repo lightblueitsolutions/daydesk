@@ -7,15 +7,15 @@ internal sealed class Watcher : IDisposable
 {
     private readonly Action<HelperReport> _tell;
     private readonly InputCounter _input = new();
-    private readonly Front _front = new();
+    private readonly Front _front;
     private readonly System.Threading.Timer _eachSecond;
     private int _isLooking;
     private volatile bool _isOn;
 
     /// <summary>Make it on the thread of the windows: Windows tells that thread about the keyboard and the mouse.</summary>
-    public Watcher(Action<HelperReport> tell)
+    public Watcher(Front front, Action<HelperReport> tell)
     {
-        _tell = tell;
+        (_front, _tell) = (front, tell);
         _eachSecond = new System.Threading.Timer(_ => Look());
     }
 

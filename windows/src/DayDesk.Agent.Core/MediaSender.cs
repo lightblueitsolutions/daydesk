@@ -107,7 +107,7 @@ public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProv
         }
     }
 
-    /// <summary>The image of a page goes after its print job: the site takes none of a job that it doesn't know.</summary>
+    /// <summary>The image of a page goes after its print job, and what a rule asked for after the news of it: the site takes none that it doesn't know.</summary>
     private bool MayGo(MediaItem item) => keyFor(item.Account) is not null && !(item.After is { } part && stillWaits?.Invoke(part) == true);
 
     private TimeSpan NextRetry()
@@ -141,11 +141,11 @@ public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProv
             {
                 var link = await (item.Kind switch
                 {
-                    MediaKind.Clip => server.ClipLinkAsync(key, new ClipLinkRequest(item.Id, item.At, item.Account, item.Seconds, item.Screen, item.Bytes), cancel),
+                    MediaKind.Clip => server.ClipLinkAsync(key, new ClipLinkRequest(item.Id, item.At, item.Account, item.Seconds, item.Screen, item.Bytes, item.Fire), cancel),
                     MediaKind.Page => server.PageLinkAsync(key, new PageLinkRequest(item.Id, item.Print ?? default, item.Page, item.Bytes), cancel),
                     _ => server.UploadLinkAsync(
                         key,
-                        new UploadLinkRequest(item.Id, MediaKind.Screenshot, item.At, item.Account, item.Screen, item.Bytes, item.SmallBytes, item.Blurred, item.Reason),
+                        new UploadLinkRequest(item.Id, MediaKind.Screenshot, item.At, item.Account, item.Screen, item.Bytes, item.SmallBytes, item.Blurred, item.Reason, item.Fire),
                         cancel),
                 }).ConfigureAwait(false);
                 var put = link.Done ? PutAnswer.Saved : await PutAllAsync(item, link, cancel).ConfigureAwait(false);

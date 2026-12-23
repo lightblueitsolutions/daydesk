@@ -206,7 +206,7 @@ public sealed class WindowsPartsTests
                 Thread.Sleep(50);
             }
 
-            Assert.Equal(new Page(null, null), page);
+            Assert.Equal(new Page(null, null, HasBox: false), page);
         });
     }
 
