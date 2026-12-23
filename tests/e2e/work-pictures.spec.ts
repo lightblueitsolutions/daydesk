@@ -13,8 +13,8 @@ const desktop = { width: 1280, height: 1100 };
 const phone = { width: 360, height: 740 };
 
 /**
- * The prototype without what later milestones add: templates, repeats, dependencies and own fields (M22), the timer
- * (M23), expected apps (M24) and budgets (M26). It also has a "Blocked" status, which the plan doesn't.
+ * The prototype without what later milestones add: the timer (M23), expected apps (M24) and budgets (M26). It also has a
+ * "Blocked" status, which the plan doesn't.
  */
 async function openPrototypePage(
   browser: Browser,
@@ -43,17 +43,13 @@ async function openPrototypePage(
     today?.parentElement!.replaceWith(today.previousElementSibling!);
     for (const words of all(".page-head p"))
       words.textContent = words.textContent!.replace(/ · only one task timer runs.*/, "");
-    const later = ["From template", "Save as template", "Start", "Add dependency"];
-    for (const button of all(".content .btn")) if (later.includes(button.textContent!.trim())) button.remove();
+    for (const button of all(".content .btn")) if (button.textContent!.trim() === "Start") button.remove();
     for (const card of all(".split .card")) if (/^(Timer when|Expected apps)/.test(card.textContent!)) card.remove();
     for (const tab of all(".tabs button")) if (tab.textContent === "Time") tab.remove();
-    for (const title of all(".card-title"))
-      if (title.textContent === "Subtasks and checklist") title.textContent = "Subtasks";
-    for (const name of all(".kv dt"))
-      if (/^(Recurring|Blocked by|Container no\.|Buyer PO no\.)$/.test(name.textContent!)) {
-        name.nextElementSibling!.remove();
-        name.remove();
-      }
+    // The prototype's own way out of a page that it shows empty on purpose.
+    for (const button of all(".empty .btn")) if (button.textContent === "Back to normal view") button.remove();
+    // A note to the people who build it, about lists that exist now.
+    for (const note of all(".note")) if (note.textContent!.startsWith("Starter template task lists")) note.remove();
     for (const choice of all("option")) if (choice.textContent === "Blocked") choice.remove();
     // The product has 50 on a page.
     for (const row of all("tbody tr").slice(50)) row.remove();
@@ -76,6 +72,20 @@ const withoutExtras = (page: Page) =>
       if (button.textContent === "Edit" || (button.closest(".split") && button.textContent === "Archive"))
         button.remove();
     for (const extra of document.querySelectorAll(".split a.li, .kcard :is(.sr, .inp)")) extra.remove();
+    // A box for the checklist under the one for subtasks, and a way to change what a list holds.
+    document.querySelector('[aria-label="New checklist item"]')?.closest("form")!.remove();
+    for (const button of document.querySelectorAll(".li > .btn, td > .btn"))
+      if (/^Edit/.test(button.getAttribute("aria-label") ?? button.textContent!)) {
+        button.remove();
+      }
+    // A column of buttons that has none left.
+    for (const table of document.querySelectorAll("table"))
+      if (
+        [...table.rows]
+          .slice(1)
+          .every((row) => !row.lastElementChild!.childElementCount && !row.lastElementChild!.textContent!.trim())
+      )
+        for (const row of table.rows) row.lastElementChild!.remove();
   });
 
 const whole = { page: "main.content", sidebar: ".tree", "top bar": "header.topbar" };
@@ -89,6 +99,10 @@ for (const theme of ["light", "dark"] as const) {
       ["tasks", "work-tasks", "All tasks"],
       ["project", "project-P001", "One project"],
       ["task", "task-P001-TSK-004", "One task"],
+      ["recurring", "work-recurring", "Recurring and checklists"],
+      ["templates", "work-templates", "Templates"],
+      ["fields", "work-fields", "Fields, types and skills"],
+      ["org", "work-org", "Org chart and archive"],
     ] as const) {
       // My Work is empty for the person whose pages the others are.
       const person = scene === "mine" ? "40129300" : undefined;
@@ -111,6 +125,8 @@ for (const theme of ["light", "dark"] as const) {
         // The prototype has a task that is empty; the product has tabs that are.
         if (scene === "task" && state !== "error") continue;
         if (scene === "project" && state === "loading") continue;
+        // Never empty as a whole: there are always types, and people. Each panel says for itself that it has nothing.
+        if ((scene === "fields" || scene === "org") && state === "empty") continue;
         test(`${name}, ${state}`, async ({ page, browser }) => {
           const prototype = await openPrototypePage(browser, address, { theme, state, person });
           await openScene(page, `${scene}-${state}`, theme, desktop);
@@ -212,6 +228,15 @@ test("on a phone nothing is cut off", async ({ page }) => {
     "project-archived",
     "task",
     "task-done",
+    "task-full",
+    "recurring",
+    "recurring-empty",
+    "templates",
+    "templates-empty",
+    "fields",
+    "fields-empty",
+    "org",
+    "org-empty",
   ]) {
     await openScene(page, scene, "light", phone);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), scene).toBe(phone.width);

@@ -26,11 +26,11 @@ export function TemplatesHead({ types }: { types?: Named[] }) {
   );
 }
 
-function NewTemplate({ types, small }: { types: Named[]; small?: boolean }) {
+function NewTemplate({ types }: { types: Named[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button look="main" small={small} icon={small ? undefined : "plus"} onClick={() => setOpen(true)}>
+      <Button look="main" icon="plus" onClick={() => setOpen(true)}>
         New template
       </Button>
       {open && <Editor types={types} onClose={() => setOpen(false)} />}
@@ -42,17 +42,14 @@ export function TemplateList({ page, choices }: { page: TemplatesPage; choices: 
   const { task } = useTerms();
   const [open, setOpen] = useState<{ template: Template; to: "use" | "edit" }>();
   const close = () => setOpen(undefined);
-  if (!page.templates.length)
-    return (
-      <EmptyState text="No templates yet.">{page.may_edit && <NewTemplate small types={choices.types} />}</EmptyState>
-    );
+  if (!page.templates.length) return <EmptyState text="No templates yet." />;
   return (
     <>
       <Panel title="Your templates and the starter library" flush>
         <Table
           rows={page.templates}
           rowKey={(one) => one.id}
-          empty="No templates yet."
+          empty=""
           columns={[
             { head: "ID", cell: (one) => <span className="mono">{one.code}</span> },
             { head: "Name", cell: (one) => one.name },
@@ -160,8 +157,10 @@ function Boards(props: { boards: BoardRows[]; setBoards: (boards: BoardRows[]) =
         const box = (row: Row, name: Exclude<keyof TypedTask, "type_id">, label: string, longest: number) => (
           <input
             className="inp"
+            style={{ minWidth: name === "title" ? 220 : name === "job" ? 160 : 64 }}
             aria-label={`${label}, line ${board.tasks.indexOf(row) + 1} of ${board.name}`}
             inputMode={name === "title" || name === "job" ? undefined : "decimal"}
+            size={name === "title" || name === "job" ? undefined : 4}
             maxLength={longest}
             value={row[name]}
             onChange={(event) => set(row, { [name]: event.target.value })}

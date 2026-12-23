@@ -6,6 +6,7 @@ import { Button } from "@/ui/button";
 import { FormPopup, SelectField, TextField } from "@/ui/form";
 import { PageHead, Panel } from "@/ui/page";
 import { Pager } from "@/ui/pager";
+import { EmptyState } from "@/ui/states";
 import { Table } from "@/ui/table";
 import { Removable } from "./removable";
 import { repeats, repeatWords, type RecurringPage, type Repeats } from "./setup";
@@ -39,13 +40,14 @@ export function RecurringHead({ canRepeat }: { canRepeat?: TaskName[] }) {
 export function RecurringList({ list, page }: { list: RecurringPage; page: number }) {
   const { task } = useTerms();
   const [open, setOpen] = useState<Line>();
+  if (!list.found) return <EmptyState text="Nothing here yet." />;
   return (
     <Panel title="Recurring" flush>
       <Table
         rows={list.recurring}
         rowKey={(one) => one.id}
         href={(one) => `/task-${one.code}`}
-        empty="Nothing here yet."
+        empty="Nothing here."
         columns={[
           { head: task.One, cell: (one) => <span className="mono">{one.code}</span> },
           { head: "Title", cell: (one) => one.title },

@@ -29,16 +29,24 @@ const looks: Record<string, Look> = {
           "set-users",
           "set-audit",
           "mon-capture",
+          "work-fields",
         ];
         for (const entry of document.querySelectorAll<HTMLAnchorElement>(".setitem"))
           if (!built.includes(entry.hash.slice(1))) entry.remove();
         for (const card of document.querySelectorAll(".setcard")) if (!card.querySelector(".setitem")) card.remove();
         const about = (page: string) => document.querySelector(`.setitem[href="#${page}"] p`);
-        const [company, places, teams, capture] = ["set-org", "set-locations", "set-teams", "mon-capture"].map(about);
+        const [company, places, teams, capture, fields] = [
+          "set-org",
+          "set-locations",
+          "set-teams",
+          "mon-capture",
+          "work-fields",
+        ].map(about);
         company!.textContent = "Name, Organisation ID, GSTIN, sites and handover";
         places!.textContent = "Locations and the areas inside them";
         capture!.textContent = "How often screenshots are taken, at 4 levels";
         teams!.textContent = "The manager, people and places of each team";
+        fields!.textContent = "Custom fields, neutral task types, skills";
       }),
     parts: { title: ".page-head", cards: ".setgrid" },
   },

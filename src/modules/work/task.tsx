@@ -518,10 +518,9 @@ function Blockers({ task, mayEdit }: { task: Task; mayEdit: boolean }) {
   const { blocked_by, hidden_blockers } = task;
   if (!blocked_by.length && !hidden_blockers) return "—";
   return (
-    <span>
-      {blocked_by.map((one, place) => (
-        <span key={one.id}>
-          {place > 0 && ", "}
+    <>
+      {blocked_by.map((one) => (
+        <div key={one.id}>
           <Link className="mono" href={`/task-${one.code}`} title={`${one.title} · ${statuses[one.status][0]}`}>
             {one.code}
           </Link>
@@ -535,10 +534,10 @@ function Blockers({ task, mayEdit }: { task: Task; mayEdit: boolean }) {
               onClick={() => save(() => removeDependency(task.id, task.code, one.id), "Dependency removed")}
             />
           )}
-        </span>
+        </div>
       ))}
-      {hidden_blockers > 0 && `${blocked_by.length ? ", " : ""}${hidden_blockers} not open to you`}
-    </span>
+      {hidden_blockers > 0 && <div>{`${hidden_blockers} not open to you`}</div>}
+    </>
   );
 }
 
