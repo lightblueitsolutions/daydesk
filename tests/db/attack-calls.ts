@@ -133,7 +133,7 @@ export const attacks: Attack[] = [
   {
     call: "pc_account_match('{pc_accounts}', '{users}')",
     first: [
-      "update public.pcs set pc_use = 'multi_user', person_id = null, location_id = (select id from public.locations where entity_id = $1 limit 1) where entity_id = $1 and pc_use = 'personal'",
+      "update public.pcs set pc_use = 'multi_user', person_id = null where entity_id = $1 and pc_use = 'personal'",
     ],
   },
   { call: "pc_key_cancel('{pcs}')" },
