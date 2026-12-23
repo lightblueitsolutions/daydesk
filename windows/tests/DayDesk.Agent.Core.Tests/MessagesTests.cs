@@ -49,6 +49,48 @@ public sealed class MessagesTests
     }
 
     [Fact]
+    public void A_live_view_is_asked_for_and_answered_as_the_site_reads_it()
+    {
+        AssertWritten<LiveAnswer>("liveAnswer", Captured);
+        AssertWritten<LivePicturesRequest>("livePictures", Captured);
+        var without = Captured["liveAnswer"]!["requestWithoutVideo"]!;
+        Assert.True(JsonNode.DeepEquals(without, JsonSerializer.SerializeToNode(without.Deserialize<LiveAnswer>(Wire.Json), Wire.Json)));
+        Assert.Equal(LiveRefusal.NoVideo, without.Deserialize<LiveAnswer>(Wire.Json)!.Refused);
+
+        Assert.True(Read<LiveReply>("liveAnswer", "reply", Captured).GoOn);
+        Assert.False(Read<LiveReply>("liveAnswer", "replyWhenItHasEnded", Captured).GoOn);
+        var places = Read<LivePicturesReply>("livePictures", "reply", Captured);
+        Assert.Equal((true, "image/webp", 1), (places.GoOn, places.Type, Assert.Single(places.Places!).Screen));
+        Assert.False(Read<LivePicturesReply>("livePictures", "replyWhenItHasEnded", Captured).GoOn);
+
+        var video = Read<AgentCommand>("live", "videoCommand", Captured);
+        Assert.Equal((AgentCommand.LiveStart, true, 1, 297, false, 1), (video.Name, video.Video, video.Screen, video.Seconds, video.Sound, video.OfferNo));
+        Assert.StartsWith("v=0", video.Offer!, StringComparison.Ordinal);
+        Assert.Empty(video.Servers!);
+        Assert.False(Read<AgentCommand>("live", "picturesCommand", Captured).Video);
+    }
+
+    /// <summary>The password works for the relay for 10 minutes, so it must not reach a log.</summary>
+    [Fact]
+    public void The_password_for_the_relay_is_read_and_never_written_out()
+    {
+        var server = JsonSerializer.Deserialize<RelayServer>("""{"urls":["turn:relay.example:3478"],"username":"made-up-name","credential":"made-up-word"}""", Wire.Json)!;
+
+        Assert.Equal(("turn:relay.example:3478", "made-up-name", "made-up-word"), (server.Urls[0], server.Username, server.Credential));
+        Assert.DoesNotContain("made-up", server.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_way_to_be_woken_is_read_and_never_written_out()
+    {
+        var reply = Read<CheckInReply>("checkIn", "reply");
+
+        Assert.StartsWith("wss://", reply.WakeAddress!, StringComparison.Ordinal);
+        Assert.Equal(64, reply.WakeChannel!.Length);
+        Assert.DoesNotContain(reply.WakeChannel, reply.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_settings_of_a_pc_that_is_set_up_are_read()
     {
         var settings = Read<CheckInReply>("checkIn", "reply", Captured).Settings!;

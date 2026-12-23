@@ -1,10 +1,12 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/DayDesk.Agent.Core/DayDesk.Agent.Core.csproj" />
+    <Project Path="src/DayDesk.Agent.Video/DayDesk.Agent.Video.csproj" />
     <Project Path="src/DayDesk.Agent/DayDesk.Agent.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/DayDesk.Agent.Core.Tests/DayDesk.Agent.Core.Tests.csproj" />
+    <Project Path="tests/DayDesk.Agent.Video.Tests/DayDesk.Agent.Video.Tests.csproj" />
     <Project Path="tests/DayDesk.Agent.Tests/DayDesk.Agent.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">

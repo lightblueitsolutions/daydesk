@@ -75,11 +75,7 @@ internal sealed class ClipMaker(Func<ClipNews, Task> tell)
             var last = TimeSpan.FromSeconds(-1);
             for (var number = 0; ; number++)
             {
-                var due = TimeSpan.FromSeconds((double)number / Film.PicturesASecond);
-                if (due > clock.Elapsed)
-                {
-                    Thread.Sleep(due - clock.Elapsed);
-                }
+                Pace.Until(TimeSpan.FromSeconds((double)number / Film.PicturesASecond), clock);
 
                 var now = clock.Elapsed;
                 if (now.TotalSeconds >= WantedSeconds(order))

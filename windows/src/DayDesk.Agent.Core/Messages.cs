@@ -20,16 +20,43 @@ public sealed record CheckInRequest(
     WindowsAccount? Account = null);
 
 /// <summary>Settings is null when nothing changed, and Commands when there is nothing to do.</summary>
-public sealed record CheckInReply(DateTimeOffset ServerTime, AgentSettings? Settings, IReadOnlyList<AgentCommand>? Commands = null);
+/// <param name="WakeChannel">Only the site and this PC know the name, so ToString never shows it.</param>
+/// <param name="WakeAddress">Where that channel is, with the key that every browser has too.</param>
+public sealed record CheckInReply(
+    DateTimeOffset ServerTime,
+    AgentSettings? Settings,
+    IReadOnlyList<AgentCommand>? Commands = null,
+    string? WakeChannel = null,
+    string? WakeAddress = null)
+{
+    public override string ToString() => $"CheckInReply {{ ServerTime = {ServerTime:O} }}";
+}
 
 /// <summary>
 /// Something to do now. The site says it at each check-in until it is done. Which parts are there goes by the
 /// name, and a name that isn't known is left alone.
 /// </summary>
-public sealed record AgentCommand(string Name, Guid Id = default, int Screen = 0, int Seconds = 0, bool Stop = false)
+public sealed record AgentCommand(
+    string Name,
+    Guid Id = default,
+    int Screen = 0,
+    int Seconds = 0,
+    bool Stop = false,
+    bool Video = false,
+    bool Sound = false,
+    int OfferNo = 0,
+    string? Offer = null,
+    IReadOnlyList<RelayServer>? Servers = null)
 {
     public const string Record = "record";
     public const string CaptureNow = "capture_now";
+    public const string LiveStart = "live_start";
+}
+
+/// <summary>A server that carries video between a PC and a browser that can't reach each other. ToString never shows the password.</summary>
+public sealed record RelayServer(IReadOnlyList<string> Urls, string? Username = null, string? Credential = null)
+{
+    public override string ToString() => "RelayServer { (hidden) }";
 }
 
 /// <summary>
@@ -74,6 +101,38 @@ public sealed record MediaDoneRequest(Guid Id, string? Text = null);
 
 public sealed record MediaDoneReply(bool Saved);
 
+/// <summary>Why there is no video, or nothing to see at all.</summary>
+public enum LiveRefusal
+{
+    /// <summary>This PC can't make video, so it is asked for screenshots.</summary>
+    NoVideo,
+
+    /// <summary>Another account is in front, or nobody is.</summary>
+    Person,
+    Private,
+    Locked,
+
+    /// <summary>The person has not confirmed the monitoring notice yet.</summary>
+    Notice,
+}
+
+/// <summary>The PC's half of a connection, or why there is none.</summary>
+public sealed record LiveAnswer(Guid Id, string Account, int? OfferNo = null, string? Answer = null, LiveRefusal? Refused = null);
+
+/// <summary>False means that the live view has ended.</summary>
+public sealed record LiveReply(bool GoOn);
+
+/// <summary>Sent is what lies in the store now, and Pictures is what comes next.</summary>
+public sealed record LivePicturesRequest(Guid Id, string Account, IReadOnlyList<LivePictureSent> Sent, IReadOnlyList<LivePictureSize> Pictures);
+
+public sealed record LivePictureSent(int Screen, DateTimeOffset At);
+
+public sealed record LivePictureSize(int Screen, long Bytes);
+
+public sealed record LivePicturesReply(bool GoOn, string? Type = null, IReadOnlyList<LivePlace>? Places = null);
+
+public sealed record LivePlace(int Screen, string Picture);
+
 public enum StopReason
 {
     WindowsShutdown,
@@ -109,6 +168,10 @@ public interface IServerConnection
     Task<PutAnswer> PutAsync(string link, string type, Stream file, CancellationToken cancel);
 
     Task<MediaDoneReply> MediaDoneAsync(string deviceKey, MediaDoneRequest request, CancellationToken cancel);
+
+    Task<LiveReply> LiveAnswerAsync(string deviceKey, LiveAnswer answer, CancellationToken cancel);
+
+    Task<LivePicturesReply> LivePicturesAsync(string deviceKey, LivePicturesRequest request, CancellationToken cancel);
 }
 
 /// <summary>What must survive a restart. Save() is called after every change.</summary>

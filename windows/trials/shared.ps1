@@ -61,6 +61,7 @@ function Remove-Program {
         if (Test-Path $listKey) { 'installed-programs entry' }
         if (Test-Path $programFolder) { $programFolder }
         if (Test-Path $dataFolder) { $dataFolder }
+        if (Get-NetFirewallRule -DisplayName 'DayDesk Device Manager' -ErrorAction SilentlyContinue) { 'firewall rule' }
         Get-Process DayDeskDeviceManager -ErrorAction SilentlyContinue | ForEach-Object { "process $($_.Id)" }
     )
 }

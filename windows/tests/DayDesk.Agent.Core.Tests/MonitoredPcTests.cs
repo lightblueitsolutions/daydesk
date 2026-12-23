@@ -59,6 +59,52 @@ public sealed class MonitoredPcTests
         Assert.Empty(agent.Asked.Commands);
     }
 
+    [Fact]
+    public async Task While_someone_watches_the_pc_checks_in_every_5_seconds()
+    {
+        var agent = await AgentWith(CompanyPc(), Asha);
+        await agent.RunOnceAsync(CancellationToken.None);
+        _server.Commands = [new AgentCommand(AgentCommand.LiveStart, Guid.NewGuid(), Screen: 1, Seconds: 300)];
+        Assert.Equal(TimeSpan.FromSeconds(5), await agent.RunOnceAsync(CancellationToken.None));
+        _server.Commands = null;
+        Assert.Equal(TimeSpan.FromMinutes(1), await agent.RunOnceAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Why_a_screen_may_not_be_watched_now()
+    {
+        var agent = await AgentWith(CompanyPc(null, new NamedAccountRules("ravi", null, Record: false)), Asha);
+
+        Assert.Equal(LiveRefusal.Person, agent.WhyNotShown(null));
+        Assert.Equal(LiveRefusal.Person, agent.WhyNotShown(InFront(Ravi)));
+        Assert.Equal(LiveRefusal.Notice, agent.WhyNotShown(InFront(Asha)));
+        agent.ConfirmNotice(Asha, Shown);
+        Assert.Null(agent.WhyNotShown(InFront(Asha)));
+        Assert.Equal(LiveRefusal.Locked, agent.WhyNotShown(InFront(Asha) with { IsLocked = true }));
+        Assert.True(agent.MayHear);
+    }
+
+    [Fact]
+    public async Task An_employees_own_pc_is_never_listened_to()
+    {
+        var agent = await AgentWith(OwnPc(new NamedAccountRules("asha", null, Record: true)), Asha);
+
+        Assert.False(agent.MayHear);
+    }
+
+    [Fact]
+    public async Task The_way_to_be_woken_comes_with_the_check_in_and_goes_with_the_key()
+    {
+        _server.WakeChannel = "a-long-random-name";
+        _server.WakeAddress = "wss://wake.example/realtime/v1/websocket?apikey=made-up";
+        var agent = await AgentWith(CompanyPc(), Asha);
+        Assert.Equal("a-long-random-name", agent.Wake!.Name);
+
+        _server.KeyCancelled = true;
+        await agent.RunOnceAsync(CancellationToken.None);
+        Assert.Null(agent.Wake);
+    }
+
     // ---- the notice (test 1 of M2, DC-3)
 
     [Fact]

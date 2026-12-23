@@ -1,4 +1,5 @@
 import { relayServers } from "@/lib/relay";
+import { wakeAddress } from "@/lib/wake";
 import { onThePc, type AlertFacts } from "@/modules/alerts/alerts";
 import { deviceEntrance, text } from "@/modules/devices/entrance";
 import type { OwnWord } from "@/modules/words/words";
@@ -25,6 +26,7 @@ export const POST = deviceEntrance({
   reply: async (result) => ({
     serverTime: result.server_time,
     wakeChannel: result.wake_channel,
+    wakeAddress: wakeAddress(),
     settings: result.settings,
     ...(result.commands !== undefined && {
       commands: await Promise.all((result.commands as Command[]).map(complete)),

@@ -82,7 +82,7 @@ public sealed class PicturesTests
             using var picture = new SKBitmap(new SKImageInfo(4, 4, SKColorType.Bgra8888, SKAlphaType.Opaque));
             picture.Erase(colour);
             var film = new byte[24];
-            Film.ToNv12(picture, film);
+            MediaFoundation.ToNv12(picture, film);
             return (film[0], film[16], film[17]);
         }
     }
