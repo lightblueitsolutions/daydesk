@@ -12,16 +12,15 @@ public sealed record EnrolReply(string DeviceKey)
     public override string ToString() => "EnrolReply { DeviceKey = (hidden) }";
 }
 
-public sealed record CheckInRequest(int SettingsVersion, string ProgramVersion, DateTimeOffset PcClock);
+/// <summary>Account is the Windows account in use. It is left out when nobody is signed in, or when it is private.</summary>
+public sealed record CheckInRequest(
+    int SettingsVersion,
+    string ProgramVersion,
+    DateTimeOffset PcClock,
+    WindowsAccount? Account = null);
 
 /// <summary>Settings is null when nothing changed.</summary>
 public sealed record CheckInReply(DateTimeOffset ServerTime, AgentSettings? Settings);
-
-/// <summary>Settings arrive already worked out by the server (architecture section 19 point 1).</summary>
-public sealed record AgentSettings(int Version, bool Record)
-{
-    public static AgentSettings RecordNothing(int version) => new(version, Record: false);
-}
 
 public enum AgentEventKind
 {
@@ -30,9 +29,13 @@ public enum AgentEventKind
 
 public sealed record AgentEvent(Guid Id, AgentEventKind Kind, DateTimeOffset At);
 
-public sealed record EventBatch(Guid BatchId, IReadOnlyList<AgentEvent> Events);
+public sealed record UploadBatch(
+    Guid BatchId,
+    IReadOnlyList<AgentEvent> Events,
+    HardwareFacts? Hardware = null,
+    IReadOnlyList<NoticeConfirmation>? Notices = null);
 
-/// <summary>Refused lists events the server would not accept. Null means all were accepted.</summary>
+/// <summary>Refused lists what the server would not accept. Null means all was accepted.</summary>
 public sealed record UploadReply(IReadOnlyList<Guid>? Refused);
 
 public enum StopReason
@@ -49,7 +52,7 @@ public interface IServerConnection
 
     Task<CheckInReply> CheckInAsync(string deviceKey, CheckInRequest request, CancellationToken cancel);
 
-    Task<UploadReply> SendEventsAsync(string deviceKey, EventBatch batch, CancellationToken cancel);
+    Task<UploadReply> UploadAsync(string deviceKey, UploadBatch batch, CancellationToken cancel);
 }
 
 /// <summary>What must survive a restart. Save() is called after every change.</summary>
@@ -69,8 +72,16 @@ public interface IAgentStore
 
     List<AgentEvent> WaitingEvents { get; }
 
+    /// <summary>The newest notice that was confirmed in each Windows account, by its fingerprint.</summary>
+    Dictionary<string, NoticeRead> NoticesConfirmed { get; }
+
+    /// <summary>The fingerprints that the site has heard of. It takes nothing about any other account.</summary>
+    HashSet<string> AccountsNamed { get; }
+
+    List<NoticeConfirmation> WaitingNotices { get; }
+
     /// <summary>A batch already tried once. It keeps its number, so a repeat is saved once.</summary>
-    EventBatch? BatchInFlight { get; set; }
+    UploadBatch? BatchInFlight { get; set; }
 
     void Save();
 }

@@ -4,6 +4,7 @@
     <Project Path="src/DayDesk.Agent/DayDesk.Agent.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/DayDesk.Agent.Core.Tests/DayDesk.Agent.Core.Tests.csproj" />
     <Project Path="tests/DayDesk.Agent.Tests/DayDesk.Agent.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">

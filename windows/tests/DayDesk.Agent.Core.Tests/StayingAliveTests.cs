@@ -176,10 +176,10 @@ public sealed class StayingAliveTests
         NewAgent().Started();
         var agent = NewAgent();
         agent.Started();
-        _server.BadEvent = _store.WaitingEvents[0].Id;
+        _server.BadPart = _store.WaitingEvents[0].Id;
         await agent.RunOnceAsync(CancellationToken.None);
 
-        Assert.Equal(1, agent.EventsRefused);
+        Assert.Equal(1, agent.Refused);
         Assert.Single(Sent);
         Assert.Empty(_store.WaitingEvents);
     }

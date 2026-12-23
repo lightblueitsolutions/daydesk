@@ -46,7 +46,13 @@ internal sealed class FileStore : IAgentStore
 
     public List<AgentEvent> WaitingEvents => _contents.WaitingEvents;
 
-    public EventBatch? BatchInFlight { get => _contents.BatchInFlight; set => _contents.BatchInFlight = value; }
+    public Dictionary<string, NoticeRead> NoticesConfirmed => _contents.NoticesConfirmed;
+
+    public HashSet<string> AccountsNamed => _contents.AccountsNamed;
+
+    public List<NoticeConfirmation> WaitingNotices => _contents.WaitingNotices;
+
+    public UploadBatch? BatchInFlight { get => _contents.BatchInFlight; set => _contents.BatchInFlight = value; }
 
     /// <summary>
     /// Opens the saved file, or the copy before it if that one is damaged. With neither, it
@@ -60,7 +66,7 @@ internal sealed class FileStore : IAgentStore
 
     public void Save()
     {
-        var plain = JsonSerializer.SerializeToUtf8Bytes(_contents, HttpServerConnection.Json);
+        var plain = JsonSerializer.SerializeToUtf8Bytes(_contents, Wire.Json);
         var secret = ProtectedData.Protect(plain, null, DataProtectionScope.LocalMachine);
 
         // Written beside the old file, then swapped, so a power cut can't leave half a file.
@@ -83,7 +89,7 @@ internal sealed class FileStore : IAgentStore
         try
         {
             var plain = ProtectedData.Unprotect(File.ReadAllBytes(path), null, DataProtectionScope.LocalMachine);
-            return JsonSerializer.Deserialize<Contents>(plain, HttpServerConnection.Json);
+            return JsonSerializer.Deserialize<Contents>(plain, Wire.Json);
         }
         catch (Exception problem) when (problem is FileNotFoundException or DirectoryNotFoundException
             or CryptographicException or JsonException)
@@ -91,6 +97,7 @@ internal sealed class FileStore : IAgentStore
             return null;
         }
     }
+
     private sealed class Contents
     {
         public string? EnrolmentCode { get; set; }
@@ -109,6 +116,12 @@ internal sealed class FileStore : IAgentStore
 
         public List<AgentEvent> WaitingEvents { get; set; } = [];
 
-        public EventBatch? BatchInFlight { get; set; }
+        public Dictionary<string, NoticeRead> NoticesConfirmed { get; set; } = [];
+
+        public HashSet<string> AccountsNamed { get; set; } = [];
+
+        public List<NoticeConfirmation> WaitingNotices { get; set; } = [];
+
+        public UploadBatch? BatchInFlight { get; set; }
     }
 }

@@ -10,6 +10,8 @@ namespace DayDesk.Agent;
 /// <summary>Installs and removes the program. The same file is the installer and the program.</summary>
 internal static partial class Installer
 {
+    private const string AsideEnding = ".old";
+
     private static string InstalledProgram => Path.Combine(Folders.Program, "DayDeskDeviceManager.exe");
 
     /// <summary>The company's code travels in the installer's file name: DayDeskSetup-CODE.exe.</summary>
@@ -106,9 +108,14 @@ internal static partial class Installer
         DeleteProgramAndListEntry();
 
         // This copy removes itself at the next Windows start.
+        DeleteAtNextStart(Environment.ProcessPath!);
+        DeleteAtNextStart(Path.GetDirectoryName(Environment.ProcessPath)!);
+    }
+
+    private static void DeleteAtNextStart(string path)
+    {
         const int atNextStart = 4;
-        MoveFileEx(Environment.ProcessPath!, null, atNextStart);
-        MoveFileEx(Path.GetDirectoryName(Environment.ProcessPath)!, null, atNextStart);
+        MoveFileEx(path, null, atNextStart);
     }
 
     private static void InstallNew(string? code, string? server)
@@ -125,7 +132,7 @@ internal static partial class Installer
     private static void CopyProgramAndSettings(string? code, string? server)
     {
         Directory.CreateDirectory(Folders.Program);
-        WithRetries(() => File.Copy(Environment.ProcessPath!, InstalledProgram, overwrite: true));
+        ReplaceProgram(Environment.ProcessPath!, InstalledProgram);
 
         var store = FileStore.Open(Folders.Data);
         store.Server = server ?? store.Server ?? Folders.DefaultServer;
@@ -140,6 +147,49 @@ internal static partial class Installer
         AddToInstalledProgramsList();
     }
 
+    /// <summary>
+    /// Windows doesn't let go of a program that someone has open, but it lets it be renamed. So the old
+    /// one steps aside, and goes when nobody uses it any more.
+    /// </summary>
+    internal static void ReplaceProgram(string from, string to)
+    {
+        if (!File.Exists(to))
+        {
+            WithRetries(() => File.Copy(from, to));
+            return;
+        }
+
+        var aside = $"{to}.{Guid.NewGuid():N}{AsideEnding}";
+        WithRetries(() => File.Move(to, aside));
+        try
+        {
+            File.Copy(from, to);
+        }
+        catch
+        {
+            File.Move(aside, to, overwrite: true);
+            throw;
+        }
+
+        DeleteOldPrograms(Path.GetDirectoryName(to)!);
+    }
+
+    /// <summary>Those that are still open stay until the next time.</summary>
+    internal static void DeleteOldPrograms(string folder)
+    {
+        foreach (var old in Directory.EnumerateFiles(folder, "*" + AsideEnding))
+        {
+            try
+            {
+                File.Delete(old);
+            }
+            catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+            {
+                // Someone has it open.
+            }
+        }
+    }
+
     private static void SetServiceRules()
     {
         Sc("config", ServiceIdentity.ServiceName, "start=", "auto");
@@ -151,6 +201,7 @@ internal static partial class Installer
     /// <summary>The list entry goes last, so a removal that fails halfway can be tried again.</summary>
     private static void DeleteProgramAndListEntry()
     {
+        MoveOpenProgramsAway(Folders.Program);
         DeleteFolder(Folders.Program);
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         machine.DeleteSubKeyTree(
@@ -158,6 +209,33 @@ internal static partial class Installer
             throwOnMissingSubKey: false);
         machine.DeleteSubKeyTree(InstalledProgramEntry.KeyPath, throwOnMissingSubKey: false);
     }
+
+    /// <summary>A program that someone still has open would keep its folder there. It goes at the next Windows start.</summary>
+    private static void MoveOpenProgramsAway(string folder)
+    {
+        if (!Directory.Exists(folder))
+        {
+            return;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(folder))
+        {
+            try
+            {
+                WithRetries(() => File.Delete(file), times: 6);
+            }
+            catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+            {
+                var away = folder + "-uninstall-" + Guid.NewGuid().ToString("N");
+                PrivateFolder.Create(away);
+                var moved = Path.Combine(away, Path.GetFileName(file));
+                File.Move(file, moved);
+                DeleteAtNextStart(moved);
+                DeleteAtNextStart(away);
+            }
+        }
+    }
+
     private static void AddToInstalledProgramsList()
     {
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
@@ -204,7 +282,7 @@ internal static partial class Installer
     }
 
     /// <summary>Windows can hold a just-closed program's file for a moment.</summary>
-    private static void WithRetries(Action work)
+    private static void WithRetries(Action work, int times = 20)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -213,7 +291,7 @@ internal static partial class Installer
                 work();
                 return;
             }
-            catch (Exception problem) when (attempt < 20 && problem is IOException or UnauthorizedAccessException)
+            catch (Exception problem) when (attempt < times && problem is IOException or UnauthorizedAccessException)
             {
                 Thread.Sleep(500);
             }

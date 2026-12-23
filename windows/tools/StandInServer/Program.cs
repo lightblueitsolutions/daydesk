@@ -1,5 +1,6 @@
-// Stands in for the upload entrance on this PC only, for trials before M0.3 is merged.
-// Usage: StandInServer <port> <log file> [minutes the PC clock should look wrong by]
+// Stands in for the site on this PC only, for trials.
+// Usage: StandInServer <port> <log file> [minutes the PC clock should look wrong by] [answers file]
+// The answers file is read at each check-in: { "settings": { "version": 2, ... } }. Without it the PC is Unassigned.
 using System.Globalization;
 using System.Net;
 using System.Text.Json.Nodes;
@@ -7,6 +8,7 @@ using System.Text.Json.Nodes;
 var port = int.Parse(args[0], CultureInfo.InvariantCulture);
 var log = args[1];
 var minutesOff = args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 0;
+var answers = args.Length > 3 ? args[3] : null;
 const string DemoKey = "demo-device-key-not-real";
 
 using var listener = new HttpListener();
@@ -28,9 +30,7 @@ while (true)
         "/api/device/check-in" => new JsonObject
         {
             ["serverTime"] = DateTimeOffset.UtcNow.AddMinutes(-minutesOff).ToString("O"),
-            ["settings"] = (int?)body?["settingsVersion"] == 1
-                ? null
-                : new JsonObject { ["version"] = 1, ["record"] = false },
+            ["settings"] = SettingsFor((int?)body?["settingsVersion"]),
         },
         _ => new JsonObject { ["accepted"] = true },
     };
@@ -48,4 +48,12 @@ while (true)
     context.Response.ContentType = "application/json";
     await using var writer = new StreamWriter(context.Response.OutputStream);
     await writer.WriteAsync(allowed ? reply.ToJsonString() : "{}");
+}
+
+JsonNode? SettingsFor(int? held)
+{
+    var settings = answers is not null && File.Exists(answers)
+        ? JsonNode.Parse(File.ReadAllText(answers))!["settings"]!.DeepClone()
+        : new JsonObject { ["version"] = 1, ["record"] = false };
+    return (int?)settings["version"] == held ? null : settings;
 }
