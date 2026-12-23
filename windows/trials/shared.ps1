@@ -1,0 +1,74 @@
+# What the trials on a throwaway Windows machine have in common. Dot-source it.
+$service = 'DayDeskDeviceManager'
+$listKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$service"
+$programFolder = "$env:ProgramFiles\DayDesk"
+$dataFolder = "$env:ProgramData\DayDesk"
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+
+function Wait-For([scriptblock] $Test, [int] $Seconds) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    while ($watch.Elapsed.TotalSeconds -lt $Seconds) {
+        if (& $Test) { return [math]::Round($watch.Elapsed.TotalSeconds, 1) }
+        Start-Sleep -Milliseconds 250
+    }
+    return $null
+}
+# Every message that the stand-in server took, oldest first.
+function Get-Messages([string] $Address) {
+    if (-not (Test-Path $log)) { return @() }
+    return @(Get-Content $log -Encoding UTF8 | ConvertFrom-Json | Where-Object { $_.allowed -and $_.path -eq "/api/device/$Address" })
+}
+function Start-StandIn([string] $Program, [string] $Answers) {
+    Remove-Item $log -ErrorAction SilentlyContinue
+    $script:server = Start-Process $Program -ArgumentList '5080', "`"$log`"", '0', "`"$Answers`"" -PassThru -WindowStyle Hidden
+    if ($null -eq (Wait-For { try { $c = New-Object Net.Sockets.TcpClient('localhost', 5080); $c.Dispose(); $true } catch { $false } } 20)) {
+        throw 'The stand-in server did not start.'
+    }
+}
+function Get-Helper { Get-CimInstance Win32_Process -Filter "Name='DayDeskDeviceManager.exe'" | Where-Object { $_.CommandLine -match ' helper ' } }
+function Get-Window([string] $Title) {
+    $named = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $Title)
+    [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $named)
+}
+function Get-WindowTexts($Window) {
+    @($Window.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name })
+}
+function Press-Button($Window, [string] $Name) {
+    $named = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $Name)
+    $button = $Window.FindFirst('Descendants', $named)
+    Wait-For { $button.Current.IsEnabled } 10 | Out-Null
+    $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+function Save-Screen([string] $Name) {
+    $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $picture = New-Object Drawing.Bitmap $bounds.Width, $bounds.Height
+    $canvas = [Drawing.Graphics]::FromImage($picture)
+    $canvas.CopyFromScreen(0, 0, 0, 0, $picture.Size)
+    $picture.Save((Join-Path $OutFolder $Name))
+    $canvas.Dispose(); $picture.Dispose()
+}
+function Remove-Program {
+    if (Test-Path $listKey) {
+        Start-Process "$programFolder\DayDeskDeviceManager.exe" -ArgumentList 'uninstall', '--quiet' -Wait
+    }
+    Wait-For { -not (Test-Path $listKey) -and -not (Test-Path $programFolder) } 30 | Out-Null
+    Wait-For {
+        Get-ChildItem $env:ProgramFiles -Filter 'DayDesk-uninstall-*' -Directory | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        @(Get-ChildItem $env:ProgramFiles -Filter 'DayDesk-uninstall-*' -Directory).Count -eq 0
+    } 30 | Out-Null
+    return @(
+        if (Get-Service $service -ErrorAction SilentlyContinue) { 'service' }
+        if (Test-Path $listKey) { 'installed-programs entry' }
+        if (Test-Path $programFolder) { $programFolder }
+        if (Test-Path $dataFolder) { $dataFolder }
+        Get-Process DayDeskDeviceManager -ErrorAction SilentlyContinue | ForEach-Object { "process $($_.Id)" }
+    )
+}
+# Each check is a name and whether it held. The verdict is written also when the trial stopped early.
+$checks = [ordered]@{}
+$facts = [ordered]@{}
+function Write-Verdict {
+    $failed = @($checks.Keys | Where-Object { $checks[$_] -ne $true })
+    [ordered]@{ checks = $checks; facts = $facts; failed = $failed; verdict = if ($failed.Count -or -not $checks.Count) { 'FAIL' } else { 'PASS' } } |
+        ConvertTo-Json -Depth 6 | Out-File (Join-Path $OutFolder 'result.json') -Encoding utf8
+}

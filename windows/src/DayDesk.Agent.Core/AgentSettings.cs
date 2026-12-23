@@ -1,0 +1,54 @@
+namespace DayDesk.Agent.Core;
+
+public enum AccountMode
+{
+    Background,
+    Interactive,
+}
+
+public sealed record ScreenshotRules(int EveryMinutes, bool Blur);
+
+/// <summary>What to do in one Windows account. Screenshots is null when they are off.</summary>
+public record AccountRules(
+    bool Record,
+    AccountMode Mode = AccountMode.Background,
+    bool PrivateTime = false,
+    ScreenshotRules? Screenshots = null);
+
+/// <summary>Fingerprint is null for a work account that was typed in on the site and hasn't checked in yet.</summary>
+public sealed record NamedAccountRules(
+    string Name,
+    string? Fingerprint,
+    bool Record,
+    AccountMode Mode = AccountMode.Background,
+    bool PrivateTime = false,
+    ScreenshotRules? Screenshots = null)
+    : AccountRules(Record, Mode, PrivateTime, Screenshots);
+
+/// <summary>
+/// Settings arrive already worked out by the server (architecture section 19 point 1). What is
+/// missing in them always means the careful choice: record nothing.
+/// </summary>
+public sealed record AgentSettings(
+    int Version,
+    bool Record,
+    string? Company = null,
+    int NoticeVersion = 0,
+    bool WholePcSignals = false,
+    IReadOnlyList<NamedAccountRules>? Accounts = null,
+    AccountRules? OtherAccounts = null)
+{
+    private static readonly AccountRules Nothing = new(Record: false);
+
+    public static AgentSettings RecordNothing(int version) => new(version, Record: false);
+
+    public AccountRules For(WindowsAccount account) =>
+        !Record ? Nothing : Named(account) ?? OtherAccounts ?? Nothing;
+
+    /// <summary>On an employee's own PC the site hears of the chosen work accounts, and of no other.</summary>
+    public bool MayName(WindowsAccount account) => Record && (WholePcSignals || Named(account) is not null);
+
+    private NamedAccountRules? Named(WindowsAccount account) =>
+        Accounts?.FirstOrDefault(a => a.Fingerprint == account.Fingerprint)
+        ?? Accounts?.FirstOrDefault(a => string.IsNullOrEmpty(a.Fingerprint) && account.IsCalled(a.Name));
+}
