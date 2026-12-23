@@ -233,6 +233,8 @@ test("a hand-over can be cancelled, and one with nobody to choose says so", asyn
 test("a Super Admin's email shows, and nothing on the page changes it", async ({ page }) => {
   const owner = await (await newCustomer()).add("super_admin");
   await signIn(page, owner.username);
+  await page.waitForURL("/mon-home");
+  await page.goto("/me-profile");
   await expect(page.getByText(owner.email)).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(1);
   await expect(box(page, "Username")).toBeVisible();

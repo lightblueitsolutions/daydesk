@@ -25,6 +25,7 @@ test("a role that requires two-factor opens nothing until it is set up, with an 
   await expect(page.getByText("Code incorrect.")).toBeVisible();
   await enter(page, codeOf(await typedKey(page)), "Turn on");
   await expect(page).toHaveURL("/mon-home");
+  await page.goto("/me-profile");
   await expect(page.getByText("Required for your role")).toBeVisible();
   // The secret is locked before it is kept.
   const [kept] = await sql<{ secret: string }>("select secret from public.two_factor_methods where user_id = $1", [
@@ -125,6 +126,7 @@ test("a remembered computer skips the code, until its owner signs their other de
   await signIn(other, person.username);
   await enter(other, await app.code());
   await expect(other).toHaveURL("/mon-home");
+  await other.goto("/me-profile");
   await expect(other.getByRole("row", { name: /This device/ })).toHaveCount(1);
   await press(other, "Sign out other devices");
   await expect(other.locator(".toast.on")).toHaveText("1 device signed out");
@@ -150,6 +152,7 @@ test("a Super Admin gets backup codes once, and each works once", async ({ page 
   await page.getByRole("checkbox", { name: "I've saved them" }).check();
   await press(page, "Continue");
   await expect(page).toHaveURL("/mon-home");
+  await page.goto("/me-profile");
   await expect(page.getByText("10 left")).toBeVisible();
 
   for (const [use, works] of [
@@ -249,6 +252,7 @@ test("a role that starts to require it catches a person who is already in", asyn
   const person = await customer.add("manager");
   await signIn(page, person.username);
   await expect(page).toHaveURL("/mon-home");
+  await page.goto("/me-profile");
   await sql("update public.roles set two_factor = 'mandatory' where entity_id = $1", [customer.id]);
   await box(page, "Username").fill(`new.${person.username}`.slice(0, 30));
   await press(page, "Change");

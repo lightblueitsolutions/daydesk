@@ -70,7 +70,7 @@ test("a PC that joins shows as Unassigned and online, then its wrong clock and i
   const owner = await customer.add("super_admin");
   await signIn(page, owner.username);
   await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
-  await page.getByRole("link", { name: "Monitor" }).first().click();
+  await page.getByRole("link", { name: "All PCs", exact: true }).click();
   await expect(page.getByText("No PCs yet. Download the program and install it on a PC.")).toBeVisible();
 
   const pc = await joinPc(request, customer.id, "NEW-PC-07");
