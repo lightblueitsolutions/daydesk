@@ -97,6 +97,15 @@ internal sealed class AgentService : ServiceBase
                 store.Save();
                 Installer.RemoveApproved();
             });
+        try
+        {
+            Installer.ShowVersion();
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+        {
+            Log.Write($"The list of programs shows another version: {problem.GetType().Name}");
+        }
+
         _work = Task.WhenAll(
             Task.Run(() => LeaveAsync(farewell, _stop.Token)),
             Task.Run(() => RemovalPipe.ServeAsync(() => new RemovalTalk(_server, loop, TimeProvider.System, _heartbeat.Nudge), _stop.Token)),

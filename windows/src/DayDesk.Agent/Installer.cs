@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.ServiceProcess;
 using DayDesk.Agent.Core;
 using DayDesk.Agent.Watching;
@@ -9,7 +8,7 @@ using Microsoft.Win32;
 namespace DayDesk.Agent;
 
 /// <summary>Installs and removes the program. The same file is the installer and the program.</summary>
-internal static partial class Installer
+internal static class Installer
 {
     internal const string AsideEnding = ".old";
 
@@ -80,7 +79,7 @@ internal static partial class Installer
     /// </summary>
     public static void StartUpdate(string file, string version)
     {
-        foreach (var earlier in Directory.EnumerateDirectories(Path.GetDirectoryName(Folders.Program)!, Path.GetFileName(Folders.Program) + "-update-*"))
+        foreach (var earlier in UpdateFolders())
         {
             try
             {
@@ -95,6 +94,9 @@ internal static partial class Installer
         StartFrom("-update-", "DayDeskUpdate.exe", helper => File.Move(file, helper), "update", version);
     }
 
+    private static string[] UpdateFolders() =>
+        Directory.GetDirectories(Path.GetDirectoryName(Folders.Program)!, Path.GetFileName(Folders.Program) + "-update-*");
+
     /// <summary>
     /// What the new version does then. The one before is kept until the site has answered the new one, and comes back
     /// when that one doesn't stay on or never reaches a site that is there.
@@ -106,126 +108,142 @@ internal static partial class Installer
             throw new InvalidOperationException("There is nothing to update from here.");
         }
 
-        DeleteThisCopyAtNextStart();
-        if (Version != version)
-        {
-            // Installed all the same, the site would tell this PC to update again, without end.
-            Log.Write($"The file of version {version} is of version {Version}");
-            UpdateNotes.Failed(Folders.Updates, version, DateTimeOffset.UtcNow);
-            throw new InvalidOperationException("The file is of another version.");
-        }
-
+        // Said first, and taken back when it works: whatever ends this in the middle, it isn't tried again without end.
+        UpdateNotes.Failed(Folders.Updates, version, DateTimeOffset.UtcNow);
         var here = Path.GetDirectoryName(Environment.ProcessPath)!;
-        var before = Path.Combine(here, "before.exe");
-        var picturesBefore = Path.Combine(here, "before.dll");
+        var program = new Exchange(InstalledProgram, Path.Combine(here, "before.exe"));
+        var pictures = new Exchange(PictureLibrary.PathIn(Folders.Program), Path.Combine(here, "before.dll"));
+        var isStopped = false;
         var works = false;
+        HashSet<Guid>? eventsBefore = null;
         try
         {
-            File.Copy(PictureLibrary.PathIn(Folders.Program), picturesBefore);
+            if (Version != version)
+            {
+                // Installed all the same, the site would tell this PC to update again, without end.
+                throw new InvalidOperationException($"The file of version {version} is of version {Version}.");
+            }
+
             UpdateNotes.ForgetArrival(Folders.Updates);
+            using (var library = PictureLibrary.Inside())
+            using (var self = File.OpenRead(Environment.ProcessPath!))
+            {
+                pictures.Prepare(library);
+                program.Prepare(self);
+            }
+
+            // After those two, because Windows goes by the order.
+            DeleteThisCopyAtNextStart();
+
+            // From here until the start it is only a moment.
+            isStopped = true;
             StopService(StopReason.Update);
-            var server = new Uri(FileStore.Open(Folders.Data).Server ?? Folders.DefaultServer);
-            CopyProgramAndSettings(code: null, server: null, keep: before);
-            SetServiceRules();
+            var store = FileStore.Open(Folders.Data);
+            eventsBefore = [.. store.WaitingEvents.Select(e => e.Id)];
+            pictures.Do();
+            program.Do();
             Sc("start", ServiceIdentity.ServiceName);
-            works = Works(version, server);
+            SetServiceRules();
+            TakeNoCalls();
+            AddToInstalledProgramsList(Version);
+            works = Works(version, new Uri(store.Server ?? Folders.DefaultServer));
         }
         catch (Exception problem)
         {
             // Nobody sees this copy, so only the log can tell.
-            Log.Write($"The update to {version} went wrong: {problem.GetType().Name}");
+            Log.Write($"The update to {version} went wrong: {problem.GetType().Name} {problem.Message}");
         }
 
-        if (!works)
+        if (works)
         {
-            Log.Write($"Version {version} didn't work, so the one before is put back");
-            UpdateNotes.Failed(Folders.Updates, version, DateTimeOffset.UtcNow);
-            PutBack(before, picturesBefore);
+            Quietly(() => UpdateNotes.ForgetFailure(Folders.Updates));
+            Quietly(pictures.Settle);
+            Quietly(program.Settle);
         }
-
-        foreach (var kept in new[] { before, picturesBefore })
+        else if (isStopped)
         {
-            try
-            {
-                File.Delete(kept);
-            }
-            catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
-            {
-                DeleteAtNextStart(kept);
-            }
+            Log.Write($"Version {version} doesn't work here, so the one before comes back");
+            PutBack(program, pictures, eventsBefore);
+        }
+        else
+        {
+            Quietly(pictures.Undo);
+            Quietly(program.Undo);
         }
 
         // Once more, because Windows deletes a folder only after all that is in it.
         DeleteThisCopyAtNextStart();
     }
 
-    /// <summary>It works when the site has answered it. Without internet it is enough that it stays on.</summary>
     private static bool Works(string version, Uri server)
     {
-        const int mostSeconds = 600;
-        var stops = 0;
-        var wasOn = true;
-        for (var second = 0; second < mostSeconds; second++)
+        var watch = new UpdateWatch();
+        while (true)
         {
             Thread.Sleep(TimeSpan.FromSeconds(1));
-            if (!ServiceExists() || UpdateNotes.HasArrived(Folders.Updates, version))
+            if (!ServiceExists() || VersionOf(InstalledProgram) != version)
             {
-                // Removed meanwhile, or it works.
+                // It was removed meanwhile, or an administrator installed another one by hand.
                 return true;
             }
 
-            // Windows starts it again by itself. Once can have another reason.
-            var isOn = !HasStopped();
-            if (wasOn && !isOn && ++stops == 2)
+            if (watch.Look(!HasStopped(), UpdateNotes.HasArrived(Folders.Updates, version), () => Answers(server)) is { } works)
             {
-                return false;
+                return works;
             }
-
-            wasOn = isOn;
         }
-
-        return IsRunning() && !Answers(server);
     }
 
+    /// <summary>The site refuses a key that nobody has only when it could look for it, so its database is there too.</summary>
     private static bool Answers(Uri server)
     {
         try
         {
-            using var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
-            using var message = new HttpRequestMessage(HttpMethod.Get, server);
-            using var reply = http.Send(message, HttpCompletionOption.ResponseHeadersRead);
-            return (int)reply.StatusCode < 500;
+            using var connection = new HttpServerConnection(server);
+            Task.Run(() => connection.CheckInAsync("none", new CheckInRequest(0, "0.0.0", DateTimeOffset.UtcNow), CancellationToken.None)).GetAwaiter().GetResult();
+            return true;
         }
-        catch (Exception problem) when (problem is HttpRequestException or OperationCanceledException)
+        catch (DeviceKeyRefusedException)
+        {
+            return true;
+        }
+        catch (Exception problem) when (problem is ServerUnreachableException or ServerBusyException)
         {
             return false;
         }
     }
 
-    private static void PutBack(string before, string picturesBefore)
+    /// <summary>Whatever fails here, the program is started at the end. What couldn't be put back is put back when Windows starts again.</summary>
+    private static void PutBack(Exchange program, Exchange pictures, HashSet<Guid>? eventsBefore)
     {
-        // Or Windows starts the new one again in the middle of this. It may be about to: it waits 5 seconds.
-        Run("sc.exe", ["failure", ServiceIdentity.ServiceName, "reset=", "0", "actions=", string.Empty]);
-        Thread.Sleep(TimeSpan.FromSeconds(6));
-        try
+        Quietly(EndProgram);
+        Quietly(pictures.Undo);
+        Quietly(program.Undo);
+        Quietly(() =>
         {
-            if (File.Exists(before))
+            if (eventsBefore is not null)
             {
-                EndProgram();
-                ReplaceProgram(picturesBefore, PictureLibrary.PathIn(Folders.Program));
-                ReplaceProgram(before, InstalledProgram);
-                AddToInstalledProgramsList(System.Version.Parse(FileVersionInfo.GetVersionInfo(before).FileVersion!).ToString(3));
-
-                // The site counts it as a version that stopped, which holds the update for the other PCs.
+                // The version before says it once, when it starts. The site counts it against the version that failed.
                 var store = FileStore.Open(Folders.Data);
+                store.WaitingEvents.RemoveAll(e => e.Kind == AgentEventKind.Tamper && !eventsBefore.Contains(e.Id));
                 store.RunningInBoot = AgentService.BootId();
                 store.Save();
             }
-        }
-        finally
+        });
+        Quietly(() => AddToInstalledProgramsList(VersionOf(InstalledProgram)));
+        Quietly(SetServiceRules);
+        StartAgain();
+    }
+
+    private static void Quietly(Action work)
+    {
+        try
         {
-            SetServiceRules();
-            StartAgain();
+            work();
+        }
+        catch (Exception problem)
+        {
+            Log.Write($"A step of the update failed: {problem.GetType().Name} {problem.Message}");
         }
     }
 
@@ -252,7 +270,7 @@ internal static partial class Installer
         {
             StopService(StopReason.Update);
         }
-        catch (Exception problem) when (problem is InvalidOperationException or System.ServiceProcess.TimeoutException)
+        catch (Exception problem) when (problem is InvalidOperationException or System.ServiceProcess.TimeoutException or IOException or UnauthorizedAccessException)
         {
             foreach (var program in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(InstalledProgram)))
             {
@@ -262,6 +280,20 @@ internal static partial class Installer
                     program.WaitForExit(TimeSpan.FromSeconds(10));
                 }
             }
+        }
+    }
+
+    private static string VersionOf(string program) =>
+        System.Version.TryParse(FileVersionInfo.GetVersionInfo(program).FileVersion, out var version) ? version.ToString(3) : "0.0.0";
+
+    /// <summary>When Windows put the version before back at its start, the list still names the other one.</summary>
+    public static void ShowVersion()
+    {
+        using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        using var entry = machine.OpenSubKey(InstalledProgramEntry.KeyPath);
+        if (entry?.GetValue("DisplayVersion") is string shown && shown != Version)
+        {
+            AddToInstalledProgramsList(Version);
         }
     }
 
@@ -414,11 +446,7 @@ internal static partial class Installer
         DeleteAtNextStart(Path.GetDirectoryName(Environment.ProcessPath)!);
     }
 
-    private static void DeleteAtNextStart(string path)
-    {
-        const int atNextStart = 4;
-        MoveFileEx(path, null, atNextStart);
-    }
+    private static void DeleteAtNextStart(string path) => Exchange.AtNextStart(path, null);
 
     private static void InstallNew(string? code, string? server)
     {
@@ -431,11 +459,11 @@ internal static partial class Installer
         Sc("start", ServiceIdentity.ServiceName);
     }
 
-    private static void CopyProgramAndSettings(string? code, string? server, string? keep = null)
+    private static void CopyProgramAndSettings(string? code, string? server)
     {
         Directory.CreateDirectory(Folders.Program);
         PictureLibrary.LayBeside(Folders.Program);
-        ReplaceProgram(Environment.ProcessPath!, InstalledProgram, keep);
+        ReplaceProgram(Environment.ProcessPath!, InstalledProgram);
 
         var store = FileStore.Open(Folders.Data);
         store.Server = server ?? store.Server ?? Folders.DefaultServer;
@@ -455,11 +483,9 @@ internal static partial class Installer
 
     /// <summary>
     /// Windows doesn't let go of a program that someone has open, but it lets it be renamed. So the old
-    /// one steps aside, and goes when nobody uses it any more. The new one is complete on the disk before that, so a
-    /// power cut can't leave the PC without a program.
+    /// one steps aside, and goes when nobody uses it any more. The new one is complete on the disk before that.
     /// </summary>
-    /// <param name="keep">Where the old one goes when it may be needed again.</param>
-    internal static void ReplaceProgram(string from, string to, string? keep = null)
+    internal static void ReplaceProgram(string from, string to)
     {
         var fresh = $"{to}.{Guid.NewGuid():N}{AsideEnding}";
         try
@@ -471,7 +497,7 @@ internal static partial class Installer
                 return;
             }
 
-            var aside = keep ?? $"{to}.{Guid.NewGuid():N}{AsideEnding}";
+            var aside = $"{to}.{Guid.NewGuid():N}{AsideEnding}";
             WithRetries(() => File.Move(to, aside));
             try
             {
@@ -542,6 +568,11 @@ internal static partial class Installer
     private static void DeleteProgramAndListEntry()
     {
         Clear(Folders.Program);
+        foreach (var update in UpdateFolders())
+        {
+            Clear(update);
+        }
+
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         machine.DeleteSubKeyTree(
             @"SYSTEM\CurrentControlSet\Services\EventLog\Application\" + ServiceIdentity.ServiceName,
@@ -665,7 +696,7 @@ internal static partial class Installer
     }
 
     /// <summary>Windows can hold a just-closed program's file for a moment.</summary>
-    private static void WithRetries(Action work, int times = 20)
+    internal static void WithRetries(Action work, int times = 20)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -700,8 +731,4 @@ internal static partial class Installer
         process.WaitForExit();
         return process.ExitCode;
     }
-
-    [LibraryImport("kernel32.dll", EntryPoint = "MoveFileExW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool MoveFileEx(string from, string? to, int flags);
 }

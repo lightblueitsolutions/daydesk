@@ -376,7 +376,7 @@ What the program does with it:
 - When the fingerprint is another one, the file is deleted.
 - It waits with the install while someone watches the PC or a clip is asked for, and doesn't begin it when the command no longer comes or a removal was approved.
 - Nothing shows on the PC, in either mode. The list of programs shows the new version. The stop for an update isn't reported as one.
-- The version before is kept until the site has answered the new one. It comes back when the new one stops twice, or reaches a site that is there not once in 10 minutes. The program then reports one stop, which counts against that version in the console.
+- The version before is kept until the site has answered the new one. It comes back when the new one stops twice, or doesn't reach the site for 17 minutes in which the site answers others, and also when Windows starts again before it was decided. After an hour without internet, one that stays on may stay. When the version before came back because the new one didn't work, the program reports one stop, which counts against that version in the console.
 - A version that failed on a PC is left alone there for a day.
 
 ## Live view

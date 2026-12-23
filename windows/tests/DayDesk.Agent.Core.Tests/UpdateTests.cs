@@ -121,6 +121,80 @@ public sealed class UpdateTests : IDisposable
         Assert.Equal([0, 60_000], _server.FetchedFrom);
     }
 
+    /// <summary>A power cut can leave nothing but zeros at the end of a file.</summary>
+    [Fact]
+    public async Task A_part_that_was_damaged_is_fetched_once_more_from_the_beginning()
+    {
+        var part = Path.Combine(_folder, "0.2.0.part");
+        File.WriteAllBytes(part, new byte[500]);
+        await Round();
+        Assert.Empty(_installed);
+        await Round();
+        Assert.Single(_installed);
+        Assert.Equal([500, 0], _server.FetchedFrom);
+    }
+
+    [Fact]
+    public async Task A_file_that_is_wrong_and_always_breaks_off_is_not_fetched_without_end()
+    {
+        _server.NewProgram = [.. NewProgram[..^1], (byte)(NewProgram[^1] ^ 1)];
+        for (var i = 0; i < 2; i++)
+        {
+            _server.BreaksOffAfter = 60_000;
+            await Round();
+            await Round();
+        }
+
+        Assert.True(UpdateNotes.HasFailed(_folder, "0.2.0", _time.GetUtcNow()));
+    }
+
+    // ---- whether the new version works
+
+    [Fact]
+    public void A_version_that_the_site_answered_works() => Assert.True(new UpdateWatch().Look(isOn: true, hasArrived: true, () => true));
+
+    [Fact]
+    public void A_version_that_stops_twice_does_not_work()
+    {
+        var watch = new UpdateWatch();
+        Assert.Null(Watch(watch, 5, isOn: true));
+        Assert.Null(Watch(watch, 5, isOn: false));
+        Assert.Null(Watch(watch, 5, isOn: true));
+        Assert.False(Watch(watch, 1, isOn: false));
+    }
+
+    /// <summary>After half an hour without internet the program itself may try again only after 15 minutes.</summary>
+    [Fact]
+    public void A_version_gets_longer_than_its_own_longest_wait_to_reach_a_site_that_is_there()
+    {
+        var watch = new UpdateWatch();
+        Assert.Null(Watch(watch, 16 * 60, answers: true));
+        Assert.Null(Watch(watch, 60, answers: false));
+        Assert.Null(Watch(watch, 16 * 60, answers: true));
+        Assert.False(Watch(watch, 60, answers: true));
+    }
+
+    [Fact]
+    public void Without_internet_a_version_that_stays_on_for_an_hour_may_stay()
+    {
+        var watch = new UpdateWatch();
+        Assert.Null(Watch(watch, 3599, answers: false));
+        Assert.True(Watch(watch, 1, answers: false));
+
+        var off = new UpdateWatch();
+        Assert.False(Watch(off, 3600, isOn: false));
+    }
+
+    private static bool? Watch(UpdateWatch watch, int seconds, bool isOn = true, bool answers = false)
+    {
+        for (var i = 1; i < seconds; i++)
+        {
+            Assert.Null(watch.Look(isOn, hasArrived: false, () => answers));
+        }
+
+        return watch.Look(isOn, hasArrived: false, () => answers);
+    }
+
     [Fact]
     public async Task Without_internet_it_waits_longer_each_time()
     {

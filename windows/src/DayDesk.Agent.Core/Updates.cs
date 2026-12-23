@@ -33,6 +33,7 @@ public sealed class UpdateDesk(
 
     private TimeSpan _nextRetry = Often;
     private string? _handedOver;
+    private string? _fetchedWhole;
 
     /// <summary>What went wrong the last time, for the program's own log.</summary>
     public string? Problem { get; private set; }
@@ -111,6 +112,14 @@ public sealed class UpdateDesk(
         if (!await IsRightAsync(path, wanted.Sha256, cancel).ConfigureAwait(false))
         {
             File.Delete(path);
+
+            // One that was fetched in parts can be damaged where a power cut broke it off. Once more, from the beginning.
+            if (before > 0 && _fetchedWhole != wanted.Version)
+            {
+                _fetchedWhole = wanted.Version;
+                return Often;
+            }
+
             return Fail(wanted.Version, "WrongFingerprint");
         }
 
@@ -197,12 +206,16 @@ public static class UpdateNotes
             && DateTimeOffset.TryParse(at, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var when)
             && now - when < LeftAloneFor && when - now < LeftAloneFor;
 
+    public static void ForgetFailure(string folder) => Forget(folder, "failed.txt");
+
     /// <summary>The site answered this version, so it works.</summary>
     public static void Arrived(string folder, string version) => Write(folder, "arrived.txt", version);
 
     public static bool HasArrived(string folder, string version) => Read(folder, "arrived.txt") is [var arrived] && arrived == version;
 
-    public static void ForgetArrival(string folder) => File.Delete(Path.Combine(Directory.CreateDirectory(folder).FullName, "arrived.txt"));
+    public static void ForgetArrival(string folder) => Forget(folder, "arrived.txt");
+
+    private static void Forget(string folder, string name) => File.Delete(Path.Combine(Directory.CreateDirectory(folder).FullName, name));
 
     private static void Write(string folder, string name, string text)
     {

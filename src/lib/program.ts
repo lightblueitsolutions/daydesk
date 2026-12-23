@@ -88,6 +88,7 @@ export async function storeNewestProgram(inUse: () => Promise<string | null>, no
   const begun = await readIfThere(copying);
   if (begun && now.getTime() - Date.parse(begun.toString()) < 300_000) return;
   await saveFile(copying, "text/plain", Buffer.from(now.toISOString()));
+  const wanted = await inUse();
 
   const file = await ask(`${from}/download/windows-v${version}/DayDeskDeviceManager.exe`);
   if (!file?.body) throw new Error(`There is no file of version ${version}.`);
@@ -104,9 +105,15 @@ export async function storeNewestProgram(inUse: () => Promise<string | null>, no
   // Only now is it offered.
   // Someone may still be downloading the one before. When a release was taken back, the older one is the newest again.
   const others = [before?.before, ...(before?.older ?? [])].filter((one) => one && one !== version) as string[];
-  const wanted = others.length ? await inUse() : null;
-  const older = cleanUpIsSetUp() ? others.filter((one) => one === wanted) : others;
-  const stored: Stored = { version, bytes, before: before?.version, older };
-  await saveFile(newest, "application/json", Buffer.from(JSON.stringify(stored)));
-  for (const one of others) if (!older.includes(one)) await deleteFile(fileOf(one));
+  const offer = (older: string[]) => {
+    const stored: Stored = { version, bytes, before: before?.version, older };
+    return saveFile(newest, "application/json", Buffer.from(JSON.stringify(stored)));
+  };
+  // Named until it is gone, so that one that couldn't be deleted now goes with the next version.
+  await offer(others);
+  if (!cleanUpIsSetUp()) return;
+  const older = others.filter((one) => one === wanted);
+  if (older.length === others.length) return;
+  for (const one of others) if (one !== wanted) await deleteFile(fileOf(one));
+  await offer(older);
 }

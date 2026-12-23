@@ -18,11 +18,13 @@ internal static class PictureLibrary
 
     public static string PathIn(string folder) => Path.Combine(folder, FileName);
 
-    /// <summary>At the install and at an update.</summary>
+    public static Stream Inside() => Assembly.GetExecutingAssembly().GetManifestResourceStream(FileName)!;
+
+    /// <summary>At the install.</summary>
     public static void LayBeside(string folder)
     {
         var path = PathIn(folder);
-        using var inside = Assembly.GetExecutingAssembly().GetManifestResourceStream(FileName)!;
+        using var inside = Inside();
         if (File.Exists(path))
         {
             using var there = File.OpenRead(path);

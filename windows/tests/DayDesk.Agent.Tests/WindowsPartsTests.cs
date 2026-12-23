@@ -257,19 +257,42 @@ public sealed class WindowsPartsTests
         Installer.DeleteOldPrograms(folder);
         Assert.Equal(2, Directory.GetFiles(folder).Length);
 
-        // An update keeps the one before, until it is sure that the new one works.
-        var before = Path.Combine(folder, "before.exe");
-        File.WriteAllText(newer, "one that doesn't work");
-        Installer.ReplaceProgram(newer, program, keep: before);
-        Assert.Equal(("one that doesn't work", "the new one"), (File.ReadAllText(program), File.ReadAllText(before)));
-        Installer.ReplaceProgram(before, program);
-        Assert.Equal("the new one", File.ReadAllText(program));
-        Assert.Equal(3, Directory.GetFiles(folder).Length);
-
         // When it can't be read, the old one stays.
         Assert.Throws<FileNotFoundException>(() => Installer.ReplaceProgram(Path.Combine(folder, "gone.exe"), program));
         Assert.Equal("the new one", File.ReadAllText(program));
         Assert.Equal(3, Directory.GetFiles(folder).Length);
+        Directory.Delete(folder, recursive: true);
+    }
+
+    [Fact]
+    public void An_update_keeps_the_file_before_until_the_new_one_works()
+    {
+        var folder = Directory.CreateTempSubdirectory("daydesk-exchange-").FullName;
+        var (place, kept) = (Path.Combine(folder, "program.exe"), Path.Combine(folder, "before.exe"));
+        File.WriteAllText(place, "one");
+
+        // Only prepared: nothing has changed, and nothing stays behind.
+        var given = new Exchange(place, kept);
+        given.Prepare(new MemoryStream("two"u8.ToArray()));
+        Assert.Equal("one", File.ReadAllText(place));
+        given.Undo();
+        Assert.Equal([place], Directory.GetFiles(folder));
+
+        var broken = new Exchange(place, kept);
+        broken.Prepare(new MemoryStream("two"u8.ToArray()));
+        broken.Do();
+        Assert.Equal(("two", "one"), (File.ReadAllText(place), File.ReadAllText(kept)));
+        broken.Undo();
+        Assert.Equal("one", File.ReadAllText(place));
+        Assert.False(File.Exists(kept));
+
+        var good = new Exchange(place, kept);
+        good.Prepare(new MemoryStream("three"u8.ToArray()));
+        good.Do();
+        good.Settle();
+        good.Undo();
+        Assert.Equal("three", File.ReadAllText(place));
+        Assert.False(File.Exists(kept));
         Directory.Delete(folder, recursive: true);
     }
 

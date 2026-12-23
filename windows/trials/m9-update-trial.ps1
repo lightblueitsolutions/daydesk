@@ -18,7 +18,7 @@ $server = $null
 function Get-ServicePid { (Get-CimInstance Win32_Service -Filter "Name='$service'").ProcessId }
 function Get-InstalledVersion { ([Diagnostics.FileVersionInfo]::GetVersionInfo("$programFolder\DayDeskDeviceManager.exe").FileVersion -split '\.')[0..2] -join '.' }
 function Get-VersionsHeard { @(Get-Messages 'check-in' | ForEach-Object { $_.body.programVersion }) }
-function Get-Tampers { @(Get-Uploads 'events' | Where-Object { $_.kind -eq 'tamper' }).Count }
+function Get-Tampers { @(Get-Uploads 'events' | Where-Object { $_.kind -eq 'tamper' } | ForEach-Object id | Sort-Object -Unique).Count }
 function Get-Fetches { @(Get-Content $log -Encoding UTF8 | ConvertFrom-Json | Where-Object { $_.path -eq '/programs' }) }
 function Get-Updater { @(Get-Process DayDeskUpdate -ErrorAction SilentlyContinue) }
 # What the site says from now on. The version stays offered until a check-in carries it, as on the site.
@@ -53,6 +53,10 @@ try {
     $first = Get-ServicePid
     Remove-Item "$notes\failed.txt"
     $facts.secondsToFirstTry = Wait-For { (Get-InstalledVersion) -eq '0.2.0' -and (Get-Service $service).Status -eq 'Running' -and (Get-ServicePid) -ne $first } 240
+    # What Windows does before anything else when it starts: each file, then its new place.
+    $waiting = @((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager').PendingFileRenameOperations)
+    $kept = @(0..($waiting.Count - 1) | Where-Object { $waiting[$_] -like '*\before.exe' -and $waiting[$_ + 1] -like '*\DayDesk\DayDeskDeviceManager.exe' -and (Test-Path $waiting[$_].Substring(4)) })
+    $checks.'a restart now would bring the version before back' = $kept.Count -eq 1
     foreach ($time in 1, 2) {
         $now = Get-ServicePid
         Stop-Process -Id $now -Force
@@ -63,12 +67,13 @@ try {
     $facts.secondsToGoBack = Wait-For { (Get-InstalledVersion) -eq '0.1.0' -and @(Get-VersionsHeard).Count -gt $before -and @(Get-VersionsHeard)[-1] -eq '0.1.0' } 90
     $checks.'the version before comes back when the new one does not stay on' = $null -ne $facts.secondsToGoBack
     $checks.'the list of programs shows the version that is there' = (Get-ItemProperty $listKey).DisplayVersion -eq '0.1.0'
-    $checks.'the site hears that a version stopped' = $null -ne (Wait-For { (Get-Tampers) -gt 0 } 60)
+    Wait-For { (Get-Tampers) -gt 0 } 60 | Out-Null
     Wait-For { @(Get-Updater).Count -eq 0 } 60 | Out-Null
     $actions = (& sc.exe qfailure $service) -join ' '
     $checks.'Windows still starts the program again when it stops' = @([regex]::Matches($actions, 'RESTART')).Count -eq 3
     $fetched = @(Get-Fetches).Count
     Start-Sleep -Seconds 70
+    $checks.'the site hears once that a version stopped' = (Get-Tampers) -eq 1
     $checks.'the version that did not work is left alone' = @(Get-Fetches).Count -eq $fetched -and (Get-InstalledVersion) -eq '0.1.0'
 
     # 3. Everything is right.
@@ -96,6 +101,7 @@ try {
     $facts.updateFolderOpenTo = $people
     $checks.'only administrators can write where the update begins' = $kept.Count -gt 0 -and @($people | Where-Object { $_ -notin 'BUILTIN\Administrators', 'NT AUTHORITY\SYSTEM' }).Count -eq 0
     $facts.leftInUpdateFolders = @($kept | Get-ChildItem | ForEach-Object Name)
+    $checks.'the version before is not kept for longer' = @($kept | Get-ChildItem -Filter 'before*').Count -eq 0
 }
 catch {
     $checks["stopped early: $_ $($_.ScriptStackTrace)"] = $false
@@ -103,7 +109,7 @@ catch {
 finally {
     $ErrorActionPreference = 'Continue'
     if (Test-Path "$dataFolder\program.log") { $facts.programLog = @(Get-Content "$dataFolder\program.log" | Select-Object -Last 20) }
-    $left = @(Remove-Program)
+    $left = @(Remove-Program) + @(Get-ChildItem $env:ProgramFiles -Filter 'DayDesk-update-*' -Directory | ForEach-Object FullName)
     $checks.'the updated program can be removed' = $left.Count -eq 0
     $facts.left = $left
     Wait-For { @(Get-Updater).Count -eq 0 } 30 | Out-Null

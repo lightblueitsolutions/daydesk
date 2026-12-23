@@ -163,6 +163,7 @@ Outside services or keys that are missing. Each is built and tested against a st
 - M9: a PC that is told to update gets the file, checks its fingerprint, installs it and reports the new version within 10 minutes, with nothing to see on the PC and no stop reported.
 - M9: a program whose file has the wrong fingerprint isn't installed.
 - M9: an update while the PC sleeps, is shut down or loses its internet in the middle ends with a program that runs, the old or the new one.
+- M9: a new version that starts but never reaches the site, and one that can't start while Windows is started again, both end with the version before. The first takes 17 minutes, which is too long for the trial on GitHub's machine; its decision is tested on its own.
 - M9: an update with Microsoft Defender switched on. It is off on GitHub's machine.
 
 ## Needed before the pilot
