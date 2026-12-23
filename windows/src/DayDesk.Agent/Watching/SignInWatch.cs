@@ -61,7 +61,9 @@ internal sealed class SignInWatch(Action<SignInFailure> failed) : IDisposable
         const int status = 7;
         const int subStatus = 9;
         const int type = 10;
-        return parts.Count <= type ? null : new SignInFailure((int)Number(parts[type]), parts[name] as string, Number(parts[status]), Number(parts[subStatus]));
+        const int program = 18;
+        return parts.Count <= program ? null
+            : new SignInFailure((int)Number(parts[type]), parts[name] as string, Number(parts[status]), Number(parts[subStatus]), parts[program] as string);
 
         static uint Number(object? value) => unchecked((uint)Convert.ToInt64(value ?? 0, CultureInfo.InvariantCulture));
     }
@@ -74,7 +76,7 @@ internal sealed class SignInWatch(Action<SignInFailure> failed) : IDisposable
             try
             {
                 using var one = news.EventRecord;
-                if (one is not null && Read([.. one.Properties.Select(p => p.Value)]) is { IsByPerson: true } failure)
+                if (one is not null && Read([.. one.Properties.Select(p => p.Value)]) is { } failure && failure.IsByPerson(Environment.SystemDirectory))
                 {
                     failed(failure);
                 }

@@ -24,7 +24,21 @@ public sealed class OnThePcTests
     [InlineData(5, "asha", 0xC000006DU, 0xC000006AU, false, "asha")]
     public void Only_a_person_at_this_PC_counts_and_only_a_known_name_is_told(int type, string name, uint status, uint sub, bool counts, string? known)
     {
-        var failure = new SignInFailure(type, name, status, sub);
-        Assert.Equal((counts, known), (failure.IsByPerson, failure.KnownName));
+        var failure = new SignInFailure(type, name, status, sub, @"C:\Windows\System32\svchost.exe");
+        Assert.Equal((counts, known), (failure.IsByPerson(@"C:\Windows\system32"), failure.KnownName));
     }
+
+    /// <summary>A browser such as Chrome tries the Windows account with an empty password by itself, in the way of someone at the screen.</summary>
+    [Theory]
+    [InlineData(@"C:\Windows\System32\winlogon.exe", true)]
+    [InlineData(@"c:\windows\system32\consent.exe", true)]
+    [InlineData("-", true)]
+    [InlineData("", true)]
+    [InlineData(null, true)]
+    [InlineData(@"C:\Program Files\Google\Chrome\Application\chrome.exe", false)]
+    [InlineData(@"C:\Program Files\Mozilla Firefox\firefox.exe", false)]
+    [InlineData(@"C:\Windows\System32more\other.exe", false)]
+    [InlineData(@"D:\Windows\System32\winlogon.exe", false)]
+    public void A_try_by_a_program_that_is_not_part_of_Windows_is_no_person_at_the_sign_in(string? program, bool counts) =>
+        Assert.Equal(counts, new SignInFailure(2, "asha", 0xC000006D, 0xC000006A, program).IsByPerson(@"C:\Windows\system32"));
 }

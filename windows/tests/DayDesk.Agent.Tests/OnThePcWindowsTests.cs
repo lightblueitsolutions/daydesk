@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using DayDesk.Agent.Core;
 using DayDesk.Agent.Helper;
@@ -24,14 +25,14 @@ public sealed partial class OnThePcWindowsTests
             using var window = new PrivateTimeWindow(new PrivateOrder(IsOn: false, 15, 60), pressed.Add, look, scale);
             window.Show();
             Application.DoEvents();
-            Assert.Equal([PrivateWords.Off, "Used today 15m of 60m", PrivateWords.Start], Shown(window));
+            Assert.Equal([PrivateWords.Off, "Used today 15m of 60m", PrivateWords.Close, PrivateWords.Start], Shown(window));
             Save(window, $"private-off-{name}.png");
             Press(window, PrivateWords.Start);
             Assert.Equal([true], pressed);
 
             var bottom = window.Bottom;
             window.Render(new PrivateOrder(IsOn: true, 15, 60));
-            Assert.Equal([PrivateWords.IsOn + " " + PrivateWords.Nothing, PrivateWords.Stays, "Used today 15m of 60m", PrivateWords.End], Shown(window));
+            Assert.Equal([PrivateWords.IsOn + " " + PrivateWords.Nothing, PrivateWords.Stays, "Used today 15m of 60m", PrivateWords.Close, PrivateWords.End], Shown(window));
             Assert.Equal(bottom, window.Bottom);
             Save(window, $"private-on-{name}.png");
 
@@ -45,12 +46,73 @@ public sealed partial class OnThePcWindowsTests
             window.Render(new PrivateOrder(IsOn: true, 61, 60));
             Assert.Contains("Used today 61m of 60m · over the daily limit, your manager gets an alert", Shown(window));
             Save(window, $"private-over-{name}.png");
-            window.Render(new PrivateOrder(IsOn: false, 3, Most: null));
-            Assert.Contains("Used today 3m", Shown(window));
-
-            window.Render(null);
-            Assert.Equal([PrivateWords.NotAvailable, PrivateWords.SwitchedOff, PrivateWords.Ok], Shown(window));
             Assert.All(Everything(window), c => Assert.True(!c.Visible || c.Parent!.ClientRectangle.Contains(c.Bounds), c.Text));
+
+            using var none = new PrivateTimeWindow(now: null, pressed.Add, look, scale);
+            none.Show();
+            Application.DoEvents();
+            Assert.Equal([PrivateWords.NotAvailable, PrivateWords.SwitchedOff, PrivateWords.Ok], Shown(none));
+            Assert.All(Everything(none), c => Assert.True(!c.Visible || c.Parent!.ClientRectangle.Contains(c.Bounds), c.Text));
+        });
+    }
+
+    [Theory]
+    [InlineData("light", 1f)]
+    [InlineData("dark", 1.25f)]
+    public void After_Private_time_the_window_says_so_and_goes_and_nothing_in_it_can_begin_it_again(string name, float scale)
+    {
+        OnScreenThread(() =>
+        {
+            var pressed = new List<bool>();
+            var isGone = false;
+            using var window = new PrivateTimeWindow(
+                new PrivateOrder(IsOn: true, 3, Most: null), pressed.Add, name == "light" ? Look.Light : Look.Dark, scale, endedForMs: 1500);
+            window.FormClosed += (_, _) => isGone = true;
+            window.Show();
+            Application.DoEvents();
+            Press(window, PrivateWords.End);
+            window.Render(new PrivateOrder(IsOn: false, 3, Most: null));
+            Assert.Equal([PrivateWords.HasEnded, "Used today 3m", PrivateWords.Close], Shown(window));
+            Assert.Equal(PrivateWords.Close, ((Button)window.AcceptButton!).Text);
+            Save(window, $"private-ended-{name}.png");
+
+            // The service says the same again with every check-in.
+            window.Render(new PrivateOrder(IsOn: false, 3, Most: null));
+            Assert.Equal([PrivateWords.HasEnded, "Used today 3m", PrivateWords.Close], Shown(window));
+            Assert.Equal([false], pressed);
+
+            // The second click of a double-click falls on Close, and the words have to be read first.
+            Press(window, PrivateWords.Close);
+            Assert.False(isGone);
+
+            // The company switched Private time off meanwhile.
+            window.Render(null);
+            Assert.Equal([PrivateWords.HasEnded, PrivateWords.Close], Shown(window));
+            Wait(() =>
+            {
+                Application.DoEvents();
+                return isGone;
+            });
+        });
+    }
+
+    [Fact]
+    public void The_window_about_Private_time_has_a_button_that_closes_it_and_changes_nothing()
+    {
+        OnScreenThread(() =>
+        {
+            foreach (var isOn in new[] { false, true })
+            {
+                var pressed = new List<bool>();
+                var isGone = false;
+                using var window = new PrivateTimeWindow(new PrivateOrder(isOn, 3, 60), pressed.Add);
+                window.FormClosed += (_, _) => isGone = true;
+                window.Show();
+                Application.DoEvents();
+                Press(window, PrivateWords.Close);
+                Assert.True(isGone);
+                Assert.Empty(pressed);
+            }
         });
     }
 
@@ -228,9 +290,11 @@ public sealed partial class OnThePcWindowsTests
             Assert.Null(watch.Problem);
             Assert.Equal(3u, AuditPolicy.Now());
             Thread.Sleep(1000);
+            // This test's own program isn't part of Windows, as a browser isn't: Windows writes its try down, and nobody hears it.
             Assert.False(LogonUser(Environment.UserName, ".", "not the password", 2, 0, out _));
+            FailByWindows(Environment.UserName);
             Wait(() => heard.Count >= 1);
-            Assert.False(LogonUser("MyPassword1", ".", "not the password", 2, 0, out _));
+            FailByWindows("MyPassword1");
             Wait(() => heard.Count >= 2);
             Assert.Equal([Environment.UserName, null], heard.Select(h => h.KnownName));
             Assert.Null(watch.Problem);
@@ -260,6 +324,17 @@ public sealed partial class OnThePcWindowsTests
         }
 
         Assert.True(isIt());
+    }
+
+    /// <summary>The same try by a program of Windows itself.</summary>
+    private static void FailByWindows(string name)
+    {
+        const string how = "[DllImport(\"advapi32.dll\", CharSet = CharSet.Unicode)] public static extern bool LogonUser(string n, string d, string p, int t, int v, out System.IntPtr k);";
+        var script = $"$a = Add-Type -Name A -Namespace T -PassThru -MemberDefinition '{how}'; $k = [IntPtr]::Zero; if ($a::LogonUser('{name}', '.', 'not the password', 2, 0, [ref] $k)) {{ exit 1 }}";
+        var shell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+        using var run = Process.Start(new ProcessStartInfo(shell, ["-NoProfile", "-EncodedCommand", Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script))]) { CreateNoWindow = true })!;
+        run.WaitForExit();
+        Assert.Equal(0, run.ExitCode);
     }
 
     [LibraryImport("user32.dll")]

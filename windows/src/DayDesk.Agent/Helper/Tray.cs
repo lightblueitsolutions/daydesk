@@ -145,6 +145,11 @@ internal sealed partial class Tray : IDisposable
 
     private void OpenPrivate()
     {
+        if (_window is { HasEnded: true } old)
+        {
+            old.Close();
+        }
+
         if (_window is null)
         {
             _window = new PrivateTimeWindow(_orders?.Private, Want);

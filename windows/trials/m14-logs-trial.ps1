@@ -107,12 +107,22 @@ try {
     $checks['the sign says that Private time is on'] = $signName -like '*Private time is on*'
     $checks['Private time goes on after a new start'] = @((Get-WindowTexts $window) -match 'Private time is on').Count -ge 1
     Press-Button $window 'End private time'
-    $checks['the window says that it is over'] = $null -ne (Wait-For { (Get-WindowTexts (Get-Window 'Private time')) -match 'Pause all capture' } 10)
+    $checks['the window says that it is over'] = $null -ne (Wait-For { (Get-WindowTexts (Get-Window 'Private time')) -match 'Private time ended. Capture is back on.' } 10)
     $facts.privateSeconds = [math]::Round(((Get-Date) - $began).TotalSeconds)
     Save-Screen 'private-3.png'
     Start-Sleep -Seconds 8
+    $checks['and goes away by itself'] = $null -eq (Get-Window 'Private time')
     Copy-Text 'back at work'
-    Start-Sleep -Seconds 60
+    # A browser may try the Windows account by itself. Windows writes that down, and it is nobody's failed sign-in.
+    $chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+    $browser = "--user-data-dir=$env:TEMP\tries", '--no-first-run', '--no-default-browser-check'
+    Start-Process $chrome -ArgumentList ($browser + 'chrome://newtab') -WindowStyle Minimized
+    Start-Sleep -Seconds 30
+    Start-Process $chrome -ArgumentList ($browser + 'chrome://newtab') -WindowStyle Minimized
+    Start-Sleep -Seconds 30
+    Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object CommandLine -like '*\tries*' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    $facts.tries = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4625; StartTime = $began.AddMinutes(-3) } -ErrorAction SilentlyContinue |
+        ForEach-Object { "$($_.TimeCreated.ToString('HH:mm:ss')) type $($_.Properties[10].Value) reason $('{0:X8}' -f $_.Properties[9].Value) by $($_.Properties[18].Value)" })
     Send-Now
     Wait-For { @(Get-Uploads 'clipboard' | Where-Object text -eq 'back at work').Count } 60 | Out-Null
 

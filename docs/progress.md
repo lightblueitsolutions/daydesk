@@ -73,6 +73,12 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 |---|---|---|
 | 23 December 2026 | 0.1.2 | The installer from Download installer opened on the PC and joined the live site with its company code within 2 minutes. The notice was confirmed once and is on record. Activity, screenshots, a recording and a live view each arrived. |
 | 24 December 2026 | 0.1.5 | A newer installer over an older one: the same PC, key, person and notice, no second PC, no stop reported, and it went on recording. |
+| 24 December 2026 | 0.1.5 | Key presses: 804 in 7 minutes, in line with the text that was entered. An exact count of 1,000 is still to be done. |
+| 24 December 2026 | 0.1.5 | Live view: moving video on another computer, and it ended when the viewer closed it. |
+| 24 December 2026 | 0.1.5 | A rule that blocks a website: DayDesk's page showed within 40 seconds of saving the rule, with one alert. Switched off, the site opened again within about a minute. |
+| 24 December 2026 | 0.1.5 | A rule that warns: its window showed after the minute that the rule gives, with one alert. "This is for work" is still to be tried. |
+| 24 December 2026 | 0.1.5 | The question after a pause: asked when the person was back, and the answer is on the site under the right person. The minutes are idle from the start of the pause. |
+| 24 December 2026 | 0.1.5 | Private time of 13 minutes: no app, key, click, screenshot or failed sign-in was captured in it, a live view was refused, and it went on past the limit, with one alert. |
 
 ## Still to be tested on a real PC
 
@@ -90,7 +96,6 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 - M2: One PC shows the PC's real hardware, with the size of its screens in inches and the kind of its disks. GitHub's machine is a virtual one and has neither.
 - M2: two people signed in to Windows at once, and switching between them, each with a notice of their own. GitHub's machine has only one signed-in account.
 - M2: the notice on a screen set to 125% or 150%, and on two screens.
-- M3: 5 minutes without touching the PC show as idle from the start of the gap.
 - M3: a private browser window shows its app, and its site if Windows allows it, without a title.
 - M3: a figure on the site matches an hour that a person timed by hand, and arrives within 5 minutes.
 - M3: work done without internet arrives when it is back.
@@ -138,10 +143,10 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 - M14: a scan from Windows Scan and from a scanner maker's own app shows with the scanner, the app and the file's name. Saving an ordinary PDF or picture from Word, a browser or a photo program is never taken for a scan.
 - M14: with clipboard logging off nothing is logged; on, copied text shows with at most 1,000 characters and a picture only as "Image copied". Nothing that a password manager copies is logged.
 - M14: joining another Wi-Fi network, a cable, and two minutes without internet show on Network.
-- M14: three wrong passwords at the Windows sign-in within 10 minutes raise an alert on a Personal and a Multi-user PC, and nothing on a Shared PC. What is typed as an unknown name is never sent.
+- M14: three wrong passwords at the Windows sign-in within 10 minutes raise an alert on a Personal and a Multi-user PC, and nothing on a Shared PC. An hour of browsing in Chrome, with many new tabs, raises none: 0.1.5 took the browser's own tries for a person's. What is typed as an unknown name is never sent.
 - M14: location snapshots name the right town for an office line and for a phone's hotspot.
 - M14: the monitoring notice names printing, scans, USB, copied text, the network, about where the PC is and failed sign-ins, before any of it is recorded.
-- M14: the Private time button pauses every kind of capture at once. It stays on after the limit, after a lock and after a restart, until the person ends it.
+- M14: Private time pauses copied text, USB, scans, the network and location too. It stays on after a lock and after a restart, until the person ends it. Its window closes by its Close button, and by itself after End private time.
 - M14: the DayDesk sign, its menu and the Private time window look right on Windows 10, on one screen and on two, and at 125% and 150%.
 - M14: after the program is removed, Windows writes down the same sign-ins as before it was installed.
 - M14: on an employee's own PC no USB, scan, network or sign-in is sent, and the clipboard only from the work account.
@@ -149,7 +154,6 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 - M16: after 6 minutes without input the idle question comes when the person is back, never over a locked screen and never after Private time. The answer shows on their day.
 - M16: in Background mode none of these windows appears, and the monitoring notice was still shown once.
 - M16: a PC that is pulled from the network in work hours raises "PC silent" after 15 minutes, and none when it is shut down after the shift.
-- M17: a rule that is saved on the site works on the PC within a minute, and one that is switched off stops as fast.
 - M17: a site used for the rule's minutes gives a picture, a clip and an alert. A shorter visit gives none, and neither does the same site during Private time.
 - M17: a word on the screen fires its rule within 5 minutes, and its clip shows the half minute before. The word itself is in no alert, email or notification.
 - M17: the warning shows over a full-screen window, "This is for work" reaches the alert, and in Background mode no warning shows.
