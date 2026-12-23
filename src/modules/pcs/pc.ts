@@ -1,7 +1,10 @@
 import { count } from "@/lib/formats";
 import type { Mark } from "@/ui/marks";
 
+type Mode = "background" | "interactive";
+
 export type Pc = {
+  id: string;
   number: string;
   windowsName: string;
   programVersion: string;
@@ -13,6 +16,65 @@ export type Pc = {
   area: string | null;
   lastSeenAt: string | null;
   clockOffsetSeconds: number;
+  /** The Windows accounts on a Multi-user PC whose people the reader sees, and how many of them have nobody yet. */
+  accountCount: number;
+  unmatched: number;
+  /** What it does while it is in contact, when that isn't plain work. */
+  doing: "idle" | "not_in_account" | null;
+};
+
+export type Account = {
+  id: string;
+  name: string;
+  work: boolean;
+  personId: string | null;
+  person: string | null;
+  mode: Mode | null;
+  /** The mode was changed for this person alone. */
+  ownMode: boolean;
+  monitored: boolean | null;
+  inUse: boolean;
+  noticeAt: string | null;
+};
+
+export type Hardware = {
+  windows: string;
+  make: string | null;
+  model: string | null;
+  processor: string | null;
+  memoryMb: number | null;
+  disks: { gb: number | null; kind: string | null }[] | null;
+  graphics: string | null;
+  displays: { inches: number | null; width: number | null; height: number | null }[] | null;
+  changedAt: string | null;
+};
+
+export type PcPage = Pc & {
+  areaId: string | null;
+  personId: string | null;
+  personNumber: string | null;
+  personMonitored: boolean | null;
+  mode: Mode | null;
+  signedIn: string | null;
+  stopsToday: number;
+  noticeAt: string | null;
+  accounts: Account[];
+  hardware: Hardware | null;
+};
+
+/** One page of the list. A location's count is of all its PCs that the filter lets through. */
+export type PcsPage = {
+  all: number;
+  waiting: number;
+  found: number;
+  places: { location: string | null; count: number; pcs: Pc[] }[];
+};
+export const pcsOnAPage = 50;
+
+/** What a PC can be given. */
+export type Choices = {
+  people: { id: string; number: string; name: string; monitored: boolean; mode: Mode }[];
+  areas: { id: string; name: string }[];
 };
 
 export const backToAllPcs = { href: "/mon-pcs", label: "All PCs" };
@@ -26,6 +88,8 @@ export const pcNumber = (typed: string) => (/^PC-\d{3,9}$/i.test(typed) ? typed.
 export const usedAs = { personal: "Personal", multi_user: "Multi-user", shared: "Shared" };
 export const ownershipWords = { company: "Company-owned", employee: "Employee-owned" };
 
+export const modeWords = { background: "Background", interactive: "Interactive" };
+
 export const filters = [
   ["all", "All"],
   ["personal", "Personal"],
@@ -36,6 +100,7 @@ export const filters = [
   ["offline", "Offline"],
 ] as const;
 export type Filter = (typeof filters)[number][0];
+export const filterOf = (asked: unknown): Filter => filters.find(([value]) => value === asked)?.[0] ?? "all";
 
 /** The moment a page was made, and the time zone of the person who reads it. */
 export type When = { now: string; timeZone: string };
@@ -82,16 +147,22 @@ export function daysOffline(pc: Pick<Pc, "lastSeenAt">, when: When) {
   return Math.round((day(when.now) - day(pc.lastSeenAt)) / DAY);
 }
 
-export function stateOf(pc: Pick<Pc, "seat" | "lastSeenAt">, when: When): [Mark, string] {
+export function stateOf(pc: Pick<Pc, "seat" | "lastSeenAt"> & { doing?: Pc["doing"] }, when: When): [Mark, string] {
   if (pc.seat === "waiting") return ["warning", "Waiting for seat"];
-  if (isOnline(pc, when)) return ["success", "Online"];
+  if (isOnline(pc, when)) {
+    if (pc.doing === "not_in_account") return ["offline", "Not in work account"];
+    return pc.doing === "idle" ? ["warning", "Idle"] : ["success", "Online"];
+  }
   const days = daysOffline(pc, when);
   return ["offline", days ? `Offline ${count(days, "day")}` : "Offline"];
 }
 
-export function lastSeen(pc: Pc, { now, timeZone }: When) {
-  if (!pc.lastSeenAt) return "—";
-  const [seen, today] = [new Date(pc.lastSeenAt), new Date(now)];
+export const lastSeen = (pc: Pc, when: When) => momentWords(pc.lastSeenAt, when);
+
+/** A moment as the reader's clock and calendar show it, with no more of the date than it takes. */
+export function momentWords(moment: string | null, { now, timeZone }: When) {
+  if (!moment) return "—";
+  const [seen, today] = [new Date(moment), new Date(now)];
   const words = (options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat("en-GB", { timeZone, ...options }).format(seen);
   const time = words({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -104,9 +175,64 @@ export function lastSeen(pc: Pc, { now, timeZone }: When) {
 export const clockMinutesOff = ({ clockOffsetSeconds }: Pc) =>
   Math.abs(clockOffsetSeconds) > CLOCK_FLAG_SECONDS ? Math.round(Math.abs(clockOffsetSeconds) / 60) : 0;
 
-export function matches(pc: Pc, filter: Filter, when: When) {
-  if (filter === "all") return true;
-  if (filter === "waiting" || filter === "unassigned") return pc.seat === filter;
-  if (filter === "offline") return pc.seat !== "waiting" && !isOnline(pc, when);
-  return pc.use === filter;
+/** HOME\asha is "asha", unless another account on the PC would look the same. */
+export function shortName(name: string, all: Pick<Account, "name">[]) {
+  const last = (full: string) => full.slice(full.lastIndexOf("\\") + 1);
+  const alike = all.filter((other) => last(other.name).toLowerCase() === last(name).toLowerCase());
+  return alike.length > 1 ? name : last(name);
 }
+
+const size = (gb: number) => (gb >= 1000 ? `${Number((gb / (gb % 1000 ? 1024 : 1000)).toFixed(1))} TB` : `${gb} GB`);
+
+/** The hardware in words, line by line. What the PC didn't say is a dash. */
+export function hardwareWords(hardware: Hardware): Record<string, string> {
+  const joined = (parts: (string | null)[], by: string) => parts.filter(Boolean).join(by) || "—";
+  const displays = (hardware.displays ?? [])
+    .map(({ inches, width, height }) =>
+      [inches && `${inches}"`, width && height && `${width}×${height}`].filter(Boolean).join(" "),
+    )
+    .filter(Boolean);
+  return {
+    "Make, model": joined([hardware.make, hardware.model], " "),
+    CPU: hardware.processor ?? "—",
+    RAM: hardware.memoryMb ? `${Math.round(hardware.memoryMb / 1024)} GB` : "—",
+    Disks: joined(
+      (hardware.disks ?? []).map(({ gb, kind }) => [gb && size(gb), kind].filter(Boolean).join(" ")),
+      " + ",
+    ),
+    GPU: hardware.graphics ?? "—",
+    Displays: joined(
+      [...new Set(displays)].map((display) => `${displays.filter((one) => one === display).length} × ${display}`),
+      " + ",
+    ),
+    Windows: hardware.windows,
+  };
+}
+
+/** Names for a list to choose from. Two people with the same name get their User ID beside it. */
+export const tellApart = (people: Choices["people"]) =>
+  people.map((person) => ({
+    ...person,
+    name: people.some((other) => other.name === person.name && other.id !== person.id)
+      ? `${person.name} · ${person.number}`
+      : person.name,
+  }));
+
+/** The one-time monitoring notice: when it was confirmed. Nobody is asked while nothing is recorded. */
+function notice(due: boolean, confirmedAt: string | null, when: When) {
+  if (!due) return "—";
+  return confirmedAt ? `Confirmed ${momentWords(confirmedAt, when)}` : "Not confirmed yet";
+}
+
+export function noticeOf(pc: PcPage, when: When) {
+  if (pc.use === "multi_user") return "Per account";
+  if (pc.use === "personal") return notice(pc.seat === "ok" && pc.personMonitored === true, pc.noticeAt, when);
+  // Everyone who uses a Shared PC has seen it once each of its Windows accounts has.
+  const [first, ...others] = pc.accounts;
+  if (!first || !others.length) return notice(pc.seat === "ok", first?.noticeAt ?? null, when);
+  return `Confirmed in ${pc.accounts.filter(({ noticeAt }) => noticeAt).length} of ${pc.accounts.length} accounts`;
+}
+
+/** On an employee's own PC nothing is recorded in an account that nobody is matched to, so nobody is asked there. */
+export const noticeInAccount = (pc: PcPage, { monitored, noticeAt }: Account, when: When) =>
+  notice(pc.seat === "ok" && (monitored ?? pc.ownership === "company"), noticeAt, when);

@@ -9,7 +9,7 @@ import type { FrameProps } from "@/frame/types";
 import { DemoFrame } from "../demo-frame";
 import { FailedState } from "../failed-state";
 import { Teams } from "../teams";
-import { demoNow, demoPc, demoPcs } from "../pcs";
+import { demoChoices, demoNow, demoPc, demoPcList, noPcs } from "../pcs";
 import { demoDay, demoPeople, demoPersonDay } from "../activity";
 import { DayPicker } from "@/modules/activity/day-picker";
 import { backToPeople } from "@/modules/activity/day";
@@ -70,15 +70,15 @@ const allPcs = (state: ReactNode, failed = false): Scene => ({
   ),
 });
 
-const onePc = (number: string, stopsToday = 0): Scene => ({
+const onePc = (number: string): Scene => ({
   module: "mon",
   menu: "mon",
   place: { trail: ["All PCs"], title: number, link: "/mon-pcs" },
   page: (
     <OnePc
       pc={demoPc(number)}
-      stopsToday={stopsToday}
       when={demoNow}
+      choices={demoChoices}
       requestSeats={<RequestSeats inBanner subscription={demoSubscription} />}
     />
   ),
@@ -128,13 +128,19 @@ const scenes: Record<string, Scene> = {
   },
   support: support(),
   "support-on": support("23 Dec 11:40"),
-  pcs: allPcs(<PcList mayInstall pcs={demoPcs} when={demoNow} subscription={demoSubscription} />),
+  pcs: allPcs(
+    <PcList mayInstall list={demoPcList} show="all" page={1} when={demoNow} subscription={demoSubscription} />,
+  ),
   "pcs-loading": allPcs(<LoadingState />),
-  "pcs-empty": allPcs(<PcList mayInstall pcs={[]} when={demoNow} />),
+  "pcs-empty": allPcs(<PcList mayInstall list={noPcs} show="all" page={1} when={demoNow} />),
   "pcs-error": allPcs(<FailedState text="Couldn't load PCs." />, true),
   "pc-clock": onePc("PC-010"),
   "pc-offline": onePc("PC-012"),
-  "pc-stopped": onePc("PC-016", 3),
+  "pc-stopped": onePc("PC-016"),
+  "pc-multi": onePc("PC-019"),
+  "pc-multi-own": onePc("PC-018"),
+  "pc-shared": onePc("PC-023"),
+  "pc-own": onePc("PC-025"),
   "pc-unassigned": onePc("PC-028"),
   "pc-waiting": onePc("PC-029"),
   people: people(<PeopleList {...demoPeople} {...demoDay} find="" page={1} />),

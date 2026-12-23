@@ -19,8 +19,8 @@ import { Popup } from "./dialog";
 import { StatusMark } from "./marks";
 import { showToast } from "./toast";
 
-/** What saving answers: done, or what to fix, field by field in words that say how. */
-export type SaveResult = { ok: true } | { ok: false; problem?: string; fields?: Record<string, string> };
+/** What saving answers: done, in words of its own if need be, or what to fix, field by field in words that say how. */
+export type SaveResult = { ok: true; done?: string } | { ok: false; problem?: string; fields?: Record<string, string> };
 
 /** What a form's own action answers. `typed` goes back into the boxes; a password never does. */
 export type FormAnswer = {
@@ -283,7 +283,7 @@ export function FormPopup(props: {
       });
       if (!result.ok) return setFailure(result);
       props.onClose();
-      showToast(typeof props.done === "string" ? props.done : props.done(data));
+      showToast(result.done ?? (typeof props.done === "string" ? props.done : props.done(data)));
     });
   };
 

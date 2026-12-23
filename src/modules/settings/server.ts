@@ -37,7 +37,8 @@ export async function change<T = unknown>(
     return { ok: true, answer };
   } catch (error) {
     if (sessionEnded(error)) redirect(await wayBack(address));
-    const refusal = error instanceof DatabaseRefusal && { not_found: gone, ...refusals }[error.code];
+    const known: Record<string, Refusal> = { not_found: gone, ...refusals };
+    const refusal = error instanceof DatabaseRefusal && (known[`${error.code}: ${error.detail}`] ?? known[error.code]);
     if (refusal) return { ok: false, ...refusal };
     return { ok: false, problem: failed(error, "Couldn't save. Try again.").problem };
   }

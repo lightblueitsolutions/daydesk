@@ -169,6 +169,16 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M0.6 | Phone numbers are kept with their country code and no spaces, and shown in groups | The same number is then always written the same | Keeping what was typed |
 | 2026-12-23 | M0.6 | On a phone, the lines of a table card with a button in it grow with what they hold | Buttons are 44 px high there and lay over the next line | Smaller buttons |
 | 2026-12-23 | M0.6 | "No approver is set for this role. Ask your admin." shows with the first thing that needs an approval. The rule behind it is built and tested | Nothing asks for an approval yet | A page only to show it |
+| 2026-12-23 | M2 | One PC shows when the monitoring notice was confirmed, in its set-up and for each Windows account | 06-build-plan.md M2 lets an Admin see it, and the prototype has no place for it | A page of its own |
+| 2026-12-23 | M2 | An unmatched Windows account is "Not matched" everywhere | 03-screens.md S14 says so. The prototype says Unmatched | Both words |
+| 2026-12-23 | M2 | A location's heading counts all its PCs that the filter lets through, also those on another page | The list has 50 rows a page | The rows on this page |
+| 2026-12-23 | M2 | A PC is Idle when its last minute was idle or locked. After 15 minutes without a minute it is Online again | Minutes arrive every 5 minutes, and a PC in contact without anyone signed in isn't idle | Idle until the next minute |
+| 2026-12-23 | M2 | "Signed in now" is empty while the PC is offline | Nobody knows then | The last one known, as in the prototype |
+| 2026-12-23 | M2 | A person who isn't monitored can be given a PC. The message after saving and a line on the page say that nothing is recorded | 01-prd.md D22 asks for a warning, and the prototype refuses | Refusing it |
+| 2026-12-23 | M2 | The set-up form says what will be deleted before a PC becomes employee-owned | It can't be undone | Only the message after saving |
+| 2026-12-23 | M2 | A Windows account can be matched to nobody again | A wrong match must be undone without another person at hand | Only changing the person |
+| 2026-12-23 | M2 | The notice belongs to the Windows account it was confirmed in. A Shared PC says in how many of its accounts | The program asks once in each account, often before it is matched to a person | Only the person |
+| 2026-12-23 | M2 | The people and areas for the set-up form load with the page | At 1,000 people that is 0.1 MB and 20 ms, and the form opens at once | Loading them when the form opens |
 | 2026-12-23 | M9 | PCs get seats in the order of their numbers, and a PC that has one keeps it until seats are taken away. Then the highest numbers wait first | The outcome is the same each time, and a working PC doesn't lose its seat to a new one | The PC that was seen last |
 | 2026-12-23 | M9 | A PC gets a free seat by itself, in the same moment that seats rise or another PC leaves | Nobody has to press anything after an approval | An Admin giving out seats |
 | 2026-12-23 | M9 | Seats and prices show to the Super Admin only. Others see that a PC waits, and whom to ask | The rights to the subscription are the Super Admin's | The prototype's line with prices for everyone who opens All PCs |
