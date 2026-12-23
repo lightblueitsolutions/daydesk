@@ -750,7 +750,7 @@ describe("the background jobs", () => {
       await query("select app.make_slices('2027-11-01', '2028-02-01')"); // Again changes nothing.
       const names = await query("select relname from pg_class where relname ~ '_(2027_1[12]|2028_0[12])$' order by 1");
       expect(names.map((row) => row.relname)).toEqual(
-        ["activity_minutes", "app_usage"].flatMap((table) =>
+        ["activity_minutes", "app_usage", "screenshots"].flatMap((table) =>
           ["2027_11", "2027_12", "2028_01", "2028_02"].map((month) => `${table}_${month}`),
         ),
       );

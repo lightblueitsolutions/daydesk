@@ -6,6 +6,7 @@ export const appPages = [
   "/mon-pcs",
   "/mon-people",
   "/mon-input",
+  "/mon-shots",
   "/set-home",
   "/set-org",
   "/set-subscription",

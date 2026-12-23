@@ -24,6 +24,7 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/mon-pcs": { trail: [], title: "All PCs", menu: "mon" },
   "/mon-people": { trail: [], title: "People", menu: "mon" },
   "/mon-input": { trail: [], title: "Typing and mouse", menu: "mon" },
+  "/mon-shots": { trail: [], title: "Screenshots", menu: "mon" },
   "/set-home": { trail: [], title: "Settings", menu: "settings" },
   "/set-org": master("Organisation Profile"),
   "/set-subscription": master("Subscription"),
@@ -131,6 +132,17 @@ const menus: Record<Place["menu"], (facts: MenuFacts, words: Words) => Menu> = {
               links: [
                 { href: "/mon-people", label: "People", icon: "users" as const },
                 { href: "/mon-input", label: "Typing and mouse", icon: "sliders" as const },
+              ],
+            },
+            {
+              label: "Screens",
+              links: [
+                {
+                  href: "/mon-shots",
+                  label: "Screenshots",
+                  // The page then says which right is missing.
+                  icon: facts.rights.includes("screenshots.view") ? ("capture" as const) : ("lock" as const),
+                },
               ],
             },
           ]

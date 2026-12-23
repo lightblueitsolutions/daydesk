@@ -392,3 +392,21 @@ button.cb:disabled {
 .t td.wrap {
   overflow-wrap: anywhere;
 }
+
+/* A real picture where the prototype draws one. */
+.sh-body img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.sh-body img.whole {
+  object-fit: contain;
+}
+.shots > button:disabled {
+  cursor: default;
+}
+/* All 24 hours, in rows. */
+.hours button:nth-child(n + 13) {
+  border-top: 1px solid var(--line);
+}

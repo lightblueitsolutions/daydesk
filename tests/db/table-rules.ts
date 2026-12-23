@@ -20,7 +20,9 @@ const productWide = [
 const openToVisitors = [
   "device_check_in(text,integer,text,timestamp with time zone,jsonb)",
   "device_enrol(uuid,text,text,text,text)",
+  "device_media_done(text,uuid)",
   "device_upload_batch(text,uuid,jsonb,jsonb,jsonb,jsonb,jsonb)",
+  "device_upload_link(text,uuid,text,timestamp with time zone,text,integer,integer,integer,boolean,text)",
   "sign_in_start(text,text)",
 ];
 
@@ -65,6 +67,7 @@ const openToSignedIn = [
   "location_save(uuid,text,text,text,text,text,text,text)",
   "lock_notice()",
   "me()",
+  "media_link(text,uuid[])",
   "my_company()",
   "my_two_factor()",
   "notices()",
@@ -91,6 +94,7 @@ const openToSignedIn = [
   "roles_list()",
   "roles_to_give()",
   "scope_preview(jsonb)",
+  "screenshot_blur(uuid,text)",
   "seats_request(uuid,integer,integer)",
   "second_step_skip()",
   "session_check()",
@@ -99,6 +103,7 @@ const openToSignedIn = [
   "sessions_end_mine()",
   "sessions_end_others(uuid[])",
   "sessions_list(boolean,text)",
+  "shots_day(text,date,integer)",
   "subscription()",
   "support_access_close()",
   "support_access_open()",

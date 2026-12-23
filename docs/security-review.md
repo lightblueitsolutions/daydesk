@@ -10,15 +10,17 @@ No table. A function that must be open is added to `openToVisitors` in `tests/db
 |---|---|
 | `sign_in_start(name, address)` | A preview link has no server key, so it asks this way. For a visitor it knows Demo Exports' people only, and answers with the random address of their sign-in and the tries left. Everyone else looks like an unknown name, and these tries are counted apart from the site's own |
 
-The Windows program calls these three:
+The Windows program calls these five:
 
 | Function | Who calls it | What it checks first | What a stranger could do |
 |---|---|---|---|
 | `device_enrol` | The Windows program, once | The company's enrolment code. Only its fingerprint is kept | Nothing without the code. With a leaked one: add Unassigned PCs, at most 500 an hour, which record nothing. An Admin renews the code and the old one stops |
 | `device_check_in` | The Windows program, each minute | The PC's own key. Only its fingerprint is kept | Nothing without the key. With a copied one: report for that one PC and read its settings, which name the company and the PC's matched or chosen Windows accounts. An Admin cancels the key |
 | `device_upload_batch` | The Windows program | The PC's own key | The same: add events, minutes, apps, hardware and notices for that one PC, in at most 120 batches an hour. It reads nothing back, and can't change what was saved before |
+| `device_upload_link` | The Windows program, for each screenshot | The PC's own key, that the PC may record, that the moment and the account belong to someone monitored, that it isn't Private time, and the capture settings | The same: ask for a place for a picture of that one PC, 10 MB each, and 10 minutes' wait after 1,500. The answer is a path that nobody can guess. Nothing can be read. For the 5 minutes that a link works, the PC could replace its own picture |
+| `device_media_done` | The Windows program, after sending a picture | The PC's own key, and that the place was given to that PC | The same: say that a picture arrived. It is believed, so a false one shows as a picture that can't be loaded |
 
-They run as a visitor because the Windows program has no sign-in and the server key must not be used for it (04-architecture.md AD-11). The customer and the PC come from the code or the key, never from the message. A cancelled customer is refused by all three. The program calls `/api/device/...` on the site, which only translates the message and is closed on previews.
+They run as a visitor because the Windows program has no sign-in and the server key must not be used for it (04-architecture.md AD-11). The customer and the PC come from the code or the key, never from the message. A cancelled customer is refused by all five. The program calls `/api/device/...` on the site, which only translates the message and is closed on previews.
 
 ## Open to signed-in people
 
@@ -45,6 +47,8 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `typing_period` | Counts of key presses, clicks and mouse minutes over a period, for the people whom the caller sees. Needs the right to monitoring, so an Employee can't ask for their own typing speed. It never says which keys were pressed, because nothing records that |
 | `capture_list` | The capture settings of the people, PCs and locations whom the caller sees, of each role that has one, and of each kind of PC. Needs the right to see them, which Manager and Admin have. What else can have one is named only to those who may change them |
 | `capture_save`, `capture_remove` | Makes, changes or takes away one capture setting. Needs the right to change them, which only Admin and Super Admin have. Never for the caller, their role, their PC or a PC with their Windows account. A PC's setting ends when its person or its use changes, and nobody ties their own Windows account to a PC that has one, so nobody can prepare a setting and then give themselves the PC. Written to the audit trail with the values before and after |
+| `shots_day`, `media_link` | One hour of screenshots of one person whom the caller sees, or of a PC's pictures that belong to nobody and were taken in a place in the caller's scope, and where the whole pictures are. Both need the rights to monitoring and to screenshots. The answer has places in the file store, which open nothing without the server's keys: the server turns them into links for 5 minutes. Pictures from Private time and those past 3 years are left out |
+| `screenshot_blur` | Super Admin only, with a reason. It starts a blur and answers with new places that the database chose. The picture changes only when the server has put the blurred copy there |
 | `pc_assign`, `pc_account_match` | Sets up a PC (its use, owner, person or Area), and ties one Windows account of a Multi-user PC to a person. Both need the right to manage PCs, and both the PC and the person must be in the caller's own view |
 | `pc_key_cancel`, `enrolment_code_renew` | Cancels a PC's key, and makes a new company code for the installer. Both need the right to manage PCs. The new code shows once, to the person who made it |
 | `users_list`, `user_details` | With `masters.view`: the people the caller sees, also those who left. A scope that names a place, team or person the caller doesn't see says so without the name |
@@ -76,6 +80,8 @@ For the second step it also runs `two_factor_send`, `two_factor_code_use`, `two_
 The console's functions are here too: `console_...`, `customer_...`, `invoice_add`, `payment_record`, `prices_save`, `seats_decide`, `banner_...` and `rollout_...`. The next section says what they check.
 
 `emails_take` hands the waiting emails to the scheduler's tick, each with today's address, and `email_sent` takes one off the list. Only someone who is still active gets one.
+
+`screenshot_blurred` puts a blurred copy in the place of a screenshot, once, and writes the reason to the audit trail. Only the server may call it, so nobody can put another picture there. `files_to_delete` and `files_deleted` tell the scheduler's tick which files nothing points to any more, and take them off the list. Only that tick and the blur use the key that can delete files.
 
 The website sends the server key itself with two requests more: signing in and renewing a sign-in at Supabase, so that Supabase limits each visitor by their own network address (`src/lib/database/sign-in-fetch.ts`).
 

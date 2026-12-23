@@ -35,18 +35,26 @@ export default async function PersonPage({ params, searchParams }: Props) {
         </>
       }
     >
-      <One number={number} day={day} today={today} timeZone={me.time_zone} />
+      <One
+        number={number}
+        day={day}
+        today={today}
+        timeZone={me.time_zone}
+        opensShots={me.rights.includes("screenshots.view")}
+      />
     </Suspense>
   );
 }
 
-async function One({ number, timeZone, ...days }: { number: string; day: string; today: string; timeZone: string }) {
-  const person = await getPersonDay(number, days.day);
+type Asked = { number: string; day: string; today: string; timeZone: string; opensShots: boolean };
+
+async function One({ number, timeZone, ...shown }: Asked) {
+  const person = await getPersonDay(number, shown.day);
   if (!person) return <NotFound home={backToPeople().href} />;
   return (
     <>
       <RecordName name={person.name} />
-      <PersonDay person={person} {...days} when={whenOf(new Date().toISOString(), timeZone)} />
+      <PersonDay person={person} {...shown} when={whenOf(new Date().toISOString(), timeZone)} />
     </>
   );
 }
