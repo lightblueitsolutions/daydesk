@@ -14,8 +14,8 @@ test("the tick sends the emails that wait, each once", async ({ request }) => {
   const customer = await newCustomer("Email Traders");
   const owner = await customer.add("super_admin", { firstName: "Omana" });
   await sql(
-    `insert into app.emails (event, user_id, facts)
-     values ('seats_approved', $1, '{"number": "SR-01", "pc_seats": 3, "work_seats": 0}')`,
+    `insert into app.outbox (channel, event, message, user_id, facts)
+     values ('email', 'seats_approved', 'seat.request_decided', $1, '{"number": "SR-01", "pc_seats": 3, "work_seats": 0}')`,
     [owner.id],
   );
   const tick = () => request.get("/api/jobs", { headers: { authorization: `Bearer ${testCronSecret}` } });
@@ -28,5 +28,5 @@ test("the tick sends the emails that wait, each once", async ({ request }) => {
   expect((await emailsTo(owner.email))[0]).toMatchObject({ subject: "Your seat request SR-01 is approved" });
   await tick();
   expect(await emailsTo(owner.email)).toHaveLength(1);
-  expect(await sql("select 1 from app.emails where user_id = $1", [owner.id])).toEqual([]);
+  expect(await sql("select 1 from app.outbox where user_id = $1", [owner.id])).toEqual([]);
 });

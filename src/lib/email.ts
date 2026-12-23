@@ -19,10 +19,25 @@ function account() {
 
 export const emailIsSetUp = () => account() !== undefined;
 
-/** The one place that sends email (04-architecture.md section 6.1). Errors never name the person. */
-export async function sendEmail({ to, subject, text }: Email) {
-  // The demo company's people are made up, and nobody can own a .example address.
-  if (to.email.endsWith(".example")) return;
+/** A message that didn't leave. `reason` is what the delivery log keeps. */
+export class NotSent extends Error {
+  constructor(
+    readonly reason: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** The demo company's people are made up, and nobody can own a .example address. */
+export const isMadeUp = (address: string) => address.endsWith(".example");
+
+/**
+ * The one place that sends email (04-architecture.md section 6.1). It tries twice, unless something else does that.
+ * Errors never name the person.
+ */
+export async function sendEmail({ to, subject, text }: Email, { once = false } = {}) {
+  if (isMadeUp(to.email)) return;
   const ready = account();
   if (!ready) throw new Error("Email isn't set up yet");
   const { address, sender, key } = ready;
@@ -42,9 +57,11 @@ export async function sendEmail({ to, subject, text }: Email) {
       body,
       signal: AbortSignal.timeout(10_000),
     }).then(
-      (answer) => (answer.ok ? undefined : `answered ${answer.status}`),
-      () => "didn't answer",
+      (answer) =>
+        answer.ok ? undefined : new NotSent(`answered_${answer.status}`, `The email service answered ${answer.status}`),
+      () => new NotSent("no_answer", "The email service didn't answer"),
     );
-  const failure = (await send()) && (await send());
-  if (failure) throw new Error(`The email service ${failure}`);
+  let failure = await send();
+  if (failure && !once) failure = await send();
+  if (failure) throw failure;
 }

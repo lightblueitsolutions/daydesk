@@ -68,7 +68,7 @@ afterAll(async () => {
   // Only the database's owner can lift the audit trail's guard. Here that is the test, on the temporary database.
   await pool.query(`begin;
     alter table public.audit_log disable trigger add_only;
-    ${["audit_log", "alerts", "notifications", "pcs", "user_logins", "users", "roles", "subscriptions", "enrolment_codes", "areas", "locations"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
+    ${["audit_log", "alerts", "notifications", "message_log", "pcs", "user_logins", "users", "roles", "subscriptions", "enrolment_codes", "areas", "locations"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
     delete from public.entities where id = '${customer}';
     alter table public.audit_log enable always trigger add_only;
     commit`);

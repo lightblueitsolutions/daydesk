@@ -2,8 +2,7 @@ import "server-only";
 
 import * as Sentry from "@sentry/nextjs";
 import { asServer, run } from "@/lib/database/clients";
-import { sendEmail } from "@/lib/email";
-import { uninstallCodeEmail } from "@/modules/sign-in/emails";
+import { sendDirect } from "@/modules/messages/send";
 import { fingerprint, newCode } from "@/modules/sign-in/server";
 
 export type SendTo = { email: string; first_name: string; pc: string; company: string };
@@ -11,7 +10,11 @@ export type SendTo = { email: string; first_name: string; pc: string; company: s
 /** Emails a code for one request. When it can't leave, the request says so. */
 export async function emailCode(request: string, { email, first_name, pc, company }: SendTo, code: string) {
   try {
-    await sendEmail(uninstallCodeEmail({ email, name: first_name }, pc, company, code));
+    await sendDirect({
+      event: "uninstall.code",
+      to: { email, name: first_name },
+      values: { pc_name: pc, company_name: company, code, code_expiry: "10 minutes" },
+    });
   } catch (error) {
     await run(asServer(), "uninstall_code_unsent", { request });
     throw error;

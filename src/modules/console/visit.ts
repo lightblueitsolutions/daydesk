@@ -65,7 +65,8 @@ export const ask = <T>(name: string, values: Record<string, unknown>) => run<T>(
 export const report = (error: unknown) => void Sentry.captureException(error);
 
 /** Emails that nobody waits for. */
-export const tell = (emails: Email[]) => after(() => Promise.all(emails.map(sendEmail)).catch(report));
+export const tell = (emails: Email[]) =>
+  after(() => Promise.all(emails.map((email) => sendEmail(email))).catch(report));
 
 /** Asks the sign-in service whether a password is right, and ends that sign-in at once. It never reaches the browser. */
 export async function passwordIsRight(visit: Visit, address: string, password: string) {

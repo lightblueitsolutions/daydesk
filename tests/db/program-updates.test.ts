@@ -152,7 +152,7 @@ describe("a new version of the program", () => {
       await watch(query);
       expect(await page(query, admin)).toMatchObject({ state: "stopped", bad: 1 });
       expect(await everyPcAsks(query)).toEqual([]);
-      expect(await query("select admin_id, facts from app.emails where event = 'rollout_stopped'")).toEqual([
+      expect(await query("select admin_id, facts from app.outbox where event = 'rollout_stopped'")).toEqual([
         { admin_id: admin.id, facts: { version: "0.2.0", bad: 1, given: 2 } },
       ]);
       const log = await query("select admin_name, detail from public.platform_audit where action = 'Update stopped'");

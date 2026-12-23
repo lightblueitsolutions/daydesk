@@ -481,3 +481,25 @@ it("a client or a rate that is sent twice at once is added once", async () => {
       expect(await one(`select from public.${table} where id = $1`, [id])).toHaveLength(1);
     });
 });
+
+it("two ticks at once never take the same message", async () => {
+  await together(async (one, two) => {
+    const take = async (query: Query) =>
+      (await query<{ taken: { id: string }[] }>("select public.messages_take('{email}') as taken"))[0]!.taken;
+    await pool.query(
+      `insert into app.outbox (channel, event, message, outside_email, entity_id, facts, next_at)
+       select 'email', 'report_ready', 'report.scheduled',
+         'someone@mail.test', ${demo}, '{"test": true}', now() - interval '1 hour' from generate_series(1, 30)`,
+    );
+    try {
+      const [first, second] = [await take(one), await take(two)];
+      expect(first).toHaveLength(20);
+      expect(second.length).toBeGreaterThanOrEqual(10);
+      expect(new Set([...first, ...second].map(({ id }) => id)).size).toBe(first.length + second.length);
+    } finally {
+      await one("rollback");
+      await two("rollback");
+      await pool.query("delete from app.outbox where facts = '{\"test\": true}'");
+    }
+  });
+});

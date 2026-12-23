@@ -33,6 +33,8 @@ const looks: Record<string, Look> = {
           "mon-profiles",
           "set-company",
           "work-fields",
+          "set-templates",
+          "set-notifications",
         ];
         for (const entry of document.querySelectorAll<HTMLAnchorElement>(".setitem"))
           if (!built.includes(entry.hash.slice(1))) entry.remove();

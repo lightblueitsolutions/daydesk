@@ -55,6 +55,13 @@ const groups: SettingsGroup[] = [
         right: "roles.view",
       },
       {
+        href: "/set-templates",
+        label: "Template Master",
+        icon: "mail",
+        about: ({ task, project }) => `Push, email and SMS wording; ${task.one} and ${project.one} templates`,
+        right: "masters.manage",
+      },
+      {
         href: "/set-terms",
         label: "Terminology Master",
         icon: "tag",
@@ -123,6 +130,13 @@ const groups: SettingsGroup[] = [
         icon: "key",
         about: () => "Two-factor per role, wrong-password emails",
         right: "company.view",
+      },
+      {
+        href: "/set-notifications",
+        label: "Notifications",
+        icon: "bell",
+        about: () => "Which alerts go out instantly or in the daily summary",
+        right: "company.manage",
       },
       {
         href: "/set-support",

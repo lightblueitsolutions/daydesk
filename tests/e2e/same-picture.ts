@@ -11,10 +11,17 @@ export async function expectSame(page: Page, prototype: Page, size: Size, parts:
   if (size === "desktop") return expectSamePicture(page, prototype, parts);
   const { width } = sizes.phone;
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-  for (const control of await page.locator("main").locator("a, button, input").filter({ visible: true }).all()) {
+  // A link inside a sentence is as high as its line.
+  for (const control of await page
+    .locator("main")
+    .locator("a:not(p a, .ban a), button, input")
+    .filter({ visible: true })
+    .all()) {
     // A tap on the words beside a tick box counts too.
     const inLabel = control.locator("xpath=self::*[@type='checkbox']/parent::label");
-    const { height } = (await ((await inLabel.count()) ? inLabel : control).boundingBox())!;
+    // The first link of a row covers the whole row.
+    const row = control.locator("xpath=self::*[contains(@class, 'rowlink')]/ancestor::tr");
+    const { height } = (await control.or(inLabel).or(row).first().boundingBox())!;
     expect.soft(height, await control.evaluate((part) => part.outerHTML.slice(0, 80))).toBeGreaterThanOrEqual(44);
   }
 }
