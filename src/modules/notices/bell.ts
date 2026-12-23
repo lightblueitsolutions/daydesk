@@ -2,6 +2,7 @@ import { shortMomentOf } from "@/lib/dates";
 import { money } from "@/lib/formats";
 import type { Notice } from "@/frame/types";
 import type { Words } from "@/modules/words/words";
+import { aboutReports, type ReportName } from "@/modules/reports/reports";
 import { weekWords } from "@/modules/work/reconcile";
 import { minutesToHours, nearDay } from "@/modules/work/work";
 
@@ -19,6 +20,8 @@ export type BellNotice = {
 export const emptyBell: Bell = { waiting: 0, notices: [] };
 
 type Told = { timeZone: string; now: Date; words: Words };
+
+const reportTitle = (name: unknown, words: Words) => aboutReports(words)[name as ReportName]?.[0] ?? "Report";
 
 const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: string }) => [string, string]> = {
   task_assigned: ({ code, title, due_on }, { words, today }) => [
@@ -50,6 +53,14 @@ const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: 
   timesheet_decided: ({ state, week, note }, { today }) => [
     `Timesheet ${state === "approved" ? "approved" : "rejected"}`,
     `Week ${weekWords(String(week), today)}${note ? ` · "${note}"` : ""}`,
+  ],
+  report_ready: ({ name }, { words }) => [
+    "Your report is ready",
+    `${reportTitle(name, words)} · open it within 24 hours`,
+  ],
+  report_failed: ({ name }, { words }) => [
+    "Couldn't make your report",
+    `${reportTitle(name, words)} · open it and ask again`,
   ],
   mentioned: ({ code, by, words }) => [`@mention on ${code}`, `${by}: "${words}"`],
 };

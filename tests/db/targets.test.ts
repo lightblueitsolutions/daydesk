@@ -253,15 +253,15 @@ describe("targets for tasks", () => {
   it("are read as they are typed, also in the company's own word, and refused when they can't be", async () => {
     await start(async (query, a) => {
       const { admin, employee } = a.people;
-      const tried = (tasks: string) =>
-        refused(query, admin, save, [{ for: "person", who: employee.id, tasks }]);
+      const tried = (tasks: string) => refused(query, admin, save, [{ for: "person", who: employee.id, tasks }]);
       for (const words of ["20 tasks a month", "1 task per month", " 8  Design tasks a month ", "Tasks by the 3rd"])
         expect(await tried(words), words).toBeUndefined();
       for (const words of ["Work hard", "0 tasks a month", "20", "tasks by the 32nd", "5 jobs a month"])
         expect(await tried(words), words).toBe("invalid: tasks");
-      await query("insert into public.terminology (entity_id, word, singular, plural) values ($1, 'task', 'Job', 'Jobs')", [
-        a.id,
-      ]);
+      await query(
+        "insert into public.terminology (entity_id, word, singular, plural) values ($1, 'task', 'Job', 'Jobs')",
+        [a.id],
+      );
       expect(await tried("5 jobs a month")).toBeUndefined();
     });
   });

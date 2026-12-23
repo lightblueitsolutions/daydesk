@@ -41,12 +41,20 @@ export default async function PersonPage({ params, searchParams }: Props) {
         today={today}
         timeZone={me.time_zone}
         opensShots={me.rights.includes("screenshots.view")}
+        mayDownload={me.rights.includes("reports.view")}
       />
     </Suspense>
   );
 }
 
-type Asked = { number: string; day: string; today: string; timeZone: string; opensShots: boolean };
+type Asked = {
+  number: string;
+  day: string;
+  today: string;
+  timeZone: string;
+  opensShots: boolean;
+  mayDownload: boolean;
+};
 
 async function One({ number, timeZone, ...shown }: Asked) {
   const person = await getPersonDay(number, shown.day);

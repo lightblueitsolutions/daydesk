@@ -191,6 +191,27 @@ import { MyDay, MyDayHead } from "@/modules/overview/my-day";
 import type { Board, MyDay as Days, Place as OnePlace, Summary } from "@/modules/overview/overview";
 import { NoAccess, PlaceHead, PlacePage } from "@/modules/overview/place";
 import { SummaryHead, SummaryPage } from "@/modules/overview/summary";
+import { DownloadButton } from "@/modules/reports/download";
+import { ReportFilters } from "@/modules/reports/filters";
+import { ReportList, ReportsHead as ReportListHead } from "@/modules/reports/list";
+import { ReportHead, ReportRows } from "@/modules/reports/report";
+import type { Answer } from "@/modules/reports/reports";
+import { ScorecardHead, ScorecardRows } from "@/modules/reports/scorecard";
+import { Targets, TargetsHead } from "@/modules/targets/page";
+import type { TargetsPage } from "@/modules/targets/targets";
+import {
+  demoReportChoices,
+  demoFilters,
+  demoReport,
+  demoScorecard,
+  demoTargets,
+  emptyReport,
+  emptyScorecard,
+  largeReport,
+  noTargets,
+  oddReport,
+  oddTargets,
+} from "../reports";
 
 async function createTeam(typed: FormData): Promise<SaveResult> {
   "use server";
@@ -274,7 +295,14 @@ const people = (state: ReactNode): Scene => ({
   place: { trail: [], title: "People", link: "/mon-people" },
   page: (
     <>
-      <PeopleHead actions={<DayPicker {...demoDay} />} />
+      <PeopleHead
+        actions={
+          <>
+            <DayPicker {...demoDay} />
+            <DownloadButton name="people" title="People activity" asked={{ day: demoDay.day }} />
+          </>
+        }
+      />
       {state}
     </>
   ),
@@ -425,11 +453,68 @@ const summary = (page: Summary | ReactNode): Scene => ({
   menu: "mon",
   place: { trail: [], title: "Yesterday's summary", link: "/mon-home" },
   page: isData<Summary>(page, "rows") ? (
-    <SummaryPage summary={page} {...demoDay} page={1} />
+    <SummaryPage mayDownload summary={page} {...demoDay} page={1} />
   ) : (
     <>
-      <SummaryHead day={demoDay.day} people={demoSummary.people} />
+      <SummaryHead day={demoDay.day} people={demoSummary.people} file={{}} />
       {page}
+    </>
+  ),
+});
+const reportList = (page: ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "Standard reports", link: "/rep-list" },
+  page: (
+    <>
+      <ReportListHead />
+      {page}
+    </>
+  ),
+});
+const report = (answer: Answer | ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: ["Reports"], title: "Attendance", link: "/rep-list" },
+  page: isData<Answer>(answer, "found") ? (
+    <>
+      <ReportHead name="attendance" filters={demoFilters} large={!!answer.large} />
+      <div className="stack">
+        <ReportFilters name="attendance" filters={demoFilters} choices={demoReportChoices} today={demoDay.today} />
+        <ReportRows name="attendance" answer={answer} filters={demoFilters} page={1} size={50} />
+      </div>
+    </>
+  ) : (
+    <>
+      <ReportHead name="attendance" filters={demoFilters} />
+      {answer}
+    </>
+  ),
+});
+const scorecard = (page: ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "Weekly scorecard", link: "/rep-scorecard" },
+  page: (
+    <>
+      <ScorecardHead week={demoScorecard.week} today={demoDay.today} />
+      {page}
+    </>
+  ),
+});
+const targets = (list: TargetsPage | ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "Targets", link: "/mon-targets" },
+  page: isData<TargetsPage>(list, "goals") ? (
+    <>
+      <TargetsHead page={list} />
+      <Targets list={list} today={demoDay.today} page={1} goals={1} />
+    </>
+  ) : (
+    <>
+      <TargetsHead page={demoTargets} />
+      {list}
     </>
   ),
 });
@@ -485,7 +570,7 @@ const liveWall = (wall: Wall, open?: ReactNode) =>
 
 const personDay = (number: string) => {
   const person = demoPersonDay(number);
-  return onePerson(person.name, <PersonDay opensShots person={person} when={demoNow} {...demoDay} />);
+  return onePerson(person.name, <PersonDay opensShots mayDownload person={person} when={demoNow} {...demoDay} />);
 };
 
 const projects = (state: ReactNode, failed = false): Scene => ({
@@ -740,6 +825,26 @@ const scenes: Record<string, Scene> = {
   "people-loading": people(<LoadingState />),
   "people-empty": people(<PeopleList hidden={0} monitored={0} found={0} people={[]} {...demoDay} find="" page={1} />),
   "people-error": people(<FailedState text="Couldn't load people." />),
+  "report-list": reportList(<ReportList reports={demoReportChoices.reports} />),
+  "report-list-gone": reportList(<ReportList gone reports={demoReportChoices.reports} />),
+  "report-list-loading": reportList(<LoadingState />),
+  "report-list-empty": reportList(<ReportList reports={[]} />),
+  "report-list-error": reportList(<FailedState />),
+  report: report(demoReport),
+  "report-odd": report(oddReport),
+  "report-large": report(largeReport),
+  "report-loading": report(<LoadingState />),
+  "report-empty": report(emptyReport),
+  "report-error": report(<FailedState />),
+  scorecard: scorecard(<ScorecardRows card={demoScorecard} page={1} />),
+  "scorecard-loading": scorecard(<LoadingState />),
+  "scorecard-empty": scorecard(<ScorecardRows card={emptyScorecard} page={1} />),
+  "scorecard-error": scorecard(<FailedState />),
+  targets: targets(demoTargets),
+  "targets-odd": targets(oddTargets),
+  "targets-loading": targets(<LoadingState />),
+  "targets-empty": targets(noTargets),
+  "targets-error": targets(<FailedState />),
   summary: summary(demoSummary),
   "summary-odd": summary(oddSummary),
   "summary-loading": summary(<LoadingState />),

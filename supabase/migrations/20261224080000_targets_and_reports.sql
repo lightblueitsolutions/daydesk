@@ -876,6 +876,18 @@ $$;
 ------------------------------------------------------------------------------------------------------------ running one
 
 -- Any report, for one reader. A plan made for a manager of five is slow for an Admin of thousands, so each time gets its own.
+-- The names of what was chosen, for the head of a file and for the audit trail. The filters are checked before.
+create function app.chosen_names(customer uuid, filters jsonb) returns jsonb
+language sql stable set search_path = '' as $$
+  select jsonb_strip_nulls(jsonb_build_object(
+    'person', (select app.full_name(u) from public.users u where u.entity_id = customer and u.user_number = filters ->> 'person'),
+    'team', (select t.name from public.teams t where t.entity_id = customer and t.id::text = lower(filters ->> 'team')),
+    'location', (select l.name from public.locations l where l.entity_id = customer and l.id::text = lower(filters ->> 'location')),
+    'area', (select a.name from public.areas a where a.entity_id = customer and a.id::text = lower(filters ->> 'area')),
+    'project', (select p.code || ' ' || p.name from public.projects p where p.entity_id = customer and p.code = filters ->> 'project'),
+    'task', (select t.code || ' ' || t.title from public.tasks t where t.entity_id = customer and t.code = filters ->> 'task')));
+$$;
+
 create function app.run_report(me public.users, report text, filters jsonb, skip int, most int) returns jsonb
 language plpgsql stable set search_path = '' set plan_cache_mode = 'force_custom_plan' as $$
 declare
@@ -889,15 +901,8 @@ begin
   execute format('select app.%I($1, $2, $3, $4)',
       case when report = 'attendance' and f.one_person is not null then 'report_days' else 'report_' || report end)
     into answer using me, f, skip, most;
-  -- The names of what was chosen, for the head of a file. The filters are checked by now.
   return answer || jsonb_build_object('from', f.from_day, 'to', f.to_day, 'one_person', f.one_person is not null,
-    'chosen', jsonb_strip_nulls(jsonb_build_object(
-      'person', (select app.full_name(u) from public.users u where u.id = f.one_person),
-      'team', (select t.name from public.teams t where t.entity_id = me.entity_id and t.id::text = lower(filters ->> 'team')),
-      'location', (select l.name from public.locations l where l.id = f.location_id),
-      'area', (select a.name from public.areas a where a.id = f.area_id),
-      'project', (select p.code || ' ' || p.name from public.projects p where p.id = f.project_id),
-      'task', (select t.code || ' ' || t.title from public.tasks t where t.id = f.task_id))));
+    'chosen', app.chosen_names(me.entity_id, filters));
 end $$;
 
 create function app.most_report_rows() returns int
@@ -1036,7 +1041,8 @@ begin
   if not (report = any (app.reports_of(me)) or (report in ('summary', 'people', 'person', 'scorecard') and app.can('monitoring.view'))) then
     raise exception 'forbidden';
   end if;
-  perform app.write_audit(me.entity_id, me.id, 'Report downloaded', 'report', null, null, coalesce(filters, '{}'), report || ' · ' || format);
+  perform app.write_audit(me.entity_id, me.id, 'Report downloaded', 'report', null, null,
+    coalesce(filters, '{}') || app.chosen_names(me.entity_id, filters), report || ' · ' || format);
 end $$;
 
 create function public.report_make(id uuid, report text, filters jsonb) returns void
@@ -1055,7 +1061,8 @@ begin
   end if;
   insert into public.export_jobs (id, entity_id, asked_by, report, filters)
     values (report_make.id, me.entity_id, me.id, report_make.report, coalesce(report_make.filters, '{}'));
-  perform app.write_audit(me.entity_id, me.id, 'Report downloaded', 'report', null, null, coalesce(filters, '{}'), report || ' · xlsx');
+  perform app.write_audit(me.entity_id, me.id, 'Report downloaded', 'report', null, null,
+    coalesce(filters, '{}') || app.chosen_names(me.entity_id, filters), report || ' · xlsx');
 end $$;
 
 -- The server's part. It takes one that waits, for 5 minutes. Someone else may take it after that, 3 times at most.
@@ -1077,6 +1084,7 @@ begin
     where j.id = job.id returning j.* into job;
   return jsonb_build_object('id', job.id, 'report', job.report, 'filters', job.filters, 'path', job.file_path,
     'time_zone', coalesce(app.zone_of(job.asked_by, null), 'Asia/Kolkata'),
+    'company', (select e.name from public.entities e where e.id = job.entity_id),
     'words', (select coalesce(jsonb_agg(jsonb_build_object('word', t.word, 'singular', t.singular, 'plural', t.plural)), '[]')
       from public.terminology t where t.entity_id = job.entity_id));
 end $$;
@@ -1103,7 +1111,7 @@ begin
   update public.export_jobs j set state = 'ready', bytes = export_done.bytes, ready_at = now(), ends_at = now() + interval '24 hours', busy_until = null
     where j.id = export_done.job and j.state = 'waiting' and j.file_path = export_done.path returning j.* into done;
   if done.id is not null then
-    perform app.notify(done.asked_by, 'report_ready', jsonb_build_object('name', done.report), '/rep-file/' || done.id);
+    perform app.notify(done.asked_by, 'report_ready', jsonb_build_object('name', done.report), '/rep-file-' || done.id);
   end if;
 end $$;
 

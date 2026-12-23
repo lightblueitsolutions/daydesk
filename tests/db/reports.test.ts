@@ -453,7 +453,10 @@ describe("what a report shows", () => {
       const { admin, employee } = a.people;
       await query("update public.users set reporting_manager_id = $1 where id = $2", [a.people.lead.id, employee.id]);
       await timed(query, a, "10:00", "w90");
-      const lines = await rows(query, admin, "timesheets", { person: await numberOf(query, employee), from: yesterday });
+      const lines = await rows(query, admin, "timesheets", {
+        person: await numberOf(query, employee),
+        from: yesterday,
+      });
       expect(lines).toMatchObject([{ person: "employee Test", minutes: 90, state: "draft", approver: "lead Test" }]);
       expect((lines[0] as { week: string }).week <= yesterday).toBe(true);
     });
@@ -556,13 +559,16 @@ describe("what a report shows", () => {
       for (const customer of [a, b])
         for (const who of [customer.people.employee, customer.people.outsider]) {
           await day(query, customer, who, { private_min: 5 });
-          await printed(query, customer, { person_id: who.id, area_id: customer.areas.branchSales, location_id: customer.locations.branch });
+          await printed(query, customer, {
+            person_id: who.id,
+            area_id: customer.areas.branchSales,
+            location_id: customer.locations.branch,
+          });
           await timed(query, customer, "10:00", "w60", { who, task: customer.task });
         }
       await printed(query, a, onShared(a));
-      const names = async (person: Person, name: string) => [
-        ...new Set((await rows(query, person, name)).map((row) => row.person)),
-      ].sort();
+      const names = async (person: Person, name: string) =>
+        [...new Set((await rows(query, person, name)).map((row) => row.person))].sort();
       const everyday = ["productivity", "worked", "input", "private", "tasktime", "prints"];
       for (const name of everyday) expect(await names(a.people.lead, name), name).toEqual(["employee Test"]);
       for (const name of everyday)
@@ -631,7 +637,7 @@ describe("a large report", () => {
       expect(await open(admin)).toBeNull();
       expect(
         await query("select event, facts, link from public.notifications where person_id = $1", [lead.id]),
-      ).toEqual([{ event: "report_ready", facts: { name: "prints" }, link: `/rep-file/${id}` }]);
+      ).toEqual([{ event: "report_ready", facts: { name: "prints" }, link: `/rep-file-${id}` }]);
       expect(await query("select action, detail from public.audit_log where actor_id = $1", [lead.id])).toEqual([
         { action: "Report downloaded", detail: "prints · xlsx" },
       ]);
@@ -713,7 +719,12 @@ describe("the weekly scorecard", () => {
   it("has a row for each person with last week's days, tasks and flags", async () => {
     await start(async (query, a) => {
       const { lead, admin, employee, auditor } = a.people;
-      await day(query, a, employee, { on: monday, is_late: true, shift_from: at("08:00", monday), shift_to: at("17:00", monday) });
+      await day(query, a, employee, {
+        on: monday,
+        is_late: true,
+        shift_from: at("08:00", monday),
+        shift_to: at("17:00", monday),
+      });
       await query("update public.tasks set status = 'done', due_on = $2, completed_at = $3 where id = $1", [
         a.task,
         monday,
@@ -739,7 +750,11 @@ describe("the weekly scorecard", () => {
       });
       expect(await refused(query, employee, "public.scorecard_page()")).toBe("forbidden");
       expect((await card(query, auditor)).rows).toHaveLength(1);
-      expect(await refused(query, lead, "public.scorecard_page($1)", [yesterday === monday ? dayFromNow(-2) : dayFromNow(1)])).toBe("invalid: week");
+      expect(
+        await refused(query, lead, "public.scorecard_page($1)", [
+          yesterday === monday ? dayFromNow(-2) : dayFromNow(1),
+        ]),
+      ).toBe("invalid: week");
     });
   });
 });

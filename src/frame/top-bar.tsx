@@ -120,6 +120,9 @@ export function LocationChoice({
   );
 }
 
+/** A file that was made in the background. */
+const isFile = (href: string) => href.startsWith("/rep-file-");
+
 function Bell({ notices, count, onOpen }: { notices: Notice[]; count: number; onOpen?: () => void }) {
   const [open, setOpen] = useState(false);
   // Opening the panel clears the count, until it changes.
@@ -152,9 +155,16 @@ function Bell({ notices, count, onOpen }: { notices: Notice[]; count: number; on
               </span>
               <div className="bd">
                 <b>
-                  <Link className="cover" href={notice.href} onClick={() => setOpen(false)}>
-                    {notice.title}
-                  </Link>
+                  {isFile(notice.href) ? (
+                    // The browser saves a file and stays on the page. A link of Next.js would fetch it first.
+                    <a className="cover" href={notice.href} onClick={() => setOpen(false)}>
+                      {notice.title}
+                    </a>
+                  ) : (
+                    <Link className="cover" href={notice.href} onClick={() => setOpen(false)}>
+                      {notice.title}
+                    </Link>
+                  )}
                 </b>
                 <p>{notice.detail}</p>
               </div>

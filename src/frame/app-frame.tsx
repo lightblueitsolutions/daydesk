@@ -9,6 +9,8 @@ import { settingsFor, settingsHome } from "@/modules/settings/pages";
 import { appPages, forgetArrival } from "@/modules/sign-in/addresses";
 import { useTerms } from "@/modules/words/context";
 import type { Words } from "@/modules/words/words";
+import { aboutReports, reportNamed, reportsPage, scorecardPage } from "@/modules/reports/reports";
+import { targetsPage } from "@/modules/targets/targets";
 import { projectCode, projectStatuses, taskCode, type ProjectStatus, type WorkMenu } from "@/modules/work/work";
 import { devicesPage, locationPage, networkPage, signInsPage } from "@/modules/pc-logs/logs";
 import { printsPage } from "@/modules/printing/prints";
@@ -29,11 +31,14 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/me-day": { trail: [], title: "My Day", menu: "module" },
   // The same pages from both modules.
   "/search": { trail: [], title: "Search", menu: "module" },
+  "/rep-list": { trail: [], title: "Standard reports", menu: "module" },
+  "/rep-scorecard": { trail: [], title: "Weekly scorecard", menu: "module" },
   "/mon-home": { trail: [], title: "Yesterday's summary", menu: "mon" },
   "/mon-now": { trail: [], title: "Working now", menu: "mon" },
   "/mon-pcs": { trail: [], title: "All PCs", menu: "mon" },
   "/mon-live": { trail: [], title: "Live view", menu: "mon" },
   "/mon-people": { trail: [], title: "People", menu: "mon" },
+  "/mon-targets": { trail: [], title: "Targets", menu: "mon" },
   "/mon-input": { trail: [], title: "Typing and mouse", menu: "mon" },
   "/mon-recordings": { trail: [], title: "Recordings", menu: "mon" },
   "/mon-shots": { trail: [], title: "Screenshots", menu: "mon" },
@@ -113,6 +118,8 @@ function placeOf(path: string, words: Words): Place {
       menu: "mon",
       link: `/${kind!.toLowerCase()}-${idOf(id)}`,
     };
+  const report = reportNamed(/^\/report[-/](.+)$/i.exec(path)?.[1] ?? "");
+  if (report) return { trail: ["Reports"], title: aboutReports(words)[report][0], menu: "module", link: reportsPage };
   const project = projectCode(/^\/project[-/](.+)$/i.exec(path)?.[1] ?? "");
   if (project) return { trail: [words.project.Many], title: project, menu: "work", link: `/project-${project}` };
   const task = taskCode(/^\/task[-/](.+)$/i.exec(path)?.[1] ?? "");
@@ -141,6 +148,20 @@ type MenuFacts = Pick<FrameProps, "home" | "modules" | "module"> & {
 };
 
 const myDayLink = (has?: boolean) => (has ? [{ href: "/me-day", label: "My Day", icon: "clock" as const }] : []);
+
+/** The pages about both modules, which stand in each. */
+const reports = ({ rights, monitors }: MenuFacts) =>
+  rights.includes("reports.view")
+    ? [
+        {
+          label: "Reports",
+          links: [
+            { href: reportsPage, label: "Standard reports", icon: "document" as const },
+            ...(monitors ? [{ href: scorecardPage, label: "Weekly scorecard", icon: "chart" as const }] : []),
+          ],
+        },
+      ]
+    : [];
 
 /** The pages about the person and the company, which stand in both modules. */
 const account = ({ stepsLeft, myDay }: MenuFacts) => ({
@@ -208,6 +229,7 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
               label: "People",
               links: [
                 { href: "/mon-people", label: "People", icon: "users" as const },
+                { href: targetsPage, label: "Targets", icon: "chart" as const },
                 { href: "/mon-input", label: "Typing and mouse", icon: "sliders" as const },
               ],
             },
@@ -283,6 +305,7 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
             },
           ]
         : []),
+      ...reports(facts),
       account(facts),
     ],
   }),
@@ -370,6 +393,7 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
           ]
         : []),
       { label: "People", links: [{ href: "/work-org", label: "Org chart and archive", icon: "users" }] },
+      ...reports(facts),
       account(facts),
     ],
   }),
@@ -412,14 +436,16 @@ export function AppFrame({
   const closed =
     link === "/set-audit"
       ? !rights.includes("audit.view")
-      : asked.menu === "work"
-        ? !work
-        : asked.menu === "mon" &&
-          !(link === "/mon-pcs" || /^\/(loc|area)-/.test(link ?? "")
-            ? pcsToSettle
-            : link === "/set-checklist"
-              ? stepsLeft
-              : monitors);
+      : link === reportsPage || link === scorecardPage
+        ? !rights.includes("reports.view") || (link === scorecardPage && !monitors)
+        : asked.menu === "work"
+          ? !work
+          : asked.menu === "mon" &&
+            !(link === "/mon-pcs" || /^\/(loc|area)-/.test(link ?? "")
+              ? pcsToSettle
+              : link === "/set-checklist"
+                ? stepsLeft
+                : monitors);
   const place = closed
     ? { ...notFound, menu: "me" as const }
     : { ...asked, title: record?.path === path ? record.name : asked.title };

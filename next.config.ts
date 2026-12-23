@@ -40,6 +40,12 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   cacheComponents: true,
   partialPrefetching: true,
+  // Its own files, which it reads while it runs, would be missing from a bundle.
+  serverExternalPackages: ["pdfkit"],
+  // The letters of a PDF. They stand in the PC program's folder, so that the repository has them once.
+  outputFileTracingIncludes: {
+    "/report/[name]/download": ["./windows/src/DayDesk.Agent/Fonts/SourceSans3-*.ttf"],
+  },
   env: {
     NEXT_PUBLIC_APP_VERSION: process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.APP_VERSION ?? "local",
     NEXT_PUBLIC_APP_ENVIRONMENT: process.env.VERCEL_ENV ?? "local",

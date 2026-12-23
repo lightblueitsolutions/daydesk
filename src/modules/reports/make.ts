@@ -1,0 +1,47 @@
+import "server-only";
+
+import * as Sentry from "@sentry/nextjs";
+import { asServer, run } from "@/lib/database/clients";
+import { fileStoreIsSetUp, saveFile } from "@/lib/file-store/store";
+import { ownWords, type OwnWord } from "@/modules/words/words";
+import { fileOf, reportTable, typeOf } from "./file";
+import type { Answer, Filters, ReportName } from "./reports";
+
+type Job = {
+  id: string;
+  report: ReportName;
+  filters: Filters;
+  path: string;
+  time_zone: string;
+  company: string;
+  words: OwnWord[];
+};
+
+/** No new one is begun after this long, so that the scheduler's tick ends in time. */
+const LAST_START = 60_000;
+
+/** Makes the large reports that people asked for, one after another. The database tells each person when theirs is there. */
+export async function makeWaitingReports() {
+  if (!fileStoreIsSetUp()) return;
+  const started = Date.now();
+  while (Date.now() - started < LAST_START) {
+    const job = await run<Job | null>(asServer(), "export_take");
+    if (!job) return;
+    try {
+      await make(job);
+    } catch (error) {
+      // The database gives it out again in 5 minutes, 3 times in all, and then tells the person.
+      Sentry.captureException(error, { fingerprint: ["job", "exports"] });
+    }
+  }
+}
+
+async function make({ id, report, path, time_zone, company, words }: Job) {
+  const rows = (page: number) => run<Answer>(asServer(), "export_rows", { job: id, page });
+  const table = reportTable(report, await rows(1), ownWords(words), rows);
+  const parts: Uint8Array[] = [];
+  for await (const part of fileOf("xlsx", table, { company, timeZone: time_zone })) parts.push(part);
+  const file = Buffer.concat(parts);
+  await saveFile(path, typeOf("xlsx"), file);
+  await run(asServer(), "export_done", { job: id, path, bytes: file.length });
+}
