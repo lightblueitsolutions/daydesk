@@ -220,7 +220,8 @@ function Why({ line }: { line: CheckLine }) {
 
 function Decide({ line }: { line: CheckLine }) {
   const [saving, save] = useSaving();
-  const about = `${line.app}, ${line.who}`;
+  // The same app can be on more than one task of a person.
+  const about = `${line.app}, ${line.code}, ${line.who}`;
   return (
     <span className="row nw">
       <Button

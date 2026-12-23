@@ -74,11 +74,11 @@ test("a Manager says what is expected, and decides about what was flagged", asyn
   await expect(line(page, /P001-TSK-001.*chess/)).toContainText("Not on any allowed list");
   await expectEasyToUse(page, "Task vs activity");
 
-  await page.getByRole("button", { name: "Accept once: chess.example, Kiran Test" }).first().click();
+  await page.getByRole("button", { name: "Accept once: chess.example, P001-TSK-001, Kiran Test" }).click();
   await toast(page, "Accepted for this time only · only this flag clears");
   await expect(line(page, /P001-TSK-001.*chess/)).toHaveCount(0);
   await expect(menu).toContainText("4");
-  await page.getByRole("button", { name: "Add to expected list: shop.example, Kiran Test" }).first().click();
+  await page.getByRole("button", { name: "Add to expected list: shop.example, P001-TSK-001, Kiran Test" }).click();
   await toast(page, "shop.example added to P001-TSK-001's expected list");
   await line(page, "Stopped automatically").getByRole("button", { name: "Edit time with reason" }).click();
   await box(page, "Correct time").fill("39m");
