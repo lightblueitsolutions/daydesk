@@ -23,6 +23,7 @@ const places: Record<(typeof appPages)[number], Place> = {
   "/set-org": master("Organisation Profile"),
   "/set-subscription": master("Subscription"),
   "/set-locations": master("Location Master"), // words-ok: menu label
+  "/set-users": master("User Master"),
   "/set-roles": master("Role Master"),
   "/set-terms": master("Terminology Master"),
   "/set-teams": master("Teams"), // words-ok: menu label
@@ -33,6 +34,8 @@ const places: Record<(typeof appPages)[number], Place> = {
     title: "Hand over Super Admin",
     menu: "settings",
   },
+  "/set-checklist": { trail: [], title: "First-login checklist", menu: "mon" },
+  "/set-audit": { trail: ["Settings", "Audit Trail"], title: "Audit Trail", menu: "settings" },
 };
 
 const notFound: Place = { trail: [], title: "Not found", menu: "me" };
@@ -57,6 +60,8 @@ type MenuFacts = Pick<FrameProps, "home" | "modules" | "module"> & {
   monitors: boolean;
   /** Given to people who may open the PCs. */
   pcsToSettle?: Promise<number>;
+  /** Given to people who may set the company up. */
+  stepsLeft?: Promise<number>;
 };
 
 const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
@@ -86,18 +91,22 @@ const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
       ...settingsFor(rights).map(({ label, pages }) => ({ label, links: pages })),
     ],
   }),
-  mon: ({ pcsToSettle }) => ({
+  mon: ({ monitors, pcsToSettle, stepsLeft }) => ({
     key: "mon",
     title: "Monitoring",
     note: "monitor.daydesk.in",
     sections: [
-      {
-        label: "People",
-        links: [
-          { href: "/mon-people", label: "People", icon: "users" },
-          { href: "/mon-input", label: "Typing and mouse", icon: "sliders" },
-        ],
-      },
+      ...(monitors
+        ? [
+            {
+              label: "People",
+              links: [
+                { href: "/mon-people", label: "People", icon: "users" as const },
+                { href: "/mon-input", label: "Typing and mouse", icon: "sliders" as const },
+              ],
+            },
+          ]
+        : []),
       ...(pcsToSettle
         ? [
             {
@@ -106,7 +115,15 @@ const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
             },
           ]
         : []),
-      { label: "Account", links: [{ href: "/me-profile", label: "My profile", icon: "user" }] },
+      {
+        label: "Account",
+        links: [
+          { href: "/me-profile", label: "My profile", icon: "user" },
+          ...(stepsLeft
+            ? [{ href: "/set-checklist", label: "Set-up checklist", icon: "checkbox" as const, count: stepsLeft }]
+            : []),
+        ],
+      },
     ],
   }),
 };
@@ -117,6 +134,7 @@ export function AppFrame({
   userNumber,
   monitors,
   pcsToSettle,
+  stepsLeft,
   rights,
   fullName,
   arrived,
@@ -132,7 +150,11 @@ export function AppFrame({
   const [record, setRecord] = useState<{ path: string; name: string }>();
   const asked = placeOf(path);
   // The page then says that it doesn't exist, and the menu around it mustn't say otherwise.
-  const closed = asked.menu === "mon" && !(asked.link === "/mon-pcs" ? pcsToSettle : monitors);
+  const { link } = asked;
+  const closed =
+    link === "/set-audit"
+      ? !rights.includes("audit.view")
+      : asked.menu === "mon" && !(link === "/mon-pcs" ? pcsToSettle : link === "/set-checklist" ? stepsLeft : monitors);
   const place = closed ? notFound : { ...asked, title: record?.path === path ? record.name : asked.title };
   useEffect(() => {
     if (!arrived) return;
@@ -145,7 +167,16 @@ export function AppFrame({
       settings={settingsFor(rights).length ? settingsHome : undefined}
       reminders={frame.reminders?.filter((reminder) => reminder.href !== place.link)}
       place={place}
-      menu={menus[place.menu]({ username, userNumber, monitors, pcsToSettle, rights, fullName, ...frame })}
+      menu={menus[place.menu]({
+        username,
+        userNumber,
+        monitors,
+        pcsToSettle,
+        stepsLeft,
+        rights,
+        fullName,
+        ...frame,
+      })}
     >
       <RecordNameContext value={setRecord}>{children}</RecordNameContext>
     </Frame>

@@ -169,6 +169,30 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M0.6 | Phone numbers are kept with their country code and no spaces, and shown in groups | The same number is then always written the same | Keeping what was typed |
 | 2026-12-23 | M0.6 | On a phone, the lines of a table card with a button in it grow with what they hold | Buttons are 44 px high there and lay over the next line | Smaller buttons |
 | 2026-12-23 | M0.6 | "No approver is set for this role. Ask your admin." shows with the first thing that needs an approval. The rule behind it is built and tested | Nothing asks for an approval yet | A page only to show it |
+| 2026-12-23 | M0.7 | One checked function saves the whole form of a person | One Save button is one change: all of it, or nothing | A function for each box, as in the list of functions |
+| 2026-12-23 | M0.7 | Super Admin isn't in the list of roles, and only the Super Admin changes their own details | The role changes hands only by a hand-over | Letting an Admin edit the Super Admin |
+| 2026-12-23 | M0.7 | Once someone has signed in, only a Super Admin changes their email address, with a code sent to the new one. Before that, whoever adds people can correct it, and the old link stops | Whoever reads that mailbox gets into the account | Changing it like any other box |
+| 2026-12-23 | M0.7 | Edit a user has a Sign-in part: the invitation, asking for a new password, resetting two-factor, and "Needs two-factor" and "Can't switch it off themselves" where the role leaves it open | The PRD asks for them and the prototype has no place for them | A page of its own |
+| 2026-12-23 | M0.7 | An Admin asks someone for a new password, and never sets one for a person who has signed in | Nobody else should know it | A box for a new password |
+| 2026-12-23 | M0.7 | Someone who left opens to look at only, with a Reactivate button | Their history stays, and people come back | No way to open them |
+| 2026-12-23 | M0.7 | People are listed in the order they were added | The prototype does so | By name |
+| 2026-12-23 | M0.7 | The Import button and "(or import)" are left out until the import page exists | A button that opens nothing | A button that says "later" |
+| 2026-12-23 | M0.7 | The set-up checklist shows as a card on My profile until every step is done | The home page, where the prototype has it, comes in M12 | Only a line in the menu |
+| 2026-12-23 | M0.7 | A step of the checklist ticks itself when it is done, and can also be ticked by hand | A company may do without teams | Only one of the two |
+| 2026-12-23 | M0.7 | The productivity profile step has no Open button yet | Its page comes in M10 | A link to a page that doesn't exist |
+| 2026-12-23 | M0.7 | The Audit Trail shows the year | Entries are kept for 5 years | The prototype's day and month |
+| 2026-12-23 | M0.7 | Its Settings filter covers the company, places, teams, words, roles and people | The prototype doesn't say what it covers | Every change |
+| 2026-12-23 | M0.7 | Its download is a CSV file, where a text that starts like a formula gets an apostrophe in front | A name must not run as a formula in Excel | An Excel file |
+| 2026-12-23 | M0.7 | Ticks in the scope picker that weren't added stop the save, with a message | They would be lost without a word | Adding them by itself |
+| 2026-12-23 | M0.7 | The same area picked in several locations is one label | One pick, one label to remove | A label for each location |
+| 2026-12-23 | M0.7 | Minutes of private time left aren't shown yet | Nothing counts them before the program does | A made-up number |
+| 2026-12-23 | M0.7 | On a phone, the boxes and labels of the scope picker are 44 px high | The smallest size for a finger in the standard rules | The prototype's sizes |
+| 2026-12-23 | M0.7 | After an Admin asks for a new password, "Forgot password?" works for that person for 24 hours, also with a password an Admin chose, and with emailed codes as the second step | Someone who forgot such a password had no way back | The Admin choosing a password that both know |
+| 2026-12-23 | M0.7 | Saving an email address for someone who has never signed in sends the invitation there | The old link stops, and nobody has to remember a second button | Waiting for "Send a new invitation" |
+| 2026-12-23 | M0.7 | An Admin can't move someone out of a role that has a right the Admin lacks | The same as in Role Master: nobody gives or takes a right they don't hold | Letting them, though they couldn't undo it |
+| 2026-12-23 | M0.7 | Someone whose location was deleted picks another place when they come back | Their username and employee ID would be lost to them otherwise | Adding them again as someone new |
+| 2026-12-23 | M0.7 | What is saved but not finished, such as an email that couldn't be sent, stays on the screen until it is closed | A short message is gone in 2 seconds, and here someone has to act | The short message |
+| 2026-12-23 | M0.7 | Work seats used show in User Master to whoever may see the plan | The same as on All PCs | Showing them to every Admin |
 | 2026-12-23 | M2 | One PC shows when the monitoring notice was confirmed, in its set-up and for each Windows account | 06-build-plan.md M2 lets an Admin see it, and the prototype has no place for it | A page of its own |
 | 2026-12-23 | M2 | An unmatched Windows account is "Not matched" everywhere | 03-screens.md S14 says so. The prototype says Unmatched | Both words |
 | 2026-12-23 | M2 | A location's heading counts all its PCs that the filter lets through, also those on another page | The list has 50 rows a page | The rows on this page |

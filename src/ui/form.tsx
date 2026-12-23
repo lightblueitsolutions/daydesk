@@ -19,8 +19,10 @@ import { Popup } from "./dialog";
 import { StatusMark } from "./marks";
 import { showToast } from "./toast";
 
-/** What saving answers: done, in words of its own if need be, or what to fix, field by field in words that say how. */
-export type SaveResult = { ok: true; done?: string } | { ok: false; problem?: string; fields?: Record<string, string> };
+/** What saving answers: done, in words of its own if need be and with what still needs doing, or what to fix, field by
+ * field in words that say how. */
+export type SaveResult =
+  { ok: true; done?: string; unfinished?: string } | { ok: false; problem?: string; fields?: Record<string, string> };
 
 /** What a form's own action answers. `typed` goes back into the boxes; a password never does. */
 export type FormAnswer = {
@@ -32,6 +34,9 @@ export type FormAnswer = {
 };
 
 const Answer = createContext<Pick<FormAnswer, "fields" | "typed"> & { sending?: boolean }>({});
+
+/** What saving said about a part that isn't one of the boxes below. */
+export const useMistake = (name: string) => useContext(Answer).fields?.[name];
 
 type FieldProps = {
   name: string;
@@ -90,6 +95,7 @@ export function TextField({
   beside,
   mono,
   defaultValue,
+  readOnly,
   ...rest
 }: FieldProps & InputProps & { beside?: ReactNode; mono?: boolean }) {
   return (
@@ -97,7 +103,15 @@ export function TextField({
       {(control, typed) => {
         const className = mono ? "inp mono" : "inp";
         const input = (
-          <input type="text" defaultValue={typed ?? defaultValue} {...rest} {...control} className={className} />
+          <input
+            type="text"
+            // A box that is told its value takes no starting value.
+            defaultValue={rest.value === undefined ? (typed ?? defaultValue) : undefined}
+            {...rest}
+            {...control}
+            readOnly={readOnly || control.readOnly}
+            className={className}
+          />
         );
         return beside ? (
           <div className="inline-edit">
@@ -169,6 +183,16 @@ export function SelectField({
         </select>
       )}
     </Field>
+  );
+}
+
+/** A box to tick. It also sends its name in `boxes`, so that an empty one can be told from one that wasn't asked. */
+export function TickBox({ name, label, ...rest }: { name: string; label: string } & Omit<InputProps, "type">) {
+  return (
+    <label className="row small">
+      {!rest.disabled && <input type="hidden" name="boxes" value={name} />}
+      <input type="checkbox" name={name} {...rest} /> {label}
+    </label>
   );
 }
 
@@ -245,13 +269,21 @@ export function FormPopup(props: {
   /** The short message after saving. None when the page itself shows what changed. */
   done?: string | ((typed: FormData) => string);
   danger?: boolean;
+  wide?: boolean;
+  /** Buttons on the left of the foot. */
+  aside?: ReactNode;
+  /** To look at only: the boxes rest, and there is nothing to save. */
+  readOnly?: boolean;
   onClose: () => void;
+  /** After saving, when that isn't the same as closing. */
+  onSaved?: (typed: FormData) => void;
   children: ReactNode;
 }) {
   const [failure, setFailure] = useState<Extract<SaveResult, { ok: false }>>({ ok: false });
   const [saving, startSaving] = useTransition();
   const [typed, setTyped] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [unfinished, setUnfinished] = useState<{ words: string; data: FormData }>();
   const form = useRef<HTMLFormElement>(null);
   const lastField = useRef<HTMLElement>(null);
 
@@ -270,6 +302,8 @@ export function FormPopup(props: {
     lastField.current?.focus();
   };
 
+  const finish = (data: FormData) => (props.onSaved ? props.onSaved(data) : props.onClose());
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -281,15 +315,35 @@ export function FormPopup(props: {
         unstable_rethrow(error);
         return { ok: false, problem: "Couldn't save. Try again." };
       });
-      if (!result.ok) return setFailure(result);
-      props.onClose();
+      // Shown when the boxes can be used again, not a moment before.
+      if (!result.ok) return startSaving(() => setFailure(result));
+      // It stays until it is closed, because someone has to do something about it.
+      const words = result.unfinished;
+      if (words) return startSaving(() => setUnfinished({ words, data }));
+      finish(data);
       const done = result.done ?? (typeof props.done === "function" ? props.done(data) : props.done);
       if (done) showToast(done);
     });
   };
 
+  if (unfinished)
+    return (
+      <Popup key="unfinished" title={props.title} onClose={() => finish(unfinished.data)}>
+        <div className="bb">
+          <div className="ban" role="alert">
+            <StatusMark kind="warning" />
+            <span className="sp">{unfinished.words}</span>
+          </div>
+        </div>
+        <div className="bf">
+          <Button autoFocus onClick={() => finish(unfinished.data)}>
+            Close
+          </Button>
+        </div>
+      </Popup>
+    );
   return (
-    <Popup title={props.title} note={props.note} onClose={close}>
+    <Popup title={props.title} note={props.note} wide={props.wide} onClose={close}>
       <form
         ref={form}
         noValidate
@@ -306,7 +360,9 @@ export function FormPopup(props: {
               <span className="sp">{failure.problem}</span>
             </div>
           )}
-          <Answer value={failure}>{props.children}</Answer>
+          <fieldset disabled={props.readOnly} className="plain">
+            <Answer value={failure}>{props.children}</Answer>
+          </fieldset>
         </div>
         {leaving ? (
           <div key="leaving" className="bf" role="alert">
@@ -322,12 +378,16 @@ export function FormPopup(props: {
         ) : (
           // Its own key: otherwise Keep editing turns into Save while it is being pressed, and the form is sent.
           <div key="saving" className="bf">
+            {props.aside}
+            {props.aside && <span className="sp" />}
             <Button onClick={close} disabled={saving}>
-              Cancel
+              {props.readOnly ? "Close" : "Cancel"}
             </Button>
-            <Button type="submit" look={props.danger ? "danger" : "main"} disabled={saving}>
-              {saving ? "Saving…" : (props.saveLabel ?? "Save")}
-            </Button>
+            {!props.readOnly && (
+              <Button type="submit" look={props.danger ? "danger" : "main"} disabled={saving}>
+                {saving ? "Saving…" : (props.saveLabel ?? "Save")}
+              </Button>
+            )}
           </div>
         )}
       </form>

@@ -43,10 +43,12 @@ test.describe("Settings", () => {
     await expect(cards.locator("b")).toHaveText([
       "Organisation Profile",
       "Location Master",
+      "User Master",
       "Role Master",
       "Terminology Master",
       "Teams",
       "Security and Sign-in",
+      "Audit Trail",
     ]);
     const menu = page.getByRole("complementary", { name: "Settings pages" });
     await expect(menu.getByRole("link", { name: "All settings" })).toHaveAttribute("aria-current", "page");
@@ -60,7 +62,7 @@ test.describe("Settings", () => {
     await expect(page.getByText("No setting matches.")).toBeVisible();
 
     await openAs(page, "manager", "/set-home", customer);
-    await expect(cards.locator("b")).toHaveText(["Location Master", "Teams"]);
+    await expect(cards.locator("b")).toHaveText(["Location Master", "User Master", "Teams"]);
     for (const closed of ["/set-org", "/set-roles", "/set-terms", "/set-security"]) {
       await page.goto(closed);
       await expect(page).toHaveURL("/set-home");
@@ -73,7 +75,15 @@ test.describe("Settings", () => {
 
     await openAs(page, "employee", "/me-profile", customer);
     await expect(page.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
-    for (const closed of ["/set-home", "/set-org", "/set-locations", "/set-teams", "/set-roles", "/set-terms"]) {
+    for (const closed of [
+      "/set-home",
+      "/set-org",
+      "/set-locations",
+      "/set-users",
+      "/set-teams",
+      "/set-roles",
+      "/set-terms",
+    ]) {
       await page.goto(closed);
       await expect(page).toHaveURL("/me-profile");
     }

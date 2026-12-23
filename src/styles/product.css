@@ -65,6 +65,14 @@ dialog::backdrop {
   color: var(--accent);
 }
 
+/* Holds a form's boxes, so that all of them can rest at once. */
+fieldset.plain {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
 .ov .bf .sp {
   align-self: center;
 }
@@ -208,6 +216,23 @@ button.li:last-child {
   .seg button,
   .tabs button {
     min-width: 44px;
+  }
+  /* Many tabs scroll sideways. */
+  .tabs button {
+    flex: none;
+  }
+  .scopebox label,
+  .sc-chip {
+    min-height: 44px;
+  }
+  .sc-chip {
+    padding-right: 0;
+  }
+  .sc-chip button {
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
   }
   label.row:has(> [type="checkbox"]) {
     min-height: 44px;

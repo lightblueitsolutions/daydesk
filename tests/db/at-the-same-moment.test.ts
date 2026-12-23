@@ -31,6 +31,24 @@ async function together(work: (one: Query, two: Query, waits: () => Promise<unkn
   }
 }
 
+/** Signs the Super Admin of Demo Exports in, for one transaction. */
+async function signedIn(query: Query) {
+  const signIn = randomUUID();
+  await query("insert into auth.users (id, email) values ($1, $2)", [signIn, `${signIn}@sign-in.example`]);
+  await query("insert into auth.sessions (id, user_id) values ($1, $1)", [signIn]);
+  const [owner] = await query(
+    `select u.id from public.users u join public.roles r on r.id = u.role_id
+     where u.entity_id = ${demo} and r.base = 'super_admin'`,
+  );
+  await query("update public.user_logins set auth_user_id = $1 where user_id = $2", [signIn, owner!.id]);
+  await query(
+    `insert into public.sessions (entity_id, user_id, auth_session_id, second_step_at, second_step_method)
+     values (${demo}, $2, $1, now(), 'app')`,
+    [signIn, owner!.id],
+  );
+  return signIn;
+}
+
 const clean = () => pool.query("delete from public.program_rollouts; delete from public.program_versions");
 beforeAll(clean);
 afterAll(async () => {
@@ -46,19 +64,7 @@ describe("seats", () => {
 
   it("an approval and an Admin who saves a waiting PC don't stop each other", async () => {
     await together(async (admin, approval, waits) => {
-      const signIn = randomUUID();
-      await admin("insert into auth.users (id, email) values ($1, $2)", [signIn, `${signIn}@sign-in.example`]);
-      await admin("insert into auth.sessions (id, user_id) values ($1, $1)", [signIn]);
-      const [owner] = await admin(
-        `select u.id from public.users u join public.roles r on r.id = u.role_id
-         where u.entity_id = ${demo} and r.base = 'super_admin'`,
-      );
-      await admin("update public.user_logins set auth_user_id = $1 where user_id = $2", [signIn, owner!.id]);
-      await admin(
-        `insert into public.sessions (entity_id, user_id, auth_session_id, second_step_at, second_step_method)
-         values (${demo}, $2, $1, now(), 'app')`,
-        [signIn, owner!.id],
-      );
+      const signIn = await signedIn(admin);
       const [pc] = await admin(`select id, area_id from public.pcs where id = ${pcNamed("PC-029")}`);
 
       await paySeats(approval, "pc_seats");
@@ -73,6 +79,84 @@ describe("seats", () => {
       expect(await seat(admin, "PC-029")).toBe("waiting");
     });
   });
+
+  it.each([
+    ["who leaves", "select public.user_deactivate($1)"],
+    ["whose details are saved", "select public.user_update($1, $2)"],
+    ["who comes back", "select public.user_reactivate($1)"],
+  ])("a person %s and an Admin who gives them a PC don't stop each other", async (_, change) => {
+    await together(async (admin, assigning, waits) => {
+      const signIn = await signedIn(admin);
+      const [person] = await admin(
+        `select u.id, to_jsonb(u) || to_jsonb(l) || jsonb_build_object('manager_id', u.reporting_manager_id) as typed
+         from public.users u join public.user_logins l on l.user_id = u.id
+         where u.entity_id = ${demo} and l.username = 'rahul.v'`,
+      );
+      if (change.includes("reactivate")) {
+        // They left long ago: without the trigger, which would hold the seats already now.
+        await admin("set local session_replication_role = replica");
+        await admin("update public.users set status = 'deactivated' where id = $1", [person!.id]);
+        await admin("set local session_replication_role = origin");
+      }
+      await paySeats(assigning, "pc_seats");
+      const values = change.includes("$2") ? [person!.id, person!.typed] : [person!.id];
+      const changed = as(admin, signIn, () => admin(change, values));
+      await waits();
+      // The PC names the person, which takes this.
+      await assigning("set local lock_timeout = '1s'");
+      await assigning("select from public.users where id = $1 for key share", [person!.id]);
+      await assigning("rollback");
+      await changed;
+    });
+  });
+
+  it("someone who joins and an Admin who saves their details don't stop each other", async () => {
+    await together(async (admin, joining, waits) => {
+      const signIn = await signedIn(admin);
+      const [person] = await admin(
+        `select u.id, to_jsonb(u) || to_jsonb(l) || jsonb_build_object('manager_id', u.reporting_manager_id) as typed
+         from public.users u join public.user_logins l on l.user_id = u.id
+         where u.entity_id = ${demo} and l.username = 'rahul.v'`,
+      );
+      // The order in which joining and signing in take them.
+      await joining("select from public.user_logins where user_id = $1 for update", [person!.id]);
+      const saved = as(admin, signIn, () => admin("select public.user_update($1, $2)", [person!.id, person!.typed]));
+      await waits();
+      await joining("set local lock_timeout = '1s'");
+      await joining("update public.users set last_active_at = now() where id = $1", [person!.id]);
+      await joining("rollback");
+      await saved;
+    });
+  });
+
+  it.each(["invite_finish($1, $2)", "user_first_password($1, $2, true)"])(
+    "an invitation that is taken back at that moment lets nobody in: %s",
+    async (join) => {
+      const link = randomUUID();
+      const person = "(select user_id from public.user_logins where username = 'rahul.v')";
+      await pool.query(
+        `insert into public.invitations (entity_id, user_id, token_hash, invited_by) values (${demo}, ${person}, $1, ${person})`,
+        [link],
+      );
+      try {
+        await together(async (joining, admin, waits) => {
+          const signIn = randomUUID();
+          await joining("insert into auth.users (id, email) values ($1, $2)", [signIn, `${signIn}@sign-in.example`]);
+          await admin(`select from public.user_logins where user_id = ${person} for update`);
+          await admin("update public.invitations set cancelled_at = now() where token_hash = $1", [link]);
+          const joined = joining(`select public.${join}`, [link, signIn]).then(
+            () => "in",
+            (error: Error) => error.message,
+          );
+          await waits();
+          await admin("commit");
+          expect(await joined).toBe("expired");
+        });
+      } finally {
+        await pool.query("delete from public.invitations where token_hash = $1", [link]);
+      }
+    },
+  );
 
   it("fewer seats and someone who leaves don't stop each other", async () => {
     await together(async (leaving, fewer, waits) => {

@@ -10,6 +10,11 @@ createServer(async (request, response) => {
     let body = "";
     for await (const piece of request) body += piece;
     const email = JSON.parse(body);
+    // For what a page says when the email service fails.
+    if (email.to[0].email_address.address.startsWith("nowhere")) {
+      response.statusCode = 500;
+      return void response.end("{}");
+    }
     sent.push({ to: email.to[0].email_address.address, subject: email.subject, text: email.textbody });
   }
   response.setHeader("content-type", "application/json");

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createHash, randomBytes, randomInt } from "node:crypto";
+import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import * as Sentry from "@sentry/nextjs";
 import { cookies, headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
@@ -91,6 +91,26 @@ export async function arrive(person: Person, going: Going): Promise<never> {
     domain: cookieDomain(host),
   });
   redirect(`${siteAddress(site, host)}${landing(going.next)}`);
+}
+
+/**
+ * Makes a sign-in with this password and ties it to a person. The sign-in service knows it by the random address that
+ * comes back, so that nobody can go there directly.
+ */
+export async function makeSignIn(password: string, tie: (id: string) => Promise<unknown>) {
+  const { admin } = asServer().auth;
+  const address = `${randomUUID()}@sign-in.daydesk.in`;
+  const made = await admin.createUser({ email: address, password, email_confirm: true });
+  if (made.error) throw made.error;
+  const { id } = made.data.user;
+  try {
+    await tie(id);
+  } catch (error) {
+    // Nobody's sign-in is left behind. If it did reach the person after all, the database refuses to remove it.
+    later(() => admin.deleteUser(id));
+    throw error;
+  }
+  return address;
 }
 
 export async function endSession(person: Person) {

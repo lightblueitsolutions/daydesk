@@ -41,6 +41,13 @@ const groups: SettingsGroup[] = [
         right: "masters.view",
       },
       {
+        href: "/set-users",
+        label: "User Master",
+        icon: "user",
+        about: () => "People, contact details, reporting manager, viewing scope",
+        right: "masters.view",
+      },
+      {
         href: "/set-roles",
         label: "Role Master",
         icon: "shield",
@@ -81,6 +88,20 @@ const groups: SettingsGroup[] = [
         icon: "shield",
         about: () => "Let DayDesk support open media for 24 hours",
         right: "subscription.manage",
+      },
+    ],
+  },
+  {
+    label: "Audit Trail",
+    icon: "document",
+    about: "Every setting change, view and export, kept 5 years.",
+    pages: [
+      {
+        href: "/set-audit",
+        label: "Audit Trail",
+        icon: "document",
+        about: () => "Who changed, viewed or exported what, and when",
+        right: "audit.view",
       },
     ],
   },
