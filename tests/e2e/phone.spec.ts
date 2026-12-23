@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { appPages, recordPages } from "@/modules/sign-in/addresses";
 import { prototypeNow } from "../pictures/compare";
 import { openAsDemoPerson, sql } from "./people";

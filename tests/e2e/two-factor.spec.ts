@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { box, codeIn, codeOf, flip, giveApp, newCustomer, newestEmailTo, password, signIn, sql } from "./people";
 
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();

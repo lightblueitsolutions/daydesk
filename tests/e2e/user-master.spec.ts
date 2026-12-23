@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import readExcelFile from "read-excel-file/node";
 import { fetched, wordsOfPdf } from "./downloads";
 import { box, codeIn, emailsTo, newCustomer, newestEmailTo, password, signIn, sql, startOf } from "./people";

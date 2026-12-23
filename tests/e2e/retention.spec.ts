@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { signedLink } from "@/lib/file-store/sign";
 import { expectEasyToUse } from "./easy-to-use";
 import { newPc, take } from "./made-up-pc";

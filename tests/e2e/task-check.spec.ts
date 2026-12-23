@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import readExcelFile from "read-excel-file/node";
 import { fetched } from "./downloads";
 import { expectEasyToUse } from "./easy-to-use";

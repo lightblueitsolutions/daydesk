@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 test("the front page leads to the sign-in, without an error", async ({ page }) => {
   const problems: string[] = [];

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { expectSameWords, openPrototype, openScene } from "../pictures/compare";
 import { demoRules } from "@/app/fixtures/rules";
 import { sentence } from "@/modules/rules/rules";

@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
 import { as, newTask, office, press, toast } from "./office";
 import { box, emailsTo, flip, newestEmailTo, signIn, sql } from "./people";

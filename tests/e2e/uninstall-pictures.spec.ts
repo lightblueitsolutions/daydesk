@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { expectSamePicture, expectSameWords, openPrototype, openScene } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
 

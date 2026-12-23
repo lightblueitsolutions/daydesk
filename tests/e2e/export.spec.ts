@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
 import { newPc, take } from "./made-up-pc";
 import { as, press, toast } from "./office";
