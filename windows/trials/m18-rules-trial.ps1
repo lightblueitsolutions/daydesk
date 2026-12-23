@@ -104,7 +104,8 @@ try {
     Start-Sleep -Milliseconds 500
     Save-Screen 'warning-reason.png'
     Press-Button (Get-OpenWindow 'Why is this for work?') 'Send'
-    Wait-For { @(Get-Uploads 'ruleAnswers').Count } 60 | Out-Null
+    # What comes right after a fire that has just been sent goes with the next ones, 75 seconds later (RulesWait).
+    Wait-For { @(Get-Uploads 'ruleAnswers').Count } 100 | Out-Null
     $facts.answers = @(Get-Uploads 'ruleAnswers')
     $checks['the answer goes to the site'] = $facts.answers.Count -eq 1 -and $facts.answers[0].note -eq 'For the buyer' -and $facts.answers[0].fire -eq @(Get-Fires 'word')[0].id
     Set-Clipboard 'The secret recipe of the house'
