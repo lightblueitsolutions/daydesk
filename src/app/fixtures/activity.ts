@@ -110,6 +110,7 @@ export function demoPersonDay(number: string): PersonDay {
       ([name, site, verdict, detail, minutes]) => ({ name, site, verdict, detail, seconds: minutes * 60 }),
     ),
     more_apps: null,
+    answers: [],
     pcs: [
       {
         number: pcNumber,

@@ -247,6 +247,11 @@ export async function createCustomer(query: Query, name: string, orgId: string):
       [...ofEmployee, ...inStores],
     );
   await query(
+    `insert into public.idle_answers (entity_id, pc_id, person_id, location_id, area_id, sent_id, started_at, ended_at, answer)
+     values ($1, $2, $3, $4, $5, gen_random_uuid(), now() - interval '9 days', now() - interval '8 days 23 hours', 'meeting')`,
+    [...ofEmployee, ...inStores],
+  );
+  await query(
     `insert into public.location_snapshots (entity_id, pc_id, person_id, location_id, area_id, happened_at, place)
      values ($1, $2, $3, $4, $5, now() - interval '9 days', 'Test')`,
     [...ofEmployee, ...inStores],

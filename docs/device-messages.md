@@ -1,6 +1,6 @@
 # What the Windows program and the site say to each other
 
-The program calls twelve addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a PC that is set up (M2, M3, M5 to M7, and M13).
+The program calls twelve addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a PC that is set up (M2, M3, M5 to M7, M13 and M16).
 
 Every call but the first carries the PC's own key: `Authorization: Bearer <device key>`.
 
@@ -62,6 +62,7 @@ For an account: `record` (false: capture nothing there), `mode` (`interactive` s
 | `record` | `id`, `screen`, `seconds`, `stop` | Makes one clip of that screen, `seconds` long from the moment it starts, and sends it with `clip-link`. It comes again at each check-in until the clip should be over, and `seconds` can have become more or less: the clip that is running gets longer or shorter. With `stop: true` it ends at once, and what there is so far is sent |
 | `live_start` | `id`, `video`, `screen`, `seconds`, and for video `sound`, `offerNo`, `offer`, `servers` | Shows that screen to someone who watches it now, see "Live view" below |
 | `capture_now` | `id`, `screen` | Takes a screenshot of that screen now and sends it with `upload-link`, with this `id` and the `reason` `on_demand`. It comes for 3 minutes, or until the picture is there |
+| `alert` | `id`, `at`, `title`, `text` | Shows this alert to the Interactive person who is at the PC, see "Alerts and the idle question" below |
 | `uninstall` | `id` | The removal with that `id` was approved on the site. Removes the program as under "Removing the program" |
 
 A PC hears of an update only when it is that PC's turn: 5% of the PCs first, all of them after a clean day. A PC that was told an hour ago and hasn't checked in since the first 10 minutes counts as silent, and too many of those stop the update for everyone. So the program checks in as soon as it runs again. It leaves a command that it doesn't know alone.
@@ -80,6 +81,7 @@ All parts but `batchId` and `events` may be left out. At most 120 batches an hou
 | `notices` | 50 | Each monitoring notice that was confirmed |
 | `prints` | 500 | Each print job. At most 2,000 an hour from one PC |
 | `usb`, `scans`, `clipboard`, `network`, `signIns`, `privateTimes` | 500 each | What happened on the PC, see "The other logs". At most 2,000 an hour from one PC, all six together |
+| `disputes`, `idleAnswers` | 50, 100 | What an Interactive person said on the PC, see "Alerts and the idle question" |
 
 **Times** are server time: the program corrects its own clock with the `serverTime` of the last check-in. A minute or an app older than 10 days, or in the future, is refused. So is what comes after 10,000 apps from one PC in a day.
 
@@ -161,6 +163,35 @@ Every entry has an `id` of its own, the same each time it is sent, and `account`
 **Private time** starts and ends only when the person says so. It never ends by itself, not after the limit and not after a restart. While it is on, the program captures nothing at all, keeps nothing for later, and marks each minute `private`. The site refuses entries of the first five lists that happened in a private minute, or between the `from` and `to` of a Private time, and throws away those that came before it knew.
 
 **Where a PC is** needs nothing from the program. While the company has location snapshots on, the site looks at the network that an upload comes from, at the first active minute of a day and every 4 hours after it. An upload that comes more than 15 minutes late is noted without a place.
+
+### Alerts and the idle question, only in Interactive mode
+
+In Background mode the program shows none of this and sends none of it. The site then sends no `alert`, and refuses a dispute or an answer.
+
+**Alert on your account.** The command `alert` holds an alert about the person who is at the PC now. The program shows `title` in bold and `text` after it, with the box and the buttons of 03-screens.md section 12, once for each `id`. It comes for 10 minutes, at most 5 at a time, and only while that person's Windows account is in front. The site writes the words, in the company's own terms and the person's time zone. If the account changes before the window was shown, throw the command away: the site keeps every alert under "My alerts and disputes".
+
+**Send dispute** goes with the next `upload-batch`, which is sent at once, in `disputes`:
+
+| Part | What it is |
+|---|---|
+| `id` | An id of its own, the same each time it is sent |
+| `account` | The fingerprint of the account in use |
+| `alert` | The `id` of the alert |
+| `comment` | What the person wrote: 1 to 500 characters |
+
+An alert can be disputed once, here or on the site. At most 50 in a batch. A dispute is refused when the alert isn't about the person who is at the PC, or was disputed before with other words. Then say: "This alert was disputed already. See My alerts on the site."
+
+**The idle question** comes when someone is back at the PC after `idleAfterMinutes` or more without input, and only for a time in which the same account was in front. Not after Private time, and not while the screen is still locked. "Skip" sends nothing. "Save" sends `idleAnswers`:
+
+| Part | What it is |
+|---|---|
+| `id` | An id of its own, the same each time it is sent |
+| `account` | The fingerprint of the account in use |
+| `from`, `to` | When the PC was idle, a day at most |
+| `answer` | `meeting`, `phone_call`, `break` or `away` (Away from desk for work) |
+| `note` | At most 200 characters. Left out when it is empty |
+
+The manager sees the answer on that person's day. It changes no figure: idle stays idle. At most 100 in a batch, and 500 an hour from one PC. The site refuses one that began in Private time.
 
 ## `upload-link` and `media-done`, for each screenshot
 

@@ -1,6 +1,6 @@
 import { momentOf, timeOf } from "@/lib/dates";
 import { count } from "@/lib/formats";
-import type { Words } from "@/modules/words/words";
+import { ownWords, type OwnWord, type Words } from "@/modules/words/words";
 import { minutesToHours } from "@/modules/work/work";
 import type { IconName } from "@/ui/icon";
 import type { Mark } from "@/ui/marks";
@@ -87,6 +87,17 @@ export const alertText = (alert: AlertFacts, words: Words) =>
 /** "Late login: Karthik Iyer", or the PC when nobody is named. */
 export const alertTitle = (alert: AlertFacts, words: Words) =>
   [nameOf(alert, words), alert.who ?? alert.pc].filter(Boolean).join(": ");
+
+/** What the PC of an Interactive person shows them. The program has no words of its own for an alert. */
+export const onThePc = ({
+  words: own,
+  name,
+  id,
+  ...alert
+}: AlertFacts & { name: string; id: string; words: OwnWord[] }) => {
+  const words = ownWords(own);
+  return { name, id, at: alert.at, title: nameOf(alert, words), text: alertText(alert, words) };
+};
 
 // Alerts (S04), and one's own (S42) -----------------------------------------------------------------------------------
 

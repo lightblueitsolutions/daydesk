@@ -1,11 +1,15 @@
 import { relayServers } from "@/lib/relay";
+import { onThePc, type AlertFacts } from "@/modules/alerts/alerts";
 import { deviceEntrance, text } from "@/modules/devices/entrance";
+import type { OwnWord } from "@/modules/words/words";
 
 type Command = { name: string; offer?: string };
 
-/** The PC gets a password of its own for the relay, with an offer that it hasn't answered yet. */
-const withRelay = async (command: Command) =>
-  command.name === "live_start" && command.offer ? { ...command, servers: await relayServers() } : command;
+/** The PC gets a password of its own for the relay, with an offer that it hasn't answered yet, and the words of an alert. */
+const complete = async (command: Command) => {
+  if (command.name === "alert") return onThePc(command as Command & AlertFacts & { id: string; words: OwnWord[] });
+  return command.name === "live_start" && command.offer ? { ...command, servers: await relayServers() } : command;
+};
 
 /** Each minute a PC says it is on. It gets server time, and its settings when they changed. */
 export const POST = deviceEntrance({
@@ -23,7 +27,7 @@ export const POST = deviceEntrance({
     wakeChannel: result.wake_channel,
     settings: result.settings,
     ...(result.commands !== undefined && {
-      commands: await Promise.all((result.commands as Command[]).map(withRelay)),
+      commands: await Promise.all((result.commands as Command[]).map(complete)),
     }),
   }),
 });

@@ -19,6 +19,7 @@ import {
   dateIn,
   dayLabel,
   hoursShown,
+  idleAnswerWords,
   known,
   modeWords,
   productiveShare,
@@ -169,6 +170,30 @@ export function PersonDay(props: { person: Day; day: string; today: string; when
             ]}
           />
         </Panel>
+        {person.answers.length > 0 && (
+          <Panel title="What they said about idle time" flush>
+            <Table
+              rows={person.answers}
+              rowKey={(row) => `${row.from} ${row.to}`}
+              empty=""
+              columns={[
+                {
+                  head: "Idle",
+                  cell: ({ from, to }) => (
+                    <span className="mono">{`${clockIn(from, person.time_zone)}–${clockIn(to, person.time_zone)}`}</span>
+                  ),
+                },
+                {
+                  head: "Time",
+                  number: true,
+                  cell: ({ from, to }) => time((Date.parse(to) - Date.parse(from)) / 1000),
+                },
+                { head: "What they were doing", cell: ({ answer }) => idleAnswerWords[answer] },
+                { head: "Note", wrap: true, cell: ({ note }) => note ?? "—" },
+              ]}
+            />
+          </Panel>
+        )}
         <div className="split">
           <Panel title="Apps and websites" flush>
             <Table

@@ -55,6 +55,7 @@ test.describe("Settings", () => {
       "Security and Sign-in",
       "Notifications",
       "Capture Settings",
+      "Alert Rules",
       "Shifts and Breaks",
       "Audit Trail",
     ]);
@@ -70,6 +71,7 @@ test.describe("Settings", () => {
       "Security and Sign-in",
       "Notifications",
       "Capture Settings",
+      "Alert Rules",
       "Shifts and Breaks",
     ]);
     await box(page, "Find a setting").fill("zebra");
@@ -83,6 +85,7 @@ test.describe("Settings", () => {
       "Productivity Profiles",
       "Fields, Task Types and Skills",
       "Capture Settings",
+      "Alert Rules",
       "Shifts and Breaks",
     ]);
     for (const closed of [
@@ -98,7 +101,14 @@ test.describe("Settings", () => {
       await page.goto(closed);
       await expect(page).toHaveURL("/set-home");
     }
-    for (const open of ["/set-locations", "/set-teams", "/mon-profiles", "/mon-capture", "/mon-shifts"]) {
+    for (const open of [
+      "/set-locations",
+      "/set-teams",
+      "/mon-profiles",
+      "/mon-capture",
+      "/mon-alertrules",
+      "/mon-shifts",
+    ]) {
       await page.goto(open);
       await expect(page.locator("main h1")).toBeVisible();
       await expect(page.locator("main").getByRole("button")).toHaveCount(0);
