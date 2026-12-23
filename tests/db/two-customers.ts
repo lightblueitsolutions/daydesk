@@ -407,6 +407,20 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     "insert into public.self_reports (entity_id, person_id, day, finished) values ($1, $2, current_date - 9, 'All')",
     [id, people.employee.id],
   );
+  await query(
+    `insert into public.rates (entity_id, level, client_id, amount, currency, starts_on, created_by)
+     values ($1, 'client', $2, 900, 'INR', '2020-01-01', $3)`,
+    [id, client, people.owner.id],
+  );
+  await query(
+    `insert into public.exchange_rates (entity_id, currency, per_unit, starts_on, created_by)
+     values ($1, 'USD', 80, '2020-01-01', $2)`,
+    [id, people.owner.id],
+  );
+  await query(
+    "insert into public.budgets (entity_id, project_id, place, minutes, created_by) values ($1, $2, 1, 60000, $3)",
+    [id, projects.desk, people.owner.id],
+  );
   for (const person of [people.employee, people.owner]) {
     await query(
       `insert into public.saved_views (entity_id, person_id, name, layout, show)

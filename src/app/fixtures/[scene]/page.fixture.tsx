@@ -74,6 +74,24 @@ import {
   noRecurring,
   noTemplates,
 } from "../work";
+import {
+  demoBudget,
+  demoBudgets,
+  demoClients,
+  demoRates,
+  noBudget,
+  noBudgets,
+  noClients,
+  noRates,
+  oddBudgets,
+  oddClients,
+  oddRates,
+  overBudget,
+} from "../billing";
+import type { BudgetsPage, ClientsPage, RatesPage } from "@/modules/work/billing";
+import { Budgets, BudgetsHead } from "@/modules/work/budgets";
+import { Clients, ClientsHead } from "@/modules/work/clients";
+import { Rates, RatesHead } from "@/modules/work/rates";
 import { OneProject } from "@/modules/work/project";
 import { CompanyFields, FieldsHead } from "@/modules/work/fields";
 import { OrgAndArchive, OrgHead } from "@/modules/work/org";
@@ -482,6 +500,39 @@ const estimatesOf = (list: EstimatesPage | undefined, state?: ReactNode) =>
       {state ?? (list && <Estimates list={list} page={1} />)}
     </>,
   );
+const clientsOf = (list: ClientsPage | undefined, state?: ReactNode) =>
+  workPage(
+    "Clients",
+    "/work-clients",
+    <>
+      <ClientsHead start={(list ?? demoClients).may_edit ? demoClients : undefined} />
+      {state ?? (list && <Clients list={list} page={1} archived={1} />)}
+    </>,
+  );
+const ratesOf = (list: RatesPage | undefined, state?: ReactNode): Scene => ({
+  module: "mon",
+  menu: "settings",
+  place: {
+    trail: ["Settings", "Master Settings", "Work"],
+    title: "Rates and Currencies",
+    link: "/work-rates",
+  },
+  page: (
+    <>
+      <RatesHead list={list ?? demoRates} />
+      {state ?? (list && <Rates list={list} page={1} />)}
+    </>
+  ),
+});
+const budgetsOf = (list: BudgetsPage | undefined, state?: ReactNode) =>
+  workPage(
+    "Budgets",
+    "/work-budgets",
+    <>
+      <BudgetsHead isTeam={list?.is_team} />
+      {state ?? (list && <Budgets list={list} page={1} />)}
+    </>,
+  );
 const untaggedOf = (list: UntaggedPage | undefined, state?: ReactNode) =>
   workPage(
     "Untagged time",
@@ -769,12 +820,17 @@ const scenes: Record<string, Scene> = {
   "tasks-empty": tasksAs("board", noTasks),
   "tasks-none-match": tasksAs("board", noTasks, "mine"),
   "tasks-error": allTasks(<FailedState text="Couldn't load tasks." />, true),
-  project: project(<OneProject {...inProject} project={demoProject} board="Booking" list={demoBoard} />),
-  "project-empty": project(<OneProject {...inProject} project={newProject} board="Booking" list={noTasks} />),
+  project: project(
+    <OneProject {...inProject} project={demoProject} budget={demoBudget} board="Booking" list={demoBoard} />,
+  ),
+  "project-empty": project(
+    <OneProject {...inProject} project={newProject} budget={noBudget} board="Booking" list={noTasks} />,
+  ),
   "project-archived": project(
     <OneProject
       {...inProject}
       project={{ ...demoProject, is_archived: true, may_add: false }}
+      budget={overBudget}
       board="Booking"
       list={demoBoard}
     />,
@@ -829,6 +885,22 @@ const scenes: Record<string, Scene> = {
   "estimates-empty": estimatesOf(noEstimates),
   "estimates-error": estimatesOf(undefined, <FailedState />),
   "estimates-odd": estimatesOf(oddEstimates),
+  clients: clientsOf(demoClients),
+  "clients-loading": clientsOf(undefined, <LoadingState />),
+  "clients-empty": clientsOf(noClients),
+  "clients-error": clientsOf(undefined, <FailedState />),
+  "clients-odd": clientsOf(oddClients),
+  "clients-read": clientsOf({ ...oddClients, may_edit: false }),
+  rates: ratesOf(demoRates),
+  "rates-loading": ratesOf(undefined, <LoadingState />),
+  "rates-empty": ratesOf(noRates),
+  "rates-error": ratesOf(undefined, <FailedState />),
+  "rates-odd": ratesOf(oddRates),
+  budgets: budgetsOf(demoBudgets),
+  "budgets-loading": budgetsOf(undefined, <LoadingState />),
+  "budgets-empty": budgetsOf(noBudgets),
+  "budgets-error": budgetsOf(undefined, <FailedState />),
+  "budgets-odd": budgetsOf(oddBudgets),
   recurring: recurring(demoRecurring),
   "recurring-loading": recurring(undefined, <LoadingState />),
   "recurring-empty": recurring(noRecurring),

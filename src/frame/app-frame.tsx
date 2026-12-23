@@ -74,6 +74,13 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/work-eod": { trail: [], title: "Daily report", menu: "work" },
   "/work-untagged": { trail: [], title: "Untagged time", menu: "work" },
   "/work-estimates": { trail: [], title: "Estimated vs actual", menu: "work" },
+  "/work-clients": { trail: [], title: "Clients", menu: "work" },
+  "/work-budgets": { trail: [], title: "Budgets", menu: "work" },
+  "/work-rates": {
+    trail: ["Settings", "Master Settings", "Work"],
+    title: "Rates and Currencies",
+    menu: "settings",
+  },
   "/work-check": { trail: [], title: `${task.One} vs activity`, menu: "work" },
   "/work-org": { trail: [], title: "Org chart and archive", menu: "work" },
   "/work-fields": {
@@ -336,6 +343,21 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
           { href: "/work-estimates", label: "Estimated vs actual", icon: "chart" },
         ],
       },
+      ...(["clients.view", "budgets.view"].some((right) => facts.rights.includes(right))
+        ? [
+            {
+              label: "Clients and billing",
+              links: [
+                ...(facts.rights.includes("clients.view")
+                  ? [{ href: "/work-clients", label: "Clients", icon: "building" as const }]
+                  : []),
+                ...(facts.rights.includes("budgets.view")
+                  ? [{ href: "/work-budgets", label: "Budgets", icon: "capacity" as const }]
+                  : []),
+              ],
+            },
+          ]
+        : []),
       { label: "People", links: [{ href: "/work-org", label: "Org chart and archive", icon: "users" }] },
       account(facts),
     ],

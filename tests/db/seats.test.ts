@@ -586,6 +586,7 @@ describe("the scheduled jobs", () => {
       expect(await ask(query, "jobs_run()")).toEqual([]);
       const jobs = await query("select name from app.jobs where last_done_at = now() order by name");
       expect(jobs.map((job) => job.name)).toEqual([
+        "budgets",
         "day_close",
         "estimates",
         "files",

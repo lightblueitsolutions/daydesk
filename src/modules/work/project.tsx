@@ -13,6 +13,8 @@ import { useSaving } from "@/ui/saving";
 import { EmptyState } from "@/ui/states";
 import { TabBar } from "@/ui/tabs";
 import { archiveProject, deleteProject } from "./actions";
+import type { ProjectBudget } from "./billing";
+import { BudgetOnProject } from "./budgets";
 import { ProjectPopup } from "./project-popup";
 import { ExpectedOnProject } from "./expected";
 import { Removable } from "./removable";
@@ -30,9 +32,11 @@ type Props = {
   choices: Choices;
   /** Whether the person's role makes templates. */
   makesTemplates?: boolean;
+  /** For those who may read it. */
+  budget?: ProjectBudget | null;
 };
 
-export function OneProject({ project, board, look, list, choices, makesTemplates }: Props) {
+export function OneProject({ project, board, look, list, choices, makesTemplates, budget }: Props) {
   const router = useRouter();
   const terms = useTerms();
   const tabs = useId();
@@ -48,8 +52,9 @@ export function OneProject({ project, board, look, list, choices, makesTemplates
       <Head project={project} board={board} choices={choices} makesTemplates={makesTemplates} />
       <div className="stack">
         {project.is_archived && <Archived project={project} />}
-        {(project.expected || project.idle_pause) && (
+        {(budget || project.expected || project.idle_pause) && (
           <div className="grid g3">
+            {budget && <BudgetOnProject project={project} about={budget} />}
             {project.expected && <ExpectedOnProject project={project} />}
             {project.idle_pause && (
               <IdlePanel

@@ -449,3 +449,35 @@ describe("a timesheet", () => {
     }
   });
 });
+
+it("a client or a rate that is sent twice at once is added once", async () => {
+  for (const [name, table, typed] of [
+    ["client_save", "clients", { name: "Northwind", currency: "INR" }],
+    ["rate_save", "rates", { level: "role", target: "Packer", amount: "10", currency: "INR", starts_on: "2020-01-01" }],
+  ] as const)
+    await together(async (one, two, waits) => {
+      const id = randomUUID();
+      const send = async (query: Query, base: string) => {
+        const signIn = await signedIn(query, base);
+        return () => as(query, signIn, () => query(`select public.${name}($1, $2, true)`, [id, typed]));
+      };
+      const [first, second] = [await send(two, "super_admin"), await send(one, "admin")];
+      if (table === "rates")
+        for (const query of [one, two])
+          await query(
+            `update public.users set title = 'Packer' where id = (select u.id from public.users u join public.roles r on r.id = u.role_id
+             where u.entity_id = ${demo} and r.base = 'employee' order by u.user_number offset $1 limit 1)`,
+            [query === one ? 0 : 1],
+          );
+      await first();
+      const again = second();
+      await waits();
+      // For the first one to finish, before it looks whether there is one. Not when it is already putting it in.
+      const waiting = `select wait_event from pg_stat_activity where query like '%${name}(%' and wait_event_type = 'Lock'`;
+      expect((await pool.query(waiting)).rows).toEqual([{ wait_event: "advisory" }]);
+      await two("rollback");
+      await two("begin");
+      await again;
+      expect(await one(`select from public.${table} where id = $1`, [id])).toHaveLength(1);
+    });
+});

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getWords } from "@/modules/company/mine";
 import { firstPage } from "@/modules/sign-in/addresses";
-import { getChoices, getProject, getTasks, openWork } from "@/modules/work/data";
+import { getChoices, getProject, getProjectBudget, getTasks, openWork } from "@/modules/work/data";
 import { OneProject } from "@/modules/work/project";
 import { filterOf, projectCode, viewOf, type Look } from "@/modules/work/work";
 import { NotFound } from "@/ui/not-found";
@@ -51,7 +51,7 @@ export default async function ProjectPage({ params, searchParams }: Props) {
 }
 
 async function One({ code, look, makesTemplates }: { code: string; look: Look; makesTemplates: boolean }) {
-  const [project, choices] = await Promise.all([getProject(code), getChoices()]);
+  const [project, choices, budget] = await Promise.all([getProject(code), getChoices(), getProjectBudget(code)]);
   if (!project) return <NotFound home="/work-projects" />;
   const open = (project.boards.find((one) => one.id === look.board) ?? project.boards[0]!).id;
   const list = await getTasks({ ...look, project: project.id, board: open });
@@ -62,6 +62,7 @@ async function One({ code, look, makesTemplates }: { code: string; look: Look; m
       look={look}
       list={list}
       choices={choices}
+      budget={budget}
       makesTemplates={makesTemplates}
     />
   );

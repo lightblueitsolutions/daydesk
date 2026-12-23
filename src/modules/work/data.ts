@@ -19,6 +19,7 @@ import {
   type WorkHome,
   type WorkMenu,
 } from "./work";
+import type { BudgetsPage, ClientsPage, ProjectBudget, RatesPage } from "./billing";
 import type { ChecksPage, Shown } from "./checks";
 import {
   peopleAtOnce,
@@ -124,3 +125,24 @@ export const getSheets = async (asked: { week: string; page: number; size?: numb
 
 export const getReports = async (asked: { day: string; page: number }) =>
   run<ReportsPage>(await asPerson(), "reports_page", { on_day: asked.day, page: asked.page, per_page: onAPage });
+
+export const getClients = async (asked: { page: number; archived: number }) =>
+  run<ClientsPage>(await asPerson(), "clients_page", {
+    page: asked.page,
+    archived_page: asked.archived,
+    per_page: onAPage,
+  });
+
+export const getRates = async (page: number) =>
+  run<RatesPage>(await asPerson(), "rates_page", { page, per_page: onAPage });
+
+/** The budget of one project. Nothing for someone whose role doesn't read it. */
+export const getProjectBudget = async (code: string) =>
+  run<ProjectBudget | null>(await asPerson(), "project_budget", { code });
+
+export const getBudgets = async (asked: { page: number; chosen?: string }) =>
+  run<BudgetsPage>(await asPerson(), "budgets_page", {
+    page: asked.page,
+    chosen: asked.chosen ?? null,
+    per_page: onAPage,
+  });
