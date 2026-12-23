@@ -17,7 +17,8 @@ public sealed record CheckInRequest(
     int SettingsVersion,
     string ProgramVersion,
     DateTimeOffset PcClock,
-    WindowsAccount? Account = null);
+    WindowsAccount? Account = null,
+    DateTimeOffset? UnsentSince = null);
 
 /// <summary>Settings is null when nothing changed, and Commands when there is nothing to do.</summary>
 /// <param name="WakeChannel">Only the site and this PC know the name, so ToString never shows it.</param>
@@ -51,6 +52,7 @@ public sealed record AgentCommand(
     public const string Record = "record";
     public const string CaptureNow = "capture_now";
     public const string LiveStart = "live_start";
+    public const string Uninstall = "uninstall";
 }
 
 /// <summary>A server that carries video between a PC and a browser that can't reach each other. ToString never shows the password.</summary>
@@ -133,6 +135,29 @@ public sealed record LivePicturesReply(bool GoOn, string? Type = null, IReadOnly
 
 public sealed record LivePlace(int Screen, string Picture);
 
+public enum UninstallState
+{
+    CodeSent,
+
+    /// <summary>The User ID is right, but the email couldn't be sent.</summary>
+    NotSent,
+    Refused,
+    TooMany,
+    Approved,
+}
+
+/// <summary>Offline and At only for a try without internet, which the site hears of later.</summary>
+public sealed record UninstallRequest(Guid Id, string Approver, bool? Offline = null, DateTimeOffset? At = null);
+
+public sealed record UninstallCode(Guid Id, string Code);
+
+/// <summary>Id is the approval that this PC has already.</summary>
+public sealed record UninstallReply(UninstallState State, int? TriesLeft = null, int? CodeTriesLeft = null, int? WaitSeconds = null, Guid? Id = null);
+
+public sealed record UninstallDone(Guid Id);
+
+public sealed record UninstallDoneReply(bool Done);
+
 public enum StopReason
 {
     WindowsShutdown,
@@ -172,6 +197,12 @@ public interface IServerConnection
     Task<LiveReply> LiveAnswerAsync(string deviceKey, LiveAnswer answer, CancellationToken cancel);
 
     Task<LivePicturesReply> LivePicturesAsync(string deviceKey, LivePicturesRequest request, CancellationToken cancel);
+
+    Task<UninstallReply> UninstallRequestAsync(string deviceKey, UninstallRequest request, CancellationToken cancel);
+
+    Task<UninstallReply> UninstallCodeAsync(string deviceKey, UninstallCode code, CancellationToken cancel);
+
+    Task<UninstallDoneReply> UninstallDoneAsync(string deviceKey, UninstallDone done, CancellationToken cancel);
 }
 
 /// <summary>What must survive a restart. Save() is called after every change.</summary>
@@ -204,6 +235,12 @@ public interface IAgentStore
 
     /// <summary>A batch already tried once. It keeps its number, so a repeat is saved once.</summary>
     UploadBatch? BatchInFlight { get; set; }
+
+    /// <summary>The removal that was approved, or null.</summary>
+    Guid? Removal { get; set; }
+
+    /// <summary>Tries to remove the program without internet, which the site hasn't heard of yet.</summary>
+    List<UninstallRequest> OfflineTries { get; }
 
     void Save();
 }

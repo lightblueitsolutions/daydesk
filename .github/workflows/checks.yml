@@ -148,6 +148,27 @@ jobs:
           $result = Get-Content "$env:RUNNER_TEMP\trial\m6\result.json" -Raw
           Write-Output $result
           if (($result | ConvertFrom-Json).verdict -ne 'PASS') { exit 1 }
+      - name: What this machine has
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          Get-Service Spooler, WlanSvc, lfsvc -ErrorAction SilentlyContinue | Format-Table Name, Status, StartType
+          Get-Printer | Format-Table Name, DriverName, PortName, PrintProcessor, Datatype
+          Get-PrinterDriver | Format-Table Name, MajorVersion
+          Get-WindowsOptionalFeature -Online | Where-Object FeatureName -Like 'Printing*' | Format-Table FeatureName, State
+          [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime] | Out-Null
+          "Reads text in: $([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | ForEach-Object LanguageTag)"
+          Get-NetConnectionProfile | Format-Table Name, InterfaceAlias, IPv4Connectivity
+          Get-Disk | Format-Table FriendlyName, BusType, Size
+          auditpol /get /subcategory:'Logon'
+          exit 0
+      - name: Removal trial
+        shell: powershell
+        run: |
+          windows/trials/m7-removal-trial.ps1 -Setup "$env:RUNNER_TEMP\setup\DayDeskDeviceManager.exe" -StandIn "$env:RUNNER_TEMP\stand-in\StandInServer.exe" -OutFolder "$env:RUNNER_TEMP\trial\m7"
+          $result = Get-Content "$env:RUNNER_TEMP\trial\m7\result.json" -Raw
+          Write-Output $result
+          if (($result | ConvertFrom-Json).verdict -ne 'PASS') { exit 1 }
       - name: Activity trial
         shell: powershell
         run: |

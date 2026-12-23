@@ -101,14 +101,19 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
     }
 
     /// <summary>The program stops: keep what there is. Nothing is taken in any more.</summary>
-    public void Stop()
+    /// <param name="forGood">No later start will go on with this minute, so it is sent as it is.</param>
+    public void Stop(bool forGood = false)
     {
         lock (_gate)
         {
             Advance();
             Close(Now());
             _front = null;
-            if (_shares.Count > 0)
+            if (forGood)
+            {
+                EndMinute();
+            }
+            else if (_shares.Count > 0)
             {
                 Try(() => outbox.Keep(new OpenMinute(_minute, _shares, Guess)));
                 _shares = [];

@@ -34,6 +34,16 @@ public sealed class ConnectionTests
         await Assert.ThrowsAsync<ServerUnreachableException>(() => server.CheckInAsync("k", CheckIn, CancellationToken.None));
     }
 
+    /// <summary>The site will never take it, so it isn't a try without internet, and it isn't sent again and again.</summary>
+    [Fact]
+    public async Task A_refused_removal_is_an_answer()
+    {
+        using var server = Answering(HttpStatusCode.BadRequest, "{}");
+
+        await Assert.ThrowsAsync<BatchRefusedException>(() => server.UninstallRequestAsync("k", new UninstallRequest(Guid.Empty, ""), CancellationToken.None));
+        await Assert.ThrowsAsync<BatchRefusedException>(() => server.UninstallCodeAsync("k", new UninstallCode(Guid.Empty, ""), CancellationToken.None));
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.OK, PutAnswer.Saved)]
     [InlineData(HttpStatusCode.Forbidden, PutAnswer.Refused)]

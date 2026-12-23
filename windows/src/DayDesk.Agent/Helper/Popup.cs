@@ -10,11 +10,14 @@ internal class Popup : Form
     private const int Side = 12;
     private const int HeadHeight = 38;
     private const int FootHeight = 48;
+    private const int BoxHeight = 30;
+    private const int UnderItsName = 6;
 
     private readonly int _width;
     private readonly int? _tallest;
     private readonly List<Paragraph> _texts = [];
     private readonly List<ConsoleButton> _buttons = [];
+    private readonly HashSet<Control> _away = [];
     private readonly Panel _body = new();
 
     /// <param name="title">Stands in the head, and is the window's name.</param>
@@ -49,7 +52,7 @@ internal class Popup : Form
     protected Label AddText(string text, int before = 8, bool bold = false, Color? colour = null, bool isPoint = false)
     {
         var label = NewLabel(text, bold, colour);
-        _texts.Add(new Paragraph(label, before, bold, isPoint ? NewLabel("•", bold, colour) : null));
+        _texts.Add(new Paragraph(label, before, bold, isPoint ? NewLabel("•", bold, colour) : null, Box: null));
         return label;
     }
 
@@ -69,6 +72,18 @@ internal class Popup : Form
         return label;
     }
 
+    /// <summary>The prototype's field: a small label, and a box of 30 pixels under it.</summary>
+    protected ConsoleBox AddBox(string name, int longest)
+    {
+        var box = new ConsoleBox(Look, name, longest);
+        box.Rescale(Zoom);
+        _body.Controls.Add(box);
+        var label = NewLabel(name, bold: false, Look.InkMuted);
+        label.Font = NameFont();
+        _texts.Add(new Paragraph(label, 12, Bold: false, Point: null, box));
+        return box;
+    }
+
     protected Button AddButton(string text, bool primary, Action pressed)
     {
         var button = new ConsoleButton(Look, primary, Zoom) { Text = text };
@@ -76,6 +91,24 @@ internal class Popup : Form
         _buttons.Add(button);
         Controls.Add(button);
         return button;
+    }
+
+    /// <summary>A box or a button that this window needs only at times. Call Arrange after it.</summary>
+    protected void Show(Control what, bool isWanted)
+    {
+        // Windows Forms says of everything that it isn't visible until the window is.
+        _ = isWanted ? _away.Remove(what) : _away.Add(what);
+        what.Visible = isWanted;
+    }
+
+    /// <summary>A screen reader says this text now.</summary>
+    protected static void Announce(Label text)
+    {
+        if (text.Text.Length > 0 && text.IsHandleCreated)
+        {
+            text.LiveSetting = System.Windows.Forms.Automation.AutomationLiveSetting.Assertive;
+            text.AccessibilityObject.RaiseLiveRegionChanged();
+        }
     }
 
     /// <summary>Puts everything in its place. Call it again after a text changed.</summary>
@@ -102,14 +135,14 @@ internal class Popup : Form
 
         ClientSize = new Size(width, head + height + foot);
         var right = width - Px(Edge + Side);
-        foreach (var button in Enumerable.Reverse(_buttons))
+        foreach (var button in Enumerable.Reverse(_buttons).Where(b => !_away.Contains(b)))
         {
             right -= button.Width;
             button.Location = new Point(right, head + height + ((Px(FootHeight) - button.Height) / 2));
             right -= Px(8);
         }
 
-        AccessibleDescription = string.Join('\n', _texts.Select(t => t.Label.Text));
+        AccessibleDescription = string.Join('\n', _texts.Where(t => t.Label.Text.Length > 0 && !(t.Box is { } box && _away.Contains(box))).Select(t => t.Label.Text));
         ResumeLayout();
         Invalidate();
     }
@@ -120,11 +153,13 @@ internal class Popup : Form
         Zoom = scale;
         foreach (var text in _texts)
         {
-            text.Label.Font = FontOf(text.Bold);
+            text.Label.Font = text.Box is null ? FontOf(text.Bold) : NameFont();
             if (text.Point is { } point)
             {
                 point.Font = text.Label.Font;
             }
+
+            text.Box?.Rescale(scale);
         }
 
         foreach (var button in _buttons)
@@ -192,16 +227,18 @@ internal class Popup : Form
             Math.Max(area.Left, Math.Min(Left, area.Right - Width)), Math.Max(area.Top, Math.Min(Top, area.Bottom - Height)));
     }
 
+    private Font NameFont() => Typeface.SemiBold(12 * Zoom);
+
     private Font FontOf(bool bold) => bold ? Typeface.SemiBold(13 * Zoom) : Typeface.Regular(13 * Zoom);
 
     /// <summary>Answers with the height that the texts take, with the space under them.</summary>
     private int PlaceTexts(int inside)
     {
         var y = 0;
-        foreach (var (label, before, _, point) in _texts)
+        foreach (var (label, before, _, point, box) in _texts)
         {
-            label.Visible = label.Text.Length > 0;
-            if (label.Text.Length == 0)
+            label.Visible = label.Text.Length > 0 && (box is null || !_away.Contains(box));
+            if (label.Text.Length == 0 || (box is not null && _away.Contains(box)))
             {
                 continue;
             }
@@ -214,6 +251,11 @@ internal class Popup : Form
             label.SetBounds(left, y, room, height);
             point?.SetBounds(left - Px(10), y, Px(10), height);
             y += height;
+            if (box is not null)
+            {
+                box.SetBounds(left, y + Px(UnderItsName), room, Px(BoxHeight));
+                y += Px(UnderItsName + BoxHeight);
+            }
         }
 
         return y + Px(Side);
@@ -267,7 +309,7 @@ internal class Popup : Form
         }
     }
 
-    private sealed record Paragraph(Label Label, int Before, bool Bold, Label? Point);
+    private sealed record Paragraph(Label Label, int Before, bool Bold, Label? Point, ConsoleBox? Box);
 }
 
 /// <summary>The prototype's button: square corners, a thin border, and a ring when the keyboard is on it.</summary>

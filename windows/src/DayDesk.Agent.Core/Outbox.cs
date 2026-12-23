@@ -87,6 +87,9 @@ public sealed class Outbox
         }
     }
 
+    /// <summary>When the oldest part that waits began.</summary>
+    public DateTimeOffset? Oldest() => Waiting() is [var first, ..] ? MadeAt(first) : null;
+
     /// <summary>Null for a file that is damaged, or that was made with another key. Throws when Windows doesn't let it be opened now.</summary>
     public ActivityPart? Read(string name) => Read<ActivityPart>(name, Finished);
 
@@ -110,9 +113,7 @@ public sealed class Outbox
             {
                 foreach (var name in Files(ending))
                 {
-                    if (!DateTimeOffset.TryParseExact(
-                            name.Split('-')[0], TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var made)
-                        || now - made > KeptFor)
+                    if (MadeAt(name) is not { } made || now - made > KeptFor)
                     {
                         Quietly(() => File.Delete(PathOf(name, ending)));
                     }
@@ -176,6 +177,9 @@ public sealed class Outbox
             return minute;
         }
     }
+
+    private static DateTimeOffset? MadeAt(string name) =>
+        DateTimeOffset.TryParseExact(name.Split('-')[0], TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var made) ? made : null;
 
     private static string Dated(DateTimeOffset at, string id) => at.UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture) + "-" + id;
 

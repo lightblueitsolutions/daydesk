@@ -159,7 +159,7 @@ internal sealed class LiveStandIn(int port)
         return await Task.WhenAny(answer, Task.Delay(BrowserWaits)) == answer ? (await answer).ToJsonString() : """{"refused":"nothing"}""";
     }
 
-    private Task WakeAsync() => _line is { State: WebSocketState.Open } line
+    public Task WakeAsync() => _line is { State: WebSocketState.Open } line
         ? SayAsync(line, new JsonObject
         {
             ["topic"] = $"realtime:{Channel}",

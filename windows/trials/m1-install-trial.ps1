@@ -105,17 +105,18 @@ catch {
 finally {
     # A problem while removing must still end in a written result.
     $ErrorActionPreference = 'Continue'
-    # Remove it the way a person would: with the command from the installed-programs list.
     if (-not $started) { }
     elseif (Test-Path $listKey) {
+        # Without an approval nobody can, not even an administrator.
         $remove = Start-Process "$programFolder\DayDeskDeviceManager.exe" -ArgumentList 'uninstall', '--quiet' -PassThru -Wait
-        $results.uninstallExitCode = $remove.ExitCode
+        $results.refusesWithoutApproval = $remove.ExitCode -eq 1 -and (Test-Path $listKey) -and (Get-Service $service).Status -eq 'Running'
+        Invoke-RestMethod 'http://localhost:5080/stand-in/approve' -Method Post -Body '' | Out-Null
     }
     elseif (Test-Path $dataFolder) {
         Start-Process $Setup -ArgumentList 'uninstall', '--quiet' -Wait
     }
     if ($started) {
-        $results.secondsUntilRemoved = Wait-For { -not (Test-Path $listKey) -and -not (Test-Path $programFolder) } 30
+        $results.secondsUntilRemoved = Wait-For { -not (Test-Path $listKey) -and -not (Test-Path $programFolder) } 120
         # The uninstall helper goes at the next Windows start. The trial removes it now.
         Remove-UninstallHelper
     }
@@ -141,7 +142,8 @@ finally {
         if (@($results.minutesEventsAreBehindPc | Where-Object { $_ -ne 12 }).Count -or -not $results.minutesEventsAreBehindPc) { 'server time on events' }
         if (-not $results.keepsRunningWhenOpened) { 'keeps running when opened' }
         if ($results.installOverExitCode -ne 0 -or -not $results.runsAfterInstallOver -or -not $results.joinedOnce -or $results.tamperAfterInstallOver -ne 2) { 'install over an existing version' }
-        if ($results.uninstallExitCode -ne 0 -or $results.leftBehind.Count) { 'clean removal' }
+        if (-not $results.refusesWithoutApproval) { 'no removal without an approval' }
+        if ($results.leftBehind.Count) { 'clean removal' }
     )
     $results.failed = $failed
     $results.verdict = if ($failed.Count) { 'FAIL' } else { 'PASS' }

@@ -18,8 +18,8 @@ function Get-Messages([string] $Address) {
     if (-not (Test-Path $log)) { return @() }
     return @(Get-Content $log -Encoding UTF8 | ConvertFrom-Json | Where-Object { $_.allowed -and $_.path -eq "/api/device/$Address" })
 }
-function Start-StandIn([string] $Program, [string] $Answers) {
-    Remove-Item $log -ErrorAction SilentlyContinue
+function Start-StandIn([string] $Program, [string] $Answers, [switch] $KeepLog) {
+    if (-not $KeepLog) { Remove-Item $log -ErrorAction SilentlyContinue }
     $script:server = Start-Process $Program -ArgumentList '5080', "`"$log`"", '0', "`"$Answers`"" -PassThru -WindowStyle Hidden
     if ($null -eq (Wait-For { try { $c = New-Object Net.Sockets.TcpClient('localhost', 5080); $c.Dispose(); $true } catch { $false } } 20)) {
         throw 'The stand-in server did not start.'
@@ -47,11 +47,10 @@ function Save-Screen([string] $Name) {
     $picture.Save((Join-Path $OutFolder $Name))
     $canvas.Dispose(); $picture.Dispose()
 }
+# The stand-in server approves, as someone at the company does on the site. Then the program removes itself.
 function Remove-Program {
-    if (Test-Path $listKey) {
-        Start-Process "$programFolder\DayDeskDeviceManager.exe" -ArgumentList 'uninstall', '--quiet' -Wait
-    }
-    Wait-For { -not (Test-Path $listKey) -and -not (Test-Path $programFolder) } 30 | Out-Null
+    if (Test-Path $listKey) { Invoke-RestMethod 'http://localhost:5080/stand-in/approve' -Method Post -Body '' | Out-Null }
+    Wait-For { -not (Test-Path $listKey) -and -not (Test-Path $programFolder) } 120 | Out-Null
     Wait-For {
         Get-ChildItem $env:ProgramFiles -Filter 'DayDesk-uninstall-*' -Directory | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
         @(Get-ChildItem $env:ProgramFiles -Filter 'DayDesk-uninstall-*' -Directory).Count -eq 0

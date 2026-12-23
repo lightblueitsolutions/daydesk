@@ -28,24 +28,65 @@ public sealed class AgentLoop(
     private const int MostMinutes = 1500;
     private const int MostApps = 1000;
     private const int MostParts = 60;
+    private const int MostOfflineTriesAnHour = 5;
+    private const int MostOfflineTriesKept = 50;
+    private static readonly TimeSpan OldEnoughToTell = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan WindowIsThere = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan HelperEventsEvery = TimeSpan.FromMinutes(10);
 
     private TimeSpan _nextRetry = FirstRetry;
     private TimeSpan _nextUploadRetry = FirstRetry;
     private long? _uploadFailedAt;
     private TimeSpan _uploadWait;
+    private bool _isBusy;
+
+    // Said by another part of the program while a round may be going on.
+    private volatile bool _isHurried;
     private bool _sendOneByOne;
     private string? _hardwareSent;
     private bool _settingsAsked;
     private long? _helperEventAt;
+    private long? _awaitedAt;
+
+    /// <summary>Those that the site has heard of count too, until their hour is over.</summary>
+    private readonly List<long> _offlineTriesAt = [];
 
     // The heartbeat, Windows' own messages and the helpers all touch the store.
     private readonly Lock _gate = new();
 
     public ServerClock Clock { get; } = new(time, store.ClockOffset);
 
-    /// <summary>False until the server's settings say otherwise: an Unassigned PC records nothing.</summary>
-    public bool MayRecord => !store.KeyRefused && store.Settings is { Record: true };
+    /// <summary>False until the server's settings say otherwise: an Unassigned PC records nothing. Nor does one that leaves.</summary>
+    public bool MayRecord => !store.KeyRefused && store.Removal is null && store.Settings is { Record: true };
+
+    /// <summary>The removal that was approved, or null.</summary>
+    public Guid? Removal => store.Removal;
+
+    /// <summary>Null while the PC belongs to no company.</summary>
+    public string? KeyInUse => store.KeyRefused ? null : store.DeviceKey;
+
+    /// <summary>When the oldest picture or clip was taken that still waits.</summary>
+    public Func<DateTimeOffset?>? OldestPicture { get; set; }
+
+    /// <summary>
+    /// Whether nothing waits here any more that the site would take. Pictures and clips have their own sender.
+    /// While the time is a guess, nobody can say so.
+    /// </summary>
+    public bool HasSentAll
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return Clock.Base.IsSure && store.BatchInFlight is null && store.WaitingEvents.Count + store.OfflineTries.Count == 0
+                    && !store.WaitingNotices.Exists(n => store.AccountsNamed.Contains(n.Account))
+                    && (outbox is null || !outbox.Waiting().Any(name => MayGo(outbox, name)));
+            }
+        }
+    }
+
+    /// <summary>Forgets that an upload failed, and tries at the next round. A busy site is still left alone.</summary>
+    public void Hurry() => _isHurried = true;
 
     public Asked Asked { get; private set; } = Asked.Nothing;
 
@@ -152,6 +193,66 @@ public sealed class AgentLoop(
         }
     }
 
+    /// <summary>It was approved. From now on nothing is recorded, also after a restart.</summary>
+    public void Leave(Guid removal)
+    {
+        lock (_gate)
+        {
+            if (store.Removal is null)
+            {
+                store.Removal = removal;
+                Save();
+            }
+        }
+    }
+
+    /// <summary>A window waits for an approval that may also be given on the site. Said each time that the window asks.</summary>
+    public void AwaitApproval() => _awaitedAt = time.GetTimestamp();
+
+    /// <summary>
+    /// Counts a try that the site can't hear of now, and keeps it for the site, also the one that was too many. Null when there were too many in this hour, otherwise
+    /// how many are left.
+    /// </summary>
+    public int? NoteOfflineTry(string approver)
+    {
+        lock (_gate)
+        {
+            var now = Clock.ServerNow();
+            var hour = TimeSpan.FromHours(1);
+            _offlineTriesAt.RemoveAll(at => time.GetElapsedTime(at) >= hour);
+            var before = Math.Max(_offlineTriesAt.Count, store.OfflineTries.Count(t => (now - t.At)?.Duration() < hour));
+            if (store.OfflineTries.Count < MostOfflineTriesKept)
+            {
+                store.OfflineTries.Add(new UninstallRequest(Guid.NewGuid(), approver, Offline: true, At: now));
+                Save();
+            }
+
+            if (before >= MostOfflineTriesAnHour)
+            {
+                return null;
+            }
+
+            _offlineTriesAt.Add(time.GetTimestamp());
+            return MostOfflineTriesAnHour - before - 1;
+        }
+    }
+
+    /// <summary>The site doesn't know the key any more, so this PC belongs to no company.</summary>
+    public void KeyWasRefused()
+    {
+        lock (_gate)
+        {
+            store.KeyRefused = true;
+            store.Save();
+        }
+
+        Asked = Asked.Nothing;
+        Wake = null;
+
+        // What it kept for the company goes away.
+        outbox?.Clear();
+    }
+
     /// <summary>
     /// Call once when the program starts. If it was running and never stopped properly while
     /// Windows stayed on, someone ended it. After a power cut Windows has started anew, so
@@ -204,6 +305,8 @@ public sealed class AgentLoop(
         store.AccountsNamed.Clear();
         store.WaitingNotices.Clear();
         store.BatchInFlight = null;
+        store.Removal = null;
+        store.OfflineTries.Clear();
     }
 
     /// <summary>Does one round and says how long to wait before the next.</summary>
@@ -218,7 +321,7 @@ public sealed class AgentLoop(
 
             // The first settings after a set-up allow the account to be named, so it is named at once.
             return !allSent || accountTold != AccountToName() ? Soon
-                : Asked.Commands.Any(c => c.Name == AgentCommand.LiveStart) ? CheckInWhileWatched
+                : Asked.Commands.Any(c => c.Name == AgentCommand.LiveStart) || IsAwaited ? CheckInWhileWatched
                 : CheckInEvery;
         }
         catch (ServerUnreachableException)
@@ -229,17 +332,7 @@ public sealed class AgentLoop(
         }
         catch (DeviceKeyRefusedException)
         {
-            lock (_gate)
-            {
-                store.KeyRefused = true;
-                store.Save();
-            }
-
-            Asked = Asked.Nothing;
-            Wake = null;
-
-            // The PC belongs to no company now, so what it kept for one goes away.
-            outbox?.Clear();
+            KeyWasRefused();
             return RefusedRetry;
         }
         catch (ServerRefusedException)
@@ -275,7 +368,7 @@ public sealed class AgentLoop(
 
         // Asked for once after each start: a new version of the program may read more in them than the one that kept them.
         var known = _settingsAsked ? store.Settings?.Version ?? 0 : 0;
-        var request = new CheckInRequest(known, facts.ProgramVersion, time.GetUtcNow(), account);
+        var request = new CheckInRequest(known, facts.ProgramVersion, time.GetUtcNow(), account, OldestUnsent());
         var asked = time.GetTimestamp();
         var reply = await server.CheckInAsync(key, request, cancel).ConfigureAwait(false);
         LearnTime(reply.ServerTime, time.GetElapsedTime(asked));
@@ -288,6 +381,12 @@ public sealed class AgentLoop(
 
             // After the settings, so that nobody carries a command out by older ones.
             Asked = new Asked(reply.Commands ?? [], account, asked);
+            if (Asked.Commands.FirstOrDefault(c => c.Name == AgentCommand.Uninstall) is { } approved)
+            {
+                store.Removal ??= approved.Id;
+                store.Save();
+            }
+
             var wake = WakeChannel.From(reply.WakeAddress, reply.WakeChannel);
             Wake = wake == Wake ? Wake : wake;
             if (reply.Settings is not null || refused)
@@ -305,8 +404,40 @@ public sealed class AgentLoop(
         return account;
     }
 
+    private bool IsAwaited => _awaitedAt is { } at && time.GetElapsedTime(at) < WindowIsThere;
+
+    /// <summary>Said only when it is old enough to mean something, and when the time is known.</summary>
+    private DateTimeOffset? OldestUnsent()
+    {
+        lock (_gate)
+        {
+            if (!Clock.Base.IsSure)
+            {
+                return null;
+            }
+
+            var oldest = store.WaitingEvents.Select(e => (DateTimeOffset?)e.At).Concat(store.WaitingNotices.Select(n => (DateTimeOffset?)n.At))
+                .Concat(store.OfflineTries.Select(t => t.At))
+                .Append(outbox?.Oldest()).Append(OldestPicture?.Invoke()).Min();
+            return Clock.ServerNow() - oldest > OldEnoughToTell ? oldest : null;
+        }
+    }
+
     private WindowsAccount? AccountToName() =>
         AccountInUse is { } account && store.Settings is { } settings && settings.MayName(account) ? account : null;
+
+    /// <summary>For what is also true without a save. The next one keeps it.</summary>
+    private void Save()
+    {
+        try
+        {
+            store.Save();
+        }
+        catch (IOException)
+        {
+            // A full disk.
+        }
+    }
 
     private static TimeSpan Longer(TimeSpan wait) => wait * 2 < LongestRetry ? wait * 2 : LongestRetry;
 
@@ -337,6 +468,12 @@ public sealed class AgentLoop(
                     var waiting = store.WaitingNotices[i];
                     store.WaitingNotices[i] = waiting.At >= guessedStart ? waiting with { At = waiting.At + by } : waiting;
                 }
+
+                for (var i = 0; i < store.OfflineTries.Count; i++)
+                {
+                    var waiting = store.OfflineTries[i];
+                    store.OfflineTries[i] = waiting.At >= guessedStart ? waiting with { At = waiting.At + by } : waiting;
+                }
             }
 
             if (wrongBy is not null || (Clock.Offset - store.ClockOffset).Duration() > TimeSpan.FromSeconds(2))
@@ -353,6 +490,12 @@ public sealed class AgentLoop(
     /// </summary>
     private async Task<bool> UploadAsync(string key, CancellationToken cancel)
     {
+        if (_isHurried)
+        {
+            _isHurried = false;
+            _uploadFailedAt = _isBusy ? _uploadFailedAt : null;
+        }
+
         // Counted from Windows' own running time: the clock can be put right in between.
         if (_uploadFailedAt is { } failedAt && time.GetElapsedTime(failedAt) < _uploadWait)
         {
@@ -363,6 +506,9 @@ public sealed class AgentLoop(
         {
             await SendWaitingAsync(key, cancel).ConfigureAwait(false);
             var allSent = await SendActivityAsync(key, cancel).ConfigureAwait(false);
+
+            // Last: whoever tries again and again must not hold up anything else.
+            await SendOfflineTriesAsync(key, cancel).ConfigureAwait(false);
             _nextUploadRetry = FirstRetry;
             _uploadFailedAt = null;
             return allSent;
@@ -370,9 +516,32 @@ public sealed class AgentLoop(
         catch (ServerUnreachableException problem)
         {
             _uploadFailedAt = time.GetTimestamp();
-            _uploadWait = problem is ServerBusyException ? BusyWait : _nextUploadRetry;
+            _isBusy = problem is ServerBusyException;
+            _uploadWait = _isBusy ? BusyWait : _nextUploadRetry;
             _nextUploadRetry = Longer(_nextUploadRetry);
             return true;
+        }
+    }
+
+    /// <summary>The site refuses them, as the program did, and tells the company.</summary>
+    private async Task SendOfflineTriesAsync(string key, CancellationToken cancel)
+    {
+        while (store.OfflineTries is [var first, ..])
+        {
+            try
+            {
+                await server.UninstallRequestAsync(key, first, cancel).ConfigureAwait(false);
+            }
+            catch (BatchRefusedException)
+            {
+                // The site will never take it, and it must not hold up everything after it.
+            }
+
+            lock (_gate)
+            {
+                store.OfflineTries.Remove(first);
+                store.Save();
+            }
         }
     }
 
@@ -462,6 +631,19 @@ public sealed class AgentLoop(
         }
 
         return (names, new ActivityPart(minutes, apps));
+    }
+
+    /// <summary>One that Windows doesn't open now may go later.</summary>
+    private bool MayGo(Outbox from, string name)
+    {
+        try
+        {
+            return from.Read(name) is { } part && MayBeNamed(part);
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
     }
 
     /// <summary>The site refuses what comes from an account that no check-in has named yet, so it waits here.</summary>

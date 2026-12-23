@@ -20,13 +20,27 @@ public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProv
     private TimeSpan _nextRetry = FirstRetry;
     private long _failedAt;
     private TimeSpan _wait;
+    private bool _isBusy;
+
+    // Said by another part of the program while a round may be going on.
+    private volatile bool _isHurried;
 
     /// <summary>What the site would never accept, for the program's own log.</summary>
     public int Refused { get; private set; }
 
+    /// <summary>Forgets what went wrong before and tries at the next round. A busy site is still left alone.</summary>
+    public void Hurry() => _isHurried = true;
+
     /// <summary>Sends what waits, and says how long to wait before the next round.</summary>
     public async Task<TimeSpan> RunOnceAsync(CancellationToken cancel)
     {
+        if (_isHurried)
+        {
+            _isHurried = false;
+            _aside.Clear();
+            _wait = _isBusy ? _wait : TimeSpan.Zero;
+        }
+
         // A new picture is no reason to ask a busy site again.
         if (_wait - time.GetElapsedTime(_failedAt) is { Ticks: > 0 } left)
         {
@@ -70,7 +84,9 @@ public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProv
         }
         catch (ServerBusyException)
         {
-            return Later(BusyWait);
+            var wait = Later(BusyWait);
+            _isBusy = true;
+            return wait;
         }
         catch (ServerUnreachableException)
         {
@@ -84,6 +100,7 @@ public sealed class MediaSender(IServerConnection server, MediaBox box, TimeProv
 
         TimeSpan Later(TimeSpan wait)
         {
+            _isBusy = false;
             _failedAt = time.GetTimestamp();
             return _wait = wait;
         }

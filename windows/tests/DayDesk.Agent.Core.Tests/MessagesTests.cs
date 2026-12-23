@@ -70,6 +70,24 @@ public sealed class MessagesTests
         Assert.False(Read<AgentCommand>("live", "picturesCommand", Captured).Video);
     }
 
+    [Fact]
+    public void A_removal_is_asked_for_and_ended_as_the_site_reads_it()
+    {
+        AssertWritten<UninstallRequest>("uninstallRequest", Captured);
+        AssertWritten<UninstallCode>("uninstallCode", Captured);
+        AssertWritten<UninstallDone>("uninstallDone", Captured);
+        var offline = Captured["uninstallRequest"]!["requestAboutAnOfflineTry"]!;
+        Assert.True(JsonNode.DeepEquals(offline, JsonSerializer.SerializeToNode(offline.Deserialize<UninstallRequest>(Wire.Json), Wire.Json)));
+
+        Assert.Equal(new UninstallReply(UninstallState.CodeSent, 4), Read<UninstallReply>("uninstallRequest", "replyWhenACodeWasSent", Captured));
+        Assert.Equal(new UninstallReply(UninstallState.Refused, 3), Read<UninstallReply>("uninstallRequest", "replyWhenRefused", Captured));
+        Assert.Equal(new UninstallReply(UninstallState.TooMany, WaitSeconds: 3600), Read<UninstallReply>("uninstallRequest", "replyWhenTooMany", Captured));
+        Assert.Equal(UninstallState.Approved, Read<UninstallReply>("uninstallRequest", "replyWhenApprovedAlready", Captured).State);
+        Assert.Equal(new UninstallReply(UninstallState.Refused, 3, 2), Read<UninstallReply>("uninstallCode", "replyWhenWrong", Captured));
+        Assert.Equal(AgentCommand.Uninstall, Read<AgentCommand>("uninstall", "command", Captured).Name);
+        Assert.True(Read<UninstallDoneReply>("uninstallDone", "reply", Captured).Done);
+    }
+
     /// <summary>The password works for the relay for 10 minutes, so it must not reach a log.</summary>
     [Fact]
     public void The_password_for_the_relay_is_read_and_never_written_out()

@@ -17,12 +17,24 @@ internal static partial class Program
         var action = args.Length > 0 && !args[0].StartsWith('-') ? args[0] : "install";
         try
         {
-            if (action is "uninstall" || (action is "install" && !Installer.IsInstalledCopy))
+            if (action is "uninstall" && !quiet && Installer.NeedsApproval)
             {
-                if (!Environment.IsPrivilegedProcess)
+                switch (UninstallWindow.Ask(() => !Installer.IsThere))
                 {
-                    return RunAsAdministrator(args);
+                    case UninstallEnd.Removed:
+                        Tell(RemovalWords.Removed);
+                        return 0;
+                    case UninstallEnd.Closed:
+                        return 0;
+                    case null:
+                        Tell(RemovalWords.NotRunning);
+                        return 1;
                 }
+            }
+
+            if ((action is "uninstall" || (action is "install" && !Installer.IsInstalledCopy)) && !Environment.IsPrivilegedProcess)
+            {
+                return RunAsAdministrator(args);
             }
 
             Tell(Run(action, args));
@@ -56,8 +68,11 @@ internal static partial class Program
                 HelperApp.Run(args[1]);
                 return null;
             case "uninstall":
-                Installer.Uninstall();
-                return "DayDesk Device Manager has been removed from this PC.";
+                Installer.UninstallWithoutApproval();
+                return RemovalWords.Removed;
+            case "uninstall-approved":
+                Installer.FinishApproved();
+                return null;
             case "uninstall-finish":
                 Installer.FinishUninstall(int.Parse(args[1], CultureInfo.InvariantCulture));
                 return null;
