@@ -59,8 +59,10 @@ const accountsOf = (query: Query, pc: string) =>
   );
 const audits = (query: Query, action: string) =>
   query(
-    "select actor_name, target_id, detail, before_after -> 'after' as now from public.audit_log where action = $1",
-    [action],
+    // Only this customer's lines: tests that commit leave Demo Exports' own behind, whichever file runs first.
+    `select actor_name, target_id, detail, before_after -> 'after' as now from public.audit_log
+     where action = $1 and entity_id = (select id from public.entities where org_id = $2)`,
+    [action, orgA],
   );
 
 describe("setting up a PC", () => {
