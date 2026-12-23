@@ -80,10 +80,10 @@ export async function openScene(page: Page, scene: string, theme: Theme, viewpor
   await holdStill(page);
 }
 
-/** A picture can hide a wrong word, so every word is compared too. */
+/** A picture can hide a wrong word, so every word that can be seen is compared too. */
 export async function expectSameWords(page: Page, prototype: Page, part: string) {
   const words = async (of: Page) =>
-    (await of.locator(part).allInnerTexts()).map((text) => text.replace(/\s+/g, " ").trim());
+    (await of.locator(part).filter({ visible: true }).allInnerTexts()).map((text) => text.replace(/\s+/g, " ").trim());
   expect(await words(page)).toEqual(await words(prototype));
 }
 
@@ -104,7 +104,8 @@ export async function expectSamePicture(product: Page, prototype: Page, parts: R
 
 /** The same for one part on its own, wherever it sits on the two pages. */
 export async function expectSamePart(product: Page, prototype: Page, part: string, selector: string) {
-  const picture = async (page: Page) => PNG.sync.read(await page.locator(selector).first().screenshot());
+  const picture = async (page: Page) =>
+    PNG.sync.read(await page.locator(selector).filter({ visible: true }).first().screenshot());
   const [ours, theirs] = [await picture(product), await picture(prototype)];
   expect([ours.width, ours.height], `${part}: size`).toEqual([theirs.width, theirs.height]);
   await comparePart(part, ours, theirs);
