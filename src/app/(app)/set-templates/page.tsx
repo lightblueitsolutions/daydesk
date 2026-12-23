@@ -4,7 +4,7 @@ import { getWords } from "@/modules/company/mine";
 import { deliveriesOnAPage, getDeliveries, getMessages } from "@/modules/messages/data";
 import { Channels, DeliveryLog, MessageList, TemplateTabs } from "@/modules/messages/list";
 import { pushIsSetUp } from "@/modules/messages/push";
-import { templateTabs } from "@/modules/messages/wording";
+import { aboutTemplates, templateTabs } from "@/modules/messages/wording";
 import { openSettings } from "@/modules/settings/server";
 import { getChoices, getTemplates, openWork } from "@/modules/work/data";
 import { TemplateList } from "@/modules/work/templates";
@@ -19,7 +19,7 @@ export default async function TemplateMasterPage({ searchParams }: PageProps<"/s
   const wanted = templateTabs.find((tab) => tab === asked.tab) ?? "messages";
   const tab = wanted === "templates" && !hasWork ? "messages" : wanted;
   const page = pageOf(asked.page);
-  const [messages, templates, choices, deliveries, { task, project }] = await Promise.all([
+  const [messages, templates, choices, deliveries, words] = await Promise.all([
     getMessages(),
     hasWork ? getTemplates() : undefined,
     hasWork && tab === "templates" ? getChoices() : undefined,
@@ -28,10 +28,7 @@ export default async function TemplateMasterPage({ searchParams }: PageProps<"/s
   ]);
   return (
     <>
-      <PageHead
-        title="Template Master"
-        description={`Every message DayDesk sends, by event. Each event has one template per channel, with placeholders, a preview and reset to default.${hasWork ? ` ${task.One} and ${project.one} templates are here too.` : ""}`}
-      />
+      <PageHead title="Template Master" description={aboutTemplates(words, !!hasWork)} />
       <TemplateTabs open={tab} events={messages.events.length} templates={templates?.templates.length}>
         {tab === "messages" && <MessageList page={messages} />}
         {tab === "channels" && (

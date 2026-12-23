@@ -111,6 +111,7 @@ export function MessageList({ page }: { page: MessagesPage }) {
           columns={[
             {
               head: "Event",
+              wrap: true,
               cell: ({ name, key }) => (
                 <>
                   <b>{name}</b>
@@ -259,7 +260,7 @@ export function Channels({ page, ready }: { page: MessagesPage; ready: Record<Ch
 
 function ChannelRow(props: { name: string; detail: string; events: number; status?: ReactNode; children: ReactNode }) {
   return (
-    <div className="setrow" style={{ padding: "12px 16px" }}>
+    <div className="setrow" style={{ padding: "12px 16px", borderBottom: "1px solid var(--line)" }}>
       <div className="sp">
         <b>{props.name}</b>
         <div className="small muted">{props.detail}</div>

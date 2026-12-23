@@ -527,3 +527,21 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M14 | When a PC becomes the employee's own, the names in its old failed sign-ins go, but for the work account's | AD-13: other accounts are never named | Keeping them |
 | 2026-12-23 | M14 | Network shows up to 10,000 entries, PC by PC | With 1,000 the last PCs of a big company would never show | The newest 1,000, as in the other logs |
 | 2026-12-23 | M14 | The monitoring notice always names what is copied and about where a PC is, also while those switches are off | Switching one on must not record anyone in a way that they weren't told of | A new notice each time a switch changes |
+| 2026-12-23 | M15 | Everything DayDesk sends waits in one queue and is tried a second time after 10 minutes. A code that someone waits for is sent at once, with an immediate second try | A failed message never stops what caused it | Sending from each page |
+| 2026-12-23 | M15 | Invitations, codes, payment reminders and security messages can't be switched off by email. The one about 3 wrong passwords follows its own switch under Security | Nobody may lock people out or hide a warning by a switch | Only the three that the prototype locks |
+| 2026-12-23 | M15 | Codes, invitations, the daily emails and a few security messages have an email only, without a push or SMS card | They are of no use anywhere else, and a code on a locked screen is unsafe | Three cards for each |
+| 2026-12-23 | M15 | The emails of a handover, of a changed address and of a new customer's first invitation keep DayDesk's own words | They are about who controls the account | Letting a company reword them |
+| 2026-12-23 | M15 | The log says "Sent", not "Delivered", and has no "Bounced" | The email service only says that it took the message | The prototype's words |
+| 2026-12-23 | M15 | An address that ends in .example gets nothing, and the log says so | Demo Exports' people are made up | Failing each time |
+| 2026-12-23 | M15 | With SMS switched on, the log shows each one as waiting and why | There is no provider yet | Hiding the channel |
+| 2026-12-23 | M15 | The list says "Changed" for a company's own words | 03-screens.md 10.3 | "Edited", as in the prototype |
+| 2026-12-23 | M15 | "From rules" and the note about it come with the rules (M17) | No rule can send anything yet | An empty filter |
+| 2026-12-23 | M15 | A channel that is off isn't greyed out, and a link inside a sentence is underlined | Words must stay easy to read for everyone, and nothing may be told by colour alone | As the prototype |
+| 2026-12-23 | M15 | A browser gets messages while its sign-in is open, and again after the same person signs in there. Someone else who signs in takes the browser over | A shared browser must not show one person's messages to another | Until it is switched off |
+| 2026-12-23 | M15 | One browser counts once for monitor and work, by a mark in a cookie of its own | The same message would come twice | A switch for each site |
+| 2026-12-23 | M15 | Messages that an open page showed by itself are gone. The browser's own messages take their place | They come once, also with DayDesk closed | Both |
+| 2026-12-23 | M15 | On an iPhone the row says to add DayDesk to the Home Screen first. The site has a small manifest and an icon for that | Apple allows messages only then | Saying that it doesn't work |
+| 2026-12-23 | M15 | Alerts for the daily digest are in the bell at once and in one email at 18:00, the daily summary comes at 08:00 and "due tomorrow" from 09:00, each by the reader's own home | 03-screens.md section 16 | One time for the whole company |
+| 2026-12-23 | M15 | Someone without a reporting manager: the Admins see the alert in the bell only. Nobody is told about themselves | Somebody has to know, without an email for each | Telling nobody |
+| 2026-12-23 | M15 | Once 80% of the day's emails are used, only codes, invitations and security messages still leave. The limit is a platform setting | The email account has a daily limit | Failing at the limit |
+| 2026-12-23 | M15 | Phones show a cell of two lines at its full height, and the way back is 44 px high | They overlapped, and 03-screens.md section 11 asks for 44 px | Leaving it |

@@ -204,10 +204,17 @@ describe("a message for an address outside the company", () => {
   it("is an email in the company's name, unless that event is off", async () => {
     await start(async (query, a) => {
       const send = () =>
-        query("select app.send_outside($1, 'Auditor@Example.com', 'report_ready', '{\"name\": \"Hours\"}', '/x')", [a.id]);
+        query("select app.send_outside($1, 'Auditor@Example.com', 'report_ready', '{\"name\": \"Hours\"}', '/x')", [
+          a.id,
+        ]);
       await send();
       const [email] = await take(query);
-      expect(email).toMatchObject({ email: "auditor@example.com", name: null, company: "Customer A", message: "report.scheduled" });
+      expect(email).toMatchObject({
+        email: "auditor@example.com",
+        name: null,
+        company: "Customer A",
+        message: "report.scheduled",
+      });
       await done(query, email!.id);
       expect(await query("select sent_to, result from public.message_log where entity_id = $1", [a.id])).toEqual([
         { sent_to: "auditor@example.com", result: "sent" },
@@ -375,7 +382,11 @@ describe("channels", () => {
       await assign(query, a);
       await query("update public.users set mobile = '+919800000001' where id = $1", [a.people.employee.id]);
       await assign(query, a);
-      await asked(query, a.people.admin, ...save("task.assigned", { sms: { body: "New: {{task_name}}", dlt_id: "11" } }));
+      await asked(
+        query,
+        a.people.admin,
+        ...save("task.assigned", { sms: { body: "New: {{task_name}}", dlt_id: "11" } }),
+      );
       await assign(query, a);
       const reasons = (await log(query, a)).map(({ channel, result, reason }) => [channel, result, reason]);
       expect(reasons).toHaveLength(3);
@@ -628,7 +639,9 @@ describe("the daily limit of the email service", () => {
       await query("select app.email_super_admins($1, 'seats_approved', '{}')", [a.id]);
       expect((await take(query)).map(({ message }) => message)).toEqual(["seat.request_decided"]);
       expect(
-        await query("select distinct next_at = (app.today() + 1)::timestamp at time zone 'Asia/Kolkata' as tomorrow from app.outbox where event = 'alert_raised'"),
+        await query(
+          "select distinct next_at = (app.today() + 1)::timestamp at time zone 'Asia/Kolkata' as tomorrow from app.outbox where event = 'alert_raised'",
+        ),
       ).toEqual([{ tomorrow: true }]);
       expect(await bell(query, a.people.admin)).toEqual(["alert_raised"]);
 
@@ -651,8 +664,7 @@ describe("the delivery log", () => {
   it("shows the last 7 days to who may change messages, with names", async () => {
     await start(async (query, a, b) => {
       for (const one of [a, b]) await assign(query, one);
-      const page = () =>
-        asked<{ found: number; rows: Row[] }>(query, a.people.admin, "public.deliveries_page(1)");
+      const page = () => asked<{ found: number; rows: Row[] }>(query, a.people.admin, "public.deliveries_page(1)");
       expect(await page()).toMatchObject({
         found: 1,
         rows: [{ event: "task.assigned", channel: "push", to: "employee Test", result: "not_allowed" }],

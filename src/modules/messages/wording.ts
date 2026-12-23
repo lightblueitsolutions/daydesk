@@ -1,3 +1,4 @@
+import type { Words } from "@/modules/words/words";
 import { channels, type Channel, type MessageEvent, type Wording } from "./events";
 
 const placeholder = /\{\{([^{}]*)\}\}/g;
@@ -69,3 +70,6 @@ export function reasonWords(reason: string | null, channel: Channel) {
 export const templatesBack = { href: "/set-templates", label: "Template Master" };
 export const templateTabs = ["messages", "channels", "templates", "log"] as const;
 export type TemplateTab = (typeof templateTabs)[number];
+
+export const aboutTemplates = ({ task, project }: Words, hasWork: boolean) =>
+  `Every message DayDesk sends, by event. Each event has one template per channel, with placeholders, a preview and reset to default.${hasWork ? ` ${task.One} and ${project.one} templates are here too.` : ""}`;

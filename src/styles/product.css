@@ -344,6 +344,17 @@ button.cb:disabled {
     margin-bottom: 0;
   }
 
+  .page-head .back {
+    min-height: 44px;
+    margin-bottom: 0;
+  }
+
+  /* A cell with two lines pushes the next one down. */
+  table.t td {
+    height: auto;
+    min-height: var(--row);
+  }
+
   /* The buttons of a line stand under its words. */
   .li:has(> .ic + .bd + .row.nw) {
     flex-wrap: wrap;
