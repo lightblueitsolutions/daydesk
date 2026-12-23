@@ -56,12 +56,7 @@ jobs:
           $file = Get-Item "$setup/DayDeskDeviceManager.exe"
           if ($file.VersionInfo.FileVersion -ne "$env:VERSION.0") { throw "The file says it is version $($file.VersionInfo.FileVersion)." }
           $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
-          # Packed for the way: the file itself stays unpacked, because a packed program takes more of the PC's memory.
-          $packed = "$($file.FullName).gz"
-          $from = [IO.File]::OpenRead($file.FullName); $to = [IO.File]::Create($packed)
-          $gzip = [IO.Compression.GZipStream]::new($to, [IO.Compression.CompressionLevel]::SmallestSize)
-          $from.CopyTo($gzip); $gzip.Dispose(); $to.Dispose(); $from.Dispose()
-          @{ version = $env:VERSION; bytes = $file.Length; packed = (Get-Item $packed).Length; sha256 = $hash } | ConvertTo-Json | Out-File "$setup/program.json" -Encoding ascii
+          @{ version = $env:VERSION; bytes = $file.Length; sha256 = $hash } | ConvertTo-Json | Out-File "$setup/program.json" -Encoding ascii
           Get-Content "$setup/program.json"
-          gh release create "windows-v$env:VERSION" $file.FullName $packed "$setup/program.json" --target $env:COMMIT --latest `
+          gh release create "windows-v$env:VERSION" $file.FullName "$setup/program.json" --target $env:COMMIT --latest `
             --title "Windows program $env:VERSION" --notes "The DayDesk Device Manager for Windows 10 and 11. It shows a monitoring notice to everyone it records. Not signed yet. Download it from All PCs in DayDesk, which adds your company's code. SHA-256: $hash"
