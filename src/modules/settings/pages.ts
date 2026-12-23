@@ -92,6 +92,20 @@ const groups: SettingsGroup[] = [
     ],
   },
   {
+    label: "Rule Settings · Monitoring",
+    icon: "bolt",
+    about: "What is captured and what happens when something occurs on a PC.",
+    pages: [
+      {
+        href: "/mon-capture",
+        label: "Capture Settings",
+        icon: "capture",
+        about: () => "How often screenshots are taken, at 4 levels",
+        right: "capture.view",
+      },
+    ],
+  },
+  {
     label: "Audit Trail",
     icon: "document",
     about: "Every setting change, view and export, kept 5 years.",

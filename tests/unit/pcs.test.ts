@@ -201,6 +201,7 @@ describe("the monitoring notice of a PC", () => {
     noticeAt: null,
     accounts: [],
     hardware: null,
+    screenshots: null,
     ...change,
   });
   it("is confirmed or not for the person of a Personal PC, and not due for one who isn't monitored", () => {

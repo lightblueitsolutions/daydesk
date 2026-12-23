@@ -234,6 +234,11 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     "insert into public.terminology (entity_id, word, singular, plural) values ($1, 'area', 'Desk', 'Desks')",
     [id],
   );
+  // The same as without a row, so that it changes nothing for a test.
+  await query(
+    "insert into public.capture_settings (entity_id, level, pc_use, shot_minutes) values ($1, 'company', 'multi_user', 5)",
+    [id],
+  );
   await query("select app.write_audit($1, $2, 'Setting changed', 'entity', $1, null, null)", [id, people.owner.id]);
   return { id, people, areas, locations, teams, managerScope, pcs };
 }

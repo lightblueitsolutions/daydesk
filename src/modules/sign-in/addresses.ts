@@ -19,6 +19,7 @@ export const appPages = [
   "/set-handover",
   "/set-checklist",
   "/set-audit",
+  "/mon-capture",
 ] as const;
 
 /** Pages for one record. The prototype's address, such as /pc-PC-001, leads to a page in a folder of its own. */

@@ -193,7 +193,12 @@ describe("a check-in", () => {
         noticeVersion: 1,
         wholePcSignals: true,
         accounts: [],
-        otherAccounts: { record: true, mode: "background", privateTime: false },
+        otherAccounts: {
+          record: true,
+          mode: "background",
+          privateTime: false,
+          screenshots: { everyMinutes: 15, blur: false },
+        },
       });
       expect((await checkIn(query, key, 2)).settings).toBeNull();
       // The company now pays for 2 PCs, so the newest of the 3 waits.

@@ -176,6 +176,15 @@ const pages: Record<string, Partial<PcPage>> = {
   "PC-029": { hardware: hp },
 };
 
+/** As Demo Exports has them for the PCs that a scene shows. */
+function shotsOf({ number, use, location }: Pc): PcPage["screenshots"] {
+  const plain = { blur: false, off: false };
+  if (number === "PC-023") return { level: "pc", minutes: 5, ...plain };
+  if (location === "Warehouse") return { level: "location", minutes: 15, ...plain };
+  if (location === "Mumbai Branch") return { level: "location", minutes: 10, blur: true, off: false };
+  return { level: "default", minutes: use === "shared" ? 15 : 5, ...plain };
+}
+
 export function demoPc(number: string): PcPage {
   const pc = demoPcs.find((one) => one.number === number)!;
   return {
@@ -190,6 +199,7 @@ export function demoPc(number: string): PcPage {
     noticeAt: null,
     accounts: [],
     hardware: null,
+    screenshots: pc.use && shotsOf(pc),
     ...pages[number],
   };
 }

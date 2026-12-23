@@ -20,7 +20,12 @@
         "noticeVersion": 1,
         "wholePcSignals": true,
         "accounts": [],
-        "otherAccounts": { "record": true, "mode": "background", "privateTime": false }
+        "otherAccounts": {
+          "record": true,
+          "mode": "background",
+          "privateTime": false,
+          "screenshots": { "everyMinutes": 15, "blur": false }
+        }
       }
     }
   },

@@ -195,6 +195,7 @@ describe("an employee's own PC", () => {
           record: true,
           mode: "interactive",
           privateTime: true,
+          screenshots: { everyMinutes: 5, blur: false },
         },
       ]);
     });
