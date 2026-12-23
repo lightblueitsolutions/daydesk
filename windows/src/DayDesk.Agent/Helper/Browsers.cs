@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using DayDesk.Agent.Core;
 
 namespace DayDesk.Agent.Helper;
 
@@ -8,8 +9,11 @@ internal enum BrowserKind
     Firefox,
 }
 
-/// <summary>What a browser's window shows. Address is null while someone is typing a new one, or when Windows doesn't tell.</summary>
-internal sealed record Page(string? Address, bool IsPrivate);
+/// <summary>
+/// What a browser's window shows. Address is null while it isn't known. IsPrivate is null when the browser
+/// doesn't say it for sure: then its title stays out.
+/// </summary>
+internal sealed record Page(string? Address, bool? IsPrivate);
 
 /// <summary>
 /// Reads the address and whether a window is private through Windows' own way for screen readers
@@ -18,17 +22,30 @@ internal sealed record Page(string? Address, bool IsPrivate);
 /// </summary>
 internal sealed class Browsers
 {
-    private static readonly HashSet<string> Chromium =
-        new(["chrome", "msedge", "brave", "vivaldi", "opera", "chromium"], StringComparer.OrdinalIgnoreCase);
+    private const int MostWindows = 50;
+    private const int MostReadersAtOnce = 4;
 
-    private static readonly HashSet<string> Firefox = new(["firefox", "librewolf", "waterfox"], StringComparer.OrdinalIgnoreCase);
+    private static readonly TimeSpan IsLost = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan IsFresh = TimeSpan.FromSeconds(2.5);
+    private static readonly TimeSpan SearchAgain = TimeSpan.FromSeconds(5);
+
+    private static readonly HashSet<string> Chromium = new(
+        [
+            "chrome", "msedge", "brave", "vivaldi", "opera", "chromium", "arc", "comet", "dia", "thorium", "whale", "yandex",
+            "browser", "iron", "epic", "slimjet", "centbrowser", "360chrome", "360se", "coccoc", "maxthon", "sidekick", "wavebox",
+        ],
+        StringComparer.OrdinalIgnoreCase);
 
     private readonly Lock _gate = new();
     private readonly Dictionary<nint, Known> _known = [];
-    private bool _isAsking;
+    private int _readers;
 
-    public static BrowserKind? KindOf(string file) =>
-        Chromium.Contains(file) ? BrowserKind.Chromium : Firefox.Contains(file) ? BrowserKind.Firefox : null;
+    /// <param name="file">The program's file, without its ending.</param>
+    /// <param name="windowClass">Every browser that is built from Firefox has the same one.</param>
+    public static BrowserKind? KindOf(string file, string windowClass) =>
+        Chromium.Contains(file) ? BrowserKind.Chromium
+        : windowClass == "MozillaWindowClass" && !file.Equals("thunderbird", StringComparison.OrdinalIgnoreCase) ? BrowserKind.Firefox
+        : null;
 
     /// <summary>
     /// Answers at once with what was read last, and reads again meanwhile: a browser that hangs must not
@@ -40,7 +57,7 @@ internal sealed class Browsers
         {
             if (!_known.TryGetValue(window, out var known))
             {
-                if (_known.Count >= 50)
+                if (_known.Count >= MostWindows)
                 {
                     _known.Clear();
                 }
@@ -48,74 +65,80 @@ internal sealed class Browsers
                 _known[window] = known = new Known();
             }
 
-            if (!_isAsking)
+            if (known.AskedAt is { } asked && Since(asked) > IsLost)
             {
-                _isAsking = true;
-                _ = Task.Run(() => Read(window, kind, title, known));
+                // Windows never answered. What was known may be wrong by now.
+                _known[window] = known = new Known();
             }
 
-            return known.Page;
+            if (known.AskedAt is null && _readers < MostReadersAtOnce)
+            {
+                _readers++;
+                known.AskedAt = Environment.TickCount64;
+                _ = Task.Run(() => Read(window, kind, known));
+            }
+
+            // The address of one page never stands beside the title of another for longer than a moment.
+            return known.Page is { } page && known.PageTitle != title && Since(known.ReadAt) > IsFresh ? page with { Address = null } : known.Page;
         }
     }
 
-    private void Read(nint window, BrowserKind kind, string? title, Known known)
+    private void Read(nint window, BrowserKind kind, Known known)
     {
-        Page? page = null;
         try
         {
-            page = ReadNow(window, kind, title, known);
-        }
-        catch (Exception problem) when (problem is COMException or InvalidCastException or ArgumentException or TimeoutException)
-        {
-            // The window closed or was built anew. The next second looks again.
-            known.Address = null;
-        }
-
-        lock (_gate)
-        {
-            known.Page = page ?? known.Page;
-            _isAsking = false;
-        }
-    }
-
-    private static Page? ReadNow(nint window, BrowserKind kind, string? title, Known known)
-    {
-        if (known.Address is null)
-        {
-            // A window without an address box, such as a pop-up, isn't searched each second.
-            if (Environment.TickCount64 - known.SearchedAt < 5000 && known.SearchedAt != 0)
+            var title = Front.TitleOf(window);
+            var page = ReadNow(window, kind, title, known);
+            if (Front.TitleOf(window) == title)
             {
-                return known.Page;
+                lock (_gate)
+                {
+                    (known.Page, known.PageTitle, known.ReadAt) = (page, title, Environment.TickCount64);
+                }
             }
-
-            known.SearchedAt = Environment.TickCount64;
-            known.IsPrivate = Search(window, kind, title, known);
         }
-
-        if (known.Address is null)
+        catch (Exception)
         {
-            return new Page(null, known.IsPrivate);
+            // The window closed, was built anew, or belongs to an administrator. It is searched again.
+            (known.Root, known.Address) = (null, null);
         }
-
-        // Half-typed words are nobody's business.
-        if (known.Address.Get(Property.HasKeyboardFocus) is true)
+        finally
         {
-            return new Page(known.Title == title ? known.Page?.Address : null, known.IsPrivate);
+            lock (_gate)
+            {
+                known.AskedAt = null;
+                _readers--;
+            }
         }
-
-        known.Title = title;
-        return new Page(known.Address.Get(Property.Value) as string is { Length: > 0 } address ? address : null, known.IsPrivate);
     }
 
-    /// <summary>Walks through the browser's own buttons and bars. Answers whether the window is private.</summary>
-    private static bool Search(nint window, BrowserKind kind, string? title, Known known)
+    private static Page ReadNow(nint window, BrowserKind kind, string title, Known known)
+    {
+        // A window without an address box, such as a pop-up, isn't searched each second.
+        if ((known.Address is null || known.IsPrivate is null) && (known.SearchedAt is not { } last || Since(last) > SearchAgain))
+        {
+            known.SearchedAt = Environment.TickCount64;
+            Search(window, kind, known);
+        }
+
+        // Asked each time. A name that says nothing for sure, because the title changes just now, changes nothing.
+        known.IsPrivate = (known.Root is null ? null : PrivateWindow.Says(known.Root.Get(Property.Name) as string, title)) ?? known.IsPrivate;
+        var address = known.Address is null
+            ? null
+            : known.Box.Read(known.Address.Get(Property.Value) as string, known.Address.Get(Property.HasKeyboardFocus) is true, title);
+        return new Page(address, known.IsPrivate);
+    }
+
+    /// <summary>Walks through the browser's own buttons and bars.</summary>
+    private static void Search(nint window, BrowserKind kind, Known known)
     {
         const int mostParts = 1500;
         var windows = (IUIAutomation)new CUIAutomation();
         var everything = windows.CreateTrueCondition();
-        var isPrivate = title?.Contains("[InPrivate]", StringComparison.Ordinal) == true;
         var toSee = new Queue<IUIAutomationElement>([windows.ElementFromHandle(window)]);
-        for (var seen = 0; seen < mostParts && toSee.TryDequeue(out var part); seen++)
+        var saysPrivate = false;
+        var seen = 0;
+        for (; seen < mostParts && toSee.TryDequeue(out var part); seen++)
         {
             const int thePageItself = 50030;
             if (part.Get(Property.ControlType) is thePageItself)
@@ -126,12 +149,12 @@ internal sealed class Browsers
             var name = part.Get(Property.ClassName) as string ?? string.Empty;
             if (kind == BrowserKind.Chromium)
             {
-                isPrivate |= name == "BrowserRootView" && SaysPrivate(part.Get(Property.Name) as string, title);
+                known.Root ??= name == "BrowserRootView" ? part : null;
                 known.Address ??= name == "OmniboxViewViews" ? part : null;
             }
             else
             {
-                isPrivate |= name.StartsWith("private-browsing-indicator", StringComparison.Ordinal);
+                saysPrivate |= name.StartsWith("private-browsing-indicator", StringComparison.Ordinal);
                 known.Address ??= part.Get(Property.AutomationId) is "urlbar-input" ? part : null;
             }
 
@@ -143,24 +166,35 @@ internal sealed class Browsers
             }
         }
 
-        return isPrivate;
+        // Firefox shows a sign in a private window only. That there is none counts when all its bars were seen.
+        if (kind == BrowserKind.Firefox && (saysPrivate || (known.Address is not null && seen < mostParts)))
+        {
+            known.IsPrivate = saysPrivate;
+        }
     }
 
-    /// <summary>For a private window the name for screen readers has a word in brackets that its title doesn't have.</summary>
-    internal static bool SaysPrivate(string? name, string? title) =>
-        name is not null && name.EndsWith(')') && title?.EndsWith(')') != true && name.LastIndexOf(" (", StringComparison.Ordinal) > 0;
+    private static TimeSpan Since(long tick) => TimeSpan.FromMilliseconds(Environment.TickCount64 - tick);
 
+    /// <summary>One window. Its parts are touched by one reader at a time.</summary>
     private sealed class Known
     {
-        public Page? Page { get; set; }
+        public AddressBox Box { get; } = new();
+
+        public IUIAutomationElement? Root { get; set; }
 
         public IUIAutomationElement? Address { get; set; }
 
-        public long SearchedAt { get; set; }
+        public bool? IsPrivate { get; set; }
 
-        public bool IsPrivate { get; set; }
+        public long? SearchedAt { get; set; }
 
-        public string? Title { get; set; }
+        public long? AskedAt { get; set; }
+
+        public Page? Page { get; set; }
+
+        public string? PageTitle { get; set; }
+
+        public long ReadAt { get; set; }
     }
 }
 

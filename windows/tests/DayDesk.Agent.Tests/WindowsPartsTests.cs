@@ -181,13 +181,34 @@ public sealed class WindowsPartsTests
     }
 
     [Theory]
-    [InlineData("Bill - Google Chrome (Incognito)", "Bill - Google Chrome", true)]
-    [InlineData("Bill - Google Chrome (Inkognito)", "Bill - Google Chrome", true)]
-    [InlineData("Bill (3) - Google Chrome", "Bill (3) - Google Chrome", false)]
-    [InlineData("Bill (3)", "Bill (3)", false)]
-    [InlineData(null, "Bill", false)]
-    public void A_private_window_is_known_in_every_language(string? name, string title, bool isPrivate) =>
-        Assert.Equal(isPrivate, Browsers.SaysPrivate(name, title));
+    [InlineData("chrome", "Chrome_WidgetWin_1", true)]
+    [InlineData("MSEDGE", "Chrome_WidgetWin_1", true)]
+    [InlineData("zen", "MozillaWindowClass", true)]
+    [InlineData("thunderbird", "MozillaWindowClass", false)]
+    [InlineData("Teams", "Chrome_WidgetWin_1", false)]
+    [InlineData("notepad", "Notepad", false)]
+    public void Browsers_are_known_from_other_programs(string file, string windowClass, bool isBrowser) =>
+        Assert.Equal(isBrowser, Browsers.KindOf(file, windowClass) is not null);
+
+    [Fact]
+    public void A_window_that_isnt_a_browsers_never_says_that_it_isnt_private()
+    {
+        OnScreenThread(() =>
+        {
+            using var window = new Form { Text = "Secret - Google Chrome" };
+            window.Show();
+            var browsers = new Browsers();
+            Page? page = null;
+            for (var i = 0; i < 100 && page is null; i++)
+            {
+                page = browsers.Ask(window.Handle, BrowserKind.Chromium, window.Text);
+                Application.DoEvents();
+                Thread.Sleep(50);
+            }
+
+            Assert.Equal(new Page(null, null), page);
+        });
+    }
 
     [Fact]
     public void A_program_is_called_by_the_name_that_people_know()

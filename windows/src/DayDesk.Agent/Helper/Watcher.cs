@@ -26,11 +26,14 @@ internal sealed class Watcher : IDisposable
             if (_isOn != value)
             {
                 _isOn = value;
-                _input.IsOn = value;
+                KeepListening();
                 _eachSecond.Change(value ? 1000 : Timeout.Infinite, value ? 1000 : Timeout.Infinite);
             }
         }
     }
+
+    /// <summary>Call it now and then on the thread of the windows: Windows may have refused the first time.</summary>
+    public void KeepListening() => _input.IsOn = _isOn;
 
     public void Dispose()
     {
@@ -55,6 +58,10 @@ internal sealed class Watcher : IDisposable
             {
                 _tell(new HelperReport(Seen: new Sample(input.Keys, input.Clicks, input.Mouse, window)));
             }
+        }
+        catch (Exception)
+        {
+            // One look that fails must not end the helper. The next second looks again.
         }
         finally
         {

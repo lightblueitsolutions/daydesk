@@ -43,9 +43,6 @@ public sealed class AgentLoop(
 
     public ServerClock Clock { get; } = new(time, store.ClockOffset);
 
-    /// <summary>Told once after a start, when the first check-in says how wrong the time was that was guessed until then.</summary>
-    public event Action<TimeSpan>? TimeLearned;
-
     /// <summary>False until the server's settings say otherwise: an Unassigned PC records nothing.</summary>
     public bool MayRecord => !store.KeyRefused && store.Settings is { Record: true };
 
@@ -195,6 +192,8 @@ public sealed class AgentLoop(
                 store.Save();
             }
 
+            // The PC belongs to no company now, so what it kept for one goes away.
+            outbox?.Clear();
             return RefusedRetry;
         }
         catch (ServerRefusedException)
@@ -231,8 +230,9 @@ public sealed class AgentLoop(
         // Asked for once after each start: a new version of the program may read more in them than the one that kept them.
         var known = _settingsAsked ? store.Settings?.Version ?? 0 : 0;
         var request = new CheckInRequest(known, facts.ProgramVersion, time.GetUtcNow(), account);
+        var asked = time.GetTimestamp();
         var reply = await server.CheckInAsync(key, request, cancel).ConfigureAwait(false);
-        LearnTime(reply.ServerTime);
+        LearnTime(reply.ServerTime, time.GetElapsedTime(asked));
         _settingsAsked = true;
         lock (_gate)
         {
@@ -263,15 +263,15 @@ public sealed class AgentLoop(
 
     /// <summary>
     /// Until the first check-in after a start the time is a guess. Then everything that was noted since
-    /// the start is put right. Older things were noted at an earlier time, so they are left alone.
+    /// the start is put right. Older things were noted at an earlier time, so they are left alone. The
+    /// recorder does the same with what it noted, as soon as it looks at the clock.
     /// </summary>
-    private void LearnTime(DateTimeOffset serverTime)
+    private void LearnTime(DateTimeOffset serverTime, TimeSpan took)
     {
-        TimeSpan? wrongBy;
         lock (_gate)
         {
             var guessedStart = Clock.GuessedStart;
-            wrongBy = Clock.Learn(serverTime);
+            var wrongBy = Clock.Learn(serverTime, took);
             if (wrongBy is { } by)
             {
                 for (var i = 0; i < store.WaitingEvents.Count; i++)
@@ -292,11 +292,6 @@ public sealed class AgentLoop(
                 store.ClockOffset = Clock.Offset;
                 store.Save();
             }
-        }
-
-        if (wrongBy is { } correction)
-        {
-            TimeLearned?.Invoke(correction);
         }
     }
 
@@ -339,7 +334,7 @@ public sealed class AgentLoop(
             catch (BatchRefusedException) when (next.Names.Count > 1)
             {
                 // Too much at once, or one bad part. Halves find it.
-                atOnce = next.Names.Count / 2;
+                atOnce = Math.Max(1, next.Names.Count / 2);
                 continue;
             }
             catch (BatchRefusedException)
@@ -351,6 +346,9 @@ public sealed class AgentLoop(
             {
                 outbox.Remove(name);
             }
+
+            // More at once again: one bad part must not use up the calls that the site allows in an hour.
+            atOnce = Math.Min(MostParts, atOnce * 2);
         }
     }
 
@@ -359,16 +357,32 @@ public sealed class AgentLoop(
         var names = new List<string>();
         var minutes = new List<MinuteRow>();
         var apps = new List<AppPiece>();
-        foreach (var name in from.Waiting(Clock.ServerNow()))
+        foreach (var name in from.Waiting())
         {
             if (names.Count >= atOnce)
             {
                 break;
             }
 
-            if (from.Read(name) is not { } part)
+            ActivityPart? part;
+            try
+            {
+                part = from.Read(name);
+            }
+            catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+            {
+                // Windows doesn't let it be opened now. The others don't wait for it.
+                continue;
+            }
+
+            if (part is null)
             {
                 from.Remove(name);
+                continue;
+            }
+
+            if (!MayBeNamed(part))
+            {
                 continue;
             }
 
@@ -383,6 +397,15 @@ public sealed class AgentLoop(
         }
 
         return (names, new ActivityPart(minutes, apps));
+    }
+
+    /// <summary>The site refuses what comes from an account that no check-in has named yet, so it waits here.</summary>
+    private bool MayBeNamed(ActivityPart part)
+    {
+        lock (_gate)
+        {
+            return part.Minutes.All(m => store.AccountsNamed.Contains(m.Account)) && part.Apps.All(a => store.AccountsNamed.Contains(a.Account));
+        }
     }
 
     /// <summary>The same parts always make the same batch, so one whose answer got lost is saved once.</summary>

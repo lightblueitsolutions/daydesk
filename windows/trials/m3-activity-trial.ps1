@@ -54,6 +54,8 @@ try {
     $web = Join-Path $OutFolder 'web'
     New-Item -ItemType Directory -Force $web | Out-Null
     Set-Content (Join-Path $web 'bill.html') '<title>Shipping bill 77120</title><h1>A made-up page</h1>'
+    # A private visit goes to a page with a title of its own, so that title must not turn up anywhere.
+    Set-Content (Join-Path $web 'quiet.html') '<title>Kept to myself</title><h1>Another made-up page</h1>'
     $pages = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--directory', "`"$web`"" -PassThru -WindowStyle Hidden
     Start-Process $Setup -ArgumentList '--quiet', '--code', 'DEMO-ENROL-CODE', '--server', 'http://localhost:5080' -Wait
     Wait-For { Get-Window $title } 60 | Out-Null
@@ -80,6 +82,7 @@ try {
     Start-Sleep -Seconds 3
 
     $url = 'http://localhost:8099/bill.html?bill=77120'
+    $quiet = 'http://localhost:8099/quiet.html'
     $common = '--no-first-run', '--no-default-browser-check'
     $chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
     $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
@@ -91,10 +94,11 @@ try {
         'termsofuse.bypassNotification', 'browser.shell.didSkipDefaultBrowserCheckOnFirstRun' | ForEach-Object { "user_pref(`"$_`", true);" }
         'browser.preonboarding.enabled', 'browser.aboutwelcome.enabled', 'browser.shell.checkDefaultBrowser', 'datareporting.policy.dataSubmissionEnabled' |
             ForEach-Object { "user_pref(`"$_`", false);" })
+    # The private window comes first: then the browser has only just begun and tells the least about itself.
     foreach ($visit in @(
-        @($chrome, ($common + "--user-data-dir=$env:TEMP\one" + $url)), @($chrome, ($common + "--user-data-dir=$env:TEMP\one" + '--incognito' + $url)),
-        @($edge, ($common + "--user-data-dir=$env:TEMP\two" + $url)), @($edge, ($common + "--user-data-dir=$env:TEMP\two" + '--inprivate' + $url)),
-        @($firefox, @('-profile', $fresh, $url)), @($firefox, @('-profile', $fresh, '-private-window', $url)))) {
+        @($chrome, ($common + "--user-data-dir=$env:TEMP\one" + '--incognito' + $quiet)), @($chrome, ($common + "--user-data-dir=$env:TEMP\one" + $url)),
+        @($edge, ($common + "--user-data-dir=$env:TEMP\two" + '--inprivate' + $quiet)), @($edge, ($common + "--user-data-dir=$env:TEMP\two" + $url)),
+        @($firefox, @('-profile', $fresh, '-private-window', $quiet)), @($firefox, @('-profile', $fresh, $url)))) {
         Start-Process $visit[0] -ArgumentList $visit[1]
         Start-Sleep -Seconds 12
         $pictures++
@@ -115,12 +119,15 @@ try {
             @(Get-App $browser $false | Where-Object { $_.title -match 'Shipping bill' -and $_.address -match 'localhost:8099/bill.html\?bill=77120' }).Count -ge 1
         $private = Get-App $browser $true
         $checks["$browser in private shows its address and never a title"] =
-            @($private | Where-Object { $_.address -match 'localhost:8099' }).Count -ge 1 -and -not ($private | Where-Object { $_.title })
+            @($private | Where-Object { $_.address -match 'localhost:8099/quiet.html' }).Count -ge 1 -and -not ($private | Where-Object { $_.title })
     }
+    $checks['the title of a private page is nowhere'] = -not (Select-String -Path $log -Pattern 'Kept to myself')
     $times = @(Get-Uploads 'apps' | Sort-Object { [datetimeoffset]$_.from })
     $overlaps = 0
     for ($i = 1; $i -lt $times.Count; $i++) { if ([datetimeoffset]$times[$i].from -lt [datetimeoffset]$times[$i - 1].to) { $overlaps++ } }
     $checks['no two apps at the same time'] = $overlaps -eq 0
+    $parts = @($facts.minutes | ForEach-Object { $_.PSObject.Properties.Name } | Sort-Object -Unique) -join ' '
+    $checks["a minute has its counts and nothing else: $parts"] = $parts -eq 'account at clicks keys mouse state'
     # The letters were typed in the order of the alphabet, so any trace of them would show.
     $checks['nowhere is it kept which keys they were'] = -not (Get-ChildItem $log, "$dataFolder\program.log" -ErrorAction SilentlyContinue | Select-String -Pattern 'abcdef')
 

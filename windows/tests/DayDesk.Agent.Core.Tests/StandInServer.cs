@@ -19,6 +19,7 @@ internal sealed class StandInServer : IServerConnection
     public Guid? BadPart { get; set; }
     public string? RefusesApp { get; set; }
     public bool IsBusy { get; set; }
+    public int Uploads { get; private set; }
     public Dictionary<Guid, string> Pcs { get; } = [];
     public DateTimeOffset ServerTime { get; set; } = new(2027, 1, 4, 4, 0, 0, TimeSpan.Zero);
     public AgentSettings Settings { get; set; } = AgentSettings.RecordNothing(version: 1);
@@ -67,6 +68,7 @@ internal sealed class StandInServer : IServerConnection
     {
         ThrowIfOffline();
         ThrowIfKeyRefused(deviceKey);
+        Uploads++;
 
         if (UploadsBroken)
         {

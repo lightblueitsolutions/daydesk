@@ -11,87 +11,209 @@ namespace DayDesk.Agent.Core;
 /// </summary>
 public sealed class Outbox
 {
-    private const string Ending = ".part";
+    private const string Finished = ".part";
+    private const string TimeIsGuessed = ".guess";
+    private const string Growing = ".open";
+    private const string HalfWritten = ".new";
+    private const string StoppedIn = ".minute";
+    private const string OpenMinuteName = "stopped-in";
     private const string TimeFormat = "yyyyMMddHHmmss";
     private const int NonceSize = 12;
     private const int TagSize = 16;
 
-    /// <summary>The site refuses anything older.</summary>
-    private static readonly TimeSpan KeptFor = TimeSpan.FromDays(10);
+    /// <summary>What is kept without internet: docs/04-architecture.md section 3.4.</summary>
+    private static readonly TimeSpan KeptFor = TimeSpan.FromDays(7);
 
     private readonly string _folder;
     private readonly byte[] _key;
     private readonly Lock _gate = new();
-    private readonly HashSet<string> _unfinished = [];
-    private readonly HashSet<string> _guessed = [];
-    private bool _timeIsSure;
 
-    /// <param name="folder">Only Windows itself and administrators may open it.</param>
+    /// <summary>The site has them, but Windows wouldn't delete them.</summary>
+    private readonly HashSet<string> _gone = [];
+    private (TimeGuess Guess, TimeSpan Offset, DateTimeOffset Start)? _learned;
+
+    /// <param name="folder">Only Windows itself and administrators may open the folder that it is in.</param>
     /// <param name="key">32 bytes.</param>
     public Outbox(string folder, byte[] key)
     {
         _folder = folder;
         _key = key;
-        Directory.CreateDirectory(folder);
-        foreach (var half in Directory.GetFiles(folder, "*.new"))
+        foreach (var half in Files(HalfWritten))
         {
-            File.Delete(half);
+            Quietly(() => File.Delete(PathOf(half, HalfWritten)));
+        }
+
+        // The program was cut off while these grew. What is in them counts.
+        foreach (var cut in Files(Growing))
+        {
+            Quietly(() =>
+            {
+                if (Read<ActivityPart>(cut, Growing) is { } part)
+                {
+                    File.Move(PathOf(cut, Growing), PathOf(cut, part.Guess is null ? Finished : TimeIsGuessed), overwrite: true);
+                }
+                else
+                {
+                    File.Delete(PathOf(cut, Growing));
+                }
+            });
         }
     }
 
     public static byte[] NewKey() => RandomNumberGenerator.GetBytes(32);
 
-    public string NewName(DateTimeOffset now) =>
-        now.UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N")[..12];
+    public static string NewName(DateTimeOffset now) => Dated(now, Guid.NewGuid().ToString("N")[..12]);
 
-    /// <summary>Writes a part, or writes it again while it grows. Only a finished one is sent.</summary>
+    /// <summary>Writes a part, or writes it again while it grows. Only a finished one with a sure time is sent.</summary>
     public void Write(string name, ActivityPart part, bool isFinished)
     {
         lock (_gate)
         {
-            WriteFile(name, part);
-            _ = isFinished ? _unfinished.Remove(name) : _unfinished.Add(name);
-            if (!_timeIsSure)
+            WriteFile(name, !isFinished ? Growing : part.Guess is null ? Finished : TimeIsGuessed, part);
+            if (isFinished)
             {
-                _guessed.Add(name);
+                File.Delete(PathOf(name, Growing));
             }
         }
     }
 
-    /// <summary>The oldest parts first. What is too old for the site goes away here.</summary>
-    public IReadOnlyList<string> Waiting(DateTimeOffset now)
+    /// <summary>The oldest parts first.</summary>
+    public IReadOnlyList<string> Waiting()
     {
         lock (_gate)
         {
-            var names = new List<string>();
-            foreach (var name in Directory.GetFiles(_folder, "*" + Ending).Select(f => Path.GetFileNameWithoutExtension(f)!).Order(StringComparer.Ordinal))
-            {
-                if (_unfinished.Contains(name))
-                {
-                    continue;
-                }
-
-                if (!DateTimeOffset.TryParseExact(
-                        name.Split('-')[0], TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var made)
-                    || now - made > KeptFor)
-                {
-                    Remove(name);
-                    continue;
-                }
-
-                names.Add(name);
-            }
-
-            return names;
+            PutTimesRight();
+            return [.. Files(Finished).Where(n => !_gone.Contains(n)).Order(StringComparer.Ordinal)];
         }
     }
 
-    /// <summary>Null for a file that is damaged, or that was made with another key.</summary>
-    public ActivityPart? Read(string name)
+    /// <summary>Null for a file that is damaged, or that was made with another key. Throws when Windows doesn't let it be opened now.</summary>
+    public ActivityPart? Read(string name) => Read<ActivityPart>(name, Finished);
+
+    public void Remove(string name)
+    {
+        lock (_gate)
+        {
+            if (!Quietly(() => File.Delete(PathOf(name, Finished))))
+            {
+                _gone.Add(name);
+            }
+        }
+    }
+
+    /// <summary>Forgets what is too old for the site.</summary>
+    public void Clean(DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            foreach (var ending in (string[])[Finished, TimeIsGuessed])
+            {
+                foreach (var name in Files(ending))
+                {
+                    if (!DateTimeOffset.TryParseExact(
+                            name.Split('-')[0], TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var made)
+                        || now - made > KeptFor)
+                    {
+                        Quietly(() => File.Delete(PathOf(name, ending)));
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>The PC belongs to no company any more, so nothing of what waits may stay.</summary>
+    public void Clear()
+    {
+        lock (_gate)
+        {
+            foreach (var ending in (string[])[Finished, TimeIsGuessed, Growing, HalfWritten, StoppedIn])
+            {
+                foreach (var name in Files(ending))
+                {
+                    Quietly(() => File.Delete(PathOf(name, ending)));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The time is known now. What was written with a guessed time is put right, also when it was written
+    /// before this start. The parts that are still growing go away: their writer has what is in them.
+    /// </summary>
+    public void LearnTime(TimeGuess guess, TimeSpan clockOffset, DateTimeOffset start)
+    {
+        lock (_gate)
+        {
+            foreach (var name in Files(Growing))
+            {
+                Quietly(() => File.Delete(PathOf(name, Growing)));
+            }
+
+            _learned = (guess, clockOffset, start);
+            PutTimesRight();
+        }
+    }
+
+    /// <summary>The minute in which the program stops.</summary>
+    public void Keep(OpenMinute minute)
+    {
+        lock (_gate)
+        {
+            WriteFile(OpenMinuteName, StoppedIn, minute);
+        }
+    }
+
+    public OpenMinute? TakeOpenMinute()
+    {
+        lock (_gate)
+        {
+            OpenMinute? minute = null;
+            Quietly(() =>
+            {
+                minute = Read<OpenMinute>(OpenMinuteName, StoppedIn);
+                File.Delete(PathOf(OpenMinuteName, StoppedIn));
+            });
+            return minute;
+        }
+    }
+
+    private static string Dated(DateTimeOffset at, string id) => at.UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture) + "-" + id;
+
+    /// <summary>What can't be opened now is tried again the next time. Until then it isn't sent.</summary>
+    private void PutTimesRight()
+    {
+        if (_learned is not { } learned)
+        {
+            return;
+        }
+
+        foreach (var name in Files(TimeIsGuessed))
+        {
+            Quietly(() =>
+            {
+                if (Read<ActivityPart>(name, TimeIsGuessed) is { IsEmpty: false, Guess: { } guess } part)
+                {
+                    var right = part.Moved(guess.ClockOffset - learned.Offset);
+                    var ends = right.Apps.Select(a => a.To).Concat(right.Minutes.Select(m => m.At)).Max();
+
+                    // The clock was set anew in between, so nobody knows when that was.
+                    if (guess.Run == learned.Guess.Run || ends <= learned.Start)
+                    {
+                        WriteFile(Dated(right.Begins, name.Split('-')[^1]), Finished, right);
+                    }
+                }
+
+                File.Delete(PathOf(name, TimeIsGuessed));
+            });
+        }
+    }
+
+    private T? Read<T>(string name, string ending)
+        where T : class
     {
         try
         {
-            var bytes = File.ReadAllBytes(PathOf(name)).AsSpan();
+            var bytes = File.ReadAllBytes(PathOf(name, ending)).AsSpan();
             if (bytes.Length < NonceSize + TagSize)
             {
                 return null;
@@ -100,43 +222,23 @@ public sealed class Outbox
             var plain = new byte[bytes.Length - NonceSize - TagSize];
             using var cipher = new AesGcm(_key, TagSize);
             cipher.Decrypt(bytes[..NonceSize], bytes[(NonceSize + TagSize)..], bytes.Slice(NonceSize, TagSize), plain, Encoding.UTF8.GetBytes(name));
-            return JsonSerializer.Deserialize<ActivityPart>(plain, Wire.Json);
+            return JsonSerializer.Deserialize<T>(plain, Wire.Json);
         }
-        catch (Exception problem) when (problem is CryptographicException or JsonException or FileNotFoundException)
+        catch (Exception problem) when (problem is CryptographicException or JsonException or FileNotFoundException or DirectoryNotFoundException)
         {
             return null;
         }
     }
 
-    public void Remove(string name) => File.Delete(PathOf(name));
-
-    /// <summary>
-    /// The time is known now. What was written with a guessed time since the start is put right, under a
-    /// new name because the name says how old it is. A part that is still growing goes: its writer has it.
-    /// </summary>
-    public void Move(TimeSpan by)
+    private void WriteFile<T>(string name, string ending, T contents)
     {
-        lock (_gate)
+        // The folder above it has the rules about who may open it. Without that one, nothing is written.
+        if (!Directory.Exists(_folder) && Directory.Exists(Path.GetDirectoryName(_folder)))
         {
-            foreach (var name in _guessed)
-            {
-                if (!_unfinished.Remove(name) && Read(name) is { } part)
-                {
-                    var moved = part.Moved(by);
-                    WriteFile(NewName(moved.Minutes.FirstOrDefault()?.At ?? moved.Apps[0].From), moved);
-                }
-
-                Remove(name);
-            }
-
-            _guessed.Clear();
-            _timeIsSure = true;
+            Directory.CreateDirectory(_folder);
         }
-    }
 
-    private void WriteFile(string name, ActivityPart part)
-    {
-        var plain = JsonSerializer.SerializeToUtf8Bytes(part, Wire.Json);
+        var plain = JsonSerializer.SerializeToUtf8Bytes(contents, Wire.Json);
         var bytes = new byte[NonceSize + TagSize + plain.Length];
         RandomNumberGenerator.Fill(bytes.AsSpan(0, NonceSize));
         using (var cipher = new AesGcm(_key, TagSize))
@@ -145,11 +247,42 @@ public sealed class Outbox
                 bytes.AsSpan(0, NonceSize), plain, bytes.AsSpan(NonceSize + TagSize), bytes.AsSpan(NonceSize, TagSize), Encoding.UTF8.GetBytes(name));
         }
 
-        // Written beside, then swapped: a power cut can't leave half a file.
-        var fresh = Path.Combine(_folder, name + ".new");
-        File.WriteAllBytes(fresh, bytes);
-        File.Move(fresh, PathOf(name), overwrite: true);
+        // Written beside, down to the disk, then swapped: a power cut can't leave half a file.
+        var fresh = PathOf(name, HalfWritten);
+        using (var file = new FileStream(fresh, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+        {
+            file.Write(bytes);
+            file.Flush(flushToDisk: true);
+        }
+
+        File.Move(fresh, PathOf(name, ending), overwrite: true);
     }
 
-    private string PathOf(string name) => Path.Combine(_folder, name + Ending);
+    private static bool Quietly(Action work)
+    {
+        try
+        {
+            work();
+            return true;
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private List<string> Files(string ending)
+    {
+        var names = new List<string>();
+        Quietly(() =>
+        {
+            if (Directory.Exists(_folder))
+            {
+                names.AddRange(Directory.GetFiles(_folder, "*" + ending).Where(f => Path.GetExtension(f) == ending).Select(f => Path.GetFileNameWithoutExtension(f)));
+            }
+        });
+        return names;
+    }
+
+    private string PathOf(string name, string ending) => Path.Combine(_folder, name + ending);
 }

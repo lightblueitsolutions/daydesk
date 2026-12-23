@@ -25,7 +25,11 @@ internal sealed class HelperApp : ApplicationContext
         Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => Tell(new HelperReport(SigningOut: true));
 
         // From the thread of the windows, so the service also notices when that one hangs.
-        _stillHere.Tick += (_, _) => Tell(new HelperReport());
+        _stillHere.Tick += (_, _) =>
+        {
+            _watcher.KeepListening();
+            Tell(new HelperReport());
+        };
         _stillHere.Start();
     }
 

@@ -43,7 +43,6 @@ internal sealed class AgentService : ServiceBase
 
         var loop = _loop;
         var recorder = _recorder = new Recorder(TimeProvider.System, loop.Clock, outbox);
-        loop.TimeLearned += recorder.Move;
         var supervisor = _supervisor = new Supervisor(loop, recorder, _heartbeat);
         _work = Task.WhenAll(
             Task.Run(() => _heartbeat.RunAsync(stop => RoundAsync(loop, supervisor, stop), _stop.Token)),
@@ -96,14 +95,14 @@ internal sealed class AgentService : ServiceBase
     private static async Task TickAsync(Recorder recorder, CancellationToken stop)
     {
         using var second = new PeriodicTimer(TimeSpan.FromSeconds(1));
-        string? lastProblem = null;
+        string? told = null;
         while (!stop.IsCancellationRequested)
         {
             try
             {
                 await second.WaitForNextTickAsync(stop).ConfigureAwait(false);
                 recorder.Tick();
-                lastProblem = null;
+                Tell(recorder.Problem);
             }
             catch (OperationCanceledException)
             {
@@ -111,25 +110,19 @@ internal sealed class AgentService : ServiceBase
             }
             catch (Exception problem)
             {
-                // Said once, not each second. What couldn't be written now is written with the next minute.
-                if (lastProblem != problem.GetType().Name)
-                {
-                    lastProblem = problem.GetType().Name;
-                    Log.Write($"Activity could not be kept: {lastProblem}");
-                }
+                Tell(problem.GetType().Name);
             }
         }
-    }
 
-    private void KeepWhatThereIs()
-    {
-        try
+        // Said once, not each second. What couldn't be written now is written with the next minute.
+        void Tell(string? problem)
         {
-            _recorder?.Stop();
-        }
-        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
-        {
-            Log.Write($"The last minutes could not be kept: {problem.GetType().Name}");
+            if (problem is not null && problem != told)
+            {
+                Log.Write($"Activity could not be written: {problem}");
+            }
+
+            told = problem;
         }
     }
 
@@ -137,7 +130,7 @@ internal sealed class AgentService : ServiceBase
     {
         _stop.Cancel();
         _work.Wait(TimeSpan.FromSeconds(10));
-        KeepWhatThereIs();
+        _recorder?.Stop();
         _supervisor?.Dispose();
         _loop?.Stopped(reason);
         _server?.Dispose();

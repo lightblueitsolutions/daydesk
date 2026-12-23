@@ -3,11 +3,12 @@ namespace DayDesk.Agent.Core;
 /// <summary>
 /// Makes minutes and apps out of what is seen each second. It works in server time and only for the
 /// account in front. Whoever calls SetFront has checked that this person confirmed the notice.
+/// A full disk never stops it: what can't be written stays in memory and is tried again each minute.
 /// </summary>
 public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox)
 {
     /// <summary>With a check-in each minute, everything is on the site within 5 minutes.</summary>
-    private static readonly TimeSpan PartLasts = TimeSpan.FromMinutes(4);
+    private static readonly TimeSpan PartLasts = TimeSpan.FromMinutes(3);
 
     /// <summary>A longer silence means that the PC slept, or that the helper sees nothing.</summary>
     private static readonly TimeSpan LongestGap = TimeSpan.FromSeconds(5);
@@ -15,22 +16,32 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
     /// <summary>A window's title and address follow a moment after the window itself.</summary>
     private static readonly TimeSpan Settles = TimeSpan.FromSeconds(2);
 
-    /// <summary>Some titles change each second. The site takes 10,000 apps from one PC in a day.</summary>
-    private const int TitleChangesAnHour = 300;
+    /// <summary>A helper looks once a second. One that someone tampered with could tell more.</summary>
+    private static readonly TimeSpan WindowsAtMostEvery = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>Half a day of parts. Only a disk that stays full gets there.</summary>
+    private const int MostInMemory = 250;
 
     private readonly Lock _gate = new();
     private readonly List<MinuteRow> _minutes = [];
     private readonly List<AppPiece> _apps = [];
-    private readonly Dictionary<string, Share> _shares = [];
-    private string? _part;
-    private long _partAt;
+    private readonly Dictionary<string, string> _files = [];
+    private readonly List<(string Name, ActivityPart Part)> _notWritten = [];
+    private readonly Dictionary<string, Limits> _limits = [];
+    private Dictionary<string, Share> _shares = [];
+    private TimeBase _time = clock.Base;
     private SignedIn? _front;
-    private long _seenAt;
     private AppPiece? _open;
-    private long? _tickAt;
+    private bool _pageIsLeftOut;
+    private DateTimeOffset _lastEnd;
     private DateTimeOffset _minute;
-    private long _titlesFrom;
-    private int _titles;
+    private long? _partSince;
+    private long? _tickAt;
+    private long _seenAt;
+    private long? _windowAt;
+
+    /// <summary>What went wrong with the disk the last time, or null when all was written.</summary>
+    public string? Problem { get; private set; }
 
     /// <summary>Who is in front, or null when nothing may be kept about them.</summary>
     public void SetFront(SignedIn? person)
@@ -43,8 +54,9 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
             }
 
             Advance();
-            Close(clock.ServerNow());
+            Close(Now());
             _front = person;
+            _windowAt = null;
         }
     }
 
@@ -58,12 +70,15 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
             }
 
             Advance();
-            var share = ShareOf(account.Fingerprint);
-            share.Keys += Math.Clamp(sample.Keys, 0, 1000);
-            share.Clicks += Math.Clamp(sample.Clicks, 0, 1000);
-            share.Mouse |= sample.Mouse || sample.Clicks > 0;
+            ShareOf(account.Fingerprint).Add(sample.Keys, sample.Clicks, sample.Mouse);
             _seenAt = time.GetTimestamp();
-            Follow(sample.Window?.Cleaned());
+            if (_windowAt is { } last && time.GetElapsedTime(last) < WindowsAtMostEvery)
+            {
+                return;
+            }
+
+            _windowAt = _seenAt;
+            Follow(account.Fingerprint, sample.Window?.Cleaned());
         }
     }
 
@@ -75,60 +90,52 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
             Advance();
             if (!IsSeen)
             {
-                Close(clock.ServerNow());
+                Close(Now());
             }
 
-            if (_part is not null && time.GetElapsedTime(_partAt) >= PartLasts)
+            if (_partSince is { } since && time.GetElapsedTime(since) >= PartLasts)
             {
                 Finish();
             }
         }
     }
 
-    /// <summary>The program stops: keep what there is.</summary>
+    /// <summary>The program stops: keep what there is. Nothing is taken in any more.</summary>
     public void Stop()
     {
         lock (_gate)
         {
             Advance();
-            Close(clock.ServerNow());
-            EndMinute();
-            Finish();
-        }
-    }
-
-    /// <summary>The first check-in after a start says how wrong the time was that was guessed until then.</summary>
-    public void Move(TimeSpan by)
-    {
-        lock (_gate)
-        {
-            var moved = new ActivityPart(_minutes, _open is null ? _apps : [.. _apps, _open]).Moved(by);
-            if (_open is not null)
+            Close(Now());
+            _front = null;
+            if (_shares.Count > 0)
             {
-                _open = moved.Apps[^1];
+                Try(() => outbox.Keep(new OpenMinute(_minute, _shares, Guess)));
+                _shares = [];
             }
 
-            var apps = moved.Apps.Take(_apps.Count).ToList();
-            _minutes.Clear();
-            _minutes.AddRange(moved.Minutes);
-            _apps.Clear();
-            _apps.AddRange(apps);
-            _minute = Minute.Of(clock.ServerNow());
-            outbox.Move(by);
-
-            // The half-written part went away with its wrong time. The next minute writes it anew.
-            _part = null;
+            Finish();
         }
     }
 
     private bool IsSeen => time.GetElapsedTime(_seenAt) <= LongestGap;
 
+    private TimeGuess? Guess => _time.IsSure ? null : clock.Guess;
+
+    private DateTimeOffset Now() => _time.Now(time);
+
     /// <summary>Gives the time since the last call to the minute that it was in, and ends minutes that are over.</summary>
     private void Advance()
     {
+        LearnTime();
+        var now = Now();
+        if (_tickAt is null)
+        {
+            GoOn(Minute.Of(now));
+        }
+
         var passed = _tickAt is { } before ? time.GetElapsedTime(before) : TimeSpan.Zero;
         _tickAt = time.GetTimestamp();
-        var now = clock.ServerNow();
         if (passed > LongestGap)
         {
             // The PC slept. That time belongs to nobody.
@@ -151,35 +158,90 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
         }
     }
 
-    private void EndMinute()
+    /// <summary>After a start within the minute of the last stop, that minute goes on.</summary>
+    private void GoOn(DateTimeOffset minute)
     {
-        // One row for each minute of a PC: the account that had most of it.
-        if (_shares.Count > 0)
+        _minute = minute;
+        if (outbox.TakeOpenMinute() is not { } left)
         {
-            var (account, share) = _shares.MaxBy(s => s.Value.Time);
-            if (share.Time >= TimeSpan.FromSeconds(30) || share.HasInput)
-            {
-                var locked = share.Locked > share.Time / 2;
-                _minutes.Add(new MinuteRow(
-                    _minute, account, locked ? MinuteState.Locked : MinuteState.Active, locked ? 0 : share.Keys, locked ? 0 : share.Clicks,
-                    !locked && share.Mouse));
-            }
-
-            _shares.Clear();
+            return;
         }
 
+        if (left.At == minute)
+        {
+            _shares = left.Shares;
+        }
+        else if (Share.RowOf(left.At, left.Shares) is { } row)
+        {
+            Write(Outbox.NewName(left.At), new ActivityPart([row], [], left.Guess), isFinished: true);
+        }
+    }
+
+    /// <summary>
+    /// The site said what time it is. The first time after a start, everything that was noted with a
+    /// guessed time is put right. It happens here, so nothing can be noted in between.
+    /// </summary>
+    private void LearnTime()
+    {
+        var latest = clock.Base;
+        if (latest == _time)
+        {
+            return;
+        }
+
+        var wasGuessed = !_time.IsSure;
+        var by = latest.Then - (_time.Then + time.GetElapsedTime(_time.At, latest.At));
+        _time = latest;
+        if (!wasGuessed)
+        {
+            return;
+        }
+
+        var moved = new ActivityPart([.. _minutes], [.. _apps]).Moved(by);
+        _minutes.Clear();
+        _minutes.AddRange(moved.Minutes);
+        _apps.Clear();
+        _apps.AddRange(moved.Apps);
+        _open = _open is { } open ? open with { From = open.From + by, To = open.To + by } : null;
+        _lastEnd = _lastEnd == default ? default : _lastEnd + by;
+        for (var i = 0; i < _notWritten.Count; i++)
+        {
+            var (name, part) = _notWritten[i];
+            _notWritten[i] = part.Guess?.Run == clock.Guess.Run ? (name, part.Moved(by)) : (name, part);
+        }
+
+        _files.Clear();
+        outbox.LearnTime(clock.Guess, clock.Offset, clock.GuessedStart + by);
+        if (_tickAt is not null)
+        {
+            // The minute that is going on now may have begun in what turns out to be the one before.
+            _minute = Minute.Of(_minute + by);
+        }
+    }
+
+    private void EndMinute()
+    {
+        if (Share.RowOf(_minute, _shares) is { } row)
+        {
+            _minutes.Add(row);
+        }
+
+        _shares = [];
+        outbox.Clean(Now());
         SaveSoFar();
     }
 
-    private void Follow(FrontWindow? window)
+    private void Follow(string account, FrontWindow? window)
     {
-        var now = clock.ServerNow();
+        var now = Now();
         if (window is null)
         {
             Close(now);
             return;
         }
 
+        var limits = _limits.TryGetValue(account, out var known) ? known : _limits[account] = new Limits(time);
+        var leaveOut = false;
         if (_open is not null)
         {
             _open = _open with { To = Later(_open.From, now) };
@@ -190,36 +252,36 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
 
             var isUnknown = _open is { Title: null, Address: null };
             var sameApp = _open.App == window.App && (isUnknown || _open.PrivateWindow == window.IsPrivate);
-            if (sameApp && now - _open.From < Settles)
+            if (sameApp && !_pageIsLeftOut && now - _open.From < Settles)
             {
                 _open = _open with { Title = window.Title, Address = window.Address, PrivateWindow = window.IsPrivate };
                 return;
             }
 
-            if (sameApp && _open.PrivateWindow == window.IsPrivate && !MayChangeTitle())
+            if (sameApp && _open.PrivateWindow == window.IsPrivate && !limits.Titles.Allows())
             {
-                return;
+                // From here on only the app is known, not the page: a wrong page would be a false record.
+                leaveOut = true;
+                window = window with { Title = null, Address = null };
+                if (Same(_open, window))
+                {
+                    return;
+                }
             }
 
             Close(now);
         }
 
-        _open = new AppPiece(Guid.NewGuid(), _front!.Account.Fingerprint, now, now, window.App, window.Title, window.Address, window.IsPrivate);
+        _pageIsLeftOut = leaveOut;
+        if (limits.PiecesAnHour.Allows() && limits.PiecesADay.Allows())
+        {
+            var from = Later(now, _lastEnd);
+            _open = new AppPiece(Guid.NewGuid(), account, from, from, window.App, window.Title, window.Address, window.IsPrivate);
+        }
     }
 
     private static bool Same(AppPiece piece, FrontWindow window) =>
         (piece.App, piece.Title, piece.Address, piece.PrivateWindow) == (window.App, window.Title, window.Address, window.IsPrivate);
-
-    private bool MayChangeTitle()
-    {
-        if (time.GetElapsedTime(_titlesFrom) >= TimeSpan.FromHours(1))
-        {
-            _titlesFrom = time.GetTimestamp();
-            _titles = 0;
-        }
-
-        return ++_titles <= TitleChangesAnHour;
-    }
 
     /// <summary>Until now, or until it was last seen when that is too long ago.</summary>
     private void Close(DateTimeOffset now)
@@ -231,6 +293,7 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
             if (piece.To > piece.From)
             {
                 _apps.Add(piece);
+                _lastEnd = piece.To;
             }
         }
     }
@@ -238,43 +301,82 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
     /// <summary>Written each minute, so that a power cut costs a minute at most.</summary>
     private void SaveSoFar()
     {
-        var soFar = new ActivityPart([.. _minutes], _open is { } open && open.To > open.From ? [.. _apps, open] : [.. _apps]);
-        if (soFar.IsEmpty)
+        Problem = null;
+        foreach (var (name, part) in _notWritten.ToList())
         {
-            return;
+            if (Try(() => outbox.Write(name, part, isFinished: true)))
+            {
+                _notWritten.Remove((name, part));
+            }
         }
 
-        if (_part is null)
-        {
-            _part = outbox.NewName(clock.ServerNow());
-            _partAt = time.GetTimestamp();
-        }
-
-        outbox.Write(_part, soFar, isFinished: false);
+        WriteAll(_open is { } open && open.To > open.From ? [.. _apps, open] : _apps, isFinished: false);
     }
 
     private void Finish()
     {
-        var now = clock.ServerNow();
+        var now = Now();
         var goesOn = IsSeen ? _open : null;
         Close(now);
-        var part = new ActivityPart([.. _minutes], [.. _apps]);
-        if (!part.IsEmpty)
-        {
-            outbox.Write(_part ?? outbox.NewName(now), part, isFinished: true);
-        }
-
+        WriteAll(_apps, isFinished: true);
         _minutes.Clear();
         _apps.Clear();
-        _part = null;
+        _files.Clear();
+
+        // The minute that isn't over yet needs an end too, also when nobody is there any more.
+        _partSince = goesOn is null && _shares.Count == 0 ? null : time.GetTimestamp();
         if (goesOn is not null)
         {
-            _open = goesOn with { Id = Guid.NewGuid(), From = now, To = now };
+            var from = Later(now, _lastEnd);
+            _open = goesOn with { Id = Guid.NewGuid(), From = from, To = from };
+        }
+    }
+
+    /// <summary>A file for each account: the site may know one of them and not yet the other.</summary>
+    private void WriteAll(List<AppPiece> apps, bool isFinished)
+    {
+        foreach (var account in _minutes.Select(m => m.Account).Concat(apps.Select(a => a.Account)).Distinct().ToList())
+        {
+            var part = new ActivityPart([.. _minutes.Where(m => m.Account == account)], [.. apps.Where(a => a.Account == account)], Guess);
+            if (!_files.TryGetValue(account, out var name))
+            {
+                _files[account] = name = Outbox.NewName(part.Begins);
+            }
+
+            Write(name, part, isFinished);
+        }
+    }
+
+    private void Write(string name, ActivityPart part, bool isFinished)
+    {
+        if (!Try(() => outbox.Write(name, part, isFinished)) && isFinished)
+        {
+            if (_notWritten.Count >= MostInMemory)
+            {
+                _notWritten.RemoveAt(0);
+            }
+
+            _notWritten.Add((name, part));
+        }
+    }
+
+    private bool Try(Action work)
+    {
+        try
+        {
+            work();
+            return true;
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+        {
+            Problem = problem.GetType().Name;
+            return false;
         }
     }
 
     private Share ShareOf(string account)
     {
+        _partSince ??= time.GetTimestamp();
         if (!_shares.TryGetValue(account, out var share))
         {
             _shares[account] = share = new Share();
@@ -285,18 +387,33 @@ public sealed class Recorder(TimeProvider time, ServerClock clock, Outbox outbox
 
     private static DateTimeOffset Later(DateTimeOffset one, DateTimeOffset other) => one > other ? one : other;
 
-    private sealed class Share
+    /// <summary>
+    /// Some titles change each second, and a helper that someone tampered with could tell anything. The site
+    /// takes 10,000 apps from one PC in a day, so no account may use them all up. Each account has its own.
+    /// </summary>
+    private sealed class Limits(TimeProvider time)
     {
-        public TimeSpan Time { get; set; }
+        public Limit Titles { get; } = new(time, 300, TimeSpan.FromHours(1));
 
-        public TimeSpan Locked { get; set; }
+        public Limit PiecesAnHour { get; } = new(time, 1500, TimeSpan.FromHours(1));
 
-        public int Keys { get; set; }
+        public Limit PiecesADay { get; } = new(time, 8000, TimeSpan.FromDays(1));
+    }
 
-        public int Clicks { get; set; }
+    private sealed class Limit(TimeProvider time, int most, TimeSpan during)
+    {
+        private long _since = time.GetTimestamp();
+        private int _count;
 
-        public bool Mouse { get; set; }
+        public bool Allows()
+        {
+            if (time.GetElapsedTime(_since) >= during)
+            {
+                _since = time.GetTimestamp();
+                _count = 0;
+            }
 
-        public bool HasInput => Keys > 0 || Clicks > 0 || Mouse;
+            return ++_count <= most;
+        }
     }
 }

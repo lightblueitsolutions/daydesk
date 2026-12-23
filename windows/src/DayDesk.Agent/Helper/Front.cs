@@ -34,17 +34,16 @@ internal sealed partial class Front
         }
 
         var name = _names.GetOrAdd(program, NameOf);
-        var title = ClassOf(window) is "Progman" or "WorkerW" or "Shell_TrayWnd" ? null : TitleOf(window);
-        if (Browsers.KindOf(file) is not { } kind)
+        var windowClass = ClassOf(window);
+        var title = windowClass is "Progman" or "WorkerW" or "Shell_TrayWnd" ? null : TitleOf(window);
+        if (Browsers.KindOf(file, windowClass) is not { } kind)
         {
             return new FrontWindow(name, title);
         }
 
-        // Until it is known whether the window is private, its title stays out.
+        // Until it is known for sure that the window isn't private, its title stays out.
         var page = _browsers.Ask(window, kind, title);
-        return page is null
-            ? new FrontWindow(name)
-            : new FrontWindow(name, page.IsPrivate ? null : title, page.Address, page.IsPrivate);
+        return new FrontWindow(name, page?.IsPrivate == false ? title : null, page?.Address, page?.IsPrivate == true);
     }
 
     /// <summary>As people know it: "Microsoft Excel", not "EXCEL.EXE".</summary>

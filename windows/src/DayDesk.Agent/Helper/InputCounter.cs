@@ -28,6 +28,7 @@ internal sealed partial class InputCounter : NativeWindow, IDisposable
     private uint _lastInput;
     private Point _lastPlace;
     private long _unheardKeyAt;
+    private bool _isUnheard;
     private bool _isOn;
 
     public InputCounter()
@@ -36,7 +37,7 @@ internal sealed partial class InputCounter : NativeWindow, IDisposable
         CreateHandle(new CreateParams { Parent = messagesOnly });
     }
 
-    /// <summary>Call it on the thread that made it.</summary>
+    /// <summary>Call it on the thread that made it. It stays as it was when Windows refuses, so ask again then.</summary>
     public bool IsOn
     {
         get => _isOn;
@@ -59,6 +60,7 @@ internal sealed partial class InputCounter : NativeWindow, IDisposable
             lock (_gate)
             {
                 _down.Clear();
+                _isUnheard = false;
                 (_keys, _clicks, _mouse, _heard) = (0, 0, false, false);
                 (_lastInput, _lastPlace) = (LastInput(), Cursor.Position);
             }
@@ -71,7 +73,18 @@ internal sealed partial class InputCounter : NativeWindow, IDisposable
         lock (_gate)
         {
             var (lastInput, place) = (LastInput(), Cursor.Position);
-            if (!_heard && lastInput != _lastInput)
+            var isUnheard = !_heard && lastInput != _lastInput;
+            if (isUnheard && !_isUnheard)
+            {
+                // Windows may be about to tell it. The next look knows.
+                _isUnheard = true;
+                var soFar = new InputCount(_keys, _clicks, _mouse);
+                (_keys, _clicks, _mouse) = (0, 0, false);
+                return soFar;
+            }
+
+            _isUnheard = false;
+            if (isUnheard)
             {
                 // Windows doesn't say what is typed into a window with administrator rights, only that
                 // someone is there. One key a minute says so too, and never makes a typing speed.
