@@ -60,6 +60,20 @@ begin
     from generate_series(0, 1430, 10) n (slot) left join slots s on s.slot = n.slot);
 end $$;
 
+-- The letters of a day that is over are kept with its figures. Fifty of them on a page would else take too long. A day that
+-- is summed again gets a new row, and with it new letters.
+alter table public.daily_summaries add column marks text check (marks ~ '^[pnuiblx.]{144}$');
+
+create function app.keep_marks() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  update public.daily_summaries d set marks = app.day_marks(new.entity_id, new.person_id, new.day) where d.id = new.id;
+  return null;
+end $$;
+create trigger keep_marks after insert on public.daily_summaries
+  for each row when (new.person_id is not null and new.state = 'complete' and new.day_from is not null)
+  execute function app.keep_marks();
+
 -- As before, but the minutes come from the function above.
 create or replace function public.person_day(who text, on_day date) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -202,7 +216,7 @@ begin
     raise exception 'forbidden';
   end if;
   return (
-    with seen as materialized (
+    with everyone as materialized (
       select u.id, trim(u.first_name || ' ' || u.last_name) as name, u.user_number, l.time_zone, d as figures,
         case
           when d.first_at is not null and d.is_late then 'late'
@@ -212,20 +226,24 @@ begin
           when exists (select from public.pc_assignments a where a.entity_id = customer and a.person_id = u.id
             and a.starts_at < (on_day + 1)::timestamp at time zone l.time_zone
             and coalesce(a.ends_at > on_day::timestamp at time zone l.time_zone, true)) then 'missing'
-          else 'no_pc' end as status
+          else 'no_pc' end as status,
+        in_team is null or (in_team = any (my_teams)
+          and exists (select from public.team_members m where m.entity_id = customer and m.team_id = in_team and m.user_id = u.id)) as is_asked
       from public.users u
       join public.locations l on l.id = u.home_location_id
       left join public.daily_summaries d on d.entity_id = customer and d.person_id = u.id and d.day = on_day
       where u.entity_id = customer and u.id = any (mine) and u.is_monitored and (u.status <> 'deactivated' or d.first_at is not null)
-        and (in_team is null or (in_team = any (my_teams)
-          and exists (select from public.team_members m where m.entity_id = customer and m.team_id = in_team and m.user_id = u.id)))
     ),
+    seen as (select * from everyone e where e.is_asked),
+    -- A day on which nobody at all had any time, such as a holiday. Nobody is called missing then.
+    quiet as materialized (select not exists (select from everyone e where e.status in ('late', 'on_time', 'worked', 'private')) as is_quiet),
     totals as materialized (
       select count(*) as people, count(*) filter (where s.status in ('late', 'on_time', 'worked')) as worked,
         round(avg((s.figures).worked_min) filter (where s.status in ('late', 'on_time', 'worked'))) as average,
         round(avg(100.0 * (s.figures).productive_min / (s.figures).worked_min) filter (where (s.figures).worked_min > 0)) as productive,
         count(*) filter (where s.status = 'late') as late,
-        count(*) filter (where s.status in ('late', 'missing', 'no_data')) as noted
+        count(*) filter (where s.status in ('late', 'missing', 'no_data')) as noted,
+        count(*) filter (where s.status = 'no_data') as silent
       from seen s
     ),
     listed as (
@@ -241,18 +259,19 @@ begin
       'manages_no_team', my_base in ('manager', 'view_only')
         and not exists (select from public.teams t where t.entity_id = customer and t.manager_id = me),
       'people', t.people, 'worked', t.worked, 'average', t.average, 'productive', t.productive, 'late', t.late, 'noted', t.noted,
-      'rows', case when t.worked = 0 then '[]' else (select coalesce(jsonb_agg(jsonb_build_object(
+      'quiet', q.is_quiet, 'silent', t.silent,
+      'rows', case when q.is_quiet then '[]' else (select coalesce(jsonb_agg(jsonb_build_object(
           'number', s.user_number, 'name', s.name, 'title', u.title, 'area', a.name, 'time_zone', s.time_zone,
           'status', s.status, 'day', app.day_figures(s.figures),
-          'marks', case when (s.figures).day is not null then app.day_marks(customer, s.id, on_day) end) order by s.place), '[]')
+          'marks', case when (s.figures).day is not null then coalesce((s.figures).marks, app.day_marks(customer, s.id, on_day)) end) order by s.place), '[]')
         from listed s join public.users u on u.id = s.id join public.areas a on a.id = u.area_id
         where s.place > (greatest(page, 1)::bigint - 1) * 50 and s.place <= greatest(page, 1)::bigint * 50) end,
-      'late_or_missing', case when t.worked = 0 then '[]' else (select coalesce(jsonb_agg(jsonb_build_object(
+      'late_or_missing', case when q.is_quiet then '[]' else (select coalesce(jsonb_agg(jsonb_build_object(
           'number', s.user_number, 'name', s.name, 'time_zone', s.time_zone, 'status', s.status, 'first_at', (s.figures).first_at,
           'shift_from', (s.figures).shift_from, 'shift_to', (s.figures).shift_to,
           'last_seen_at', case when s.status = 'no_data' then (select max(p.last_seen_at) from app.pcs_of(s.id) p) end) order by s.place), '[]')
         from noted s where s.place <= 20) end)
-    from totals t);
+    from totals t cross join quiet q);
 end $$;
 
 ---------------------------------------------------------------------------------------------------------- working now
@@ -272,7 +291,9 @@ begin
   end if;
   everyone := array(select u.id from public.users u
     where u.entity_id = customer and u.id = any (mine) and u.is_monitored and u.status <> 'deactivated');
-  by_place := in_location is not null or cardinality(everyone) > 5000;
+  -- A location where the reader sees nobody is as if none was asked for.
+  by_place := cardinality(everyone) > 5000
+    or exists (select from public.users u where u.id = any (everyone) and u.home_location_id = in_location);
   return (
     with now_is as materialized (select * from app.states_of(customer, everyone)),
     people as materialized (
@@ -301,11 +322,11 @@ begin
       'places', (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'city', l.city, 'total', l.total,
           'working', l.working, 'people', (
             select coalesce(jsonb_agg(jsonb_build_object('number', u.user_number, 'name', trim(u.first_name || ' ' || u.last_name),
-              'area', a.name, 'state', p.state, 'time_zone', z.time_zone, 'since', d.first_at, 'worked', d.worked_min) order by p.place), '[]')
-            from people p join public.users u on u.id = p.id join public.areas a on a.id = u.area_id
+              'area', a.name, 'state', p.state, 'time_zone', z.time_zone, 'day', t.day, 'since', d.first_at, 'worked', d.worked_min) order by p.place), '[]')
+            from people p cross join lateral (select app.day_of(p.id, null, now()) as day) t join public.users u on u.id = p.id join public.areas a on a.id = u.area_id
             join public.locations z on z.id = u.home_location_id
             left join public.daily_summaries d on d.entity_id = customer and d.person_id = p.id
-              and d.day = app.day_of(p.id, null, now()) and d.first_at is not null
+              and d.day = t.day and d.first_at is not null
             where p.location_id = l.id and p.place > (case when by_place then greatest(page, 1)::bigint - 1 else 0 end) * 50
               and p.place <= (case when by_place then greatest(page, 1)::bigint else 1 end) * 50)) order by l.turn), '[]')
         from shown l)));

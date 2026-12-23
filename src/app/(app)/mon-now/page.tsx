@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { dateIn } from "@/modules/activity/day";
 import { getMe } from "@/modules/me/data";
 import { BoardHead, WorkingNow } from "@/modules/overview/board";
 import { getBoard } from "@/modules/overview/data";
@@ -34,5 +33,5 @@ export default async function WorkingNowPage({ searchParams }: { searchParams: P
 
 async function Now(props: { place?: string; page: number; timeZone: string }) {
   const board = await getBoard(props.place, props.page);
-  return <WorkingNow board={board} {...props} today={dateIn(props.timeZone)} />;
+  return <WorkingNow board={board} {...props} />;
 }

@@ -58,7 +58,7 @@ export function SummaryPage({ summary, day, today, team, page, children }: Props
   const words = useTerms();
   const [, start] = useTransition();
   const [chosen, choose] = useOptimistic(team ?? everyone);
-  const { worked, people, average, productive, late } = summary;
+  const { worked, people, average, productive, late, noted, silent } = summary;
   const label = dayLabel(day, today);
   const personPage = (number: string) => `/person-${number}?day=${day}`;
   return (
@@ -87,8 +87,13 @@ export function SummaryPage({ summary, day, today, team, page, children }: Props
             }
           />
         )}
-        {worked === 0 ? (
+        {summary.quiet ? (
           <EmptyState text="No activity yesterday.">
+            {silent > 0 && (
+              <p className="small" style={{ margin: "0 0 12px" }}>
+                {`${count(silent, "person has", "people have")} a PC that sent nothing. It was off, or out of contact.`}
+              </p>
+            )}
             <ButtonLink look="main" href={boardPage}>
               Open working now
             </ButtonLink>
@@ -106,12 +111,12 @@ export function SummaryPage({ summary, day, today, team, page, children }: Props
                       <span className="small muted"> / {people}</span>
                     </>
                   ),
-                  note: `${people - worked} missing or off`,
+                  note: `${noted - late} missing or off`,
                 },
                 {
                   label: "Average worked",
                   icon: "clock",
-                  value: duration(average ?? 0),
+                  value: average === null ? "—" : duration(average),
                   note: "per person who worked",
                 },
                 {

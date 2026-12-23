@@ -87,7 +87,7 @@ for (const theme of ["light", "dark"] as const) {
 
 test("a phone shows each of them without cutting anything off", async ({ page }) => {
   const scenes = ["summary", "summary-odd", "summary-empty", "now", "now-crowd", "now-empty", "place", "place-odd"];
-  for (const scene of [...scenes, "place-empty", "place-closed", "my-day", "my-day-empty", "my-day-closed"]) {
+  for (const scene of [...scenes, "place-empty", "place-closed", "my-day", "my-day-empty"]) {
     await openScene(page, scene, "light", phone);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), scene).toBe(phone.width);
     await expectEasyToUse(page, scene);

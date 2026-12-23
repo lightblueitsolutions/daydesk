@@ -12,12 +12,16 @@ export type Summary = {
   manages_no_team: boolean;
   people: number;
   worked: number;
-  /** Minutes. Nothing when nobody worked, and then there are no people in the lists either. */
+  /** Minutes. Nothing when nobody worked. */
   average: number | null;
   productive: number | null;
   late: number;
   /** How many were late or missing. The list has the first of them. */
   noted: number;
+  /** Nobody whom the reader sees had any time that day, so nobody is called missing. */
+  quiet: boolean;
+  /** People whose PC sent nothing. It was off, or out of contact. */
+  silent: number;
   rows: {
     number: string;
     name: string;
@@ -61,6 +65,8 @@ export type Board = {
       area: string;
       state: Listed["now"];
       time_zone: string;
+      /** The day they are in, by their own clock and shift. */
+      day: string;
       since: string | null;
       worked: number | null;
     }[];

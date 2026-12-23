@@ -5,25 +5,15 @@ import { EmptyState } from "@/ui/states";
 import { Table } from "@/ui/table";
 import type { MyDay as Days, MyFigures } from "./overview";
 
-export const MyDayHead = ({ over }: { over?: string }) => (
+export const MyDayHead = () => (
   <PageHead
-    over={over}
+    over="Interactive mode"
     title="My Day"
-    description={over && "A short summary of your own day. Today and the last 7 days."}
+    description="A short summary of your own day. Today and the last 7 days."
   />
 );
 
-/** Nothing when My Day isn't for the reader. */
-export function MyDay({ days }: { days: Days | null }) {
-  if (!days)
-    return (
-      <>
-        <MyDayHead />
-        <div className="card">
-          <div className="empty">My Day is shown only to people in Interactive mode.</div>
-        </div>
-      </>
-    );
+export function MyDay({ days }: { days: Days }) {
   const { today, week, date, time_zone: timeZone } = days;
   const time = (moment: string | null | undefined) => (moment ? clockIn(moment, timeZone) : "—");
   const long = (minutes: number | null | undefined) => (typeof minutes === "number" ? duration(minutes) : "—");
@@ -39,7 +29,7 @@ export function MyDay({ days }: { days: Days | null }) {
   ];
   return (
     <>
-      <MyDayHead over="Interactive mode" />
+      <MyDayHead />
       <div className="stack">
         {today ? (
           <div className="kpis" style={{ gridTemplateColumns: "repeat(3,minmax(0,1fr))" }}>

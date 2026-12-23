@@ -284,7 +284,7 @@ const board = (page: Board | ReactNode): Scene => ({
   menu: "mon",
   place: { trail: [], title: "Working now", link: "/mon-now" },
   page: isData<Board>(page, "places") ? (
-    <WorkingNow board={page} page={1} today={demoDay.today} timeZone="Asia/Kolkata" />
+    <WorkingNow board={page} page={1} timeZone="Asia/Kolkata" />
   ) : (
     <>
       <BoardHead actions={<Button icon="refresh">Refresh</Button>} />
@@ -306,7 +306,7 @@ const myDay = (page: Days | ReactNode): Scene => ({
     <MyDay days={page} />
   ) : (
     <>
-      <MyDayHead over="Interactive mode" />
+      <MyDayHead />
       {page}
     </>
   ),
@@ -522,7 +522,6 @@ const scenes: Record<string, Scene> = {
   "my-day-loading": myDay(<LoadingState />),
   "my-day-empty": myDay(emptyMyDay),
   "my-day-error": myDay(<FailedState />),
-  "my-day-closed": { ...myDay(null), page: <MyDay days={null} /> },
   live: liveWall(demoWall),
   "live-odd": liveWall(oddWall),
   "live-empty": liveWall(noWall),

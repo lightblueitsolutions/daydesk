@@ -64,6 +64,8 @@ type Status = "late" | "on_time" | "worked" | "private" | "no_data" | "missing" 
 type Summary = {
   teams: { id: string; name: string }[];
   manages_no_team: boolean;
+  quiet: boolean;
+  silent: number;
   people: number;
   worked: number;
   average: number | null;
@@ -159,6 +161,8 @@ describe("yesterday's summary", () => {
     await withPcs(async (query, a) => {
       await sumUp(query);
       expect(await summary(query, a.people.admin)).toMatchObject({
+        quiet: true,
+        silent: 0,
         worked: 0,
         average: null,
         productive: null,
@@ -166,6 +170,102 @@ describe("yesterday's summary", () => {
         rows: [],
         late_or_missing: [],
       });
+    });
+  });
+
+  it("names who is missing from a team of which nobody worked, when others did", async () => {
+    await withoutShifts(async (query, a) => {
+      await leadsPc(query, a);
+      await upload(query, "stores", { minutes: minutes("11:00", "k".repeat(40), "counter") });
+      await sumUp(query);
+      const seen = await summary(query, a.people.admin, a.teams.desk);
+      expect(seen).toMatchObject({ quiet: false, people: 1, worked: 0, average: null, productive: null });
+      expect(seen.rows.map(({ name, status }) => [name, status])).toEqual([["employee Test", "missing"]]);
+      expect(seen.late_or_missing.map(({ name, status }) => [name, status])).toEqual([["employee Test", "missing"]]);
+    });
+  });
+
+  it("says how many people's PCs sent nothing when nobody worked, because they can have been out of contact", async () => {
+    await withPcs(async (query, a) => {
+      await query("update public.pcs set last_seen_at = $2 where entity_id = $1", [a.id, at("20:00", dayBefore(1))]);
+      await query("select app.sum_day($1, $2, null, $3)", [a.id, a.people.employee.id, yesterday]);
+      expect(await summary(query, a.people.admin)).toMatchObject({ quiet: true, worked: 0, silent: 1 });
+    });
+  });
+
+  it("has a letter for each kind of time, and someone with Private time only is neither at work nor missing", async () => {
+    await withoutShifts(async (query, a) => {
+      await leadsPc(query, a);
+      const ten = (mark: string) => mark.repeat(10);
+      await query(
+        `with list as (insert into public.productivity_groups (entity_id, verdict) values ($1, 'unproductive')
+           on conflict (entity_id, team_id, verdict) do update set verdict = excluded.verdict returning id)
+         insert into public.productivity_items (entity_id, group_id, kind, name) select $1, id, 'app', 'Solitaire' from list`,
+        [a.id],
+      );
+      await upload(query, "employee", {
+        minutes: minutes("10:00", `${ten("k")}${ten(".")}${ten("p")}${ten("l")}${ten("k")}${ten("k")}${ten("k")}`),
+        apps: [piece("10:40", "10:50", "Tally"), piece("10:50", "11:00", "Solitaire")],
+      });
+      await upload(query, "stores", { minutes: minutes("11:00", ten("p"), "counter") });
+      await sumUp(query);
+      const of = async (name: string) =>
+        (await summary(query, a.people.admin)).rows.find((row) => row.name === `${name} Test`)!;
+      expect((await of("employee")).marks!.slice(60, 67)).toBe("nixlpun");
+      expect(await of("lead")).toMatchObject({ status: "private", marks: `${".".repeat(66)}x${".".repeat(77)}` });
+      expect((await summary(query, a.people.admin)).noted).toBe(0);
+      // A break is marked over the idle time that it was.
+      await query(
+        "update public.daily_summaries set marks = null, breaks = tstzmultirange(tstzrange($3, $4)) where person_id = $1 and day = $2",
+        [a.people.employee.id, yesterday, at("10:10"), at("10:20")],
+      );
+      expect((await of("employee")).marks!.slice(60, 67)).toBe("nbxlpun");
+    });
+  });
+
+  it("keeps the letters of a day that is over, and works them out again with the day", async () => {
+    await withPcs(async (query, a) => {
+      await upload(query, "employee", { minutes: minutes("10:00", "k".repeat(10)) });
+      await sumUp(query);
+      const kept = async () =>
+        (
+          await query<{ marks: string | null }>(
+            "select marks from public.daily_summaries where person_id = $1 and day = $2",
+            [a.people.employee.id, yesterday],
+          )
+        )[0]!.marks;
+      expect(await kept()).toBe(`${".".repeat(60)}n${".".repeat(83)}`);
+      await upload(query, "employee", { minutes: minutes("12:00", "k".repeat(10)) });
+      await query("update app.days_to_sum set due_at = now()");
+      await sumUp(query);
+      expect(await kept()).toBe(`${".".repeat(60)}n${".".repeat(11)}n${".".repeat(71)}`);
+      // Today still goes on, so nothing is kept of it.
+      await upload(query, "employee", { minutes: lately("kkk") });
+      await query("update app.days_to_sum set due_at = now()");
+      await sumUp(query);
+      expect(
+        await query("select marks from public.daily_summaries where person_id = $1 and state = 'partial'", [
+          a.people.employee.id,
+        ]),
+      ).toEqual([{ marks: null }]);
+    });
+  });
+
+  it("leaves out someone who was deactivated, unless they worked that day", async () => {
+    await withPcs(async (query, a) => {
+      await upload(query, "employee", { minutes: minutes("10:00", "kkk") });
+      await sumUp(query);
+      const off = (person: Person) =>
+        query("update public.users set status = 'deactivated' where id = $1", [person.id]);
+      await off(a.people.outsider);
+      await off(a.people.employee);
+      const seen = await summary(query, a.people.admin);
+      expect(seen.people).toBe(6);
+      expect(names(seen.rows)).toContain("employee");
+      expect(names(seen.rows)).not.toContain("outsider");
+      const now = (await board(query, a.people.admin)).places.flatMap(({ people }) => names(people));
+      expect(now).toHaveLength(5);
+      expect(now).not.toContain("employee");
     });
   });
 
@@ -244,7 +344,7 @@ type Board = {
     name: string;
     total: number;
     working: number;
-    people: { name: string; area: string; state: string; since: string | null; worked: number | null }[];
+    people: { name: string; area: string; state: string; day: string; since: string | null; worked: number | null }[];
   }[];
 };
 const board = (query: Query, by: Person, place: string | null = null, page = 1) =>
@@ -302,6 +402,54 @@ describe("working now", () => {
         ["Branch", 61, 50],
         ["Branch", 61, 11],
       ]);
+    });
+  });
+
+  it("shows everyone when the location that was asked for isn't there for the reader", async () => {
+    await withPcs(async (query, a) => {
+      const seen = await board(query, a.people.lead, a.locations.branch);
+      expect(seen).toMatchObject({ people: 2, by_place: false });
+      expect(seen.places.map(({ name }) => name)).toEqual(["Head"]);
+      expect((await board(query, a.people.admin, a.locations.branch)).places.map(({ name }) => name)).toEqual([
+        "Branch",
+      ]);
+    });
+  });
+
+  it("names the day each person is in: by their own clock, and the day before for a night shift that goes on", async () => {
+    await withPcs(async (query, a) => {
+      const dayIs = async (zone: string) =>
+        (await query<{ day: string }>("select (now() at time zone $1)::date::text as day", [zone]))[0]!.day;
+      const day = async (name: string) =>
+        (await board(query, a.people.admin)).places
+          .flatMap(({ people }) => people)
+          .find((person) => person.name === `${name} Test`)!.day;
+      expect(await day("outsider")).toBe(await dayIs("Asia/Kolkata"));
+      for (const zone of ["Pacific/Kiritimati", "Pacific/Pago_Pago"]) {
+        await query("update public.locations set time_zone = $2 where id = $1", [a.locations.branch, zone]);
+        expect(await day("outsider")).toBe(await dayIs(zone));
+      }
+      // Their only shift began an hour and a half before midnight on a clock where it is just past midnight now.
+      const [{ start, end, zone }] = (await query<{ start: string; end: string; zone: string }>(
+        `select '22:30' as start, '06:30' as "end", z.name as zone from pg_timezone_names z
+         where z.name like 'Etc/GMT%' and extract(hour from now() at time zone z.name) = 1 limit 1`,
+      )) as [{ start: string; end: string; zone: string }];
+      await query("update public.locations set time_zone = $2 where id = $1", [a.locations.head, zone]);
+      await query("delete from public.shifts where entity_id = $1", [a.id]);
+      await query(
+        "insert into public.shifts (entity_id, team_id, name, starts, ends, grace_minutes) values ($1, $2, 'Night', $3, $4, 15)",
+        [a.id, a.teams.desk, start, end],
+      );
+      const before = (
+        await query<{ day: string }>("select ((now() at time zone $1)::date - 1)::text as day", [zone])
+      )[0]!;
+      await upload(query, "employee", { minutes: lately("kkk") });
+      await query("update app.days_to_sum set due_at = now()");
+      await sumUp(query);
+      expect(await day("employee")).toBe(before.day);
+      const seen = await board(query, a.people.admin);
+      expect(seen.places[0]!.people.find(({ name }) => name === "employee Test")).toMatchObject({ worked: 3 });
+      expect((await myDay(query, a.people.employee))!.date).toBe(before.day);
     });
   });
 
@@ -563,7 +711,25 @@ it("each page is there within half a second for 10,000 people, for an Admin and 
        from public.users, (values ($2::date), ($2::date + 1)) v (d) where entity_id = $1 and first_name = 'New'`,
       [a.id, yesterday],
     );
+    // The first page of the summary is full of people with a whole day behind them.
+    await query(
+      `insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state, keys)
+       select p.entity_id, p.id, p.person_id, p.location_id, p.area_id, $2::timestamptz + n * interval '1 minute', 'active', 40
+       from public.pcs p, generate_series(0, 539) n where p.entity_id = $1 and p.windows_name = 'NEW' and p.sequence <= 160`,
+      [a.id, at("09:00")],
+    );
+    await query(
+      `insert into public.app_usage (id, entity_id, pc_id, person_id, location_id, area_id, app_name, started_at, ended_at)
+       select gen_random_uuid(), p.entity_id, p.id, p.person_id, p.location_id, p.area_id, 'App ' || n % 40,
+         $2::timestamptz + n * interval '40 seconds', $2::timestamptz + (n + 1) * interval '40 seconds'
+       from public.pcs p, generate_series(0, 809) n where p.entity_id = $1 and p.windows_name = 'NEW' and p.sequence <= 160`,
+      [a.id, at("09:00")],
+    );
     await query("set local session_replication_role = origin");
+    await query(
+      "select app.sum_day(entity_id, person_id, null, $2) from public.pcs where entity_id = $1 and windows_name = 'NEW' and sequence <= 160",
+      [a.id, yesterday],
+    );
     await query("analyze public.users, public.pcs, public.pc_assignments, public.team_members");
     await query("analyze public.activity_minutes, public.daily_summaries");
     const slow: string[] = [];

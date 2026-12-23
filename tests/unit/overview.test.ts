@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { dateIn, daysAfter, latestDay } from "@/modules/activity/day";
 import { addressOf, idOf, slotsOf } from "@/modules/overview/overview";
 import { startPage } from "@/modules/sign-in/addresses";
 
@@ -37,4 +38,13 @@ it("a person starts on the page that is theirs", () => {
     "/me-profile",
     "/me-profile",
   ]);
+});
+
+it("the page of a person whose day has begun already opens on it, and never on a day that hasn't begun anywhere", () => {
+  const ahead = dateIn("Pacific/Kiritimati");
+  const before = daysAfter(ahead, -1);
+  expect(latestDay(ahead, before)).toBe(ahead);
+  expect(latestDay(daysAfter(ahead, 1), before)).toBe(before);
+  expect(latestDay(daysAfter(before, -3), before)).toBe(before);
+  expect(latestDay(undefined, before)).toBe(before);
 });

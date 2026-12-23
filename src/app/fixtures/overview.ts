@@ -70,11 +70,14 @@ export const demoSummary: Summary = {
   productive: mean(worked.map(({ day }) => (day!.productive / day!.worked) * 100)),
   late: rows.filter(({ status }) => status === "late").length,
   noted: noted.length,
+  quiet: false,
+  silent: 0,
   rows,
   late_or_missing: noted,
 };
 export const noSummary: Summary = {
   ...demoSummary,
+  quiet: true,
   teams: [],
   worked: 0,
   average: null,
@@ -129,6 +132,7 @@ export const demoWorkingNow: Board = {
         area,
         state,
         time_zone: zone,
+        day: today,
         since: since && moment(since, today),
         worked: minutes,
       })),

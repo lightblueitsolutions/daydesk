@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useOptimistic, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
 import { useTimeIn } from "@/frame/clock";
 import { duration } from "@/lib/formats";
 import { clockIn, nowWords } from "@/modules/activity/day";
@@ -43,24 +43,22 @@ type Props = {
   /** The location that the address asks for. */
   place?: string;
   page: number;
-  /** The reader's own date and clock. */
-  today: string;
+  /** The reader's own clock. */
   timeZone: string;
 };
 
 /** The board, which looks for news each minute while the page is in view. */
-export function WorkingNow({ board: first, place, page, today, timeZone }: Props) {
+export function WorkingNow({ board: first, place, page, timeZone }: Props) {
   const router = useRouter();
   const { location } = useTerms();
   const [, start] = useTransition();
   const { board, paused, look } = useBoard(first, addressOf("/api/board", { place, page }));
-  const [chosen, choose] = useOptimistic(place ?? all);
+  // The location that is there, which isn't the one asked for when the reader sees nobody at that one.
+  const [chosen, choose] = useOptimistic((board.by_place && board.places[0]?.id) || all);
   const time = useTimeIn(timeZone);
   const refresh = async () => {
     if (await look()) showToast(`Updated ${clockIn(new Date().toISOString(), timeZone)}`);
   };
-  // For so many people there is no board of everyone, so one location is always chosen.
-  const isTooMany = !place && board.by_place;
   return (
     <>
       <BoardHead
@@ -101,10 +99,11 @@ export function WorkingNow({ board: first, place, page, today, timeZone }: Props
               <Chips
                 label={location.One}
                 options={[
-                  ...(isTooMany || board.people > 5000 ? [] : [[all, `All ${location.many}`] as const]),
+                  // For so many people there is no board of everyone.
+                  ...(board.people > 5000 ? [] : [[all, `All ${location.many}`] as const]),
                   ...board.choices.map(({ id, name }) => [id, name] as const),
                 ]}
-                chosen={isTooMany && chosen === all ? (board.places[0]?.id ?? all) : chosen}
+                chosen={chosen}
                 choose={(next) =>
                   start(() => {
                     choose(next);
@@ -124,7 +123,7 @@ export function WorkingNow({ board: first, place, page, today, timeZone }: Props
                   {one.people.map((person) => {
                     const [mark, words] = nowWords[person.state];
                     return (
-                      <Link key={person.number} className="li" href={`/person-${person.number}?day=${today}`}>
+                      <Link key={person.number} className="li" href={`/person-${person.number}?day=${person.day}`}>
                         <Avatar name={person.name} mark={mark} />
                         <div className="bd">
                           <b>{person.name}</b>
@@ -174,11 +173,15 @@ function useBoard(first: Board, address: string) {
   const [state, setState] = useState({ first, board: first, paused: false });
   // The page was loaded for another place or page since.
   if (state.first !== first) setState({ first, board: first, paused: false });
+  const lookedAt = useRef(0);
   const look = async () => {
-    const answer = await fetch(address, { cache: "no-store" }).catch(() => undefined);
+    const answer = await fetch(address, { cache: "no-store", signal: AbortSignal.timeout(15_000) }).catch(
+      () => undefined,
+    );
     // The page then asks for the sign-in itself.
     if (answer?.status === 401) return router.refresh();
     const board: Board | undefined = answer?.ok ? await answer.json().catch(() => undefined) : undefined;
+    if (board) lookedAt.current = Date.now();
     // An answer that comes after the person went to another place is not for this page any more.
     setState((last) => (last.first === first ? { ...last, board: board ?? last.board, paused: !board } : last));
     return !!board;
@@ -186,7 +189,13 @@ function useBoard(first: Board, address: string) {
   const onTime = useEffectEvent(() => {
     if (document.visibilityState === "visible") void look();
   });
+  const onShow = useEffectEvent(() => {
+    // Back from another page, which kept this one as it was.
+    if (lookedAt.current && Date.now() - lookedAt.current > 5000) onTime();
+    lookedAt.current ||= Date.now();
+  });
   useEffect(() => {
+    onShow();
     const timer = setInterval(onTime, everyMinute);
     document.addEventListener("visibilitychange", onTime);
     return () => {

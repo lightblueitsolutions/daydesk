@@ -109,6 +109,19 @@ test("the board finds news by itself, and says when it can't", async ({ page }) 
   await expect(paused).toHaveCount(0);
   await main(page).getByRole("button", { name: "Refresh" }).click();
   await expect(page.locator(".toast.on")).toHaveText(/^Updated \d\d:\d\d$/);
+
+  // Their page opens on the day they are in. Back on the board the news is looked for at once.
+  await asha.click();
+  await expect(page.getByRole("heading", { level: 1, name: "Asha Test" })).toBeVisible();
+  await expect(main(page)).toContainText("(today)");
+  await page.clock.runFor(10_000);
+  const news = page.waitForRequest("**/api/board*");
+  await page.goBack();
+  await news;
+
+  await sql("update public.sessions set ended_at = now() where user_id = $1", [owner.id]);
+  await page.clock.runFor(61_000);
+  await expect(page).toHaveURL(/\/sign-in/);
 });
 
 test("a location shows its areas and PCs, and one outside the scope says so", async ({ page }) => {
@@ -166,8 +179,9 @@ test("My Day is in the menu of someone in Interactive mode, and gone when that i
     "0m",
   ]);
   await sql("update public.users set mode_override = 'background' where id = $1", [asha.id]);
-  await page.reload();
-  await expect(page.getByText("My Day is shown only to people in Interactive mode.")).toBeVisible();
+  // Nothing is said about it: the page is simply not there for them.
+  await page.goto("/me-day");
+  await expect(page).toHaveURL("/work-my");
   await expect(link(page, "My Day")).toHaveCount(0);
   for (const address of ["/mon-home", "/mon-now"]) {
     await page.goto(address);
