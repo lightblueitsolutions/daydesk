@@ -140,6 +140,8 @@ describe("saving a rule", () => {
     ["actions", { actions: { rec: 11 } }],
     ["actions", { actions: { fire: true } }],
     ["actions", { type: "idle", trigger: { minutes: 30 }, actions: { block: true } }],
+    ["trigger", { trigger: { what: "ex", minutes: 0 }, actions: { block: true } }],
+    ["trigger", { trigger: { what: "monitor.daydesk.in", minutes: 0 }, actions: { block: true } }],
     ["actions", { actions: { push_users: [] } }],
     ["actions", { actions: { email_to: [] } }],
     ["actions", { actions: { email_to: [{ email: "half a name" }] } }],

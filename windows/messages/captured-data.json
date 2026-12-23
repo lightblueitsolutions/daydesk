@@ -168,7 +168,8 @@
           "rule": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b01",
           "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
           "at": "2026-12-22T06:12:00+00:00",
-          "what": "shop.example"
+          "what": "shop.example",
+          "block": "failed"
         }
       ],
       "ruleAnswers": [
@@ -259,7 +260,8 @@
         "do": {
           "screenshot": true,
           "record": 2,
-          "warn": true
+          "warn": true,
+          "block": true
         }
       },
       {

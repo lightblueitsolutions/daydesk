@@ -229,3 +229,52 @@ test("an address typed for an email stays while other actions are ticked at once
   await expect(who.getByTitle(manager.email)).toContainText("Mira");
   await expect(who.getByText("outside address")).toHaveCount(1);
 });
+
+test("a rule blocks a site from the first moment, and its manager hears of it when that wasn't possible", async ({
+  browser,
+  request,
+}) => {
+  const { admin, manager, pc } = await withPc();
+  const page = await as(browser, admin, "/rule-new");
+  await box(page, "Rule name").fill("No films");
+  await page.getByRole("button", { name: /^Website or app used/ }).click();
+  await box(page, "Site, app or category").fill("ex");
+  await box(page, "For at least (minutes)").fill("0");
+  await wholeCompany(page);
+  await action(page, "Block the site or app").check();
+  await press(page, "Create rule");
+  await expect(page.getByText("Type at least 3 letters of an app that is blocked (block 2).")).toBeVisible();
+  await press(page, "OK");
+  await box(page, "Site, app or category").fill("movies.example");
+  await press(page, "Create rule");
+  await expect(page).toHaveURL("/mon-rules");
+
+  const [told] = await rulesOf(pc);
+  expect(told).toMatchObject({ minutes: 0, sites: ["movies.example"], do: { block: true } });
+  const tried = (what: string, block: string) =>
+    tell(pc, "upload-batch", {
+      batchId: randomUUID(),
+      events: [],
+      ruleFires: [
+        { id: randomUUID(), rule: told!.id, account: hash("someone"), at: new Date().toISOString(), what, block },
+      ],
+    });
+  await tried("movies.example", "done");
+  await tried("movies.example", "failed");
+  await tried("Tor Browser", "unseen");
+
+  const theirs = await as(browser, manager, "/mon-alerts");
+  for (const words of [
+    "tried to open movies.example, which is blocked",
+    "opened movies.example, which couldn't be blocked there",
+    "used Tor Browser, where blocked sites can't be seen",
+  ])
+    await expect(theirs.locator(".li").filter({ hasText: new RegExp(words, "i") })).toHaveCount(1);
+  // The one that worked needs nobody. The manager gets the two others at once.
+  await expect
+    .poll(async () => {
+      await request.get("/api/jobs", { headers: { authorization: `Bearer ${testCronSecret}` } });
+      return (await emailsTo(manager.email)).length;
+    })
+    .toBe(2);
+});

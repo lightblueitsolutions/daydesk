@@ -373,7 +373,7 @@ it("a PC hears of its rules, says that one fired and what the person answered, a
     const named = (apps as { app?: string; sites?: string[] }[] | undefined)?.map((one) => one.app ?? one.sites![0]);
     const what = (sites as string[] | undefined)?.[0] ?? app ?? words;
     const trigger = { what, minutes, tries, from, to, kinds, apps: named?.join(", ") };
-    const { screenshot: shot1, screenshots: shots, record: rec, warn, lock } = asks;
+    const { screenshot: shot1, screenshots: shots, record: rec, warn, block, lock } = asks;
     await pool.query(
       `with scope as (insert into public.scope_sets (entity_id) values ($2) returning id),
          everyone as (insert into public.scope_items (entity_id, scope_set_id, side, kind) select $2, id, 'include', 'all' from scope)
@@ -390,7 +390,7 @@ it("a PC hears of its rules, says that one fired and what the person answered, a
         conditions[n] ? "while" : example.until ? "until" : "always",
         example.until ? "2026-12-31" : null,
         conditions[n] ?? {},
-        { shot1, shots, rec, warn, lock, ...(!Object.keys(asks).length && { push_manager: true }) },
+        { shot1, shots, rec, warn, block, lock, ...(!Object.keys(asks).length && { push_manager: true }) },
       ],
     );
   }
@@ -409,10 +409,10 @@ it("a PC hears of its rules, says that one fired and what the person answered, a
   const batch = { batchId: randomUUID(), events: [], ruleFires: ruleFires.map((one) => ({ ...one, at })), ruleAnswers };
   expect(await (await send(uploadBatch, batch, key)).json()).toEqual(captured.uploadBatch.replyWhenAllIsKept);
   const { rows } = await pool.query(
-    "select detail ->> 'what' as what, detail ->> 'work_note' as note from public.alerts where entity_id = $1 and type = 'rule'",
+    "select detail ->> 'what' as what, detail ->> 'block' as block, detail ->> 'work_note' as note from public.alerts where entity_id = $1 and type = 'rule'",
     [customer],
   );
-  expect(rows).toEqual([{ what: "shop.example", note: "Boxes for the samples" }]);
+  expect(rows).toEqual([{ what: "shop.example", block: "failed", note: "Boxes for the samples" }]);
   const shot = { ...captured.uploadLink.requestOfARule, at: new Date().toISOString() };
   expect((await send(uploadLink, shot, key)).status).toBe(200);
   const clip = { ...captured.clipLink.requestOfARule, at };

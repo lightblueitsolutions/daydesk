@@ -170,6 +170,14 @@ describe("what stops a rule from being saved", () => {
     ["The minutes must be from 1 to 720 (block 2).", { type: "idle", trigger: {} }],
     ["Tick at least one device kind (block 2).", { trigger: { kinds: [] } }],
     ["Tick at least one thing to watch for (block 2).", { type: "tamper", trigger: { kinds: [] } }],
+    [
+      "Type at least 3 letters of an app that is blocked (block 2).",
+      { type: "web", trigger: { what: "ex", minutes: 0 }, actions: { block: true } },
+    ],
+    [
+      "DayDesk itself can't be blocked (block 2).",
+      { type: "web", trigger: { what: "Work.DayDesk.in", minutes: 0 }, actions: { block: true } },
+    ],
     ["Type the word or number to watch for (block 2).", { type: "clip", trigger: { what: "" } }],
     ["The two times must differ (block 2).", { type: "hours", trigger: { from: "22:00", to: "22:00" } }],
     ["Pick the last day (block 4).", { valid_mode: "until" }],
@@ -210,6 +218,21 @@ describe("what happened when a rule fired", () => {
   it.each([
     [{ rule_type: "web", what: "amazon.in", minutes: 2 }, "used amazon.in for 2 min"],
     [{ rule_type: "web", what: "amazon.in", minutes: 0 }, "opened amazon.in"],
+    [{ rule_type: "web", what: "a.in", minutes: 0, block: "done" }, "tried to open a.in, which is blocked"],
+    [{ rule_type: "web", what: "a.in", minutes: 2, block: "done" }, "used a.in for 2 min, and it was blocked then"],
+    [{ rule_type: "web", what: "a.in", minutes: 2, block: "again" }, "tried to open a.in, which is blocked"],
+    [
+      { rule_type: "web", what: "a.in", minutes: 0, block: "failed" },
+      "opened a.in, which couldn't be blocked there, so this alert was sent instead",
+    ],
+    [
+      { rule_type: "web", what: "a.in", minutes: 2, block: "failed" },
+      "used a.in for 2 min, which couldn't be blocked there, so this alert was sent instead",
+    ],
+    [
+      { rule_type: "web", what: "Tor Browser", minutes: 0, block: "unseen" },
+      "used Tor Browser, where blocked sites can't be seen, so this alert was sent instead",
+    ],
     [{ rule_type: "web", minutes: 2 }, "used a site or app that this rule names for 2 min"],
     [{ rule_type: "late", minutes: 15, part: "late" }, "started more than 15 min late"],
     [{ rule_type: "late", minutes: 15, part: "early" }, "finished more than 15 min early"],

@@ -82,9 +82,22 @@ All parts from `during` to `whenApp` that are there must hold at the same time.
 
 A rule that has fired fires again only after what it watches for was over. Nothing fires during Private time.
 
-`do` says what happens on the PC: `screenshot: true` (one, of each screen), `screenshots` (one each minute, for so many minutes), `record` (a clip of so many minutes, of the screen with the window in front), `warn: true` (Interactive mode only: the warning window of 03-screens.md section 12), `block: true` (with `web` only, comes with M18) and `lock: true` (locks Windows). Everything else that a rule does, such as telling people or noting where the PC is, is the site's work.
+`do` says what happens on the PC: `screenshot: true` (one, of each screen), `screenshots` (one each minute, for so many minutes), `record` (a clip of so many minutes, of the screen with the window in front), `warn: true` (Interactive mode only: the warning window of 03-screens.md section 12), `block: true` (with `web` only, see "Blocking a site or an app") and `lock: true` (locks Windows). Everything else that a rule does, such as telling people or noting where the PC is, is the site's work.
 
 **A `word` rule** starts its clip half a minute before the word was read, when the program still holds that. The words themselves are never sent.
+
+### Blocking a site or an app
+
+A `web` rule with `block: true` keeps its sites or its app closed on this PC, in both modes, also without internet:
+
+- With `minutes: 0` they never open. With more minutes they are closed when the rule fires, and stay closed until midnight by the PC's own clock. When a condition of the rule no longer holds, or the rule goes, they open again.
+- **A site, `interactive`:** the tab goes to `/blocked?site=` with the name of the site, at the same address as these messages (`https://monitor.daydesk.in/blocked?site=movies.example`). It says that the company blocks the site, and names DayDesk. Without internet the program shows a page of its own with the same words.
+- **An app, `interactive`:** it is closed, and a small window says "This app is blocked by your company." and names DayDesk.
+- **`background`:** the site doesn't open, or the app is closed, and nothing is shown.
+- DayDesk's own sites and program, and the parts of Windows itself (such as its desktop, Settings and Task Manager), are never blocked, whatever a rule says. An app is asked to close first, so that its own question about unsaved work can be answered.
+- Some browsers can't be held back, and some don't tell which site is open. The program never loosens the security of a browser or of Windows for this. It lets the site open and says so in `ruleFires`; then the site tells people at once.
+
+Each try is one of the `ruleFires`, at most one a minute for a site or an app, and its `block` says how it went.
 
 ### Commands in the reply
 
@@ -242,6 +255,7 @@ The program does its part at once, also without internet, and says so in the nex
 | `account` | The fingerprint of the account in use |
 | `at` | When it fired |
 | `what` | For `web` the site or the app that it was, for `usb` the device. Left out otherwise: a word that was seen or copied is never sent |
+| `block` | Only for a rule with `block`. `done`: it didn't open, or was closed now. `again`: it was closed before by a rule with minutes, and was tried again. `failed`: it couldn't be blocked, so it is open. `unseen`: a browser that doesn't tell which site is open, or a VPN, came to the front. Then `what` is the name of that app, and one is enough until it was closed |
 
 At most 100 in a batch, and 300 an hour from one PC. After that the whole batch gets 429, so send them in a batch without anything else: then only they wait. The site refuses one that can't be right: the rule doesn't cover that person, it was off or over, or it was Private time. Several within 10 minutes are one alert.
 
