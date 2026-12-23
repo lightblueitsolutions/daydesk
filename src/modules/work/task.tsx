@@ -264,10 +264,11 @@ function TimeOnTask({ task, timeZone }: Pick<Props, "task" | "timeZone">) {
 
 function TimeNote({ time }: { time: Task["time"]["entries"][number] }) {
   const byItself = time.stop_reason === "safety";
-  if (!byItself && !time.edit_reason) return "—";
+  if (!byItself && !time.edit_reason && !time.confirmed_by) return "—";
   return (
     <span style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>
       {byItself && <Badge kind="danger">Stopped automatically</Badge>}
+      {time.confirmed_by && `Added without a timer by ${time.confirmed_by}. `}
       {time.edit_reason && `${byItself ? " " : ""}Corrected by ${time.edited_by}: ${time.edit_reason}`}
     </span>
   );

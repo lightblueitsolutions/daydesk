@@ -220,7 +220,8 @@ function Why({ line }: { line: CheckLine }) {
 
 function Decide({ line }: { line: CheckLine }) {
   const [saving, save] = useSaving();
-  const about = `${line.app}, ${line.who}`;
+  // The same app can be on more than one task of a person.
+  const about = `${line.app}, ${line.code}, ${line.who}`;
   return (
     <span className="row nw">
       <Button
@@ -334,21 +335,5 @@ function LimitsPopup(props: { listed: Limited[]; company: Pick<ChecksPage, "long
         placeholder={`${company.short}`}
       />
     </FormPopup>
-  );
-}
-
-/** For someone whose role doesn't read what the check found. */
-export function NotForEmployees() {
-  const { task } = useTerms();
-  return (
-    <>
-      <WorkHead title={`${task.One} vs activity`} />
-      <div className="card">
-        <div className="empty">
-          <Icon name="lock" size={20} />
-          <p style={{ marginTop: 8 }}>Employees never see monitoring-based check results.</p>
-        </div>
-      </div>
-    </>
   );
 }

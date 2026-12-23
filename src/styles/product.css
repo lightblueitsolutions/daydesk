@@ -344,6 +344,17 @@ button.cb:disabled {
     margin-bottom: 0;
   }
 
+  /* The buttons of a line stand under its words. */
+  .li:has(> .ic + .bd + .row.nw) {
+    flex-wrap: wrap;
+  }
+  .li > .ic + .bd:has(+ .row.nw) {
+    flex-basis: calc(100% - 36px);
+  }
+  .li > .ic + .bd + .row.nw {
+    margin-left: 36px;
+  }
+
   /* Search is an icon until it is tapped, then it covers the bar. */
   .topbar .hsearch {
     position: relative;

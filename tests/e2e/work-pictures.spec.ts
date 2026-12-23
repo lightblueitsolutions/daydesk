@@ -42,7 +42,15 @@ async function openPrototypePage(
     // The product has 50 on a page.
     for (const row of all("tbody tr").slice(50)) row.remove();
     // The prototype leaves the head of a column of buttons empty. Only a screen reader notices.
-    for (const head of all("th")) if (!head.textContent) head.innerHTML = '<span class="sr">Actions</span>';
+    for (const head of all("th"))
+      if (!head.textContent)
+        head.innerHTML = `<span class="sr">${document.querySelector("td .bar") ? "Share of the estimate" : "Actions"}</span>`;
+    // 03-screens.md says "Within" where the prototype has only the share.
+    for (const badge of all("td .badge.success"))
+      badge.lastChild!.textContent = badge
+        .lastChild!.textContent!.replace(/^\d+%$/, "Within, $&")
+        // One share is exactly 89.5%, and the prototype's sum loses a little of it on the way.
+        .replace("89%", "90%");
     // 03-screens.md has the sentence without "Retry.", which the button beside it says.
     for (const words of all(".ban.danger b"))
       words.textContent = words
@@ -50,7 +58,9 @@ async function openPrototypePage(
         // My Work has a sentence of its own for a page that doesn't load.
         .replace("Couldn't start the timer. Check your connection.", "Couldn't load this page.")
         // The empty page of Task vs activity says this one, for the situation that it is about.
-        .replace("Check not available: no PC assigned.", "Couldn't load this page.");
+        .replace("Check not available: no PC assigned.", "Couldn't load this page.")
+        // A timesheet that can't be sent says this one, beside its button.
+        .replace("Couldn't submit. 2 days have no entries.", "Couldn't load this page.");
   });
   return page;
 }
@@ -92,7 +102,11 @@ for (const theme of ["light", "dark"] as const) {
       ["tasks", "work-tasks", "All tasks"],
       ["project", "project-P001", "One project"],
       ["task", "task-P001-TSK-004", "One task"],
+      ["timesheets", "work-timesheets", "Timesheets"],
+      ["reports", "work-eod", "Daily report"],
+      ["untagged", "work-untagged", "Untagged time"],
       ["checks", "work-check", "Task vs activity"],
+      ["estimates", "work-estimates", "Estimated vs actual"],
       ["recurring", "work-recurring", "Recurring and checklists"],
       ["templates", "work-templates", "Templates"],
       ["fields", "work-fields", "Fields, types and skills"],
@@ -131,6 +145,19 @@ for (const theme of ["light", "dark"] as const) {
         });
       }
     }
+
+    for (const [scene, address, name] of [
+      ["timesheets-mine", "work-timesheets", "My timesheet"],
+      ["reports-mine", "work-eod", "My daily report"],
+    ] as const)
+      test(name, async ({ page, browser }) => {
+        const prototype = await openPrototypePage(browser, address, { theme, person: "40129300" });
+        await openScene(page, scene, theme, desktop);
+        await expectEasyToUse(page, name);
+        await withoutExtras(page);
+        await expectSamePicture(page, prototype, { page: whole.page });
+        await expectSameWords(page, prototype, "main.content :is(h1, h2, th, td, .page-head, .li, .tabs, .row, .fld)");
+      });
 
     for (const [view, words] of [
       ["Board", ".kcol"],
@@ -265,7 +292,23 @@ for (const scene of [
   "checks-empty",
   "checks-no-list",
   "checks-no-pc",
-  "checks-closed",
+  "timesheets",
+  "timesheets-empty",
+  "timesheets-mine",
+  "timesheets-draft",
+  "timesheets-returned",
+  "timesheets-seen",
+  "timesheets-one",
+  "reports",
+  "reports-empty",
+  "reports-mine",
+  "reports-full",
+  "untagged",
+  "untagged-empty",
+  "untagged-mine",
+  "estimates",
+  "estimates-empty",
+  "estimates-odd",
   "recurring",
   "recurring-empty",
   "templates",

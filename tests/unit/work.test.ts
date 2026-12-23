@@ -118,6 +118,28 @@ test("each notification says what happened and opens its page", () => {
   });
   expect(tried({ approver: "40128999" })!.detail).toBe("Not approved · approver User ID 40128999");
   expect(tried({ approver: "", offline: "yes" })!.detail).toBe("Not approved · the PC was offline");
+  const said = (event: string, facts: Record<string, string | number | null>) => {
+    const { title, detail } = noticeWords({ ...one, event, facts }, told)!;
+    return [title, detail];
+  };
+  const over = { code: "P001-TSK-006", title: "Arrange insurance", estimate_min: 600, percent: 10 };
+  expect(said("task_over_estimate", over)).toEqual([
+    "Task over its estimate: P001-TSK-006",
+    "Arrange insurance · 10% or more over 10h",
+  ]);
+  expect(said("task_over_estimate", { ...over, title: null })[1]).toBe("10% or more over 10h");
+  expect(said("timesheet_waiting", { who: "Kiran Test", week: "2026-12-14" })).toEqual([
+    "Timesheet to approve",
+    "Kiran Test · week 14–20 Dec",
+  ]);
+  expect(said("timesheet_decided", { state: "approved", week: "2026-12-14", note: null })).toEqual([
+    "Timesheet approved",
+    "Week 14–20 Dec",
+  ]);
+  expect(said("timesheet_decided", { state: "returned", week: "2026-12-28", note: "Friday is missing" })).toEqual([
+    "Timesheet rejected",
+    'Week 28 Dec – 3 Jan 2027 · "Friday is missing"',
+  ]);
   // One that a newer version sent, read by a page that is still open.
   expect(noticeWords({ ...one, event: "something_new", facts: {} }, told)).toBeUndefined();
 });

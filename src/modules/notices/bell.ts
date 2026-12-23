@@ -1,7 +1,8 @@
 import { shortMomentOf } from "@/lib/dates";
 import type { Notice } from "@/frame/types";
 import type { Words } from "@/modules/words/words";
-import { nearDay } from "@/modules/work/work";
+import { weekWords } from "@/modules/work/reconcile";
+import { minutesToHours, nearDay } from "@/modules/work/work";
 
 /** What the bell holds: 50 notifications at most, and how many haven't been looked at. */
 export type Bell = { waiting: number; notices: BellNotice[] };
@@ -32,6 +33,18 @@ const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: 
     sent_to
       ? `Waiting for ${sent_to} to approve`
       : `Not approved · ${offline ? "the PC was offline" : `approver User ID ${approver || "left empty"}`}`,
+  ],
+  task_over_estimate: ({ code, title, estimate_min, percent }, { words }) => [
+    `${words.task.One} over its estimate: ${code}`,
+    `${title ? `${title} · ` : ""}${percent}% or more over ${minutesToHours(Number(estimate_min))}h`,
+  ],
+  timesheet_waiting: ({ who, week }, { today }) => [
+    "Timesheet to approve",
+    `${who} · week ${weekWords(String(week), today)}`,
+  ],
+  timesheet_decided: ({ state, week, note }, { today }) => [
+    `Timesheet ${state === "approved" ? "approved" : "rejected"}`,
+    `Week ${weekWords(String(week), today)}${note ? ` · "${note}"` : ""}`,
   ],
   mentioned: ({ code, by, words }) => [`@mention on ${code}`, `${by}: "${words}"`],
 };
