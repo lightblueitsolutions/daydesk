@@ -176,6 +176,36 @@ internal sealed class StandInServer : IServerConnection
         return Task.FromResult(new MediaDoneReply(true));
     }
 
+    // ---- a newer version of the program
+
+    public byte[]? NewProgram { get; set; }
+    public bool RefusesUpdateLink { get; set; }
+    public int? BreaksOffAfter { get; set; }
+    public Action? WhileFetching { get; set; }
+    public int UpdateLinksAsked { get; private set; }
+    public List<long> FetchedFrom { get; } = [];
+
+    public Task<UpdateLinkReply> UpdateLinkAsync(string deviceKey, UpdateLinkRequest request, CancellationToken cancel)
+    {
+        ThrowIfOffline();
+        ThrowIfKeyRefused(deviceKey);
+        UpdateLinksAsked++;
+        return RefusesUpdateLink ? throw new BatchRefusedException()
+            : Task.FromResult(NewProgram is null ? new UpdateLinkReply() : new UpdateLinkReply($"https://files.invalid/{request.Version}", NewProgram.Length));
+    }
+
+    public async Task<bool> FetchAsync(string link, string path, long bytes, CancellationToken cancel)
+    {
+        await using var file = new FileStream(path, FileMode.Append);
+        FetchedFrom.Add(file.Position);
+        var end = BreaksOffAfter ?? NewProgram!.Length;
+        await file.WriteAsync(NewProgram.AsMemory((int)file.Position..end), cancel);
+        WhileFetching?.Invoke();
+        var isWhole = BreaksOffAfter is null;
+        BreaksOffAfter = null;
+        return isWhole;
+    }
+
     // ---- live view
 
     public List<LiveAnswer> LiveAnswers { get; } = [];

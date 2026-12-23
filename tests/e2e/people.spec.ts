@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./test";
-import { box, newCustomer, openAsDemoPerson, signIn, sql } from "./people";
+import { box, expectColumns, newCustomer, openAsDemoPerson, signIn, sql } from "./people";
 
 const row = (page: Page, name: string) => page.getByRole("row", { name: new RegExp(name) });
 const missing = (page: Page) => page.getByRole("heading", { name: "Page not found" });
@@ -27,6 +27,10 @@ test("a Manager finds their people for a day, and opens one person's day", async
   await page.getByRole("tab", { name: "Screen" }).press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Keyboard" })).toBeFocused();
   await expect(page.getByText("counts only, never the keys themselves")).toBeVisible();
+  for (const tab of ["Keyboard", "Mouse"]) {
+    await page.getByRole("tab", { name: tab }).click();
+    await expectColumns(page);
+  }
 
   await page.goto("/person-40128634?day=2026-12-20");
   await expect(page.getByText("No activity for this day.")).toBeVisible();

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
 import { as, newProject, newTask, office, press, toast } from "./office";
-import { box, sql } from "./people";
+import { box, expectColumns, sql } from "./people";
 import { timed } from "./worked";
 
 const line = (page: Page, words: string | RegExp) => page.locator("main tr").filter({ visible: true, hasText: words });
@@ -150,6 +150,7 @@ test("a rate and an exchange rate set the price of an hour, and a budget that is
   await expect(line(page, "P001")).toHaveText("P001 Container booking1.5h2h₹5,000₹1,274.25 used75% used");
   await expect(page.getByRole("heading", { name: "P001 Container booking · hours by week" })).toBeVisible();
   await expect(page.getByRole("img", { name: /^Week from .*, 1h 30m$/ })).toHaveCount(1);
+  await expectColumns(page);
 
   // The manager hears how far it is, and never what an hour costs.
   await theirs.goto("/work-budgets");

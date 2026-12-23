@@ -18,7 +18,7 @@ A person's AI assistant has one:
 
 The section "AI assistants" says more.
 
-The Windows program calls these twelve:
+The Windows program calls these thirteen:
 
 | Function | Who calls it | What it checks first | What a stranger could do |
 |---|---|---|---|
@@ -28,12 +28,13 @@ The Windows program calls these twelve:
 | `device_upload_link` | The Windows program, for each screenshot | The PC's own key, that the PC may record, that the moment and the account belong to someone monitored, that it isn't Private time, and the capture settings | The same: ask for a place for a picture of that one PC, 10 MB each, and 10 minutes' wait after 1,500. The answer is a path that nobody can guess. Nothing can be read. For the 5 minutes that a link works, the PC could replace its own picture |
 | `device_clip_link` | The Windows program, for a recording that was asked for | The PC's own key, that someone asked this PC for this clip, that it was made then, and as for a screenshot | The same: ask for a place for that one clip, of 200 MB at most |
 | `device_page_link` | The Windows program, for the image of a printed page | The PC's own key, that this PC sent that print job within 10 days, that it has such a page, and that the PC may record | The same: ask for a place for a picture of a page of that one PC's own print jobs, 5 MB each |
+| `device_update_link` | The Windows program, when it was told to update | The PC's own key, and that this PC is told to install this version now | The same: get the program's own file, which every customer's Admin can download. It can't change what a PC installs: that goes by the fingerprint in the check-in |
 | `device_media_done` | The Windows program, after sending a picture, a clip or a page. It also brings the text that was read on it | The PC's own key, and that the place was given to that PC | The same: say that a picture arrived, and what stands on it. It is believed, so a false one shows as a picture that can't be loaded, or as a text that isn't on it |
 | `device_live_answer`, `device_live_pictures` | The Windows program, while someone watches | The PC's own key, that this live view is of this PC and still runs, and that the same person is still there. Otherwise it ends | The same: show something false to someone who watches that one PC, and get places for pictures that are deleted when the live view ends. At most 5,000 calls an hour |
 | `device_uninstall_request`, `device_uninstall_code` | The Windows program, when someone at the PC wants to remove it | The PC's own key. 5 tries an hour for each PC, wrong codes included. A User ID that is unknown, of another customer or of someone who may not approve gets one and the same answer | The same: ask for that one PC's removal, which tells every Super Admin and Admin, and emails a code to an approver whose User ID they know, 15 times an hour at most. Tries that the PC reports from the time it was offline are listed, 100 an hour at most, with one email an hour. A right code can't be guessed: 3 tries for each. A right User ID does get another answer than a wrong one, because the window then asks for the code |
 | `device_uninstall_done` | The Windows program, as its last message | The PC's own key, and that this removal was approved | Nothing without an approval |
 
-They run as a visitor because the Windows program has no sign-in and the server key must not be used for it (04-architecture.md AD-11). The customer and the PC come from the code or the key, never from the message. A cancelled customer is refused by all twelve. The program calls `/api/device/...` on the site, which only translates the message and is closed on previews.
+They run as a visitor because the Windows program has no sign-in and the server key must not be used for it (04-architecture.md AD-11). The customer and the PC come from the code or the key, never from the message. A cancelled customer is refused by all thirteen. The program calls `/api/device/...` on the site, which only translates the message and is closed on previews.
 
 ## Open to signed-in people
 

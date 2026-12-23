@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { createPool, type Row } from "../db/client";
+import { zoneWithMidday } from "../midday";
 import { localDatabase } from "./local-database";
 import { codeAt, encryptSecret, newSecret } from "../../src/lib/two-factor";
 import { emailAddress, testAuthenticatorKey } from "./stand-ins";
@@ -64,6 +65,10 @@ export async function newCustomer(name = "Test Traders", { twoFactor = false } =
   return { id: entity!.id, add };
 }
 
+/** Moves a customer to where it is the middle of the day now. */
+export const whereItIsMidday = (customer: { id: string }) =>
+  sql("update public.locations set time_zone = $2 where entity_id = $1", [customer.id, zoneWithMidday()]);
+
 /** An invitation link for a person, as the product makes it. */
 export async function invitationFor(person: { id: string }) {
   const code = randomBytes(32).toString("base64url");
@@ -88,6 +93,22 @@ export async function openDemoPerson(username: string) {
 /** A box on the page that is open. The page before it can still be there, out of sight. */
 export const box = (page: Page | Locator, label: string) =>
   page.getByLabel(label, { exact: true }).filter({ visible: true });
+
+/** The tallest column of a chart is as high as the chart, and every other one is as high as its share of that. */
+export async function expectColumns(page: Page) {
+  const columns = page.locator(".cols").filter({ visible: true });
+  await expect(columns).toHaveCount(1);
+  const found = await columns.evaluate((chart) => {
+    const { paddingTop, paddingBottom } = getComputedStyle(chart);
+    const room = chart.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
+    return [...chart.querySelectorAll<HTMLElement>(".c > span")].map((bar) => ({
+      asked: parseFloat(bar.style.height),
+      drawn: (bar.getBoundingClientRect().height / room) * 100,
+    }));
+  });
+  expect(Math.max(...found.map(({ asked }) => asked))).toBe(100);
+  for (const { asked, drawn } of found) expect(Math.abs(drawn - asked), JSON.stringify(found)).toBeLessThan(1);
+}
 
 export async function signIn(page: Page, name: string, secret = password) {
   await page.goto("/sign-in");

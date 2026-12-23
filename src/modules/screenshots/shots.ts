@@ -31,6 +31,8 @@ export type ShotsDay = {
   /** Given to those who may see the capture settings. */
   setting: (Pick<PcShots, "level" | "minutes"> & { use: Pc["use"]; location: string | null }) | null;
   hour: number | null;
+  /** The minute of the clock at which this day began. */
+  begins: number;
   /** The hours in which one was taken or due. */
   hours: { hour: number; shots: number }[];
   screens: { pc: string; screen: number }[];
@@ -48,10 +50,14 @@ export const whoFrom = (asked: unknown) =>
 export const hourFrom = (asked: unknown) =>
   typeof asked === "string" && /^(1?\d|2[0-3])$/.test(asked) ? Number(asked) : null;
 
-/** The working day, or all 24 hours when something was taken outside it, or an hour outside it is open. */
-export const hoursShown = (hours: ShotsDay["hours"], open: number | null) =>
+/**
+ * The working day, or all 24 hours when something was taken outside it, or an hour outside it is open. Those run from the
+ * first full hour of the day for the person, so `to` can be 25 for 1 in the night.
+ */
+export const hoursShown = (hours: ShotsDay["hours"], open: number | null, begins = 0) =>
+  (begins > 7 * 60 && begins < 19 * 60) ||
   hours.some(({ hour, shots }) => (shots > 0 || hour === open) && (hour < 7 || hour > 18))
-    ? { from: 0, to: 23 }
+    ? { from: Math.ceil(begins / 60) % 24, to: (Math.ceil(begins / 60) % 24) + 23 }
     : { from: 7, to: 18 };
 
 const isCompany = (level: PcShots["level"]) => level === "company" || level === "default";

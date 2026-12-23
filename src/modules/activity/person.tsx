@@ -59,6 +59,8 @@ export function PersonDay(props: {
         ? "being worked out, ready in a minute"
         : "no data";
   const [hour, minute] = clockIn(when.now, person.time_zone).split(":").map(Number);
+  // Their day can go on after midnight, or begin the evening before.
+  const isNow = Date.parse(when.now) >= Date.parse(person.from_at) && Date.parse(when.now) < Date.parse(person.to_at);
   const marks = (person.alerts ?? []).map(({ at, type, rule }) => {
     const [hour, minute] = clockIn(at, person.time_zone).split(":").map(Number);
     return { minute: hour! * 60 + minute!, words: rule ?? alertName(type, terms) };
@@ -142,9 +144,10 @@ export function PersonDay(props: {
                 "screen",
                 "Screen",
                 <div key="screen">
-                  <Axis labels={hoursShown(person.slots, marks).axis} />
+                  <Axis labels={hoursShown(person.slots, marks, person.begins).axis} />
                   <DayBar
                     slots={person.slots}
+                    begins={person.begins}
                     label={[
                       figures ? `Worked ${duration(figures.worked)} on ${label}` : `${missing} for ${label}`,
                       marks.length > 0 && count(marks.length, "alert"),
@@ -153,7 +156,7 @@ export function PersonDay(props: {
                       .join(", ")}
                     large
                     marks={marks}
-                    now={day === theirToday && person.slots.length ? hour! * 60 + minute! : undefined}
+                    now={isNow && person.slots.length ? hour! * 60 + minute! : undefined}
                   />
                   {marks.length > 0 && (
                     // With a mouse each mark says it itself.
@@ -164,7 +167,7 @@ export function PersonDay(props: {
                   {usedPcs.length > 1 && (
                     <>
                       <div style={{ marginTop: 6 }}>
-                        <PcBar slots={person.slots} first={usedPcs[0]!} marks={marks} />
+                        <PcBar slots={person.slots} begins={person.begins} first={usedPcs[0]!} marks={marks} />
                       </div>
                       <p className="note" style={{ marginTop: 4 }}>
                         Second bar: which PC (grey = {usedPcs[0]}, dark = {usedPcs.slice(1).join(", ")}). One timeline

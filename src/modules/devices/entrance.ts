@@ -50,6 +50,7 @@ export function deviceEntrance(entrance: {
     | "device_upload_link"
     | "device_clip_link"
     | "device_page_link"
+    | "device_update_link"
     | "device_media_done"
     | "device_live_answer"
     | "device_live_pictures"

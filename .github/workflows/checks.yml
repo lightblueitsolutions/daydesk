@@ -132,6 +132,7 @@ jobs:
             "m1-install,m2-notice,m5-pictures,m14-logs",
             "m6-live,m7-removal,m16-alerts",
             "m13-printing,m3-activity",
+            "m9-update",
             "m18-rules",
           ]
     steps:
@@ -145,6 +146,11 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           dotnet publish src/DayDesk.Agent -c Release -o "$env:RUNNER_TEMP/setup" -p:RestoreLockedMode=true
           dotnet publish tools/StandInServer -c Release -o "$env:RUNNER_TEMP/stand-in" -p:RestoreLockedMode=true
+        working-directory: windows
+      - name: Build a newer version, to which the program updates itself
+        if: contains(matrix.trials, 'm9-update')
+        shell: pwsh
+        run: dotnet publish src/DayDesk.Agent -c Release -o "$env:RUNNER_TEMP/setup-newer" -p:RestoreLockedMode=true -p:Version=0.2.0
         working-directory: windows
       - name: Trials
         shell: powershell

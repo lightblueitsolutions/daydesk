@@ -60,6 +60,18 @@ public sealed class MessagesTests
     }
 
     [Fact]
+    public void An_update_is_read_and_its_file_asked_for_as_the_site_says_it()
+    {
+        var reply = Read<CheckInReply>("checkIn", "replyWithAnUpdate");
+        Assert.Equal(new AgentCommand(AgentCommand.UpdateProgram, Version: "0.2.0", Sha256: new string('a', 64)), Assert.Single(reply.Commands!));
+
+        AssertWritten<UpdateLinkRequest>("updateLink");
+        var link = Read<UpdateLinkReply>("updateLink", "reply");
+        Assert.Equal((true, 169_000_000), (link.File!.StartsWith("https://", StringComparison.Ordinal), link.Bytes));
+        Assert.Null(Read<UpdateLinkReply>("updateLink", "replyWhenThereIsNoFile").File);
+    }
+
+    [Fact]
     public void A_stop_says_how_only_when_the_program_was_held_back()
     {
         var stopped = new AgentEvent(Guid.NewGuid(), AgentEventKind.Tamper, DateTimeOffset.UnixEpoch);

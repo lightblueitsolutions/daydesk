@@ -627,3 +627,9 @@ button.stage {
 .ban .small a {
   text-decoration: underline;
 }
+
+/* The columns of a chart stand on the ground, so each needs a height of its own: without it a bar's share of that height is
+   nothing, and the chart stays empty. */
+.cols .c {
+  height: 100%;
+}

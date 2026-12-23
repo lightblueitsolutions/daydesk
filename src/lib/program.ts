@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import {
   cleanUpIsSetUp,
   deleteFile,
+  fileSize,
   fileStoreIsSetUp,
   readIfThere,
   saveFile,
@@ -13,8 +14,8 @@ import {
 
 export type Program = { version: string; bytes: number };
 type Release = Program & { sha256: string };
-/** `before` is the version that came before it, whose file is still there. */
-type Stored = Program & { before?: string };
+/** `before` is the version that came before it, whose file is still there. `older` are those that PCs may still be getting. */
+type Stored = Program & { before?: string; older?: string[] };
 
 const isVersion = (typed: string) => /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(typed);
 
@@ -62,11 +63,18 @@ export async function newestProgram(): Promise<Program | undefined> {
 /** Saves that version straight from the store, under the name that lets a PC join the company with this code. */
 export const installerLink = (version: string, code: string) => viewLink(fileOf(version), `DayDeskSetup-${code}.exe`);
 
+/** The file of this version for a PC that is told to update, or nothing when the store doesn't have it. */
+export async function programFile(version: string) {
+  if (!isVersion(version)) throw new Error("That isn't a version.");
+  const bytes = await fileSize(fileOf(version));
+  return bytes ? { file: viewLink(fileOf(version)), bytes } : undefined;
+}
+
 /**
  * Copies a new release into the file store, from where browsers get it at full speed. The scheduler calls it each
- * minute. It looks for a new one every 10 minutes, or at once while the store has none.
+ * minute. It looks for a new one every 10 minutes, or at once while the store has none. `inUse` tells which version PCs are still getting as an update.
  */
-export async function storeNewestProgram(now = new Date()) {
+export async function storeNewestProgram(inUse: () => Promise<string | null>, now = new Date()) {
   const from = releases();
   if (!from) return;
   const before = await inStore();
@@ -80,6 +88,7 @@ export async function storeNewestProgram(now = new Date()) {
   const begun = await readIfThere(copying);
   if (begun && now.getTime() - Date.parse(begun.toString()) < 300_000) return;
   await saveFile(copying, "text/plain", Buffer.from(now.toISOString()));
+  const wanted = await inUse();
 
   const file = await ask(`${from}/download/windows-v${version}/DayDeskDeviceManager.exe`);
   if (!file?.body) throw new Error(`There is no file of version ${version}.`);
@@ -94,8 +103,17 @@ export async function storeNewestProgram(now = new Date()) {
   if (saved !== bytes || hash.digest("hex") !== sha256)
     throw new Error(`The file of version ${version} isn't the one that was released.`);
   // Only now is it offered.
-  const stored: Stored = { version, bytes, before: before?.version };
-  await saveFile(newest, "application/json", Buffer.from(JSON.stringify(stored)));
   // Someone may still be downloading the one before. When a release was taken back, the older one is the newest again.
-  if (before?.before && before.before !== version && cleanUpIsSetUp()) await deleteFile(fileOf(before.before));
+  const others = [before?.before, ...(before?.older ?? [])].filter((one) => one && one !== version) as string[];
+  const offer = (older: string[]) => {
+    const stored: Stored = { version, bytes, before: before?.version, older };
+    return saveFile(newest, "application/json", Buffer.from(JSON.stringify(stored)));
+  };
+  // Named until it is gone, so that one that couldn't be deleted now goes with the next version.
+  await offer(others);
+  if (!cleanUpIsSetUp()) return;
+  const older = others.filter((one) => one === wanted);
+  if (older.length === others.length) return;
+  for (const one of others) if (one !== wanted) await deleteFile(fileOf(one));
+  await offer(older);
 }

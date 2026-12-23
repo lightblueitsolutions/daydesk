@@ -35,7 +35,9 @@ function Get-OpenWindow([string] $Title) {
     if ($null -eq (Wait-For { $script:open = Get-Window $Title; $open } 10)) { Save-Screen 'no-window.png'; throw "There is no window '$Title'." }
     return $open
 }
+# One that is left out of the list at this moment has no texts yet. Whoever waits for them looks again.
 function Get-WindowTexts($Window) {
+    if ($null -eq $Window) { return @() }
     @($Window.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name })
 }
 function Press-Button($Window, [string] $Name) {

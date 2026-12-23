@@ -122,6 +122,20 @@ describe("a new version of the program", () => {
     });
   });
 
+  it("keeps the file of the version that PCs may still be getting", async () => {
+    await withFleet(async (query, admin) => {
+      const inUse = () => ask(query, "program_in_use()");
+      await query("update public.program_rollouts set state = 'replaced' where state <> 'replaced'");
+      expect(await inUse()).toBeNull();
+      await start(query, admin);
+      expect(await inUse()).toBe("0.2.0");
+      await ask(query, "rollout_pause($1)", [admin.session]);
+      expect(await inUse()).toBe("0.2.0");
+      await start(query, admin, "0.3.0");
+      expect(await inUse()).toBe("0.3.0");
+    });
+  });
+
   it("doesn't go to everyone when no PC has taken it yet", async () => {
     await withFleet(async (query, admin) => {
       await start(query, admin);
