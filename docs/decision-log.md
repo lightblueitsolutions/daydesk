@@ -198,3 +198,9 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M9 | The pop-up for seats starts with as many PCs as are waiting | The prototype's 3 is a sample | Always 3 |
 | 2026-12-23 | M9 | "See the lock screen" isn't on Subscription | It is the prototype's way to its own demo, and 03-screens.md S51 doesn't have it | A page that shows a lock that isn't there |
 | 2026-12-23 | M9 | Support access doesn't count while a customer is locked, and goes on after that if its 24 hours aren't over | Nobody in a locked company can open Settings to end it | Leaving it open, or closing it for good |
+| 2026-12-23 | M4 | "1 day" is yesterday, and 7, 10 and 30 days end yesterday. Only Today, All time and Custom can hold today | Today isn't over, and the prototype counts the same way | Ending today |
+| 2026-12-23 | M4 | The days are those of the reader's own clock, as on People. A colleague far behind may still be working on the last one | One list needs one set of days | Each person's own days |
+| 2026-12-23 | M4 | A period's typing speed is all its counted key presses over all its typing minutes, and its click rate all clicks over all minutes with the mouse | A short day then doesn't weigh as much as a full one | The prototype's average of the days |
+| 2026-12-23 | M4 | Custom opens a pop-up with a first and a last day, and its button then says which | 03-screens.md S09 names Custom, and the prototype only has a message there | Two boxes at the top of the page |
+| 2026-12-23 | M4 | The bars show the 12 fastest of everyone in view, whichever page of the list is open. Two people with the same first name have their whole names | The list has 50 rows a page | The fastest on that page |
+| 2026-12-23 | M4 | With mouse use but too little typing, the list still shows, and the message stands in place of the bars | The mouse figures are worth seeing | The message alone |

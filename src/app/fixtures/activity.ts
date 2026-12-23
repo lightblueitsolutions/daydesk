@@ -1,4 +1,13 @@
-import type { Figures, Listed, People, PersonDay, Slot } from "@/modules/activity/day";
+import {
+  typingSpeed,
+  type Figures,
+  type Listed,
+  type People,
+  type PersonDay,
+  type Slot,
+  type Typed,
+} from "@/modules/activity/day";
+import { periodOf } from "@/modules/activity/period";
 import listed from "./activity.json";
 
 /** Monday 21 December 2026 as the prototype works it out for its own people. */
@@ -47,6 +56,31 @@ export const demoPeople: People = {
     now,
   })),
 };
+
+const typed = demoPeople.people.map(({ number, name, title }, place) => {
+  const [speed, rate, mouse, keys] = listed.week[place]!;
+  const input = { keys: keys!, typing_keys: speed! * 5 * 100, typing: 100, clicks: rate! * mouse!, mouse: mouse! };
+  return { number, name, title, input };
+});
+
+/** The 7 days before the prototype's today. */
+export const demoTyped = {
+  found: typed.length,
+  any: true,
+  people: typed,
+  fastest: typed
+    .map(({ number, name, input }) => ({ number, name, short: name.split(" ")[0]!, ...input }))
+    .sort((one, other) => typingSpeed(other)! - typingSpeed(one)!)
+    .slice(0, 12),
+} satisfies Typed;
+/** Only the mouse was used. */
+export const onlyClicked: Typed = {
+  ...demoTyped,
+  people: typed.map((person) => ({ ...person, input: { ...person.input, typing: 4 } })),
+  fastest: [],
+};
+export const nothingTyped: Typed = { found: 0, any: false, people: [], fastest: [] };
+export const demoPeriod = periodOf("7", demoDay.today);
 
 const kinds: Record<string, Slot["kind"]> = {
   p: "productive",

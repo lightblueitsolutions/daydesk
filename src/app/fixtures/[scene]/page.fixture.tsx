@@ -10,12 +10,14 @@ import { DemoFrame } from "../demo-frame";
 import { FailedState } from "../failed-state";
 import { Teams } from "../teams";
 import { demoChoices, demoNow, demoPc, demoPcList, noPcs } from "../pcs";
-import { demoDay, demoPeople, demoPersonDay } from "../activity";
+import { demoDay, demoPeople, demoPeriod, demoPersonDay, demoTyped, nothingTyped, onlyClicked } from "../activity";
 import { DayPicker } from "@/modules/activity/day-picker";
 import { backToPeople } from "@/modules/activity/day";
 import { PeopleHead } from "@/modules/activity/head";
 import { PeopleList } from "@/modules/activity/people";
+import { PeriodPicker } from "@/modules/activity/period-picker";
 import { PersonDay } from "@/modules/activity/person";
+import { TypingHead, TypingList } from "@/modules/activity/typing";
 import { AllPcsHead } from "@/modules/pcs/head";
 import { PcList } from "@/modules/pcs/list";
 import { OnePc } from "@/modules/pcs/one";
@@ -114,6 +116,18 @@ const onePerson = (title: string, page: ReactNode): Scene => ({
   place: { trail: ["People"], title, link: "/mon-people" },
   page,
 });
+const typing = (state: ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "Typing and mouse", link: "/mon-input" },
+  page: (
+    <>
+      <TypingHead actions={<PeriodPicker period={demoPeriod} today={demoDay.today} />} />
+      {state}
+    </>
+  ),
+});
+
 const personDay = (number: string) => {
   const person = demoPersonDay(number);
   return onePerson(person.name, <PersonDay person={person} when={demoNow} {...demoDay} />);
@@ -143,6 +157,11 @@ const scenes: Record<string, Scene> = {
   "pc-own": onePc("PC-025"),
   "pc-unassigned": onePc("PC-028"),
   "pc-waiting": onePc("PC-029"),
+  typing: typing(<TypingList {...demoTyped} period={demoPeriod} page={1} />),
+  "typing-mouse-only": typing(<TypingList {...onlyClicked} period={demoPeriod} page={1} />),
+  "typing-loading": typing(<LoadingState />),
+  "typing-empty": typing(<TypingList {...nothingTyped} period={demoPeriod} page={1} />),
+  "typing-error": typing(<FailedState text="Couldn't load input counts." />),
   people: people(<PeopleList {...demoPeople} {...demoDay} find="" page={1} />),
   "people-loading": people(<LoadingState />),
   "people-empty": people(<PeopleList hidden={0} monitored={0} found={0} people={[]} {...demoDay} find="" page={1} />),

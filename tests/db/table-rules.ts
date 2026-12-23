@@ -84,6 +84,7 @@ const openToSignedIn = [
   "teams_list()",
   "terms_save(jsonb)",
   "two_factor_off()",
+  "typing_period(date,date,integer)",
   "username_change(text)",
   "username_free(text,text)",
   "wrong_password_email_save(boolean)",
