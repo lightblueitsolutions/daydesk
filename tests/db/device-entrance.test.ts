@@ -150,10 +150,10 @@ describe("the messages of a PC that is set up", () => {
       vi.stubEnv(`CLOUDFLARE_${name}`, "test");
     const place = (await (await send(uploadLink, shot, key)).json()) as typeof captured.uploadLink.reply;
     expect(Object.keys(place)).toEqual(Object.keys(captured.uploadLink.reply));
-    expect([place.done, place.type]).toEqual([false, "image/jpeg"]);
+    expect([place.done, place.type]).toEqual([false, "image/webp"]);
     const month = shot.at.slice(0, 7);
     for (const link of [place.picture, place.small])
-      expect(new URL(link).pathname).toMatch(new RegExp(`^/test/${customer}/${pc.id}/${month}/[0-9a-f-]{36}\\.jpg$`));
+      expect(new URL(link).pathname).toMatch(new RegExp(`^/test/${customer}/${pc.id}/${month}/[0-9a-f-]{36}\\.webp$`));
     expect(await (await send(mediaDone, { id: shot.id }, key)).json()).toEqual(captured.mediaDone.reply);
     expect(await kept("screen_no, bytes, reason, is_blurred", "screenshots")).toEqual([
       { screen_no: 1, bytes: 214_300, reason: "schedule", is_blurred: false },

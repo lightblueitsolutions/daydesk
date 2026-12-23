@@ -1,7 +1,7 @@
 import { fileStoreIsSetUp, uploadLink } from "@/lib/file-store/store";
 import { deviceEntrance } from "@/modules/devices/entrance";
 
-const type = "image/jpeg";
+const type = "image/webp";
 
 /** Asks where to put one screenshot (docs/device-messages.md). The PC then sends the picture straight to the file store. */
 export const POST = deviceEntrance({

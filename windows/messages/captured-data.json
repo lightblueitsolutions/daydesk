@@ -91,7 +91,7 @@
     },
     "reply": {
       "done": false,
-      "type": "image/jpeg",
+      "type": "image/webp",
       "picture": "https://files.example/a-link-for-5-minutes",
       "small": "https://files.example/another-link-for-5-minutes"
     },

@@ -206,7 +206,7 @@ begin
 
   -- What it says the last time is what counts, because that is the file it sends.
   insert into app.uploads as u (pc_id, media_id, kind, file_path, thumb_path, row)
-    values (pc.id, media_id, kind, app.new_path(pc.entity_id, pc.id, taken_at, 'jpg'), app.new_path(pc.entity_id, pc.id, taken_at, 'jpg'),
+    values (pc.id, media_id, kind, app.new_path(pc.entity_id, pc.id, taken_at, 'webp'), app.new_path(pc.entity_id, pc.id, taken_at, 'webp'),
       jsonb_build_object('person_id', who.person_id, 'location_id', who.location_id, 'area_id', who.area_id,
         'taken_at', taken_at, 'screen_no', screen_no, 'bytes', bytes, 'reason', reason,
         'is_blurred', coalesce(is_blurred, false)))
@@ -430,8 +430,8 @@ begin
     raise exception 'not_found';
   end if;
   insert into app.blurs (entity_id, screenshot_id, by_user, reason, file_path, thumb_path)
-    values (me.entity_id, shot.id, me.id, why, app.new_path(me.entity_id, shot.pc_id, shot.taken_at, 'jpg'),
-      app.new_path(me.entity_id, shot.pc_id, shot.taken_at, 'jpg'))
+    values (me.entity_id, shot.id, me.id, why, app.new_path(me.entity_id, shot.pc_id, shot.taken_at, 'webp'),
+      app.new_path(me.entity_id, shot.pc_id, shot.taken_at, 'webp'))
     returning * into made;
   -- If the copy is never used, it goes.
   insert into app.old_files (path, delete_after)

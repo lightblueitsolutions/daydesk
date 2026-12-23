@@ -114,7 +114,7 @@ Nothing is noted while the screen is locked or during Private time. The site dro
 Pictures don't go through the site. For each one the program:
 
 1. asks `upload-link` for two links;
-2. sends the picture and its small copy straight to the file store, with a `PUT` each and the header `Content-Type: image/jpeg`. The links work for 5 minutes, and only for files of exactly the sizes that were named;
+2. sends the picture and its small copy straight to the file store, with a `PUT` each and the header `Content-Type: image/webp`. The links work for 5 minutes, and only for files of exactly the sizes that were named;
 3. says `media-done`. Only then does the screenshot exist on the site.
 
 After 1,500 links within an hour a PC gets no more for 10 minutes, and the answer is 429.
@@ -130,7 +130,7 @@ After 1,500 links within an hour a PC gets no more for 10 minutes, and the answe
 | `blurred` | Whether the PC blurred it, because its settings say so. Both files are then blurred |
 | `reason` | `schedule`, `rule` or `on_demand` |
 
-Both files are JPEG. The picture has the screen's own size, and the small one is 360 pixels wide.
+Both files are WebP (04-architecture.md section 21). The longest side of the picture is at most 1,920 pixels, at about 150 KB, and the small one is 320 pixels wide.
 
 **The reply** is `done: false` with `type`, `picture` and `small`, or only `done: true` when this picture is already there. Asking again gives links to the same places, so the program can go on where it stopped. What the last request said is what counts.
 

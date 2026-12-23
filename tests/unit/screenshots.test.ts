@@ -77,11 +77,11 @@ it("a blurred copy has the same size, and nothing on it can be read", async () =
   const [width, height] = [1920, 1080];
   const raw = Buffer.from(Array.from({ length: width * height }, (_, n) => ((n % width) % 12 < 6 ? 0 : 255)));
   const picture = await sharp(raw, { raw: { width, height, channels: 1 } })
-    .jpeg()
+    .webp()
     .toBuffer();
   const { whole, small } = await blurredCopy(picture);
-  expect(await sharp(whole).metadata()).toMatchObject({ format: "jpeg", width, height });
-  expect(await sharp(small).metadata()).toMatchObject({ format: "jpeg", width: 360, height: 203 });
+  expect(await sharp(whole).metadata()).toMatchObject({ format: "webp", width, height });
+  expect(await sharp(small).metadata()).toMatchObject({ format: "webp", width: 320, height: 180 });
   const contrast = async (of: Buffer) => (await sharp(of).greyscale().stats()).channels[0]!.stdev;
   expect(await contrast(picture)).toBeGreaterThan(100);
   expect(await contrast(whole)).toBeLessThan(5);

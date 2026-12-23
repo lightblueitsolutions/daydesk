@@ -112,8 +112,8 @@ describe("sending a screenshot", () => {
       const place = await link(query, "employee", { id });
       expect(place).toEqual({
         done: false,
-        path: expect.stringMatching(new RegExp(`^${a.id}/${a.pcs.employee}/${month}/[0-9a-f-]{36}\\.jpg$`)),
-        thumb_path: expect.stringMatching(new RegExp(`^${a.id}/${a.pcs.employee}/${month}/[0-9a-f-]{36}\\.jpg$`)),
+        path: expect.stringMatching(new RegExp(`^${a.id}/${a.pcs.employee}/${month}/[0-9a-f-]{36}\\.webp$`)),
+        thumb_path: expect.stringMatching(new RegExp(`^${a.id}/${a.pcs.employee}/${month}/[0-9a-f-]{36}\\.webp$`)),
       });
       expect(place.path).not.toBe(place.thumb_path);
       expect(await shotsIn(query)).toHaveLength(1); // the made-up customer's own

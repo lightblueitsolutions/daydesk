@@ -45,8 +45,8 @@ export async function blurShot(id: string, typed: FormData): Promise<SaveResult>
   try {
     const { whole, small } = await blurredCopy(await readFile(answer.path));
     await Promise.all([
-      saveFile(answer.new_path, "image/jpeg", Buffer.from(whole)),
-      saveFile(answer.new_thumb_path, "image/jpeg", Buffer.from(small)),
+      saveFile(answer.new_path, "image/webp", Buffer.from(whole)),
+      saveFile(answer.new_thumb_path, "image/webp", Buffer.from(small)),
     ]);
     const isFirst = await run<boolean>(asServer(), "screenshot_blurred", { blur: answer.blur, bytes: whole.length });
     if (!isFirst) return gone;
