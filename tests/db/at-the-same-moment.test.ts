@@ -176,6 +176,21 @@ describe("seats", () => {
   });
 });
 
+it("Record waits for that PC's check-in, so both see the same clips", async () => {
+  await together(async (admin, checkIn, waits) => {
+    const signIn = await signedIn(admin);
+    await checkIn(`select from public.pcs where id = ${pcNamed("PC-001")} for no key update`);
+    const started = as(admin, signIn, () => admin(`select public.record_start(${pcNamed("PC-001")})`)).then(
+      () => "started",
+      (error: Error) => error.message,
+    );
+    await waits();
+    await checkIn("rollback");
+    // The made-up PC isn't online.
+    expect(await started).toMatch(/offline|not_found/);
+  });
+});
+
 it("a PC is told about an update while the jobs that watch it are still at work", async () => {
   await pool.query("insert into public.program_versions (version, file_hash) values ('91.0.0', $1)", ["a".repeat(64)]);
   await pool.query("insert into public.program_rollouts (version, share) values ('91.0.0', 100)");

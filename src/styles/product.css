@@ -411,6 +411,28 @@ button.cb:disabled {
 .hours button:nth-child(n + 13) {
   border-top: 1px solid var(--line);
 }
+/* A recording, and the bar that shows how far it is. The bar can be dragged, and moved with the arrow keys. */
+.stage video {
+  display: block;
+  width: 100%;
+  max-height: 65vh;
+}
+.seek {
+  position: relative;
+  flex: 1;
+}
+.seek input {
+  position: absolute;
+  inset: -10px 0;
+  width: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.seek:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
 
 /* "Attach a file" is a label around a box that can't be seen, so the ring goes around the label. */
 label.btn:has(input:focus-visible) {

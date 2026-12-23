@@ -6,7 +6,7 @@
 ------------------------------------------------------------------------------------------------------------- numbers
 
 alter table app.counters drop constraint counters_kind_check;
-alter table app.counters add constraint counters_kind_check check (kind in ('pc', 'seat_request', 'project', 'task'));
+alter table app.counters add constraint counters_kind_check check (kind in ('pc', 'seat_request', 'project', 'task', 'recording'));
 
 ------------------------------------------------------------------------------------------------------------- clients
 

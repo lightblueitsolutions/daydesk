@@ -19,6 +19,7 @@ const productWide = [
 /** Functions a visitor who hasn't signed in may run. Each one is explained in docs/security-review.md. */
 const openToVisitors = [
   "device_check_in(text,integer,text,timestamp with time zone,jsonb)",
+  "device_clip_link(text,uuid,timestamp with time zone,text,integer,integer,integer)",
   "device_enrol(uuid,text,text,text,text)",
   "device_media_done(text,uuid)",
   "device_upload_batch(text,uuid,jsonb,jsonb,jsonb,jsonb,jsonb)",
@@ -84,6 +85,10 @@ const openToSignedIn = [
   "project_page(text)",
   "project_save(uuid,jsonb,boolean)",
   "projects_page(integer)",
+  "record_start(uuid,integer,integer)",
+  "record_stop(uuid)",
+  "recording_open(uuid)",
+  "recordings_list(integer)",
   "role_delete(uuid)",
   "role_duplicate(uuid,text)",
   "role_mode_save(uuid,text)",

@@ -205,6 +205,13 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     [...ofEmployee, ...inStores, orgId],
   );
   await query(
+    `insert into public.recordings (entity_id, pc_id, person_id, location_id, area_id, sequence, screen_no, asked_at,
+       wanted_seconds, state, reason, started_at, seconds, file_path, bytes)
+     values ($1, $2, $3, $4, $5, 901, 1, now() - interval '9 days', 120, 'saved', 'rule', now() - interval '9 days', 118,
+       $6 || '/1.mp4', 1000)`,
+    [...ofEmployee, ...inStores, orgId],
+  );
+  await query(
     `insert into public.daily_summaries (entity_id, person_id, day, state) values ($1, $2, current_date - 9, 'complete')`,
     [id, people.employee.id],
   );
