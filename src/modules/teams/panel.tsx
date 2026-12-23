@@ -5,6 +5,8 @@ import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { FormPopup, SelectField, TextField } from "@/ui/form";
 import { PageHead, Panel } from "@/ui/page";
+import { shiftWords } from "@/modules/shifts/shifts";
+import { Tag } from "@/ui/marks";
 import { Person } from "@/ui/people";
 import { Table } from "@/ui/table";
 import { saveTeam } from "./actions";
@@ -45,6 +47,20 @@ export function Teams({ teams, chain, leaders }: Props) {
             { head: "Manager", cell: (team) => <Person name={team.manager} /> },
             { head: "Members", cell: (team) => team.members, number: true },
             { head: location.Many, cell: (team) => team.locations.join(", ") || "—" },
+            ...(teams.some(({ shifts }) => shifts)
+              ? [
+                  {
+                    head: "Shifts",
+                    cell: ({ shifts }: Team) =>
+                      shifts?.length
+                        ? shifts.map((shift, place) => [
+                            place > 0 && " ",
+                            <Tag key={shift.id}>{shiftWords(shift)}</Tag>,
+                          ])
+                        : "—",
+                  },
+                ]
+              : []),
             { head: "About", cell: (team) => <span className="small muted">{team.about ?? "—"}</span>, wrap: true },
             ...(leaders
               ? [

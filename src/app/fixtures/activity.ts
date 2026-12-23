@@ -37,6 +37,10 @@ function figures(of: Numbers | null): Figures | null {
     typing: 100,
     clicks: rate * mouse,
     mouse,
+    extra: 0,
+    late: null,
+    shift_from: null,
+    shift_to: null,
   };
 }
 
