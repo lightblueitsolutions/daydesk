@@ -2,6 +2,7 @@ import { dayOf, momentOf, timeOf } from "@/lib/dates";
 import type { Email } from "@/lib/email";
 import { count, day, duration, money } from "@/lib/formats";
 import { alertText, nameOf, type AlertFacts } from "@/modules/alerts/alerts";
+import { reportTitle } from "@/modules/reports/reports";
 import { siteAddress } from "@/modules/sign-in/addresses";
 import { ownWords, type OwnWord, type Words } from "@/modules/words/words";
 import { weekWords } from "@/modules/work/reconcile";
@@ -117,7 +118,7 @@ const values: Record<string, Teller> = {
     what_happened: `${invoice(late)}, so nobody at ${company} can open DayDesk now. Your tasks and data are safe.\n\nPaying unlocks at once.`,
   })),
   export_ready: () => ({}),
-  report_ready: tell(({ name }: { name: string }) => ({ report_name: name })),
+  report_ready: tell(({ name }: { name: string }, { words }) => ({ report_name: reportTitle(name, words) })),
   task_assigned: tell((task: { code: string; title: string }) => ({ task_name: named(task) })),
   tasks_assigned: tell((some: { count: number; code: string; name: string }, { words }) => ({
     task_name: `${count(some.count, words.task.one, words.task.many)} in ${some.code} ${some.name}`,

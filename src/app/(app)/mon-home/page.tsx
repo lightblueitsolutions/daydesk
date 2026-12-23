@@ -37,12 +37,15 @@ export default async function MonitorHomePage({ searchParams }: { searchParams: 
         team={idOf(asked.team)}
         page={pageOf(asked.page)}
         setsUp={me.rights.includes("masters.manage")}
+        mayDownload={me.rights.includes("reports.view")}
       />
     </Suspense>
   );
 }
 
-async function Yesterday(props: { day: string; today: string; team?: string; page: number; setsUp: boolean }) {
+type Shown = { day: string; today: string; team?: string; page: number; setsUp: boolean; mayDownload: boolean };
+
+async function Yesterday(props: Shown) {
   const { setsUp, ...shown } = props;
   const [summary, steps] = await Promise.all([
     getSummary(shown.day, shown.team, shown.page),

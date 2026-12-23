@@ -199,7 +199,7 @@ const emails: [string, string, object, string, string[]][] = [
     "Your people on 21 Dec 2026",
     ["28", "164h 30m", "1 late start", "5 alerts"],
   ],
-  ["report_ready", "report.scheduled", { name: "Attendance" }, "Attendance is ready", []],
+  ["report_ready", "report.scheduled", { name: "tasktime" }, "Task time is ready", []],
   ["export_ready", "export.ready", {}, "Your DayDesk export is ready", []],
   [
     "timesheet_decided",
@@ -382,7 +382,8 @@ describe("the bell", () => {
       ["Task due tomorrow: P001-TSK-004", "Confirm"],
     ],
     ["export_ready", {}, ["Your export is ready", "Open it to save the file"]],
-    ["report_ready", { name: "Attendance" }, ["Report ready", "Attendance"]],
+    ["report_ready", { name: "prints" }, ["Your report is ready", "Print jobs · open it within 24 hours"]],
+    ["report_failed", { name: "prints" }, ["Couldn't make your report", "Print jobs · open it and ask again"]],
   ])("knows %s", (event, facts, words) => expect(said(event, facts)).toEqual(words));
 });
 

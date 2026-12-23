@@ -593,6 +593,7 @@ describe("the scheduled jobs", () => {
         "digests",
         "due_tasks",
         "estimates",
+        "exports",
         "files",
         "live",
         "notifications",

@@ -47,8 +47,8 @@ export const viewLink = (path: string, saveAs?: string) =>
 export const uploadLink = (path: string, type: string, bytes: number) =>
   linkTo(path, "PUT", everydayKeys(), { headers: { "content-type": type, "content-length": String(bytes) } });
 
-async function ask(link: string, how: RequestInit) {
-  const answer = await fetch(link, { ...how, cache: "no-store", signal: AbortSignal.timeout(20_000) });
+async function ask(link: string, how: RequestInit, seconds = 20) {
+  const answer = await fetch(link, { ...how, cache: "no-store", signal: AbortSignal.timeout(seconds * 1000) });
   // Never with the address: whoever reads the error could open the file.
   if (!answer.ok && answer.status !== 404) throw new Error(`The file store answered ${answer.status}`);
   return answer;
@@ -67,11 +67,12 @@ export async function readFile(path: string) {
 }
 
 export async function saveFile(path: string, type: string, file: Buffer<ArrayBuffer>) {
-  const answer = await ask(uploadLink(path, type, file.length), {
-    method: "PUT",
-    body: file,
-    headers: { "Content-Type": type },
-  });
+  // A second more for each megabyte.
+  const answer = await ask(
+    uploadLink(path, type, file.length),
+    { method: "PUT", body: file, headers: { "Content-Type": type } },
+    20 + Math.ceil(file.length / 1_000_000),
+  );
   if (!answer.ok) throw new Error("The file store has no such place");
 }
 

@@ -1,5 +1,9 @@
-function partsOf(iso: string, timeZone: string) {
-  const parts = new Intl.DateTimeFormat("en-US", {
+/** One for each time zone: to make one takes as long as to use it a hundred times, and a report has many moments. */
+const clocks = new Map<string, Intl.DateTimeFormat>();
+function clockIn(timeZone: string) {
+  const known = clocks.get(timeZone);
+  if (known) return known;
+  const clock = new Intl.DateTimeFormat("en-US", {
     timeZone,
     day: "2-digit",
     month: "short",
@@ -7,7 +11,13 @@ function partsOf(iso: string, timeZone: string) {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-  }).formatToParts(new Date(iso));
+  });
+  clocks.set(timeZone, clock);
+  return clock;
+}
+
+function partsOf(iso: string, timeZone: string) {
+  const parts = clockIn(timeZone).formatToParts(new Date(iso));
   return (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)!.value;
 }
 
@@ -20,7 +30,7 @@ export function dayOf(iso: string, timeZone: string) {
 /** 04 Mar 2026, 14:05. */
 export function momentOf(iso: string, timeZone: string) {
   const part = partsOf(iso, timeZone);
-  return `${dayOf(iso, timeZone)}, ${part("hour")}:${part("minute")}`;
+  return `${part("day")} ${part("month")} ${part("year")}, ${part("hour")}:${part("minute")}`;
 }
 
 /** 14:05. */

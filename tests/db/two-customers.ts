@@ -453,6 +453,16 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     "insert into public.budgets (entity_id, project_id, place, minutes, created_by) values ($1, $2, 1, 60000, $3)",
     [id, projects.desk, people.owner.id],
   );
+  await query(
+    `insert into public.targets (entity_id, level, person_id, worked_min, starts_on, created_by)
+     values ($1, 'person', $2, 2400, current_date - 9, $3)`,
+    [id, people.outsider.id, people.owner.id],
+  );
+  await query(
+    `insert into public.export_jobs (id, entity_id, asked_by, report, state)
+     values (gen_random_uuid(), $1, $2, 'prints', 'ended')`,
+    [id, people.owner.id],
+  );
   // Each says the same as without it, so that it changes nothing for a test.
   await query(
     "insert into public.notification_settings (entity_id, user_id, event, channel, is_on) values ($1, $2, 'summary', 'email', false), ($1, null, 'export.ready', 'push', true)",

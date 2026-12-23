@@ -97,6 +97,14 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `my_notifications`, `notification_save` | The caller's own choices |
 | `push_allow`, `push_remove`, `push_here` | The caller's own browser. Twenty browsers for each person at most. Someone who signs in on a browser that another person used takes it over, so nobody gets the messages of the one before |
 | `audit_list`, `audit_download` | With `audit.view` and `audit.export`. A download is written to the audit trail before the file leaves |
+| `targets_page` | With the right to monitoring. A target of a team or a role shows only to someone who sees everybody in it, and hours only of those whom the caller sees |
+| `target_save` | Sets what is expected of a person, a team or a role from today on. Super Admin and Admin for everyone they see; Managers for their own people and the teams they run; nobody for themselves. Written to the audit trail with the value before and after |
+| `report_run` | One of the 18 reports, 50 rows at a time on the page and 25,000 in a file, also only some of its days. Needs the right to reports and the right of the page that shows the same: monitoring, screen text for scans, the audit trail for the Live view log, the right to budgets, and so on. It shows only whom the caller sees, and at most a year. Someone who may not read rates is never told that a budget's money is used up |
+| `report_choices` | The reports that the caller may open, and the people, teams, places, projects and tasks to filter by: only what they see |
+| `scorecard_page` | The last whole week of those whom the caller sees. Flags need the right to see them, and nobody sees how many are about themselves |
+| `report_downloaded` | Writes a download to the audit trail, before the file leaves. It takes only names of reports that the caller may open |
+| `report_make` | Has a report of more than 100,000 rows made in the background. 3 may wait at once for each person. In the audit trail |
+| `export_open` | Where a finished file is, for the person who asked for it only, for 24 hours, while they still may open that report |
 | `subscription`, `seats_request` | The plan, prices, seats and seat requests of the caller's own company, and asking for more. Super Admin only. At most 5 requests wait at once, and a repeated one counts once |
 | `support_access_open`, `support_access_close` | Super Admin only. Lets DayDesk's support open the company's screenshots and recordings for 24 hours at most, or ends it at once. Both are written to the audit trail |
 | `notices` | The banners meant for the caller's own company, and for its Super Admin a late invoice |
@@ -113,6 +121,8 @@ A person's mobile number isn't readable from `users`. A checked function gives i
 ## Open to the server key
 
 `jobs_run`, which the scheduler starts each minute and which answers only with the names of failing jobs, and `sign_in_start`, `code_request`, `code_use`, `invite_open`, `invite_claim`, `invite_finish`, `user_first_password` and `username_free`. Codes and links are stored as fingerprints only. A code works once, for 10 minutes, with 3 tries, and 3 can be asked for in 5 minutes. 10 wrong codes in a day stop them for a day.
+
+For large reports the scheduler's step runs `export_take`, `export_rows` and `export_done`. The first gives out one report that waits, for 5 minutes. The second reads its rows, some days at a time, as the person who asked, with the rights and the scope that they have at that moment. The third takes only the place that the first one chose, and tells the person.
 
 For the second step it also runs `two_factor_send`, `two_factor_code_use`, `two_factor_save`, `two_factor_app_start`, `two_factor_app_finish`, `backup_codes_save`, `backup_code_use` and `handover_start`. The server names the session, and the database takes the person from it. An authenticator secret is encrypted with `TOTP_ENCRYPTION_KEY`, tied to its person, before the database sees it, so a copy of the database opens no account. A code from the app works once.
 The console's functions are here too: `console_...`, `customer_...`, `invoice_add`, `payment_record`, `prices_save`, `seats_decide`, `banner_...` and `rollout_...`. The next section says what they check.

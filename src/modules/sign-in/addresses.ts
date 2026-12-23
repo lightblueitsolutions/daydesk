@@ -11,6 +11,7 @@ export const appPages = [
   "/mon-pcs",
   "/mon-live",
   "/mon-people",
+  "/mon-targets",
   "/mon-input",
   "/mon-recordings",
   "/mon-shots",
@@ -57,6 +58,8 @@ export const appPages = [
   "/work-budgets",
   "/work-org",
   "/work-fields",
+  "/rep-list",
+  "/rep-scorecard",
   "/search",
 ] as const;
 
@@ -68,6 +71,8 @@ export const recordPages = {
   "/person-": "/person/",
   "/project-": "/project/",
   "/task-": "/task/",
+  "/report-": "/report/",
+  "/rep-file-": "/rep-file/",
   "/tpl-": "/tpl/",
 } as const;
 
