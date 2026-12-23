@@ -13,6 +13,7 @@ const atThePc = (work: (query: Query, a: Customer) => Promise<void>) =>
   withPcsOn(pool, async (query, a) => {
     await query("delete from public.alerts where entity_id = $1", [a.id]);
     await query("delete from public.notifications where entity_id = $1", [a.id]);
+    await query("delete from public.idle_answers where entity_id = $1", [a.id]);
     await work(query, a);
   });
 
@@ -99,6 +100,12 @@ describe("alerts on the PC", () => {
       await signedIn(query, a, a.pcs.employee, null);
       expect(await hears(query)).toEqual([]);
       expect(await ids(hears(query, "employee", "work"))).toEqual([id]);
+    }));
+
+  it("leaves out a try to remove DayDesk, which that window has told already", () =>
+    atThePc(async (query, a) => {
+      await raise(query, a, a.people.employee, { type: "uninstall", pc: a.pcs.employee });
+      expect(await hears(query)).toEqual([]);
     }));
 
   it("leaves out what is a day old, and what was dealt with before the person came", () =>

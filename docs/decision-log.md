@@ -574,5 +574,6 @@ One line for every choice the approved documents don't settle (04-architecture.m
 | 2026-12-23 | M16 | Disputes from a PC and answers to the idle question go with upload-batch | They then survive a time without internet, and are safe to send again | Two more addresses |
 | 2026-12-23 | M16 | The site writes the words of an alert that a PC shows | The company's own terms and the wording stay in one place, without a new version of the program | Words in the program |
 | 2026-12-23 | M16 | A PC shows an alert for a day at most after it was raised, 5 at a time | Someone back from leave isn't met by a week of windows. My alerts has them all | Showing each one ever raised |
+| 2026-12-23 | M16 | A PC shows no alert about a try to remove DayDesk from it | The uninstall window has just said that it was reported | A second window |
 | 2026-12-23 | M16 | The answer to the idle question changes no figure | It is what someone says, not what was measured. The manager sees both side by side | Counting a meeting as work |
 | 2026-12-23 | M16 | The answers stand in a small table under the timeline of the person's day, only when there are any | The prototype says "beside the idle time" and shows no place for it | A mark on the timeline |

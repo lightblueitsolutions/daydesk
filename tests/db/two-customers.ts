@@ -153,11 +153,8 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     );
   }
   await query(
-    `with other as (
-       insert into public.alerts (entity_id, person_id, type, fired_at, state) values ($1, $2, 'over_private', now() - interval '1 day', 'disputed')
-       returning entity_id, id
-     )
-     insert into public.alert_disputes (entity_id, sequence, alert_id, comment) select entity_id, 900, id, 'I was at the bank' from other`,
+    `with wrong as (update public.alerts set state = 'disputed' where entity_id = $1 and person_id = $2 returning entity_id, id)
+     insert into public.alert_disputes (entity_id, sequence, alert_id, comment) select entity_id, 900, id, 'I was at the bank' from wrong`,
     [id, people.employee.id],
   );
   await query(

@@ -50,12 +50,14 @@ begin
   if reader is null then
     return '[]';
   end if;
-  update public.alerts a set shown_at = now() where a.id in (
+  -- An array, because a list of rows could be worked out more than once, with five others each time.
+  update public.alerts a set shown_at = now() where a.id = any (array(
     select n.id from public.alerts n where n.entity_id = pc.entity_id and n.person_id = reader and n.state = 'new'
-      and n.created_at > now() - interval '1 day' and n.shown_at is null
+      -- The window of a removal says itself that it was reported.
+      and n.type <> 'uninstall' and n.created_at > now() - interval '1 day' and n.shown_at is null
       and not exists (select from public.alerts s where s.entity_id = pc.entity_id and s.person_id = reader and s.state = 'new'
         and s.created_at > now() - interval '1 day' and s.shown_at > now() - interval '10 minutes')
-    order by n.fired_at desc, n.id limit 5 for no key update skip locked);
+    order by n.fired_at desc, n.id limit 5 for no key update skip locked));
   return (select coalesce(jsonb_agg(app.alert_facts(a) || jsonb_build_object('name', 'alert', 'id', a.id, 'words', app.words_of(a.entity_id))
       order by a.fired_at, a.id), '[]')
     from public.alerts a where a.entity_id = pc.entity_id and a.person_id = reader and a.state = 'new'
