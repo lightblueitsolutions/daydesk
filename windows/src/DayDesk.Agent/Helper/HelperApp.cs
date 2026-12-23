@@ -27,6 +27,7 @@ internal sealed partial class HelperApp : ApplicationContext
     private readonly Blocker _blocker;
     private readonly WordWatch _words;
     private readonly RuleNotes _notes;
+    private readonly Talk _talk;
     private Guid? _lastLock;
     private volatile HelperOrders _orders = new(Capture: false, Notice: null);
     private Guid _lastShot;
@@ -48,6 +49,7 @@ internal sealed partial class HelperApp : ApplicationContext
         _scans = new ScanWatch(Tell);
         _tray = new Tray(isOn => Tell(new HelperReport(Private: isOn)), () => Follow(_orders));
         _notes = new RuleNotes(answer => Tell(new HelperReport(Warned: answer)));
+        _talk = new Talk(news => Tell(new HelperReport(Alert: news)), news => Tell(new HelperReport(Idle: news)));
         _blocker = new Blocker(front, news => Tell(new HelperReport(Block: news)), app => _onScreenThread.BeginInvoke(() => _notes.AppIsBlocked(app)));
         _words = new WordWatch(front, news => Tell(new HelperReport(Word: news)), last);
         _ = Task.Run(ListenAsync);
@@ -108,6 +110,7 @@ internal sealed partial class HelperApp : ApplicationContext
             _blocker.Dispose();
             _words.Dispose();
             _notes.Dispose();
+            _talk.Dispose();
             _toShow = null;
             _notice?.TakeAway();
             ExitThread();
@@ -138,6 +141,7 @@ internal sealed partial class HelperApp : ApplicationContext
         _blocker.Follow(orders.Rules, tells: orders.Capture);
         _words.Follow(orders.Capture ? orders.Rules?.Words : null);
         _notes.Follow(orders.Rules?.Warn, mayShow: orders.Tray);
+        _talk.Follow(orders.Talk, mayTalk: orders.Tray);
         if (orders.Rules?.Lock is { } fire && fire != _lastLock)
         {
             _lastLock = fire;

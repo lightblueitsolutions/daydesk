@@ -448,6 +448,44 @@ public sealed class MonitoredPcTests
     }
 
     [Fact]
+    public async Task What_an_antivirus_or_a_firewall_held_back_is_told_as_blocked()
+    {
+        var agent = await AgentWith(CompanyPc());
+        agent.HelperEnded(TamperHow.Blocked);
+        await agent.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(TamperHow.Blocked, Assert.Single(_server.Batches.Values.SelectMany(b => b.Events)).How);
+
+        // A firewall on this PC. It is told once for each time, when the site is there again.
+        for (var i = 0; i < 2; i++)
+        {
+            _server.IsHeldBack = true;
+            await agent.RunOnceAsync(CancellationToken.None);
+            _time.Advance(TimeSpan.FromMinutes(6));
+            await agent.RunOnceAsync(CancellationToken.None);
+            await agent.RunOnceAsync(CancellationToken.None);
+            Assert.False(agent.IsOnline);
+            _server.IsHeldBack = false;
+            _time.Advance(TimeSpan.FromMinutes(1));
+            await agent.RunOnceAsync(CancellationToken.None);
+        }
+
+        Assert.Equal(3, _server.Batches.Values.SelectMany(b => b.Events).Count(e => e is { Kind: AgentEventKind.Tamper, How: TamperHow.Blocked }));
+
+        // Nor is a moment without a way out, as while Windows starts.
+        _server.IsHeldBack = true;
+        await agent.RunOnceAsync(CancellationToken.None);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await agent.RunOnceAsync(CancellationToken.None);
+        Assert.Empty(_store.WaitingEvents);
+        _server.IsHeldBack = false;
+
+        // An internet that is only away is nobody's doing.
+        _server.IsOnline = false;
+        await agent.RunOnceAsync(CancellationToken.None);
+        Assert.Empty(_store.WaitingEvents);
+    }
+
+    [Fact]
     public async Task Ending_the_helper_is_reported_like_ending_the_program()
     {
         var agent = await AgentWith(CompanyPc());

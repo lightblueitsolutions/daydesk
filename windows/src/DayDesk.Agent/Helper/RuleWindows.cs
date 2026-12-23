@@ -37,7 +37,6 @@ internal sealed class WarnWindow : Popup
         Show(_reason, isWanted: false);
         Show(_cancel, isWanted: false);
         Show(_send, isWanted: false);
-        TopMost = true;
         ShowInTaskbar = false;
         Arrange();
     }
@@ -105,7 +104,6 @@ internal sealed class AppBlockedWindow : Popup
         AddText(RuleWords.AskedToClose(app), before: 6);
         AddText(RuleWords.AskManager, before: 6, colour: Look.InkMuted);
         AddButton(RuleWords.Ok, primary: true, Close);
-        TopMost = true;
         ShowInTaskbar = false;
         Arrange();
     }

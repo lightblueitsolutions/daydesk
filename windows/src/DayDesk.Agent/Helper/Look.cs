@@ -11,19 +11,19 @@ namespace DayDesk.Agent.Helper;
 /// </summary>
 internal sealed record Look(
     Color Accent, Color AccentHover, Color OnAccent, Color Surface, Color SurfaceRaised, Color SurfaceSunken, Color Shell,
-    Color ShellInk, Color Ink, Color InkMuted, Color Line, Color LineStrong, Color ControlBorder, Color Danger)
+    Color ShellInk, Color Ink, Color InkMuted, Color InkSubtle, Color Line, Color LineStrong, Color ControlBorder, Color Danger, Color AccentWash)
 {
     public static readonly Look Light = new(
         Accent: Hex(0xB04F27), AccentHover: Hex(0x973F1B), OnAccent: Hex(0xFFFFFF), Surface: Hex(0xFFFFFF),
         SurfaceRaised: Hex(0xFFFFFF), SurfaceSunken: Hex(0xF4F5F6), Shell: Hex(0x15191C), ShellInk: Hex(0xE6EAED),
-        Ink: Hex(0x121519), InkMuted: Hex(0x48525A), Line: Hex(0xDADEE1), LineStrong: Hex(0xC3CACF),
-        ControlBorder: Hex(0xA7B0B6), Danger: Hex(0xBE2638));
+        Ink: Hex(0x121519), InkMuted: Hex(0x48525A), InkSubtle: Hex(0x5F6A73), Line: Hex(0xDADEE1), LineStrong: Hex(0xC3CACF),
+        ControlBorder: Hex(0xA7B0B6), Danger: Hex(0xBE2638), AccentWash: Hex(0xFBEFE7));
 
     public static readonly Look Dark = new(
         Accent: Hex(0xE2804F), AccentHover: Hex(0xEC9468), OnAccent: Hex(0x1D1B19), Surface: Hex(0x121518),
         SurfaceRaised: Hex(0x191D21), SurfaceSunken: Hex(0x0E1113), Shell: Hex(0x050607), ShellInk: Hex(0xE6EAED),
-        Ink: Hex(0xE7EBEE), InkMuted: Hex(0x9BA6AE), Line: Hex(0x22292E), LineStrong: Hex(0x2F383F),
-        ControlBorder: Hex(0x46515A), Danger: Hex(0xF2707F));
+        Ink: Hex(0xE7EBEE), InkMuted: Hex(0x9BA6AE), InkSubtle: Hex(0x7E8991), Line: Hex(0x22292E), LineStrong: Hex(0x2F383F),
+        ControlBorder: Hex(0x46515A), Danger: Hex(0xF2707F), AccentWash: Hex(0x3A2418));
 
     /// <summary>Light or dark, as this person chose for Windows' apps.</summary>
     public static Look OfWindows()
@@ -70,6 +70,16 @@ internal sealed record Look(
         shape.AddEllipse(2, 2, 20, 20);
         shape.StartFigure();
         shape.AddLines([new PointF(12, 6), new PointF(12, 12), new PointF(16, 14)]);
+    });
+
+    /// <summary>The prototype's "bell".</summary>
+    public static void DrawBell(Graphics canvas, Color colour, RectangleF place) => Draw(canvas, colour, place, shape =>
+    {
+        shape.AddBezier(3, 17, 3, 17, 6, 15, 6, 8);
+        shape.AddArc(6, 2, 12, 12, 180, 180);
+        shape.AddBezier(18, 8, 18, 15, 21, 17, 21, 17);
+        shape.CloseFigure();
+        shape.AddArc(10.05f, 18.1f, 3.9f, 3.9f, 150, -120);
     });
 
     /// <summary>DayDesk's own sign, on its grid of 64 by 64. It has the same colours in light and dark.</summary>

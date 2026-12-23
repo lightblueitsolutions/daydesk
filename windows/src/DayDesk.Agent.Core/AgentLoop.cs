@@ -33,11 +33,14 @@ public sealed class AgentLoop(
     /// <summary>What rules did goes at once. When more comes right after it, that goes together, for the same reason.</summary>
     private static readonly TimeSpan RulesWait = TimeSpan.FromSeconds(75);
     private const int MostOfRules = 100;
+    private const int MostDisputes = 50;
+    private const int MostSteady = 50;
     private const int MostMinutes = 1500;
     private const int MostApps = 1000;
     private const int MostParts = 60;
     private const int MostOfflineTriesAnHour = 5;
     private const int MostOfflineTriesKept = 50;
+    private static readonly TimeSpan HeldBackFor = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan OldEnoughToTell = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan WindowIsThere = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan HelperEventsEvery = TimeSpan.FromMinutes(10);
@@ -56,6 +59,10 @@ public sealed class AgentLoop(
 
     // Said by another part of the program while a round may be going on.
     private volatile bool _isHurried;
+
+    /// <summary>Since when something on this PC holds the program back, and whether that is noted.</summary>
+    private long? _heldBackAt;
+    private bool _isHeldBackNoted;
     private bool _sendOneByOne;
     private string? _hardwareSent;
     private bool _settingsAsked;
@@ -252,11 +259,17 @@ public sealed class AgentLoop(
     /// <summary>The most Private time in a day before the manager hears of it.</summary>
     public int? PrivateMinutes => store.Settings?.PrivateMinutes;
 
+    /// <summary>How long nobody has to touch anything before the program asks what they did, or null when it doesn't.</summary>
+    public int? IdleAfterMinutes => store.Settings?.IdleAfterMinutes;
+
+    /// <summary>Called when the site has answered about these disputes, with the ids that it doesn't take.</summary>
+    public Action<IReadOnlyList<Dispute>, IReadOnlyCollection<Guid>>? DisputesSent { get; set; }
+
     /// <summary>Whether Private time is on in an account.</summary>
     public Func<WindowsAccount, bool>? IsPrivate { get; set; }
 
     /// <summary>Someone ended the part of the program that runs in a Windows account. Ten times in a row is one event.</summary>
-    public void HelperEnded()
+    public void HelperEnded(TamperHow? how = null)
     {
         lock (_gate)
         {
@@ -266,7 +279,7 @@ public sealed class AgentLoop(
             }
 
             _helperEventAt = time.GetTimestamp();
-            AddTamperEvent();
+            AddTamperEvent(how);
             store.Save();
         }
     }
@@ -397,7 +410,7 @@ public sealed class AgentLoop(
         {
             var key = store.DeviceKey ?? await EnrolAsync(cancel).ConfigureAwait(false);
             var accountTold = await CheckInAsync(key, cancel).ConfigureAwait(false);
-            IsOnline = true;
+            (IsOnline, _heldBackAt, _isHeldBackNoted) = (true, null, false);
             _nextRetry = FirstRetry;
             _rulesLeft = null;
             var allSent = await UploadAsync(key, cancel).ConfigureAwait(false);
@@ -407,8 +420,9 @@ public sealed class AgentLoop(
                 : Asked.Commands.Any(c => c.Name == AgentCommand.LiveStart) || IsAwaited ? CheckInWhileWatched
                 : _rulesLeft < CheckInEvery ? _rulesLeft.Value : CheckInEvery;
         }
-        catch (ServerUnreachableException)
+        catch (ServerUnreachableException problem)
         {
+            NoteHeldBack(problem);
             IsOnline = false;
             var wait = _nextRetry;
             _nextRetry = Longer(wait);
@@ -422,6 +436,27 @@ public sealed class AgentLoop(
         catch (ServerRefusedException)
         {
             return RefusedRetry;
+        }
+    }
+
+    /// <summary>Once for each time that it lasts for some minutes. A moment of it is no firewall. The site hears of it when the way is open again.</summary>
+    private void NoteHeldBack(ServerUnreachableException problem)
+    {
+        if (!problem.IsHeldBack)
+        {
+            _heldBackAt = null;
+            return;
+        }
+
+        _heldBackAt ??= time.GetTimestamp();
+        if (!_isHeldBackNoted && time.GetElapsedTime(_heldBackAt.Value) >= HeldBackFor && store.DeviceKey is not null)
+        {
+            _isHeldBackNoted = true;
+            lock (_gate)
+            {
+                AddTamperEvent(TamperHow.Blocked);
+                Save();
+            }
         }
     }
 
@@ -525,8 +560,8 @@ public sealed class AgentLoop(
 
     private static TimeSpan Longer(TimeSpan wait) => wait * 2 < LongestRetry ? wait * 2 : LongestRetry;
 
-    private void AddTamperEvent() =>
-        store.WaitingEvents.Add(new AgentEvent(Guid.NewGuid(), AgentEventKind.Tamper, Clock.ServerNow()));
+    private void AddTamperEvent(TamperHow? how = null) =>
+        store.WaitingEvents.Add(new AgentEvent(Guid.NewGuid(), AgentEventKind.Tamper, Clock.ServerNow(), how));
 
     /// <summary>
     /// Until the first check-in after a start the time is a guess. Then everything that was noted since
@@ -700,11 +735,13 @@ public sealed class AgentLoop(
             var batch = new UploadBatch(
                 IdOf(next.Names), [], Minutes: next.Part.Minutes, Apps: next.Part.Apps, Prints: logs?.Prints, Usb: logs?.Usb, Scans: logs?.Scans,
                 Clipboard: logs?.Clipboard, Network: logs?.Network, SignIns: logs?.SignIns, PrivateTimes: logs?.PrivateTimes,
-                RuleFires: next.Part.Said?.Fires, RuleAnswers: next.Part.Said?.Answers);
+                RuleFires: next.Part.Said?.Fires, RuleAnswers: next.Part.Said?.Answers, Disputes: next.Part.Said?.Disputes,
+                IdleAnswers: next.Part.Said?.IdleAnswers, SteadyInput: logs?.Steady);
             try
             {
                 var reply = await server.UploadAsync(key, batch, cancel).ConfigureAwait(false);
                 Refused += (reply.Refused?.Count ?? 0) + (reply.RefusedMinutes?.Count ?? 0);
+                TellOfDisputes(batch, reply.Refused ?? []);
             }
             catch (BatchRefusedException) when (next.Names.Count > 1)
             {
@@ -715,6 +752,7 @@ public sealed class AgentLoop(
             catch (BatchRefusedException)
             {
                 Refused++;
+                TellOfDisputes(batch, [.. (batch.Disputes ?? []).Select(d => d.Id)]);
             }
 
             foreach (var name in next.Names)
@@ -727,6 +765,14 @@ public sealed class AgentLoop(
         }
 
         return true;
+    }
+
+    private void TellOfDisputes(UploadBatch batch, IReadOnlyCollection<Guid> refused)
+    {
+        if (batch.Disputes is { Count: > 0 } disputes)
+        {
+            DisputesSent?.Invoke(disputes, refused);
+        }
     }
 
     private (List<string> Names, ActivityPart Part) NextParts(Outbox from, int atOnce)
@@ -767,7 +813,9 @@ public sealed class AgentLoop(
 
             if (names.Count > 0 && (minutes.Count + part.Minutes.Count > MostMinutes || apps.Count + part.Apps.Count > MostApps
                     || logs.All.Count() + part.Logs?.All.Count() > PcLogs.Most
-                    || said?.Fires?.Count + part.Said?.Fires?.Count > MostOfRules || said?.Answers?.Count + part.Said?.Answers?.Count > MostOfRules))
+                    || said?.Fires?.Count + part.Said?.Fires?.Count > MostOfRules || said?.Answers?.Count + part.Said?.Answers?.Count > MostOfRules
+                    || said?.Disputes?.Count + part.Said?.Disputes?.Count > MostDisputes || said?.IdleAnswers?.Count + part.Said?.IdleAnswers?.Count > MostOfRules
+                    || logs.Steady?.Count + part.Logs?.Steady?.Count > MostSteady))
             {
                 break;
             }

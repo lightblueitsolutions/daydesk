@@ -40,7 +40,7 @@ On an employee's own PC the site forgets every account that isn't a chosen work 
 | Part | What it is |
 |---|---|
 | `record` | False: capture nothing on this PC |
-| `idleAfterMinutes` | For the program's own prompts. The site itself works out which minutes are idle |
+| `idleAfterMinutes` | For the program's own prompts. The site itself works out which minutes are idle. Empty: ask nothing, because no answer would be taken |
 | `company` | The customer's own name, for the monitoring notice. The program never has a company name built in |
 | `noticeVersion` | The number of the notice's text. An account that has not confirmed this number sees the notice before anything is captured |
 | `clipboard` | Whether the company logs what is copied. False: read nothing of the clipboard |

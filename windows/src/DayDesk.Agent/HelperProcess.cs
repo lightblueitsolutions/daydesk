@@ -58,6 +58,9 @@ internal sealed partial class HelperProcess : IDisposable
     /// <summary>Windows' own codes for a program that failed by itself start with C or E. Task Manager gives 1.</summary>
     internal static bool IsCrash(int code) => (uint)code >> 28 is 0xC or 0xE;
 
+    /// <summary>Windows' own codes for a program that an antivirus, or a rule about programs, doesn't let start.</summary>
+    internal static bool IsHeldBack(Exception problem) => problem is Win32Exception { NativeErrorCode: 225 or 226 or 1260 or 4551 };
+
     public static HelperProcess Start(int session, Action<HelperReport> report)
     {
         using var token = Sessions.TokenOf(session) ?? throw new InvalidOperationException("Nobody is signed in there.");

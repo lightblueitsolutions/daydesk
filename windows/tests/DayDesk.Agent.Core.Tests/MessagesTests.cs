@@ -52,6 +52,22 @@ public sealed class MessagesTests
     }
 
     [Fact]
+    public void An_alert_is_read_as_the_site_writes_it()
+    {
+        var alert = Read<AgentCommand>("alert", "command", Captured);
+        Assert.Equal((AgentCommand.Alert, "Long idle", "Idle for 40 minutes (limit 30)"), (alert.Name, alert.Title, alert.Text));
+        Assert.Equal(new DateTimeOffset(2026, 12, 22, 6, 12, 0, TimeSpan.Zero), alert.At);
+    }
+
+    [Fact]
+    public void A_stop_says_how_only_when_the_program_was_held_back()
+    {
+        var stopped = new AgentEvent(Guid.NewGuid(), AgentEventKind.Tamper, DateTimeOffset.UnixEpoch);
+        Assert.Null(JsonSerializer.SerializeToNode(stopped, Wire.Json)!["how"]);
+        Assert.Equal("blocked", JsonSerializer.SerializeToNode(stopped with { How = TamperHow.Blocked }, Wire.Json)!["how"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void A_live_view_is_asked_for_and_answered_as_the_site_reads_it()
     {
         AssertWritten<LiveAnswer>("liveAnswer", Captured);
@@ -117,6 +133,7 @@ public sealed class MessagesTests
         var settings = Read<CheckInReply>("checkIn", "reply", Captured).Settings!;
 
         Assert.Equal((2, true, "Entrance Test", 1, true), (settings.Version, settings.Record, settings.Company, settings.NoticeVersion, settings.WholePcSignals));
+        Assert.Equal(5, settings.IdleAfterMinutes);
         Assert.Equal(new AccountRules(Record: true, AccountMode.Background, Screenshots: new ScreenshotRules(15, Blur: false)), settings.OtherAccounts);
         var named = JsonSerializer.Deserialize<NamedAccountRules>(
             """{"name":"asha","fingerprint":null,"record":true,"mode":"interactive","privateTime":true,"screenshots":null}""", Wire.Json);

@@ -50,13 +50,17 @@ public sealed record AgentCommand(
     string? Offer = null,
     IReadOnlyList<RelayServer>? Servers = null,
     string? Type = null,
-    RuleDo? Do = null)
+    RuleDo? Do = null,
+    DateTimeOffset? At = null,
+    string? Title = null,
+    string? Text = null)
 {
     public const string Record = "record";
     public const string CaptureNow = "capture_now";
     public const string LiveStart = "live_start";
     public const string Uninstall = "uninstall";
     public const string Rule = "rule";
+    public const string Alert = "alert";
 }
 
 /// <summary>A server that carries video between a PC and a browser that can't reach each other. ToString never shows the password.</summary>
@@ -81,7 +85,16 @@ public enum AgentEventKind
     Tamper,
 }
 
-public sealed record AgentEvent(Guid Id, AgentEventKind Kind, DateTimeOffset At);
+public enum TamperHow
+{
+    Stopped,
+
+    /// <summary>An antivirus or a firewall held the program back.</summary>
+    Blocked,
+}
+
+/// <param name="How">Left out for Stopped.</param>
+public sealed record AgentEvent(Guid Id, AgentEventKind Kind, DateTimeOffset At, TamperHow? How = null);
 
 public sealed record UploadBatch(
     Guid BatchId,
@@ -98,7 +111,10 @@ public sealed record UploadBatch(
     IReadOnlyList<FailedSignIn>? SignIns = null,
     IReadOnlyList<PrivateSpan>? PrivateTimes = null,
     IReadOnlyList<RuleFire>? RuleFires = null,
-    IReadOnlyList<RuleAnswer>? RuleAnswers = null);
+    IReadOnlyList<RuleAnswer>? RuleAnswers = null,
+    IReadOnlyList<Dispute>? Disputes = null,
+    IReadOnlyList<IdleTold>? IdleAnswers = null,
+    IReadOnlyList<SteadyInput>? SteadyInput = null);
 
 /// <summary>Both lists name what the server would not accept. Null means all was accepted.</summary>
 public sealed record UploadReply(IReadOnlyList<Guid>? Refused, IReadOnlyList<DateTimeOffset>? RefusedMinutes = null);
@@ -274,6 +290,9 @@ public class ServerUnreachableException : Exception
         : base(message, inner)
     {
     }
+
+    /// <summary>Something on this PC, such as a firewall, doesn't let the program out.</summary>
+    public bool IsHeldBack { get; init; }
 }
 
 /// <summary>The server took as much from this PC as it takes in an hour.</summary>

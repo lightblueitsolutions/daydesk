@@ -122,12 +122,19 @@ public sealed record RuleFire(Guid Id, Guid Rule, string? Account, DateTimeOffse
 /// <summary>"This is for work" on the warning.</summary>
 public sealed record RuleAnswer(Guid Id, string Account, Guid Fire, string? Note = null);
 
-/// <summary>What the site has to hear of rules, as it waits on the PC.</summary>
-public sealed record RuleNews(IReadOnlyList<RuleFire>? Fires = null, IReadOnlyList<RuleAnswer>? Answers = null)
+/// <summary>What the site has to hear at once, as it waits on the PC: what rules did, and what the person said.</summary>
+public sealed record RuleNews(
+    IReadOnlyList<RuleFire>? Fires = null, IReadOnlyList<RuleAnswer>? Answers = null, IReadOnlyList<Dispute>? Disputes = null,
+    IReadOnlyList<IdleTold>? IdleAnswers = null)
 {
-    public RuleNews Moved(TimeSpan by) => this with { Fires = Fires is null ? null : [.. Fires.Select(f => f with { At = f.At + by })] };
+    public RuleNews Moved(TimeSpan by) => this with
+    {
+        Fires = Fires is null ? null : [.. Fires.Select(f => f with { At = f.At + by })],
+        IdleAnswers = IdleAnswers is null ? null : [.. IdleAnswers.Select(i => i with { From = i.From + by, To = i.To + by })],
+    };
 
-    public RuleNews With(RuleNews other) => new(Both(Fires, other.Fires), Both(Answers, other.Answers));
+    public RuleNews With(RuleNews other) => new(
+        Both(Fires, other.Fires), Both(Answers, other.Answers), Both(Disputes, other.Disputes), Both(IdleAnswers, other.IdleAnswers));
 
     private static IReadOnlyList<T>? Both<T>(IReadOnlyList<T>? one, IReadOnlyList<T>? other) => one is null ? other : other is null ? one : [.. one, .. other];
 }

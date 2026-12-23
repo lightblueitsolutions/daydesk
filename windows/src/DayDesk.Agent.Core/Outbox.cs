@@ -20,6 +20,7 @@ public sealed class Outbox
     private const string GoingOn = ".goes-on";
     private const string GoingOnName = "logs";
     private const string RulesName = "rules";
+    private const string AlertsName = "alerts";
     private const string TimeFormat = "yyyyMMddHHmmss";
     private const int NonceSize = 12;
     private const int TagSize = 16;
@@ -224,6 +225,24 @@ public sealed class Outbox
         lock (_gate)
         {
             return Read<RuleMemory>(RulesName, GoingOn);
+        }
+    }
+
+    /// <summary>Which alerts were on the screen already. It outlasts any restart.</summary>
+    public void KeepAlerts(AlertMemory memory)
+    {
+        lock (_gate)
+        {
+            WriteFile(AlertsName, GoingOn, memory);
+        }
+    }
+
+    /// <summary>Null when there is none. Throws when Windows doesn't let it be opened now.</summary>
+    public AlertMemory? ReadAlerts()
+    {
+        lock (_gate)
+        {
+            return Read<AlertMemory>(AlertsName, GoingOn);
         }
     }
 

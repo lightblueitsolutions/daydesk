@@ -70,11 +70,11 @@ function Remove-Program {
     )
 }
 # What the stand-in server answers to a check-in, and what it was sent.
-function Set-Answer([int] $Version, [bool] $Record, $Screenshots = $null, $Commands = @(), [switch] $Interactive, $Rules = $null) {
+function Set-Answer([int] $Version, [bool] $Record, $Screenshots = $null, $Commands = @(), [switch] $Interactive, $Rules = $null, [int] $IdleAfter = 5) {
     $settings = @{ version = $Version; record = $Record }
     if ($Record) {
         $settings += @{
-            idleAfterMinutes = 5; company = $company; noticeVersion = 1; wholePcSignals = $true; accounts = @()
+            idleAfterMinutes = $IdleAfter; company = $company; noticeVersion = 1; wholePcSignals = $true; accounts = @()
             clipboard = [bool]$Interactive; privateMinutes = 60
             otherAccounts = @{ record = $true; mode = if ($Interactive) { 'interactive' } else { 'background' }; privateTime = [bool]$Interactive; screenshots = $Screenshots }
         }

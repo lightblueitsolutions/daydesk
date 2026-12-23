@@ -42,7 +42,8 @@ public sealed record AgentSettings(
     IReadOnlyList<NamedAccountRules>? Accounts = null,
     AccountRules? OtherAccounts = null,
     bool Clipboard = false,
-    int? PrivateMinutes = null)
+    int? PrivateMinutes = null,
+    int? IdleAfterMinutes = null)
 {
     private static readonly AccountRules Nothing = new(Record: false);
 

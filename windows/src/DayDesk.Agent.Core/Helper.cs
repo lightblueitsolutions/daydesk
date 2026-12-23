@@ -10,7 +10,7 @@ public sealed record SignedIn(int Session, WindowsAccount Account, bool InFront,
 public sealed record HelperOrders(
     bool Capture, NoticeOrder? Notice, ShotOrder? Shot = null, ClipOrder? Clip = null, IReadOnlyList<LiveOrder>? Live = null,
     bool Prints = false, bool Clipboard = false, bool Scans = false, bool Tray = false, PrivateOrder? Private = null, SiteLinks? Links = null,
-    RuleOrders? Rules = null);
+    RuleOrders? Rules = null, TalkOrders? Talk = null);
 
 /// <summary>For the window about Private time. Minutes is how long it was on today, and Most what the company allows in a day.</summary>
 public sealed record PrivateOrder(bool IsOn, int Minutes, int? Most);
@@ -82,4 +82,7 @@ public sealed record HelperReport(
     bool? Private = null,
     BlockNews? Block = null,
     WordNews? Word = null,
-    WarnAnswer? Warned = null);
+    WarnAnswer? Warned = null,
+    AlertNews? Alert = null,
+    IdleNews? Idle = null,
+    SteadyNews? Steady = null);

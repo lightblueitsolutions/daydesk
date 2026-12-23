@@ -6,7 +6,8 @@ namespace DayDesk.Agent.Helper;
 internal sealed class Watcher : IDisposable
 {
     private readonly Action<HelperReport> _tell;
-    private readonly InputCounter _input = new();
+    private readonly SteadyWatch _steady;
+    private readonly InputCounter _input;
     private readonly Front _front;
     private readonly System.Threading.Timer _eachSecond;
     private int _isLooking;
@@ -16,6 +17,8 @@ internal sealed class Watcher : IDisposable
     public Watcher(Front front, Action<HelperReport> tell)
     {
         (_front, _tell) = (front, tell);
+        _steady = new SteadyWatch(news => tell(new HelperReport(Steady: news)), front.Running);
+        _input = new InputCounter(_steady);
         _eachSecond = new System.Threading.Timer(_ => Look());
     }
 
@@ -27,6 +30,11 @@ internal sealed class Watcher : IDisposable
             {
                 _isOn = value;
                 KeepListening();
+                if (!value)
+                {
+                    _steady.End(InputCounter.Now());
+                }
+
                 _eachSecond.Change(value ? 1000 : Timeout.Infinite, value ? 1000 : Timeout.Infinite);
             }
         }
@@ -58,6 +66,7 @@ internal sealed class Watcher : IDisposable
             var input = _input.Take();
             if (_isOn)
             {
+                _steady.Look(InputCounter.Now(), window?.App);
                 _tell(new HelperReport(Seen: new Sample(input.Keys, input.Clicks, input.Mouse, window)));
             }
         }

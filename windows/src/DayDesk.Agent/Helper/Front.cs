@@ -24,6 +24,27 @@ internal sealed partial class Front
     /// <summary>Only the program's name. It takes no time, so it can be asked at the very moment that something happens.</summary>
     public string? AppNow() => ProgramInFront(out _) is { } program ? _names.GetOrAdd(program, NameOf) : null;
 
+    /// <summary>
+    /// What runs in this Windows account: each program as people know it, and by its file. Only what is known to move or
+    /// click by itself is picked from it, and nothing else is ever told.
+    /// </summary>
+    public IEnumerable<string> Running()
+    {
+        using var here = Process.GetCurrentProcess();
+        var session = here.SessionId;
+        foreach (var one in Process.GetProcesses())
+        {
+            using (one)
+            {
+                if (one.SessionId == session && ProgramOf(one.Id) is { } program)
+                {
+                    yield return _names.GetOrAdd(program, NameOf);
+                    yield return Path.GetFileNameWithoutExtension(program);
+                }
+            }
+        }
+    }
+
     /// <summary>Null when nothing is in front, for example on Windows' own secure screen.</summary>
     public FrontWindow? Now()
     {
@@ -193,10 +214,15 @@ internal sealed partial class Front
         return 0;
     }
 
-    private static unsafe string? ProgramOf(nint window)
+    private static string? ProgramOf(nint window)
+    {
+        _ = GetWindowThreadProcessId(window, out var process);
+        return ProgramOf(process);
+    }
+
+    private static unsafe string? ProgramOf(int process)
     {
         const uint onlyItsName = 0x1000;
-        _ = GetWindowThreadProcessId(window, out var process);
         var handle = OpenProcess(onlyItsName, inherit: false, process);
         if (handle == 0)
         {
