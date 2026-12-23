@@ -7,6 +7,7 @@ import { Button, ButtonLink } from "@/ui/button";
 import { Chips } from "@/ui/chips";
 import { Badge, Tag } from "@/ui/marks";
 import { PageHead, Panel } from "@/ui/page";
+import { Pager } from "@/ui/pager";
 import { Person } from "@/ui/people";
 import { EmptyState } from "@/ui/states";
 import { Table } from "@/ui/table";
@@ -16,6 +17,9 @@ import type { ListedPerson, PersonDetails } from "./data";
 import { AddUser, EditUser } from "./form";
 import type { FormChoices, Reader } from "./form";
 import { modeWords } from "@/modules/activity/day";
+
+/** Drawing hundreds of rows takes long, and nobody reads them all. */
+const onAPage = 100;
 
 type Props = {
   users: ListedPerson[];
@@ -30,6 +34,7 @@ export function Users({ users, seats, choices, reader }: Props) {
   const { team } = useTerms();
   const [shown, show] = useState<"active" | "deactivated">("active");
   const [asked, setAsked] = useState("");
+  const [page, turn] = useState(1);
   const [open, setOpen] = useState<PersonDetails | "new">();
   const [opening, startOpening] = useTransition();
   const active = users.filter((user) => user.status !== "deactivated");
@@ -81,7 +86,10 @@ export function Users({ users, seats, choices, reader }: Props) {
                 ["deactivated", "Deactivated"],
               ]}
               chosen={shown}
-              choose={show}
+              choose={(which) => {
+                show(which);
+                turn(1);
+              }}
             />
             <span className="sp" />
             <input
@@ -90,12 +98,15 @@ export function Users({ users, seats, choices, reader }: Props) {
               placeholder="Search name, username or User ID"
               aria-label="Search users"
               value={asked}
-              onChange={(event) => setAsked(event.target.value)}
+              onChange={(event) => {
+                setAsked(event.target.value);
+                turn(1);
+              }}
             />
           </div>
           <Panel title="People" flush>
             <Table
-              rows={rows}
+              rows={rows.slice((page - 1) * onAPage, page * onAPage)}
               rowKey={(user) => user.id}
               empty="No users match."
               columns={[
@@ -122,6 +133,7 @@ export function Users({ users, seats, choices, reader }: Props) {
                 },
               ]}
             />
+            <Pager page={page} size={onAPage} total={rows.length} turn={turn} />
           </Panel>
         </div>
       )}

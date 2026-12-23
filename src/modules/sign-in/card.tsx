@@ -3,6 +3,7 @@ import { ThemeButton } from "@/frame/theme";
 import { ButtonLink } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { Logo } from "@/ui/logo";
+import { tooManyTries } from "./words";
 
 const isPreview = process.env.NEXT_PUBLIC_APP_ENVIRONMENT === "preview";
 
@@ -73,6 +74,19 @@ export function ExpiredInvitation() {
       <CardHead title="This invitation has expired" late />
       <div className="cb stack">
         <p>Invitations last 7 days. Ask your company&apos;s Super Admin or Admin to send a new one.</p>
+        {toSignIn}
+      </div>
+    </>
+  );
+}
+
+/** For an address that tried many links that don't exist. */
+export function TooManyLinks({ seconds }: { seconds: number }) {
+  return (
+    <>
+      <CardHead title="Try again later" late />
+      <div className="cb stack">
+        <p>{tooManyTries(seconds)}</p>
         {toSignIn}
       </div>
     </>

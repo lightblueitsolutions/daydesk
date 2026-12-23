@@ -9,6 +9,8 @@ What to do when something goes wrong. Each step can be followed without reading 
 3. Tell Claude which version was undone, so that the fault is fixed in a new pull request.
 4. **After a rollback, new versions don't go live by themselves.** When the fix is merged, open the newest Production version's **⋯** menu and choose **Promote to Production**.
 
+Practise this once after a large release: undo the newest version, run **Live check** on GitHub, promote the newest one again, and run **Live check** once more. No data is touched.
+
 ## Undo a database change
 
 A database change isn't undone by a website rollback.
@@ -16,6 +18,16 @@ A database change isn't undone by a website rollback.
 1. Claude writes a new file in `supabase/migrations` that puts things back, tests it, and merges it like any other change. Nobody edits the database by hand.
 2. This always works, because a change that removes data is made in a later release than the one that stops using it (04-architecture.md section 9, rule 5).
 3. If data was lost, restore a backup: Supabase, project `daydesk`, **Database**, **Backups**. The product stops while it runs. The owner decides this.
+
+## Practise a restore
+
+A backup counts only once it has been put back. This makes a second, temporary project next to the live one, which goes on working. Supabase charges for its hours and shows the price first.
+
+1. Supabase, project `daydesk`, **Database**, **Backups**, **Restore to new project**. Choose the newest daily backup, call the project `daydesk-restore-test`, and confirm the price.
+2. Claude runs `scripts/restore-drill.sql` in both projects, with the moment of the backup in its first line, and compares the rows of each table. The numbers of tables with `at_that_moment` have to be the same, apart from rows that were deleted since. The other tables have no time of their own, so they may differ by what happened since. The restored project starts no jobs and sends nothing: the website starts them, and it doesn't know this project.
+3. Pictures, recordings and files are in Cloudflare and aren't part of a backup. Their rows are.
+4. Delete the temporary project the same day: its **Settings**, **General**, **Delete project**. Look at the name twice.
+5. Write the day and the result in progress.md.
 
 ## Check that a database change was applied
 
@@ -80,3 +92,18 @@ After five failed tries, sign-in stops for 30 minutes and every Product Admin ge
 
 1. On GitHub, open **Actions**, **Live check**, **Run workflow**, tick **Send one test error to Sentry**, and run it.
 2. Within a minute, Sentry's `daydesk` project shows "Live check for [email] on [phone]". The words in brackets prove that personal details are removed.
+
+## When the live site reports an error
+
+Claude looks in Sentry at 00:00, 08:00 and 16:00 India time (**Actions**, **Errors of the live site**; **Run workflow** does it at once). Each new error gets an issue with the label `sentry-autofix`, and Claude writes a change with a test for it.
+
+1. A small change to an ordinary page goes live by itself once every check has passed. The issue closes.
+2. Anything else waits: signing in, permissions, money, deletion, messages, PCs, the database, or a change of many files. GitHub sends the owner a message. Ask Claude in the project to look at the change with you.
+3. The issue is public, so it holds only the error's number, its kind and the file. What the error said stays in Sentry.
+4. To stop all this, open **Actions**, **Errors of the live site**, **⋯**, **Disable workflow**.
+
+It needs two secrets on GitHub (**Settings**, **Secrets and variables**, **Actions**): `SENTRY_READ_TOKEN`, and `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`. It also needs **Settings**, **Actions**, **General**, **Allow GitHub Actions to create and approve pull requests**. Without the secrets it does nothing.
+
+## An outside package has a known weakness
+
+The check **Outside packages** looks with every change and each morning. When it is red, tell Claude: "Outside packages is red". Claude updates the package, or replaces it when there is no better version. Nothing else is merged before that.

@@ -1,0 +1,30 @@
+name: Errors of the live site
+
+# Three times a day, at 00:00, 08:00 and 16:00 in India: opens an issue for each new error in Sentry and starts its mending.
+on:
+  schedule:
+    - cron: "30 2,10,18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+
+concurrency:
+  group: sentry-poll
+
+jobs:
+  poll:
+    name: Read the errors
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 26 }
+      - run: node scripts/sentry/errors.ts open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SENTRY_READ_TOKEN: ${{ secrets.SENTRY_READ_TOKEN }}
+          CLAUDE_IS_SET: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
