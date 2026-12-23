@@ -18,14 +18,14 @@ export default async function NotificationsPage() {
         description={
           <>
             Email (sent through the email service) and in-app with a bell count. Urgent alerts instant, the rest in one
-            daily email at 18:00. Background-mode people never receive any monitoring email, notification or pop-up. The
-            wording of every message and the push, email and SMS switches are in{" "}
+            daily email at 18:00. People in Background mode never get an email, notification or pop-up about their own
+            monitoring. The wording of every message and the push, email and SMS switches are in{" "}
             <Link href="/set-templates">Template Master</Link>.
           </>
         }
       />
       <div className="split">
-        <AlertDeliveries alerts={page.alerts} />
+        <AlertDeliveries alerts={page.alerts} mayChange={page.may_change_alerts} />
         <OtherNotifications workPush={page.work_push} />
       </div>
     </>

@@ -87,8 +87,8 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `user_deactivate`, `user_reactivate` | With `masters.manage`. Leaving ends every session, link, code and remembered computer at once. History stays. The only Super Admin can't be deactivated |
 | `scope_preview` | With `masters.manage`: whom a picked scope covers and on how many PCs. It takes only places, teams and people of the caller's company |
 | `checklist`, `checklist_tick` | With `masters.manage`: the set-up steps |
-| `messages_page`, `channel_switch`, `template_message_save`, `template_message_reset`, `deliveries_page` | Template Master, with `masters.manage`. Security messages, invitations, codes and payment reminders can't be switched off by email. Words may hold only the placeholders of their event, and are sent as plain text. Changes are written to the audit trail |
-| `notifications_page`, `alert_rule_switch`, `work_push_save` | With `company.manage`: which alerts people are told about. Written to the audit trail |
+| `messages_page`, `channel_switch`, `template_message_save`, `template_message_reset`, `deliveries_page` | Template Master, with `masters.manage`. Security messages, invitations, codes and payment reminders can't be switched off by email. The email about 3 wrong passwords also needs `company.manage`, as on Security and sign-in. Whoever may not see money doesn't see messages about budgets in the log. Words may hold only the placeholders of their event, and are sent as plain text. Changes are written to the audit trail |
+| `notifications_page`, `work_push_save`, `alert_rule_switch` | The first two with `company.manage`, switching an alert on or off with `rules.manage`. Written to the audit trail |
 | `my_notifications`, `notification_save` | The caller's own choices |
 | `push_allow`, `push_remove`, `push_here` | The caller's own browser. Twenty browsers for each person at most. Someone who signs in on a browser that another person used takes it over, so nobody gets the messages of the one before |
 | `audit_list`, `audit_download` | With `audit.view` and `audit.export`. A download is written to the audit trail before the file leaves |

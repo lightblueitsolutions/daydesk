@@ -1,5 +1,5 @@
 import type { Words } from "@/modules/words/words";
-import { channels, type Channel, type MessageEvent, type Wording } from "./events";
+import { channelNames, channels, type Channel, type MessageEvent, type Wording } from "./events";
 
 const placeholder = /\{\{([^{}]*)\}\}/g;
 
@@ -51,17 +51,19 @@ const service: Record<Channel, string> = {
   sms: "The SMS service",
 };
 const reasons: Record<string, string> = {
-  not_set_up: "SMS isn't set up yet",
   no_mobile: "No mobile number in User Master",
   no_template: "No approved DLT template ID",
   too_late: "It waited for 2 days",
   made_up: "Made-up address",
   unknown: "DayDesk couldn't write it",
+  no_browser: "No browser takes messages any more",
+  no_reader: "The person left or has no email address any more",
 };
 
 /** Why a message didn't arrive, for the delivery log. */
 export function reasonWords(reason: string | null, channel: Channel) {
   if (!reason) return undefined;
+  if (reason === "not_set_up") return `${channelNames[channel]} isn't set up yet`;
   if (reason === "no_answer") return `${service[channel]} didn't answer`;
   const [, status] = reason.match(/^answered_(\d+)$/) ?? [];
   return status ? `${service[channel]} answered ${status}` : (reasons[reason] ?? reason);

@@ -13,12 +13,13 @@ import type { AlertDelivery } from "./data";
 
 const roles = { manager: "Manager", admin: "Admin", super_admin: "Super Admin" };
 
-export function AlertDeliveries({ alerts }: { alerts: AlertDelivery[] }) {
+export function AlertDeliveries({ alerts, mayChange }: { alerts: AlertDelivery[]; mayChange: boolean }) {
   const words = useTerms();
   const [shown, show] = useOptimistic(alerts, (now, changed: { type: string; is_on: boolean }) =>
     now.map((alert) => (alert.type === changed.type ? { ...alert, ...changed } : alert)),
   );
   const [saving, save] = useSaving();
+  // The switch is the alert's own, as on Alert Rules.
   return (
     <Panel title="Alert delivery" flush>
       <Table
@@ -39,12 +40,14 @@ export function AlertDeliveries({ alerts }: { alerts: AlertDelivery[] }) {
               <Switch
                 label={alertName(type, words)}
                 checked={is_on}
-                disabled={saving}
+                disabled={saving || !mayChange}
                 onChange={(event) => {
                   const now = event.target.checked;
                   save(
                     () => switchAlertRule(type, now),
-                    `${alertName(type, words)} ${now ? "on" : "off"}`,
+                    now
+                      ? `${alertName(type, words)} on`
+                      : `${alertName(type, words)} off: this alert isn't raised any more`,
                     () => show({ type, is_on: now }),
                   );
                 }}

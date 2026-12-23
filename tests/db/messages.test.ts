@@ -23,6 +23,12 @@ const reportsTo = (query: Query, person: Person, manager: Person | null) =>
   query("update public.users set reporting_manager_id = $2 where id = $1", [person.id, manager?.id ?? null]);
 const background = (query: Query, person: Person) =>
   query("update public.users set mode_override = 'background' where id = $1", [person.id]);
+const without = (query: Query, person: Person, ...rights: string[]) =>
+  query(
+    `delete from public.role_permissions where permission = any ($2) and role_id =
+       (select role_id from public.users where id = $1)`,
+    [person.id, rights],
+  );
 
 const endpoint = "https://push.example/one";
 const allow = (query: Query, person: Person, address = endpoint, browser = "browser-one-1234") =>
@@ -64,6 +70,12 @@ const log = (query: Query, a: Customer) =>
   );
 const assign = (query: Query, a: Customer, changes: Row = {}) =>
   addTask(query, a.people.lead, { assignee_id: a.people.employee.id, project_id: a.projects.desk, ...changes });
+const raise = (query: Query, a: Customer, type: string, person: Person | null, pc: string | null, more: Row = {}) =>
+  query(
+    `insert into public.alerts (entity_id, pc_id, person_id, type, fired_at, day, detail)
+     values ($1, $2, $3, $4, coalesce($5::timestamptz, now()), $6, $7)`,
+    [a.id, pc, person?.id, type, more.at, more.day, more.detail],
+  );
 const save = (event: string, wording: Row = {}, on: Row = {}) =>
   ["public.template_message_save($1, $2, $3)", [event, wording, on]] as [string, unknown[]];
 
@@ -346,7 +358,16 @@ describe("channels", () => {
         expect(await direct(event)).toMatchObject({ is_on: true, company: "Customer A", wording: null });
         expect(await refused(query, a.people.admin, ...save(event, {}, { email: false }))).toBe("invalid: email");
       }
+      // This one has a switch of its own, on Security and sign-in.
+      expect(await direct("signin.failed_web")).toMatchObject({ is_on: true });
+      await without(query, a.people.admin, "company.manage");
+      const off = save("signin.failed_web", {}, { email: false });
+      expect(await refused(query, a.people.admin, ...off)).toBe("forbidden");
+      await asked(query, a.people.owner, ...off);
       expect(await direct("signin.failed_web")).toMatchObject({ is_on: false });
+      expect(
+        await query("select before_after from public.audit_log where action = 'Wrong-password notice changed'"),
+      ).toMatchObject([{ before_after: { before: { on: true }, after: { on: false } } }]);
     });
   });
 
@@ -490,13 +511,6 @@ describe("the wording of a message", () => {
 });
 
 describe("alerts", () => {
-  const raise = (query: Query, a: Customer, type: string, person: Person | null, pc: string | null, more: Row = {}) =>
-    query(
-      `insert into public.alerts (entity_id, pc_id, person_id, type, fired_at, day, detail)
-       values ($1, $2, $3, $4, coalesce($5::timestamptz, now()), $6, $7)`,
-      [a.id, pc, person?.id, type, more.at, more.day, more.detail],
-    );
-
   it("go to the roles of their rule, at once when they are urgent", async () => {
     await start(async (query, a, b) => {
       await allow(query, a.people.admin);
@@ -553,6 +567,43 @@ describe("alerts", () => {
     });
   });
 
+  it("say nothing in Background mode about what was decided on someone's own alert", async () => {
+    await start(async (query, a) => {
+      const decided = () =>
+        query("select app.notify($1, 'dispute_decided', '{}', '/me-alerts')", [a.people.employee.id]);
+      await decided();
+      expect(await bell(query, a.people.employee)).toEqual(["dispute_decided"]);
+      await background(query, a.people.employee);
+      await decided();
+      expect(await bell(query, a.people.employee)).toEqual(["dispute_decided"]);
+    });
+  });
+
+  it("name nobody to an Admin whose role may not see monitoring", async () => {
+    await start(async (query, a) => {
+      const { owner, admin, employee } = a.people;
+      await without(query, admin, "monitoring.view");
+      await raise(query, a, "unmatched_account", employee, a.pcs.employee);
+      expect(await bell(query, admin)).toEqual([]);
+      // Somebody has to know.
+      expect(await bell(query, owner)).toEqual(["alert_raised"]);
+      await reportsTo(query, employee, null);
+      await raise(query, a, "over_break", employee, null, { day: yesterday, detail: {} });
+      expect(await bell(query, admin)).toEqual([]);
+      expect(await bell(query, owner)).toEqual(["alert_raised", "alert_raised"]);
+    });
+  });
+
+  it("are kept when telling people fails", async () => {
+    await start(async (query, a) => {
+      await query("alter table public.notifications add constraint broken check (event <> 'alert_raised') not valid");
+      await raise(query, a, "tamper", a.people.employee, a.pcs.employee);
+      expect(await query("select from public.alerts where entity_id = $1 and fired_at = now()", [a.id])).toHaveLength(
+        1,
+      );
+    });
+  });
+
   it("aren't raised while their rule is off", async () => {
     await start(async (query, a, b) => {
       const count = async (one: Customer) =>
@@ -578,6 +629,50 @@ describe("alerts", () => {
 });
 
 describe("messages of the day", () => {
+  it("don't go to a locked company, and one that fails doesn't stop the others", async () => {
+    await start(async (query, a, b) => {
+      const waiting = async () => (await query("select from app.outbox where event = 'alerts_digest'")).length;
+      const lines = () =>
+        query(
+          `insert into app.digest_lines (user_id, alert_id, added_at)
+           select u.id, (select id from public.alerts x where x.entity_id = u.entity_id limit 1), $2
+           from public.users u where u.id = any ($1)`,
+          [[a.people.manager.id, b.people.manager.id], at("16:00")],
+        );
+      for (const one of [a, b])
+        await query(
+          `insert into public.alerts (entity_id, person_id, type, fired_at, day, detail) values ($1, $2, 'over_break', now(), $3, '{}')`,
+          [one.id, one.people.lead.id, yesterday],
+        );
+      await query("delete from app.digest_lines; delete from app.outbox");
+      await lines();
+      await query("update public.entities set status = 'locked', locked_at = now() where id = $1", [b.id]);
+      await query("select app.send_digests($1)", [at("18:00")]);
+      expect(await waiting()).toBe(1);
+      expect(await query("select from app.digest_lines")).toEqual([]);
+
+      await query("update public.entities set status = 'active', locked_at = null where id = $1", [b.id]);
+      await query("delete from app.outbox");
+      await lines();
+      await query(`alter table app.outbox add constraint broken check (user_id <> '${a.people.manager.id}')`);
+      const [answer] = await query("select app.send_digests($1) as problem", [at("18:00")]);
+      expect(await waiting()).toBe(1);
+      expect(answer!.problem).toMatch(/^23514/);
+    });
+  });
+
+  it("name the task of an alert", async () => {
+    await start(async (query, a) => {
+      const { id, code } = await assign(query, a);
+      await raise(query, a, "over_estimate", a.people.employee, null, { detail: { task_id: id } });
+      const facts = await query(
+        "select app.alert_facts(x) as facts from public.alerts x where x.type = 'over_estimate' and x.entity_id = $1 and x.fired_at = now()",
+        [a.id],
+      );
+      expect(facts).toMatchObject([{ facts: { task: code } }]);
+    });
+  });
+
   it("tell a manager who switched it on about yesterday, at 08:00 at their own place, once", async () => {
     await start(async (query, a) => {
       const { manager, lead, auditor } = a.people;
@@ -616,6 +711,9 @@ describe("messages of the day", () => {
       await due(2);
       const { id } = await due(1);
       await query("update public.tasks set status = 'done' where id = $1", [id]);
+      // A task of a project that was put away isn't on anyone's list.
+      await due(1, { project_id: a.projects.sales });
+      await query("update public.projects set archived_at = now() where id = $1", [a.projects.sales]);
       await query("delete from app.outbox");
       const remind = (time: string) => query("select app.remind_of_tasks($1)", [at(time, today)]);
       await remind("08:59");
@@ -636,8 +734,9 @@ describe("the daily limit of the email service", () => {
         [a.id, a.pcs.stores],
       );
       await query("insert into app.email_days (day, sent) values (app.today(), 80)");
+      await query("select app.email_super_admins($1, 'invoice_reminder', '{}')", [a.id]);
       await query("select app.email_super_admins($1, 'seats_approved', '{}')", [a.id]);
-      expect((await take(query)).map(({ message }) => message)).toEqual(["seat.request_decided"]);
+      expect((await take(query)).map(({ message }) => message)).toEqual(["subscription.payment"]);
       expect(
         await query(
           "select distinct next_at = (app.today() + 1)::timestamp at time zone 'Asia/Kolkata' as tomorrow from app.outbox where event = 'alert_raised'",
@@ -660,7 +759,36 @@ describe("the daily limit of the email service", () => {
   });
 });
 
+describe("the queue", () => {
+  it("closes what nobody can get any more, and hands out the others at once", async () => {
+    await start(async (query, a) => {
+      await query(
+        `insert into app.outbox (channel, event, message, user_id, facts, created_at)
+         select 'email', 'task_assigned', 'task.assigned', $1, '{}', now() - interval '1 hour' from generate_series(1, 25)`,
+        [a.people.auditor.id],
+      );
+      await query("select app.email_super_admins($1, 'invoice_reminder', '{}')", [a.id]);
+      await query("delete from public.user_logins where user_id = $1", [a.people.auditor.id]);
+      expect((await take(query)).map(({ message }) => message)).toEqual(["subscription.payment"]);
+      expect(await query("select from app.outbox")).toHaveLength(1);
+      expect((await log(query, a)).slice(0, 1)).toEqual([
+        { event: "task.assigned", channel: "email", result: "failed", reason: "no_reader" },
+      ]);
+    });
+  });
+});
+
 describe("the delivery log", () => {
+  it("doesn't tell someone who may not see money that a budget is used up", async () => {
+    await start(async (query, a) => {
+      await query("select app.log_message($1, 'project.over_budget', 'email', $2, 'sent')", [a.id, a.people.owner.id]);
+      const page = (person: Person) => asked<{ found: number }>(query, person, "public.deliveries_page(1)");
+      expect(await page(a.people.owner)).toMatchObject({ found: 1 });
+      await without(query, a.people.admin, "clients.view");
+      expect(await page(a.people.admin)).toMatchObject({ found: 0, rows: [] });
+    });
+  });
+
   it("shows the last 7 days to who may change messages, with names", async () => {
     await start(async (query, a, b) => {
       for (const one of [a, b]) await assign(query, one);

@@ -106,6 +106,11 @@ const looks: Record<string, Look> = {
     change: (prototype) =>
       prototype.evaluate(() => {
         document.querySelectorAll("main .split > .card tbody tr").forEach((row) => row.remove());
+        const about = document.querySelector(".page-head .muted")!;
+        about.innerHTML = about.innerHTML.replace(
+          "Background-mode people never receive any monitoring email, notification or pop-up.",
+          "People in Background mode never get an email, notification or pop-up about their own monitoring.",
+        );
       }),
     narrow: (page) =>
       page.evaluate(() => {
@@ -133,6 +138,10 @@ for (const theme of ["light", "dark"] as const)
           await prototype.screenshot({ path: `${at}-theirs.png` });
         }
         await expectSame(page, prototype, size, look.parts);
+        if (size === "phone") {
+          await page.setViewportSize({ width: 360, height: 740 });
+          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+        }
       });
 
 for (const theme of ["light", "dark"] as const)

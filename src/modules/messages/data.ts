@@ -26,7 +26,10 @@ export type AlertDelivery = {
   is_on: boolean;
 };
 export const getNotifications = async () =>
-  run<{ alerts: AlertDelivery[]; work_push: boolean }>(await asPerson(), "notifications_page");
+  run<{ alerts: AlertDelivery[]; may_change_alerts: boolean; work_push: boolean }>(
+    await asPerson(),
+    "notifications_page",
+  );
 
 /** What a person chose for themselves. `browsers` are the marks of those that take messages. */
 export type MyNotifications = { tasks: boolean; summary: boolean; may_have_summary: boolean; browsers: string[] };

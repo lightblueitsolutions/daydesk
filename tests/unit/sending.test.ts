@@ -104,6 +104,33 @@ describe("the messages that wait", () => {
     expect(`${error.message} ${JSON.stringify(about)}`).not.toMatch(/bad@|Omana/);
   });
 
+  it("are all written down, also when the database misses one answer", async () => {
+    const lots = [
+      [
+        { ...one, id: "1" },
+        { ...one, id: "2" },
+        { ...one, id: "3" },
+      ],
+      [],
+    ];
+    const missed: string[] = [];
+    run.mockImplementation(async (_server, name, values) => {
+      if (name === "messages_take") return lots.shift() ?? [];
+      const { message } = values as { message: string };
+      if (message === "1" || (message === "2" && !missed.includes("2"))) {
+        missed.push(message);
+        throw new Error("no answer");
+      }
+      return null;
+    });
+    answers(() => 200);
+    await expect(sendWaitingMessages(site)).rejects.toThrow("no answer");
+    const done = calls("message_done").map((values) => (values as { message: string }).message);
+    expect(done.filter((id) => id === "1")).toHaveLength(2);
+    expect(done.filter((id) => id === "2")).toHaveLength(2);
+    expect(done.filter((id) => id === "3")).toHaveLength(1);
+  });
+
   it("to a made-up address are written down as not sent", async () => {
     hands([{ ...one, email: "arjun.menon@demoexports.example" }]);
     const send = answers(() => 200);

@@ -14,13 +14,15 @@ create table app.message_events (
   can_wait boolean not null default false,
   placeholders text[] not null,
   needs text,
-  bell text[] not null default '{}'
+  bell text[] not null default '{}',
+  about_reader boolean not null default false
 );
 comment on table app.message_events is 'Every event of 03-screens.md section 10.2. The website has their names and default words; a test compares the two.';
 comment on column app.message_events.email_locked is 'The email goes out whatever anyone switched off.';
 comment on column app.message_events.can_wait is 'Its emails wait until tomorrow once 80% of the daily limit is used.';
 comment on column app.message_events.needs is 'The placeholder without which its email is useless.';
 comment on column app.message_events.bell is 'What public.notifications calls it.';
+comment on column app.message_events.about_reader is 'About the reader''s own monitoring, so never for someone in Background mode.';
 
 insert into app.message_events (place, key, channels, starts_on, email_locked, can_wait, placeholders, needs, bell)
 select row_number() over (), e.key, e.channels::text[], e.starts_on::text[], e.locked, e.can_wait,
@@ -35,23 +37,24 @@ from (values
   ('password.reset_requested', '{email}', '{email}', true, false, '{code,code_expiry}', 'code', '{}'),
   ('alert.raised', '{push,email,sms}', '{push,email}', false, true, '{employee_name,alert_name,what_happened,pc_name}', null, '{alert_raised}'),
   ('digest.alerts', '{email}', '{email}', false, true, '{alerts_count,alert_list}', null, '{alerts_digest}'),
-  ('uninstall.requested', '{push,email,sms}', '{push,email}', false, false, '{pc_name,what_happened}', null, '{uninstall_tried}'),
+  ('uninstall.requested', '{push,email,sms}', '{push,email}', false, true, '{pc_name,what_happened}', null, '{uninstall_tried}'),
   ('uninstall.code', '{email}', '{email}', true, false, '{pc_name,code,code_expiry}', 'code', '{}'),
   ('digest.daily', '{email}', '{email}', false, true, '{people_count,worked_time,late_starts,alerts_count}', null, '{day_summary}'),
-  ('dispute.decided', '{push,email,sms}', '{push}', false, false, '{alert_name,decision,reply}', null, '{dispute_decided}'),
-  ('seat.limit_reached', '{push,email,sms}', '{push,email}', false, false, '{pc_name}', null, '{seat_waiting}'),
-  ('seat.request_decided', '{push,email,sms}', '{push,email}', false, false, '{request_number,decision,what_happened}', null, '{seats_approved,seats_declined}'),
+  ('dispute.decided', '{push,email,sms}', '{push}', false, true, '{alert_name,decision,reply}', null, '{dispute_decided}'),
+  ('seat.limit_reached', '{push,email,sms}', '{push,email}', false, true, '{pc_name}', null, '{seat_waiting}'),
+  ('seat.request_decided', '{push,email,sms}', '{push,email}', false, true, '{request_number,decision,what_happened}', null, '{seats_approved,seats_declined}'),
   ('subscription.payment', '{push,email,sms}', '{email}', true, false, '{summary,what_happened,invoice_number}', null, '{invoice_reminder,account_locked}'),
-  ('export.ready', '{push,email,sms}', '{push,email}', false, false, '{}', null, '{export_ready}'),
+  ('export.ready', '{push,email,sms}', '{push,email}', false, true, '{}', null, '{export_ready}'),
   ('report.scheduled', '{email}', '{email}', false, true, '{report_name}', null, '{report_ready}'),
-  ('task.assigned', '{push,email,sms}', '{push}', false, false, '{task_name}', null, '{task_assigned,tasks_assigned}'),
-  ('comment.mentioned', '{push,email,sms}', '{push,email}', false, false, '{task_name,employee_name,comment}', null, '{mentioned}'),
-  ('task.due_soon', '{push,email,sms}', '{push}', false, false, '{task_name}', null, '{task_due}'),
-  ('task.over_estimate', '{push,email,sms}', '{push}', false, false, '{task_name,estimate}', null, '{task_over_estimate}'),
-  ('project.over_budget', '{push,email,sms}', '{push,email}', false, false, '{project_name,budget}', null, '{over_budget}'),
-  ('timesheet.submitted', '{push,email,sms}', '{push}', false, false, '{employee_name,week}', null, '{timesheet_waiting}'),
-  ('timesheet.decided', '{push,email,sms}', '{push,email}', false, false, '{week,decision,note}', null, '{timesheet_decided}')
+  ('task.assigned', '{push,email,sms}', '{push}', false, true, '{task_name}', null, '{task_assigned,tasks_assigned}'),
+  ('comment.mentioned', '{push,email,sms}', '{push,email}', false, true, '{task_name,employee_name,comment}', null, '{mentioned}'),
+  ('task.due_soon', '{push,email,sms}', '{push}', false, true, '{task_name}', null, '{task_due}'),
+  ('task.over_estimate', '{push,email,sms}', '{push}', false, true, '{task_name,estimate}', null, '{task_over_estimate}'),
+  ('project.over_budget', '{push,email,sms}', '{push,email}', false, true, '{project_name,budget}', null, '{over_budget}'),
+  ('timesheet.submitted', '{push,email,sms}', '{push}', false, true, '{employee_name,week}', null, '{timesheet_waiting}'),
+  ('timesheet.decided', '{push,email,sms}', '{push,email}', false, true, '{week,decision,note}', null, '{timesheet_decided}')
 ) e (key, channels, starts_on, locked, can_wait, placeholders, needs, bell);
+update app.message_events set about_reader = true where key = 'dispute.decided';
 
 ----------------------------------------------------------------------------------------------------- what each one chose
 
@@ -240,11 +243,11 @@ language sql stable set search_path = '' as $$
   select case
     when e.key is null or message_is_on.channel <> all (e.channels) then false
     when message_is_on.channel = 'email' and e.email_locked then true
+    when e.key = 'signin.failed_web' then (select c.wrong_password_email from public.entities c where c.id = customer)
     else coalesce((select s.is_on from public.notification_settings s where s.entity_id = customer and s.user_id is null
         and s.event is null and s.channel = message_is_on.channel), message_is_on.channel <> 'sms')
-      and case when e.key = 'signin.failed_web' then (select c.wrong_password_email from public.entities c where c.id = customer)
-        else coalesce((select s.is_on from public.notification_settings s where s.entity_id = customer and s.user_id is null
-          and s.event = e.key and s.channel = message_is_on.channel), message_is_on.channel = any (e.starts_on)) end end
+      and coalesce((select s.is_on from public.notification_settings s where s.entity_id = customer and s.user_id is null
+        and s.event = e.key and s.channel = message_is_on.channel), message_is_on.channel = any (e.starts_on)) end
   from (select) one left join app.message_events e on e.key = message_is_on.event;
 $$;
 
@@ -306,7 +309,8 @@ declare
   reader public.users;
 begin
   select u.* into reader from public.users u where u.id = person and u.status <> 'deactivated';
-  if reader.id is null then
+  if reader.id is null or (app.mode_of(reader.id) = 'background'
+      and exists (select from app.message_events e where notify.event = any (e.bell) and e.about_reader)) then
     return;
   end if;
   insert into public.notifications (entity_id, person_id, event, facts, link)
@@ -361,6 +365,7 @@ create function public.messages_take(channels text[]) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   old app.outbox;
+  batch uuid[];
   taken jsonb;
 begin
   for old in select o.* from app.outbox o where o.channel = any (channels)
@@ -373,27 +378,39 @@ begin
       where o.channel = 'email' and o.next_at <= now()
         and o.message in (select e.key from app.message_events e where e.can_wait);
   end if;
-  with these as (
-    update app.outbox set tries = tries + 1, next_at = now() + interval '10 minutes'
-    where id in (select o.id from app.outbox o where o.channel = any (channels) and o.next_at <= now() order by o.created_at limit 20
-      for update skip locked)
-    returning *
-  )
-  select jsonb_agg(jsonb_build_object('id', t.id, 'channel', t.channel, 'event', t.event, 'message', t.message,
-      'email', coalesce(l.email, a.email, t.outside_email), 'name', coalesce(u.first_name, a.name), 'company', e.name,
-      'zone', coalesce(app.zone_of(u.id, null), e.time_zone, 'Asia/Kolkata'), 'words', app.words_of(e.id), 'facts', t.facts, 'link', t.link,
-      'at', t.created_at, 'wording', (select jsonb_build_object('title', m.title, 'body', m.body) from public.message_templates m
-        where m.entity_id = e.id and m.event = t.message and m.channel = t.channel),
-      'browsers', case when t.channel = 'push' then (
-        select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'endpoint', s.endpoint, 'public_key', s.public_key, 'secret', s.secret)), '[]')
-        from app.browsers_of(u.id) s) end) order by t.created_at)
-    into taken
-    from these t
-    left join public.users u on u.id = t.user_id and u.status = 'active'
-    left join public.user_logins l on l.user_id = u.id
-    left join public.entities e on e.id in (u.entity_id, t.entity_id) and e.status <> 'cancelled'
-    left join public.platform_admins a on a.id = t.admin_id and a.state = 'active'
-    where (num_nonnulls(l.email, t.outside_email) > 0 and e.id is not null) or a.id is not null;
+  loop
+    batch := array(select o.id from app.outbox o where o.channel = any (channels) and o.next_at <= now() order by o.created_at, o.id limit 20
+      for update skip locked);
+    exit when cardinality(batch) = 0;
+    -- Nobody can get these any more.
+    for old in
+      select o.* from app.outbox o where o.id = any (batch) and not exists (
+        select from public.users u join public.user_logins l on l.user_id = u.id join public.entities e on e.id = u.entity_id
+          where u.id = o.user_id and u.status = 'active' and e.status <> 'cancelled'
+        union all select from public.entities e where e.id = o.entity_id and o.outside_email is not null and e.status <> 'cancelled'
+        union all select from public.platform_admins a where a.id = o.admin_id and a.state = 'active')
+    loop
+      perform app.close_message(old, 'failed', 'no_reader');
+    end loop;
+    with these as (
+      update app.outbox o set tries = o.tries + 1, next_at = now() + interval '10 minutes' where o.id = any (batch) returning o.*
+    )
+    select jsonb_agg(jsonb_build_object('id', t.id, 'channel', t.channel, 'event', t.event, 'message', t.message,
+        'email', coalesce(l.email, a.email, t.outside_email), 'name', coalesce(u.first_name, a.name), 'company', e.name,
+        'zone', coalesce(app.zone_of(u.id, null), e.time_zone, 'Asia/Kolkata'), 'words', app.words_of(e.id), 'facts', t.facts, 'link', t.link,
+        'at', t.created_at, 'wording', (select jsonb_build_object('title', m.title, 'body', m.body) from public.message_templates m
+          where m.entity_id = e.id and m.event = t.message and m.channel = t.channel),
+        'browsers', case when t.channel = 'push' then (
+          select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'endpoint', s.endpoint, 'public_key', s.public_key, 'secret', s.secret)), '[]')
+          from app.browsers_of(u.id) s) end) order by t.created_at)
+      into taken
+      from these t
+      left join public.users u on u.id = t.user_id
+      left join public.user_logins l on l.user_id = u.id
+      left join public.entities e on e.id in (u.entity_id, t.entity_id)
+      left join public.platform_admins a on a.id = t.admin_id;
+    exit when taken is not null;
+  end loop;
   return coalesce(taken, '[]');
 end $$;
 
@@ -600,8 +617,8 @@ begin
     perform app.need(way = any (message.channels) and jsonb_typeof(typed) = 'boolean', way);
     perform app.need(not (way = 'email' and message.email_locked) or typed = 'true', way);
     if message.key = 'signin.failed_web' then
-      update public.entities e set wrong_password_email = typed::boolean where e.id = me.entity_id and e.wrong_password_email <> typed::boolean;
-      changed := changed or found;
+      -- The switch of Security and sign-in, with its own right and its own line in the audit trail.
+      perform public.wrong_password_email_save(typed::boolean);
     else
       changed := app.set_message_switch(me.entity_id, null, message.key, way, typed::boolean) or changed;
     end if;
@@ -627,13 +644,15 @@ language plpgsql stable security definer set search_path = '' set plan_cache_mod
 declare
   me constant public.users := app.need_right('masters.manage');
   since constant timestamptz := now() - interval '7 days';
+  -- Whoever may not see money isn't told that a budget is used up, here neither.
+  hidden constant text := case when app.can('clients.view') then '' else 'project.over_budget' end;
 begin
   return jsonb_build_object(
-    'found', (select count(*) from public.message_log l where l.entity_id = me.entity_id and l.happened_at > since),
+    'found', (select count(*) from public.message_log l where l.entity_id = me.entity_id and l.happened_at > since and l.event <> hidden),
     'rows', (select coalesce(jsonb_agg(jsonb_build_object('at', l.happened_at, 'event', l.event, 'channel', l.channel,
         'to', coalesce((select app.full_name(u) from public.users u where u.id = l.user_id), l.sent_to), 'result', l.result,
         'reason', l.reason) order by l.happened_at desc, l.id), '[]')
-      from (select * from public.message_log o where o.entity_id = me.entity_id and o.happened_at > since
+      from (select * from public.message_log o where o.entity_id = me.entity_id and o.happened_at > since and o.event <> hidden
         order by o.happened_at desc, o.id limit 50 offset (greatest(page, 1) - 1) * 50) l));
 end $$;
 
@@ -663,6 +682,7 @@ begin
   return jsonb_build_object(
     'alerts', (select jsonb_agg(jsonb_build_object('type', r.type, 'send_to', r.send_to, 'delivery', r.delivery, 'is_on', r.is_on) order by t.place)
       from app.alert_types t, lateral app.alert_rule(me.entity_id, t.type) r where t.place is not null),
+    'may_change_alerts', app.can('rules.manage'),
     'work_push', exists (select from unnest(app.work_push_events()) e where coalesce((select s.is_on from public.notification_settings s
       where s.entity_id = me.entity_id and s.user_id is null and s.event = e and s.channel = 'push'), true)));
 end $$;
@@ -744,7 +764,8 @@ grant execute on function public.push_allow(text, text, text, text), public.push
 ------------------------------------------------------------------------------------------------------- alerts tell people
 
 -- Who hears about an alert of this kind. A reporting manager hears about their people and nothing opens for them; without
--- one it is for the Admins, in the app only (03-screens.md section 18, P7). Nobody hears about themselves.
+-- one it is for the Admins, in the app only (03-screens.md section 18, P7). Nobody hears about themselves, and an Admin
+-- whose role may not see monitoring hears about work only.
 create function app.alert_people(customer uuid, type text, subject uuid) returns table (reader uuid, in_app_only boolean)
 language sql stable set search_path = '' as $$
   with rule as (select r.send_to from app.alert_rule(customer, alert_people.type) r),
@@ -752,7 +773,10 @@ language sql stable set search_path = '' as $$
     select m.id from public.users u join public.users m on m.id = u.reporting_manager_id and m.status = 'active'
     where u.id = subject and m.id <> subject
   ),
-  leads as (select l.person_id, l.base from app.leaders(customer) l where l.person_id is distinct from subject),
+  leads as (
+    select l.person_id, l.base from app.leaders(customer) l where l.person_id is distinct from subject
+      and (alert_people.type = 'over_estimate' or app.role_may(app.role_of(l.person_id), 'monitoring.view'))
+  ),
   named as (
     select m.id, false as in_app from manager m, rule where 'manager' = any (rule.send_to)
     union all
@@ -776,7 +800,7 @@ language sql stable set search_path = '' as $$
   select jsonb_strip_nulls(jsonb_build_object('type', alert.type, 'at', alert.fired_at, 'count', alert.count, 'detail', alert.detail,
     'who', (select app.full_name(u) from public.users u where u.id = alert.person_id),
     'pc', (select p.number from public.pcs p where p.id = alert.pc_id),
-    'task', (select t.code from public.tasks t where t.entity_id = alert.entity_id and t.id::text = alert.detail ->> 'task_id')));
+    'task', (select t.code from public.tasks t where t.entity_id = alert.entity_id and t.id = (alert.detail ->> 'task_id')::uuid)));
 $$;
 
 -- The page that says more, when the reader may open it.
@@ -819,6 +843,10 @@ begin
         one.in_app_only or new.delivery = 'digest');
     end if;
   end loop;
+  return null;
+exception when others then
+  -- The alert and what a PC sent with it stay. The database's log says what went wrong.
+  raise warning 'Telling about alert % failed: % %', new.id, sqlstate, sqlerrm;
   return null;
 end $$;
 create trigger tell after insert on public.alerts for each row execute function app.tell_alert();
@@ -911,39 +939,52 @@ language sql stable set search_path = '' as $$
 $$;
 
 -- The email of 18:00, at the reader's own place, about the alerts that aren't urgent. The bell had them right away.
-create function app.send_digests(at timestamptz) returns void
+-- One that fails is left out, for the bell has it all, and the others go. Answers with the last problem.
+create function app.send_digests(at timestamptz) returns text
 language plpgsql set search_path = '' as $$
 declare
   reader public.users;
   alerts uuid[];
+  problem text;
 begin
-  for reader in select u.* from public.users u where u.id in (select d.user_id from app.digest_lines d) order by u.id loop
+  for reader in
+    select u.* from (select d.user_id, min(d.added_at) as since from app.digest_lines d group by d.user_id) w
+    join public.users u on u.id = w.user_id
+    where w.since < app.last_time_there('18:00', app.zone_of(u.id, null), at) order by u.id limit 100
+  loop
     with gone as (
       delete from app.digest_lines d
         where d.user_id = reader.id and d.added_at < app.last_time_there('18:00', app.zone_of(reader.id, null), at)
         returning d.alert_id)
     select array_agg(g.alert_id) into alerts from gone g;
-    continue when alerts is null;
-    perform app.send(reader, 'alerts_digest', jsonb_build_object('count', cardinality(alerts), 'alerts', (
-      select jsonb_agg(app.alert_facts(a) order by a.fired_at) from (
-        select * from public.alerts b where b.id = any (alerts) order by b.fired_at desc limit 50) a)), '/mon-home');
+    continue when not exists (select from public.entities e where e.id = reader.entity_id and e.status = 'active');
+    begin
+      perform app.send(reader, 'alerts_digest', jsonb_build_object('count', cardinality(alerts), 'alerts', (
+        select jsonb_agg(app.alert_facts(a) order by a.fired_at) from (
+          select * from public.alerts b where b.id = any (alerts) order by b.fired_at desc limit 50) a)), '/mon-home');
+    exception when others then
+      problem := sqlstate || ' ' || left(sqlerrm, 150);
+    end;
   end loop;
+  return problem;
 end $$;
 create function app.job_digests() returns text
-language sql set search_path = '' as $$ select app.send_digests(now()); select null::text; $$;
+language sql set search_path = '' as $$ select app.send_digests(now()); $$;
 
 -- The email of 08:00 about yesterday, for whoever switched it on. Someone who does so later that day gets the first one tomorrow.
-create function app.send_summaries(at timestamptz) returns void
+create function app.send_summaries(at timestamptz) returns text
 language plpgsql set search_path = '' as $$
 declare
   chosen record;
   here date;
   people uuid[];
   facts jsonb;
+  problem text;
 begin
   for chosen in
     select s.id, u as reader, app.zone_of(u.id, null) as zone from public.notification_settings s
     join public.users u on u.id = s.user_id and u.status = 'active'
+    join public.entities e on e.id = u.entity_id and e.status = 'active'
     where s.event = 'summary' and s.is_on
   loop
     here := (at at time zone chosen.zone)::date;
@@ -951,43 +992,56 @@ begin
     update public.notification_settings s set last_sent_on = here
       where s.id = chosen.id and s.last_sent_on is distinct from here and s.updated_at < (here + time '08:00') at time zone chosen.zone;
     continue when not found or not app.role_may(app.role_of((chosen.reader).id), 'monitoring.view');
-    people := array_remove(app.people_seen_by((chosen.reader).id), (chosen.reader).id);
-    select jsonb_build_object('day', here - 1, 'people', count(*), 'worked_min', sum(d.worked_min), 'late', count(*) filter (where d.is_late),
-        'alerts', (select count(*) from public.alerts a where a.entity_id = (chosen.reader).entity_id and a.person_id = any (people)
-          and a.fired_at >= (here - 1)::timestamp at time zone chosen.zone and a.fired_at < here::timestamp at time zone chosen.zone))
-      into facts from public.daily_summaries d
-      where d.entity_id = (chosen.reader).entity_id and d.day = here - 1 and d.person_id = any (people) and d.state <> 'no_data';
-    if (facts ->> 'people')::int > 0 then
-      perform app.send(chosen.reader, 'day_summary', facts, '/mon-home');
-    end if;
+    begin
+      people := array_remove(app.people_seen_by((chosen.reader).id), (chosen.reader).id);
+      select jsonb_build_object('day', here - 1, 'people', count(*), 'worked_min', sum(d.worked_min), 'late', count(*) filter (where d.is_late),
+          'alerts', (select count(*) from public.alerts a where a.entity_id = (chosen.reader).entity_id and a.person_id = any (people)
+            and a.fired_at >= (here - 1)::timestamp at time zone chosen.zone and a.fired_at < here::timestamp at time zone chosen.zone))
+        into facts from public.daily_summaries d
+        where d.entity_id = (chosen.reader).entity_id and d.day = here - 1 and d.person_id = any (people) and d.state <> 'no_data';
+      if (facts ->> 'people')::int > 0 then
+        perform app.send(chosen.reader, 'day_summary', facts, '/mon-home');
+      end if;
+    exception when others then
+      problem := sqlstate || ' ' || left(sqlerrm, 150);
+    end;
   end loop;
+  return problem;
 end $$;
 create function app.job_day_summaries() returns text
-language sql set search_path = '' as $$ select app.send_summaries(now()); select null::text; $$;
+language sql set search_path = '' as $$ select app.send_summaries(now()); $$;
 
 -- "Due tomorrow", from 09:00 on the assignee's clock. After noon it's too late to help, and a task given then says when it is due.
-create function app.remind_of_tasks(at timestamptz) returns void
+create function app.remind_of_tasks(at timestamptz) returns text
 language plpgsql set search_path = '' as $$
 declare
   one record;
+  problem text;
 begin
   for one in
     select t.id, t.code, t.title, t.due_on, t.assignee_id from public.tasks t
     join public.users u on u.id = t.assignee_id and u.status = 'active'
+    join public.entities e on e.id = t.entity_id and e.status = 'active'
     join public.locations l on l.id = u.home_location_id
-    where t.due_on between at::date and at::date + 2 and t.archived_at is null and t.status <> 'done'
+    where not exists (select from public.projects p where p.entity_id = t.entity_id and p.id = t.project_id and p.archived_at is not null)
+      and t.due_on between at::date and at::date + 2 and t.archived_at is null and t.status <> 'done'
       and t.due_on = (at at time zone l.time_zone)::date + 1 and (at at time zone l.time_zone)::time between '09:00' and '12:00'
       and not exists (select from app.due_told d where d.task_id = t.id and d.person_id = t.assignee_id and d.due_on = t.due_on)
-    order by t.id for update of t skip locked
+    order by t.id limit 500 for update of t skip locked
   loop
     insert into app.due_told (task_id, person_id, due_on) values (one.id, one.assignee_id, one.due_on)
       on conflict (task_id) do update set person_id = excluded.person_id, due_on = excluded.due_on;
-    perform app.notify(one.assignee_id, 'task_due', jsonb_build_object('code', one.code, 'title', one.title, 'due_on', one.due_on),
-      '/task-' || one.code);
+    begin
+      perform app.notify(one.assignee_id, 'task_due', jsonb_build_object('code', one.code, 'title', one.title, 'due_on', one.due_on),
+        '/task-' || one.code);
+    exception when others then
+      problem := sqlstate || ' ' || left(sqlerrm, 150);
+    end;
   end loop;
+  return problem;
 end $$;
 create function app.job_due_tasks() returns text
-language sql set search_path = '' as $$ select app.remind_of_tasks(now()); select null::text; $$;
+language sql set search_path = '' as $$ select app.remind_of_tasks(now()); $$;
 
 create or replace function app.job_notifications() returns text
 language sql set search_path = '' as $$

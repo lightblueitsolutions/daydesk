@@ -25,15 +25,18 @@ export async function sendWaitingMessages(origin: string) {
   while (Date.now() < end) {
     const waiting = await run<Waiting[]>(server, "messages_take", { channels });
     if (!waiting.length) return;
-    await Promise.all(
+    const done = await Promise.allSettled(
       waiting.map(async (one) => {
         const result = await (one.channel === "push" ? pushOne(one, origin) : emailOne(one, origin)).catch((error) => {
           Sentry.captureException(error, { tags: { message: one.event }, fingerprint: ["message", one.event] });
           return { problem: error instanceof NotSent ? error.reason : "unknown" };
         });
-        await run(server, "message_done", { message: one.id, ...result });
+        // It may have left, and would go out twice if this weren't written down.
+        const note = () => run(server, "message_done", { message: one.id, ...result });
+        await note().catch(note);
       }),
     );
+    for (const one of done) if (one.status === "rejected") throw one.reason;
   }
 }
 

@@ -206,7 +206,7 @@ test("Notifications says who hears about each alert, and each person chooses the
   await expect(page.getByRole("row", { name: /Over break/ })).toContainText("Manager");
   await expectEasyToUse(page, "Notifications");
   await flip(choice(page, "Over break"));
-  await toast(page, "Over break off");
+  await toast(page, "Over break off: this alert isn't raised any more");
   await flip(choice(page, "Browser notifications for tasks"));
   await toast(page, "Browser notifications off");
   await page.reload();
