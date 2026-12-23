@@ -34,7 +34,7 @@ internal class Popup : Form
         BackColor = Look.SurfaceRaised;
         ForeColor = Look.Ink;
         FormBorderStyle = FormBorderStyle.None;
-        StartPosition = FormStartPosition.CenterScreen;
+        StartPosition = FormStartPosition.Manual;
         MaximizeBox = MinimizeBox = false;
         KeyPreview = true;
         AccessibleRole = AccessibleRole.Dialog;
@@ -133,6 +133,15 @@ internal class Popup : Form
         }
 
         Arrange();
+    }
+
+    /// <summary>Windows Forms would place it by the size that it had before its texts were in it.</summary>
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        var area = Screen.PrimaryScreen!.WorkingArea;
+        Location = new Point(area.Left + ((area.Width - Width) / 2), area.Top + ((area.Height - Height) / 2));
+        StayOnScreen();
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
