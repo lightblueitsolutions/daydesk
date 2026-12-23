@@ -12,6 +12,7 @@ $answers = Join-Path $OutFolder 'answers.json'
 $company = 'Trial Company Private Limited'
 $title = 'Uninstall DayDesk Device Manager'
 $notice = 'This PC is monitored'
+Add-Type -Namespace Trial -Name Hand -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint what, int x, int y, uint data, UIntPtr extra);'
 
 function Open-Removal {
     # The command from Windows' list of installed programs.
@@ -95,7 +96,10 @@ try {
     Save-Screen 'uninstall-3.png'
     $checks['nothing was removed yet'] = (Get-Service $service).Status -eq 'Running'
     # The last minutes of work must arrive too. Someone stands in the program's folder all the while.
+    # A minute that has just begun counts only with some input, so the mouse is moved in it.
     $lastWork = [datetimeoffset]::UtcNow
+    [Trial.Hand]::mouse_event(1, 3, 3, 0, [UIntPtr]::Zero)
+    Start-Sleep -Seconds 3
     $stander = Start-Process "$env:SystemRoot\System32\cmd.exe" -ArgumentList '/k' -WorkingDirectory $dataFolder -PassThru -WindowStyle Minimized
     Set-Box '271604'
     Press-Button (Get-Window $title) 'Approve and uninstall'
@@ -111,9 +115,14 @@ try {
     $done = @(Get-Messages 'uninstall-done')
     $checks['it says goodbye with the number of the removal'] = $done.Count -eq 1 -and $ids.Count -eq 1 -and $done[0].body.id -eq $ids[0]
     $apps = @($all | Where-Object { $_.allowed -and $_.path -eq '/api/device/upload-batch' -and $_.at -le $done[0].at } | ForEach-Object { $_.body.apps } | Where-Object { $_ })
-    $facts.lastWorkSent = @($apps | ForEach-Object { [datetimeoffset] $_.to } | Sort-Object)[-1]
-    $facts.lastMinuteSent = @(Get-Uploads 'minutes' | ForEach-Object { [datetimeoffset] $_.at } | Sort-Object)[-1]
-    $checks['the last work was sent before that'] = $facts.lastWorkSent -ge $lastWork.AddSeconds(-5) -and $facts.lastMinuteSent -ge $lastWork.AddSeconds(-65)
+    $minutes = @($all | Where-Object { $_.allowed -and $_.path -eq '/api/device/upload-batch' -and $_.at -le $done[0].at } | ForEach-Object { $_.body.minutes } | Where-Object { $_ })
+    $lastSent = @($apps | ForEach-Object { [datetimeoffset] $_.to } | Sort-Object)[-1]
+    $lastMinute = @($minutes | ForEach-Object { [datetimeoffset] $_.at } | Sort-Object)[-1]
+    $facts.lastWork = $lastWork.ToString('o')
+    $facts.lastWorkSent = $lastSent.ToString('o')
+    $facts.lastMinuteSent = $lastMinute.ToString('o')
+    $checks['the last work was sent before that'] = $lastSent -ge $lastWork
+    $checks['so was the minute that had only begun'] = $lastMinute -gt $lastWork.AddMinutes(-1)
     if ($stander -and -not $stander.HasExited) { Stop-Process -Id $stander.Id }
     if (Test-Path $dataFolder) {
         $facts.leftOfTheData = @(Get-ChildItem $dataFolder -Recurse -Force | ForEach-Object { $_.FullName })

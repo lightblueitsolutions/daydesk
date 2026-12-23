@@ -736,6 +736,21 @@ public sealed class ActivityTests : IDisposable
         Assert.Null(_outbox.TakeOpenMinute());
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public void A_minute_that_had_only_begun_at_a_removal_counts_with_some_input(int keys, bool counts)
+    {
+        _recorder.SetFront(At(Asha));
+        Live(59, Asha, Excel, keys: 1);
+        Live(12, Asha, Excel, keys: keys);
+        _recorder.Stop(forGood: true);
+
+        var kept = InTheOutbox();
+        Assert.Equal(counts ? [Start, Start.AddMinutes(1)] : [Start], kept.Minutes.Select(m => m.At));
+        Assert.Equal(Start.AddSeconds(71), kept.Apps[^1].To);
+    }
+
     [Fact]
     public async Task All_is_sent_only_when_nothing_waits_that_the_site_would_take()
     {
