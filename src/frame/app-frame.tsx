@@ -19,6 +19,7 @@ const places: Record<(typeof appPages)[number], Place> = {
   "/mon-pcs": { trail: [], title: "All PCs", menu: "mon" },
   "/mon-people": { trail: [], title: "People", menu: "mon" },
   "/mon-input": { trail: [], title: "Typing and mouse", menu: "mon" },
+  "/mon-recordings": { trail: [], title: "Recordings", menu: "mon" },
   "/mon-shots": { trail: [], title: "Screenshots", menu: "mon" },
   "/set-home": { trail: [], title: "Settings", menu: "settings" },
   "/set-org": master("Organisation Profile"),
@@ -115,6 +116,11 @@ const menus: Record<Place["menu"], (facts: MenuFacts) => Menu> = {
                   label: "Screenshots",
                   // The page then says which right is missing.
                   icon: rights.includes("screenshots.view") ? ("capture" as const) : ("lock" as const),
+                },
+                {
+                  href: "/mon-recordings",
+                  label: "Recordings",
+                  icon: rights.includes("recordings.view") ? ("record" as const) : ("lock" as const),
                 },
               ],
             },

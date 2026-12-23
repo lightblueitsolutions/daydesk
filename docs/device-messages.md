@@ -1,6 +1,6 @@
 # What the Windows program and the site say to each other
 
-The program calls five addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a PC that is set up (M2, M3 and M5).
+The program calls six addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a PC that is set up (M2, M3 and M5).
 
 Every call but the first carries the PC's own key: `Authorization: Bearer <device key>`.
 
@@ -53,6 +53,7 @@ For an account: `record` (false: capture nothing there), `mode` (`interactive` s
 | Command | Parts | What the program does |
 |---|---|---|
 | `update` | `version`, `sha256` | Gets that version of the program and installs it, only when the file's SHA-256 is the same. It is done when a check-in carries that `programVersion` |
+| `record` | `id`, `screen`, `seconds`, `stop` | Makes one clip of that screen, `seconds` long from the moment it starts, and sends it with `clip-link`. It comes again at each check-in until the clip should be over, and `seconds` can have become more or less: the clip that is running gets longer or shorter. With `stop: true` it ends at once, and what there is so far is sent |
 
 A PC hears of an update only when it is that PC's turn: 5% of the PCs first, all of them after a clean day. A PC that was told an hour ago and hasn't checked in since the first 10 minutes counts as silent, and too many of those stop the update for everyone. So the program checks in as soon as it runs again. It leaves a command that it doesn't know alone.
 
@@ -139,3 +140,24 @@ Both files are WebP (04-architecture.md section 21). The longest side of the pic
 **400** means that the site will never take this picture: the PC wasn't set up, the account or the person isn't monitored, it was Private time, or the settings of that moment had switched screenshots off or blur on for 2 minutes or more. Delete it from the PC. **403 from the file store** means that a link ended or a size was wrong: ask for new links. **503** from the site means that it has no file store for now: keep the picture and try later.
 
 No screenshot is taken while the screen is locked or during Private time. The site shows a locked screen from the minutes.
+
+## `clip-link`, for a recording that was asked for
+
+A clip goes the same way as a screenshot: ask for a link, send the file with a `PUT` and `Content-Type: video/mp4`, then say `media-done` with the same `id`.
+
+| Part | What it is |
+|---|---|
+| `id` | The `id` of the `record` command |
+| `at` | When the clip starts, in server time. At most 11 minutes after the PC first heard of it |
+| `account` | The fingerprint of the account in use when it starts |
+| `seconds` | How long it became: 1 to 610 |
+| `screen` | The number of the screen |
+| `bytes` | The exact size, at most 200,000,000 |
+
+The file is an MP4 with H.264 video and **no sound track**. It is made for watching in a browser, so the index stands at the front of the file.
+
+- One clip at a time. A second one waits until the first has ended, and then has its full length. One that is stopped before it began isn't made.
+- A clip shows one person. It ends when another Windows account comes to the front, when someone signs out and when the screen locks. The site refuses a clip that ends with someone else at the PC, and throws one away when the minutes sent later show someone else in the middle of it.
+- During Private time no clip is made. When Private time begins, the clip ends and is thrown away: the site refuses a clip that touches a minute of Private time.
+- A clip that couldn't be sent stays on the PC and goes later, for up to 10 days. In the meantime the site says that it failed.
+- **400** means that the site will never take this clip. Delete it. The other answers are as for a screenshot.

@@ -66,10 +66,16 @@ createServer(async (request, response) => {
   const file = files.get(link.pathname);
   if (!file) return answer(404);
   const saveAs = link.searchParams.get("response-content-disposition");
-  response.writeHead(200, {
+  // A player asks for the part that it needs.
+  const [, first, last] = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? "") ?? [];
+  const from = Number(first ?? 0);
+  const body = file.body.subarray(from, last ? Number(last) + 1 : undefined);
+  response.writeHead(first ? 206 : 200, {
     "Content-Type": file.type,
-    "Content-Length": file.body.length,
+    "Content-Length": body.length,
+    "Accept-Ranges": "bytes",
+    ...(first && { "Content-Range": `bytes ${from}-${from + body.length - 1}/${file.body.length}` }),
     ...(saveAs && { "Content-Disposition": saveAs }),
   });
-  response.end(method === "HEAD" ? undefined : file.body);
+  response.end(method === "HEAD" ? undefined : body);
 }).listen(fileStorePort, "127.0.0.1");

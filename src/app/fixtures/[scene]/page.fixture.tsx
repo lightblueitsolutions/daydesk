@@ -21,6 +21,8 @@ import { TypingHead, TypingList } from "@/modules/activity/typing";
 import { AllPcsHead } from "@/modules/pcs/head";
 import { PcList } from "@/modules/pcs/list";
 import { OnePc } from "@/modules/pcs/one";
+import type { Clips } from "@/modules/recordings/clips";
+import { Recordings, RecordingsHead } from "@/modules/recordings/page";
 import { Shots } from "@/modules/screenshots/page";
 import type { ShotsDay } from "@/modules/screenshots/shots";
 import { RightMissing } from "@/ui/locked";
@@ -28,6 +30,7 @@ import { SubscriptionPage } from "@/modules/subscription/page";
 import { RequestSeats } from "@/modules/subscription/request-seats";
 import { SupportHead } from "@/modules/support/head";
 import { SupportAccess } from "@/modules/support/panel";
+import { demoClips, noClips, oddClips } from "../clips";
 import { demoShots, noShots, oddShots, shotsOff } from "../shots";
 import { demoSubscription } from "../subscription";
 
@@ -147,6 +150,27 @@ const shotsState = (state: ReactNode) =>
     </>,
   );
 
+const recordings = (page: ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "Recordings", link: "/mon-recordings" },
+  page,
+});
+const recordingsList = (clips: Clips) =>
+  recordings(
+    <>
+      <RecordingsHead />
+      <Recordings {...clips} page={1} today={demoDay.today} opensPcs />
+    </>,
+  );
+const recordingsState = (state: ReactNode) =>
+  recordings(
+    <>
+      <PageHead title="Recordings" />
+      {state}
+    </>,
+  );
+
 const personDay = (number: string) => {
   const person = demoPersonDay(number);
   return onePerson(person.name, <PersonDay opensShots person={person} when={demoNow} {...demoDay} />);
@@ -185,6 +209,12 @@ const scenes: Record<string, Scene> = {
   "people-loading": people(<LoadingState />),
   "people-empty": people(<PeopleList hidden={0} monitored={0} found={0} people={[]} {...demoDay} find="" page={1} />),
   "people-error": people(<FailedState text="Couldn't load people." />),
+  recordings: recordingsList(demoClips),
+  "recordings-odd": recordingsList(oddClips),
+  "recordings-empty": recordingsList(noClips),
+  "recordings-loading": recordingsState(<LoadingState />),
+  "recordings-error": recordingsState(<FailedState />),
+  "recordings-right": recordingsState(<RightMissing right="recordings.view" roleMaster />),
   shots: shotsDay(demoShots),
   "shots-odd": shotsDay(oddShots),
   "shots-off": shotsDay(shotsOff),
