@@ -480,7 +480,7 @@ export function AppFrame({
 }: Omit<FrameProps, "menu" | "place" | "settings" | "notices" | "search" | "privateTimes" | "logsTime"> &
   MenuFacts & {
     bell: Bell | undefined;
-    privateTimes: PrivateTimes;
+    privateTimes: PrivateTimes | undefined;
     /** What to say once, right after the sign-in. */
     arrived?: string;
     children: ReactNode;

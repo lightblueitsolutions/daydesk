@@ -118,6 +118,34 @@ describe("what the check finds in a timer", () => {
     });
   });
 
+  it("private time still shows as private once it is taken out of the timer", async () => {
+    await start(async (query, a) => {
+      await lists(query, a, common);
+      await expected(query, a, "Tally");
+      const timer = await timed(query, a, "10:00", "w60");
+      await used(query, a, "10:00", "Tally 20, private 15, Tally 25");
+      await query(
+        `insert into public.private_time (entity_id, pc_id, sent_id, person_id, location_id, area_id, started_at, ended_at)
+         values ($1, $2, gen_random_uuid(), $3, $4, $5, $6, $7)`,
+        [
+          a.id,
+          a.pcs.employee,
+          a.people.employee.id,
+          a.locations.head,
+          a.areas.stores,
+          after("10:00", 20),
+          after("10:00", 35),
+        ],
+      );
+      await query("select app.job_work_timers()");
+      expect(
+        await query("select kind from public.timer_segments where timer_entry_id = $1 order by from_at", [timer]),
+      ).toEqual([{ kind: "work" }, { kind: "private" }, { kind: "work" }]);
+      await check(query);
+      expect(await found(query, timer)).toEqual(["Private time 15 private fine", "Tally 45 expected fine"]);
+    });
+  });
+
   it("without an expected list there are no flags, and a task adds to the list of its project", async () => {
     await start(async (query, a) => {
       await lists(query, a, common);

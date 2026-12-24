@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
-import { createPool, type Query } from "./client";
+import { as, createPool, type Query } from "./client";
 import { account, forSeveral, upload } from "./device-data";
 import { addTask, asked, refused, withTwoCustomers } from "./people-ask";
 import { printOf, type Customer, type Person } from "./two-customers";
@@ -306,6 +306,171 @@ describe("a timer that runs when Private time begins", () => {
       await wait(query, 5);
       await job(query);
       expect(await pieces(query, id)).toBe("work 10, private 10, work 30, private 5, work 5");
+    });
+  });
+
+  it("keeps what they timed while the PC was off, however often they pause and go on", async () => {
+    await start(async (query, a) => {
+      const { employee } = a.people;
+      await begin(query, employee, a.task);
+      const { id } = (await timer(query, employee))!;
+      await wait(query, 10);
+      await goPrivate(query, a);
+      await wait(query, 10);
+      await inContact(query, a, "10 minutes");
+      await job(query);
+      await press(query, employee, "resume", id);
+      await wait(query, 60);
+      await job(query);
+      await press(query, employee, "pause", id);
+      await wait(query, 5);
+      await press(query, employee, "resume", id);
+      await wait(query, 1);
+      await job(query);
+      expect(await pieces(query, id)).toBe("work 10, private 10, work 60, paused 5, work 1");
+    });
+  });
+
+  it("keeps it too when the PC was back for a while and they went on a second time", async () => {
+    await start(async (query, a) => {
+      const { employee } = a.people;
+      await begin(query, employee, a.task);
+      const { id } = (await timer(query, employee))!;
+      await wait(query, 10);
+      const time = await goPrivate(query, a);
+      await wait(query, 10);
+      await inContact(query, a, "10 minutes");
+      await job(query);
+      await press(query, employee, "resume", id);
+      await wait(query, 60);
+      await job(query);
+      await inContact(query, a);
+      await job(query);
+      await wait(query, 5);
+      await inContact(query, a, "10 minutes");
+      await job(query);
+      await press(query, employee, "resume", id);
+      await wait(query, 1);
+      await job(query);
+      const sofar = "work 10, private 10, work 60, private 5, work";
+      expect(await pieces(query, id)).toBe(`${sofar} 1`);
+      await comeBack(query, time);
+      await wait(query, 9);
+      await job(query);
+      expect(await pieces(query, id)).toBe(`${sofar} 10`);
+    });
+  });
+
+  it("keeps what was timed since a Start in the middle of it, after a pause as well", async () => {
+    await start(async (query, a) => {
+      const { employee } = a.people;
+      const time = await goPrivate(query, a);
+      await inContact(query, a, "10 minutes");
+      await wait(query, 10);
+      await begin(query, employee, a.task);
+      const { id } = (await timer(query, employee))!;
+      await wait(query, 60);
+      await job(query);
+      await press(query, employee, "pause", id);
+      await wait(query, 5);
+      await press(query, employee, "resume", id);
+      await wait(query, 30);
+      await comeBack(query, time);
+      await job(query);
+      expect(await pieces(query, id)).toBe("work 60, paused 5, work 30");
+    });
+  });
+
+  it("isn't held by one PC's old Private time once that of another PC is over", async () => {
+    await start(async (query, a) => {
+      const { employee } = a.people;
+      await forSeveral(query, a);
+      await account(query, a, a.pcs.stores, "employee", employee);
+      await begin(query, employee, a.task);
+      const { id } = (await timer(query, employee))!;
+      await wait(query, 10);
+      await goPrivate(query, a);
+      await wait(query, 10);
+      await inContact(query, a, "10 minutes");
+      await job(query);
+      await press(query, employee, "resume", id);
+      await wait(query, 10);
+      await inContact(query, a, "0 seconds", a.pcs.stores);
+      const other = await goPrivate(query, a, 0, a.pcs.stores);
+      await wait(query, 4);
+      await job(query);
+      await wait(query, 1);
+      await comeBack(query, other);
+      await wait(query, 60);
+      await job(query);
+      expect(await pieces(query, id)).toBe("work 10, private 10, work 10, private 5, work 60");
+    });
+  });
+
+  it("is put right after Stop too, when the PC tells of it late, and only where nobody corrected it", async () => {
+    await start(async (query, a) => {
+      const { employee, admin } = a.people;
+      const ids: string[] = [];
+      for (let one = 0; one < 2; one++) {
+        await begin(query, employee, a.task);
+        ids.push((await timer(query, employee))!.id);
+        await wait(query, 60);
+        await press(query, employee, "stop", ids[one]!);
+      }
+      await query("update public.timer_entries set edited_by = $2, edit_reason = 'Checked' where id = $1", [
+        ids[1],
+        admin.id,
+      ]);
+      // The PC was without internet for hours.
+      await wait(query, 180);
+      const time = await goPrivate(query, a, 290);
+      await job(query);
+      expect(await pieces(query, ids[0]!)).toBe("work 10, private 50");
+      await query("update public.private_time set ended_at = started_at + interval '20 minutes' where id = $1", [time]);
+      await job(query);
+      expect(await pieces(query, ids[0]!)).toBe("work 10, private 20, work 30");
+      expect(await pieces(query, ids[1]!)).toBe("work 60");
+    });
+  });
+
+  it("is only called private while a page says that Private time is on", async () => {
+    await start(async (query, a) => {
+      const { employee } = a.people;
+      await begin(query, employee, a.task);
+      await wait(query, 10);
+      const time = await goPrivate(query, a);
+      await job(query);
+      expect((await timer(query, employee))!.state).toBe("private");
+      await inContact(query, a, "10 minutes");
+      expect((await timer(query, employee))!.state).toBe("paused");
+      await inContact(query, a);
+      await comeBack(query, time);
+      expect((await timer(query, employee))!.state).toBe("paused");
+    });
+  });
+
+  it("is read as Private time only by the person and by those who may see monitoring", async () => {
+    await start(async (query, a) => {
+      const { employee, admin } = a.people;
+      await begin(query, employee, a.task);
+      const { id } = (await timer(query, employee))!;
+      await wait(query, 10);
+      await goPrivate(query, a);
+      await wait(query, 10);
+      await job(query);
+      const kinds = (person: Person) =>
+        as(query, person.signIn, () =>
+          query("select kind from public.timer_segments where timer_entry_id = $1 order by from_at", [id]),
+        );
+      const both = [{ kind: "work" }, { kind: "private" }];
+      expect(await kinds(employee)).toEqual(both);
+      expect(await kinds(admin)).toEqual(both);
+      await query(
+        `delete from public.role_permissions where permission = 'monitoring.view'
+         and role_id = (select role_id from public.users where id = $1)`,
+        [admin.id],
+      );
+      expect(await kinds(admin)).toEqual([{ kind: "work" }]);
     });
   });
 

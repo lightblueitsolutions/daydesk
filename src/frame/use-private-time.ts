@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useState } from "react";
-import type { PrivateTimes } from "@/modules/private-time/private-time";
+import { withPage, type PrivateTimes } from "@/modules/private-time/private-time";
 
 const everyMinute = 60_000;
 /** While it is on, the page looks more often: once it has ended, the PC records again, and the notice would be wrong. */
@@ -11,11 +11,11 @@ const whileOn = 15_000;
 const believedFor = 2 * 60_000;
 
 /** Where the person's own Private time is on. Only someone who can have Private time is asked about it. */
-export function usePrivateTime(first: PrivateTimes, mayHave: boolean) {
+export function usePrivateTime(first: PrivateTimes | undefined, mayHave: boolean) {
   const router = useRouter();
-  const [known, setKnown] = useState({ first, now: first });
+  const [known, setKnown] = useState({ first, now: withPage([], first) });
   // The page was loaded or refreshed since.
-  if (known.first !== first) setKnown({ first, now: first });
+  if (known.first !== first) setKnown({ first, now: withPage(known.now, first) });
   const isOn = known.now.length > 0;
   const take = useEffectEvent((now: PrivateTimes) => {
     if (JSON.stringify(now) === JSON.stringify(known.now)) return;
@@ -27,15 +27,21 @@ export function usePrivateTime(first: PrivateTimes, mayHave: boolean) {
   useEffect(() => {
     if (!looks) return;
     let answeredAt = Date.now();
+    let asked = 0;
+    let answered = 0;
     const look = async () => {
       if (document.visibilityState === "hidden") return;
+      const mine = ++asked;
       const answer = await fetch("/api/private-time", { cache: "no-store" }).catch(() => undefined);
       if (answer?.status === 401) {
         take([]);
         return stop();
       }
       const now: PrivateTimes | undefined = answer?.ok ? await answer.json().catch(() => undefined) : undefined;
+      // A slow answer to an older question isn't true any more.
+      if (mine < answered) return;
       if (now) {
+        answered = mine;
         answeredAt = Date.now();
         take(now);
       } else if (Date.now() - answeredAt > believedFor) take([]);

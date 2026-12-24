@@ -19,9 +19,17 @@ export function sinceWhen([longest]: PrivateTimes, timeZone: string, now = new D
     : shortMomentOf(since, timeZone, now);
 }
 
-/** The timer as it counts during Private time. The job that takes that time out of it comes once a minute. */
-export const timerIn = (now: TimerNow | undefined, times: PrivateTimes): TimerNow | undefined =>
-  times.length && now?.timer?.state === "running" ? { ...now, timer: { ...now.timer, state: "private" } } : now;
+/**
+ * The timer as it counts during Private time. The job that takes that time out of it, or lets it go on, comes once a minute,
+ * and the timer never says that Private time is on when the notice doesn't.
+ */
+export function timerIn(now: TimerNow | undefined, times: PrivateTimes): TimerNow | undefined {
+  const [was, is] = times.length ? (["running", "private"] as const) : (["private", "paused"] as const);
+  return now?.timer?.state === was ? { ...now, timer: { ...now.timer, state: is } } : now;
+}
+
+/** What is known once a page came. One that got no answer in time says nothing new. */
+export const withPage = (known: PrivateTimes, page: PrivateTimes | undefined) => page ?? known;
 
 /** Why no time can be logged now. */
 export const noTimeNow = {

@@ -100,3 +100,34 @@ test("the notice goes when nobody knows any more whether Private time is on", as
   await comeBack(page);
   await expect(notice(page)).toBeVisible();
 });
+
+test("a slow old answer doesn't bring the notice back", async ({ browser }) => {
+  const { employee, begin, end } = await withPc(browser);
+  await begin();
+  const page = await as(browser, employee, "/me-profile");
+  await expect(notice(page)).toBeVisible();
+  // The first question is answered while it is on, and that answer arrives only after the next one.
+  let arrive = () => {};
+  const late = new Promise<void>((resolve) => (arrive = resolve));
+  let asked = 0;
+  await page.route("**/api/private-time", async (route) => {
+    asked++;
+    if (asked > 1) return route.continue();
+    const old = await route.fetch();
+    await late;
+    await route.fulfill({ response: old });
+  });
+  const first = page.waitForRequest("**/api/private-time");
+  await comeBack(page);
+  await first;
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await page.waitForTimeout(1_000);
+  await end();
+  await comeBack(page);
+  await expect(notice(page)).toHaveCount(0);
+  const old = page.waitForResponse("**/api/private-time");
+  arrive();
+  await old;
+  await page.waitForTimeout(500);
+  await expect(notice(page)).toHaveCount(0);
+});

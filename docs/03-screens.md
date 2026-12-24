@@ -544,7 +544,7 @@ The person's own tasks, projects and task time today.
 - **Tabs:** Open, Watching, Favourites, Done.
 - **Pop-up "New task":** Title (text); Project (pick from the list); Type (one of: Task, Subtask, Milestone, then the company's own types); Assignee (pick from the list); Priority (one of: Low, Normal, High, Urgent); Due in (days) (number); Estimate (hours) (number). Buttons: Create task.
 - Start on a task starts its timer and shows the running-task bar on every Work page: task, time, Pause, Stop. Starting another task stops the first.
-- During the person's own Private time their timer waits and goes on by itself afterwards. Start, Resume, confirming untagged time and typing time on a timesheet are refused: "Private time is on, so no time can be logged. End it on your PC first." Pause, Stop, and making or changing a task still work.
+- During the person's own Private time their timer waits and goes on by itself afterwards. Start, Resume, confirming untagged time and typing time on a timesheet are refused: "Private time is on, so no time can be logged. End it on your PC first." Stop, and making or changing a task still work.
 - Pause stops only the task timer.
 - After a safety stop: "Your timer on P004-TSK-019 stopped automatically after 10 hours."
 - **Empty:** "No tasks assigned to you yet." **When that situation happens:** "Couldn't start the timer. Check your connection." **Error:** "Couldn't load this page." with a "Try again" button.

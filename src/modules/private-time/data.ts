@@ -17,7 +17,7 @@ export async function askPrivateTime(): Promise<PrivateTimes | "ended" | undefin
 }
 
 /** The same for a page, which never fails with it. */
-export async function getPrivateTime(): Promise<PrivateTimes> {
+export async function getPrivateTime(): Promise<PrivateTimes | undefined> {
   const times = await askPrivateTime();
-  return !times || times === "ended" ? [] : times;
+  return times === "ended" ? [] : times;
 }

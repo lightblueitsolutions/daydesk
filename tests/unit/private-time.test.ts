@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { whyNot } from "@/modules/ai/tools";
-import { pcsIn, sinceWhen, timerIn } from "@/modules/private-time/private-time";
+import { pcsIn, sinceWhen, timerIn, withPage } from "@/modules/private-time/private-time";
 import type { TimerNow } from "@/modules/work/timer";
 
 const pc = (name: string, since = "2026-12-24T08:35:00Z") => ({ pc: name, since });
@@ -36,8 +36,19 @@ test("a running timer shows as waiting at once, before the job has looked at it"
   expect(timerIn(paused, [pc("PC-031")])).toBe(paused);
   expect(timerIn({ ...now, timer: null }, [pc("PC-031")])!.timer).toBeNull();
   expect(timerIn(undefined, [pc("PC-031")])).toBeUndefined();
+  // Without the notice the timer doesn't say either that Private time is on.
+  const waits = { ...now, timer: { ...now.timer!, state: "private" as const } };
+  expect(timerIn(waits, [])!.timer).toEqual({ ...timer, state: "paused" });
 });
 
 test("an AI assistant hears why it can't start a timer", () => {
   expect(whyNot("private_time")).toMatch(/^Private time is on\. .*end/i);
+});
+
+test("a page that came without an answer keeps the notice, and one with an answer changes it", () => {
+  const on = [pc("PC-031")];
+  expect(withPage(on, undefined)).toBe(on);
+  expect(withPage(on, [])).toEqual([]);
+  expect(withPage([], on)).toBe(on);
+  expect(withPage([], undefined)).toEqual([]);
 });

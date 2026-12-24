@@ -641,6 +641,10 @@ button.stage {
     top: var(--header);
     z-index: 19;
   }
+  /* What the keyboard goes to never stops under it. */
+  html:has(.stays > .ban) {
+    scroll-padding-top: calc(var(--header) + 4.5rem);
+  }
 }
 .topban .small {
   display: block;
