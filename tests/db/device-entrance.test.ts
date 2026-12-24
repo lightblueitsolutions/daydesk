@@ -170,7 +170,8 @@ describe("the messages of a PC that is set up", () => {
     expect(await kept("make, memory_mb, form, uuid", "pc_hardware")).toEqual([
       { make: "Dell", memory_mb: 16384, form, uuid },
     ]);
-    const known = "select cardinality(m.parts) as parts from public.pcs p join app.machines m on m.id = p.machine_id where p.id = $1";
+    const known =
+      "select cardinality(m.parts) as parts from public.pcs p join app.machines m on m.id = p.machine_id where p.id = $1";
     expect((await pool.query(known, [pc.id])).rows).toEqual([{ parts: 4 }]);
     expect(await kept("account_name, notice_version", "notice_confirmations")).toEqual([
       { account_name: "DEMO-PC-01\\asha", notice_version: 1 },
