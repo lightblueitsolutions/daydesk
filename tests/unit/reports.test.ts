@@ -349,6 +349,7 @@ test.each<[ReportName, Record<string, unknown>, Record<string, string>, Partial<
     {
       pc: "PC-001",
       windows_name: "DESK-1",
+      form: "all_in_one",
       use: "personal",
       person: "Asha Rao",
       location: "Head Office",
@@ -375,6 +376,7 @@ test.each<[ReportName, Record<string, unknown>, Record<string, string>, Partial<
       Version: "1.2.0",
       "Last seen": "—",
       Windows: "Windows 11 Pro",
+      Type: "All-in-one",
       "Make, model": "Make Model",
       CPU: "Chip",
       RAM: "8 GB",

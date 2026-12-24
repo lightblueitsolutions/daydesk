@@ -438,7 +438,7 @@ Every PC, one panel per location.
 - **Address:** `mon-pcs`. **Who:** Everyone except Employee. **Stories:** B1, B2, B10, A6.
 - **Top right:** Download installer, Request seats.
 - **Filters:** All, Personal, Multi-user, Shared, Unassigned, Waiting for seat, Offline.
-- **Table "One table per location":** PC, Name, Area, Use, Ownership, Who, Status, Last seen, Version.
+- **Table "One table per location":** PC, Name, Area, Use, Ownership, Who, Status, Last seen (always with its day), Version.
 - **Pop-up "Download the DayDesk program":** Or send a per-person install link (Multi-user PCs) (pick from the list): The link ties the Windows account it is installed under to that person. Buttons: Copy per-person link, Download installer.
 - **Pop-up "Request seats":** Extra PC seats (list price / month each) (number); Extra Work seats (list price / month each) (number). Buttons: Send request.
 - Chips filter by PC use, Unassigned, Waiting for seat and Offline.
@@ -453,14 +453,20 @@ Set-up, health, hardware, network and latest captures of one PC.
 - **Address:** `pc-<PC ID>`. **Who:** Everyone except Employee. **Stories:** B2, B3, B9, B10, B11.
 - **Top right:** Edit set-up.
 - **Table "Windows accounts → people":** Windows account, Person, Mode, Now.
-- **Table "Network connections":** Start, Type, Name, End.
+- **Table "Who used this PC":** Person, How, PC (only when it joined before), From, To, Duration, Active time, Last active. Under it: since when DayDesk knows it.
+- **Table "This PC joined before":** PC, Name, Joined, Ended, Last seen. Only when it did.
+- **Table "Network connections":** Connection, Used by, Start, End, Duration, with a button to all of them on Network.
 - **Table "Recent captures":** When, What.
-- **Details shown:** PC use, Ownership, Location, Area, Credited to, Signed in now, Mode, Screenshots, Status, Last seen, Program, Clock, Offline store, Tamper events, Make, model, CPU, RAM, Disks, GPU, Displays, Windows.
+- **Details shown:** PC use, Ownership, Location, Area, Credited to, Signed in now, Mode, Notice, Joined, Screenshots, Status, Last seen, Program, Clock, Offline store, Tamper events, Device ID, Computer's UUID ("Not available" when it has none), Type (Desktop, Laptop and so on, or "Unknown"), Make, model, CPU, RAM, Disks, GPU, Displays, Windows.
 - **Pop-up "Set up a PC":** PC use (one of: Personal, Multi-user, Shared): Personal: one person. Multi-user: one Windows account per person. Shared: credited to the PC; Ownership (one of: Company-owned, Employee-owned): Employee-owned captures only the chosen work accounts; Person (Personal PCs) (pick from the list); Area (Shared and Multi-user PCs) (pick from the list): A Personal PC takes its person's location and area; Work Windows accounts (Employee-owned) (text): Comma-separated. Buttons: Save.
 - **Pop-up "Match a Windows account":** Person (pick from the list). Buttons: Save.
 - Edit set-up: PC use (Personal, Multi-user, Shared) and Ownership (Company-owned, Employee-owned). Fields that don't apply to the choice are hidden.
 - Multi-user: each Windows account is matched to one person. An unmatched account shows "Not matched" and a Match button. The same person twice on one PC is refused.
 - Employee-owned: only the work Windows account is captured, only PC name and Windows version are listed under hardware, and a line says so.
+- The device ID and the computer's UUID are shown on this page only. The search finds a PC by its device ID.
+- A PC that comes back after a reset and a new install gets a new short number and its old device ID. The old number's page says "DayDesk was installed on this PC again" and links to the new one, and leaves All PCs.
+- Not sure whether it is the same PC: "This may be PC-004 again. Some of its serial numbers are the same, but not enough to be sure." with "Say if it is", for whoever manages PCs.
+- **Pop-up "Is PC-010 the PC that was PC-004?":** Is it the same PC? (one of: Yes, it was PC-004; No, it is another PC): Look at the PC itself, and at who had PC-004. If you aren't sure, choose No. Buttons: Save. Yes can't be undone.
 - Offline: "Offline 3 days. Data will upload when it reconnects." Clock over 5 minutes off: "Clock is 12 minutes off. Times shown use server time."
 - **Empty:** "Hardware details not received yet." **Error:** "Couldn't load this PC." with a "Try again" button.
 
@@ -504,7 +510,11 @@ Three tabs. Scans and Clipboard show only with the right to screen text, printed
 Each Wi-Fi or cable connection, and each internet drop, per PC.
 
 - **Address:** `mon-network`. **Who:** Everyone except Employee. **Stories:** C10.
-- **Table "Connections today":** PC, Start, Type, Name, End.
+- **Top right:** the period (Today, 1 day, 7 days, 10 days, 30 days, All time, Custom). It opens on All time.
+- **Figures:** Connected now, Internet drops today, Without internet today, Networks used today.
+- **Filters:** All, Connected now, Wi-Fi, Cable, Internet drops.
+- **Table "Connections":** PC with its Windows name, Type of PC with make and model, Location with Area, Connection with the network's name, Used by, Start and End with their dates, Duration.
+- A connection that is still on says "Connected now" and counts up to now. When the PC went offline without reporting an end, the end is "Not known", with when the PC was last seen.
 - **Empty:** "Nothing here yet." **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S20 · Location snapshots

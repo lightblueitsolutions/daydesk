@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { FormPopup, SelectField, TextField } from "@/ui/form";
-import { cancelKey, matchAccount, savePcSetUp } from "./actions";
+import { answerSamePc, cancelKey, matchAccount, savePcSetUp } from "./actions";
 import { modeWords, ownershipWords, tellApart, usedAs, type Account, type Choices, type PcPage } from "./pc";
 
 const options = (words: Record<string, string>) => Object.entries(words).map(([value, label]) => ({ value, label }));
@@ -48,6 +48,41 @@ export function CancelKeyButton({ pc }: { pc: PcPage }) {
             it without a code. What it sent before stays. What it hasn&apos;t sent yet is deleted.
           </p>
           <p className="note">This can&apos;t be undone. To use the PC again, uninstall DayDesk and install it anew.</p>
+        </FormPopup>
+      )}
+    </>
+  );
+}
+
+/** Only a person can say it when some serial numbers are the same and others aren't, as after a new main board. */
+export function SamePcButton({ pc, earlier }: { pc: PcPage; earlier: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button small onClick={() => setOpen(true)}>
+        Say if it is
+      </Button>
+      {open && (
+        <FormPopup
+          title={`Is ${pc.number} the PC that was ${earlier}?`}
+          note={pc.windowsName}
+          save={(typed) => answerSamePc({ id: pc.id, number: pc.number }, typed)}
+          onClose={() => setOpen(false)}
+        >
+          <SelectField
+            name="same"
+            label="Is it the same PC?"
+            hint={`Look at the PC itself, and at who had ${earlier}. If you aren't sure, choose No.`}
+            options={[
+              { value: "", label: "— choose —" },
+              { value: "yes", label: `Yes, it was ${earlier}` },
+              { value: "no", label: "No, it is another PC" },
+            ]}
+            defaultValue=""
+          />
+          <p className="note">
+            With Yes it gets back the device ID and the history of {earlier}. This can&apos;t be undone.
+          </p>
         </FormPopup>
       )}
     </>
