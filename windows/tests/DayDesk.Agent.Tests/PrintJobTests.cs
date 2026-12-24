@@ -81,7 +81,9 @@ public sealed class PrintJobTests : IDisposable
         var all = isBusy ? 120 : 40;
         for (var number = 1; number <= all; number++)
         {
+            SpoolKeeper.Note($"print {number}");
             Print($"Receipt {number}");
+            SpoolKeeper.Note($"printed {number}");
 
             // Now and then nothing is printed for a while. The next one has to be noticed as fast as the others.
             await Task.Delay(number % 10 == 0 ? 4000 : number % 4 * 150, TestContext.Current.CancellationToken);
@@ -94,6 +96,8 @@ public sealed class PrintJobTests : IDisposable
         }
 
         await over.CancelAsync();
+        await File.WriteAllLinesAsync(Environment.GetEnvironmentVariable("LOOK_FILE")! + isBusy, SpoolKeeper.Seen, TestContext.Current.CancellationToken);
+        SpoolKeeper.Seen.Clear();
         var wanted = Enumerable.Range(1, all).Select(n => $"Receipt {n}").ToList();
         var missing = wanted.Except(told.Select(t => t.Document)).ToList();
         var bare = told.Where(t => !t.PageImages).Select(t => t.Document).ToList();

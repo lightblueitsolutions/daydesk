@@ -6,7 +6,7 @@ on:
     paths: [".github/workflows/print-look.yml", "windows/src/**", "windows/tests/**"]
 permissions:
   contents: read
-concurrency: { group: print-look, cancel-in-progress: true }
+concurrency: { group: "print-look-${{ github.sha }}" }
 jobs:
   look:
     name: Look (${{ matrix.os }}, ${{ matrix.n }})
@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix: { os: [windows-2025, windows-2022], n: [1, 2, 3] }
+      matrix: { os: [windows-2025, windows-2022], n: [1, 2, 3, 4] }
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
@@ -23,5 +23,15 @@ jobs:
         working-directory: windows
         run: |
           dotnet build tests/DayDesk.Agent.Tests
-          foreach ($i in 1..4) { dotnet test --project tests/DayDesk.Agent.Tests --no-build --filter-method "*Every_small_job*" 2>&1 | Select-String -Pattern 'Of \d+, missing|total:|failed:|succeeded:|duration:' | ForEach-Object { "LOOK $_".Substring(0, [math]::Min(900, "LOOK $_".Length)) } }
+          $env:LOOK_FILE = "$env:RUNNER_TEMP\look"
+          foreach ($i in 1..3) {
+            $said = dotnet test --project tests/DayDesk.Agent.Tests --no-build --filter-method "*Every_small_job*" 2>&1 | Out-String
+            $m = [regex]::Match($said, 'Of \d+, missing[^\n]*?Copies left')
+            "LOOK run $i $($m.Value)"
+            foreach ($bad in [regex]::Matches($m.Value, 'no copy of Receipt (\d+)') | ForEach-Object { [int]$_.Groups[1].Value }) {
+              $lines = Get-Content "$($env:LOOK_FILE)True"
+              $from = [array]::IndexOf($lines, ($lines | Where-Object { $_ -match " print $($bad - 1)$" } | Select-Object -First 1))
+              "SEEN $bad"; $lines[$from..($from + 140)] | ForEach-Object { "SEEN $_" }
+            }
+          }
           exit 0
