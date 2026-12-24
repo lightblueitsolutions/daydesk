@@ -126,7 +126,7 @@ internal sealed partial class SpoolKeeper : IDisposable
             }
 
             var user = account.Name[(account.Name.LastIndexOf('\\') + 1)..];
-            var own = _jobs.Find(j => !j.IsGiven && j.Info.Document == wish.Document && j.Info.Bytes == wish.Bytes && j.Info.IsOf(user));
+            var own = wish.Bytes <= 0 ? null : _jobs.Find(j => !j.IsGiven && j.Info.Document == wish.Document && j.Sizes.Contains(wish.Bytes) && j.Info.IsOf(user));
             if ((own is null && !_isAlone()) || _copies.Find(wish) is not { } file)
             {
                 return null;
@@ -145,7 +145,7 @@ internal sealed partial class SpoolKeeper : IDisposable
     {
         lock (_gate)
         {
-            return [.. _copies.Describe()];
+            return [.. _copies.Describe(), .. _jobs.Select(j => $"job {j.Info.Number} {string.Join('/', j.Sizes)} {j.Info.Document}{(j.IsGiven ? " given" : "")}")];
         }
     }
 
@@ -331,7 +331,7 @@ internal sealed partial class SpoolKeeper : IDisposable
                 var seen = _jobs.FindLast(j => j.Printer == printer.Name && j.Info.Number == info.Number);
                 if (seen is null || (info.SentAt is { } sentAt && seen.Info.SentAt is { } before && sentAt != before))
                 {
-                    _jobs.Add(new SeenJob(printer.Name, info));
+                    _jobs.Add(seen = new SeenJob(printer.Name, info));
                 }
                 else
                 {
@@ -339,9 +339,11 @@ internal sealed partial class SpoolKeeper : IDisposable
                     seen.Info = seen.Info with
                     {
                         User = info.User ?? seen.Info.User, Machine = info.Machine ?? seen.Info.Machine, Document = info.Document ?? seen.Info.Document,
-                        SentAt = info.SentAt ?? seen.Info.SentAt, Bytes = Math.Max(info.Bytes, seen.Info.Bytes),
+                        SentAt = info.SentAt ?? seen.Info.SentAt,
                     };
                 }
+
+                seen.Sizes.Add(info.Bytes);
             }
         }
 
@@ -389,6 +391,9 @@ internal sealed partial class SpoolKeeper : IDisposable
         public long Since { get; } = Stopwatch.GetTimestamp();
 
         public PrintQueue.JobInfo Info { get; set; } = info;
+
+        /// <summary>What Windows said of its size. It says another one once it is printed.</summary>
+        public HashSet<long> Sizes { get; } = [];
 
         public bool IsGiven { get; set; }
     }

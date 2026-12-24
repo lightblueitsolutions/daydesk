@@ -97,7 +97,7 @@ public sealed class PrintJobTests : IDisposable
             $"Of {all}, missing {missing.Count}: {string.Join(", ", missing)}. Without a page {bare.Count}: {string.Join(", ", bare)}. Twice: {string.Join(", ", twice)}. {string.Join(" | ", problems.Distinct())} {spool.Problem} Copies left: {string.Join("; ", spool.Describe())}");
 
         // Each job has one copy, and all were asked for.
-        Assert.DoesNotContain(spool.Describe(), c => !c.Contains(" given", StringComparison.Ordinal));
+        Assert.True(spool.Describe().All(c => c.Contains(" given", StringComparison.Ordinal)), string.Join("; ", spool.Describe()));
         Assert.All(told, t => Assert.Equal((Quick, 1, 1, "Notepad"), (t.Printer, t.Pages, t.Copies, t.App)));
     }
 
@@ -110,7 +110,7 @@ public sealed class PrintJobTests : IDisposable
         await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
         Print("Letter 1");
         await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
-        var copy = Assert.Single(spool.Describe(), c => c.Contains("Letter 1", StringComparison.Ordinal));
+        var copy = Assert.Single(spool.Describe(), c => c.StartsWith("FP", StringComparison.Ordinal) && c.Contains("Letter 1", StringComparison.Ordinal));
         var size = long.Parse(copy.Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture);
         Assert.Null(await spool.FindAsync(somebody, new SpoolWish(Guid.NewGuid(), "Letter 1", size, TimeSpan.FromSeconds(5))));
         Assert.Null(await spool.FindAsync(Me, new SpoolWish(Guid.NewGuid(), "Letter 1", size, TimeSpan.FromSeconds(5))));
@@ -119,7 +119,7 @@ public sealed class PrintJobTests : IDisposable
         spool.For = Me;
         await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
         Print("Letter 1");
-        Assert.NotNull(await spool.FindAsync(Me, new SpoolWish(Guid.NewGuid(), "Letter 1", size, TimeSpan.Zero)));
+        Assert.True(await spool.FindAsync(Me, new SpoolWish(Guid.NewGuid(), "Letter 1", size, TimeSpan.Zero)) is not null, $"{size}: {string.Join("; ", spool.Describe())}");
     }
 
     /// <summary>DayDesk only reads along. What a person prints has to come out whole, whether it watches or not.</summary>

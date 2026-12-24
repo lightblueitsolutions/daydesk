@@ -141,12 +141,13 @@ public sealed class SpoolCopies(TimeProvider time)
     {
         Forget();
         var possible = _copies.Where(c => !c.IsOld && !c.IsGiven && !c.IsDropped && time.GetElapsedTime(c.Since) <= wish.Before + Late).ToList();
-        possible = possible.Where(c => IsOfSize(c.Bytes, wish.Bytes) || (DocumentOf(c.Bytes) is not null && c.Bytes.Length % AheadOfTime == 0 && wish.Bytes > 0 && wish.Bytes < c.Bytes.Length)).ToList();
+        possible = possible.Where(c => (wish.Bytes > 0 && c.Bytes.Length == wish.Bytes) || IsOfSize(c.Bytes, wish.Bytes) || (DocumentOf(c.Bytes) is not null && c.Bytes.Length % AheadOfTime == 0 && wish.Bytes > 0 && wish.Bytes < c.Bytes.Length)).ToList();
 
         // Two with the same name and size: the older one belongs to the job that is asked for first. Without a name
         // nobody can say which it is.
         var unnamed = possible.Where(c => DocumentOf(c.Bytes) is null).ToList();
-        var found = possible.Find(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document) ?? (unnamed.Count == 1 ? unnamed[0] : null);
+        var named = possible.Where(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document).ToList();
+        var found = named.Find(c => c.Bytes.Length == wish.Bytes) ?? named.FirstOrDefault() ?? (unnamed.Count == 1 ? unnamed[0] : null);
         if (found is null)
         {
             return null;
@@ -203,15 +204,10 @@ public sealed class SpoolCopies(TimeProvider time)
             return true;
         }
 
-        // Cut to its length. What was beyond that can be anything. A few numbers in it can have been filled in since.
-        const int mostFilledIn = 16;
-        var changed = 0;
-        for (var i = 0; i < now.Length && changed <= mostFilledIn; i++)
-        {
-            changed += before[i] != now[i] && before[i] != 0 ? 1 : 0;
-        }
-
-        return changed <= mostFilledIn;
+        // Cut to its length. Until then there can be anything in the room that Windows made, also where the job goes on.
+        // A file without a name has zeros there.
+        return DocumentOf(before) is not null ? before.Length % AheadOfTime == 0
+            : before[..now.Length].SequenceEqual(now) && !before[now.Length..].ContainsAnyExcept((byte)0);
     }
 
     private Copy? Open(string path) => _copies.Find(c => !c.IsOver && c.Path == path);

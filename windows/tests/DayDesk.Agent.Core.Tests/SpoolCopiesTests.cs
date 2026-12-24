@@ -92,8 +92,10 @@ public sealed class SpoolCopiesTests
     [Fact]
     public void A_file_that_is_cut_to_its_length_stays_one_job_also_when_it_was_given_before()
     {
-        // Beyond the job there is what happened to be in Windows' memory.
+        // Beyond the job there is what happened to be in Windows' memory, and also in it while it isn't all there yet.
         byte[] uncut = [.. Named("Receipt", 500), .. Enumerable.Repeat((byte)9, 65_036)];
+        byte[] begun = [.. Named("Receipt", 500)[..40], .. Enumerable.Repeat((byte)8, 65_496)];
+        See(One, begun);
         See(One, uncut);
         See(One, Named("Receipt", 500));
         See(One, []);
