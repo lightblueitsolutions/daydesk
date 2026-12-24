@@ -47,15 +47,22 @@ addEventListener("pageshow", () => { sending = false; });
 
 const sha = (text: string) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
 
-const safety = {
-  "content-security-policy": [
+const captcha = "https://challenges.cloudflare.com";
+
+/** Only the sign-in lets Cloudflare in, for its check that a person is there. */
+const contentSecurityPolicy = (withCaptcha: boolean) =>
+  [
     "default-src 'none'",
-    `script-src ${sha(script)}`,
+    `script-src ${sha(script)}${withCaptcha ? ` ${captcha}` : ""}`,
     `style-src ${sha(style)}`,
+    ...(withCaptcha ? [`frame-src ${captcha}`] : []),
     "form-action 'self'",
     "base-uri 'none'",
     "frame-ancestors 'none'",
-  ].join("; "),
+  ].join("; ");
+
+const safety = {
+  "content-security-policy": contentSecurityPolicy(false),
   "cache-control": "no-store",
   "referrer-policy": "no-referrer",
   "x-robots-tag": "noindex, nofollow",
@@ -96,9 +103,12 @@ export type Shown = {
   done?: Part;
   problem?: Part;
   status?: number;
+  /** The page has a place for Cloudflare's box. */
+  withCaptcha?: boolean;
 };
 
-export function page({ title, body, productId, done, problem, status = problem ? 422 : 200 }: Shown) {
+export function page(shown: Shown) {
+  const { title, body, productId, done, problem, status = problem ? 422 : 200, withCaptcha = false } = shown;
   const written = html`<!doctype html>
     <html lang="en">
       <head>
@@ -124,7 +134,11 @@ export function page({ title, body, productId, done, problem, status = problem ?
           ${problem && html`<p role="alert" class="problem">${problem}</p>`} ${body}
         </main>
         ${raw(`<script>${script}</script>`)}
+        ${withCaptcha && raw(`<script src="${captcha}/turnstile/v0/api.js" async defer></script>`)}
       </body>
     </html>`;
-  return answer(status, String(written), { "content-type": "text/html; charset=utf-8" });
+  return answer(status, String(written), {
+    "content-type": "text/html; charset=utf-8",
+    "content-security-policy": contentSecurityPolicy(withCaptcha),
+  });
 }

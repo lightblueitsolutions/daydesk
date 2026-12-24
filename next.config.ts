@@ -9,10 +9,13 @@ const database = origin(process.env.NEXT_PUBLIC_SUPABASE_URL);
 // Pictures, clips and attachments go straight between the browser and the private store, by links that last 5 minutes.
 const files = origin(storeOrigin());
 
+// Its box at the sign-in finds out whether a person is there. Only the live site uses it.
+const captcha = "https://challenges.cloudflare.com";
+
 const contentSecurityPolicy = Object.entries({
   "default-src": ["'self'"],
   // Next.js writes small start-up scripts into the page. The development server also needs eval.
-  "script-src": ["'self'", "'unsafe-inline'", process.env.NODE_ENV === "development" && "'unsafe-eval'"],
+  "script-src": ["'self'", "'unsafe-inline'", captcha, process.env.NODE_ENV === "development" && "'unsafe-eval'"],
   "style-src": ["'self'", "'unsafe-inline'"],
   "img-src": ["'self'", "data:", "blob:", files],
   "media-src": ["'self'", files],
@@ -23,6 +26,7 @@ const contentSecurityPolicy = Object.entries({
     files,
     origin(process.env.NEXT_PUBLIC_SENTRY_DSN),
   ],
+  "frame-src": ["'self'", captcha],
   "object-src": ["'none'"],
   "base-uri": ["'self'"],
   // Signing in can lead from one of DayDesk's addresses to another.

@@ -391,6 +391,8 @@ Each is worked out **once per request**, not once per row (§13.2). Each table i
 | `CLOUDFLARE_ACCOUNT_ID` | Tells the app which Cloudflare account to use. Not secret | Vercel, production only | The owner |
 | `CLOUDFLARE_R2_BUCKET` | Name of the one file bucket: `daydesk`. Not secret | Vercel, production only | The owner |
 | `CLOUDFLARE_TURN_TOKEN_ID`, `CLOUDFLARE_TURN_API_TOKEN` | Make short passwords for live video | Vercel, production only | The owner |
+| `NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY` | Shows Cloudflare's check for robots at the two sign-ins. Public by design | Vercel, production only | The owner |
+| `CLOUDFLARE_TURNSTILE_SECRET_KEY` | Asks Cloudflare whether that check was passed. The check is on when both keys are there | Vercel, production only | The owner |
 | `ZOHO_CPAAS_EMAIL_KEY` | Send email. DayDesk's own agent only | Vercel, production and preview | The owner |
 | `EMAIL_API_URL` | Zoho's sending address for India. Not secret | Vercel, production and preview | The owner |
 | `EMAIL_FROM` | The sender name and address people see. Not secret | Vercel, production and preview | The owner |

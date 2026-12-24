@@ -3,6 +3,9 @@ const tries = (left: number) => count(left, "try", "tries");
 
 export const wrongDetails = (left: number) => `Sign-in details incorrect. ${tries(left)} left before a 15-minute wait.`;
 
+/** Behind some companies' firewalls Cloudflare can't be reached. An emailed code always works. */
+export const notSurePerson = "We couldn't check that you aren't a robot. Try again, or use “Sign in another way”.";
+
 export function tooManyTries(seconds: number) {
   const minutes = Math.max(1, Math.ceil(seconds / 60));
   const wait = minutes > 90 ? count(Math.ceil(minutes / 60), "hour", "hours") : count(minutes, "minute", "minutes");

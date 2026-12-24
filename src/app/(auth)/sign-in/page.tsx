@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { captchaSiteKey } from "@/lib/captcha";
 import { safeNext } from "@/modules/sign-in/addresses";
 import { SignInForm } from "@/modules/sign-in/forms";
 
@@ -13,5 +14,5 @@ const notes: Record<string, string> = {
 
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
   const { next, say } = await searchParams;
-  return <SignInForm next={safeNext(String(next ?? ""))} note={notes[String(say)]} />;
+  return <SignInForm next={safeNext(String(next ?? ""))} note={notes[String(say)]} siteKey={captchaSiteKey()} />;
 }

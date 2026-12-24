@@ -225,6 +225,8 @@ const withoutSecrets = (typed: FormData) =>
 export function PageForm<A extends FormAnswer>(props: {
   action: (last: A, typed: FormData) => Promise<A>;
   first: A;
+  /** Goes around sending, for what has to be ready first. Only with scripts. */
+  around?: (typed: FormData, send: () => Promise<A>) => Promise<A>;
   className?: string;
   /** Stands above the form and follows its answer. */
   head?: (answer: A) => ReactNode;
@@ -240,10 +242,18 @@ export function PageForm<A extends FormAnswer>(props: {
   const [answer, send, sending] = useActionState(
     scripts
       ? (last: Awaited<A>, typed: FormData) =>
-          props.action(last, typed).catch((error) => {
-            unstable_rethrow(error);
-            return { ...last, fields: undefined, done: undefined, problem: noConnection, typed: withoutSecrets(typed) };
-          })
+          (props.around ? props.around(typed, () => props.action(last, typed)) : props.action(last, typed)).catch(
+            (error) => {
+              unstable_rethrow(error);
+              return {
+                ...last,
+                fields: undefined,
+                done: undefined,
+                problem: noConnection,
+                typed: withoutSecrets(typed),
+              };
+            },
+          )
       : props.action,
     props.first as Awaited<A>,
   );

@@ -48,6 +48,15 @@ These keys need more than this, so ask Claude first:
 | `SEND_EMAIL_HOOK_SECRET` | Supabase holds it too. Changing one side only stops sign-in emails |
 | `VAPID_PRIVATE_KEY` and `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | They are a pair, and everyone must allow browser messages again |
 
+## The check for robots at the sign-in
+
+Cloudflare Turnstile checks the sign-in page and the console's sign-in. It is on while Vercel has both of its keys (04-architecture.md section 8).
+
+1. **Cloudflare is down:** nothing to do. DayDesk then lets people sign in without the check, Sentry says so, and the limit on wrong passwords still stands.
+2. **One company's firewall stops Cloudflare:** its people use **Sign in another way**, or its IT opens `challenges.cloudflare.com`.
+3. **Nobody can sign in, and the page says "We couldn't check that you aren't a robot":** switch the check off. Vercel, project `daydesk`, **Settings**, **Environment Variables**: delete `CLOUDFLARE_TURNSTILE_SECRET_KEY`, then **Deployments**, newest Production one, **⋯**, **Redeploy**. Sentry shows `Cloudflare refuses the sign-in page's check` when the site key is wrong or `daydesk.in` is missing from the widget's hostnames.
+4. **Leave Supabase's own CAPTCHA switch off** (Authentication, Attack Protection). It doesn't check sign-ins that come through DayDesk's server, and it stops sign-in on preview links.
+
 ## Email
 
 1. The three settings are in section 8 of 04-architecture.md. DayDesk takes the token with or without `Zoho-enczapikey` in front, the address (https) in full or only the server's name, and the sender as `Name <address>` or the address alone. A setting that can't be right counts as missing, and then "Email isn't set up yet" stands in Sentry.
