@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useModules } from "@/modules/me/modules";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { FormPopup, SelectField, TextField } from "@/ui/form";
@@ -17,12 +18,20 @@ type Props = { teams: Team[]; chain: "whole" | "direct"; leaders?: Leader[] };
 /** Every team the person sees. `leaders` is given to those who may change teams. */
 export function Teams({ teams, chain, leaders }: Props) {
   const { team: word, location } = useTerms();
+  const { monitoring, work } = useModules();
   const [open, setOpen] = useState<Team | "new">();
   return (
     <>
       <PageHead
         title="Teams" // words-ok: menu label
-        description={`Who reports to whom. ${word.Many} can span ${location.many}. Used for app lists, off-task limits, site blocking and shifts; never for mode or capture settings.`}
+        description={[
+          `Who reports to whom. ${word.Many} can span ${location.many}.`,
+          ...(monitoring
+            ? [
+                `Used for app lists,${work ? " off-task limits," : ""} site blocking and shifts; never for mode or capture settings.`,
+              ]
+            : []),
+        ].join(" ")}
         actions={
           leaders && (
             <Button look="main" icon="plus" onClick={() => setOpen("new")}>

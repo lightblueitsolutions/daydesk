@@ -7,6 +7,7 @@ import { SettingRow, Switch } from "@/ui/form";
 import { PageHead, Panel } from "@/ui/page";
 import { Segments } from "@/ui/chips";
 import { useSaving } from "@/ui/saving";
+import { useModules } from "@/modules/me/modules";
 import { useTerms } from "@/modules/words/context";
 import { saveDefaults } from "./actions";
 import { chains, roundings, roundingWords, type Defaults } from "./defaults";
@@ -21,6 +22,7 @@ export function CompanyDefaults(props: {
   maySwitch?: boolean;
 }) {
   const { project, task, team } = useTerms();
+  const has = useModules();
   const [saving, save] = useSaving();
   const [shown, show] = useOptimistic(props.defaults, (now, changes: Partial<Defaults>) => ({ ...now, ...changes }));
   const choose = (changes: Partial<Defaults>) =>
@@ -47,84 +49,101 @@ export function CompanyDefaults(props: {
     />
   );
   const perTeam = `Can change per ${team.one}, person or ${task.one}`;
+  const managerSees = (
+    <SettingRow title="Manager sees" detail={`Reporting chain for ${team.one} access`}>
+      {props.mayChange ? (
+        <Segments
+          label="Manager sees"
+          options={chains}
+          chosen={shown.reporting_chain}
+          choose={(chain) => chain !== shown.reporting_chain && choose({ reporting_chain: chain })}
+        />
+      ) : (
+        chains.find(([chain]) => chain === shown.reporting_chain)![1]
+      )}
+    </SettingRow>
+  );
   return (
     <>
       <PageHead
         title="Company Defaults"
-        description={`Defaults for the whole company. Many can be changed per ${project.one}, ${task.one}, ${team.one} or person where noted.`}
+        description={
+          has.monitoring && has.work
+            ? `Defaults for the whole company. Many can be changed per ${project.one}, ${task.one}, ${team.one} or person where noted.`
+            : "Defaults for the whole company."
+        }
       />
       <div className="grid g2">
-        <Panel title="Activity and idle">
-          <SettingRow title="Idle after" detail="Minutes without keyboard or mouse input">
-            {number("idle_after", "Idle after, in minutes", 1, 60)}
-          </SettingRow>
-          <SettingRow title="Discard idle time" detail="Changes reports from that day forward only">
-            {onOff("discard_idle", "Discard idle time")}
-          </SettingRow>
-          <SettingRow title="Time-clock rounding" detail="Round first and last activity times">
-            <select
-              className="inp"
-              style={{ width: "auto" }}
-              aria-label="Rounding"
-              value={shown.rounding}
-              disabled={rests}
-              onChange={(event) => choose({ rounding: Number(event.target.value) })}
-            >
-              {roundings.map((minutes) => (
-                <option key={minutes} value={minutes}>
-                  {roundingWords(minutes)}
-                </option>
-              ))}
-            </select>
-          </SettingRow>
-          <SettingRow title="Manager sees" detail={`Reporting chain for ${team.one} access`}>
-            {props.mayChange ? (
-              <Segments
-                label="Manager sees"
-                options={chains}
-                chosen={shown.reporting_chain}
-                choose={(chain) => chain !== shown.reporting_chain && choose({ reporting_chain: chain })}
-              />
-            ) : (
-              chains.find(([chain]) => chain === shown.reporting_chain)![1]
+        {has.monitoring ? (
+          <Panel title="Activity and idle">
+            <SettingRow title="Idle after" detail="Minutes without keyboard or mouse input">
+              {number("idle_after", "Idle after, in minutes", 1, 60)}
+            </SettingRow>
+            <SettingRow title="Discard idle time" detail="Changes reports from that day forward only">
+              {onOff("discard_idle", "Discard idle time")}
+            </SettingRow>
+            <SettingRow title="Time-clock rounding" detail="Round first and last activity times">
+              <select
+                className="inp"
+                style={{ width: "auto" }}
+                aria-label="Rounding"
+                value={shown.rounding}
+                disabled={rests}
+                onChange={(event) => choose({ rounding: Number(event.target.value) })}
+              >
+                {roundings.map((minutes) => (
+                  <option key={minutes} value={minutes}>
+                    {roundingWords(minutes)}
+                  </option>
+                ))}
+              </select>
+            </SettingRow>
+            {managerSees}
+            <SettingRow title="Private time daily limit" detail="Interactive mode only; going over alerts the manager">
+              {number("private_limit", "Private time daily limit, in minutes", 10, 240)}
+            </SettingRow>
+          </Panel>
+        ) : (
+          <Panel title="General">{managerSees}</Panel>
+        )}
+        {has.work && (
+          <Panel title={`${task.One} timers`}>
+            {has.monitoring && (
+              <SettingRow
+                title={`Pause ${task.one} timers when the PC is idle`}
+                detail={`Company default; ${project.many} and ${task.many} can override (e.g. "Don't pause" for phone calls). Same in both modes.`}
+              >
+                {onOff("timer_pause", "Pause when idle")}
+              </SettingRow>
             )}
-          </SettingRow>
-          <SettingRow title="Private time daily limit" detail="Interactive mode only; going over alerts the manager">
-            {number("private_limit", "Private time daily limit, in minutes", 10, 240)}
-          </SettingRow>
-        </Panel>
-        <Panel title={`${task.One} timers`}>
-          <SettingRow
-            title={`Pause ${task.one} timers when the PC is idle`}
-            detail={`Company default; ${project.many} and ${task.many} can override (e.g. "Don't pause" for phone calls). Same in both modes.`}
-          >
-            {onOff("timer_pause", "Pause when idle")}
-          </SettingRow>
-          <SettingRow
-            title="Safety stop"
-            detail={'Any timer running longer stops and is flagged "Stopped automatically"'}
-          >
-            {number("timer_safety", "Safety stop, in hours", 1, 24, "hours")}
-          </SettingRow>
-          <SettingRow title="Daily self-report" detail="Employees fill a short report">
-            {onOff("self_report", "Daily self-report")}
-          </SettingRow>
-          <SettingRow title="End-of-day report">{onOff("day_report", "End-of-day report")}</SettingRow>
-        </Panel>
-        <Panel title={`${task.One}-vs-activity check`}>
-          <SettingRow
-            title="Check on for the company"
-            detail="Off automatically for Work-only people and people without a Personal or Multi-user PC"
-          >
-            {onOff("check_on", "Check on")}
-          </SettingRow>
-          <SettingRow title="Long limit · allowed but not expected" detail={perTeam}>
-            {number("check_long", "Long limit, in minutes", 1, 120)}
-          </SettingRow>
-          <SettingRow title="Short limit · on no allowed list" detail={perTeam}>
-            {number("check_short", "Short limit, in minutes", 1, 60)}
-          </SettingRow>
-        </Panel>
+            <SettingRow
+              title="Safety stop"
+              detail={'Any timer running longer stops and is flagged "Stopped automatically"'}
+            >
+              {number("timer_safety", "Safety stop, in hours", 1, 24, "hours")}
+            </SettingRow>
+            <SettingRow title="Daily self-report" detail="Employees fill a short report">
+              {onOff("self_report", "Daily self-report")}
+            </SettingRow>
+            <SettingRow title="End-of-day report">{onOff("day_report", "End-of-day report")}</SettingRow>
+          </Panel>
+        )}
+        {has.monitoring && has.work && (
+          <Panel title={`${task.One}-vs-activity check`}>
+            <SettingRow
+              title="Check on for the company"
+              detail="Off automatically for Work-only people and people without a Personal or Multi-user PC"
+            >
+              {onOff("check_on", "Check on")}
+            </SettingRow>
+            <SettingRow title="Long limit · allowed but not expected" detail={perTeam}>
+              {number("check_long", "Long limit, in minutes", 1, 120)}
+            </SettingRow>
+            <SettingRow title="Short limit · on no allowed list" detail={perTeam}>
+              {number("check_short", "Short limit, in minutes", 1, 60)}
+            </SettingRow>
+          </Panel>
+        )}
         {props.switches && (
           <Panel title="Capture switches">
             <CompanySwitches

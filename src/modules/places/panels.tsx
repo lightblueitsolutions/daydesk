@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { count } from "@/lib/formats";
 import { phoneText } from "@/lib/phone";
+import { useModules } from "@/modules/me/modules";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { Popup } from "@/ui/dialog";
@@ -18,6 +19,7 @@ import { stillInUse } from "./in-use";
 /** Every location the person sees, one panel each, with its areas. */
 export function Places({ places, zones, mayChange }: { places: Place[]; zones: string[]; mayChange: boolean }) {
   const { location, area } = useTerms();
+  const { monitoring } = useModules();
   const [open, setOpen] = useState<ReactNode>();
   const close = () => setOpen(undefined);
   const edit = (place?: Place) => setOpen(<PlacePopup place={place} zones={zones} onClose={close} />);
@@ -70,7 +72,12 @@ export function Places({ places, zones, mayChange }: { places: Place[]; zones: s
                 ["Time zone", place.time_zone, true],
                 ["Short name", place.short_name],
                 [`${location.One} ID`, place.code, true],
-                ["In use", `${count(place.pcs, "PC")} · ${count(place.people, "person", "people")}`],
+                [
+                  "In use",
+                  [monitoring && count(place.pcs, "PC"), count(place.people, "person", "people")]
+                    .filter(Boolean)
+                    .join(" · "),
+                ],
               ]}
             />
             <Table
@@ -79,7 +86,7 @@ export function Places({ places, zones, mayChange }: { places: Place[]; zones: s
               empty="Nothing here yet."
               columns={[
                 { head: area.One, cell: (one) => one.name },
-                { head: "PCs", cell: (one) => one.pcs, number: true },
+                ...(monitoring ? [{ head: "PCs", cell: (one: Area) => one.pcs, number: true }] : []),
                 { head: "People", cell: (one) => one.people, number: true },
                 {
                   head: "",

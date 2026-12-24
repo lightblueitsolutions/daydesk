@@ -5,6 +5,7 @@ import { allowed, connect } from "./assistant";
 import { attacks, namesNoRecord, onlyWords, type Attack } from "./attack-calls";
 import { actAs, actAsOwner, createPool, type Query, type Row } from "./client";
 import { markEveryWord } from "./marks";
+import { answersNothing, functionsOf } from "./modules-of-functions";
 import { createTwoCustomers, keyOf, printOf, type Customer } from "./two-customers";
 
 // 06-build-plan.md, M30, test 1: everyone at one company tries every checked function on the records of another.
@@ -315,6 +316,29 @@ function wrongs(said: Said, call: string, secrets: Set<string>) {
   ].filter(Boolean);
 }
 
+const nameOf = ({ call }: Attack) => call.slice(0, call.indexOf("("));
+const everyFunction = () =>
+  query<{ name: string; types: string[]; visitors: boolean }>(
+    `select p.proname as name, has_function_privilege('anon', p.oid, 'execute') as visitors,
+       array(select format_type(t, null) from unnest(p.proargtypes) with ordinality a (t, n) where n <= p.pronargs - p.pronargdefaults
+         or p.pronargdefaults > 0 and format_type(t, null) = 'uuid' order by n) as types
+     from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname not like 'attack_%'
+       and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute')) order by 1`,
+  );
+const simple: Record<string, string> = {
+  boolean: "true",
+  date: "current_date - 9",
+  integer: "1",
+  jsonb: "'{}'",
+  text: "'worked'",
+  "time without time zone": "'20:00'",
+  "timestamp with time zone": "now()",
+  "text[]": "null",
+};
+/** For a function that takes no record. */
+const simpleCall = (name: string, types: string[]) =>
+  `${name}(${types.map((type) => simple[type] ?? "null").join(", ")})`;
+
 describe("someone at one company, with the records of another", () => {
   let secrets: Set<string>;
   beforeAll(async () => {
@@ -389,25 +413,9 @@ describe("someone at one company, with the records of another", () => {
   }, 120_000);
 
   it("every other function answers about the caller's own company only", async () => {
-    const simple: Record<string, string> = {
-      boolean: "true",
-      date: "current_date - 9",
-      integer: "1",
-      jsonb: "'{}'",
-      text: "'worked'",
-      "time without time zone": "'20:00'",
-      "timestamp with time zone": "now()",
-      "text[]": "null",
-    };
-    const functions = await query<{ name: string; types: string[]; visitors: boolean }>(
-      `select p.proname as name, has_function_privilege('anon', p.oid, 'execute') as visitors,
-         array(select format_type(t, null) from unnest(p.proargtypes) with ordinality a (t, n) where n <= p.pronargs - p.pronargdefaults
-           or p.pronargdefaults > 0 and format_type(t, null) = 'uuid' order by n) as types
-       from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname not like 'attack_%'
-         and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute')) order by 1`,
-    );
+    const functions = await everyFunction();
     expect(functions.length).toBeGreaterThan(250);
-    const listed = new Set(attacks.map(({ call }) => call.slice(0, call.indexOf("("))));
+    const listed = new Set(attacks.map(nameOf));
     const others = functions.filter(({ name }) => !listed.has(name));
     expect(
       others
@@ -420,11 +428,115 @@ describe("someone at one company, with the records of another", () => {
     ).toEqual([]);
     const wrong = new Set<string>();
     for (const { name, types, visitors } of others) {
-      const call = `${name}(${types.map((type) => simple[type] ?? "null").join(", ")})`;
+      const call = simpleCall(name, types);
       for (const person of visitors ? [null] : Object.values(own.people))
         for (const said of await tryAll(person, [call]))
           for (const problem of wrongs(said, "", secrets)) wrong.add(`${call}: ${problem}`);
     }
     expect([...wrong]).toEqual([]);
   }, 120_000);
+});
+
+describe("someone at a company that has bought one module", () => {
+  type Module = "monitoring" | "work";
+  /** Every call that is right for a person, by what it is called. */
+  const callsOf = async () => {
+    const known = new Set(attacks.map(nameOf));
+    return [
+      ...attacks.filter(({ by }) => by !== "pc" && by !== "assistant"),
+      ...(await everyFunction())
+        .filter(({ name, visitors }) => !visitors && !known.has(name))
+        .map(({ name, types }): Attack => ({ call: simpleCall(name, types) })),
+    ];
+  };
+  const onlyHas = (module: Module) =>
+    query(
+      `update public.subscriptions set plan = $2, pc_seats = case $2 when 'work' then 0 else pc_seats end,
+         work_seats = case $2 when 'monitoring' then 0 else work_seats end where entity_id = $1`,
+      [own.id, module],
+    );
+
+  /** Calls that are about the other module, of functions that aren't. */
+  const ofOther: Record<Module, [start: string, no: string][]> = {
+    monitoring: [
+      ["role_rights_save(", "not_held"],
+      ["seats_request(", "invalid: pc_seats"],
+      ["report_make(", "forbidden"],
+      ["report_downloaded('worked'", "forbidden"],
+      ["report_run('worked'", "forbidden"],
+      ["schedule_save(", "invalid: report"],
+      ["schedule_remove(", "not_found"],
+      ["import_commit(", "forbidden"],
+    ],
+    work: [
+      ["report_run('tasktime'", "forbidden"],
+      ["import_preview(", "forbidden"],
+    ],
+  };
+
+  it("every function says to which module it belongs", async () => {
+    const placed = Object.values(functionsOf).flat();
+    expect(placed.filter((name, at) => placed.indexOf(name) !== at)).toEqual([]);
+    const functions = await everyFunction();
+    expect(functions.filter(({ visitors }) => !visitors).map(({ name }) => name)).toEqual([...placed].sort());
+  });
+
+  it.each([
+    ["work", "monitoring"],
+    ["monitoring", "work"],
+  ] as const)(
+    "%s: every function of the other module is closed to every role, and all others stay open",
+    async (has, lacks) => {
+      const closed = new Set<string>([...functionsOf[lacks], ...functionsOf.both]);
+      const wrong: string[] = [];
+      let refused = 0;
+      for (const attack of await callsOf())
+        await inOneStep(attack, async () => {
+          const call = fill(attack.call, () => mine);
+          const [before] = await tryAll(caller(attack), [call]);
+          await onlyHas(has);
+          const name = nameOf(attack);
+          if (!closed.has(name)) {
+            const [after] = await tryAll(caller(attack), [call]);
+            if (
+              after!.error !== before!.error &&
+              !ofOther[lacks].some(([start, no]) => attack.call.startsWith(start) && after!.error === no)
+            )
+              wrong.push(`${call} says ${after!.error}, and ${before!.error} with both`);
+            return;
+          }
+          for (const [role, person] of Object.entries(own.people)) {
+            const [said] = await tryAll(person, [call]);
+            // Pages of Work say "not_yours" to whoever may not open them.
+            const no =
+              name in answersNothing
+                ? said!.answer === answersNothing[name]
+                : ["forbidden", "not_yours"].includes(said!.error ?? "");
+            if (!no) wrong.push(`${call} says ${said!.error ?? said!.answer?.slice(0, 80)} to ${role}`);
+            refused += 1;
+          }
+        });
+      expect(wrong).toEqual([]);
+      expect(refused).toBeGreaterThan(200);
+    },
+    120_000,
+  );
+
+  it("an assistant gets no further than its person", async () => {
+    const said = async (has: Module, tool: string, asked: string) => {
+      let answer: string | null = null;
+      await inOneStep({ call: "" }, async () => {
+        await onlyHas(has);
+        const call = `ai_use('{key:assistant}', '${tool}', '${asked}')`;
+        answer = (await tryAll(null, [fill(call, () => mine)]))[0]!.answer;
+      });
+      return answer;
+    };
+    const day = `{"person": "{users:user_number}", "day": "2026-01-05"}`;
+    const task = `{"task": "{tasks:code}"}`;
+    expect(await said("monitoring", "person_on_day", day)).toMatch(/^{"answer"/);
+    expect(await said("work", "person_on_day", day)).toBe(`{"refused": "forbidden"}`);
+    expect(await said("work", "read_task", task)).toMatch(/^{"answer"/);
+    expect(await said("monitoring", "read_task", task)).toBe(`{"refused": "forbidden"}`);
+  });
 });

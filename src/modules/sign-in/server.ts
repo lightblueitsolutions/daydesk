@@ -97,7 +97,7 @@ export async function arrive(person: Person, going: Going): Promise<never> {
   await signedInHere(person);
   // The page they asked for opens at the address of its module. The first page finds its own way from there.
   const wanted = siteOf(safeNext(going.next)) ?? siteAt(host, jar.get(lastSiteCookie)?.value);
-  const site = me.rights.includes("monitoring.view") ? wanted : "work";
+  const site = !me.modules.work ? "monitor" : me.rights.includes("monitoring.view") ? wanted : "work";
   // Read once by the next page, which shows it as a short message.
   jar.set(arrivedCookie, "yes", {
     maxAge: 60,

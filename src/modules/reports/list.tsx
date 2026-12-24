@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useModules } from "@/modules/me/modules";
 import { useTerms } from "@/modules/words/context";
 import { Icon } from "@/ui/icon";
 import { StatusMark } from "@/ui/marks";
@@ -10,10 +11,11 @@ import { aboutReports, reportAddress, type ReportName } from "./reports";
 
 export function ReportsHead() {
   const { team, location, area, project, task } = useTerms();
+  const { work } = useModules();
   return (
     <PageHead
       title="Standard reports"
-      description={`Filter by person, ${team.one}, ${location.one}, ${area.one}, ${project.one}, ${task.one} and date. Download as Excel or PDF. Over 100,000 rows are emailed when ready. You only see people in your ${team.many} and scope.`}
+      description={`Filter by person, ${team.one}, ${location.one}, ${area.one}${work ? `, ${project.one}, ${task.one}` : ""} and date. Download as Excel or PDF. Over 100,000 rows are emailed when ready. You only see people in your ${team.many} and scope.`}
     />
   );
 }
