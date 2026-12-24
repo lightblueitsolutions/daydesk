@@ -10,7 +10,8 @@ import { captchaSitePort, sitePort } from "./stand-ins";
 // The other tests run without Cloudflare's keys, as preview links do. This copy of the site has both.
 test.use({ baseURL: `http://127.0.0.1:${captchaSitePort}` });
 
-const notSure = "We couldn't check that you aren't a robot. Try again, or use “Sign in another way”.";
+const notSure =
+  "We couldn't check that you aren't a robot. Reload the page and try again, or use “Sign in another way”.";
 const problem = (page: Page) => page.getByRole("alert").filter({ hasText: /\w/ });
 const question = (page: Page) => page.getByRole("button", { name: "Verify you are human" });
 const runs = (page: Page) => page.evaluate(() => (window as unknown as { captchaRuns: number }).captchaRuns);
@@ -70,6 +71,35 @@ test("when Cloudflare asks something, the form waits for the answer", async ({ p
   await question(page).click();
   await expect(page).toHaveURL("/work-my");
 });
+
+test("someone may take their time over the question", async ({ page }) => {
+  const person = await (await newCustomer()).add("employee");
+  await cloudflareBox(page, "asks");
+  await page.clock.install();
+  await signIn(page, person.username);
+  await expect(question(page)).toBeVisible();
+  await page.clock.fastForward(60_000);
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeDisabled();
+  await question(page).click();
+  await expect(page).toHaveURL("/work-my");
+});
+
+for (const does of ["asks", "silent"] as const)
+  test(`the other ways in stay open while the form waits: ${does}`, async ({ page }) => {
+    const person = await (await newCustomer()).add("employee");
+    await cloudflareBox(page, does);
+    const sent: string[] = [];
+    page.on("request", (request) => request.method() === "POST" && sent.push(new URL(request.url()).pathname));
+    await signIn(page, person.username);
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeDisabled();
+    await page.getByRole("link", { name: "Sign in another way" }).click();
+    await expect(page.getByRole("heading", { name: "Sign in another way" })).toBeVisible({ timeout: 3000 });
+    // Coming back finds a form that works, and leaving it sent nothing.
+    await cloudflareBox(page, "passes");
+    await page.getByRole("link", { name: "Back to sign-in" }).click();
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+    expect(sent.filter((path) => path === "/sign-in")).toEqual([]);
+  });
 
 test("a robot that skips the page is refused, and uses up nobody's tries", async ({ browser, baseURL }) => {
   const person = await (await newCustomer()).add("employee");
@@ -161,7 +191,7 @@ test.describe("the console", () => {
     const refused: string[] = [];
     page.on("console", (message) => refused.push(message.text()));
     await fill(page, admin.email);
-    await expect(page.locator("[name=cf-turnstile-response]")).toHaveValue(/^passed/);
+    // Sooner than the check is done.
     await go(page);
     await expect(page.getByRole("heading", { name: "Authenticator code" })).toBeVisible();
     expect(refused).toEqual([]);
@@ -177,13 +207,29 @@ test.describe("the console", () => {
     expect(await rules("/sign-in/authenticator")).not.toContain("cloudflare");
   });
 
+  test("waits for the answer when Cloudflare asks something", async ({ page }) => {
+    const admin = await newProductAdmin();
+    await cloudflareBox(page, "asks");
+    await page.clock.install();
+    await fill(page, admin.email);
+    await go(page);
+    await expect(page.getByRole("button", { name: "Checking…" })).toBeVisible();
+    await page.clock.runFor(30_000);
+    await question(page).click();
+    await expect(page.getByRole("heading", { name: "Authenticator code" })).toBeVisible();
+  });
+
   test("refuses a robot, and doesn't count it as a wrong try", async ({ page }) => {
     const admin = await newProductAdmin();
     await cloudflareBox(page, "blocked");
+    await page.clock.install();
     for (let time = 0; time < 6; time++) {
       await fill(page, admin.email);
       await go(page);
-      await expect(page.getByRole("alert")).toHaveText("Couldn't check that you aren't a robot. Try again.");
+      await page.clock.runFor(10_500);
+      await expect(page.getByRole("alert")).toHaveText(
+        "Couldn't check that you aren't a robot. Reload the page and try again.",
+      );
       await expect(box(page, "Email")).toHaveValue(admin.email);
     }
     await cloudflareBox(page, "passes");

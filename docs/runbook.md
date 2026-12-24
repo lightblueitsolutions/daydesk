@@ -53,7 +53,7 @@ These keys need more than this, so ask Claude first:
 Cloudflare Turnstile checks the sign-in page and the console's sign-in. It is on while Vercel has both of its keys (04-architecture.md section 8).
 
 1. **Cloudflare is down:** nothing to do. DayDesk then lets people sign in without the check, Sentry says so, and the limit on wrong passwords still stands.
-2. **One company's firewall stops Cloudflare:** its people use **Sign in another way**, or its IT opens `challenges.cloudflare.com`.
+2. **One company's firewall stops Cloudflare:** its people use **Sign in another way**, which sends a code by email, or its IT opens `challenges.cloudflare.com`.
 3. **Nobody can sign in, and the page says "We couldn't check that you aren't a robot":** switch the check off. Vercel, project `daydesk`, **Settings**, **Environment Variables**: delete `CLOUDFLARE_TURNSTILE_SECRET_KEY`, then **Deployments**, newest Production one, **⋯**, **Redeploy**. Sentry shows `Cloudflare refuses the sign-in page's check` when the site key is wrong or `daydesk.in` is missing from the widget's hostnames.
 4. **Leave Supabase's own CAPTCHA switch off** (Authentication, Attack Protection). It doesn't check sign-ins that come through DayDesk's server, and it stops sign-in on preview links.
 

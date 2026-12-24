@@ -61,7 +61,7 @@ export async function signIn(visit: Visit) {
   const again = (problem: string) => signInPage(visit, { typed: { email }, problem });
   // Before anything is counted, so that a robot can't lock a Product Admin out.
   if (!(await isPerson(visit.typed["cf-turnstile-response"] ?? "")))
-    return again("Couldn't check that you aren't a robot. Try again.");
+    return again("Couldn't check that you aren't a robot. Reload the page and try again.");
   try {
     // An unknown email is answered sooner. Waiting hides that.
     const longEnough = new Promise((done) => setTimeout(done, 600));

@@ -14,7 +14,9 @@ function keys() {
   const { NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY, CLOUDFLARE_TURNSTILE_SECRET_KEY } = process.env;
   const site = pasted(NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY);
   const secret = pasted(CLOUDFLARE_TURNSTILE_SECRET_KEY);
-  return site && site.length < secret.length ? { site, secret } : undefined;
+  if (!site || !secret) return undefined;
+  if (site.length < secret.length) return { site, secret };
+  Sentry.captureException(new Error("The check for robots is off: its two keys can't be right"));
 }
 
 export const captchaSiteKey = () => keys()?.site;
@@ -30,8 +32,10 @@ const refusals = ["missing-input-response", "invalid-input-response", "timeout-o
 export async function isPerson(token: string): Promise<boolean> {
   const known = keys();
   if (!known) return true;
+  // A robot chooses what it sends, and Cloudflare may stumble over something odd.
+  const response = /^[\w.-]{1,2048}$/.test(token) ? token : "";
   // The visitor's address isn't sent: it can differ, because many phones reach Cloudflare and us by different networks.
-  const body = new URLSearchParams({ secret: known.secret, response: token.length > 2048 ? "" : token });
+  const body = new URLSearchParams({ secret: known.secret, response });
   try {
     // TURNSTILE_ADDRESS is only for the automatic tests, which have a stand-in.
     const address = process.env.TURNSTILE_ADDRESS ?? "https://challenges.cloudflare.com/turnstile/v0/siteverify";

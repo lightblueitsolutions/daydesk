@@ -45,6 +45,12 @@ export function openCaptcha(box: HTMLElement, siteKey: string) {
   let hopeless = false;
   let taken = false;
   let token = "";
+  let end = 0;
+
+  const refused = (why: unknown) => {
+    hopeless = true;
+    Sentry.captureException(new Error(`Cloudflare refuses the sign-in page's check: ${why}`));
+  };
 
   async function start() {
     starting = true;
@@ -52,7 +58,16 @@ export function openCaptcha(box: HTMLElement, siteKey: string) {
     api = await load();
     starting = false;
     if (closed) return;
-    id = api?.render(box, {
+    try {
+      id = api && render(api);
+    } catch (error) {
+      refused(error);
+    }
+    if (!id) hopeless = true;
+  }
+
+  const render = (cloudflare: Turnstile) =>
+    cloudflare.render(box, {
       sitekey: siteKey,
       appearance: "interaction-only",
       size: "flexible",
@@ -61,19 +76,19 @@ export function openCaptcha(box: HTMLElement, siteKey: string) {
       callback: (given: string) => (token = given),
       "expired-callback": () => (token = ""),
       "before-interactive-callback": () => (asking = true),
-      "after-interactive-callback": () => (asking = false),
+      "after-interactive-callback": () => {
+        asking = false;
+        // Cloudflare looks at the answer first.
+        end = Date.now() + patience;
+      },
       "unsupported-callback": () => (hopeless = true),
       "error-callback": (code: string) => {
         // The site key is wrong, or this address isn't on its list. Any other trouble Cloudflare tries again by itself.
-        if (/^(1101|1102|400)/.test(code)) {
-          hopeless = true;
-          Sentry.captureException(new Error(`Cloudflare refuses the sign-in page's check: ${code}`));
-        }
+        if (/^(1101|1102|400)/.test(code)) refused(code);
         return true;
       },
     });
-    if (!id) hopeless = true;
-  }
+
   void start();
 
   /** Starts a new check after a token was used. */
@@ -81,18 +96,23 @@ export function openCaptcha(box: HTMLElement, siteKey: string) {
     if (!taken || !id || closed) return;
     taken = false;
     asking = false;
+    token = "";
     api!.reset(id);
   }
 
   return {
     renew,
-    /** The token, or nothing when none comes. While Cloudflare asks something, this waits for the person. */
+    /**
+     * The token, or an empty one when none comes. While Cloudflare asks something, this waits for the person. Nothing at
+     * all when the page was left meanwhile.
+     */
     async take() {
       renew();
       if (!id && !starting) void start();
-      const end = Date.now() + patience;
+      end = Date.now() + patience;
       while (!token && !hopeless && !closed && (asking || Date.now() < end))
         await new Promise((done) => setTimeout(done, 50));
+      if (closed) return undefined;
       const given = token;
       token = "";
       taken = true;

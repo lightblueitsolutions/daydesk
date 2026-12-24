@@ -41,7 +41,27 @@ document.addEventListener("click", (event) => {
   }
 });
 let sending = false;
-document.addEventListener("submit", (event) => { if (sending) event.preventDefault(); sending = true; });
+document.addEventListener("submit", (event) => {
+  if (sending) return event.preventDefault();
+  sending = true;
+  const form = event.target;
+  const box = form.querySelector(".cf-turnstile");
+  const checked = () => form.querySelector("[name=cf-turnstile-response]")?.value;
+  if (!box || checked()) return;
+  // Cloudflare isn't done yet. While its box shows, it asks something.
+  event.preventDefault();
+  const button = event.submitter;
+  const words = button.textContent;
+  button.textContent = "Checking\u2026";
+  let end = Date.now() + 10000;
+  const look = setInterval(() => {
+    if (box.offsetHeight) end = Date.now() + 10000;
+    if (!checked() && Date.now() < end) return;
+    clearInterval(look);
+    button.textContent = words;
+    form.submit();
+  }, 100);
+});
 addEventListener("pageshow", () => { sending = false; });
 `;
 

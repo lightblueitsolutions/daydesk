@@ -49,11 +49,15 @@ it("asks Cloudflare even without a token, so that a lost Cloudflare can be told 
   expect(called).toHaveBeenCalledOnce();
 });
 
-it("sends no more than Cloudflare's longest token", async () => {
-  const called = refuses("missing-input-response");
-  expect(await isPerson("a".repeat(2049))).toBe(false);
-  expect(new URLSearchParams(called.mock.calls[0]![1].body as URLSearchParams).get("response")).toBe("");
-});
+// Whatever Cloudflare would answer to these, a robot must not find one that lets everyone in.
+it.each(["a".repeat(2049), "\u{1f600}", "a b", "a\0", "\ud800", "<x>"])(
+  "sends only what can be a token",
+  async (token) => {
+    const called = refuses("missing-input-response");
+    expect(await isPerson(token)).toBe(false);
+    expect(new URLSearchParams(called.mock.calls[0]![1].body as URLSearchParams).get("response")).toBe("");
+  },
+);
 
 // Nobody may be locked out because of Cloudflare or a key that was pasted wrong. The limit on wrong passwords stays.
 it.each<[string, () => Response | Promise<Response>]>([
@@ -98,6 +102,17 @@ it.each([
   expect(captchaSiteKey()).toBeUndefined();
   expect(await isPerson("")).toBe(true);
   expect(called).not.toHaveBeenCalled();
+});
+
+it("reports two keys that can't be right, and is silent when one is taken away on purpose", async () => {
+  vi.stubEnv("NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY", secret);
+  vi.stubEnv("CLOUDFLARE_TURNSTILE_SECRET_KEY", siteKey);
+  await isPerson("");
+  expect(captureException).toHaveBeenCalledOnce();
+  expect(String(vi.mocked(captureException).mock.calls[0]![0])).not.toMatch(/0x4/);
+  vi.stubEnv("CLOUDFLARE_TURNSTILE_SECRET_KEY", "");
+  await isPerson("");
+  expect(captureException).toHaveBeenCalledOnce();
 });
 
 it("takes the keys as they were pasted, with spaces or quotes around", async () => {
