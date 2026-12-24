@@ -141,7 +141,7 @@ public sealed class SpoolCopies(TimeProvider time)
     {
         Forget();
         var open = _copies.Where(c => !c.IsOld && !c.IsGiven && !c.IsDropped && time.GetElapsedTime(c.Since) <= wish.Before + Late).ToList();
-        var possible = open.Where(c => (wish.Bytes > 0 && c.Bytes.Length == wish.Bytes) || IsOfSize(c.Bytes, wish.Bytes) || (DocumentOf(c.Bytes) is not null && c.Bytes.Length % AheadOfTime == 0 && wish.Bytes > 0 && wish.Bytes < c.Bytes.Length)).ToList();
+        var possible = open.Where(c => (wish.Bytes > 0 && c.Bytes.Length == wish.Bytes) || IsOfSize(c.Bytes, wish.Bytes) || (HasPage(c.Bytes) && c.Bytes.Length % AheadOfTime == 0 && wish.Bytes > 0 && wish.Bytes < c.Bytes.Length)).ToList();
 
         // Two with the same name and size: the older one belongs to the job that is asked for first. Without a name
         // nobody can say which it is.
@@ -190,6 +190,9 @@ public sealed class SpoolCopies(TimeProvider time)
         var end = text.IndexOf('\0');
         return end > 0 ? new string(text[..end]) : null;
     }
+
+    /// <summary>Windows writes the names before the pages, so a file with a name can be one that has only begun.</summary>
+    private static bool HasPage(ReadOnlySpan<byte> file) => DocumentOf(file) is not null && SpoolFile.Of(file).Pages.Count > 0;
 
     /// <summary>Windows makes a file longer ahead of time, with zeros. The very end of a file may be zeros of its own.</summary>
     private static bool IsOfSize(ReadOnlySpan<byte> file, long size)

@@ -50,6 +50,7 @@ public sealed class PrintJobTests : IDisposable
 
         var told = new ConcurrentQueue<PrintNews>();
         var problems = new ConcurrentQueue<string>();
+        var asked = new ConcurrentQueue<string?>();
         using var spool = new SpoolKeeper(isAlone: () => false);
         using var printing = new Printing(() => "Notepad", report =>
         {
@@ -66,10 +67,15 @@ public sealed class PrintJobTests : IDisposable
             return Task.CompletedTask;
         }, async wish =>
         {
+            asked.Enqueue(wish.Document);
             var file = await spool.FindAsync(Me, wish);
             if (file is null)
             {
                 problems.Enqueue($"no copy of {wish.Document}, {wish.Bytes} bytes, {wish.Before.TotalMilliseconds:0} ms");
+            }
+            else if (SpoolFile.Of(file).Pages.Count == 0)
+            {
+                problems.Enqueue($"no page in the copy of {wish.Document}, {file.Length} of {wish.Bytes} bytes, {wish.Before.TotalMilliseconds:0} ms");
             }
 
             return file;
@@ -100,7 +106,7 @@ public sealed class PrintJobTests : IDisposable
         var twice = told.GroupBy(t => t.Document).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
         Assert.True(
             missing.Count + bare.Count + twice.Count == 0,
-            $"Of {all}, missing {missing.Count}: {string.Join(", ", missing)}. Without a page {bare.Count}: {string.Join(", ", bare)}. Twice: {string.Join(", ", twice)}. {string.Join(" | ", problems.Distinct())} {spool.Problem} Copies left: {string.Join("; ", spool.Describe())}");
+            $"Of {all}, missing {missing.Count}: {string.Join(", ", missing)}. Without a page {bare.Count}: {string.Join(", ", bare)}. Twice: {string.Join(", ", twice)}. Never asked for: {string.Join(", ", bare.Except(asked))}. {string.Join(" | ", problems.Distinct())} {spool.Problem} Copies left: {string.Join("; ", spool.Describe())}");
 
         // Each job has one copy, and all were asked for.
         Assert.True(spool.Describe().All(c => c.Contains(" given", StringComparison.Ordinal)), string.Join("; ", spool.Describe()));

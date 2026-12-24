@@ -137,6 +137,17 @@ public sealed class SpoolCopiesTests
         Assert.Null(Find("Report", said));
     }
 
+    /// <summary>Windows writes the names first. The size that it tells then can be smaller than the room, so it proves nothing.</summary>
+    [Fact]
+    public void A_file_is_given_only_once_its_page_is_there()
+    {
+        byte[] begun = [.. Named("Receipt 1", 500)[..60], .. Enumerable.Repeat((byte)8, 65_476)];
+        See(One, begun);
+        Assert.Null(Find("Receipt 1", 64_692));
+        See(One, Named("Receipt 1", 500));
+        Assert.Equal(Named("Receipt 1", 500), Find("Receipt 1", 64_692));
+    }
+
     [Fact]
     public void With_a_wrong_size_nothing_is_given_when_two_files_have_the_name()
     {
@@ -294,7 +305,7 @@ public sealed class SpoolCopiesTests
     private byte[]? Find(string? document, long size, TimeSpan before = default) =>
         _copies.Find(new SpoolWish(Guid.NewGuid(), document, size, before));
 
-    /// <summary>As Windows begins a file of pictures: a kind, the size of the beginning, and where the names are.</summary>
+    /// <summary>A file of pictures: a kind, the size of the beginning, where the names are, and then one page that fills it.</summary>
     private static byte[] Named(string document, int length, byte fill = 7)
     {
         var name = Encoding.Unicode.GetBytes(document + "\0");
@@ -305,6 +316,11 @@ public sealed class SpoolCopiesTests
         BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(8), 16);
         BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(12), 0);
         name.CopyTo(file, 16);
+        var page = file.AsSpan(16 + name.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(page, 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(page[4..], (uint)(page.Length - 8));
+        BinaryPrimitives.WriteUInt32LittleEndian(page[8..], 1);
+        " EMF"u8.CopyTo(page[48..]);
         return file;
     }
 
