@@ -173,7 +173,13 @@ try {
             $gone = -not (Get-Routes)
             if ($closed -eq 'Open') { Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'kit\.ps1" -Folder "[^"]*"\s+-Trial' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force } }
             else { $ends = @($closed -split ' and ' | ForEach-Object { (Get-Part $_).ProcessId } | Sort-Object); Stop-Process -Id $ends -Force }
-            if ($closed -ne 'Net and NetCare') {
+            if ($closed -eq 'Net and NetCare') {
+                # GitHub gives a machine up that stays without internet. The tests don't know that it is back.
+                $gone = -not (Get-Routes)
+                foreach ($route in Import-Clixml "$netFolder\routes.xml") { New-NetRoute -PolicyStore ActiveStore -DestinationPrefix $route.DestinationPrefix -InterfaceIndex $route.InterfaceIndex -NextHop $route.NextHop -RouteMetric $route.RouteMetric | Out-Null }
+                $checks['without both the internet stays off'] = $gone
+            }
+            else {
                 $facts["back after $closed"] = Wait-For { (Get-Routes) -eq $routes } 60
                 $checks["the internet comes back when $closed is closed"] = $null -ne $off -and $gone -and $null -ne $facts["back after $closed"] -and $facts["back after $closed"] -lt 30
             }
@@ -182,7 +188,6 @@ try {
             if ($closed -like 'Net*') { $checks["it isn't called tested when $closed is closed"] = "$($facts["said by $closed"])" -match 'No internet - NOT passed' }
             if ($closed -eq 'Net and NetCare') {
                 $checks['it says when the internet is still off'] = "$($facts["said by $closed"])" -match 'Restart the PC' -and "$($facts["said by $closed"])" -notmatch 'is put back'
-                foreach ($route in Import-Clixml "$netFolder\routes.xml") { New-NetRoute -PolicyStore ActiveStore -DestinationPrefix $route.DestinationPrefix -InterfaceIndex $route.InterfaceIndex -NextHop $route.NextHop -RouteMetric $route.RouteMetric | Out-Null }
                 Remove-Item $netFolder -Recurse -Force
             }
             $facts["left by $closed"] = Test-Left
@@ -194,10 +199,14 @@ try {
         # From start to end. What someone does on the website in between is done here when it waits for it.
         $begun = (Get-Date).ToUniversalTime()
         Start-Kit
-        # While the internet is off, what stands for the website is off too.
-        Wait-For { (Get-Content "$folder\net-state.txt" -ErrorAction SilentlyContinue) -eq 'off' -or (Test-Finished) } 2700 | Out-Null
+        # GitHub gives a machine up that is without internet for some minutes, so here it is off for 45 seconds only. What
+        # stands for the website is off from the key count on, and DayDesk is without it for as long as it needs to notice.
+        $here = { (Test-Path "$folder\waiting.txt") -or (Test-Finished) }
+        Wait-For { (Test-Path "$folder\keys.txt") -or (& $here) } 2100 | Out-Null
         Stop-Process -Id $server.Id
-        Wait-For { (Get-Content "$folder\net-state.txt" -ErrorAction SilentlyContinue) -ne 'off' } 300 | Out-Null
+        Wait-For { (Get-Content "$folder\net-state.txt" -ErrorAction SilentlyContinue) -eq 'off' -or (& $here) } 420 | Out-Null
+        Save-Screen 'at-the-cut.png'
+        Wait-For { (Get-Content "$folder\net-state.txt" -ErrorAction SilentlyContinue) -ne 'off' } 120 | Out-Null
         Start-StandIn $StandIn $answers -KeepLog
         $facts.waitsAfter = Wait-For { (Test-Path "$folder\waiting.txt") -or (Test-Finished) } 900
         Save-Screen 'waits.png'

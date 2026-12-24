@@ -700,7 +700,7 @@ try {
     Step 'No internet' "the internet is off for $(if ($Trial) { 'a moment' } else { '17 minutes' }), and work goes on." {
         if (-not $mayCut) { throw 'Not done, because Windows was not allowed to switch the internet off.' }
         if (-not (Test-Internet)) { throw 'Not done, because there was no internet before it.' }
-        ($long, $siteAfter) = if ($Trial) { 150, 85 } else { 1020, 240 }
+        ($long, $siteAfter) = if ($Trial) { 45, 12 } else { 1020, 240 }
         Set-Content $netAsk "$long"
         $off = Get-Date
         if (-not (Wait-For { (Get-NetState) -eq 'off' } 30)) { throw 'The internet could not be switched off.' }
@@ -797,8 +797,11 @@ finally {
     $sync.now = "DayDesk PC tests finished. $(if ($left) { $left -join ' ' } else { 'What they changed on this PC is put back.' })" + ' These lines are also on the Desktop, in "DayDesk PC test results".'
     $sync.done = $true
     # The window stays, so that a screenshot of DayDesk has it too.
-    while (-not $sync.closed -and (Test-Runs $Main)) { Start-Sleep -Milliseconds 300 }
+    # Without the black window it goes too, unless something is left that someone must read.
+    while (-not $sync.closed -and ($left -or (Test-Runs $Main))) { Start-Sleep -Milliseconds 300 }
     [Pc]::SetThreadExecutionState([uint32]'0x80000000') | Out-Null
     # When the black window was closed, nobody else is there to take this folder away.
     if (-not $Trial -and -not (Test-Runs $Main) -and -not $left) { Get-ChildItem $Folder | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue }
+    # The small window has a thread of its own, which would hold this program open.
+    [Environment]::Exit(0)
 }

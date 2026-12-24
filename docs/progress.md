@@ -79,8 +79,13 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 | 24 December 2026 | 0.1.5 | A rule that warns: its window showed after the minute that the rule gives, with one alert. "This is for work" is still to be tried. |
 | 24 December 2026 | 0.1.5 | The question after a pause: asked when the person was back, and the answer is on the site under the right person. The minutes are idle from the start of the pause. |
 | 24 December 2026 | 0.1.5 | Private time of 13 minutes: no app, key, click, screenshot or failed sign-in was captured in it, a live view was refused, and it went on past the limit, with one alert. |
+| 24 December 2026 | 0.1.10 | Installed over 0.1.5: the same PC. In Private time, Close hides the window and Private time stays on; End private time ends it at once. |
+| 24 December 2026 | 0.1.10 | Failed sign-ins: three wrong PINs gave three records and one alert. Nearly five hours with Chrome in use gave none that was false. A wrong password is still to be tried. |
+| 24 December 2026 | 0.1.10 | A dispute sent from the window of an alert on the PC: it is on the site under the right person, and the alert says that it is disputed. |
 
 ## Still to be tested on a real PC
+
+`windows/kit/DayDesk-PC-tests.cmd` does several of these on a Windows 10 PC by itself: the reminder in Private time, a word on the screen, a blocked site, a warning, the question after a pause, a print to PDF, 1,000 keys, 17 minutes without internet, and Quiet mode. It is tried on GitHub's machine whenever it changes. What only the website can tell is looked up there afterwards.
 
 - M1: after Cancel key, that PC stops recording within a minute, and DayDesk is uninstalled there without a code.
 - M1: a stop on that PC appears on One PC, with one alert.
