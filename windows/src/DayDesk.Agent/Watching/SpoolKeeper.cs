@@ -268,7 +268,7 @@ internal sealed partial class SpoolKeeper : IDisposable
 
             lock (_gate)
             {
-                _folder = new SpoolFolder(folder, _copies);
+                _folder = new SpoolFolder(folder, _copies, IsSameFile);
                 _folder.Look();
                 _copies.MarkOld();
                 _watchedFor = turn;
@@ -347,7 +347,7 @@ internal sealed partial class SpoolKeeper : IDisposable
             {
                 var path = Path.Combine(folder.FullName, "FP00000.SPL");
                 var copies = new SpoolCopies(TimeProvider.System);
-                using var files = new SpoolFolder(folder.FullName, copies);
+                using var files = new SpoolFolder(folder.FullName, copies, IsSameFile);
                 byte[] file = [0, 0, 1, 0, 20, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, (byte)'a', 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0];
                 foreach (var bytes in new[] { [], [.. file, .. new byte[65_536 - file.Length]], file })
                 {
@@ -474,12 +474,13 @@ internal sealed partial class SpoolKeeper : IDisposable
                 {
                     _ = isBusy ? TimeBeginPeriod(1) : TimeEndPeriod(1);
                     isQuick = isBusy;
-                    if (!isBusy)
+                }
+
+                if (!isBusy)
+                {
+                    lock (_gate)
                     {
-                        lock (_gate)
-                        {
-                            _folder?.Dispose();
-                        }
+                        _folder?.Dispose();
                     }
                 }
 
@@ -519,8 +520,17 @@ internal sealed partial class SpoolKeeper : IDisposable
     private long? LookNow()
     {
         _folder!.Look(isLast: true);
+        if (HeardAgo() >= QuietFor)
+        {
+            _folder.Dispose();
+        }
+
         return Stopwatch.GetTimestamp();
     }
+
+    private static bool IsSameFile(SafeFileHandle one, SafeFileHandle other) =>
+        GetFileInformationByHandle(one, out var first) && GetFileInformationByHandle(other, out var second)
+        && (first.Volume, first.IndexHigh, first.IndexLow) == (second.Volume, second.IndexHigh, second.IndexLow);
 
     /// <summary>What Windows has to say of the jobs since the last time. It keeps that until it is asked.</summary>
     private void TakeJobs()
@@ -604,6 +614,26 @@ internal sealed partial class SpoolKeeper : IDisposable
     {
         public Signal(nint handle) => SafeWaitHandle = new SafeWaitHandle(handle, ownsHandle: false);
     }
+
+    /// <summary>What Windows knows of an open file, BY_HANDLE_FILE_INFORMATION.</summary>
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct FileFacts
+    {
+        public uint Attributes;
+        public long MadeAt;
+        public long ReadAt;
+        public long WrittenAt;
+        public uint Volume;
+        public uint SizeHigh;
+        public uint SizeLow;
+        public uint Links;
+        public uint IndexHigh;
+        public uint IndexLow;
+    }
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetFileInformationByHandle(SafeFileHandle file, out FileFacts facts);
 
     [LibraryImport("winspool.drv", EntryPoint = "OpenPrinterW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

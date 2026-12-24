@@ -7,7 +7,9 @@ namespace DayDesk.Agent.Core;
 /// too soon for a busy PC to look once more. So a file that isn't cut yet is kept open: what is open can still be read after
 /// it was deleted. Whoever writes, cuts or deletes it isn't in the way, and neither is this. For one caller at a time.
 /// </summary>
-public sealed class SpoolFolder(string folder, SpoolCopies copies) : IDisposable
+/// <param name="isSameFile">Whether two that were opened are one file. Its name and time don't say it: Windows gives a new file
+/// the time of one that had its name just before.</param>
+public sealed class SpoolFolder(string folder, SpoolCopies copies, Func<SafeFileHandle, SafeFileHandle, bool> isSameFile) : IDisposable
 {
     /// <summary>A longer one is told without its pages: this PC may have 4 GB of memory in all.</summary>
     private const int LongestFile = 150_000_000;
@@ -36,7 +38,7 @@ public sealed class SpoolFolder(string folder, SpoolCopies copies) : IDisposable
                 try
                 {
                     var madeAt = File.GetCreationTimeUtc(file);
-                    if (_open.TryGetValue(path, out var before) && before.MadeAt != madeAt)
+                    if (_open.TryGetValue(path, out var before) && !isSameFile(before.File, file))
                     {
                         // Another file by now, of the same name.
                         Finish(path);
@@ -65,6 +67,7 @@ public sealed class SpoolFolder(string folder, SpoolCopies copies) : IDisposable
             {
                 // It went away just now, or nobody may read it.
                 Finish(path);
+                copies.CantRead(path);
             }
         }
     }

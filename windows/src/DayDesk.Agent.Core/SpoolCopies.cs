@@ -140,6 +140,9 @@ public sealed class SpoolCopies(TimeProvider time)
         Forget();
     }
 
+    /// <summary>There is a file, and what is in it isn't known. If that is so when what is there becomes old, it is old too.</summary>
+    public void CantRead(string path) => _empty.Add(path);
+
     /// <summary>What is there now is from before: from Private time, or from someone else.</summary>
     public void MarkOld()
     {

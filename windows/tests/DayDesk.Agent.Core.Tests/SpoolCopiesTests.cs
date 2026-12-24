@@ -405,7 +405,7 @@ public sealed class SpoolCopiesTests
     {
         var came = Now;
         See(One, isCut ? Named("Receipt", 1916, 1) : Uncut(Named("Receipt", 1916, 1)), came);
-        _time.Advance(TimeSpan.FromMilliseconds(60));
+        _time.Advance(TimeSpan.FromMilliseconds(300));
         var next = Now;
         See(One, Uncut(Named("Receipt", 1916, 2)), came);
         See(One, Named("Receipt", 1916, 2), came);
@@ -463,6 +463,32 @@ public sealed class SpoolCopiesTests
         Assert.Equal(Named("Receipt", 1916, 2), _copies.Find(new SpoolWish(Guid.NewGuid(), "Receipt", 0, TimeSpan.Zero), second));
         Assert.Equal(Named("Receipt", 1916, 1), _copies.Find(new SpoolWish(Guid.NewGuid(), "Receipt", 0, TimeSpan.Zero), first));
         Assert.Null(_copies.Find(new SpoolWish(Guid.NewGuid(), "Receipt", 0, TimeSpan.Zero), first));
+    }
+
+    /// <summary>In a file that is used again a page can be seen late, when the next job of its name has come.</summary>
+    [Theory]
+    [InlineData(45)]
+    [InlineData(80)]
+    public void A_job_never_gets_the_page_of_the_one_before_that_was_seen_late(int late)
+    {
+        var made = Now;
+        See(One, Named("Other", 1916), made);
+        See(One, [], made);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        var (first, second) = (Now, Now.AddMilliseconds(60));
+        _time.Advance(TimeSpan.FromMilliseconds(late));
+        See(One, Named("Receipt", 1916, 1), made);
+        Assert.Null(_copies.Find(new SpoolWish(Guid.NewGuid(), "Receipt", 1916, TimeSpan.Zero), new JobTime(second, first)));
+    }
+
+    /// <summary>It was there before the turn began, and nobody could look into it then.</summary>
+    [Fact]
+    public void A_file_that_couldnt_be_read_when_all_became_old_is_old()
+    {
+        _copies.CantRead(One);
+        _copies.MarkOld();
+        See(One, Named("Receipt", 1916));
+        Assert.Null(Find("Receipt", 1916));
     }
 
     [Fact]

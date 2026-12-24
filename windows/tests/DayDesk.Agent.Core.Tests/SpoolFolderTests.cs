@@ -12,8 +12,9 @@ public sealed class SpoolFolderTests : IDisposable
     private readonly string _folder = Directory.CreateTempSubdirectory("daydesk-test-").FullName;
     private readonly SpoolCopies _copies = new(new FakeTimeProvider());
     private readonly SpoolFolder _files;
+    private bool _isSameFile = true;
 
-    public SpoolFolderTests() => _files = new SpoolFolder(_folder, _copies);
+    public SpoolFolderTests() => _files = new SpoolFolder(_folder, _copies, (_, _) => _isSameFile);
 
     public void Dispose()
     {
@@ -41,10 +42,8 @@ public sealed class SpoolFolderTests : IDisposable
         _files.Look();
         Write("FP00001.SPL", Receipt(1));
         File.Delete(PathOf("FP00001.SPL"));
-
-        // Until the clock of the disk has moved.
-        Thread.Sleep(50);
         Write("FP00001.SPL", Receipt(2));
+        _isSameFile = false;
         _files.Look();
         Assert.Equal(Receipt(1), Find());
         Assert.Equal(Receipt(2), Find());

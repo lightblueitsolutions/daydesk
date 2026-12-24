@@ -14,8 +14,11 @@ public sealed record JobTime(DateTime SentAt, DateTime? PreviousAt = null, DateT
     /// <summary>Two that come within this time can't be told apart by it.</summary>
     private static readonly TimeSpan TooClose = TimeSpan.FromMilliseconds(50);
 
-    /// <summary>In a file that Windows uses again something is seen only once it is written.</summary>
+    /// <summary>In a file that Windows uses again something is seen only once it is written, and that can be late.</summary>
     private static readonly TimeSpan WrittenLater = TimeSpan.FromSeconds(3);
+
+    /// <summary>What is seen in a file that is used again so soon after a job can still be that job's.</summary>
+    private static readonly TimeSpan SeenLate = TimeSpan.FromMilliseconds(250);
 
     /// <param name="others">When the other jobs of the same name came.</param>
     /// <returns>Null when another one came at the same moment.</returns>
@@ -33,5 +36,7 @@ public sealed record JobTime(DateTime SentAt, DateTime? PreviousAt = null, DateT
     /// <param name="beganAt">When the file was made, or when something was seen again in a file that is used again.</param>
     /// <param name="changedAt">When what is in it was seen first.</param>
     public bool Has(DateTime beganAt, bool isUsedAgain, DateTime changedAt) =>
-        !IsBefore(beganAt) && !(beganAt <= PreviousAt) && beganAt <= SentAt + (isUsedAgain ? WrittenLater : SameMoment) && !(changedAt >= NextAt - SameMoment);
+        !(changedAt >= NextAt - SameMoment) && (isUsedAgain
+            ? beganAt >= SentAt - SameMoment && beganAt <= SentAt + WrittenLater && !(beganAt <= PreviousAt + SeenLate)
+            : !IsBefore(beganAt) && beganAt <= SentAt + SameMoment && !(beganAt <= PreviousAt + SameMoment));
 }
