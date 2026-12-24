@@ -354,7 +354,7 @@ internal sealed partial class SpoolKeeper : IDisposable
                     };
                 }
 
-                if (info.Bytes > 0)
+                if (info.Bytes > 0 && info.IsSpooling == false)
                 {
                     seen.Sizes.Add(info.Bytes);
                 }
@@ -406,7 +406,7 @@ internal sealed partial class SpoolKeeper : IDisposable
 
         public PrintQueue.JobInfo Info { get; set; } = info;
 
-        /// <summary>What Windows said of its size, if anything. It says another one once it is printed.</summary>
+        /// <summary>What Windows said of its size once it had all of it, if anything. It says another one once it is printed.</summary>
         public HashSet<long> Sizes { get; } = [];
 
         public bool IsGiven { get; set; }
