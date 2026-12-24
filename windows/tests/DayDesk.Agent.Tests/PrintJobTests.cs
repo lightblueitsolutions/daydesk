@@ -51,7 +51,7 @@ public sealed class PrintJobTests : IDisposable
         var told = new ConcurrentQueue<PrintNews>();
         var problems = new ConcurrentQueue<string>();
         var asked = new ConcurrentQueue<string?>();
-        using var spool = new SpoolKeeper(isAlone: () => false);
+        using var spool = new SpoolKeeper(isAlone: () => Environment.GetEnvironmentVariable("LOOK_ALONE") == "1");
         using var printing = new Printing(() => "Notepad", report =>
         {
             if (report.Print is { } print)
@@ -111,6 +111,42 @@ public sealed class PrintJobTests : IDisposable
         // Each job has one copy, and all were asked for.
         Assert.True(spool.Describe().All(c => c.Contains(" given", StringComparison.Ordinal)), string.Join("; ", spool.Describe()));
         Assert.All(told, t => Assert.Equal((Quick, 1, 1, "Notepad"), (t.Printer, t.Pages, t.Copies, t.App)));
+    }
+
+    /// <summary>Many programs give all their jobs the same name. Each page here has one more line than the one before it.</summary>
+    [Fact]
+    public async Task Jobs_of_one_name_never_get_each_others_page()
+    {
+        const int all = 40;
+        var given = new ConcurrentDictionary<Guid, (long Began, int Length)>();
+        using var spool = new SpoolKeeper(isAlone: () => true);
+        using var printing = new Printing(() => "Notepad", _ => Task.CompletedTask, async wish =>
+        {
+            var began = Stopwatch.GetTimestamp() - (long)(wish.Before.TotalSeconds * Stopwatch.Frequency);
+            var file = await spool.FindAsync(Me, wish);
+            var page = file is null ? 0 : SpoolFile.Of(file).Pages.Select(p => p.End.Value - p.Start.Value).FirstOrDefault();
+            given[wish.Job] = (began, page);
+            return file;
+        });
+        (printing.IsOn, spool.For) = (true, Me);
+        await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        for (var number = 1; number <= all; number++)
+        {
+            Print("Receipt", lines: number);
+            await Task.Delay(number % 4 * 150, TestContext.Current.CancellationToken);
+        }
+
+        var watch = Stopwatch.StartNew();
+        while (given.Count < all && watch.Elapsed < TimeSpan.FromSeconds(60))
+        {
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        }
+
+        var lengths = given.Values.OrderBy(g => g.Began).Select(g => g.Length).ToList();
+        Assert.Equal(all, lengths.Count);
+        var there = lengths.Where(l => l > 0).ToList();
+        Assert.True(there.Zip(there.Skip(1)).All(two => two.First < two.Second), string.Join(", ", lengths));
+        Assert.True(there.Count >= all * 9 / 10, string.Join(", ", lengths));
     }
 
     /// <summary>The spool is shared by all who use the PC, and a helper runs with the rights of its person.</summary>
@@ -185,7 +221,7 @@ public sealed class PrintJobTests : IDisposable
             $"Told: {told.Count}, with a page {told.Count(t => t.PageImages)}. {string.Join(" | ", problems.Distinct())} {spool.Problem} Asked: {string.Join("; ", asked)}. Copies left: {string.Join("; ", spool.Describe())}");
     }
 
-    private static void Print(string name, string printer = Quick, string? file = null)
+    private static void Print(string name, string printer = Quick, string? file = null, int lines = 1)
     {
         using var job = new PrintDocument { DocumentName = name, PrintController = new StandardPrintController() };
         job.PrinterSettings.PrinterName = printer;
@@ -197,7 +233,10 @@ public sealed class PrintJobTests : IDisposable
         job.PrintPage += (_, page) =>
         {
             using var font = new Font("Arial", 14);
-            page.Graphics!.DrawString(name, font, Brushes.Black, 60, 60);
+            for (var line = 0; line < lines; line++)
+            {
+                page.Graphics!.DrawString(name, font, Brushes.Black, 60, 60 + (line * 20));
+            }
         };
         job.Print();
     }

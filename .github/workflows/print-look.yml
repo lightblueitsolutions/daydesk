@@ -15,22 +15,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        keeper: [one, two]
+        keeper: [strict, alone]
         os: [windows-2025]
         n: [1, 2, 3]
-        include: [{ keeper: one, os: windows-2022, n: 1 }, { keeper: two, os: windows-2022, n: 1 }]
+        include: [{ keeper: strict, os: windows-2022, n: 1 }, { keeper: alone, os: windows-2022, n: 1 }]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
         with: { global-json-file: windows/global.json }
       - shell: pwsh
         run: |
-          if ('${{ matrix.keeper }}' -eq 'one') { git fetch --depth 1 origin main; git checkout FETCH_HEAD -- windows/src/DayDesk.Agent/Watching/SpoolKeeper.cs }
+          if ('${{ matrix.keeper }}' -eq 'alone') { $env:LOOK_ALONE = '1' }
           cd windows
           dotnet build tests/DayDesk.Agent.Tests
           foreach ($i in 1..3) {
-            $said = dotnet test --project tests/DayDesk.Agent.Tests --no-build --filter-method "*Every_small_job*" 2>&1 | Out-String
-            foreach ($m in [regex]::Matches($said, 'Of \d+, missing[^\n]*?Copies left|(?m)^\s*Assert[^\n]*|error[^\n]*')) { "LOOK run $i $($m.Value)" }
+            $said = dotnet test --project tests/DayDesk.Agent.Tests --no-build --filter-method "*Every_small_job*" --filter-method "*Jobs_of_one_name*" 2>&1 | Out-String
+            foreach ($m in [regex]::Matches($said, 'Of \d+, missing[^\n]*?Copies left|(?m)^\s*(\d+, ){8}[^\n]*|(?m)^\s*Assert[^\n]*|error[^\n]*')) { "LOOK run $i $($m.Value)" }
             foreach ($m in [regex]::Matches($said, 'FP\d+\.SPL [^;\n]*|total: \d+|failed: \d+|succeeded: \d+|duration: [^\n]*')) { "LOOK run $i   $($m.Value)" }
           }
           exit 0

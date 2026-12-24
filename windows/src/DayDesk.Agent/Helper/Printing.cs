@@ -337,7 +337,7 @@ internal sealed class Printing : IDisposable
 
         public int Pages { get; private set; }
 
-        /// <summary>The size that Windows gives, once it has all of it.</summary>
+        /// <summary>The size that Windows said last. While the job comes in it can be more than the size.</summary>
         public long Bytes { get; private set; }
 
         /// <summary>What Windows kept of it, when the service has a copy.</summary>
@@ -354,7 +354,7 @@ internal sealed class Printing : IDisposable
         {
             Document = info.Document ?? Document;
             Pages = Math.Max(Pages, info.Pages);
-            Bytes = Math.Max(Bytes, info.Bytes);
+            Bytes = info.Bytes > 0 ? info.Bytes : Bytes;
             Copies = Math.Max(Copies, info.Copies);
             IsColour |= info.IsColour;
             IsWhole = info.IsSpooling is { } isSpooling ? !isSpooling : IsWhole;

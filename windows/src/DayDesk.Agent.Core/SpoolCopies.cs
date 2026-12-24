@@ -39,12 +39,17 @@ public sealed class SpoolCopies(TimeProvider time)
 
     private readonly List<Copy> _copies = [];
 
+    /// <summary>Files in which nothing stands yet, and those of them that were so when what was there became old.</summary>
+    private readonly HashSet<string> _empty = [];
+    private readonly HashSet<string> _emptyBefore = [];
+
     /// <summary>Whether to read this file now, by its length.</summary>
     /// <param name="isLast">Someone waits for it: what is there now is wanted, also when it could grow.</param>
     public bool Wants(string path, long length, bool isLast = false)
     {
         if (length <= 0)
         {
+            _empty.Add(path);
             Close(path);
             return false;
         }
@@ -81,6 +86,7 @@ public sealed class SpoolCopies(TimeProvider time)
     {
         if (bytes.Length == 0)
         {
+            _empty.Add(path);
             Close(path);
             return;
         }
@@ -88,8 +94,11 @@ public sealed class SpoolCopies(TimeProvider time)
         if (!bytes.AsSpan().ContainsAnyExcept((byte)0))
         {
             // Windows made room for a job and has written nothing yet.
+            _empty.Add(path);
             return;
         }
+
+        _empty.Remove(path);
 
         if (Open(path) is { } copy)
         {
@@ -110,7 +119,7 @@ public sealed class SpoolCopies(TimeProvider time)
             copy.IsOver = true;
         }
 
-        _copies.Add(new Copy(path, bytes, time.GetTimestamp()) { LastLength = bytes.Length });
+        _copies.Add(new Copy(path, bytes, time.GetTimestamp()) { LastLength = bytes.Length, IsOld = _emptyBefore.Remove(path) });
         Forget();
     }
 
@@ -121,6 +130,8 @@ public sealed class SpoolCopies(TimeProvider time)
         {
             copy.IsOld = true;
         }
+
+        _emptyBefore.UnionWith(_empty);
     }
 
     /// <summary>Files that aren't there any more. Their copies stay for the jobs that ask later.</summary>
@@ -131,23 +142,32 @@ public sealed class SpoolCopies(TimeProvider time)
             copy.IsOver = true;
         }
 
+        _empty.IntersectWith(paths);
+        _emptyBefore.IntersectWith(paths);
         Forget();
     }
 
-    public void Clear() => _copies.Clear();
+    public void Clear()
+    {
+        _copies.Clear();
+        _empty.Clear();
+        _emptyBefore.Clear();
+    }
 
     /// <summary>The copy of that job. Null when there is none, or when it could be another job's.</summary>
-    public byte[]? Find(SpoolWish wish)
+    /// <param name="isOnlyOne">Whether Windows lists no other job that could be meant by this name. Then a wrong size is no hindrance.</param>
+    public byte[]? Find(SpoolWish wish, bool isOnlyOne = false)
     {
         Forget();
-        var open = _copies.Where(c => !c.IsOld && !c.IsGiven && !c.IsDropped && time.GetElapsedTime(c.Since) <= wish.Before + Late).ToList();
-        var possible = open.Where(c => (wish.Bytes > 0 && c.Bytes.Length == wish.Bytes) || IsOfSize(c.Bytes, wish.Bytes) || (HasPage(c.Bytes) && c.Bytes.Length % AheadOfTime == 0 && wish.Bytes > 0 && wish.Bytes < c.Bytes.Length)).ToList();
+        var open = _copies.Where(c => !c.IsOld && !c.IsGiven && !c.IsDropped && !HasOnlyBegun(c.Bytes) && time.GetElapsedTime(c.Since) <= wish.Before + Late).ToList();
+        var possible = open.Where(c => (wish.Bytes > 0 && c.Bytes.Length == wish.Bytes) || IsOfSize(c.Bytes, wish.Bytes) || (DocumentOf(c.Bytes) is not null && c.Bytes.Length % AheadOfTime == 0 && wish.Bytes > 0 && wish.Bytes < c.Bytes.Length)).ToList();
 
         // Two with the same name and size: the older one belongs to the job that is asked for first. Without a name
         // nobody can say which it is.
         var unnamed = possible.Where(c => DocumentOf(c.Bytes) is null).ToList();
         var named = possible.Where(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document).ToList();
-        var found = named.Find(c => c.Bytes.Length == wish.Bytes) ?? named.FirstOrDefault() ?? (unnamed.Count == 1 ? unnamed[0] : null) ?? OnlyOneOfName(open, wish);
+        var found = named.Find(c => c.Bytes.Length == wish.Bytes) ?? named.FirstOrDefault() ?? (unnamed.Count == 1 ? unnamed[0] : null)
+            ?? (isOnlyOne ? OnlyOneOfName(open, wish) : null);
         if (found is null)
         {
             return null;
@@ -158,13 +178,19 @@ public sealed class SpoolCopies(TimeProvider time)
     }
 
     /// <summary>
-    /// While a job comes in, Windows says more than its size, or nothing. A job that is printed at once may never get the
-    /// right number. Its name is enough when one file has it and Windows has cut that to its length, so that it is whole.
+    /// While a job comes in, Windows says none of its size, or up to the room that it made for it. A job that is printed at
+    /// once may never get the right number. Its file was cut to its length then.
     /// </summary>
     private static Copy? OnlyOneOfName(List<Copy> open, SpoolWish wish)
     {
         var named = open.Where(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document).ToList();
-        return named is [var one] && one.Bytes.Length % AheadOfTime != 0 && (wish.Bytes == 0 || wish.Bytes > one.Bytes.Length) ? one : null;
+        if (named is not [var one] || one.Bytes.Length % AheadOfTime == 0 || !HasPage(one.Bytes))
+        {
+            return null;
+        }
+
+        var room = ((one.Bytes.Length / AheadOfTime) + 1L) * AheadOfTime;
+        return wish.Bytes == 0 || (wish.Bytes > one.Bytes.Length && wish.Bytes <= room) ? one : null;
     }
 
     /// <summary>What there is, for the program's own tests.</summary>
@@ -192,7 +218,9 @@ public sealed class SpoolCopies(TimeProvider time)
     }
 
     /// <summary>Windows writes the names before the pages, so a file with a name can be one that has only begun.</summary>
-    private static bool HasPage(ReadOnlySpan<byte> file) => DocumentOf(file) is not null && SpoolFile.Of(file).Pages.Count > 0;
+    private static bool HasOnlyBegun(ReadOnlySpan<byte> file) => file.Length % AheadOfTime == 0 && DocumentOf(file) is not null && !HasPage(file);
+
+    private static bool HasPage(ReadOnlySpan<byte> file) => SpoolFile.Of(file).Pages.Count > 0;
 
     /// <summary>Windows makes a file longer ahead of time, with zeros. The very end of a file may be zeros of its own.</summary>
     private static bool IsOfSize(ReadOnlySpan<byte> file, long size)

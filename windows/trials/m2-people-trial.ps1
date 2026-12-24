@@ -16,6 +16,8 @@ $removal = 'Uninstall DayDesk Device Manager'
 $second = 'trialsecond'
 # A folder that both can write in.
 $both = "$env:PUBLIC\trial"
+$winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+$signsInBefore = (Get-ItemProperty $winlogon).AutoAdminLogon
 
 function Get-Fingerprint([string] $Sid) { -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($Sid)) | ForEach-Object { $_.ToString('x2') }) }
 function Get-SessionOf([string] $Person) {
@@ -36,6 +38,8 @@ function New-Second {
     $client = 'HKCU:\Software\Microsoft\Terminal Server Client'
     if (-not (Test-Path $client)) { New-Item $client | Out-Null }
     Set-ItemProperty $client AuthenticationLevelOverride 0 -Type DWord
+    # This machine signs its first person in by itself, so they would be back at once.
+    Set-ItemProperty $winlogon AutoAdminLogon '0'
     cmdkey /generic:TERMSRV/127.0.0.2 /user:$second /pass:$word | Out-Null
     $script:far = Start-Process mstsc.exe -ArgumentList '/v:127.0.0.2', '/w:1024', '/h:768' -PassThru
     if ($null -eq (Wait-For { Get-SessionOf $second } 90)) { Save-Screen 'no-second.png'; throw 'The second person could not sign in.' }
@@ -187,6 +191,7 @@ finally {
     if ($session = Get-SessionOf $env:USERNAME) { Switch-To $env:USERNAME }
     if ($session = Get-SessionOf $second) { logoff.exe $session }
     if ($far) { Stop-Process -Id $far.Id -ErrorAction SilentlyContinue }
+    if ($signsInBefore) { Set-ItemProperty $winlogon AutoAdminLogon $signsInBefore }
     cmdkey /delete:TERMSRV/127.0.0.2 | Out-Null
     Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 1
     Remove-LocalUser $second -ErrorAction SilentlyContinue
