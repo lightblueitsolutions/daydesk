@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { isPerson } from "@/lib/captcha";
 import { asPerson, asServer, refusedWith, run } from "@/lib/database/clients";
 import { visitorAddress } from "@/lib/database/visitor";
 import type { FormAnswer } from "@/ui/form";
@@ -19,7 +20,7 @@ import {
   words,
   type Person,
 } from "./server";
-import { passwordProblem, tooManyTries, usernameProblem, wrongCode, wrongDetails } from "./words";
+import { notSurePerson, passwordProblem, tooManyTries, usernameProblem, wrongCode, wrongDetails } from "./words";
 
 export type CodeAnswer = FormAnswer & { sent?: boolean };
 
@@ -42,6 +43,8 @@ export async function signIn(_last: FormAnswer, typed: FormData): Promise<FormAn
     ...(!password && { password: "Enter your password." }),
   };
   if (Object.keys(fields).length) return { fields, typed: { name } };
+  // Before anything is counted or looked up, so that a robot can't lock people out or learn who has an account.
+  if (!(await isPerson(secret(typed, "captcha")))) return { problem: notSurePerson, typed: { name } };
   try {
     // A name that nobody has is answered sooner. Waiting hides that.
     const longEnough = pause(600);

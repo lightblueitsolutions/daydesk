@@ -5,6 +5,7 @@ import {
   useActionState,
   useContext,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -225,6 +226,12 @@ const withoutSecrets = (typed: FormData) =>
 export function PageForm<A extends FormAnswer>(props: {
   action: (last: A, typed: FormData) => Promise<A>;
   first: A;
+  /** Only with scripts, for something that has to be ready before the form goes. */
+  before?: {
+    /** Answers whether to send the form. Links on the page work meanwhile. */
+    ready: (form: HTMLFormElement) => Promise<boolean>;
+    answered: () => void;
+  };
   className?: string;
   /** Stands above the form and follows its answer. */
   head?: (answer: A) => ReactNode;
@@ -242,21 +249,48 @@ export function PageForm<A extends FormAnswer>(props: {
       ? (last: Awaited<A>, typed: FormData) =>
           props.action(last, typed).catch((error) => {
             unstable_rethrow(error);
-            return { ...last, fields: undefined, done: undefined, problem: noConnection, typed: withoutSecrets(typed) };
+            return {
+              ...last,
+              fields: undefined,
+              done: undefined,
+              problem: noConnection,
+              typed: withoutSecrets(typed),
+            };
           })
       : props.action,
     props.first as Awaited<A>,
   );
   const form = useRef<HTMLFormElement>(null);
+  const [waiting, setWaiting] = useState(false);
+  const ready = useRef(false);
+  // Not inside the action: React holds back every link while one runs.
+  const wait = (event: FormEvent<HTMLFormElement>) => {
+    if (ready.current || !props.before) return void (ready.current = false);
+    event.preventDefault();
+    if (waiting) return;
+    const sent = event.currentTarget;
+    setWaiting(true);
+    void props.before.ready(sent).then((send) => {
+      setWaiting(false);
+      if (!send) return;
+      // The browser ignores this until it is done with the first try, which can be a moment later than now.
+      setTimeout(() => {
+        ready.current = true;
+        sent.requestSubmit();
+      });
+    });
+  };
+  const answered = useEffectEvent(() => props.before?.answered());
   useEffect(() => {
+    answered();
     if (answer.done) showToast(answer.done);
     form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
   }, [answer]);
   return (
     <>
       {props.head?.(answer)}
-      <form ref={form} action={send} noValidate className={props.className}>
-        <Answer value={{ ...answer, sending }}>{props.children(answer)}</Answer>
+      <form ref={form} action={send} onSubmit={wait} noValidate className={props.className}>
+        <Answer value={{ ...answer, sending: sending || waiting }}>{props.children(answer)}</Answer>
       </form>
     </>
   );
