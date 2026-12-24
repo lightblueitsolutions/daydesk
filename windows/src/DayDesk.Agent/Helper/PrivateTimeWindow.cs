@@ -109,7 +109,7 @@ internal sealed class PrivateTimeWindow : Popup
         Show(_end, now is { IsOn: true });
         Show(_ok, now is null && !_hasEnded);
 
-        // Windows may give the keyboard to the reminder when another window closes. Enter must not begin capture then.
+        // Enter in the reminder must never begin capture.
         AcceptButton = _hasEnded || IsReminder ? _close : now is null ? _ok : now.IsOn ? _end : _start;
         ArrangeUpwards();
         if (endsNow)
@@ -119,6 +119,22 @@ internal sealed class PrivateTimeWindow : Popup
     }
 
     protected override bool ShowWithoutActivation => IsReminder;
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            const int neverInFront = 0x08000000; // WS_EX_NOACTIVATE
+            var made = base.CreateParams;
+            if (IsReminder)
+            {
+                // When someone closes the window that they write in, Windows would give the keyboard to this one.
+                made.ExStyle |= neverInFront;
+            }
+
+            return made;
+        }
+    }
 
     protected override void Dispose(bool disposing)
     {

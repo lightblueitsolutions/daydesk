@@ -105,7 +105,7 @@ try {
     Send-Now
     Copy-Text 'still only mine'
     # Someone writes in another program meanwhile, with the window closed. After 5 minutes they are reminded.
-    $restarted = Get-Date
+    $restarted = (Get-Helper | Sort-Object CreationDate | Select-Object -Last 1).CreationDate
     if ($open = Get-Window 'Private time') { Press-Button $open 'Close' }
     [System.Windows.Forms.Cursor]::Position = New-Object Drawing.Point 5, 5
     $other = Get-Process notepad | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
@@ -117,7 +117,7 @@ try {
     $checks['the reminder does not take the keyboard'] = $before -ne [IntPtr]::Zero -and [Person]::GetForegroundWindow() -eq $before
     $facts.reminder = Get-WindowTexts (Get-OpenWindow 'Private time')
     Save-Screen 'private-reminder.png'
-    $checks['after 5 minutes a reminder says that Private time is on'] = $facts.remindedAfter -ge 240 -and $facts.remindedAfter -le 310 -and
+    $checks['after 5 minutes a reminder says that Private time is on'] = $facts.remindedAfter -ge 295 -and $facts.remindedAfter -le 330 -and
         @($facts.reminder -match 'Private time is on').Count -ge 1 -and @($facts.reminder) -contains 'End private time'
     $checks['the reminder goes away by itself'] = $null -ne (Wait-For { -not (Get-Window 'Private time') } 40)
     $window = Open-Private

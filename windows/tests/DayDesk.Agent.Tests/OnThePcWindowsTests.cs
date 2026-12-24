@@ -136,7 +136,6 @@ public sealed partial class OnThePcWindowsTests
             Assert.All(Everything(window), c => Assert.True(!c.Visible || c.Parent!.ClientRectangle.Contains(c.Bounds), c.Text));
             Save(window, $"private-reminder-{name}.png");
 
-            // When another window closes, Windows may give the keyboard to this one. Enter must not begin capture then.
             Assert.Equal(PrivateWords.Close, ((Button)window.AcceptButton!).Text);
 
             // It came under the mouse of someone who was just clicking there.
@@ -151,7 +150,33 @@ public sealed partial class OnThePcWindowsTests
             window.Render(new PrivateOrder(IsOn: false, 15, 60));
             Assert.Equal([PrivateWords.HasEnded, "Used today 15m of 60m", PrivateWords.Close], Shown(window));
             Assert.Equal(other.Handle, GetForegroundWindow());
+
+            // Whoever closes the window that they write in goes on typing, and not into this one.
+            other.Close();
+            Application.DoEvents();
+            Assert.NotEqual(window.Handle, GetForegroundWindow());
             WaitOnScreen(() => isGone);
+        });
+    }
+
+    [Fact]
+    public void A_click_of_the_mouse_on_the_reminder_ends_Private_time()
+    {
+        OnScreenThread(() =>
+        {
+            var pressed = new List<bool>();
+            using var other = InFront();
+            using var window = new PrivateTimeWindow(new PrivateOrder(IsOn: true, 15, 60), pressed.Add, remindsForMs: 60_000);
+            window.Show();
+            Pass(1200);
+            var end = window.Controls.OfType<Button>().Single(b => b.Visible && b.Text == PrivateWords.End);
+            Cursor.Position = end.PointToScreen(new Point(end.Width / 2, end.Height / 2));
+            Pass(200);
+            Click(2, 0, 0, 0, 0);
+            Pass(50);
+            Click(4, 0, 0, 0, 0);
+            WaitOnScreen(() => pressed.Count > 0);
+            Assert.Equal([false], pressed);
         });
     }
 
@@ -190,8 +215,7 @@ public sealed partial class OnThePcWindowsTests
             var off = new HelperOrders(Capture: true, Notice: null, Tray: true, Private: new PrivateOrder(false, 0, 60), Links: Links);
             var on = off with { Capture = false, Private = new PrivateOrder(true, 1, 60) };
             tray.Follow(off);
-            Pass(2000);
-            Assert.Null(Open());
+            NothingFor(2000);
 
             // The service speaks every second or so. That must not begin the wait anew.
             foreach (var _ in Enumerable.Range(0, 3))
@@ -210,8 +234,7 @@ public sealed partial class OnThePcWindowsTests
             Pass(2500);
             Assert.Same(own, Open());
             Press(own, PrivateWords.Close);
-            Pass(700);
-            Assert.Null(Open());
+            NothingFor(1200);
             WaitOnScreen(() => Open() is not null);
 
             // Opened from the menu while the reminder is there: the window that stays comes in its place.
@@ -224,17 +247,24 @@ public sealed partial class OnThePcWindowsTests
             // In Background mode nothing shows by itself. The sign is still there to end it.
             WaitOnScreen(() => Open() is not null);
             tray.Follow(on with { Tray = false });
-            Pass(2500);
-            Assert.Null(Open());
+            NothingFor(2500);
 
             tray.Follow(on);
             WaitOnScreen(() => Open() is not null);
             tray.Follow(off);
             Assert.Contains(PrivateWords.HasEnded, Shown(Open()!));
             Open()!.Close();
-            Pass(2500);
-            Assert.Null(Open());
+            NothingFor(2500);
             Assert.Empty(wanted);
+
+            // It would be there for a moment only, so one look isn't enough.
+            static void NothingFor(int ms)
+            {
+                for (var until = Environment.TickCount64 + ms; Environment.TickCount64 < until; Pass(20))
+                {
+                    Assert.Null(Open());
+                }
+            }
 
             static PrivateTimeWindow? Open() => Application.OpenForms.OfType<PrivateTimeWindow>().SingleOrDefault();
         });
@@ -489,6 +519,9 @@ public sealed partial class OnThePcWindowsTests
 
     [LibraryImport("user32.dll")]
     private static partial nint GetForegroundWindow();
+
+    [LibraryImport("user32.dll", EntryPoint = "mouse_event")]
+    private static partial void Click(uint what, int x, int y, int data, nint extra);
 
     [LibraryImport("advapi32.dll", EntryPoint = "LogonUserW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
