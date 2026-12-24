@@ -7,7 +7,8 @@ namespace DayDesk.Agent.Helper;
 /// <summary>
 /// Notices scans. Windows tells nobody that something was scanned, so this puts three things together: a scanner that
 /// Windows knows, a program of this person that has opened Windows' parts for scanning, and a new picture or PDF in
-/// this person's folders while that program is, or just was, in front. Then it was a scan.
+/// this person's folders while that program is, or just was, in front. Then it was a scan. A program that does nothing
+/// but scan counts without the first two.
 /// </summary>
 internal sealed unsafe partial class ScanWatch : IDisposable
 {
@@ -20,6 +21,12 @@ internal sealed unsafe partial class ScanWatch : IDisposable
     private static readonly HashSet<string> PartsForScanning = new(StringComparer.OrdinalIgnoreCase)
     {
         "twain_32.dll", "twaindsm.dll", "wiaaut.dll", "wiadss.dll", "wiadefui.dll", "Windows.Devices.Scanners.dll",
+    };
+
+    /// <summary>Programs that do nothing else. Some makers' own don't use Windows' parts, and their scanner isn't in Windows' list.</summary>
+    private static readonly HashSet<string> ProgramsForScanning = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "wfs.exe", "hpscan.exe", "escndv.exe", "es2launcher.exe", "es2projectrunner.exe", "scanutility.exe", "naps2.exe", "vuescan.exe", "pfussmon.exe",
     };
 
     private readonly Action<HelperReport> _tell;
@@ -86,8 +93,8 @@ internal sealed unsafe partial class ScanWatch : IDisposable
                     lookedAt = Stopwatch.GetTimestamp();
                 }
 
-                // Without a scanner there is nothing to look for.
-                if (_scanners.Count > 0 && Scanning(Front.ProcessInFront()) is { } app)
+                // Without a scanner only a program that does nothing else counts.
+                if (Scanning(Front.ProcessInFront(), onlyOwnPrograms: _scanners.Count == 0) is { } app)
                 {
                     lock (_gate)
                     {
@@ -165,8 +172,8 @@ internal sealed unsafe partial class ScanWatch : IDisposable
         _tell(new HelperReport(Scan: new ScanNews(_scanners.Count == 1 ? _scanners[0] : string.Empty, app, Path.GetFileName(path))));
     }
 
-    /// <summary>The program's name when it has opened a part for scanning.</summary>
-    internal static string? Scanning(int process)
+    /// <summary>The program's name when it has opened a part for scanning, or is made for nothing else.</summary>
+    internal static string? Scanning(int process, bool onlyOwnPrograms = false)
     {
         const uint askAndRead = 0x410;
         const uint all = 3;
@@ -177,19 +184,25 @@ internal sealed unsafe partial class ScanWatch : IDisposable
 
         try
         {
+            var name = stackalloc char[260];
+            var length = GetModuleFileNameEx(handle, 0, name, 260);
+            var path = new string(name, 0, length);
+            if (onlyOwnPrograms || IsForScanning(path))
+            {
+                return IsForScanning(path) ? Front.NameOf(path) : null;
+            }
+
             var parts = stackalloc nint[1024];
             if (!EnumProcessModulesEx(handle, parts, 1024 * sizeof(nint), out var size, all))
             {
                 return null;
             }
 
-            var name = stackalloc char[260];
             for (var i = 0; i < Math.Min(1024, size / sizeof(nint)); i++)
             {
                 if (PartsForScanning.Contains(new string(name, 0, GetModuleBaseName(handle, parts[i], name, 260))))
                 {
-                    var length = GetModuleFileNameEx(handle, 0, name, 260);
-                    return length > 0 ? Front.NameOf(new string(name, 0, length)) : null;
+                    return length > 0 ? Front.NameOf(path) : null;
                 }
             }
 
@@ -200,6 +213,8 @@ internal sealed unsafe partial class ScanWatch : IDisposable
             CloseHandle(handle);
         }
     }
+
+    internal static bool IsForScanning(string path) => ProgramsForScanning.Contains(path[(path.LastIndexOf('\\') + 1)..]);
 
     /// <summary>The scanners that Windows knows, by name. Making the list starts nothing on the scanner itself.</summary>
     internal static IReadOnlyList<string> Scanners()

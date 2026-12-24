@@ -144,7 +144,7 @@ public sealed class MessagesTests
     {
         var settings = Read<CheckInReply>("checkIn", "reply", Captured).Settings!;
 
-        Assert.Equal((2, true, "Entrance Test", 1, true), (settings.Version, settings.Record, settings.Company, settings.NoticeVersion, settings.WholePcSignals));
+        Assert.Equal((2, true, "Entrance Test", 2, true), (settings.Version, settings.Record, settings.Company, settings.NoticeVersion, settings.WholePcSignals));
         Assert.Equal(5, settings.IdleAfterMinutes);
         Assert.Equal(new AccountRules(Record: true, AccountMode.Background, Screenshots: new ScreenshotRules(15, Blur: false)), settings.OtherAccounts);
         var named = JsonSerializer.Deserialize<NamedAccountRules>(

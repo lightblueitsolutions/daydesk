@@ -26,8 +26,14 @@ public sealed record LogMemory
     /// <summary>The storage that was plugged in when it was last looked at, with its name. Null before the first look.</summary>
     public Dictionary<string, string>? Usb { get; set; }
 
+    /// <summary>The same for all else that is plugged in by USB.</summary>
+    public Dictionary<string, string>? UsbDevices { get; set; }
+
     /// <summary>What came or went since then is never told: it was in Private time, or in an account that isn't recorded.</summary>
     public bool IsUnsaid { get; set; }
+
+    /// <summary>The first full minute after Private time.</summary>
+    public DateTimeOffset? PrivateUntil { get; set; }
 
     /// <summary>The last moment that the program knows of.</summary>
     public DateTimeOffset AliveAt { get; set; }
@@ -66,6 +72,7 @@ public sealed class LogDesk
     private readonly List<(string Name, ActivityPart Part)> _notWritten = [];
     private IReadOnlyList<NetworkNow>? _networks;
     private IReadOnlyDictionary<string, string>? _usb;
+    private IReadOnlyDictionary<string, string>? _usbDevices;
     private WindowsAccount? _front;
     private bool _isOnDisk;
     private bool _isThere;
@@ -191,6 +198,23 @@ public sealed class LogDesk
         lock (_gate)
         {
             _usb = now;
+            Follow();
+        }
+    }
+
+    /// <summary>What else is plugged in by USB, in the same way. Null when that isn't known yet.</summary>
+    public void UsbDevices(IReadOnlyDictionary<string, string>? now)
+    {
+        lock (_gate)
+        {
+            _usbDevices = now;
+            if (now is not null && _looksUnsaid > 0 && MayNoteNow && !_memory.IsUnsaid)
+            {
+                // Two looks make a device sure, so the second one still finds what came in the last seconds of Private time.
+                _looksUnsaid--;
+                _memory.UsbDevices = null;
+            }
+
             Follow();
         }
     }
@@ -325,6 +349,9 @@ public sealed class LogDesk
         }
     }
 
+    /// <summary>So many more looks at what is plugged in only say what was there before.</summary>
+    private int _looksUnsaid;
+
     private bool MayNoteNow => _mayNote && _front is { } person && !IsPrivateNow(person);
 
     private bool IsPrivateNow(WindowsAccount account) => _memory.Private.ContainsKey(account.Fingerprint);
@@ -357,7 +384,7 @@ public sealed class LogDesk
         if (_memory.IsUnsaid)
         {
             // The last look can be some seconds old. The next one is the first that counts.
-            (_usb, _networks) = (null, null);
+            (_usb, _usbDevices, _networks) = (null, null, null);
         }
     }
 
@@ -394,29 +421,28 @@ public sealed class LogDesk
         }
 
         var account = _front!.Fingerprint;
-        if (_usb is { } usb)
+        if (_memory.IsUnsaid && (_usb is not null || _usbDevices is not null))
         {
-            var before = _memory.IsUnsaid ? null : _memory.Usb;
-            foreach (var (key, device) in usb.Where(u => before?.ContainsKey(u.Key) == false))
-            {
-                NoteUsb(device, UsbEvent.PluggedIn);
-                Used?.Invoke(_front!, UsbKind.Storage, device);
-            }
-
-            foreach (var (_, device) in (before ?? []).Where(b => !usb.ContainsKey(b.Key)).ToList())
-            {
-                NoteUsb(device, UsbEvent.Removed);
-            }
-
-            _memory.IsUnsaid = false;
-            if (before is null || before.Count != usb.Count || before.Keys.Any(k => !usb.ContainsKey(k)))
-            {
-                _memory.Usb = new Dictionary<string, string>(usb);
-                _isUnsaved = true;
-            }
+            // What came or went meanwhile is known from now on, and never told.
+            (_memory.Usb, _memory.UsbDevices, _memory.IsUnsaid) = (null, null, false);
+            _looksUnsaid = 2;
+            _isUnsaved = true;
         }
 
-        if (_networks is { } networks)
+        // The site counts Private time by whole minutes and refuses what is from the last of them, also a connection that
+        // goes on for hours. So what is there then is told a moment later.
+        var isLastMinute = _memory.PrivateUntil is { } until && until > Now() && until - Now() <= TimeSpan.FromMinutes(1);
+        if (_usb is { } usb && (_memory.Usb is null || !isLastMinute))
+        {
+            _memory.Usb = Compare(_memory.Usb, usb, device => Used?.Invoke(_front!, UsbKind.Storage, device));
+        }
+
+        if (_usbDevices is { } devices && (_memory.UsbDevices is null || !isLastMinute))
+        {
+            _memory.UsbDevices = Compare(_memory.UsbDevices, devices, null);
+        }
+
+        if (_networks is { } networks && !isLastMinute)
         {
             foreach (var gone in _memory.Connections.Where(c => !networks.Contains(c.Network)).ToList())
             {
@@ -438,8 +464,33 @@ public sealed class LogDesk
         }
     }
 
+    /// <summary>Notes what came and went, and answers what is there now.</summary>
+    private Dictionary<string, string> Compare(Dictionary<string, string>? before, IReadOnlyDictionary<string, string> now, Action<string>? pluggedIn)
+    {
+        var (came, gone) = before is null ? ([], [])
+            : (now.Where(n => !before.ContainsKey(n.Key)).Select(n => n.Value).ToList(), before.Where(b => !now.ContainsKey(b.Key)).Select(b => b.Value).ToList());
+        foreach (var device in came)
+        {
+            NoteUsb(device, UsbEvent.PluggedIn);
+            pluggedIn?.Invoke(device);
+        }
+
+        foreach (var device in gone)
+        {
+            NoteUsb(device, UsbEvent.Removed);
+        }
+
+        if (before is not null && came.Count + gone.Count == 0)
+        {
+            return before;
+        }
+
+        _isUnsaved = true;
+        return new Dictionary<string, string>(now);
+    }
+
     private void NoteUsb(string device, UsbEvent what) =>
-        Note(id => new UsbNews(id, Now(), _front!.Fingerprint, Words.Clean(device, LongestName) ?? "USB storage", what), one => new PcLogs(Usb: [one]));
+        Note(id => new UsbNews(id, Now(), _front!.Fingerprint, Words.Clean(device, LongestName) ?? "USB device", what), one => new PcLogs(Usb: [one]));
 
     private void EndConnections(DateTimeOffset at, TimeGuess? guess)
     {
@@ -469,6 +520,7 @@ public sealed class LogDesk
     private void EndPrivate(OpenSpan span)
     {
         var to = Now() > span.From ? Now() : span.From;
+        _memory.PrivateUntil = to.AddTicks((TimeSpan.TicksPerMinute - (to.Ticks % TimeSpan.TicksPerMinute)) % TimeSpan.TicksPerMinute);
         Write(to, Guess(), new PcLogs(PrivateTimes: [new PrivateSpan(span.Id, span.From, to, span.Account)]));
     }
 
@@ -532,7 +584,7 @@ public sealed class LogDesk
     private void Save()
     {
         // Before anyone has confirmed the notice there is nothing in it, and then there is no file either.
-        if (!_isOnDisk && _memory is { Usb: null, Connections.Count: 0, Private.Count: 0, Used.Count: 0 })
+        if (!_isOnDisk && _memory is { Usb: null, UsbDevices: null, Connections.Count: 0, Private.Count: 0, Used.Count: 0 })
         {
             _isUnsaved = false;
             return;

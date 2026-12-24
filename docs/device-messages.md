@@ -217,7 +217,7 @@ Every entry has an `id` of its own, the same each time it is sent, and `account`
 
 | List | Its parts besides `id` and `account` |
 |---|---|
-| `usb` | `at`, `device` (its name with its size, such as `SanDisk Ultra 64 GB`), `event`: `plugged_in` or `removed`. Storage devices only, never what is on them |
+| `usb` | `at`, `device` (storage with its size, such as `SanDisk Ultra 64 GB`, and anything else with what it is, such as `Galaxy A52 (phone or camera)`), `event`: `plugged_in` or `removed`. Never what is on it, nor a name that a person gave to it. Until version 0.1.11 storage only |
 | `scans` | `at`, `scanner`, `app` (as in `apps`), `file` (its name without the folder, at most 300 characters). The last two are left out when they aren't known |
 | `clipboard` | `at`, and `text` (the first 1,000 characters) or `image: true` for a picture, which itself is never sent |
 | `network` | `from`, `to`, `kind`: `wifi`, `cable` or `drop`, and `name` of the network. A `drop` is a time without internet: it has no name, and is sent when it is over |
@@ -226,7 +226,7 @@ Every entry has an `id` of its own, the same each time it is sent, and `account`
 
 **The monitoring notice names all of this**, whether the company has the clipboard log and location snapshots on or not, so that nobody is recorded in a way that they weren't told of (DC-3 in 06-build-plan.md).
 
-**What goes on** (a connection or a Private time) is sent when it begins, without `to`, and once more with the same `id` and its `to` when it ends. After a restart the program ends a connection that was open, at the last moment that it knows of. A connection that goes on after Private time is sent as a new one, with a new `id`, that begins when Private time ends.
+**What goes on** (a connection or a Private time) is sent when it begins, without `to`, and once more with the same `id` and its `to` when it ends. After a restart the program ends a connection that was open, at the last moment that it knows of. A connection that goes on after Private time is sent as a new one, with a new `id`, that begins with the first full minute after Private time: the site refuses what begins in a minute with some Private time in it.
 
 **The clipboard** is read only while the setting `clipboard` is true. Leave out what an app marks as not to be recorded, as password managers do (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` 0). The site refuses anything copied before the company switched it on. On an employee's own PC this is the only one of the first five lists that is sent, and only from the work account.
 
