@@ -2,11 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { asPerson, asServer, DatabaseRefusal, run, sessionEnded } from "@/lib/database/clients";
-import { sendEmail } from "@/lib/email";
 import { getMyCompany, getWords } from "@/modules/company/mine";
 import { getMe } from "@/modules/me/data";
 import { change } from "@/modules/settings/server";
-import { sendDirect } from "@/modules/messages/send";
+import { sendDirect, sendNow } from "@/modules/messages/send";
 import { newAddressEmail, oldAddressEmail } from "@/modules/sign-in/emails";
 import { failed, fingerprint, later, makeSignIn, newCode, secret, wayBack, words } from "@/modules/sign-in/server";
 import { passwordProblem, usernameProblem } from "@/modules/sign-in/words";
@@ -252,7 +251,7 @@ export async function startNewEmail(person: string, typed: FormData): Promise<Sa
   try {
     const { email, first_name } = sent.answer;
     const [me, company] = await Promise.all([getMe(), getMyCompany()]);
-    await sendEmail(newAddressEmail({ email, name: first_name }, me.name, company.name, code));
+    await sendNow(newAddressEmail({ email, name: first_name }, me.name, company.name, code));
     return { ok: true };
   } catch (error) {
     return { ok: false, problem: failed(error, "Couldn't send the code. Try again later.").problem };
@@ -273,6 +272,6 @@ export async function finishNewEmail(person: string, typed: FormData): Promise<S
   if (!changed.answer) return { ok: false, fields: { code: "Code incorrect or too old." } };
   const { old_email, first_name } = changed.answer;
   const [me, company] = await Promise.all([getMe(), getMyCompany()]);
-  later(() => sendEmail(oldAddressEmail({ email: old_email, name: first_name }, me.name, company.name)));
+  later(() => sendNow(oldAddressEmail({ email: old_email, name: first_name }, me.name, company.name)));
   return { ok: true };
 }
