@@ -3,54 +3,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as, createPool, type Query, type Row } from "./client";
 import { withTool } from "./assistant";
 import { demoAsInThePrototype } from "./demo-seats";
+import { demo, signedIn, twoAtOnce } from "./two-at-once";
 
 // Two connections at once, on Demo Exports, whose PC-029 waits for a seat. Nothing here is kept.
 const pool = createPool();
-const demo = "(select id from public.entities where org_id = '4820193756')";
+const together = twoAtOnce(pool);
 const pcNamed = (number: string) => `(select id from public.pcs where number = '${number}' and entity_id = ${demo})`;
-
-/** Two transactions side by side. `waits` says when the first one stands still for something the second one holds. */
-async function together(work: (one: Query, two: Query, waits: () => Promise<unknown>) => Promise<void>) {
-  const clients = [await pool.connect(), await pool.connect()] as const;
-  const [one, two] = clients.map(
-    (client): Query =>
-      async <R extends Row>(sql: string, values?: unknown[]) =>
-        (await client.query<R>(sql, values)).rows,
-  ) as [Query, Query];
-  try {
-    for (const query of [one, two]) await query("begin");
-    const [{ pid }] = (await one("select pg_backend_pid() as pid")) as [{ pid: number }];
-    const waits = () =>
-      expect
-        .poll(async () => (await pool.query("select wait_event_type from pg_stat_activity where pid = $1", [pid])).rows)
-        .toEqual([{ wait_event_type: "Lock" }]);
-    await work(one, two, waits);
-  } finally {
-    for (const client of clients) {
-      await client.query("rollback");
-      client.release();
-    }
-  }
-}
-
-/** Signs someone of Demo Exports in, for one transaction. */
-async function signedIn(query: Query, base = "super_admin", place = 0) {
-  const signIn = randomUUID();
-  await query("insert into auth.users (id, email) values ($1, $2)", [signIn, `${signIn}@sign-in.example`]);
-  await query("insert into auth.sessions (id, user_id) values ($1, $1)", [signIn]);
-  const [owner] = await query(
-    `select u.id from public.users u join public.roles r on r.id = u.role_id
-     where u.entity_id = ${demo} and r.base = $1 and u.has_work_login order by u.user_number offset $2 limit 1`,
-    [base, place],
-  );
-  await query("update public.user_logins set auth_user_id = $1 where user_id = $2", [signIn, owner!.id]);
-  await query(
-    `insert into public.sessions (entity_id, user_id, auth_session_id, second_step_at, second_step_method)
-     values (${demo}, $2, $1, now(), 'app')`,
-    [signIn, owner!.id],
-  );
-  return signIn;
-}
 
 const clean = () => pool.query("delete from public.program_rollouts; delete from public.program_versions");
 beforeAll(async () => {
@@ -603,56 +561,4 @@ it("two flags about one person at the same moment both count in their risk score
     await pool.query("delete from public.anomaly_flags where mark = 'together'");
     await pool.query("delete from public.risk_scores where person_id = $1", [person]);
   }
-});
-
-describe("a productivity profile", () => {
-  const profile = randomUUID();
-  const clear = () => pool.query("delete from public.productivity_profiles where id = $1", [profile]);
-  beforeAll(async () => {
-    await pool.query(
-      `insert into public.productivity_profiles (id, entity_id, name) values ($1, ${demo}, 'At the same moment')`,
-      [profile],
-    );
-  });
-  afterAll(clear);
-  const rahul = `(select l.user_id from public.user_logins l join public.users u on u.id = l.user_id
-    where u.entity_id = ${demo} and l.username = 'rahul.v')`;
-
-  it("that is given in User Master and on its own page at once stops neither", async () => {
-    await together(async (page, form, waits) => {
-      const signIn = await signedIn(page);
-      const [person] = await page(`select ${rahul} as id`);
-      // What saving a person holds, in its order.
-      await form(`select app.hold_seats(${demo})`);
-      await form("select from public.users where id = $1 for update", [person!.id]);
-      const saved = as(page, signIn, () =>
-        page("select public.profile_people_save($1, $2, '{}')", [profile, [person!.id]]),
-      );
-      await waits();
-      await form(
-        `insert into public.productivity_profile_people (entity_id, user_id, profile_id) values (${demo}, $1, $2)`,
-        [person!.id, profile],
-      );
-      await form("rollback");
-      await saved;
-    });
-  });
-
-  it("that is removed while someone gets it stays with nobody", async () => {
-    await together(async (remover, giver, waits) => {
-      const signIn = await signedIn(remover);
-      await giver("select from public.productivity_profiles where id = $1 for share", [profile]);
-      await giver(
-        `insert into public.productivity_profile_people (entity_id, user_id, profile_id) values (${demo}, ${rahul}, $1)`,
-        [profile],
-      );
-      const removed = as(remover, signIn, () => remover("select public.profile_end($1)", [profile]));
-      await waits();
-      await giver("commit");
-      await removed;
-      expect(
-        await remover("select from public.productivity_profile_people where profile_id = $1", [profile]),
-      ).toHaveLength(0);
-    });
-  });
 });
