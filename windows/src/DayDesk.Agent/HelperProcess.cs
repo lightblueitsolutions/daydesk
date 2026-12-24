@@ -24,7 +24,7 @@ internal sealed partial class HelperProcess : IDisposable
     private readonly NamedPipeServerStream _pipe;
     private readonly Process _process;
     private readonly Frames _frames;
-    private readonly Channel<HelperOrders> _toTell = Channel.CreateUnbounded<HelperOrders>();
+    private readonly Channel<ServiceNews> _toTell = Channel.CreateUnbounded<ServiceNews>();
     private HelperOrders? _told;
     private int _said;
     private volatile bool _heard;
@@ -86,8 +86,24 @@ internal sealed partial class HelperProcess : IDisposable
         if (_told != orders)
         {
             _told = orders;
-            _toTell.Writer.TryWrite(orders);
+            _toTell.Writer.TryWrite(new ServiceNews(orders));
         }
+    }
+
+    /// <summary>Gives it the copy of a print job that it asked for. Null when there is none.</summary>
+    public void Give(Guid job, byte[]? file)
+    {
+        var place = 0L;
+        try
+        {
+            place = file is null ? 0 : SharedBytes.Give(_process, file);
+        }
+        catch (Exception problem) when (problem is Win32Exception or IOException or InvalidOperationException or OutOfMemoryException)
+        {
+            Log.Write($"A print job's copy could not be given: {problem.GetType().Name} {problem.HResult:X8}");
+        }
+
+        _toTell.Writer.TryWrite(new ServiceNews(Spool: new SpoolAnswer(job, place, place == 0 ? 0 : file!.Length)));
     }
 
     /// <summary>Closing the pipe is the sign for the helper to end. One that doesn't is ended.</summary>
@@ -162,9 +178,9 @@ internal sealed partial class HelperProcess : IDisposable
     {
         try
         {
-            await foreach (var orders in _toTell.Reader.ReadAllAsync(_stop.Token).ConfigureAwait(false))
+            await foreach (var news in _toTell.Reader.ReadAllAsync(_stop.Token).ConfigureAwait(false))
             {
-                await _frames.WriteAsync(orders, _stop.Token).ConfigureAwait(false);
+                await _frames.WriteAsync(news, _stop.Token).ConfigureAwait(false);
             }
         }
         catch (Exception problem) when (problem is IOException or OperationCanceledException or ObjectDisposedException)

@@ -16,6 +16,7 @@ internal sealed class AgentService : ServiceBase
     private readonly Pacer _showing = new(TimeProvider.System, shortest: TimeSpan.FromMilliseconds(200));
     private AgentLoop? _loop;
     private HttpServerConnection? _server;
+    private SpoolKeeper? _spool;
     private Supervisor? _supervisor;
     private Recorder? _recorder;
     private PcWatch? _watch;
@@ -73,7 +74,8 @@ internal sealed class AgentService : ServiceBase
         var update = new UpdateDesk(
             _server, TimeProvider.System, Installer.Version, Folders.Updates, () => loop.Update, () => loop.KeyInUse, () => loop.IsWatchedOrRecorded, Installer.StartUpdate);
         var wake = new WakeListener(() => loop.Wake, _heartbeat.Nudge);
-        var supervisor = _supervisor = new Supervisor(loop, recorder, desk, prints, logs, rules, talk, live, store.Server ?? Folders.DefaultServer, SiteLinks.Of(store.Server ?? Folders.DefaultServer), _heartbeat, _sending, _saying, _showing);
+        var spool = _spool = new SpoolKeeper();
+        var supervisor = _supervisor = new Supervisor(loop, recorder, desk, prints, spool, logs, rules, talk, live, store.Server ?? Folders.DefaultServer, SiteLinks.Of(store.Server ?? Folders.DefaultServer), _heartbeat, _sending, _saying, _showing);
         var watch = _watch = new PcWatch(loop, logs, rules);
         loop.OldestPicture = () => pictures.Waiting().Min(i => (DateTimeOffset?)i.At);
         var farewell = new Farewell(
@@ -117,7 +119,7 @@ internal sealed class AgentService : ServiceBase
             Task.Run(() => _updating.RunAsync(stop => UpdateAsync(update, stop), _stop.Token)),
             Task.Run(() => wake.RunAsync(_stop.Token)),
             Task.Run(() => watch.RunAsync(_stop.Token)),
-            Task.Run(() => TickAsync(loop, recorder, desk, prints, logs, rules, talk, watch, live, wake, update, supervisor, _saying, _showing, _stop.Token)));
+            Task.Run(() => TickAsync(loop, recorder, desk, prints, spool, logs, rules, talk, watch, live, wake, update, supervisor, _saying, _showing, _stop.Token)));
     }
 
     /// <summary>Someone signed in or out, locked the PC, or another account came to the front.</summary>
@@ -269,7 +271,7 @@ internal sealed class AgentService : ServiceBase
         return TimeSpan.FromMinutes(1);
     }
 
-    private static async Task TickAsync(AgentLoop loop, Recorder recorder, CaptureDesk desk, PrintDesk prints, LogDesk logs, RuleDesk rules, AlertDesk talk, PcWatch watch, LiveDesk live, WakeListener wake, UpdateDesk update, Supervisor supervisor, Pacer saying, Pacer showing, CancellationToken stop)
+    private static async Task TickAsync(AgentLoop loop, Recorder recorder, CaptureDesk desk, PrintDesk prints, SpoolKeeper spool, LogDesk logs, RuleDesk rules, AlertDesk talk, PcWatch watch, LiveDesk live, WakeListener wake, UpdateDesk update, Supervisor supervisor, Pacer saying, Pacer showing, CancellationToken stop)
     {
         using var second = new PeriodicTimer(TimeSpan.FromSeconds(1));
         var told = new Dictionary<string, string?>();
@@ -302,6 +304,7 @@ internal sealed class AgentService : ServiceBase
                 Tell("activity", recorder.Problem);
                 Tell("pictures", desk.Problem);
                 Tell("printing", prints.Problem);
+                Tell("print files", spool.Problem);
                 Tell("logs of the PC", logs.Problem);
                 Tell("rules", rules.Problem);
                 Tell("alerts", talk.Problem);
@@ -347,6 +350,7 @@ internal sealed class AgentService : ServiceBase
 
         _recorder?.Stop();
         _supervisor?.Dispose();
+        _spool?.Dispose();
         _watch?.Dispose();
         _loop?.Stopped(reason);
         _server?.Dispose();

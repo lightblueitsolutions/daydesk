@@ -1,0 +1,201 @@
+using System.Buffers.Binary;
+using System.Text;
+using DayDesk.Agent.Core;
+using Microsoft.Extensions.Time.Testing;
+using Xunit;
+
+namespace DayDesk.Agent.Core.Tests;
+
+/// <summary>M13: which of Windows' own print files belongs to which job.</summary>
+public sealed class SpoolCopiesTests
+{
+    private const string One = @"C:\spool\FP00000.SPL";
+    private const string Two = @"C:\spool\FP00001.SPL";
+    private readonly FakeTimeProvider _time = new();
+    private readonly SpoolCopies _copies;
+
+    public SpoolCopiesTests() => _copies = new SpoolCopies(_time);
+
+    [Fact]
+    public void A_job_gets_the_file_with_its_name()
+    {
+        See(One, Named("Receipt 1", 500));
+        See(Two, Named("Receipt 2", 500));
+        Assert.Equal(Named("Receipt 2", 500), Find("Receipt 2", 0));
+        Assert.Equal(Named("Receipt 1", 500), Find("Receipt 1", 0));
+    }
+
+    [Fact]
+    public void The_copy_stays_when_Windows_empties_the_file_and_uses_it_for_the_next_job()
+    {
+        See(One, Named("Receipt 1", 500));
+        See(One, []);
+        See(One, Named("Receipt 2", 700));
+        Assert.Equal(Named("Receipt 1", 500), Find("Receipt 1", 500));
+        Assert.Equal(Named("Receipt 2", 700), Find("Receipt 2", 700));
+    }
+
+    [Fact]
+    public void Also_when_nobody_saw_that_it_was_empty()
+    {
+        See(One, Named("Receipt 1", 500));
+        See(One, Named("Receipt 2", 700));
+        Assert.Equal(Named("Receipt 1", 500), Find("Receipt 1", 500));
+        Assert.Equal(Named("Receipt 2", 700), Find("Receipt 2", 700));
+    }
+
+    [Fact]
+    public void Two_jobs_of_the_same_name_get_the_older_file_first()
+    {
+        See(One, Named("Receipt", 500, 1));
+        See(One, []);
+        See(One, Named("Receipt", 500, 2));
+        Assert.Equal(Named("Receipt", 500, 1), Find("Receipt", 500));
+        Assert.Equal(Named("Receipt", 500, 2), Find("Receipt", 500));
+        Assert.Null(Find("Receipt", 500));
+    }
+
+    [Fact]
+    public void After_a_job_got_its_file_the_next_one_in_it_is_a_new_one()
+    {
+        See(One, Named("Receipt", 500, 1));
+        Assert.NotNull(Find("Receipt", 500));
+        See(One, Named("Receipt", 600, 2));
+        Assert.Equal(Named("Receipt", 600, 2), Find("Receipt", 600));
+    }
+
+    [Fact]
+    public void A_file_that_grows_is_one_job()
+    {
+        See(One, Xps(3000)[..1000]);
+        See(One, [.. Xps(3000), .. new byte[1000]]);
+        See(One, Xps(3000));
+        Assert.Equal(Xps(3000), Find("page.pdf", 3000));
+        Assert.Null(Find("page.pdf", 3000));
+    }
+
+    [Fact]
+    public void What_Windows_added_ahead_of_time_is_cut_off()
+    {
+        See(One, [.. Xps(3000), .. new byte[62_536]]);
+        Assert.Equal(Xps(3000), Find("page.pdf", 3000));
+    }
+
+    [Theory]
+    [InlineData(2000)]
+    [InlineData(4000)]
+    [InlineData(0)]
+    public void A_file_without_a_name_and_of_another_size_is_never_given(long size)
+    {
+        See(One, [.. Xps(3000), .. new byte[62_536]]);
+        Assert.Null(Find("page.pdf", size));
+    }
+
+    [Fact]
+    public void Nothing_is_given_when_two_files_without_a_name_could_be_it()
+    {
+        See(One, Xps(3000));
+        See(Two, Xps(3000, 9));
+        Assert.Null(Find("page.pdf", 3000));
+    }
+
+    [Fact]
+    public void Somebody_elses_name_is_never_given()
+    {
+        See(One, Named("Salaries", 500));
+        Assert.Null(Find("Receipt", 500));
+        Assert.Null(Find(null, 500));
+    }
+
+    [Fact]
+    public void What_was_there_before_is_never_given()
+    {
+        See(One, Named("Receipt", 500));
+        _copies.MarkOld();
+        See(One, Named("Receipt", 500));
+        Assert.Null(Find("Receipt", 500));
+        See(One, Named("Receipt", 600, 2));
+        Assert.Equal(Named("Receipt", 600, 2), Find("Receipt", 600));
+    }
+
+    [Fact]
+    public void A_file_that_came_long_before_the_job_isnt_its_own()
+    {
+        See(One, Named("Receipt", 500));
+        _time.Advance(TimeSpan.FromSeconds(10));
+        Assert.Null(Find("Receipt", 500));
+        Assert.NotNull(Find("Receipt", 500, TimeSpan.FromSeconds(9)));
+    }
+
+    [Fact]
+    public void Copies_go_after_a_while()
+    {
+        See(One, Named("Receipt", 500));
+        See(One, []);
+        _time.Advance(TimeSpan.FromMinutes(3));
+        Assert.Null(Find("Receipt", 500, TimeSpan.FromMinutes(5)));
+        Assert.Empty(_copies.Describe());
+    }
+
+    [Fact]
+    public void A_file_that_waits_for_its_printer_isnt_read_all_the_time()
+    {
+        var file = Named("Receipt", 500);
+        var reads = 0;
+        for (var look = 0; look < 10_000; look++)
+        {
+            if (_copies.Wants(One, file.Length))
+            {
+                reads++;
+                _copies.Take(One, file);
+            }
+        }
+
+        Assert.InRange(reads, 100, 1000);
+        Assert.True(_copies.Wants(One, 600));
+    }
+
+    [Fact]
+    public void A_long_file_is_read_when_it_has_grown_and_when_it_stands_still()
+    {
+        const int large = 1_000_000;
+        _copies.Take(One, Xps(large));
+        Assert.False(_copies.Wants(One, large));
+        Assert.False(_copies.Wants(One, large + 1000));
+        Assert.True(_copies.Wants(One, large + 1000));
+        Assert.True(_copies.Wants(One, large * 2));
+    }
+
+    private void See(string path, byte[] file)
+    {
+        if (_copies.Wants(path, file.Length))
+        {
+            _copies.Take(path, file);
+        }
+    }
+
+    private byte[]? Find(string? document, long size, TimeSpan before = default) =>
+        _copies.Find(new SpoolWish(Guid.NewGuid(), document, size, before));
+
+    /// <summary>As Windows begins a file of pictures: a kind, the size of the beginning, and where the names are.</summary>
+    private static byte[] Named(string document, int length, byte fill = 7)
+    {
+        var name = Encoding.Unicode.GetBytes(document + "\0");
+        var file = new byte[length];
+        file.AsSpan().Fill(fill);
+        BinaryPrimitives.WriteUInt32LittleEndian(file, 0x0001_0000);
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(4), (uint)(16 + name.Length));
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(8), 16);
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(12), 0);
+        name.CopyTo(file, 16);
+        return file;
+    }
+
+    private static byte[] Xps(int length, byte fill = 5)
+    {
+        var file = new byte[length];
+        file.AsSpan().Fill(fill);
+        "PK\u0003\u0004"u8.CopyTo(file);
+        return file;
+    }
+}

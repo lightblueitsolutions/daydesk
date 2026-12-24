@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Drawing.Printing;
 using DayDesk.Agent.Core;
 using DayDesk.Agent.Helper;
+using DayDesk.Agent.Watching;
 using Xunit;
 
 namespace DayDesk.Agent.Tests;
@@ -14,6 +15,7 @@ namespace DayDesk.Agent.Tests;
 public sealed class PrintJobTests : IDisposable
 {
     private const string Quick = "DayDesk quick printer";
+    private static readonly WindowsAccount Somebody = WindowsAccount.Of("Somebody", "S-1-5-21-1-2-3-1001");
 
     public PrintJobTests() => PowerShell(
         "Add-PrinterDriver -Name 'Generic / Text Only'",
@@ -45,6 +47,7 @@ public sealed class PrintJobTests : IDisposable
         PictureLibrary.LoadFrom(library);
         var told = new ConcurrentQueue<PrintNews>();
         var problems = new ConcurrentQueue<string>();
+        using var spool = new SpoolKeeper();
         using var printing = new Printing(() => "Notepad", report =>
         {
             if (report.Print is { } print)
@@ -58,8 +61,17 @@ public sealed class PrintJobTests : IDisposable
             }
 
             return Task.CompletedTask;
+        }, wish =>
+        {
+            var file = spool.Find(Somebody, wish);
+            if (file is null)
+            {
+                problems.Enqueue($"no copy of {wish.Document}, {wish.Bytes} bytes, {wish.Before.TotalMilliseconds:0} ms");
+            }
+
+            return Task.FromResult(file);
         });
-        printing.IsOn = true;
+        (printing.IsOn, spool.For) = (true, Somebody);
         await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         const int all = 40;
@@ -82,7 +94,7 @@ public sealed class PrintJobTests : IDisposable
         var twice = told.GroupBy(t => t.Document).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
         Assert.True(
             missing.Count + bare.Count + twice.Count == 0,
-            $"Of {all}, missing {missing.Count}: {string.Join(", ", missing)}. Without a page {bare.Count}: {string.Join(", ", bare)}. Twice: {string.Join(", ", twice)}. {string.Join(" | ", problems.Distinct())}");
+            $"Of {all}, missing {missing.Count}: {string.Join(", ", missing)}. Without a page {bare.Count}: {string.Join(", ", bare)}. Twice: {string.Join(", ", twice)}. {string.Join(" | ", problems.Distinct())} {spool.Problem} Copies left: {string.Join("; ", spool.Describe())}");
         Assert.All(told, t => Assert.Equal((Quick, 1, 1, "Notepad"), (t.Printer, t.Pages, t.Copies, t.App)));
     }
 
@@ -94,6 +106,8 @@ public sealed class PrintJobTests : IDisposable
     {
         var folder = Directory.CreateTempSubdirectory("daydesk-test-").FullName;
         var told = new ConcurrentQueue<PrintNews>();
+        var (asked, problems) = (new ConcurrentQueue<string>(), new ConcurrentQueue<string>());
+        using var spool = new SpoolKeeper();
         using var printing = new Printing(() => "Notepad", report =>
         {
             if (report.Print is { } print)
@@ -101,9 +115,19 @@ public sealed class PrintJobTests : IDisposable
                 told.Enqueue(print);
             }
 
+            if (report.PictureProblem is { } problem)
+            {
+                problems.Enqueue(problem);
+            }
+
             return Task.CompletedTask;
+        }, wish =>
+        {
+            var file = spool.Find(Somebody, wish);
+            asked.Enqueue($"{wish.Document} {wish.Bytes}: {file?.Length ?? -1}");
+            return Task.FromResult(file);
         });
-        printing.IsOn = isWatched;
+        (printing.IsOn, spool.For) = (isWatched, isWatched ? Somebody : null);
         await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         var files = Enumerable.Range(1, 12).Select(n => Path.Combine(folder, $"page {n}.pdf")).ToList();
         foreach (var file in files)
@@ -120,7 +144,9 @@ public sealed class PrintJobTests : IDisposable
         }
 
         Assert.True(files.All(f => Size(f) >= 500), $"Sizes: {string.Join(", ", files.Select(Size))}. Told: {told.Count}, with a page {told.Count(t => t.PageImages)}.");
-        Assert.Equal(isWatched ? files.Count : 0, told.Count(t => t.PageImages));
+        Assert.True(
+            told.Count(t => t.PageImages) == (isWatched ? files.Count : 0),
+            $"Told: {told.Count}, with a page {told.Count(t => t.PageImages)}. {string.Join(" | ", problems.Distinct())} {spool.Problem} Asked: {string.Join("; ", asked)}. Copies left: {string.Join("; ", spool.Describe())}");
     }
 
     private static void Print(string name, string printer = Quick, string? file = null)

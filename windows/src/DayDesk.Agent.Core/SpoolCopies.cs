@@ -1,0 +1,208 @@
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
+
+namespace DayDesk.Agent.Core;
+
+/// <summary>A helper asks for what Windows kept of a job of its person. Before is how long ago the job came, and Bytes its size.</summary>
+public sealed record SpoolWish(Guid Job, string? Document, long Bytes, TimeSpan Before);
+
+/// <summary>
+/// Something that the service tells a helper: what to do from now on, or the answer to a wish.
+/// </summary>
+public sealed record ServiceNews(HelperOrders? Orders = null, SpoolAnswer? Spool = null);
+
+/// <summary>
+/// The answer. Place is where the helper finds it in its own list of open things, or 0 when there is nothing.
+/// </summary>
+public sealed record SpoolAnswer(Guid Job, long Place = 0, int Length = 0);
+
+/// <summary>
+/// Copies of what Windows keeps of print jobs, made by looking at its files again and again while something is
+/// printed. A job itself is never opened: reading from one that is being printed can spoil what comes out of the
+/// printer. Decides which copy belongs to which job, and says nothing when that isn't certain.
+/// </summary>
+public sealed class SpoolCopies(TimeProvider time)
+{
+    /// <summary>A file of this size is read at each look, because it can change without growing.</summary>
+    private const int Small = 1 << 18;
+    private const int OftenSame = 100;
+    private const int SeldomSame = 25;
+    private const long MostInAll = 160_000_000;
+    private const int HeadLength = 64;
+    private static readonly TimeSpan KeptFor = TimeSpan.FromMinutes(2);
+
+    /// <summary>A helper hears of a job a little after its file was made.</summary>
+    private static readonly TimeSpan Late = TimeSpan.FromSeconds(3);
+
+    private readonly List<Copy> _copies = [];
+
+    /// <summary>Whether to read this file now, by its length.</summary>
+    public bool Wants(string path, long length)
+    {
+        if (length <= 0)
+        {
+            Close(path);
+            return false;
+        }
+
+        if (Open(path) is not { } copy)
+        {
+            return true;
+        }
+
+        var isSettled = copy.LastLength == length;
+        copy.LastLength = length;
+        if (length <= Small)
+        {
+            // One that waits for its printer for hours isn't read hundreds of times a second.
+            return copy.TimesSame < OftenSame || !isSettled || copy.TimesSame++ % SeldomSame == 0;
+        }
+
+        return length < copy.Bytes.Length || length >= copy.Bytes.Length * 1.25 || (isSettled && length != copy.Bytes.Length);
+    }
+
+    public void Take(string path, byte[] bytes)
+    {
+        if (bytes.Length == 0)
+        {
+            Close(path);
+            return;
+        }
+
+        if (Open(path) is { } copy)
+        {
+            if (copy.Bytes.AsSpan().SequenceEqual(bytes))
+            {
+                copy.TimesSame++;
+                return;
+            }
+
+            // One that was given was whole. What comes after it in the same file is another job.
+            if (!copy.IsOld && !copy.IsGiven && IsSame(copy.Bytes, bytes))
+            {
+                (copy.Bytes, copy.TimesSame) = (bytes, 0);
+                return;
+            }
+
+            copy.IsOver = true;
+        }
+
+        _copies.Add(new Copy(path, bytes, time.GetTimestamp()) { LastLength = bytes.Length });
+        Forget();
+    }
+
+    /// <summary>What is there now is from before: from Private time, or from someone else.</summary>
+    public void MarkOld()
+    {
+        foreach (var copy in _copies)
+        {
+            copy.IsOld = true;
+        }
+    }
+
+    public void Clear() => _copies.Clear();
+
+    /// <summary>The copy of that job. Null when there is none, or when it could be another job's.</summary>
+    public byte[]? Find(SpoolWish wish)
+    {
+        Forget();
+        var possible = _copies.Where(c => !c.IsOld && !c.IsGiven && time.GetElapsedTime(c.Since) <= wish.Before + Late).ToList();
+        var named = possible.Where(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document).ToList();
+        if (named.Count == 0)
+        {
+            // Without a name its size has to be right, and only one may have that size.
+            named = possible.Where(c => DocumentOf(c.Bytes) is null && IsOfSize(c.Bytes, wish.Bytes)).ToList();
+            if (named.Count != 1)
+            {
+                return null;
+            }
+        }
+
+        // Two with the same name: the older one belongs to the job that is asked for first.
+        var found = named.Find(c => c.Bytes.Length == wish.Bytes) ?? named[0];
+        found.IsGiven = true;
+        return wish.Bytes > 0 && wish.Bytes < found.Bytes.Length && IsOfSize(found.Bytes, wish.Bytes) ? found.Bytes[..(int)wish.Bytes] : found.Bytes;
+    }
+
+    /// <summary>What there is, for the program's own tests.</summary>
+    public IEnumerable<string> Describe() =>
+        _copies.Select(c => $"{Path.GetFileName(c.Path)} {c.Bytes.Length} {DocumentOf(c.Bytes)}{(c.IsOld ? " old" : "")}{(c.IsGiven ? " given" : "")}{(c.IsOver ? " over" : "")}");
+
+    /// <summary>A file of Windows pictures begins with the name of what is printed. An XPS document doesn't.</summary>
+    internal static string? DocumentOf(ReadOnlySpan<byte> file)
+    {
+        const int head = 16;
+        if (file.Length < head || BinaryPrimitives.ReadUInt32LittleEndian(file) != 0x0001_0000)
+        {
+            return null;
+        }
+
+        var (size, at) = (BinaryPrimitives.ReadUInt32LittleEndian(file[4..]), BinaryPrimitives.ReadUInt32LittleEndian(file[8..]));
+        if (at < head || at >= size || size > file.Length)
+        {
+            return null;
+        }
+
+        var text = MemoryMarshal.Cast<byte, char>(file[(int)at..(int)size]);
+        var end = text.IndexOf('\0');
+        return end > 0 ? new string(text[..end]) : null;
+    }
+
+    /// <summary>Windows makes a file longer ahead of time, with zeros. The very end of a file may be zeros of its own.</summary>
+    private static bool IsOfSize(ReadOnlySpan<byte> file, long size)
+    {
+        const int ownZeros = 64;
+        var end = file.LastIndexOfAnyExcept((byte)0) + 1;
+        return end <= size && size <= file.Length && size - end <= ownZeros;
+    }
+
+    /// <summary>The same job, further on. A file is made longer ahead of time, and cut to its length at the end.</summary>
+    private static bool IsSame(ReadOnlySpan<byte> before, ReadOnlySpan<byte> now)
+    {
+        var head = Math.Min(HeadLength, Math.Min(before.Length, now.Length));
+        return before[..head].SequenceEqual(now[..head]) && (now.Length >= before.Length || !before[now.Length..].ContainsAnyExcept((byte)0));
+    }
+
+    private Copy? Open(string path) => _copies.Find(c => !c.IsOver && c.Path == path);
+
+    private void Close(string path)
+    {
+        if (Open(path) is { } copy)
+        {
+            copy.IsOver = true;
+        }
+    }
+
+    private void Forget()
+    {
+        _copies.RemoveAll(c => (c.IsOver && c.IsOld) || (time.GetElapsedTime(c.Since) > KeptFor && c.IsOver));
+        while (_copies.Count > 1 && _copies.Sum(c => (long)c.Bytes.Length) > MostInAll)
+        {
+            _copies.RemoveAt(0);
+        }
+
+        foreach (var given in _copies.Where(c => c.IsGiven && c.IsOver).ToList())
+        {
+            _copies.Remove(given);
+        }
+    }
+
+    private sealed class Copy(string path, byte[] bytes, long since)
+    {
+        public string Path => path;
+
+        public long Since => since;
+
+        public byte[] Bytes { get; set; } = bytes;
+
+        public long LastLength { get; set; }
+
+        public int TimesSame { get; set; }
+
+        public bool IsOld { get; set; }
+
+        public bool IsOver { get; set; }
+
+        public bool IsGiven { get; set; }
+    }
+}

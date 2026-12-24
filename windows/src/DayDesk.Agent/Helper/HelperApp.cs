@@ -21,6 +21,7 @@ internal sealed partial class HelperApp : ApplicationContext
 
     private readonly LiveView _live;
     private readonly Printing _printing;
+    private readonly SpoolAnswers _copies;
     private readonly ClipboardWatch _clipboard;
     private readonly ScanWatch _scans;
     private readonly Tray _tray;
@@ -44,7 +45,8 @@ internal sealed partial class HelperApp : ApplicationContext
         var last = new LastPictures();
         _clips = new ClipMaker(news => TellAsync(new HelperReport(Clip: news)), last);
         _live = new LiveView(Tell);
-        _printing = new Printing(_watcher.AppInFront, TellAsync);
+        _copies = new SpoolAnswers(TellAsync);
+        _printing = new Printing(_watcher.AppInFront, TellAsync, _copies.AskAsync);
         _clipboard = new ClipboardWatch(Tell);
         _scans = new ScanWatch(Tell);
         _tray = new Tray(isOn => Tell(new HelperReport(Private: isOn)), () => Follow(_orders));
@@ -85,8 +87,18 @@ internal sealed partial class HelperApp : ApplicationContext
         {
             await _pipe.ConnectAsync(TimeSpan.FromSeconds(30), CancellationToken.None).ConfigureAwait(false);
             TellDisplays();
-            while (await _frames.ReadAsync<HelperOrders>(CancellationToken.None).ConfigureAwait(false) is { } orders)
+            while (await _frames.ReadAsync<ServiceNews>(CancellationToken.None).ConfigureAwait(false) is { } news)
             {
+                if (news.Spool is { } answer)
+                {
+                    _copies.Take(answer);
+                }
+
+                if (news.Orders is not { } orders)
+                {
+                    continue;
+                }
+
                 // Not by way of the windows' thread: the end of a live view must not wait for one that is busy.
                 _orders = orders;
                 _live.Follow(orders.Capture && !_tray.IsPausing ? orders.Live : null);

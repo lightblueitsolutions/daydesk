@@ -446,8 +446,8 @@ public sealed partial class OnThePcWindowsTests
     [Fact]
     public void A_device_that_is_plugged_in_and_pulled_out_again_is_seen_after_two_looks()
     {
-        // Windows lets a program plug in a device of its own. It gets another branch of the list than a USB device.
-        var devices = new UsbDevices("SWD");
+        // A program can put a device of its own into the list. It gets another branch than a USB device.
+        var devices = new UsbDevices(PretendDevice.Branch);
         Assert.Null(devices.Now());
         var before = devices.Now()!;
         using (PretendDevice.Plug("DayDesk pretend phone"))

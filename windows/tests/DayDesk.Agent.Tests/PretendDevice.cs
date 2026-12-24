@@ -1,60 +1,95 @@
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 
 namespace DayDesk.Agent.Tests;
 
-/// <summary>A device that a program plugs into Windows, and that is gone when it is closed. It needs administrator's rights.</summary>
+/// <summary>
+/// A device that Windows lists as there although nothing is plugged in, and that is gone when it is closed. It has no
+/// driver, so nothing runs for it. It needs administrator's rights.
+/// </summary>
 internal sealed unsafe partial class PretendDevice : IDisposable
 {
-    private readonly nint _device;
+    /// <summary>The part of Windows' list that it is in.</summary>
+    public const string Branch = "ROOT";
 
-    private PretendDevice(nint device) => _device = device;
+    private const uint Register = 0x19;
+    private const uint Remove = 0x5;
+
+    private readonly nint _set;
+    private Device _device;
+
+    private PretendDevice(nint set, Device device) => (_set, _device) = (set, device);
 
     public static PretendDevice Plug(string name)
     {
-        const uint removableAndQuiet = 0x1 | 0x2 | 0x4;
-        using var isThere = new ManualResetEventSlim();
-        var answer = 0;
-        Created created = (_, result, _, _) =>
+        const uint makeNumber = 0x1;
+        const uint hardwareId = 0x1;
+        const uint removalOverride = 0x21;
+        const int isPulledOut = 3;
+        const nint none = -1;
+        var set = SetupDiCreateDeviceInfoList(0, 0);
+        Check(set != none);
+        var device = new Device { Size = (uint)sizeof(Device) };
+        var kind = Guid.Empty;
+        Check(SetupDiCreateDeviceInfo(set, "DAYDESKTEST", in kind, name, 0, makeNumber, ref device));
+
+        // As for something that a person pulls out. Windows thinks that a device of this branch is built in.
+        fixed (char* id = "DayDeskPretend\0")
         {
-            answer = result;
-            isThere.Set();
-        };
-        fixed (char* id = "pretend", what = name)
+            Check(SetupDiSetDeviceRegistryProperty(set, ref device, hardwareId, id, sizeof(char) * 16));
+        }
+
+        Check(SetupDiCallClassInstaller(Register, set, ref device));
+        var policy = isPulledOut;
+        Check(SetupDiSetDeviceRegistryProperty(set, ref device, removalOverride, &policy, sizeof(int)));
+        return new PretendDevice(set, device);
+    }
+
+    public void Dispose()
+    {
+        var isGone = SetupDiCallClassInstaller(Remove, _set, ref _device);
+        var problem = Marshal.GetLastPInvokeError();
+        SetupDiDestroyDeviceInfoList(_set);
+        if (!isGone)
         {
-            var about = new About { Size = (uint)sizeof(About), Id = id, Can = removableAndQuiet, Description = what };
-            Marshal.ThrowExceptionForHR(SwDeviceCreate("DayDeskTest", @"HTREE\ROOT\0", in about, 0, 0, Marshal.GetFunctionPointerForDelegate(created), 0, out var device));
-            Assert(isThere.Wait(TimeSpan.FromSeconds(20)));
-            GC.KeepAlive(created);
-            Marshal.ThrowExceptionForHR(answer);
-            return new PretendDevice(device);
+            throw new Win32Exception(problem);
         }
     }
 
-    public void Dispose() => SwDeviceClose(_device);
-
-    private static void Assert(bool isTrue) => Xunit.Assert.True(isTrue, "Windows did not make the device.");
-
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
-    private delegate void Created(nint device, int result, nint context, nint id);
-
-    /// <summary>SW_DEVICE_CREATE_INFO.</summary>
-    [StructLayout(LayoutKind.Sequential)]
-    private struct About
+    private static void Check(bool worked)
     {
-        public uint Size;
-        public char* Id;
-        public char* HardwareIds;
-        public char* CompatibleIds;
-        public Guid* Container;
-        public uint Can;
-        public char* Description;
-        public char* Location;
-        public void* Security;
+        if (!worked)
+        {
+            throw new Win32Exception(Marshal.GetLastPInvokeError());
+        }
     }
 
-    [LibraryImport("cfgmgr32.dll", StringMarshalling = StringMarshalling.Utf16)]
-    private static partial int SwDeviceCreate(string branch, string parent, in About about, int properties, nint property, nint created, nint context, out nint device);
+    /// <summary>SP_DEVINFO_DATA.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Device
+    {
+        public uint Size;
+        public Guid Kind;
+        public uint Node;
+        public nint Reserved;
+    }
 
-    [LibraryImport("cfgmgr32.dll")]
-    private static partial void SwDeviceClose(nint device);
+    [LibraryImport("setupapi.dll", SetLastError = true)]
+    private static partial nint SetupDiCreateDeviceInfoList(nint kind, nint window);
+
+    [LibraryImport("setupapi.dll", EntryPoint = "SetupDiCreateDeviceInfoW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetupDiCreateDeviceInfo(nint set, string name, in Guid kind, string description, nint window, uint how, ref Device device);
+
+    [LibraryImport("setupapi.dll", EntryPoint = "SetupDiSetDeviceRegistryPropertyW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetupDiSetDeviceRegistryProperty(nint set, ref Device device, uint what, void* value, uint size);
+
+    [LibraryImport("setupapi.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetupDiCallClassInstaller(uint what, nint set, ref Device device);
+
+    [LibraryImport("setupapi.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetupDiDestroyDeviceInfoList(nint set);
 }
