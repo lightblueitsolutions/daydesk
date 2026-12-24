@@ -7,12 +7,18 @@ namespace DayDesk.Agent.Helper;
 
 /// <summary>
 /// The DayDesk sign in the taskbar with its menu, for people in Interactive mode, and Private time. Someone in whose
-/// account Private time is on always has the sign, so that they can end it.
+/// account Private time is on always has the sign, so that they can end it. In Interactive mode a reminder comes too,
+/// because its window may be closed and what isn't captured is easily forgotten.
 /// </summary>
 internal sealed partial class Tray : IDisposable
 {
     /// <summary>Long enough for the service to answer. After it, what the service says counts again.</summary>
     private const int LongestWaitMs = 10_000;
+
+    private const int RemindEveryMs = 5 * 60_000;
+
+    /// <summary>Long enough to see it and to reach its button.</summary>
+    private const int RemindsForMs = 20_000;
 
     /// <summary>A click on the sign first closes the menu, because the menu isn't in front any more.</summary>
     private const long SameClickMs = 300;
@@ -20,6 +26,8 @@ internal sealed partial class Tray : IDisposable
     private readonly Action<bool> _want;
     private readonly Action _changed;
     private readonly System.Windows.Forms.Timer _wait = new() { Interval = LongestWaitMs };
+    private readonly System.Windows.Forms.Timer _remind = new();
+    private readonly int _remindsForMs;
     private NotifyIcon? _sign;
     private Icon? _picture;
     private TrayMenu? _menu;
@@ -30,10 +38,12 @@ internal sealed partial class Tray : IDisposable
 
     /// <param name="want">Tells the service what the person pressed.</param>
     /// <param name="changed">IsPausing has changed.</param>
-    public Tray(Action<bool> want, Action changed)
+    public Tray(Action<bool> want, Action changed, int remindEveryMs = RemindEveryMs, int remindsForMs = RemindsForMs)
     {
-        (_want, _changed) = (want, changed);
+        (_want, _changed, _remindsForMs) = (want, changed, remindsForMs);
         _wait.Tick += (_, _) => Pause(false);
+        _remind.Interval = remindEveryMs;
+        _remind.Tick += (_, _) => Remind();
     }
 
     /// <summary>The person has pressed Start, and the service hasn't said anything yet. Nothing is captured from that moment on.</summary>
@@ -57,6 +67,13 @@ internal sealed partial class Tray : IDisposable
         }
 
         _window?.Render(orders.Private);
+
+        // In Background mode nothing shows by itself.
+        _remind.Enabled = orders is { Tray: true, Private.IsOn: true };
+        if (!orders.Tray && _window is { IsReminder: true, HasEnded: false } reminder)
+        {
+            reminder.Close();
+        }
     }
 
     public void Dispose()
@@ -64,6 +81,7 @@ internal sealed partial class Tray : IDisposable
         HideSign();
         _window?.Close();
         _wait.Dispose();
+        _remind.Dispose();
     }
 
     /// <summary>The lines of the menu, from the top. What the site can't tell the program yet, such as the running task, isn't there.</summary>
@@ -143,21 +161,41 @@ internal sealed partial class Tray : IDisposable
         _menu.OpenAt(Cursor.Position);
     }
 
-    private void OpenPrivate()
+    internal void OpenPrivate()
     {
-        if (_window is { HasEnded: true } old)
+        // These two go by themselves. Whoever opens the window wants one that stays.
+        if (_window is { HasEnded: true } or { IsReminder: true })
         {
-            old.Close();
+            _window.Close();
         }
 
         if (_window is null)
         {
             _window = new PrivateTimeWindow(_orders?.Private, Want);
-            _window.FormClosed += (_, _) => _window = null;
+            _window.FormClosed += (_, _) =>
+            {
+                _window = null;
+                if (_remind.Enabled)
+                {
+                    // They have just read it.
+                    _remind.Stop();
+                    _remind.Start();
+                }
+            };
             _window.Show();
         }
 
         _window.Activate();
+    }
+
+    private void Remind()
+    {
+        if (_window is null)
+        {
+            _window = new PrivateTimeWindow(_orders?.Private, Want, remindsForMs: _remindsForMs);
+            _window.FormClosed += (_, _) => _window = null;
+            _window.Show();
+        }
     }
 
     private void Want(bool isOn)

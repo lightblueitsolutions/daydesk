@@ -17,6 +17,8 @@ Add-Type @'
 using System; using System.Runtime.InteropServices; using System.Threading;
 public static class Person {
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] static extern void mouse_event(uint what, int x, int y, int data, IntPtr extra);
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool LogonUser(string name, string place, string password, int type, int provider, out IntPtr token);
     public static void ClickAt(double x, double y) { SetCursorPos((int)x, (int)y); Thread.Sleep(200); mouse_event(2, 0, 0, 0, IntPtr.Zero); Thread.Sleep(50); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
@@ -102,7 +104,22 @@ try {
     # An update is a new start of the program, and Private time goes on after it.
     Send-Now
     Copy-Text 'still only mine'
-    Start-Sleep -Seconds 8
+    # Someone writes in another program meanwhile, with the window closed. After 5 minutes they are reminded.
+    $restarted = (Get-Helper | Sort-Object CreationDate | Select-Object -Last 1).CreationDate
+    if ($open = Get-Window 'Private time') { Press-Button $open 'Close' }
+    [System.Windows.Forms.Cursor]::Position = New-Object Drawing.Point 5, 5
+    $other = Get-Process notepad | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+    [Person]::SetForegroundWindow($other.MainWindowHandle) | Out-Null
+    $before = [Person]::GetForegroundWindow()
+    Wait-For { Get-Window 'Private time' } 330 | Out-Null
+    $facts.remindedAfter = [math]::Round(((Get-Date) - $restarted).TotalSeconds)
+    Start-Sleep -Seconds 1
+    $checks['the reminder does not take the keyboard'] = $before -ne [IntPtr]::Zero -and [Person]::GetForegroundWindow() -eq $before
+    $facts.reminder = Get-WindowTexts (Get-OpenWindow 'Private time')
+    Save-Screen 'private-reminder.png'
+    $checks['after 5 minutes a reminder says that Private time is on'] = $facts.remindedAfter -ge 295 -and $facts.remindedAfter -le 330 -and
+        @($facts.reminder -match 'Private time is on').Count -ge 1 -and @($facts.reminder) -contains 'End private time'
+    $checks['the reminder goes away by itself'] = $null -ne (Wait-For { -not (Get-Window 'Private time') } 40)
     $window = Open-Private
     $checks['the sign says that Private time is on'] = $signName -like '*Private time is on*'
     $checks['Private time goes on after a new start'] = @((Get-WindowTexts $window) -match 'Private time is on').Count -ge 1
