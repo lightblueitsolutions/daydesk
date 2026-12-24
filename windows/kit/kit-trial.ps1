@@ -88,7 +88,8 @@ function Test-Left([string] $Sign = 'DayDesk') {
         if ($null -eq (Wait-For { Test-Site } 30)) { 'no internet' }
         if (($there = ("$(Get-Sign)".Trim())) -ne $Sign) { "sign: $there" }
         if (Test-Path "$folder\private-time.txt") { 'private-time.txt' }
-        if ((Get-Item $atSignIn -ErrorAction SilentlyContinue).Property -match 'DayDesk') { 'what runs at the next sign-in' }
+        if ((Get-Item $atSignIn).Property -match 'DayDesk') { 'what runs at the next sign-in' }
+        if ((Get-Item $atSignIn).Property -notcontains 'Somebody else') { "what another program had for the next sign-in is gone" }
         if (Test-Path "$netFolder\routes.xml") { 'routes.xml' }
         Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'notepad.exe', 'chrome.exe' -and $_.CommandLine -like '*DayDesk-PC-tests*' } | ForEach-Object { $_.Name }
     ) -join ', '
@@ -104,6 +105,8 @@ try {
     Press-Button (Get-OpenWindow $notice) 'I have read this'
     Wait-For { Get-Sign } 30 | Out-Null
     $routes = Get-Routes
+    if (-not (Test-Path $atSignIn)) { New-Item $atSignIn | Out-Null }
+    Set-ItemProperty $atSignIn -Name 'Somebody else' -Value 'cmd.exe /c exit'
     $facts.routes = $routes
 
     if ($Part -eq 'stopped') {
@@ -230,7 +233,8 @@ try {
         $offline = $steps | Where-Object step -eq 'No internet'
         $day = (Get-Date).ToString('yyyy-MM-dd')
         $offTimes = [regex]::Matches($offline.said, '\d\d:\d\d:\d\d') | ForEach-Object { ([datetime]"$day $($_.Value)").ToUniversalTime() }
-        $facts.offlineMinutes = @(Get-Uploads 'minutes' | Where-Object { ([datetimeoffset]$_.at).UtcDateTime -ge $offTimes[0] -and ([datetimeoffset]$_.at).UtcDateTime -le $offTimes[1] } | ForEach-Object { "$($_.at) $($_.keys)" })
+        # A minute has the time at which it began.
+        $facts.offlineMinutes = @(Get-Uploads 'minutes' | Where-Object { ([datetimeoffset]$_.at).UtcDateTime -gt $offTimes[0].AddMinutes(-1) -and ([datetimeoffset]$_.at).UtcDateTime -le $offTimes[1] } | ForEach-Object { "$($_.at) $($_.keys)" })
         $checks['the work without internet arrived'] = $facts.offlineMinutes.Count -ge 1 -and "$($facts.offlineMinutes)" -match ' [1-9]\d+'
         $checks['the word fired'] = @(Get-Uploads 'ruleFires' | Where-Object rule -eq $rules.word).Count -ge 1
         $checks['the blocked site fired'] = @(Get-Uploads 'ruleFires' | Where-Object { $_.rule -eq $rules.site -and $_.block -eq 'done' }).Count -ge 2
@@ -239,7 +243,9 @@ try {
         $facts.idle = @(Get-Uploads 'idleAnswers')
         $checks['the answer after the pause arrived'] = $facts.idle.Count -eq 1
         $facts.prints = @(Get-Uploads 'prints')
-        $checks['the print arrived'] = $facts.prints.Count -eq 1 -and $facts.prints[0].pages -eq 1 -and $facts.prints[0].document -match 'DayDesk print test'
+        $checks['the print arrived'] = @($facts.prints | Where-Object document -match 'DayDesk print test').Count -eq 1
+        $checks['and all 8 small ones'] = @($facts.prints | Where-Object document -match '^DayDesk small print [1-8]$' | Group-Object document).Count -eq 8 -and $facts.prints.Count -eq 9
+        $checks['each with one page and its picture'] = @($facts.prints | Where-Object { $_.pages -ne 1 -or -not $_.pageImages }).Count -eq 0
         $keys = $steps | Where-Object step -eq 'Key count'
         $first = ([datetime]"$day $($keys.said -replace '^.*from (\d\d:\d\d) to.*$', '$1')").ToUniversalTime()
         $last = ([datetime]"$day $($keys.said -replace '^.* to (\d\d:\d\d)\..*$', '$1')").ToUniversalTime()

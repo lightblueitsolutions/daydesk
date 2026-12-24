@@ -571,7 +571,8 @@ try {
         # From here on it is ended whatever happens, also after a restart: at the next sign-in this file is opened once.
         Set-Content $privateFile 'begun by the tests'
         Copy-Item (Join-Path $Folder 'kit.ps1') (Join-Path $Folder 'tidy.cmd') -Force
-        New-Item $atSignIn -Force -ErrorAction SilentlyContinue | Out-Null
+        # Making a key that is there already would empty it, and other programs keep things in it.
+        if (-not (Test-Path $atSignIn)) { New-Item $atSignIn | Out-Null }
         Set-ItemProperty $atSignIn -Name $atSignInName -Value "`"$(Join-Path $Folder 'tidy.cmd')`" -Role Tidy"
         Press-Button $window 'Start private time'
         if (-not (Wait-For { (Get-Texts (Get-Window 'Private time')) -match 'Private time is on' } 15)) { throw 'Private time did not begin.' }
@@ -660,7 +661,7 @@ try {
         Wait-For { -not (Get-Window 'Welcome back') } 10 | Out-Null
         'Asked when the mouse moved, and answered with Break.'
     }
-    Step 'Print' 'printing one page to a PDF file. 1 minute.' {
+    Step 'Print' 'printing small pages to PDF files. No paper is used. 2 minutes.' {
         $printer = 'Microsoft Print to PDF'
         if (-not (Get-CimInstance Win32_Printer | Where-Object Name -eq $printer)) { throw "This PC has no printer '$printer'." }
         $file = Join-Path $Folder 'DayDesk print test.txt'
@@ -679,9 +680,28 @@ try {
         Rest 1
         Save-Picture 'print'
         Press-Button $ask 'Save'
-        if (-not (Wait-For { (Test-Path $pdf) -and (Get-Item $pdf).Length -gt 500 } 40)) { throw 'No PDF was made.' }
+        $took = Wait-For { (Test-Path $pdf) -and (Get-Item $pdf).Length -gt 500 } 120
+        if (-not $took) {
+            $queue = (@(Get-PrintJob -PrinterName $printer -ErrorAction SilentlyContinue | ForEach-Object { "$($_.JobStatus) $($_.Size)" }) -join ', ')
+            throw "No PDF was made in 2 minutes. In the printer's list: $(if ($queue) { $queue } else { 'nothing' })."
+        }
+        # Small pages right after each other, as at a counter: a printer is done with one before anybody looks.
+        foreach ($number in 1..8) {
+            $small = Join-Path $Folder "small-$number.pdf"
+            Remove-Item $small -ErrorAction SilentlyContinue
+            $job = New-Object System.Drawing.Printing.PrintDocument
+            $job.PrintController = New-Object System.Drawing.Printing.StandardPrintController
+            $job.PrinterSettings.PrinterName = $printer
+            $job.PrinterSettings.PrintToFile = $true
+            $job.PrinterSettings.PrintFileName = $small
+            $job.DocumentName = "DayDesk small print $number"
+            $job.add_PrintPage({ param($from, $page) $page.Graphics.DrawString('DayDesk small print', (New-Object System.Drawing.Font 'Arial', 14), [System.Drawing.Brushes]::Black, 60, 60) })
+            $job.Print()
+            $job.Dispose()
+        }
+        if (-not (Wait-For { @(Get-ChildItem $Folder -Filter 'small-*.pdf' | Where-Object Length -gt 500).Count -eq 8 } 60)) { throw 'The 8 small pages were not all printed.' }
         Rest 10
-        'WEBSITE: Printed "DayDesk print test" from Notepad, 1 page. The website must have it.'
+        "WEBSITE: Printed `"DayDesk print test`" from Notepad (the PDF was there after $took seconds), and `"DayDesk small print`" 1 to 8. The website must have all 9, each with 1 page and its picture."
     }
     Step 'Key count' 'exactly 1,000 keys, in minutes of their own. 4 minutes.' {
         $pad = New-Pad 'keys'
