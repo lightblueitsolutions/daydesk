@@ -105,7 +105,37 @@ internal sealed partial class SpoolKeeper : IDisposable
         }
     }
 
+    private static readonly bool Raise = Environment.GetEnvironmentVariable("LOOK_RAISE") == "1";
+    public static readonly System.Collections.Concurrent.ConcurrentQueue<string> Gaps = [];
+    private volatile string _holder = "";
+
     private byte[]? Find(WindowsAccount account, SpoolWish wish)
+    {
+        if (Raise)
+        {
+            Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
+        }
+
+        lock (_gate)
+        {
+            var heldSince = Stopwatch.GetTimestamp();
+            _holder = "find";
+            try
+            {
+                return FindHeld(account, wish);
+            }
+            finally
+            {
+                _holder = "";
+                if (Stopwatch.GetElapsedTime(heldSince).TotalMilliseconds > 15)
+                {
+                    Gaps.Enqueue($"find held {Stopwatch.GetElapsedTime(heldSince).TotalMilliseconds:0} for {wish.Document}");
+                }
+            }
+        }
+    }
+
+    private byte[]? FindHeld(WindowsAccount account, SpoolWish wish)
     {
         lock (_gate)
         {
@@ -266,6 +296,7 @@ internal sealed partial class SpoolKeeper : IDisposable
         try
         {
             var (began, heardAt, jobsAt) = (Stopwatch.GetTimestamp(), Stopwatch.GetTimestamp(), Stopwatch.GetTimestamp());
+            var (lastLook, pause) = (Stopwatch.GetTimestamp(), GC.GetTotalPauseDuration());
             for (var first = true; first || (_for == account && !_isOver && Stopwatch.GetElapsedTime(heardAt) < QuietFor && Stopwatch.GetElapsedTime(began) < LongestJob); first = false)
             {
                 var what = 0u;
@@ -279,9 +310,18 @@ internal sealed partial class SpoolKeeper : IDisposable
                     }
                 }
 
+                var (asks, holder) = (Stopwatch.GetTimestamp(), _holder);
                 lock (_gate)
                 {
+                    var has = Stopwatch.GetTimestamp();
                     Look();
+                    var (looked, paused) = (Stopwatch.GetTimestamp(), GC.GetTotalPauseDuration());
+                    if (Stopwatch.GetElapsedTime(lastLook, looked).TotalMilliseconds > 15)
+                    {
+                        Gaps.Enqueue($"gap {Stopwatch.GetElapsedTime(lastLook, looked).TotalMilliseconds:0}: before the lock {Stopwatch.GetElapsedTime(lastLook, asks).TotalMilliseconds:0}, lock {Stopwatch.GetElapsedTime(asks, has).TotalMilliseconds:0} {holder}, look {Stopwatch.GetElapsedTime(has, looked).TotalMilliseconds:0}, GC {(paused - pause).TotalMilliseconds:0}");
+                    }
+
+                    (lastLook, pause) = (looked, paused);
                     if ((what & printers) != 0)
                     {
                         OpenPrinters();

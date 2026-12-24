@@ -1,0 +1,29 @@
+# Temporary: why a page of a quick print is missed now and then. Goes before this branch is merged.
+name: Look at quick prints
+on:
+  push:
+    branches: [claude/project-thread-cbf1j3]
+    paths: [".github/workflows/print-look.yml", "windows/src/**", "windows/tests/**"]
+permissions:
+  contents: read
+concurrency: { group: print-look, cancel-in-progress: true }
+jobs:
+  look:
+    name: Look (raise ${{ matrix.raise }}, ${{ matrix.n }})
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { raise: ["0", "1"], n: [1, 2, 3] }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with: { global-json-file: windows/global.json }
+      - shell: pwsh
+        working-directory: windows
+        env: { LOOK_RAISE: "${{ matrix.raise }}" }
+        run: |
+          $env:LOOK_FILE = "$env:RUNNER_TEMP\look.txt"
+          dotnet test --project tests/DayDesk.Agent.Tests --filter-method "*Every_small_job*" 2>&1 | Select-Object -Last 25
+          Write-Output "=== LOOK"; Get-Content $env:LOOK_FILE | ForEach-Object { $_.Substring(0, [math]::Min(1500, $_.Length)) }
+          exit 0

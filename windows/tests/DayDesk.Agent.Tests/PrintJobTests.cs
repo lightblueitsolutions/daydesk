@@ -77,7 +77,7 @@ public sealed class PrintJobTests : IDisposable
         (printing.IsOn, spool.For) = (true, Me);
         await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
-        const int all = 40;
+        const int all = 400;
         for (var number = 1; number <= all; number++)
         {
             Print($"Receipt {number}");
@@ -85,12 +85,14 @@ public sealed class PrintJobTests : IDisposable
         }
 
         var watch = Stopwatch.StartNew();
-        while (told.Count < all && watch.Elapsed < TimeSpan.FromSeconds(90))
+        while (told.Count < all && watch.Elapsed < TimeSpan.FromSeconds(240))
         {
             await Task.Delay(200, TestContext.Current.CancellationToken);
         }
 
         await over.CancelAsync();
+        await File.AppendAllLinesAsync(Environment.GetEnvironmentVariable("LOOK_FILE")!, [$"busy {isBusy}: {string.Join(" | ", problems.Distinct())}", .. SpoolKeeper.Gaps], TestContext.Current.CancellationToken);
+
         var wanted = Enumerable.Range(1, all).Select(n => $"Receipt {n}").ToList();
         var missing = wanted.Except(told.Select(t => t.Document)).ToList();
         var bare = told.Where(t => !t.PageImages).Select(t => t.Document).ToList();

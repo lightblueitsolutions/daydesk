@@ -9,7 +9,7 @@ Get-Printer -ErrorAction SilentlyContinue | Select-Object Name, DriverName | For
 Add-Type -AssemblyName System.Windows.Forms; "screen $([Windows.Forms.Screen]::PrimaryScreen.Bounds)"
 "dotnet framework powershell $($PSVersionTable.PSVersion)"
 Get-MpComputerStatus -ErrorAction SilentlyContinue | Select-Object AMServiceEnabled, AntivirusEnabled, RealTimeProtectionEnabled, IsTamperProtected | Format-List
-if (-not $Tries) { return }
+if (-not $Tries) { exit 0 }
 '--- Defender on'
 Get-MpPreference | Select-Object DisableRealtimeMonitoring, ExclusionPath | Format-List
 Set-MpPreference -DisableRealtimeMonitoring $false; Get-MpPreference | ForEach-Object { $_.ExclusionPath } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
@@ -17,7 +17,7 @@ Start-Sleep 10
 Get-MpComputerStatus | Select-Object AMServiceEnabled, AntivirusEnabled, RealTimeProtectionEnabled, BehaviorMonitorEnabled | Format-List
 Get-MpPreference | Select-Object DisableRealtimeMonitoring, ExclusionPath | Format-List
 '--- A second person, signed in through Remote Desktop to this same machine'
-$word = [Guid]::NewGuid().ToString('N') + 'aA1!'
+$word = [Guid]::NewGuid().ToString('N').Substring(0, 10) + 'aA1!'
 net user second $word /add | Out-Null
 net localgroup 'Remote Desktop Users' second /add | Out-Null
 Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 0
@@ -32,3 +32,4 @@ foreach ($i in 1..12) { Start-Sleep 5; query session; if ((query session) -match
 Start-Sleep 20
 Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | Select-Object ProcessId, SessionId
 Get-Process | Where-Object MainWindowTitle | Select-Object ProcessName, MainWindowTitle, SessionId | Format-Table
+exit 0
