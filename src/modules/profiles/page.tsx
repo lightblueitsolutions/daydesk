@@ -43,7 +43,9 @@ import {
 import { templates } from "./templates";
 
 const company = "company";
-type Asking = "import" | "team" | "profile" | "names" | "template" | "rename" | "remove" | { people: Candidate[] };
+const unsetWords = "Not set here";
+type Asking =
+  "import" | "team" | "profile" | "names" | "template" | "rename" | "remove" | { profile: string; people: Candidate[] };
 
 /** The company's list, those of teams, and the profiles for chosen people. `open` is the team or profile whose list is
  * shown. */
@@ -78,7 +80,7 @@ export function Profiles({
   const choosePeople = (id: string) =>
     startOpening(async () => {
       const answer = await peopleFor(id).catch(() => ({ problem: "Couldn't reach DayDesk. Try again." }));
-      startOpening(() => ("problem" in answer ? showToast(answer.problem) : setAsking(answer)));
+      startOpening(() => ("problem" in answer ? showToast(answer.problem) : setAsking({ profile: id, ...answer })));
     });
   const empty = teamName
     ? "This list says nothing of its own yet, so the company list counts."
@@ -121,6 +123,7 @@ export function Profiles({
           open={tab}
           choose={(next) =>
             start(() => {
+              close();
               setTab(next);
               go(next === company ? undefined : next);
             })
@@ -205,7 +208,13 @@ export function Profiles({
                 {
                   head: "Group",
                   cell: (entry) =>
-                    list.may_change ? <Group list={target} entry={entry} /> : <GroupMark verdict={entry.verdict} />,
+                    list.may_change ? (
+                      <Group list={target} entry={entry} unset={Boolean(profile) && !entry.own} />
+                    ) : profile && !entry.own ? (
+                      <span className="muted">{unsetWords}</span>
+                    ) : (
+                      <GroupMark verdict={entry.verdict} />
+                    ),
                 },
                 ...(open
                   ? [
@@ -273,7 +282,10 @@ export function Profiles({
             label="Group"
             options={verdicts.map((verdict) => ({ value: verdict, label: verdictWords[verdict] }))}
           />
-          <p className="note">Apps and websites that were used come to the end of the company list by themselves.</p>
+          <p className="note">
+            Apps and websites that were used come to the end of the company list by themselves. Adding recalculates the
+            data you see at once.
+          </p>
         </FormPopup>
       )}
       {asking === "template" && (
@@ -285,7 +297,9 @@ export function Profiles({
           onClose={close}
         >
           <TemplateChoice />
-          <p className="note">What is on the list already stays as it is. Everything can be changed afterwards.</p>
+          <p className="note">
+            What is on the list already stays as it is. This recalculates the data you see at once.
+          </p>
         </FormPopup>
       )}
       {asking === "profile" && (
@@ -378,11 +392,19 @@ export function Profiles({
           </p>
         </FormPopup>
       )}
-      {profile && typeof asking === "object" && (
+      {profile && typeof asking === "object" && asking.profile === profile.id && (
         <FormPopup
           title="Choose people"
           note={listName}
-          save={(typed) => savePeople(profile.id, typed.getAll("people").map(String))}
+          save={(typed) => {
+            const ticked = typed.getAll("people").map(String);
+            const had = asking.people.filter(({ here }) => here).map(({ id }) => id);
+            return savePeople(
+              profile.id,
+              ticked.filter((id) => !had.includes(id)),
+              had.filter((id) => !ticked.includes(id)),
+            );
+          }}
           done="Saved · counts from today"
           onClose={close}
         >
@@ -402,9 +424,10 @@ function GroupMark({ verdict }: { verdict: Verdict }) {
   return <Badge kind={verdict === "productive" ? "success" : "danger"}>{words}</Badge>;
 }
 
-function Group({ list, entry }: { list: string | null; entry: Entry }) {
+/** `unset` is for a profile that doesn't name this app: whether it is productive depends on each person's team. */
+function Group({ list, entry, unset }: { list: string | null; entry: Entry; unset: boolean }) {
   const [saving, save] = useSaving();
-  const [shown, show] = useOptimistic(entry.verdict);
+  const [shown, show] = useOptimistic<Verdict | "">(unset ? "" : entry.verdict);
   return (
     <select
       className="inp"
@@ -421,6 +444,11 @@ function Group({ list, entry }: { list: string | null; entry: Entry }) {
         );
       }}
     >
+      {unset && (
+        <option value="" disabled>
+          {unsetWords}
+        </option>
+      )}
       {verdicts.map((verdict) => (
         <option key={verdict} value={verdict}>
           {verdictWords[verdict]}

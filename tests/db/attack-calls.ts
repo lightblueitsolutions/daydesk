@@ -245,7 +245,8 @@ export const attacks: Attack[] = [
   { call: "profile_rename('{productivity_profiles}', 'Another')" },
   { call: "profile_end('{productivity_profiles}')" },
   { call: "profile_people('{productivity_profiles}')" },
-  { call: "profile_people_save('{productivity_profiles}', '{{users}}')" },
+  { call: "profile_people_save('{productivity_profiles}', '{{users}}', '{}')" },
+  { call: "profile_people_save('{productivity_profiles}', '{}', '{{users}}')" },
   { call: `target_save('{"for": "person", "who": "{users}", "worked": "40"}')` },
   { call: `target_save('{"for": "team", "who": "{teams}", "worked": "40"}')` },
 

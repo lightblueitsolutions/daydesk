@@ -153,7 +153,7 @@ test("a list is filled by hand and from a template, and a name comes off again",
   await expect(box(page, "Group for Marg ERP")).toHaveValue("productive");
 
   await page.getByRole("button", { name: "Remove Marg ERP" }).click();
-  await expect(toast(page)).toHaveText("Marg ERP removed, now neutral · shown data recalculated");
+  await expect(toast(page)).toHaveText("Marg ERP removed · now neutral · shown data recalculated");
   await expect(row(page, "Marg ERP")).toHaveCount(0);
 
   // Without a team there is no list to make for one, and the page says what to do.
@@ -184,6 +184,35 @@ test("a profile is made for chosen people, and User Master gives it too", async 
   await add(page, "Avid Editor", "Productive");
   await expect(row(page, "Avid Editor")).toContainText("Profile");
   expect(await counts()).toBe("neutral");
+
+  // What the profile doesn't name depends on each person's team, so the page doesn't say a group for it.
+  await add(page, "Avid Player", "Neutral");
+  await page.getByRole("button", { name: "Remove Avid Player" }).click();
+  await expect(toast(page)).toHaveText("Avid Player removed · shown data recalculated");
+  await page.getByRole("tab", { name: "Company list" }).click();
+  await add(page, "Zebra Sheets", "Unproductive");
+  await expect(row(page, "Zebra Sheets")).toBeVisible();
+  await page.getByRole("tab", { name: "Video editors profile" }).click();
+  await expect(box(page, "Group for Zebra Sheets").locator("option:checked")).toHaveText("Not set here");
+  await box(page, "Group for Zebra Sheets").selectOption("Unproductive");
+  await expect(toast(page)).toHaveText("Zebra Sheets → Unproductive · shown data recalculated");
+  await expect(page.getByRole("button", { name: "Remove Zebra Sheets" })).toBeVisible();
+
+  // Whoever moves on while the people are on their way finds no pop-up on another list, or later.
+  let arrive = () => {};
+  const onTheWay = new Promise<void>((done) => (arrive = done));
+  await page.route("**/mon-profiles*", async (route) => {
+    if (route.request().method() === "POST") await onTheWay;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Choose people" }).click();
+  await page.getByRole("tab", { name: "Company list" }).click();
+  arrive();
+  await expect(main(page)).toContainText("Company list · Whole company");
+  await page.unroute("**/mon-profiles*");
+  await page.getByRole("tab", { name: "Video editors profile" }).click();
+  await expect(main(page)).toContainText("Nobody has this profile yet.");
+  await expect(popup).toHaveCount(0);
 
   await page.getByRole("button", { name: "Choose people" }).click();
   await popup.getByRole("checkbox", { name: /^Divya/ }).check();

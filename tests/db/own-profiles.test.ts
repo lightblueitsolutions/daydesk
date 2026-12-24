@@ -30,13 +30,21 @@ const page = (query: Query, by: Person, list: string | null = null) =>
 const save = (query: Query, by: Person, list: string | null, kind: string | null, name: string, verdict: string) =>
   asked<boolean>(query, by, "public.profile_save($1, $2, $3, $4)", [list, kind, name, verdict]);
 const remove = (query: Query, by: Person, list: string | null, kind: string, name: string) =>
-  asked<{ verdict: string; recounted: boolean }>(query, by, "public.profile_remove($1, $2, $3)", [list, kind, name]);
+  asked<{ verdict: string | null; recounted: boolean }>(query, by, "public.profile_remove($1, $2, $3)", [
+    list,
+    kind,
+    name,
+  ]);
 const fill = (query: Query, by: Person, list: string | null, rows: Row[], onlyNew = true) =>
   asked<Imported>(query, by, "public.profile_import($1, $2, $3)", [list, JSON.stringify(rows), onlyNew]);
 const create = (query: Query, by: Person, name: string, copyOf: string | null = null, rows: Row[] = []) =>
   asked<string>(query, by, "public.profile_create($1, $2, $3)", [name, copyOf, JSON.stringify(rows)]);
-const give = (query: Query, by: Person, profile: string, people: Person[]) =>
-  asked(query, by, "public.profile_people_save($1, $2)", [profile, people.map((person) => person.id)]);
+const give = (query: Query, by: Person, profile: string, given: Person[], taken: Person[] = []) =>
+  asked(query, by, "public.profile_people_save($1, $2, $3)", [
+    profile,
+    given.map((person) => person.id),
+    taken.map((person) => person.id),
+  ]);
 const start = (query: Query, by: Person, team: string) => asked(query, by, "public.profile_start($1)", [team]);
 const verdictOf = async (query: Query, a: Customer, person: Person, site: string) =>
   (await query("select app.verdict_of($1, $2, null, $3) as is", [a.id, person.id, site]))[0]!.is;
@@ -86,6 +94,26 @@ describe("a list, by hand", () => {
       await query("delete from public.teams where entity_id = $1", [a.id]);
       await query("set local session_replication_role = origin");
       expect(await save(query, a.people.admin, null, null, "Marg ERP", "productive")).toBe(true);
+    });
+  });
+
+  it("writes down what is added as neutral too, because the task check asks what is on a list", async () => {
+    await withPcs(async (query, a) => {
+      const { admin } = a.people;
+      const profile = await create(query, admin, "Editors");
+      await save(query, admin, null, "app", "Paint", "neutral");
+      await save(query, admin, null, "app", "Paint", "neutral");
+      await save(query, admin, profile, "app", "Tally", "productive");
+      expect(await remove(query, admin, profile, "app", "Tally")).toEqual({ verdict: null, recounted: true });
+      const entries = await query(
+        "select detail, before_after as is from public.audit_log where entity_id = $1 and action = 'Productivity list changed' order by cmin::text::bigint",
+        [a.id],
+      );
+      expect(entries).toEqual([
+        { detail: "Company list", is: { before: { Paint: null }, after: { Paint: "neutral" } } },
+        { detail: "Editors profile", is: { before: { Tally: null }, after: { Tally: "productive" } } },
+        { detail: "Editors profile", is: { before: { Tally: "productive" }, after: { Tally: null } } },
+      ]);
     });
   });
 
@@ -228,6 +256,11 @@ describe("a profile for chosen people", () => {
       expect(await query("select from app.days_to_sum where person_id = $1", [a.people.employee.id])).not.toHaveLength(
         0,
       );
+      const [today] = await query(
+        "select $3 = any ((app.frame_of($1, $2, null, (now() at time zone 'Asia/Kolkata')::date)).teams) as judged",
+        [a.id, a.people.employee.id, profile],
+      );
+      expect(today!.judged).toBe(true);
       await sums(query);
       expect(await split(query, a.people.employee.id)).toEqual({ p: 0, n: 20, u: 0 });
       // As if yesterday had been worked with it.
@@ -315,20 +348,19 @@ describe("a profile for chosen people", () => {
       expect(choices.find((one) => one.id === employee.id)).toMatchObject({ profile: "Second", here: false });
       expect(choices.find((one) => one.id === lead.id)).toMatchObject({ profile: "First", here: true });
       expect(choices.find((one) => one.id === admin.id)).toMatchObject({ profile: null, here: false });
-      await give(query, admin, first, []);
+      // Taking it from someone who has another one by now changes nothing.
+      await give(query, admin, first, [], [employee, lead]);
+      expect(await people(second)).toEqual(["employee Test"]);
       expect(await people(first)).toEqual([]);
       const entries = await query(
-        "select detail, before_after from public.audit_log where entity_id = $1 and action = 'Productivity profile people changed'",
+        "select detail, before_after from public.audit_log where entity_id = $1 and action = 'Productivity profile people changed' order by cmin::text::bigint",
         [a.id],
       );
-      expect(entries).toContainEqual({
-        detail: "Second profile",
-        before_after: { before: { people: [] }, after: { people: ["employee Test"] } },
-      });
-      expect(entries).toContainEqual({
-        detail: "First profile",
-        before_after: { before: { people: ["lead Test"] }, after: { people: [] } },
-      });
+      expect(entries.map(({ detail, before_after }) => [detail, before_after])).toEqual([
+        ["First profile", { before: {}, after: { given_to: ["employee Test", "lead Test"] } }],
+        ["Second profile", { before: {}, after: { given_to: ["employee Test (had First)"] } }],
+        ["First profile", { before: { taken_from: ["lead Test"] }, after: {} }],
+      ]);
     });
   });
 
@@ -379,7 +411,7 @@ describe("profiles", () => {
         ["profile_rename($1, 'Other')", [mine]],
         ["profile_end($1)", [mine]],
         ["profile_people($1)", [mine]],
-        ["profile_people_save($1, '{}')", [mine]],
+        ["profile_people_save($1, '{}', '{}')", [mine]],
         ["profile_remove(null, 'app', 'Tally')", []],
         ["profile_save($1, 'app', 'Tally', 'neutral')", [mine]],
       ];
@@ -401,7 +433,10 @@ describe("profiles", () => {
       );
       expect(await page(query, a.people.admin, theirs)).toBeNull();
       expect(
-        await refused(query, a.people.admin, "public.profile_people_save($1, $2)", [mine, [b.people.employee.id]]),
+        await refused(query, a.people.admin, "public.profile_people_save($1, $2, '{}')", [
+          mine,
+          [b.people.employee.id],
+        ]),
       ).toBe("invalid: people");
       const [still] = await query(
         "select count(*)::int as n from public.productivity_profile_people where user_id = $1",
@@ -441,3 +476,32 @@ describe("profiles", () => {
     });
   });
 });
+
+it("a profile is given to 2,000 people, and removed again, well inside the time that the site waits", async () => {
+  await withPcs(async (query, a) => {
+    const { admin, employee } = a.people;
+    const people = await query<{ id: string }>(
+      `insert into public.users (entity_id, user_number, first_name, last_name, role_id, home_location_id, area_id, status)
+       select entity_id, app.new_user_number(), 'Person', n::text, role_id, home_location_id, area_id, 'active'
+       from public.users cross join generate_series(1, 2000) n where id = $1 returning id`,
+      [employee.id],
+    );
+    const ids = people.map(({ id }) => id);
+    // Each of them works today, and waits to be counted.
+    await query(
+      `insert into app.days_to_sum (entity_id, person_id, day)
+       select $1, one, (now() at time zone 'UTC')::date from unnest($2::uuid[]) one`,
+      [a.id, ids],
+    );
+    const profile = await create(query, admin, "Everyone");
+    const inside = async (sql: string, values: unknown[]) => {
+      await query("set local statement_timeout = '2s'");
+      await asked(query, admin, sql, values);
+      await query("set local statement_timeout = 0");
+    };
+    await inside("public.profile_people_save($1, $2, '{}')", [profile, ids]);
+    expect((await page(query, admin, profile))!.people).toHaveLength(2000);
+    await inside("public.profile_end($1)", [profile]);
+    expect(await query("select from public.productivity_profile_people where entity_id = $1", [a.id])).toHaveLength(0);
+  });
+}, 30_000);

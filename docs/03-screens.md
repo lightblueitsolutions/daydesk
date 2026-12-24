@@ -924,7 +924,7 @@ For each app or website the first of these that names it decides: the person's o
 - **Tabs:** Company list, one tab per team with its own list, one tab per profile.
 - **Above the table:** Use a template, Add app or website.
 - **Table "Company list":** App or website, Kind, Group, and Remove for what was put on it. What was used but stands on no list comes last.
-- **Tab "a team list" or "a profile", table:** App or website, Kind, Group, Differs from company, and Remove for what this list says itself.
+- **Tab "a team list" or "a profile", table:** App or website, Kind, Group, Differs from company, and Remove for what this list says itself. What a profile doesn't name shows "Not set here" in Group, because each person's own team decides it.
 - **Tab "a profile", panel "People":** the names of those who have it. Buttons: Choose people, Rename, Remove profile.
 - **Pop-up "Add app or website":** App or website, one on each line (text); Group (one of: Productive, Neutral, Unproductive). Buttons: Add.
 - **Pop-up "Use a template":** Template (one of: Everyday office, Accounts and tax, Sales and customer service, Design and marketing, Pharmacy and clinic counter, Software and IT), with what is in it. It adds what isn't on the list and leaves what is. Buttons: Add to the list.

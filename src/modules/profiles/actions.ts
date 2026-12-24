@@ -73,7 +73,7 @@ export async function addNames(list: string | null, typed: FormData): Promise<Sa
 
 /** Takes an app or website off a list. */
 export async function removeName(list: string | null, { kind, name }: Entry): Promise<SaveResult> {
-  const result = await change<{ verdict: Verdict; recounted: boolean }>(
+  const result = await change<{ verdict: Verdict | null; recounted: boolean }>(
     page,
     "profile_remove",
     { team: list, kind, name },
@@ -81,7 +81,9 @@ export async function removeName(list: string | null, { kind, name }: Entry): Pr
   );
   if (!result.ok) return result;
   const { verdict, recounted } = result.answer;
-  return { ok: true, done: `${name} removed, now ${verdictWords[verdict].toLowerCase()} · ${recalculated(recounted)}` };
+  // Whoever has a profile follows their own team there, so no one word fits all of them.
+  const now = verdict && `now ${verdictWords[verdict].toLowerCase()}`;
+  return { ok: true, done: [`${name} removed`, now, recalculated(recounted)].filter(Boolean).join(" · ") };
 }
 
 /** Adds what a template has and the list doesn't. */
@@ -144,11 +146,12 @@ export async function peopleFor(profile: string): Promise<{ people: Candidate[] 
   }
 }
 
-export async function savePeople(profile: string, people: string[]): Promise<SaveResult> {
+/** Only those who change are named, so that nobody undoes what someone else did meanwhile. */
+export async function savePeople(profile: string, given: string[], taken: string[]): Promise<SaveResult> {
   return change(
     page,
     "profile_people_save",
-    { profile, people },
+    { profile, given, taken },
     {
       ...refusals,
       "invalid: people": { problem: "Someone you ticked has left. Close this and open it again." },

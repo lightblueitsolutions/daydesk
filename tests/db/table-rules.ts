@@ -195,7 +195,7 @@ const openToSignedIn = [
   "profile_import(uuid,jsonb,boolean)",
   "profile_page(uuid,integer)",
   "profile_people(uuid)",
-  "profile_people_save(uuid,uuid[])",
+  "profile_people_save(uuid,uuid[],uuid[])",
   "profile_remove(uuid,text,text)",
   "profile_rename(uuid,text)",
   "profile_save(uuid,text,text,text)",

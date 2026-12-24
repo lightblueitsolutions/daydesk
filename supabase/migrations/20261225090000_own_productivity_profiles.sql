@@ -29,9 +29,24 @@ create table public.productivity_profile_people (
 );
 comment on table public.productivity_profile_people is 'Whose profile it is. A person has one at most.';
 create index productivity_profile_people_profile on public.productivity_profile_people (entity_id, profile_id);
--- The day that goes on is judged by the new lists. One that is over keeps those it had.
-create trigger redo_today after insert or update or delete on public.productivity_profile_people for each row
-  execute function app.member_changed();
+-- The day that goes on is judged by the new lists. One that is over keeps those it had. Once for everyone in a statement,
+-- because a profile can be given to thousands at a time.
+create function app.own_profile_changed() returns trigger
+language plpgsql set search_path = '' as $$
+declare
+  one record;
+begin
+  for one in select c.entity_id, array_agg(c.user_id) as people from changed c group by c.entity_id loop
+    perform app.redo_today(one.entity_id, one.people);
+  end loop;
+  return null;
+end $$;
+create trigger redo_today_given after insert on public.productivity_profile_people referencing new table as changed
+  for each statement execute function app.own_profile_changed();
+create trigger redo_today_changed after update on public.productivity_profile_people referencing new table as changed
+  for each statement execute function app.own_profile_changed();
+create trigger redo_today_taken after delete on public.productivity_profile_people referencing old table as changed
+  for each statement execute function app.own_profile_changed();
 
 alter table public.productivity_groups
   add column profile_id uuid,
@@ -209,8 +224,10 @@ create or replace function public.profile_save(team uuid, kind text, name text, 
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   me constant public.users := app.list_editor(team);
+  is_profile constant boolean := coalesce(team = any (app.my_profile_ids()), false);
   listed record;
   was text;
+  judged text;
 begin
   if kind not in ('app', 'site') then
     raise exception 'invalid: kind';
@@ -222,21 +239,30 @@ begin
   if listed.name is null then
     raise exception 'invalid: name';
   end if;
-  was := (select j.verdict from app.judge_names(me.entity_id, array_remove(array[team], null), array[listed.kind], array[listed.name]) j);
+  select g.verdict into was from public.productivity_groups g
+    join public.productivity_items i on i.entity_id = me.entity_id and i.group_id = g.id
+    where g.entity_id = me.entity_id and g.list_id is not distinct from team and i.kind = listed.kind and lower(i.name) = lower(listed.name);
+  -- What counted before it stood here. For a profile that differs from person to person.
+  if was is null and not is_profile then
+    select j.verdict into judged
+      from app.judge_names(me.entity_id, array_remove(array[team], null), array[listed.kind], array[listed.name]) j;
+  end if;
   perform app.touch_list(me, team);
   perform app.put_on_list(me.entity_id, team, array[listed.kind], array[listed.name], array[verdict]);
-  if was <> verdict then
+  if was is distinct from verdict then
     perform app.write_audit(me.entity_id, me.id, 'Productivity list changed', 'productivity_list', team,
-      jsonb_build_object(listed.name, was), jsonb_build_object(listed.name, verdict), app.list_name(team));
+      jsonb_build_object(listed.name, coalesce(was, nullif(judged, verdict))), jsonb_build_object(listed.name, verdict), app.list_name(team));
   end if;
   return app.list_changed(me.entity_id, team);
 end $$;
 
--- Takes a name off this list. What the lists behind it say counts from then on, on the days shown already too.
+-- Takes a name off this list. What the lists behind it say counts from then on, on the days shown already too. The answer
+-- says what that is, but not for a profile, whose people can be in different teams.
 create function public.profile_remove(team uuid, kind text, name text) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   me constant public.users := app.list_editor(team);
+  is_profile constant boolean := coalesce(team = any (app.my_profile_ids()), false);
   gone record;
 begin
   delete from public.productivity_items i using public.productivity_groups g
@@ -250,7 +276,8 @@ begin
   perform app.write_audit(me.entity_id, me.id, 'Productivity list changed', 'productivity_list', team,
     jsonb_build_object(gone.name, gone.verdict), jsonb_build_object(gone.name, null), app.list_name(team));
   return jsonb_build_object(
-    'verdict', (select j.verdict from app.judge_names(me.entity_id, array_remove(array[team], null), array[kind], array[gone.name]) j),
+    'verdict', (select j.verdict from app.judge_names(me.entity_id, array_remove(array[team], null), array[kind], array[gone.name]) j
+      where not is_profile),
     'recounted', app.list_changed(me.entity_id, team));
 end $$;
 
@@ -390,14 +417,24 @@ exception when unique_violation then
   raise exception 'duplicate: name';
 end $$;
 
+-- For what changes whose profile it is. The seats come first, as in everything that changes people.
+create function app.profile_giver(profile uuid) returns public.users
+language plpgsql set search_path = '' as $$
+begin
+  perform app.need_right('profiles.manage');
+  perform app.hold_seats(app.my_entity_id());
+  return app.profile_editor(profile);
+end $$;
+
 -- Its people follow their teams' lists and the company's again, from the day that goes on. The days before stay.
 create function public.profile_end(profile uuid) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 declare
-  me constant public.users := app.profile_editor(profile);
+  me constant public.users := app.profile_giver(profile);
 begin
-  delete from public.productivity_profile_people m where m.entity_id = me.entity_id and m.profile_id = profile;
+  -- First this, so that nobody gets it any more while its people are taken off.
   update public.productivity_profiles p set removed_at = now() where p.id = profile;
+  delete from public.productivity_profile_people m where m.entity_id = me.entity_id and m.profile_id = profile;
   perform app.write_audit(me.entity_id, me.id, 'Productivity profile removed', 'productivity_list', profile, null, null, app.list_name(profile));
 end $$;
 
@@ -422,36 +459,41 @@ begin
     where u.entity_id = me.entity_id and u.id = any (app.my_person_ids()) and u.status <> 'deactivated' and (u.is_monitored or p.id = profile));
 end $$;
 
--- Names everyone who has this profile from now on. Someone with another one changes over. A person who left keeps it, so
--- that it is there when they come back.
-create function public.profile_people_save(profile uuid, people uuid[]) returns void
+-- Gives this profile to some people and takes it from others. Someone with another one changes over. Whoever isn't named
+-- stays as they are, so that two who change it at once don't undo each other's work.
+create function public.profile_people_save(profile uuid, given uuid[], taken uuid[]) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 declare
-  me constant public.users := app.profile_editor(profile);
-  wanted constant uuid[] := array(select distinct one from unnest(people) one);
-  added text[];
-  gone text[];
+  me constant public.users := app.profile_giver(profile);
+  wanted constant uuid[] := array(select distinct one from unnest(given) one);
+  given_to text[];
+  taken_from text[];
 begin
   if exists (select from unnest(wanted) one where not exists (
     select from public.users u where u.entity_id = me.entity_id and u.id = one and u.status <> 'deactivated'))
   then
     raise exception 'invalid: people';
   end if;
-  with taken as (
+  with gone as (
     delete from public.productivity_profile_people m using public.users u
-      where m.entity_id = me.entity_id and m.profile_id = profile and m.user_id <> all (wanted)
-        and u.id = m.user_id and u.status <> 'deactivated'
+      where m.entity_id = me.entity_id and m.profile_id = profile and m.user_id = any (taken) and m.user_id <> all (wanted)
+        and u.id = m.user_id
       returning app.full_name(u) as name)
-  select array_agg(t.name order by t.name) into gone from taken t;
-  with given as (
-    insert into public.productivity_profile_people as m (entity_id, user_id, profile_id)
-      select me.entity_id, one, profile from unnest(wanted) one
-      on conflict (entity_id, user_id) do update set profile_id = excluded.profile_id where m.profile_id <> excluded.profile_id
-      returning m.user_id)
-  select array_agg(app.full_name(u) order by app.full_name(u)) into added from given g join public.users u on u.id = g.user_id;
-  if added is not null or gone is not null then
+  select array_agg(g.name order by g.name) into taken_from from gone g;
+  -- With the one that each had before.
+  select array_agg(app.full_name(u) || coalesce(' (had ' || p.name || ')', '') order by app.full_name(u)) into given_to
+    from unnest(wanted) one
+    join public.users u on u.id = one
+    left join public.productivity_profile_people m on m.entity_id = me.entity_id and m.user_id = one
+    left join public.productivity_profiles p on p.id = m.profile_id
+    where m.profile_id is distinct from profile;
+  insert into public.productivity_profile_people as m (entity_id, user_id, profile_id)
+    select me.entity_id, one, profile from unnest(wanted) one
+    on conflict (entity_id, user_id) do update set profile_id = excluded.profile_id where m.profile_id <> excluded.profile_id;
+  if given_to is not null or taken_from is not null then
     perform app.write_audit(me.entity_id, me.id, 'Productivity profile people changed', 'productivity_list', profile,
-      jsonb_build_object('people', coalesce(gone, '{}')), jsonb_build_object('people', coalesce(added, '{}')), app.list_name(profile));
+      jsonb_strip_nulls(jsonb_build_object('taken_from', taken_from)), jsonb_strip_nulls(jsonb_build_object('given_to', given_to)),
+      app.list_name(profile));
   end if;
 end $$;
 
@@ -681,5 +723,5 @@ end $$;
 
 grant execute on function public.profile_remove(uuid, text, text), public.profile_import(uuid, jsonb, boolean),
     public.profile_create(text, uuid, jsonb), public.profile_rename(uuid, text), public.profile_end(uuid),
-    public.profile_people(uuid), public.profile_people_save(uuid, uuid[])
+    public.profile_people(uuid), public.profile_people_save(uuid, uuid[], uuid[])
   to authenticated;
