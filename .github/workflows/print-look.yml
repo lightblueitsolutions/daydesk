@@ -1,0 +1,14 @@
+# Temporary: finds out what spoils a print. Goes before the merge.
+name: Print look
+on: { push: { branches: [claude/project-thread-cbf1j3], paths: [windows/trials/print-look.ps1] } }
+permissions: { contents: read }
+concurrency: { group: print-look, cancel-in-progress: true }
+jobs:
+  look:
+    strategy: { fail-fast: false, matrix: { on: [windows-2022, windows-2025] } }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - shell: powershell
+        run: windows/trials/print-look.ps1
