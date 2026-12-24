@@ -1,4 +1,4 @@
-# Temporary: what GitHub's free machines allow. Goes before this branch is merged.
+# Temporary: what GitHub's free machines allow.  Second time. Goes before this branch is merged.
 name: Look at the machines
 on:
   push:
@@ -27,7 +27,7 @@ jobs:
   eleven:
     needs: build
     runs-on: windows-11-arm
-    timeout-minutes: 45
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix: { trials: ["m14-logs", "m9-update", "m18-rules"] }

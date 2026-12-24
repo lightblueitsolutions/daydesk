@@ -13,19 +13,15 @@ public static class FirstDay {
 }
 '@
 function Get-Questions { [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Shell_OOBEProxy'))) }
-$buttons = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
 $at = 0
 $done = Wait-For {
     $questions = Get-Questions
     if (-not $questions) { return $true }
-    $shown = @([System.Windows.Automation.AutomationElement]::RootElement.FindAll('Descendants', $buttons) | Where-Object { $_.Current.Name -in 'Next', 'Accept' -and -not $_.Current.IsOffscreen })
-    if ($shown) {
-        $box = $shown[-1].Current.BoundingRectangle
-        Write-Host "Pressing $($shown[-1].Current.Name) at $($box.X), $($box.Y)"
-        [FirstDay]::ClickAt($box.X + $box.Width / 2, $box.Y + $box.Height / 2)
-    }
+    # The page is one of the web kind and names no buttons, but "Next" and "Accept" stand at the same place each time.
+    $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    [FirstDay]::ClickAt($screen.Width * 0.846, $screen.Height * 0.854)
     $script:at++
-    Save-Screen "first-day-$at.png"
+    if ($at -le 5) { Save-Screen "first-day-$at.png" }
     Start-Sleep -Seconds 2
     return $false
 } 90
