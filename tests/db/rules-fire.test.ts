@@ -106,7 +106,7 @@ const send = (query: Query, logs: Record<string, unknown>, pc = "employee") => u
 type Alert = { id: string; type: string; person_id: string; pc_id: string; count: number; detail: Row; state: string };
 const alerts = (query: Query, a: Customer) =>
   query<Alert>(
-    "select id, type, person_id, pc_id, count, detail, state from public.alerts where entity_id = $1 and type = 'rule' order by fired_at, ctid",
+    "select id, type, person_id, pc_id, count, detail, state from public.alerts where entity_id = $1 and type = 'rule' order by fired_at, cmin::text::bigint",
     [a.id],
   );
 const queue = (query: Query) =>
@@ -118,11 +118,11 @@ const queue = (query: Query) =>
     facts: Row;
     link: string;
   }>(
-    "select channel, event, user_id, outside_email, facts, link from app.outbox where event like 'rule%' order by channel, ctid",
+    "select channel, event, user_id, outside_email, facts, link from app.outbox where event like 'rule%' order by channel, cmin::text::bigint",
   );
 const bell = (query: Query, person: Person) =>
   query<{ event: string; facts: Row; link: string }>(
-    "select event, facts, link from public.notifications where person_id = $1 order by ctid",
+    "select event, facts, link from public.notifications where person_id = $1 order by cmin::text::bigint",
     [person.id],
   );
 const opensBrowser = (query: Query, person: Person) =>
