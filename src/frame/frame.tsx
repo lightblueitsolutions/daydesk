@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/ui/icon";
 import { Logo } from "@/ui/logo";
 import { useSignOut } from "./actions";
-import { Announcements, Reminders, UpdateBar } from "./bars";
+import { Announcements, PrivateTimeBar, Reminders, UpdateBar } from "./bars";
 import { Clock } from "./clock";
 import { Menu } from "./menu";
 import { ThemeButton } from "./theme";
@@ -62,6 +62,7 @@ export function Frame({ children, ...props }: FrameProps & { children: ReactNode
       </div>
       <div className="mainc" inert={menuOpen}>
         <TopBar {...props} zone={zone} menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />
+        <PrivateTimeBar times={props.privateTimes ?? []} timeZone={props.timeZone} logsTime={props.logsTime} />
         <UpdateBar />
         {props.reminders && <Reminders reminders={props.reminders} />}
         {props.announcements && <Announcements {...props.announcements} />}

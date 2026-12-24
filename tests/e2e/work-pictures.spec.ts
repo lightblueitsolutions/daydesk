@@ -268,6 +268,7 @@ for (const scene of [
   "work-empty",
   "work-quiet",
   "mine",
+  "mine-private",
   "mine-timer",
   "mine-stopped",
   "mine-empty",

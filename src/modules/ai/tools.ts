@@ -156,6 +156,7 @@ export function whyNot(refused: string, detail?: string) {
     forbidden: "This person's role doesn't allow this.",
     not_yours: "This person can see it, but may not change it.",
     not_running: "No timer is running.",
+    private_time: "Private time is on. No time can be logged until the person ends it on their PC.",
     invalid: box
       ? `"${box}" can't be used like this. Check it and try again.`
       : "Something in it can't be read. Check it.",

@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { pcNumber } from "@/modules/pcs/pc";
 import type { Bell } from "@/modules/notices/bell";
 import { boardPage, idOf, summaryPage, type PlacesMenu } from "@/modules/overview/overview";
@@ -17,12 +17,14 @@ import { projectCode, projectStatuses, taskCode, type ProjectStatus, type WorkMe
 import { devicesPage, locationPage, networkPage, signInsPage } from "@/modules/pc-logs/logs";
 import { printsPage } from "@/modules/printing/prints";
 import { mayOpenUninstall, uninstallPage } from "@/modules/uninstall/uninstall";
+import { timerIn, type PrivateTimes } from "@/modules/private-time/private-time";
 import { TimerContext, useTimerNow } from "@/modules/work/timer-now";
 import { showToast } from "@/ui/toast";
 import { Frame } from "./frame";
 import { RecordNameContext } from "./record-name";
 import type { FrameProps, Menu } from "./types";
 import { useBell } from "./use-bell";
+import { usePrivateTime } from "./use-private-time";
 
 type Place = { trail: string[]; title: string; menu: "me" | "mon" | "work" | "settings" | "module"; link?: string };
 
@@ -472,11 +474,13 @@ export function AppFrame({
   rights,
   fullName,
   arrived,
+  privateTimes,
   children,
   ...frame
-}: Omit<FrameProps, "menu" | "place" | "settings" | "notices" | "search"> &
+}: Omit<FrameProps, "menu" | "place" | "settings" | "notices" | "search" | "privateTimes" | "logsTime"> &
   MenuFacts & {
     bell: Bell | undefined;
+    privateTimes: PrivateTimes;
     /** What to say once, right after the sign-in. */
     arrived?: string;
     children: ReactNode;
@@ -485,7 +489,9 @@ export function AppFrame({
   const [record, setRecord] = useState<{ path: string; name: string }>();
   const words = useTerms();
   const notices = useBell(bell, frame.timeZone, words);
-  const timer = useTimerNow(work?.timer);
+  const privateNow = usePrivateTime(privateTimes, Boolean(myDay));
+  const timerNow = useTimerNow(work?.timer);
+  const timer = useMemo(() => timerIn(timerNow, privateNow), [timerNow, privateNow]);
   const here = placeOf(path, words);
   const inUse = frame.modules.find((one) => one.key === frame.module) ?? frame.modules[0];
   const menu = here.menu === "module" ? ((inUse?.key ?? "me") as "mon" | "work" | "me") : here.menu;
@@ -524,6 +530,8 @@ export function AppFrame({
       <Frame
         {...frame}
         {...notices}
+        privateTimes={privateNow}
+        logsTime={Boolean(work)}
         module={inModule}
         settings={settingsFor(rights).length ? settingsHome : undefined}
         search={

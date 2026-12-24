@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { rememberOnDevice } from "@/lib/device-memory";
+import { pcsIn, sinceWhen, type PrivateTimes } from "@/modules/private-time/private-time";
+import { useTerms } from "@/modules/words/context";
 import { Button, ButtonLink } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import type { FrameProps } from "./types";
@@ -34,6 +36,32 @@ export function UpdateBar() {
       <Button small onClick={() => location.reload()}>
         Update
       </Button>
+    </div>
+  );
+}
+
+/**
+ * Says that the person's own Private time is on, or they forget it and work on without a record of it. Nothing closes it but
+ * the end of Private time, and that is on the PC.
+ */
+export function PrivateTimeBar(props: { times: PrivateTimes; timeZone: string; logsTime?: boolean }) {
+  const { times, timeZone, logsTime } = props;
+  const { task } = useTerms();
+  return (
+    <div className="stays" role="status">
+      {times.length > 0 && (
+        <div className="ban danger topban">
+          <Icon name="eye-off" />
+          <span className="sp">
+            <b>Private time is on.</b> Nothing is captured on {pcsIn(times)}: no screenshots, apps, typing or live view.
+            <span className="small">
+              On since {sinceWhen(times, timeZone)}.
+              {logsTime && ` No time can be logged on a ${task.one} until it ends.`} To end it, click the DayDesk sign
+              near the clock of {times.length > 1 ? "each PC" : "that PC"}, then Private time, then End private time.
+            </span>
+          </span>
+        </div>
+      )}
     </div>
   );
 }

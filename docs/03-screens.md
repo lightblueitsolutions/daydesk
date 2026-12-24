@@ -90,6 +90,7 @@ Reports, Account and Settings are the **same pages** from both modules. Only the
 1. "New update available" with an Update button, when a new version is live.
 2. Announcement banners from DayDesk, newest on top, closed by the person. **A banner never mentions monitoring, capture or PCs being watched,** because employees see it too.
 3. The running-task bar, on every Work page while a timer runs.
+4. Above the others, while the reader's own Private time is on: "Private time is on. Nothing is captured on PC-031: no screenshots, apps, typing or live view.", since when, that no time can be logged on a task, and how to end it. On every page, only for that person, with no way to close it. It goes when Private time ends, or when the PC is out of contact for 2 minutes, because nobody knows then whether it is still on.
 
 ---
 
@@ -543,6 +544,7 @@ The person's own tasks, projects and task time today.
 - **Tabs:** Open, Watching, Favourites, Done.
 - **Pop-up "New task":** Title (text); Project (pick from the list); Type (one of: Task, Subtask, Milestone, then the company's own types); Assignee (pick from the list); Priority (one of: Low, Normal, High, Urgent); Due in (days) (number); Estimate (hours) (number). Buttons: Create task.
 - Start on a task starts its timer and shows the running-task bar on every Work page: task, time, Pause, Stop. Starting another task stops the first.
+- During the person's own Private time their timer waits and goes on by itself afterwards. Start, Resume, confirming untagged time and typing time on a timesheet are refused: "Private time is on, so no time can be logged. End it on your PC first." Pause, Stop, and making or changing a task still work.
 - Pause stops only the task timer.
 - After a safety stop: "Your timer on P004-TSK-019 stopped automatically after 10 hours."
 - **Empty:** "No tasks assigned to you yet." **When that situation happens:** "Couldn't start the timer. Check your connection." **Error:** "Couldn't load this page." with a "Try again" button.

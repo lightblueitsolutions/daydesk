@@ -633,3 +633,15 @@ button.stage {
 .cols .c {
   height: 100%;
 }
+
+/* The notice about Private time stays in sight while the page moves. On a phone it would take too much of the screen. */
+@media (min-width: 901px) {
+  .stays {
+    position: sticky;
+    top: var(--header);
+    z-index: 19;
+  }
+}
+.topban .small {
+  display: block;
+}

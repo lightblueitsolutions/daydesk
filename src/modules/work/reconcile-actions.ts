@@ -8,6 +8,7 @@ import { change } from "@/modules/settings/server";
 import { failed, wayBack, words } from "@/modules/sign-in/server";
 import type { FormAnswer, SaveResult } from "@/ui/form";
 import { dayInWeek, emptyDays, lastWorkingDay, sheetsAddress, type UntaggedLine } from "./reconcile";
+import { noTimeNow } from "@/modules/private-time/private-time";
 import { minutesOf } from "./timer";
 import type { TaskName } from "./work";
 
@@ -38,6 +39,7 @@ export async function tagTime(
       changed: { problem: `This time has a ${terms.task.one} already. Reload the page.` },
       not_open: { problem: `This ${terms.task.one} is archived. Pick another.` },
       not_yours: { problem: `This ${terms.task.one} isn't theirs to spend time on. Pick another.` },
+      ...noTimeNow,
     },
   );
   return saved.ok ? { ok: true } : saved;
@@ -58,6 +60,7 @@ export async function saveDay(day: string, typed: FormData): Promise<SaveResult>
     { day, minutes, note: words(typed, "note") },
     {
       ...lockedSheet,
+      ...noTimeNow,
       "invalid: minutes": { fields: { time: "Enter up to 24 hours." } },
       "invalid: note": { fields: { note: "Use up to 200 letters." } },
       "invalid: day": { problem: "This day hasn't begun yet." },

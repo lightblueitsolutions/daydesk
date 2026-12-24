@@ -601,7 +601,7 @@ Types are in plain form. "→" means it points to that table. Every table also h
 | `alerts` | `type`, `rule_id`, `pc_id`, `person_id`, `fired_at`, `count` (repeats within 10 minutes), `detail`, `state` (new / reviewed / dismissed), `reviewed_by` |
 | `tasks` | `code` (P004-TSK-019), `project_id`, `board_id`, `parent_id`, `type_id`, `title`, `description`, `status`, `priority`, `assignee_id`, `start_on`, `due_on`, `estimate_min`, `is_billable`, `idle_pause` (inherit / on / off), `archived_at` |
 | `timer_entries` | `task_id`, `person_id`, `started_at`, `ended_at`, `state` (running / paused / stopped), `stop_reason` (person / other_task / safety / deactivated), `edited_by`, `edit_reason`. Unique: one running or paused per person |
-| `timer_segments` | `timer_entry_id`, `from_at`, `to_at`, `kind` (work / paused / idle) |
+| `timer_segments` | `timer_entry_id`, `from_at`, `to_at`, `kind` (work / paused / idle / private) |
 | `task_checks` | `timer_entry_id`, `task_id`, `person_id`, `app_or_site`, `minutes`, `tier` (allowed_not_expected / not_allowed), `state` (open / accepted_once / added_to_list), `decided_by` |
 | `timesheets` | `person_id`, `week_start`, `state` (draft / submitted / approved / returned), `approver_id`, `note` |
 | `capture_settings` | `level` (company / location / role / person / pc), `target_id`, `pc_use`, `shot_minutes`, `blur`, `shots_off` |
@@ -633,7 +633,7 @@ Each one: checks the permission, checks the customer and scope, validates, saves
 | Reports | `report_run`, `schedule_save`, `schedule_remove` |
 | Windows program only | `device_enrol`, `device_check_in`, `device_upload_batch`, `device_upload_link`, `device_media_done`, `device_live_answer` |
 
-**Error codes** (one shared list turns them into the PRD's wording): `forbidden`, `not_found`, `in_use`, `invalid`, `duplicate`, `limit_reached`, `seat_needed`, `expired`, `locked`, `too_many_tries`, `offline`.
+**Error codes** (one shared list turns them into the PRD's wording): `forbidden`, `not_found`, `in_use`, `invalid`, `duplicate`, `limit_reached`, `seat_needed`, `expired`, `locked`, `too_many_tries`, `offline`, `private_time`.
 
 ## 19. Messages between the Windows program and the server
 

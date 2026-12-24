@@ -103,7 +103,11 @@ const locations = {
 };
 
 export async function DemoFrame(
-  props: Pick<FrameProps, "module" | "place"> & { menu: keyof typeof menus; timer?: TimerNow; children: ReactNode },
+  props: Pick<FrameProps, "module" | "place" | "privateTimes" | "logsTime"> & {
+    menu: keyof typeof menus;
+    timer?: TimerNow;
+    children: ReactNode;
+  },
 ) {
   const device = await cookies();
   const chosen = device.get("location")?.value ?? "";
@@ -115,6 +119,8 @@ export async function DemoFrame(
         announcements={{ ...demo.announcements, closed }}
         locations={{ ...locations, chosen }}
         module={props.module}
+        privateTimes={props.privateTimes}
+        logsTime={props.logsTime}
         menu={menus[props.menu]}
         place={props.place}
         signOut={signOut}

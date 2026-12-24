@@ -286,7 +286,7 @@ const locationHead = (
   />
 );
 
-type Scene = Pick<FrameProps, "module" | "place"> & {
+type Scene = Pick<FrameProps, "module" | "place" | "privateTimes" | "logsTime"> & {
   menu: "mon" | "settings" | "work";
   timer?: TimerNow;
   page: ReactNode;
@@ -1282,6 +1282,12 @@ const scenes: Record<string, Scene> = {
   "mine-timer": {
     ...myWork(<MyTasks timeZone="Asia/Kolkata" mine={demoMine} tab="open" page={1} />, 7),
     timer: demoTimer,
+  },
+  "mine-private": {
+    ...myWork(<MyTasks timeZone="Asia/Kolkata" mine={demoMine} tab="open" page={1} />, 7),
+    timer: { ...demoTimer, timer: { ...demoTimer.timer, state: "private" } },
+    privateTimes: [{ pc: "PC-031", since: "2026-12-22T08:35:00Z" }],
+    logsTime: true,
   },
   "mine-stopped": {
     ...myWork(<MyTasks timeZone="Asia/Kolkata" mine={demoMine} tab="open" page={1} />, 7),
