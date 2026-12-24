@@ -1,9 +1,9 @@
 import { ButtonLink } from "@/ui/button";
 import { Panel } from "@/ui/page";
-import { progressWords, type Step } from "./steps";
+import { progressWords, type Done } from "./steps";
 
 /** On the first page until every step is done. */
-export function ChecklistReminder({ done }: { done: Record<Step, boolean> }) {
+export function ChecklistReminder({ done }: { done: Done }) {
   if (Object.values(done).every(Boolean)) return null;
   return (
     <Panel

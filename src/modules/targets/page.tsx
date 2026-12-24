@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { duration } from "@/lib/formats";
+import { useModules } from "@/modules/me/modules";
 import { useTerms } from "@/modules/words/context";
 import { weekWords } from "@/modules/work/reconcile";
 import { Button } from "@/ui/button";
@@ -29,10 +30,11 @@ import {
 
 export function TargetsHead({ page }: { page?: TargetsPage }) {
   const { team, task } = useTerms();
+  const { work } = useModules();
   return (
     <PageHead
       title="Targets"
-      description={`Expected worked and productive hours per person or ${team.one}, plus monthly ${task.one}-completion targets.`}
+      description={`Expected worked and productive hours per person or ${team.one}${work ? `, plus monthly ${task.one}-completion targets` : ""}.`}
       actions={page?.may_edit && <AddButton page={page} />}
     />
   );
@@ -163,6 +165,7 @@ type AddProps = Pick<TargetsPage, "now"> & { choices: NonNullable<TargetsPage["c
 
 function AddTarget({ choices, now, onClose }: AddProps) {
   const { team, task } = useTerms();
+  const { work } = useModules();
   const levels = (
     [
       ["person", "A person"],
@@ -218,13 +221,15 @@ function AddTarget({ choices, now, onClose }: AddProps) {
           />
         </div>
       )}
-      <TextField
-        key={`${of} goal`}
-        name="tasks"
-        label={`${task.One}-completion target (optional)`}
-        placeholder={`e.g. 20 ${task.many} a month`}
-        defaultValue={has?.tasks ?? ""}
-      />
+      {work && (
+        <TextField
+          key={`${of} goal`}
+          name="tasks"
+          label={`${task.One}-completion target (optional)`}
+          placeholder={`e.g. 20 ${task.many} a month`}
+          defaultValue={has?.tasks ?? ""}
+        />
+      )}
     </FormPopup>
   );
 }

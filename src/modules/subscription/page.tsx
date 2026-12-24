@@ -21,9 +21,11 @@ const states: Record<SeatRequest["state"], [Mark, string]> = {
   declined: ["offline", "Declined"],
 };
 
-const afterTheDueDay = [
+const locks = [
   ["Day 1–7", "Grace with reminders", 30],
   ["Day 8", "Dashboard locks", 10],
+] as const;
+const captureStops = [
   ["Day 8–22", "Capture continues", 50],
   ["Day 23", "Capture stops", 10],
 ] as const;
@@ -72,7 +74,7 @@ export function SubscriptionPage(props: { subscription: Subscription | null; now
           </Panel>
           <Panel title="If an invoice is unpaid">
             <div className="hbars">
-              {afterTheDueDay.map(([days, what, width]) => (
+              {[...locks, ...(subscription.plan === "work" ? [] : captureStops)].map(([days, what, width]) => (
                 <div className="hrow" key={days}>
                   <span className="mono">{days}</span>
                   <div className="bar">

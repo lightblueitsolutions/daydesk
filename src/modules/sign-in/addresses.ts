@@ -146,7 +146,9 @@ export async function startsAt(
     return siteAt(host, last) === "work" && (await ask("work_menu"))
       ? `${siteAddress("work", host)}/work-home`
       : `${siteAddress("monitor", host)}/mon-home`;
-  return starts === "work" ? `${siteAddress("work", host)}/work-my` : "/me-profile";
+  // In a company without Monitoring the dashboard is for those who look after others.
+  const first = { dashboard: "/work-home", work: "/work-my" }[String(starts)];
+  return first ? `${siteAddress("work", host)}${first}` : "/me-profile";
 }
 
 export function signInPage(from: { next?: string; say?: "ended" | "password-changed" }) {

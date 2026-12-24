@@ -1,5 +1,6 @@
 import { count } from "@/lib/formats";
 import { mobileFrom } from "@/modules/people/typed";
+import type { Modules } from "@/modules/me/modules";
 import type { Words } from "@/modules/words/words";
 
 export const importPage = "/set-import";
@@ -35,7 +36,10 @@ export type AboutKind = {
   shown: [string, string];
 };
 
-export function aboutKinds({ location, area, team, project, task }: Words): Record<Kind, AboutKind> {
+export function aboutKinds(
+  { location, area, team, project, task }: Words,
+  has: Modules = { monitoring: true, work: true },
+): Record<Kind, AboutKind> {
   const place = [
     {
       key: "location",
@@ -48,7 +52,7 @@ export function aboutKinds({ location, area, team, project, task }: Words): Reco
   return {
     users: {
       ...{ title: "Users", one: "user", many: "users", shown: ["name", "username"] },
-      about: `Name, username, email, role, ${location.one}, ${area.one}, ${team.many}, mode`,
+      about: `Name, username, email, role, ${location.one}, ${area.one}, ${team.many}${has.monitoring ? ", mode" : ""}`,
       columns: [
         {
           key: "name",
@@ -84,13 +88,19 @@ export function aboutKinds({ location, area, team, project, task }: Words): Reco
           about: "Several with a comma between them.",
           example: "Sales, Support",
         },
-        {
-          key: "mode",
-          head: "Mode",
-          about: "Interactive or Background. Empty: as the company has it.",
-          example: "Interactive",
-        },
-        { key: "work_login", head: "Work login", about: "Yes or No. Yes takes one Work seat.", example: "No" },
+        ...(has.monitoring
+          ? [
+              {
+                key: "mode",
+                head: "Mode",
+                about: "Interactive or Background. Empty: as the company has it.",
+                example: "Interactive",
+              },
+            ]
+          : []),
+        ...(has.work
+          ? [{ key: "work_login", head: "Work login", about: "Yes or No. Yes takes one Work seat.", example: "No" }]
+          : []),
         { key: "employee_id", head: "Employee ID", about: "Your own number for them.", example: "E-1024" },
         { key: "title", head: "Designation", about: "Their job.", example: "Accounts Executive" },
         {

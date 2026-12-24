@@ -2,6 +2,7 @@
 
 import { unstable_rethrow } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
+import { useModules } from "@/modules/me/modules";
 import { useTerms } from "@/modules/words/context";
 import { FormPopup, TextField } from "@/ui/form";
 import { Icon } from "@/ui/icon";
@@ -18,6 +19,7 @@ type About = (typeof kinds)[number];
 /** A longer period is saved at once. A shorter one says first what it deletes. */
 export function DataRetention({ months, mayChange }: { months: Kept; mayChange: boolean }) {
   const { project, task } = useTerms();
+  const has = useModules();
   const [saving, save] = useSaving();
   const [asking, ask] = useTransition();
   const [shown, show] = useOptimistic(months, (now, changes: Partial<Kept>) => ({ ...now, ...changes }));
@@ -77,11 +79,15 @@ export function DataRetention({ months, mayChange }: { months: Kept; mayChange: 
       ),
       allowed: <span className="small muted">5 years–5 years</span>,
     },
-    {
-      name: `Work data (${project.many}, ${task.many}, timesheets, billing)`,
-      keep: "Kept while you are a customer",
-      allowed: "90 days after cancellation",
-    },
+    ...(has.work
+      ? [
+          {
+            name: `Work data (${project.many}, ${task.many}, timesheets, billing)`,
+            keep: "Kept while you are a customer",
+            allowed: "90 days after cancellation",
+          },
+        ]
+      : []),
   ];
   return (
     <>

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { isDate } from "@/modules/activity/day";
+import { useModules } from "@/modules/me/modules";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { SelectField, TextField } from "@/ui/form";
@@ -22,6 +23,7 @@ export function ReportFilters({ name, filters, choices, today }: Props) {
   const router = useRouter();
   const { team, location, area, project, task } = useTerms();
   const [loading, start] = useTransition();
+  const { work } = useModules();
   const [place, setPlace] = useState(filters.location ?? "");
   const [tasks, setTasks] = useState(choices.tasks);
   const [mistakes, setMistakes] = useState<Partial<Record<"from" | "to", string>>>({});
@@ -94,26 +96,30 @@ export function ReportFilters({ name, filters, choices, today }: Props) {
             defaultValue={filters.area}
             options={everyone("All", areas)}
           />
-          <SelectField
-            name="project"
-            label={project.One}
-            defaultValue={filters.project}
-            options={everyone(
-              "All",
-              choices.projects.map(({ id, name }) => ({ id, name: `${id} ${name}` })),
-            )}
-            onChange={(event) => chooseProject(event.target.value)}
-          />
-          <SelectField
-            key={`of ${tasks[0]?.id}`}
-            name="task"
-            label={task.One}
-            defaultValue={filters.task}
-            options={everyone(
-              "All",
-              tasks.map(({ id, name }) => ({ id, name: `${id} ${name}` })),
-            )}
-          />
+          {work && (
+            <>
+              <SelectField
+                name="project"
+                label={project.One}
+                defaultValue={filters.project}
+                options={everyone(
+                  "All",
+                  choices.projects.map(({ id, name }) => ({ id, name: `${id} ${name}` })),
+                )}
+                onChange={(event) => chooseProject(event.target.value)}
+              />
+              <SelectField
+                key={`of ${tasks[0]?.id}`}
+                name="task"
+                label={task.One}
+                defaultValue={filters.task}
+                options={everyone(
+                  "All",
+                  tasks.map(({ id, name }) => ({ id, name: `${id} ${name}` })),
+                )}
+              />
+            </>
+          )}
           <TextField
             name="from"
             type="date"
