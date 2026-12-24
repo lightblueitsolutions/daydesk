@@ -208,6 +208,49 @@ test.describe("console sign-in", () => {
   });
 });
 
+// No other file signs in to the console step by step, so the switch disturbs nobody.
+test.describe("console sign-in while the emailed code is paused", () => {
+  const codeNeeded = (needed: boolean) => sql("update public.platform_settings set console_email_code = $1", [needed]);
+  test.beforeEach(() => codeNeeded(false));
+  test.afterEach(() => codeNeeded(true));
+
+  test("ends with the authenticator, sends no code, and is noted in the activity", async ({ page, context }) => {
+    const admin = await newProductAdmin(`Asha ${randomInt(1e8)}`);
+    await firstStep(page, admin.email, await productId());
+    await box(page, "Authenticator code").fill("000000");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(alert(page)).toHaveText(incorrect);
+    await page.goto(`${consoleSite}/`);
+    await expect(page).toHaveURL(`${consoleSite}/sign-in`);
+    await page.goto(`${consoleSite}/sign-in/authenticator`);
+    await box(page, "Authenticator code").fill(await admin.code());
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { name: "Customers" })).toBeVisible();
+    expect(await emailsTo(admin.email)).toEqual([]);
+
+    const cookies = (await context.cookies(`https://${consoleHost}`)).filter(({ name }) => name.includes("daydesk"));
+    expect(cookies.map(({ name }) => name)).toEqual(["__Host-daydesk-console"]);
+    expect(cookies[0]).toMatchObject({ httpOnly: true, secure: true, sameSite: "Strict", path: "/" });
+    await page.goto(`${consoleSite}/activity`);
+    await expect(page.getByRole("row").filter({ hasText: admin.name }).first()).toContainText(
+      "Without the emailed code",
+    );
+  });
+
+  test("a backup code still stands in for the authenticator, and its owner is told", async ({ page }) => {
+    const admin = await newProductAdmin();
+    await sql("insert into public.platform_backup_codes (admin_id, code_hash) values ($1, $2)", [
+      admin.id,
+      fingerprint("abcde23456"),
+    ]);
+    await firstStep(page, admin.email, await productId());
+    await box(page, "Authenticator code").fill("ABCDE 23456");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { name: "Customers" })).toBeVisible();
+    expect((await newestEmailTo(admin.email)).subject).toBe("Admin console: a backup code was used");
+  });
+});
+
 test("a new Product Admin sets themselves up with their link and the Product ID", async ({ page }) => {
   const code = randomBytes(32).toString("base64url");
   const email = `new.${randomInt(1e8)}@mail.test`;

@@ -64,6 +64,13 @@ For the first one, a new one, or one who lost both the phone and the backup code
 4. Scan the picture with an authenticator app and type its code.
 5. Save the 10 backup codes in the password manager. They show once.
 
+## The console's emailed code
+
+Paused on the owner's order. Until it is back, the console's sign-in ends with the authenticator, and its Activity page says "Without the emailed code" beside each such sign-in. While emails don't arrive, the warnings about a lock or a used backup code don't either, so look at the Activity page now and then. It has to be back before the first real customer's data is in.
+
+1. The owner says that it comes back, and has seen that DayDesk's emails arrive.
+2. Claude merges a database change with this one line: `update public.platform_settings set console_email_code = true;`. It works from the next sign-in on. The same line with `false` pauses it again, only on the owner's order.
+
 ## Unlock the console
 
 After five failed tries, sign-in stops for 30 minutes and every Product Admin gets an email. Someone already signed in can go on. Wait 30 minutes, and try again. If nobody of yours was trying, tell Claude the time of the email.
