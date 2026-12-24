@@ -17,10 +17,16 @@ public sealed class PrintJobTests : IDisposable
     private const string Quick = "DayDesk quick printer";
     private static readonly WindowsAccount Me = WindowsAccount.Of($"{Environment.MachineName}\\{Environment.UserName}", "S-1-5-21-1-2-3-1001");
 
-    public PrintJobTests() => PowerShell(
-        "Add-PrinterDriver -Name 'Generic / Text Only'",
-        "if (-not (Get-PrinterPort -Name 'NUL:' -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name 'NUL:' }",
-        $"Add-Printer -Name '{Quick}' -DriverName 'Generic / Text Only' -PortName 'NUL:'");
+    public PrintJobTests()
+    {
+        var library = Directory.CreateTempSubdirectory("daydesk-test-").FullName;
+        PictureLibrary.LayBeside(library);
+        PictureLibrary.LoadFrom(library);
+        PowerShell(
+            "Add-PrinterDriver -Name 'Generic / Text Only'",
+            "if (-not (Get-PrinterPort -Name 'NUL:' -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name 'NUL:' }",
+            $"Add-Printer -Name '{Quick}' -DriverName 'Generic / Text Only' -PortName 'NUL:'");
+    }
 
     public void Dispose() => PowerShell($"Remove-Printer -Name '{Quick}'");
 
@@ -42,9 +48,6 @@ public sealed class PrintJobTests : IDisposable
             }) { IsBackground = true }.Start();
         }
 
-        var library = Directory.CreateTempSubdirectory("daydesk-test-").FullName;
-        PictureLibrary.LayBeside(library);
-        PictureLibrary.LoadFrom(library);
         var told = new ConcurrentQueue<PrintNews>();
         var problems = new ConcurrentQueue<string>();
         using var spool = new SpoolKeeper(isAlone: () => false);

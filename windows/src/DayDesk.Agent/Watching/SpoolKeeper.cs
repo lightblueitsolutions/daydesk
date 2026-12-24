@@ -125,8 +125,7 @@ internal sealed partial class SpoolKeeper : IDisposable
                 return null;
             }
 
-            var user = account.Name[(account.Name.LastIndexOf('\\') + 1)..];
-            var own = wish.Bytes <= 0 ? null : _jobs.Find(j => !j.IsGiven && j.Info.Document == wish.Document && j.Sizes.Contains(wish.Bytes) && j.Info.IsOf(user));
+            var own = OwnJob(account, wish);
             if ((own is null && !_isAlone()) || _copies.Find(wish) is not { } file)
             {
                 return null;
@@ -139,6 +138,17 @@ internal sealed partial class SpoolKeeper : IDisposable
 
             return file;
         }
+    }
+
+    /// <summary>
+    /// That job as Windows told the service of it, not as the helper says. Windows doesn't give the size of each. Null when
+    /// it isn't this person's, or when someone else's could be meant.
+    /// </summary>
+    private SeenJob? OwnJob(WindowsAccount account, SpoolWish wish)
+    {
+        var user = account.Name[(account.Name.LastIndexOf('\\') + 1)..];
+        var possible = _jobs.Where(j => !j.IsGiven && j.Info.Document == wish.Document && (j.Sizes.Count == 0 || j.Sizes.Contains(wish.Bytes))).ToList();
+        return possible.TrueForAll(j => j.Info.IsOf(user)) ? possible.FirstOrDefault() : null;
     }
 
     internal IReadOnlyList<string> Describe()
@@ -326,7 +336,8 @@ internal sealed partial class SpoolKeeper : IDisposable
     {
         foreach (var printer in _printers.Values.Where(p => p.News?.WaitOne(0) == true))
         {
-            foreach (var info in printer.TakeNews() ?? throw new IOException("The printer went away."))
+            var news = printer.TakeNews() ?? throw new IOException("The printer went away.");
+            foreach (var info in news.Concat(printer.Jobs() ?? []))
             {
                 var seen = _jobs.FindLast(j => j.Printer == printer.Name && j.Info.Number == info.Number);
                 if (seen is null || (info.SentAt is { } sentAt && seen.Info.SentAt is { } before && sentAt != before))
@@ -343,7 +354,10 @@ internal sealed partial class SpoolKeeper : IDisposable
                     };
                 }
 
-                seen.Sizes.Add(info.Bytes);
+                if (info.Bytes > 0)
+                {
+                    seen.Sizes.Add(info.Bytes);
+                }
             }
         }
 
@@ -392,7 +406,7 @@ internal sealed partial class SpoolKeeper : IDisposable
 
         public PrintQueue.JobInfo Info { get; set; } = info;
 
-        /// <summary>What Windows said of its size. It says another one once it is printed.</summary>
+        /// <summary>What Windows said of its size, if anything. It says another one once it is printed.</summary>
         public HashSet<long> Sizes { get; } = [];
 
         public bool IsGiven { get; set; }
