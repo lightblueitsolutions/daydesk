@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
-import { as, createPool, refusal, trial, type Query, type Row } from "./client";
+import { as, asServer, createPool, refusal, trial, type Query, type Row } from "./client";
 import { ask, createProductAdmin, hash, newCustomer, productId, type ProductAdmin } from "./product-admin";
 import { createCustomer, type Customer } from "./two-customers";
 
@@ -10,7 +10,11 @@ afterAll(() => pool.end());
 const ip = "192.0.2.9";
 const device = "Chrome on Mac";
 const withAdmin = (work: (query: Query, admin: ProductAdmin) => Promise<void>) =>
-  trial(pool, async (query) => work(query, await createProductAdmin(query)));
+  trial(pool, async (query) => {
+    // As it is meant to be. The tests of the pause switch it off themselves.
+    await query("update public.platform_settings set console_email_code = true");
+    await work(query, await createProductAdmin(query));
+  });
 const withBoth = (work: (query: Query, admin: ProductAdmin, a: Customer) => Promise<void>) =>
   withAdmin(async (query, admin) => work(query, admin, await createCustomer(query, "Customer A", "7302948156")));
 
@@ -337,6 +341,104 @@ describe("signing in to the console", () => {
         email: admin.email,
       });
       expect((await activity(query)).map((row) => row.action)).toContain("Backup code used");
+    });
+  });
+});
+
+describe("while the emailed code is paused", () => {
+  const pause = (query: Query, paused = true) =>
+    query("update public.platform_settings set console_email_code = $1", [!paused]);
+  const finish = (query: Query, token = "sign-in", session = "new session") =>
+    ask<boolean>(query, "console_sign_in_without_code($1, $2, $3, $4)", [hash(token), hash(session), ip, device]);
+  const session = (query: Query) => ask<Row | null>(query, "console_session($1)", [hash("new session")]);
+
+  it("the authenticator is the last step, and the activity says that no code was emailed", async () => {
+    await withAdmin(async (query, admin) => {
+      await pause(query);
+      await start(query, admin.email, await productId(query));
+      // The password and the authenticator can't be passed over.
+      expect(await finish(query)).toBe(false);
+      await ask(query, "console_password_right($1, $2)", [hash("sign-in"), ip]);
+      expect(await finish(query)).toBe(false);
+      expect(await session(query)).toBeNull();
+      await authenticator(query, hash("sign-in"));
+      expect(await authenticatorRight(query, hash("sign-in"), 100)).toBe(true);
+      expect(await finish(query)).toBe(true);
+      expect(await session(query)).toMatchObject({ name: "Asha Varghese", second_step_fresh: true });
+      expect(await activity(query)).toEqual([
+        { action: "Signed in", detail: "Without the emailed code", admin_name: "Asha Varghese", entity_id: null },
+      ]);
+      // The same sign-in can't be finished twice.
+      expect(await finish(query, "sign-in", "another")).toBe(false);
+    });
+  });
+
+  it("nothing is passed over once the code is needed again, also for a sign-in on its way", async () => {
+    await withAdmin(async (query, admin) => {
+      await pause(query);
+      await upToTheCode(query, admin);
+      await pause(query, false);
+      expect(await finish(query)).toBe(false);
+      expect(await session(query)).toBeNull();
+      expect((await useCode(query, "111111")).ok).toBe(true);
+      expect((await activity(query)).map((row) => row.detail)).toEqual([null]);
+    });
+  });
+
+  it("a sign-in ends after 15 minutes, and a removed Product Admin or a stranger's token gets nothing", async () => {
+    for (const change of [
+      "update public.platform_sign_ins set created_at = now() - interval '15 minutes'",
+      "update public.platform_admins set state = 'removed'",
+    ])
+      await withAdmin(async (query, admin) => {
+        await pause(query);
+        await upToTheCode(query, admin);
+        expect(await finish(query, "made up")).toBe(false);
+        await query(change);
+        expect(await finish(query)).toBe(false);
+      });
+  });
+
+  it("a lock holds here too", async () => {
+    await withAdmin(async (query, admin) => {
+      await pause(query);
+      await upToTheCode(query, admin);
+      const id = await productId(query);
+      for (let i = 1; i <= 5; i++) await start(query, admin.email, id, `try ${i}`, `198.51.100.${i}`);
+      expect(await finish(query)).toBe(false);
+      await query("update app.limits set locked_until = now() where locked_until is not null");
+      expect(await finish(query)).toBe(true);
+    });
+  });
+
+  it("is a choice that only a reviewed change makes: nobody signed in, no server call and no console page can", async () => {
+    await withBoth(async (query, admin, a) => {
+      const [column] = await query(
+        "select column_default, is_nullable from information_schema.columns where table_name = 'platform_settings' and column_name = 'console_email_code'",
+      );
+      expect(column).toEqual({ column_default: "true", is_nullable: "NO" });
+      await pause(query, false);
+      const change = "update public.platform_settings set console_email_code = false";
+      const denied = /permission denied/;
+      const [owner] = await query<{ auth_user_id: string }>(
+        "select l.auth_user_id from public.user_logins l join public.users u on u.id = l.user_id where u.entity_id = $1 limit 1",
+        [a.id],
+      );
+      for (const who of [null, admin.signIn, owner!.auth_user_id])
+        expect(await as(query, who, () => refusal(query, change))).toMatch(denied);
+      expect(await asServer(query, () => refusal(query, change))).toMatch(denied);
+      await ask(query, "prices_save($1, $2)", [
+        admin.session,
+        {
+          yearly_discount_percent: "10",
+          support_name: "DayDesk support",
+          support_email: "support@daydesk.in",
+          console_email_code: false,
+        },
+      ]);
+      expect(await query("select console_email_code from public.platform_settings")).toEqual([
+        { console_email_code: true },
+      ]);
     });
   });
 });

@@ -51,7 +51,7 @@ Outside services or keys that are missing. Each is built and tested against a st
 | Missing | Stand-in | Needed for |
 |---|---|---|
 | `ZOHO_CPAAS_EMAIL_KEY`, `EMAIL_API_URL`, `EMAIL_FROM` | The tests send to a stand-in. On the live site no code arrives until these exist | M0.4: invitations and codes. M0.5: emailed second steps and hand-over codes. Until then a second step needs an authenticator app |
-| The same email keys, for the console | The tests send the console's code to a stand-in. On the live site its last sign-in step can't be passed until the keys exist, and nothing takes its place | M8: signing in to the console |
+| The same email keys, for the console | The tests send the console's code to a stand-in. On the live site the code is paused by the owner since 24 December 2026, so the authenticator is the last step for now | M8: signing in to the console |
 | The same email keys, for seats, invoices and updates | The tests send to a stand-in. On the live site these emails wait. One that is 2 days old by the time the keys exist is dropped | M9: seat requests, invoice reminders, the lock and stopped updates |
 | A real Product Admin | A made-up one, in the tests only. The owner sets up their own from a private link | M8: using the console |
 | `SEND_EMAIL_HOOK_SECRET` | Not needed: DayDesk sends every code itself | None |
@@ -186,5 +186,6 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 - In Supabase, under Authentication: switch off new sign-ups, and ask for passwords of at least 8 characters with letters and digits. A sign-up made around DayDesk opens nothing, and its own forms already ask for such a password; this is a second lock. Also switch on "IP address forwarding" under Rate Limits, so that people at different companies don't share one limit.
 - Windows 11 test, needed before the pilot. Windows builds and tests run on one Windows 10 PC until then.
 - The Windows program signed with a certificate.
+- **The console's emailed code, switched on again.** The owner paused it on 24 December 2026 and says when it comes back. It has to be on before the first real customer's data is in. How: runbook, "The console's emailed code".
 - The owner's own console sign-in, tried from start to finish on the live site once emails are sent.
 - The mailbox that customers write to, support@daydesk.in, checked by sending a message to it. The locked page points there.

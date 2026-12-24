@@ -86,11 +86,25 @@ export async function useAuthenticator(visit: Visit) {
     const answer = await secondStep(visit, token);
     if (answer === "over") return over();
     if (answer !== "right") return authenticatorPage(visit, answer === "wrong" ? incorrect : answer.wait);
-    return await sendCode(token);
+    return (await withoutCode(visit, token)) ?? (await sendCode(token));
   } catch (error) {
     report(error);
     return authenticatorPage(visit, notNow);
   }
+}
+
+const signedIn = (session: string) => dropCookie(setCookie(go("/"), cookies.session, session), cookies.signIn);
+
+/** Signs in while the emailed code is paused. The database knows whether it is, and refuses otherwise. */
+async function withoutCode(visit: Visit, token: string) {
+  const session = newToken();
+  const done = await ask<boolean>("console_sign_in_without_code", {
+    sign_in_hash: token,
+    new_session_hash: fingerprint(session),
+    from_ip: visit.from_ip,
+    device: visit.device,
+  });
+  return done ? signedIn(session) : undefined;
 }
 
 /** Sends the emailed code. A failure is said on the next page, where the code can be asked for again. */
@@ -157,7 +171,7 @@ export async function useEmailCode(visit: Visit) {
       device: visit.device,
     });
     if (answer.over) return over();
-    if (answer.ok) return dropCookie(setCookie(go("/"), cookies.session, session), cookies.signIn);
+    if (answer.ok) return signedIn(session);
     if (tellOfLock(answer.tell)) return emailCodePage(visit, tooManyTries(1800));
     if (answer.wait_seconds) return emailCodePage(visit, tooManyTries(answer.wait_seconds));
     return emailCodePage(visit, answer.new_code_needed ? `${incorrect}. Ask for a new code.` : incorrect);
