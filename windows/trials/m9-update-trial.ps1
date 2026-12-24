@@ -16,7 +16,11 @@ $notes = "$dataFolder\updates"
 $server = $null
 
 function Get-ServicePid { (Get-CimInstance Win32_Service -Filter "Name='$service'").ProcessId }
-function Get-InstalledVersion { ([Diagnostics.FileVersionInfo]::GetVersionInfo("$programFolder\DayDeskDeviceManager.exe").FileVersion -split '\.')[0..2] -join '.' }
+# Nothing for the blink in which the update has taken the old file away and not yet put the new one there.
+function Get-InstalledVersion {
+    try { ([Diagnostics.FileVersionInfo]::GetVersionInfo("$programFolder\DayDeskDeviceManager.exe").FileVersion -split '\.')[0..2] -join '.' }
+    catch [IO.FileNotFoundException] { $null }
+}
 function Get-VersionsHeard { @(Get-Messages 'check-in' | ForEach-Object { $_.body.programVersion }) }
 function Get-Tampers { @(Get-Uploads 'events' | Where-Object { $_.kind -eq 'tamper' } | ForEach-Object id | Sort-Object -Unique).Count }
 function Get-Fetches { @(Get-Content $log -Encoding UTF8 | ConvertFrom-Json | Where-Object { $_.path -eq '/programs' }) }

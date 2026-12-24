@@ -9,12 +9,11 @@ import { FormProblem, PageForm, SendButton, TextField } from "@/ui/form";
 import { setUpStep, verifyStep, type StepAnswer } from "./actions";
 import { BackupCodes } from "./backup-codes";
 
-export type Going = { next?: string; site?: string; then?: string };
+export type Going = { next?: string; then?: string };
 
-const KeptWay = ({ next, site, then, by }: Going & { by?: string }) => (
+const KeptWay = ({ next, then, by }: Going & { by?: string }) => (
   <>
     <Kept name="next" value={next} />
-    <Kept name="site" value={site} />
     <Kept name="then" value={then} />
     <Kept name="by" value={by} />
   </>

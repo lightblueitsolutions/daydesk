@@ -168,5 +168,11 @@ export async function newestEmailTo(address: string, count = 1) {
 
 export const codeIn = (email: Email) => email.subject.match(/\b\d{6}$/)![0];
 
+/** Waits until the browser has kept which module was open last. The page shows a little earlier. */
+export const openedLast = (page: Page, module: "monitor" | "work") =>
+  expect
+    .poll(async () => (await page.context().cookies(page.url())).find(({ name }) => name === "last-module")?.value)
+    .toBe(module);
+
 /** The page someone with this kind of role starts on: Employees on My Work, people who monitor on yesterday's summary. */
 export const startOf = (base: string) => (base === "employee" ? "/work-my" : "/mon-home");

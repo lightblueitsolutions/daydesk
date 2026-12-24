@@ -126,7 +126,7 @@ describe("targets for hours", () => {
       await setTarget(query, admin, about);
       expect(await page(query, admin)).toMatchObject({ found: 0, hours: [], goals: [] });
       const lines = await query<{ detail: string; before_after: Row }>(
-        "select detail, before_after from public.audit_log where entity_id = $1 and action = 'Target changed' order by created_at, ctid",
+        "select detail, before_after from public.audit_log where entity_id = $1 and action = 'Target changed' order by created_at, cmin::text::bigint",
         [a.id],
       );
       expect(lines).toMatchObject([
