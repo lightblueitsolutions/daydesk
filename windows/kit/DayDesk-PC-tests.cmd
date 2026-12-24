@@ -121,9 +121,11 @@ if ($Role -eq 'Open') {
 
 $Host.UI.RawUI.WindowTitle = 'PC tests for DayDesk: runs the tests'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
-Add-Type @'
-using System; using System.Runtime.InteropServices; using System.Text;
+Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes @'
+using System; using System.Runtime.InteropServices; using System.Text; using System.Windows.Automation;
 public static class Pc {
+    // .NET gets the part that reads the taskbar only when the first question comes from compiled code, not from a script.
+    public static void ReadWindows() { AutomationElement.RootElement.FindFirst(TreeScope.Children, Condition.TrueCondition); }
     [StructLayout(LayoutKind.Sequential)] struct Input { public int Kind; public Body B; }
     [StructLayout(LayoutKind.Explicit)] struct Body { [FieldOffset(0)] public Mouse M; [FieldOffset(0)] public Key K; }
     [StructLayout(LayoutKind.Sequential)] struct Mouse { public int X, Y; public uint Data, Flags, Time; public IntPtr Extra; }
@@ -183,6 +185,7 @@ public static class Pc {
 }
 '@
 [Pc]::SetProcessDPIAware() | Out-Null
+[Pc]::ReadWindows()
 # Not begun as a small one: Windows would then do the same to the window with the Stop button.
 [Pc]::ShowWindow([Pc]::GetConsoleWindow(), 6) | Out-Null
 $sync = [hashtable]::Synchronized(@{ stop = $false; start = $false; now = ''; next = ''; lines = ''; done = $false; closed = $false })
@@ -279,10 +282,7 @@ function Open-Private {
 function Test-Private {
     $sign = Find-Sign
     if (-not $sign) {
-        if (Test-Sign) {
-            $debug = foreach ($kind in 'Shell_TrayWnd', 'NotifyIconOverflowWindow') { $h = Get-Bar $kind; "$kind $h visible=$([Pc]::IsWindowVisible($h))"; try { [System.Windows.Automation.AutomationElement]::FromHandle($h).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { "$($_.Current.Name)/$($_.Current.IsOffscreen)" } } catch { "$_" } }
-            throw "The name of the DayDesk sign could not be read. $($debug -join ' ; ')"
-        }
+        if (Test-Sign) { throw 'The name of the DayDesk sign could not be read.' }
         return $false
     }
     $is = $sign.Current.Name -like '*Private time is on'
