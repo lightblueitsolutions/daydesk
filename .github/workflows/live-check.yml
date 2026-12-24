@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: live-check
+  group: live-check-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
