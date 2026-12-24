@@ -203,6 +203,54 @@ describe("sending an email", () => {
     });
   });
 
+  const sentWith = async (settings: Record<string, string>) => {
+    ready();
+    for (const [name, value] of Object.entries(settings)) vi.stubEnv(name, value);
+    const send = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", send);
+    await sendEmail(letter);
+    const [address, request] = send.mock.calls[0] as unknown as [string, RequestInit];
+    return {
+      address,
+      authorization: new Headers(request.headers).get("authorization"),
+      from: JSON.parse(String(request.body)).from,
+    };
+  };
+
+  it.each(["stand-in", "Zoho-enczapikey stand-in", "zoho-enczapikey  stand-in", " stand-in\n", '"stand-in"'])(
+    "takes the token as it was copied: %j",
+    async (key) => {
+      const { authorization } = await sentWith({ ZOHO_CPAAS_EMAIL_KEY: key });
+      expect(authorization).toBe("Zoho-enczapikey stand-in");
+    },
+  );
+
+  it.each([
+    "https://mail.test/v1.1/email",
+    " https://mail.test/v1.1/email\n",
+    "https://mail.test/",
+    "mail.test/",
+    "mail.test",
+  ])("takes the service's address as it was copied: %j", async (copied) => {
+    const { address } = await sentWith({ EMAIL_API_URL: copied });
+    expect(address).toBe("https://mail.test/v1.1/email");
+  });
+
+  it.each(["DayDesk <hello@daydesk.test>", " DayDesk <hello@daydesk.test> ", '"DayDesk" <hello@daydesk.test>'])(
+    "takes the sender as it was copied: %j",
+    async (copied) => {
+      const { from } = await sentWith({ EMAIL_FROM: copied });
+      expect(from).toEqual({ address: "hello@daydesk.test", name: "DayDesk" });
+    },
+  );
+
+  it("says the service's own code for what went wrong, and nothing else of its answer", async () => {
+    ready();
+    const refused = { error: { code: "TM_4001", details: [{ code: "SM_113", target: "new@mail.test" }] } };
+    vi.stubGlobal("fetch", async () => Response.json(refused, { status: 401 }));
+    await expect(sendEmail(letter)).rejects.toThrow(/^The email service answered 401 \(TM_4001, SM_113\)$/);
+  });
+
   it("tries once more, then says that it failed without naming the person", async () => {
     ready();
     const send = vi.fn(async () => new Response("new@mail.test was refused", { status: 500 }));

@@ -48,6 +48,12 @@ These keys need more than this, so ask Claude first:
 | `SEND_EMAIL_HOOK_SECRET` | Supabase holds it too. Changing one side only stops sign-in emails |
 | `VAPID_PRIVATE_KEY` and `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | They are a pair, and everyone must allow browser messages again |
 
+## Email
+
+1. The three settings are in section 8 of 04-architecture.md. DayDesk takes them as they were copied: the token with or without `Zoho-enczapikey` in front, and the address in full or only the server's name.
+2. When an email doesn't leave, Sentry shows the number that Zoho answered and Zoho's own code, such as `SM_151` for the daily limit. Zoho lists its codes on its [error page](https://www.zoho.com/zeptomail/help/api/error-codes.html).
+3. **After Zoho has reviewed the account,** tell Claude the daily limit that the agent shows. DayDesk counts on 100 a day until then, holds alerts and reports back at 80, and keeps the rest for codes. Claude raises the number with a database change.
+
 ## Set up a Product Admin
 
 For the first one, a new one, or one who lost both the phone and the backup codes.

@@ -11,10 +11,26 @@ const asPage = (text: string) =>
     .map((part) => `<p>${escaped(part).replaceAll("\n", "<br>")}</p>`)
     .join("");
 
+/** The settings are pasted by hand, so spaces, quotes and what Zoho's page puts around them may come along. */
+const pasted = (setting?: string) =>
+  setting
+    ?.trim()
+    .replace(/^"([^"]*)"$/, "$1")
+    .trim();
+
+/** Some of Zoho's examples show only the name of the server. */
+function wholeAddress(copied: string) {
+  const address = new URL(copied.includes("://") ? copied : `https://${copied}`);
+  if (address.pathname === "/") address.pathname = "/v1.1/email";
+  return address.href;
+}
+
 function account() {
-  const { EMAIL_API_URL: address, EMAIL_FROM: from, ZOHO_CPAAS_EMAIL_KEY: key } = process.env;
-  const sender = from?.match(/^(.*?)\s*<(.+)>$/);
-  return address && sender && key ? { address, sender, key } : undefined;
+  const { EMAIL_API_URL, EMAIL_FROM, ZOHO_CPAAS_EMAIL_KEY } = process.env;
+  const address = pasted(EMAIL_API_URL);
+  const sender = pasted(EMAIL_FROM)?.match(/^"?(.*?)"?\s*<(.+)>$/);
+  const key = pasted(ZOHO_CPAAS_EMAIL_KEY)?.replace(/^zoho-enczapikey\s+/i, "");
+  return address && sender && key ? { address: wholeAddress(address), sender, key } : undefined;
 }
 
 export const emailIsSetUp = () => account() !== undefined;
@@ -27,6 +43,12 @@ export class NotSent extends Error {
   ) {
     super(message);
   }
+}
+
+/** Zoho's own codes for what went wrong, such as SM_151. The rest of its answer may name the person. */
+function serviceCodes(answer: string) {
+  const codes = new Set(answer.match(/\b[A-Z]{2,4}_\d{3,4}\b/g));
+  return codes.size ? ` (${[...codes].slice(0, 4).join(", ")})` : "";
 }
 
 /** The demo company's people are made up, and nobody can own a .example address. */
@@ -57,8 +79,11 @@ export async function sendEmail({ to, subject, text }: Email, { once = false } =
       body,
       signal: AbortSignal.timeout(10_000),
     }).then(
-      (answer) =>
-        answer.ok ? undefined : new NotSent(`answered_${answer.status}`, `The email service answered ${answer.status}`),
+      async (answer) => {
+        if (answer.ok) return undefined;
+        const codes = serviceCodes(await answer.text().catch(() => ""));
+        return new NotSent(`answered_${answer.status}`, `The email service answered ${answer.status}${codes}`);
+      },
       () => new NotSent("no_answer", "The email service didn't answer"),
     );
   let failure = await send();
