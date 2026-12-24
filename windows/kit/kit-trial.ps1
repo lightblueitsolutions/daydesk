@@ -50,6 +50,7 @@ function Start-Kit([string] $Only) {
     Save-Screen "start-$Only.png"
     Press-Button (Get-Window 'PC tests for DayDesk') 'Start'
 }
+function Get-Said { if (Test-Path $onDesktop) { [IO.File]::ReadAllLines($onDesktop) } }
 function Test-Finished { Test-Path "$folder\clean.txt" }
 function Close-Kit {
     $window = Get-Window 'PC tests for DayDesk'
@@ -78,6 +79,24 @@ try {
     $routes = Get-Routes
     $facts.routes = $routes
 
+    # PROBE
+    Set-Content "$env:TEMP\v.ps1" @'
+param($How)
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type 'using System; using System.Runtime.InteropServices; public static class V { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr w, int h); [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string name); }'
+$all = [System.Windows.Automation.Condition]::TrueCondition
+if ($How -match 'dpi') { [V]::SetProcessDPIAware() | Out-Null }
+if ($How -match 'small') { [V]::ShowWindow([V]::GetConsoleWindow(), 6) | Out-Null }
+if ($How -match 'root') { $n = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Welcome back'); [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $n) | Out-Null }
+if ($How -match 'class') { $n = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Shell_TrayWnd'); $e = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $n) }
+else { $e = [System.Windows.Automation.AutomationElement]::FromHandle([V]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, 'Shell_TrayWnd', $null)) }
+$found = @($e.FindAll('Descendants', $all))
+"$How $($found.Count) chevron=$(@($found | Where-Object { $_.Current.Name -eq 'Notification Chevron' }).Count) thread=$([Threading.Thread]::CurrentThread.ApartmentState) proxies=$(@([AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.FullName -match 'Clientside' }).Count)"
+'@
+    $facts.probe = @(foreach ($how in 'plain', 'root', 'class', 'dpi', 'dpi root', 'small', 'dpi class', 'dpi small root class') { "$(powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\v.ps1" $how)" })
+    $facts.probeNew = @(foreach ($how in 'plain', 'class', 'dpi') { Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"& '$env:TEMP\v.ps1' '$how' > '$env:TEMP\v.txt'`"" -Wait; "$(Get-Content "$env:TEMP\v.txt")" })
+    if ($facts.probe) { throw 'probe' }
+
     # Stop, while Private time is on.
     Start-Kit 'Reminder'
     # Its own Notepad opens when Private time has begun.
@@ -86,7 +105,7 @@ try {
     Save-Screen 'private.png'
     Press-Button (Get-Window 'PC tests for DayDesk') 'Stop'
     $facts.stoppedAfter = Wait-For { Test-Finished } 60
-    $facts.saidByStop = @(Get-Content $onDesktop -ErrorAction SilentlyContinue)
+    $facts.saidByStop = @(Get-Said)
     $facts.leftByStop = Test-Left
     $checks['Stop ends Private time and closes what was opened'] = $null -ne $facts.privateAfter -and $null -ne $facts.stoppedAfter -and -not $facts.leftByStop
     $checks['and it says that it was stopped'] = (Get-Content $onDesktop -Raw) -match 'Stopped by hand'
@@ -102,7 +121,7 @@ try {
         Stop-Process -Id $ends.ProcessId -Force
         $facts["backAfter$part"] = Wait-For { (Get-Routes) -eq $routes } 30
         Wait-For { Test-Finished } 180 | Out-Null
-        $facts["saidBy$part"] = @(Get-Content $onDesktop -ErrorAction SilentlyContinue)
+        $facts["saidBy$part"] = @(Get-Said)
         $facts["leftBy$part"] = Test-Left
         $checks["the internet comes back when $part is closed"] = $null -ne $off -and $gone -and $null -ne $facts["backAfter$part"] -and $facts["backAfter$part"] -lt 20 -and -not $facts["leftBy$part"]
         $checks["and every part ends after $part is closed"] = Close-Kit
@@ -123,7 +142,7 @@ try {
     foreach ($step in $steps) { $checks["$($step.step): $($step.said)"] = $step.result -eq 'passed' }
     $facts.leftAtTheEnd = Test-Left -Sign ''
     $checks['everything is as it was'] = -not $facts.leftAtTheEnd
-    $facts.onDesktop = @(Get-Content $onDesktop)
+    $facts.onDesktop = @(Get-Said)
     $checks['the results are on the Desktop'] = $facts.onDesktop.Count -ge 10
     Copy-Item "$folder\pictures\*" $OutFolder -ErrorAction SilentlyContinue
     $checks['Close ends every part of it at the end'] = Close-Kit
@@ -150,7 +169,7 @@ try {
 catch {
     $checks["stopped early: $_ $($_.ScriptStackTrace)"] = $false
     Save-Screen 'stopped.png'
-    $facts.saidAtTheEnd = @(Get-Content $onDesktop -ErrorAction SilentlyContinue)
+    $facts.saidAtTheEnd = @(Get-Said)
 }
 finally {
     $ErrorActionPreference = 'Continue'
