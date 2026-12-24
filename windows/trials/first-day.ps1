@@ -13,6 +13,10 @@ public static class FirstDay {
 }
 '@
 function Get-Questions { [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Shell_OOBEProxy'))) }
+# By itself this machine sometimes opens a window that offers Linux, and that takes the keyboard from the trials.
+$linux = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe'
+New-Item $linux -Force | Out-Null
+Set-ItemProperty $linux -Name Debugger -Value "$env:windir\System32\rundll32.exe"
 $at = 0
 $done = Wait-For {
     $questions = Get-Questions
