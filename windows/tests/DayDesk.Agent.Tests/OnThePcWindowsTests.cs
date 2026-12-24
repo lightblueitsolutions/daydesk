@@ -446,15 +446,15 @@ public sealed partial class OnThePcWindowsTests
     [Fact]
     public void A_device_that_is_plugged_in_and_pulled_out_again_is_seen_after_two_looks()
     {
-        // A program can put a device of its own into the list. It gets another branch than a USB device.
-        var devices = new UsbDevices(PretendDevice.Branch);
+        // Windows can make a DVD drive of its own. It gets another branch of the list than one that is plugged in by USB.
+        var devices = new UsbDevices(PretendDvd.Branch);
         Assert.Null(devices.Now());
         var before = devices.Now()!;
-        using (PretendDevice.Plug("DayDesk pretend phone"))
+        using (new PretendDvd())
         {
             Assert.Equal(before.Keys, devices.Now()!.Keys);
             var there = devices.Now()!;
-            Assert.Equal("DayDesk pretend phone", Assert.Single(there, t => !before.ContainsKey(t.Key)).Value);
+            Assert.EndsWith("Virtual DVD-ROM (DVD drive)", Assert.Single(there, t => !before.ContainsKey(t.Key)).Value, StringComparison.OrdinalIgnoreCase);
         }
 
         Assert.Equal(before.Count + 1, devices.Now()!.Count);

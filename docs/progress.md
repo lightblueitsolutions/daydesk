@@ -144,8 +144,9 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 - M13: page images arrive for a laser printer, an inkjet and "Microsoft Print to PDF", and a driver that gives none is reported as such.
 - M13: the colour and the number of copies are right for a laser printer, an inkjet and a printer on the network. Some drivers do the copies themselves.
 - M13: nothing is noted about printing during Private time, nor on an employee's own PC.
-- M13: twenty receipts printed quickly after each other on a receipt printer all show, each with its page. Version 0.1.11 noted two of three without their page. It looked at a job a moment after Windows told of it, and by then a quick printer can be done with it.
-- M14: a USB stick shows when it is plugged in and removed, with its name and size, and the right person on a Multi-user PC. So do a phone, a printer and a keyboard, each with what it is. GitHub's machine can plug in a disk and a device of a test, but nothing by USB.
+- M13: twenty receipts printed quickly after each other on a receipt printer all show, each with its page. Until 0.1.11 the program read the page from the print job itself while Windows was printing it. That lost pages of quick jobs, and on a printer that takes XPS, such as Microsoft Print to PDF, the printed file could be empty. Now the service copies Windows' own print file and never opens a job. GitHub's machine prints 40 receipts and 12 PDFs and compares.
+- M13: a PDF that is printed while DayDesk runs opens and is whole.
+- M14: a USB stick shows when it is plugged in and removed, with its name and size, and the right person on a Multi-user PC. So do a phone, a printer and a keyboard, each with what it is. GitHub's machine can add a disk and a DVD drive that Windows makes itself, but nothing by USB.
 - M14: after Private time the PC's network shows again within two minutes. Until 0.1.11 the site refused that connection.
 - M14: a scan from Windows Scan and from a scanner maker's own app shows with the scanner, the app and the file's name. Saving an ordinary PDF or picture from Word, a browser or a photo program is never taken for a scan.
 - M14: with clipboard logging off nothing is logged; on, copied text shows with at most 1,000 characters and a picture only as "Image copied". Nothing that a password manager copies is logged.
