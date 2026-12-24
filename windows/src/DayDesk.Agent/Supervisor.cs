@@ -1,4 +1,5 @@
 using DayDesk.Agent.Core;
+using DayDesk.Agent.Watching;
 
 namespace DayDesk.Agent;
 
@@ -6,7 +7,7 @@ namespace DayDesk.Agent;
 /// Keeps one helper running in each Windows account that DayDesk records, and none in any other.
 /// It looks every few seconds, and at once when Windows says that something changed.
 /// </summary>
-internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk desk, PrintDesk prints, LogDesk logs, RuleDesk rulesOfPc, AlertDesk talk, LiveDesk live, string server, SiteLinks links, Pacer heartbeat, Pacer sending, Pacer saying, Pacer showing) : IDisposable
+internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk desk, PrintDesk prints, SpoolKeeper spool, LogDesk logs, RuleDesk rulesOfPc, AlertDesk talk, LiveDesk live, string server, SiteLinks links, Pacer heartbeat, Pacer sending, Pacer saying, Pacer showing) : IDisposable
 {
     private static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan TimeToSignOut = TimeSpan.FromSeconds(10);
@@ -67,6 +68,7 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
         rulesOfPc.SetFront(inFront, inFront is null ? loop.RulesForNobody : rules, isPrivate);
         talk.SetFront(inFront, rules, isPrivate, loop.IdleAfterMinutes);
         logs.SetFront(inFront?.Account, inFront is not null && loop.MayNotePc(inFront.Account));
+        spool.For = inFront is not null && !isPrivate && loop.MayNotePrinting(inFront.Account) ? inFront.Account : null;
         recorder.SetFront(rules is null ? null : inFront, isPrivate);
         desk.SetFront(rules is null || isPrivate ? null : inFront, rules);
         live.SetFront(inFront, rules, loop.WhyNotShown(inFront), loop.MayHear);
@@ -291,6 +293,13 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
             prints.Take(helper.Account, print, at => logs.WasPrivate(helper.Account, at));
         }
 
+        // Always answered: the helper waits for it.
+        if (report.Spool is { } wish)
+        {
+            var may = loop.MayNotePrinting(helper.Account) && !logs.IsPrivate(helper.Account);
+            _ = AnswerAsync(helper.Process, wish, may ? spool.FindAsync(helper.Account, wish) : Task.FromResult<byte[]?>(null));
+        }
+
         // Only pages of a job that was taken, which may be from before Private time.
         if (report.Page is { } page && loop.MayNotePrinting(helper.Account))
         {
@@ -357,6 +366,18 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
         {
             helper.Displays = displays;
             LookAgain();
+        }
+    }
+
+    private static async Task AnswerAsync(HelperProcess? helper, SpoolWish wish, Task<byte[]?> copy)
+    {
+        try
+        {
+            helper?.Give(wish.Job, await copy.ConfigureAwait(false));
+        }
+        catch (Exception problem)
+        {
+            Log.Write($"A print job's copy was lost: {problem.GetType().Name} {problem.HResult:X8}");
         }
     }
 

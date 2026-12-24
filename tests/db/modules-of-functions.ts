@@ -48,6 +48,8 @@ export const functionsOf = {
     "pc_account_match",
     "pc_assign",
     "pc_choices",
+    "pc_history",
+    "pc_is_same",
     "pc_key_cancel",
     "pc_logs",
     "pc_page",

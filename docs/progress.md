@@ -79,8 +79,13 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 | 24 December 2026 | 0.1.5 | A rule that warns: its window showed after the minute that the rule gives, with one alert. "This is for work" is still to be tried. |
 | 24 December 2026 | 0.1.5 | The question after a pause: asked when the person was back, and the answer is on the site under the right person. The minutes are idle from the start of the pause. |
 | 24 December 2026 | 0.1.5 | Private time of 13 minutes: no app, key, click, screenshot or failed sign-in was captured in it, a live view was refused, and it went on past the limit, with one alert. |
+| 24 December 2026 | 0.1.10 | Installed over 0.1.5: the same PC. In Private time, Close hides the window and Private time stays on; End private time ends it at once. |
+| 24 December 2026 | 0.1.10 | Failed sign-ins: three wrong PINs gave three records and one alert. Nearly five hours with Chrome in use gave none that was false. A wrong password is still to be tried. |
+| 24 December 2026 | 0.1.10 | A dispute sent from the window of an alert on the PC: it is on the site under the right person, and the alert says that it is disputed. |
 
 ## Still to be tested on a real PC
+
+`windows/kit/DayDesk-PC-tests.cmd` does several of these on a Windows 10 PC by itself: the reminder in Private time, a word on the screen, a blocked site, a warning, the question after a pause, a print to PDF, 1,000 keys, 17 minutes without internet, and Quiet mode. It is tried on GitHub's machine whenever it changes. What only the website can tell is looked up there afterwards.
 
 - M1: after Cancel key, that PC stops recording within a minute, and DayDesk is uninstalled there without a code.
 - M1: a stop on that PC appears on One PC, with one alert.
@@ -140,7 +145,10 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 - M13: page images arrive for a laser printer, an inkjet and "Microsoft Print to PDF", and a driver that gives none is reported as such.
 - M13: the colour and the number of copies are right for a laser printer, an inkjet and a printer on the network. Some drivers do the copies themselves.
 - M13: nothing is noted about printing during Private time, nor on an employee's own PC.
-- M14: a USB stick shows when it is plugged in and removed, with its name and size, and the right person on a Multi-user PC.
+- M13: twenty receipts printed quickly after each other on a receipt printer all show, each with its page. Until 0.1.11 the program read the page from the print job itself while Windows was printing it. That lost pages of quick jobs, and on a printer that takes XPS, such as Microsoft Print to PDF, the printed file could be empty. Now the service copies Windows' own print file and never opens a job. GitHub's machine prints 40 receipts and 12 PDFs and compares.
+- M13: a PDF that is printed while DayDesk runs opens and is whole.
+- M14: a USB stick shows when it is plugged in and removed, with its name and size, and the right person on a Multi-user PC. So do a phone, a printer and a keyboard, each with what it is. GitHub's machine can add a disk and a DVD drive that Windows makes itself, but nothing by USB.
+- M14: after Private time the PC's network shows again within two minutes. Until 0.1.11 the site refused that connection.
 - M14: a scan from Windows Scan and from a scanner maker's own app shows with the scanner, the app and the file's name. Saving an ordinary PDF or picture from Word, a browser or a photo program is never taken for a scan.
 - M14: with clipboard logging off nothing is logged; on, copied text shows with at most 1,000 characters and a picture only as "Image copied". Nothing that a password manager copies is logged.
 - M14: joining another Wi-Fi network, a cable, and two minutes without internet show on Network.

@@ -77,6 +77,7 @@ public sealed record HelperReport(
     LiveShot? LiveShot = null,
     PrintNews? Print = null,
     PrintedPage? Page = null,
+    SpoolWish? Spool = null,
     CopyNews? Copied = null,
     ScanNews? Scan = null,
     bool? Private = null,
