@@ -54,8 +54,10 @@ async function signedIn(query: Query, base = "super_admin", place = 0) {
 }
 
 const clean = () => pool.query("delete from public.program_rollouts; delete from public.program_versions");
+let began: Date;
 beforeAll(async () => {
   await clean();
+  began = (await pool.query("select now() as at")).rows[0].at;
   await pool.query(["begin", ...demoAsInThePrototype, "commit"].join("; "));
 });
 afterAll(async () => {
@@ -65,6 +67,14 @@ afterAll(async () => {
   await pool.query(
     `update public.seat_requests set state = 'approved', decided_at = now() where entity_id = ${demo} and sequence = 7`,
   );
+  // Other files count the lines of the audit trail. Nobody can delete one, so its lock is off for this.
+  const client = await pool.connect();
+  await client.query("begin");
+  await client.query("alter table public.audit_log disable trigger add_only");
+  await client.query(`delete from public.audit_log where entity_id = ${demo} and created_at >= $1`, [began]);
+  await client.query("alter table public.audit_log enable always trigger add_only");
+  await client.query("commit");
+  client.release();
   await pool.end();
 });
 
@@ -429,6 +439,10 @@ describe("the task timer", () => {
     await twoTabs(async (one, two, waits, { person, tasks }) => {
       // As user_deactivate does it: the person is held first, then changed.
       await two("select 1");
+      const { rows: had } = await pool.query(
+        "select id, seat_state, device_use, ownership, person_id, location_id, area_id from public.devices where person_id = $1",
+        [person],
+      );
       const client = await pool.connect();
       try {
         await client.query("begin");
@@ -440,8 +454,23 @@ describe("the task timer", () => {
         expect(await started).toBe("forbidden");
       } finally {
         await client.query("rollback");
+        await client.query("update public.users set status = 'active' where id = $1", [person]);
+        // Their devices went with them, and other files expect those where they were.
+        await client.query("begin");
+        await client.query("set local session_replication_role = replica");
+        for (const { id, ...before } of had) {
+          await client.query(
+            `update public.devices set (seat_state, device_use, ownership, person_id, location_id, area_id) =
+               ($2, $3, $4, $5, $6, $7) where id = $1`,
+            [id, ...Object.values(before)],
+          );
+          await client.query(
+            "update public.device_assignments set ends_at = null where device_id = $1 and person_id = $2 and ends_at >= $3",
+            [id, person, began],
+          );
+        }
+        await client.query("commit");
         client.release();
-        await pool.query("update public.users set status = 'active' where id = $1", [person]);
       }
     });
   });

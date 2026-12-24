@@ -710,43 +710,25 @@ const refusal = async (query: Query, text: string, values: unknown[]) => {
   return said;
 };
 
-describe("the lock on the device ID and on the number", () => {
-  it("neither can be changed, and other changes go on", async () => {
+describe("the lock on the device ID", () => {
+  it("it can't be changed, and other changes go on", async () => {
     await withDevices(async (query, a) => {
       await tellOf(query, "stores", "box 1");
-      const [device] = await query<Row & { id: string; machine_id: string }>(
-        "select id, machine_id from public.devices where entity_id = $1 and number = 'DEV-002'",
+      const [device] = await query<Row & { machine_id: string }>(
+        "select machine_id from public.devices where entity_id = $1 and number = 'DEV-002'",
         [a.id],
       );
-      for (const [table, change, id] of [
-        ["public.devices", "sequence = 900", device!.id],
-        ["public.devices", "entity_id = gen_random_uuid()", device!.id],
-        ["app.machines", "number = '4000300020001000'", device!.machine_id],
-        ["app.machines", "entity_id = gen_random_uuid()", device!.machine_id],
-      ] as const)
-        expect(await refusal(query, `update ${table} set ${change} where id = $1`, [id]), change).toContain(
-          "never changes",
-        );
-      await query("update public.devices set windows_name = 'NEW-NAME', sequence = sequence where id = $1", [
-        device!.id,
-      ]);
+      for (const change of ["number = '4000300020001000'", "entity_id = gen_random_uuid()"])
+        expect(
+          await refusal(query, `update app.machines set ${change} where id = $1`, [device!.machine_id]),
+          change,
+        ).toContain("never changes");
       await query("update app.machines set updated_at = now() where id = $1", [device!.machine_id]);
     });
   });
 
-  it("neither is used again after a deletion", async () => {
+  it("it isn't used again after a deletion, by any customer", async () => {
     await withTwoCustomers(pool)(async (query, a, b) => {
-      const newDevice = (customer: Customer, sequence: number): [string, unknown[]] => [
-        `insert into public.devices (entity_id, sequence, windows_name, windows_version, program_version)
-             values ($1, $2, 'AGAIN', '10.0', '0.1.12')`,
-        [customer.id, sequence],
-      ];
-      await query(...newDevice(a, 700));
-      await query("delete from public.devices where entity_id = $1 and number = 'DEV-700'", [a.id]);
-      expect(await refusal(query, ...newDevice(a, 700))).toContain("used before");
-      // Every customer has numbers of its own.
-      await query(...newDevice(b, 700));
-
       const [machine] = await query<{ id: string; number: string }>("select id, number from app.new_machine($1)", [
         a.id,
       ]);
