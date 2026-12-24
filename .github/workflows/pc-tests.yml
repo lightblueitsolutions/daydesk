@@ -18,9 +18,12 @@ concurrency:
 
 jobs:
   trial:
-    name: Trial of the PC tests
+    name: Trial of the PC tests (${{ matrix.part }})
     runs-on: windows-2022
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix: { part: [stopped, whole] }
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
@@ -37,7 +40,7 @@ jobs:
         shell: powershell
         run: |
           $folder = "$env:RUNNER_TEMP\trial\kit"
-          windows/kit/kit-trial.ps1 -Setup "$env:RUNNER_TEMP\setup\DayDeskDeviceManager.exe" -StandIn "$env:RUNNER_TEMP\stand-in\StandInServer.exe" -OutFolder $folder
+          windows/kit/kit-trial.ps1 -Setup "$env:RUNNER_TEMP\setup\DayDeskDeviceManager.exe" -StandIn "$env:RUNNER_TEMP\stand-in\StandInServer.exe" -OutFolder $folder -Part ${{ matrix.part }}
           $result = Get-Content "$folder\result.json" -Raw
           Write-Output $result
           if (($result | ConvertFrom-Json).verdict -ne 'PASS') { exit 1 }
