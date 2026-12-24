@@ -421,6 +421,84 @@ public sealed partial class OnThePcWindowsTests
     }
 
     [Fact]
+    public void A_disk_that_is_plugged_in_and_pulled_out_again_is_seen()
+    {
+        // A disk in a file comes and goes in Windows like a stick, only its bus has another number.
+        const int inFile = 15;
+        var file = Path.Combine(Directory.CreateTempSubdirectory("daydesk-test-").FullName, "stick.vhd");
+        var storage = new UsbStorage(inFile);
+        var before = storage.Now();
+        DiskPart($"create vdisk file=\"{file}\" maximum=64 type=fixed", "attach vdisk");
+        try
+        {
+            var there = storage.Now();
+            Assert.Equal(before.Count + 1, there.Count);
+            Assert.EndsWith(" 67 MB", Assert.Single(there, t => !before.ContainsKey(t.Key)).Value, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DiskPart($"select vdisk file=\"{file}\"", "detach vdisk");
+        }
+
+        Assert.Equal(before.Keys, storage.Now().Keys);
+    }
+
+    [Fact]
+    public void A_device_that_is_plugged_in_and_pulled_out_again_is_seen_after_two_looks()
+    {
+        // Windows can make a DVD drive of its own. It gets another branch of the list than one that is plugged in by USB.
+        var devices = new UsbDevices(PretendDvd.Branch);
+        Assert.Null(devices.Now());
+        var before = devices.Now()!;
+        using (new PretendDvd())
+        {
+            Assert.Equal(before.Keys, devices.Now()!.Keys);
+            var there = devices.Now()!;
+            Assert.Matches(@"^Msft Virtual DVD-ROM.* \(DVD drive\)$", Assert.Single(there, t => !before.ContainsKey(t.Key)).Value);
+        }
+
+        Assert.Equal(before.Count + 1, devices.Now()!.Count);
+        Assert.Equal(before.Keys, devices.Now()!.Keys);
+    }
+
+    [Fact]
+    public void The_USB_devices_of_this_PC_can_be_listed()
+    {
+        var devices = new UsbDevices();
+        devices.Now();
+        Assert.NotNull(devices.Now());
+    }
+
+    [Theory]
+    [InlineData("SAMSUNG_Android", "Galaxy A52 (phone or camera)", "USB/USB Composite Device", "WPD/Galaxy A52", "Modem/SAMSUNG Mobile USB Modem")]
+    [InlineData("TM-T82", "EPSON TM-T82 Receipt (printer)", "USB/USB Printing Support", "Printer/EPSON TM-T82 Receipt")]
+    [InlineData("USB Receiver", "USB Receiver (keyboard and mouse)", "USB/USB Composite Device", "HIDClass/USB Input Device", "Keyboard/HID Keyboard Device", "Mouse/HID-compliant mouse")]
+    [InlineData("Barcode Scanner", "Barcode Scanner (keyboard)", "HIDClass/USB Input Device", "Keyboard/HID Keyboard Device")]
+    [InlineData(null, "HD Webcam (camera)", "Camera/HD Webcam", "MEDIA/USB Audio")]
+    [InlineData(null, "Unknown USB Device (Device Descriptor Request Failed)", "USB/Unknown USB Device (Device Descriptor Request Failed)")]
+    [InlineData("Ultra", null, "USB/USB Mass Storage Device", "DiskDrive/SanDisk Ultra USB Device")]
+    public void A_device_is_named_as_people_know_it_with_what_it_is(string? reported, string? name, params string[] parts) =>
+        Assert.Equal(name, UsbDevices.NameOf([.. parts.Select(p => new UsbDevices.Part(p[..p.IndexOf('/')], p[(p.IndexOf('/') + 1)..]))], reported));
+
+    [Fact]
+    public void A_program_that_only_scans_needs_no_part_of_Windows_for_it()
+    {
+        Assert.True(ScanWatch.IsForScanning(@"C:\Windows\System32\WFS.exe"));
+        Assert.False(ScanWatch.IsForScanning(@"C:\Windows\System32\notepad.exe"));
+        Assert.Null(ScanWatch.Scanning(Environment.ProcessId, onlyOwnPrograms: true));
+    }
+
+    private static void DiskPart(params string[] lines)
+    {
+        var script = Path.GetTempFileName();
+        File.WriteAllLines(script, lines);
+        using var tool = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("diskpart.exe", $"/s \"{script}\"") { RedirectStandardOutput = true, UseShellExecute = false })!;
+        var said = tool.StandardOutput.ReadToEnd();
+        tool.WaitForExit();
+        Assert.True(tool.ExitCode == 0, said);
+    }
+
+    [Fact]
     public void This_PC_is_on_a_network_with_internet()
     {
         var (networks, hasInternet) = Connections.Now();

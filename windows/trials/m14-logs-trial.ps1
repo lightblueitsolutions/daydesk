@@ -148,10 +148,14 @@ try {
     $facts.signIns = @(Get-Uploads 'signIns' | ForEach-Object { "$($_.name)" })
     $checks['two failed sign-ins, and an unknown name is left out'] = ($facts.signIns -join '|') -eq "$env:USERNAME|"
     $back = (Get-Uploads 'privateTimes' | Where-Object to | Select-Object -First 1).to
+    # The site counts Private time by whole minutes, and refuses a connection that begins in the last of them.
+    $back = ([datetimeoffset]$back).UtcDateTime
+    $fullMinute = [datetimeoffset]$back.AddTicks((600000000 - $back.Ticks % 600000000) % 600000000)
+    $checks['nothing is noted in the rest of its last minute'] = @(Get-Uploads 'network' | Where-Object { [datetimeoffset]$_.from -ge [datetimeoffset]$back -and [datetimeoffset]$_.from -lt $fullMinute }).Count -eq 0
     $facts.network = @(Get-Uploads 'network' | ForEach-Object { "$($_.id) $($_.from) $($_.to) $($_.kind) $($_.name)" })
     $networks = @(Get-Uploads 'network' | Group-Object id)
     $checks['the network is there, and again after Private time'] = $networks.Count -ge 2 -and
-        @(Get-Uploads 'network' | Where-Object { [math]::Abs((([datetimeoffset]$_.from) - ([datetimeoffset]$back)).TotalSeconds) -lt 15 }).Count -ge 1 -and @($networks | Where-Object { $_.Group[0].kind -eq 'cable' }).Count -eq $networks.Count
+        @(Get-Uploads 'network' | Where-Object { [datetimeoffset]$_.from -ge $fullMinute -and [datetimeoffset]$_.from -lt $fullMinute.AddSeconds(15) }).Count -ge 1 -and @($networks | Where-Object { $_.Group[0].kind -eq 'cable' }).Count -eq $networks.Count
     $facts.privateTimes = @(Get-Uploads 'privateTimes' | ForEach-Object { "$($_.id) $($_.from) $($_.to)" })
     $times = @(Get-Uploads 'privateTimes' | Group-Object id)
     $end = @($times | ForEach-Object { $_.Group } | Where-Object to)
