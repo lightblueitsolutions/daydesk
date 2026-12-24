@@ -859,7 +859,7 @@ Every person, active or deactivated.
 - **Table "People":** Person, User ID, Username, Employee ID, Role, Home, Teams, Mode, Work login, Check.
 - **Pop-up "Add a user":** Full name (text); Username (product-wide) (text); Email (text); Mobile number (text); Employee ID (optional) (text); Designation (text); Role (one of: every role in Role Master); Reporting manager (pick from the list); Home area (pick from the list). Buttons: Save.
 - Add a user: the fields below, plus the two password switches in section 15.
-- Edit a user adds: preferred name (shown in the top bar as "name · employee ID"), teams, monitoring mode (From role, Interactive, Background), Monitored, Has a Work login, Task-vs-activity check, Private time allowed, and the viewing scope picker (section 9.1).
+- Edit a user adds: preferred name (shown in the top bar as "name · employee ID"), teams, monitoring mode (From role, Interactive, Background), Monitored, Has a Work login, Task-vs-activity check, Private time allowed, Productivity profile (none, or one of the profiles of S59; only for who may change those), and the viewing scope picker (section 9.1).
 - Deactivate explains what happens: seat frees, sign-in stops, data stays, Personal PC becomes Unassigned, running timer stops. The only Super Admin can't be deactivated: "You can't deactivate the only Super Admin. Hand over first."
 - Errors sit under the field: "This username is already used in DayDesk.", "This email is already used. Use another email."
 - **Empty:** "No users yet." **Error:** "Couldn't load this page." with a "Try again" button.
@@ -915,15 +915,24 @@ Manager, members, locations and shifts of each team. Never used for mode or capt
 
 #### S59 · Productivity Profiles
 
-Company list, then one tab per team with its own list and what differs. App in no group = neutral. Click the group to change it; reports recalculate at once.
+Company list, then one tab per team with its own list, then one tab per profile for chosen people. App in no group = neutral. Click the group to change it; reports recalculate at once.
 
-- **Address:** `mon-profiles`. **Who:** Everyone except Employee. **Stories:** D11.
-- **Top right:** Import, New team list.
-- **Tabs:** Company list, one tab per team with its own list.
-- **Table "Company list":** App or website, Kind, Group.
-- **Tab "a team list", table:** App or website, Kind, Group, Differs from company.
+For each app or website the first of these that names it decides: the person's own profile, their team's list, the company list. In two teams with different lists, the more allowing one wins.
+
+- **Address:** `mon-profiles`. **Who:** Everyone except Employee. Admins and Super Admins change it. **Stories:** D11.
+- **Top right:** Import, New profile, New team list. The last one goes once every team has its list, and says what to do while there is no team.
+- **Tabs:** Company list, one tab per team with its own list, one tab per profile.
+- **Above the table:** Use a template, Add app or website.
+- **Table "Company list":** App or website, Kind, Group, and Remove for what was put on it. What was used but stands on no list comes last.
+- **Tab "a team list" or "a profile", table:** App or website, Kind, Group, Differs from company, and Remove for what this list says itself.
+- **Tab "a profile", panel "People":** the names of those who have it. Buttons: Choose people, Rename, Remove profile.
+- **Pop-up "Add app or website":** App or website, one on each line (text); Group (one of: Productive, Neutral, Unproductive). Buttons: Add.
+- **Pop-up "Use a template":** Template (one of: Everyday office, Accounts and tax, Sales and customer service, Design and marketing, Pharmacy and clinic counter, Software and IT), with what is in it. It adds what isn't on the list and leaves what is. Buttons: Add to the list.
+- **Pop-up "New profile":** Name (text); Start from (empty, a template, or a copy of a list). Buttons: Create.
+- **Pop-up "Choose people":** search, and everyone who is monitored to tick. A person has one profile at most. It counts from today, and days that are over keep the lists they had. Buttons: Save.
+- **Pop-up "Remove profile":** its people follow their team lists and the company list again from today. Buttons: Remove.
 - **Pop-up "Import a productivity list":** Spreadsheet (.xlsx or .csv) (file): Columns: app or website, group (productive, neutral, unproductive). Buttons: Import.
-- **Empty:** "No profile yet." **When that situation happens:** "Import failed on row 14: unknown group." **Error:** "Couldn't load this page." with a "Try again" button.
+- **Empty:** "No profile yet." While a list says nothing itself, a line above it says what counts instead. **When that situation happens:** "Import failed on row 14: unknown group." **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S60 · Task and project templates
 

@@ -51,6 +51,9 @@ export type PersonDetails = {
   area_id: string;
   area: string;
   team_ids: string[];
+  /** Their own productivity profile, and those there are. The latter only for who may see them. */
+  profile_id: string | null;
+  profiles: { id: string; name: string }[] | null;
   mode: Mode | null;
   is_monitored: boolean;
   has_work_login: boolean;
