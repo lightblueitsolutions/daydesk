@@ -1058,7 +1058,11 @@ Who did what and when, with chips for Live view, Media export, Settings, Support
 
 #### S75 · Sign in
 
-One sign-in for both sites; the Monitoring or Work button decides where the person lands. Brand panel on the left, form on the right.
+One sign-in for both sites, with nothing to choose. Brand panel on the left, form on the right.
+
+- daydesk.in, monitor.daydesk.in and work.daydesk.in all lead someone who isn't signed in here.
+- Someone with one module lands in it from any address. Someone with both lands in the module of the address they used; from plain daydesk.in in the one they used last in this browser, and in Monitor the first time.
+- A link to a page still opens that page after the sign-in. The prototype's Monitoring or Work button is gone (docs/decision-log.md, 24 Dec 2026).
 
 - **Address:** `sign-in`. **Who:** Anyone not signed in. **Stories:** J1, J3.
 

@@ -6,7 +6,7 @@ import { pcNumber } from "@/modules/pcs/pc";
 import type { Bell } from "@/modules/notices/bell";
 import { boardPage, idOf, summaryPage, type PlacesMenu } from "@/modules/overview/overview";
 import { settingsFor, settingsHome } from "@/modules/settings/pages";
-import { appPages, forgetArrival } from "@/modules/sign-in/addresses";
+import { appPages, forgetArrival, rememberSite } from "@/modules/sign-in/addresses";
 import { useTerms } from "@/modules/words/context";
 import type { Words } from "@/modules/words/words";
 import { importPage } from "@/modules/import/kinds";
@@ -520,6 +520,10 @@ export function AppFrame({
     : { ...asked, title: record?.path === path ? record.name : asked.title };
   // Monitor and Work share one address everywhere but on the live site, so the page itself says which one it is.
   const inModule = place.menu === "work" || place.menu === "mon" ? place.menu : frame.module;
+  useEffect(() => {
+    // Someone with both comes back to this one from plain daydesk.in.
+    if (place.menu === "work" || place.menu === "mon") rememberSite(place.menu === "work" ? "work" : "monitor");
+  }, [place.menu]);
   useEffect(() => {
     if (!arrived) return;
     showToast(arrived);

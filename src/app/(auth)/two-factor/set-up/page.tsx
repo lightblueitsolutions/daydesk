@@ -13,7 +13,7 @@ export const instant = false;
 export default async function SetUpPage({ searchParams }: PageProps<"/two-factor/set-up">) {
   const asked = await searchParams;
   const next = safeNext(String(asked.next ?? ""));
-  const going = { next, site: String(asked.site ?? "") };
+  const going = { next };
   const mine = await getTwoFactor(next);
   if (!serverKey()) return <NotOnPreviews title="Set up two-factor" what="Codes" />;
   if (!mine.may_set_up) redirect(landing(next));

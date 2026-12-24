@@ -107,3 +107,40 @@ it.each([
   );
   expect(response.headers.get("location")?.replace("http://work.daydesk.in", "") ?? null).toBe(leads);
 });
+
+it.each([
+  // [may open Monitor], [has Work], [address], [module used last], [where the address leads]
+  [true, true, "work.daydesk.in", "", "https://work.daydesk.in/work-home"],
+  [true, true, "monitor.daydesk.in", "work", "https://monitor.daydesk.in/mon-home"],
+  [true, true, "www.daydesk.in", "", "https://monitor.daydesk.in/mon-home"],
+  [true, true, "www.daydesk.in", "work", "https://work.daydesk.in/work-home"],
+  [true, false, "work.daydesk.in", "", "https://monitor.daydesk.in/mon-home"],
+  [false, true, "monitor.daydesk.in", "", "https://work.daydesk.in/work-my"],
+  [false, true, "www.daydesk.in", "monitor", "https://work.daydesk.in/work-my"],
+])(
+  "someone signed in (Monitor %s, Work %s) at %s, last in '%s', starts on %s",
+  async (monitors, works, host, last, leads) => {
+    const now = {
+      ...oldSignIn,
+      access_token: `${text({ alg: "HS256" })}.${text({ sub: "x", exp: 9_999_999_999 })}.x`,
+      expires_at: 9_999_999_999,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (asked) => {
+        const name = String(asked instanceof Request ? asked.url : asked)
+          .split("/")
+          .at(-1);
+        if (name === "starts_at") return Response.json(monitors ? "monitor" : "work");
+        if (name === "work_menu") return Response.json(works ? {} : null);
+        return Response.json({ must_change_password: false, second_step: null });
+      }),
+    );
+    const response = await proxy(
+      new NextRequest(`https://${host}/home`, {
+        headers: { host, cookie: `daydesk-sign-in=base64-${text(now)}${last && `; last-module=${last}`}` },
+      }),
+    );
+    expect(response.headers.get("location")).toBe(leads);
+  },
+);

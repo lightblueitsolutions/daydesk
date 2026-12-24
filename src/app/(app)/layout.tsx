@@ -123,10 +123,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         privateTimes={privateTimes}
         schedules={me.rights.includes("reports.schedule") ? countSchedules() : undefined}
         stepsLeft={me.rights.includes("masters.manage") ? countStepsLeft() : undefined}
-        arrived={
-          arrived &&
-          `Signed in as ${me.name}${arrived === "work-instead" ? " · Monitoring is not part of this role, so Work opened" : ""}`
-        }
+        arrived={arrived && `Signed in as ${me.name}`}
         signOut={signOut}
       >
         {children}

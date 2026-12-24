@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Button, ButtonLink } from "@/ui/button";
 import { FormProblem, PageForm, PasswordField, SendButton, TextField } from "@/ui/form";
 import {
@@ -12,7 +12,6 @@ import {
   signOut,
   type CodeAnswer,
 } from "./actions";
-import type { Site } from "./addresses";
 import { CardFoot, CardHead } from "./card";
 import type { Invitation } from "./data";
 import { UsernameField } from "./username-field";
@@ -51,27 +50,10 @@ const NewPassword = ({ label = "New password", name = "password" }: { label?: st
 export const Kept = ({ name, value }: { name: string; value?: string }) =>
   value ? <input type="hidden" name={name} value={value} /> : null;
 
-export function SignInForm({ at, next, note }: { at: Site; next: string; note?: string }) {
-  const [site, setSite] = useState(at);
-  const choice = (at: Site, label: string) => (
-    <button
-      type="button"
-      className={site === at ? "on" : undefined}
-      aria-pressed={site === at}
-      onClick={() => setSite(at)}
-    >
-      {label}
-    </button>
-  );
+export function SignInForm({ next, note }: { next: string; note?: string }) {
   return (
     <>
-      <CardHead title="Sign in to DayDesk">
-        <span className="sp" />
-        <div className="seg" role="group" aria-label="Open first">
-          {choice("monitor", "Monitoring")}
-          {choice("work", "Work")}
-        </div>
-      </CardHead>
+      <CardHead title="Sign in to DayDesk" />
       <PageForm action={signIn} first={{}} className={stack}>
         {(answer) => (
           <>
@@ -81,7 +63,6 @@ export function SignInForm({ at, next, note }: { at: Site; next: string; note?: 
               </p>
             )}
             <Kept name="next" value={next} />
-            <Kept name="site" value={site} />
             <NameField />
             <PasswordField name="password" label="Password" autoComplete="current-password" />
             <FormProblem>{answer.problem}</FormProblem>
@@ -194,7 +175,7 @@ export const SignOutFoot = () => (
   </CardFoot>
 );
 
-export function ChangePasswordForm({ next, site }: { next?: string; site?: string }) {
+export function ChangePasswordForm({ next }: { next?: string }) {
   return (
     <>
       <CardHead title="Choose a new password" />
@@ -203,7 +184,6 @@ export function ChangePasswordForm({ next, site }: { next?: string; site?: strin
           <>
             <p className="small">Choose your own password before you go on. Nothing else opens until then.</p>
             <Kept name="next" value={next} />
-            <Kept name="site" value={site} />
             <NewPassword />
             <NewPassword name="again" label="New password again" />
             <FormProblem>{answer.problem}</FormProblem>

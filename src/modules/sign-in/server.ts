@@ -14,7 +14,18 @@ import { secondStepWording } from "@/modules/messages/events";
 import { sendDirect } from "@/modules/messages/send";
 import { signedInHere } from "@/modules/notices/browser-mark";
 import type { FormAnswer } from "@/ui/form";
-import { arrivedCookie, landing, signInPage, siteAddress, stepPage, steps } from "./addresses";
+import {
+  arrivedCookie,
+  landing,
+  lastSiteCookie,
+  safeNext,
+  signInPage,
+  siteAddress,
+  siteAt,
+  siteOf,
+  stepPage,
+  steps,
+} from "./addresses";
 import { deviceFrom } from "./device";
 
 export type Person = Awaited<ReturnType<typeof asPerson>>;
@@ -37,7 +48,7 @@ export const later = (work: () => Promise<unknown>) =>
 
 type Owed = { must_change_password: boolean; second_step: "code" | "set_up" | null };
 type Check = Owed & { locked: boolean };
-type Going = { next?: string; site?: string };
+type Going = { next?: string };
 
 /** The page a person still owes, or nothing when everything is open to them. */
 function owedPage({ must_change_password, second_step }: Owed, going: Going) {
@@ -54,7 +65,7 @@ export async function wayBack(next?: string) {
 
 /** Starts the session behind a fresh sign-in token and opens the page the person wanted. */
 export async function enter(person: Person, typed: FormData): Promise<never> {
-  const going = { next: words(typed, "next"), site: words(typed, "site") };
+  const going = { next: words(typed, "next") };
   const owed = await run<Owed>(person, "session_start", {
     ...deviceFrom((await headers()).get("user-agent") ?? ""),
     from_ip: await visitorAddress(),
@@ -79,15 +90,16 @@ export async function enter(person: Person, typed: FormData): Promise<never> {
 
 /** Opens DayDesk to someone who owes nothing more. */
 export async function arrive(person: Person, going: Going): Promise<never> {
-  const host = await siteHost();
+  const [host, jar] = await Promise.all([siteHost(), cookies()]);
   const me = await run<Me | null>(person, "me");
   // Someone who owes nothing and still sees nothing belongs to a locked company.
   if (!me) redirect("/locked");
   await signedInHere(person);
-  const wanted = going.site === "work" ? "work" : "monitor";
+  // The page they asked for opens at the address of its module. The first page finds its own way from there.
+  const wanted = siteOf(safeNext(going.next)) ?? siteAt(host, jar.get(lastSiteCookie)?.value);
   const site = me.rights.includes("monitoring.view") ? wanted : "work";
   // Read once by the next page, which shows it as a short message.
-  (await cookies()).set(arrivedCookie, site === wanted ? "yes" : "work-instead", {
+  jar.set(arrivedCookie, "yes", {
     maxAge: 60,
     sameSite: "lax",
     domain: cookieDomain(host),

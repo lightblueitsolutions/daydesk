@@ -170,27 +170,70 @@ test.describe("both sites", () => {
     await expect(areas.getByRole("link", { name: "Monitor" })).toBeVisible();
   });
 
-  test("start with the one whose address was opened", async ({ page, baseURL }) => {
-    await page.goto(`http://work.localhost:${new URL(baseURL!).port}/sign-in`);
-    await expect(page.getByRole("button", { name: "Work", exact: true })).toHaveAttribute("aria-pressed", "true");
+  for (const at of ["", "monitor.", "work."])
+    test(`have one sign-in without a choice, also at ${at || "the plain "}address`, async ({ page, baseURL }) => {
+      const site = `http://${at}localhost:${new URL(baseURL!).port}`;
+      await page.goto(`${site}/`);
+      await expect(page).toHaveURL(`${site}/sign-in`);
+      const card = page.locator(".formside .card");
+      await expect(card.getByRole("heading", { name: "Sign in to DayDesk" })).toBeVisible();
+      await expect(card.getByRole("group")).toHaveCount(0);
+      await expect(card).not.toContainText(/Monitor|Work/);
+    });
+
+  test("open for someone with Work alone in Work, from each address, and nothing says why", async ({
+    page,
+    baseURL,
+  }) => {
+    const person = await (await newCustomer()).add("employee", { firstName: "Bindu" });
+    for (const at of ["", "monitor.", "work."]) {
+      const site = `http://${at}localhost:${new URL(baseURL!).port}`;
+      await page.goto(`${site}/`);
+      await box(page, "Username or email").fill(person.username);
+      await box(page, "Password").fill(password);
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await expect(page).toHaveURL(`${site}/work-my`);
+      await expect(page.locator(".toast.on")).toHaveText("Signed in as Bindu Test");
+      await expect(page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Monitor" })).toHaveCount(
+        0,
+      );
+    }
   });
 
-  test("someone without Monitoring who chooses it lands in Work and is told", async ({ page }) => {
-    const customer = await newCustomer();
-    await page.goto("/sign-in");
-    await expect(page.getByRole("button", { name: "Monitoring" })).toHaveAttribute("aria-pressed", "true");
-    await signIn(page, (await customer.add("employee", { firstName: "Bindu" })).username);
-    await expect(page.locator(".toast.on")).toHaveText(
-      "Signed in as Bindu Test · Monitoring is not part of this role, so Work opened",
-    );
-    await page.context().clearCookies();
-    await page.goto("/sign-in");
-    await page.getByRole("button", { name: "Work" }).click();
-    const manager = await customer.add("manager", { firstName: "Manoj" });
-    await box(page, "Username or email").fill(manager.username);
-    await box(page, "Password").fill(password);
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page.locator(".toast.on")).toHaveText("Signed in as Manoj Test");
+  test("open for someone with both in the one of the address, or else in the one used last", async ({
+    page,
+    baseURL,
+  }) => {
+    const person = await (await newCustomer()).add("manager");
+    const { port } = new URL(baseURL!);
+    for (const [at, first] of [
+      ["monitor.", "/mon-home"],
+      ["work.", "/work-home"],
+    ] as const) {
+      await page.goto(`http://${at}localhost:${port}/sign-in`);
+      await box(page, "Username or email").fill(person.username);
+      await box(page, "Password").fill(password);
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await expect(page).toHaveURL(`http://${at}localhost:${port}${first}`);
+    }
+    // The plain address belongs to neither.
+    await signIn(page, person.username);
+    await expect(page).toHaveURL("/mon-home");
+    const areas = page.getByRole("navigation", { name: "Areas" });
+    await areas.getByRole("link", { name: "Work" }).click();
+    await expect(page).toHaveURL("/work-home");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    // A page of neither changes nothing, and signing out doesn't forget it.
+    await page.goto("/me-profile");
+    await page.locator(".rail").getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL("/sign-in");
+    await signIn(page, person.username);
+    await expect(page).toHaveURL("/work-home");
+    await areas.getByRole("link", { name: "Monitor" }).click();
+    await expect(page).toHaveURL("/mon-home");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.goto("/");
+    await expect(page).toHaveURL("/mon-home");
   });
 });
 
