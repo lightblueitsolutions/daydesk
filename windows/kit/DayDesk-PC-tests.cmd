@@ -279,7 +279,10 @@ function Open-Private {
 function Test-Private {
     $sign = Find-Sign
     if (-not $sign) {
-        if (Test-Sign) { throw 'The name of the DayDesk sign could not be read.' }
+        if (Test-Sign) {
+            $debug = foreach ($kind in 'Shell_TrayWnd', 'NotifyIconOverflowWindow') { $h = Get-Bar $kind; "$kind $h visible=$([Pc]::IsWindowVisible($h))"; try { [System.Windows.Automation.AutomationElement]::FromHandle($h).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { "$($_.Current.Name)/$($_.Current.IsOffscreen)" } } catch { "$_" } }
+            throw "The name of the DayDesk sign could not be read. $($debug -join ' ; ')"
+        }
         return $false
     }
     $is = $sign.Current.Name -like '*Private time is on'

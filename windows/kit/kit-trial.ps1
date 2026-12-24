@@ -150,6 +150,7 @@ try {
 catch {
     $checks["stopped early: $_ $($_.ScriptStackTrace)"] = $false
     Save-Screen 'stopped.png'
+    $facts.saidAtTheEnd = @(Get-Content $onDesktop -ErrorAction SilentlyContinue)
 }
 finally {
     $ErrorActionPreference = 'Continue'
