@@ -107,7 +107,7 @@ if ($Role -eq 'Open') {
     if (-not (Test-Path $cleanFile) -and (Test-Path $netState)) { Start-Process $shell -ArgumentList (Get-Call 'Tidy' $PID) -WindowStyle Minimized -Wait }
     Remove-Item $cleanFile, $netState, $netAsk -ErrorAction SilentlyContinue
     Set-Content $netState 'none'
-    $tests = Start-Process $shell -ArgumentList (Get-Call 'Main' $PID) -WindowStyle Minimized -PassThru
+    $tests = Start-Process $shell -ArgumentList (Get-Call 'Main' $PID) -PassThru
     $tests.WaitForExit()
     if (-not (Test-Path $cleanFile)) {
         Write-Host 'The tests were closed. Putting everything back...'
@@ -137,6 +137,8 @@ public static class Pc {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string name);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int longest);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, int message, IntPtr longest, StringBuilder text);
+    [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);
     [DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint what);
     static void Send(Input one) { SendInput(1, new[] { one }, Marshal.SizeOf(typeof(Input))); }
     public static void Press(int key) {
@@ -159,6 +161,8 @@ public static class Pc {
 }
 '@
 [Pc]::SetProcessDPIAware() | Out-Null
+# Not begun as a small one: Windows would then do the same to the window with the Stop button.
+[Pc]::ShowWindow([Pc]::GetConsoleWindow(), 6) | Out-Null
 $sync = [hashtable]::Synchronized(@{ stop = $false; start = $false; now = ''; next = ''; lines = ''; done = $false; closed = $false })
 $tidying = $Role -eq 'Tidy'
 $still = $false

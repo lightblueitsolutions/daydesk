@@ -71,6 +71,42 @@ try {
     $routes = Get-Routes
     $facts.routes = $routes
 
+    # PROBE
+    $probe = {
+        foreach ($kind in 'Shell_TrayWnd', 'NotifyIconOverflowWindow') {
+            $of = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, $kind)
+            $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $of)
+            "$kind there=$($null -ne $bar)"
+            $h = [Probe]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, $kind, $null)
+            "$kind handle=$h"
+            if ($h -ne [IntPtr]::Zero) { [System.Windows.Automation.AutomationElement]::FromHandle($h).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { "  $($_.Current.ClassName) '$($_.Current.Name)' $($_.Current.ControlType.ProgrammaticName) off=$($_.Current.IsOffscreen) $($_.Current.BoundingRectangle)" } }
+            if ($h -ne [IntPtr]::Zero) { [System.Windows.Automation.AutomationElement]::FromHandle($h).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ClassName -eq 'ToolbarWindow32' } | ForEach-Object { "  bar '$($_.Current.Name)' handle $($_.Current.NativeWindowHandle) buttons $([Probe]::SendMessage([IntPtr]$_.Current.NativeWindowHandle, 0x418, [IntPtr]0, [IntPtr]0))" } }
+        }
+        foreach ($p in Get-Process DayDeskDeviceManager) { foreach ($w in [Probe]::WindowsOf($p.Id)) { foreach ($id in 0..3) { $rc = [Probe]::Rect($w, $id); if ($rc -notlike '-*') { "  icon of $($p.Id) window $w id $id : $rc" } } } }
+    }
+    Add-Type @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class Probe {
+    [StructLayout(LayoutKind.Sequential)] struct Id { public int Size; public IntPtr Window; public uint Number; public Guid Guid; }
+    [StructLayout(LayoutKind.Sequential)] struct Box { public int L, T, R, B; }
+    delegate bool Each(IntPtr w, IntPtr x);
+    [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref Id id, out Box box);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr x);
+    [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr w, out int p);
+    [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr w, int m, IntPtr a, IntPtr b);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string name);
+    public static List<IntPtr> WindowsOf(int process) { var all = new List<IntPtr>(); EnumWindows((w, x) => { int p; GetWindowThreadProcessId(w, out p); if (p == process) all.Add(w); return true; }, IntPtr.Zero); return all; }
+    public static string Rect(IntPtr w, int n) { var id = new Id { Window = w, Number = (uint)n }; id.Size = Marshal.SizeOf(typeof(Id)); Box b; int r = Shell_NotifyIconGetRect(ref id, out b); return r < 0 ? "-" + r : r + " " + b.L + "," + b.T + "," + b.R + "," + b.B; }
+}
+'@
+    $facts.probe = @(& $probe)
+    $bar = [System.Windows.Automation.AutomationElement]::FromHandle([Probe]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, 'Shell_TrayWnd', $null))
+    $bar.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -match 'Chevron|hidden icons' } | Select-Object -First 1 | ForEach-Object { $_.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    Start-Sleep -Seconds 1
+    Save-Screen 'overflow.png'
+    $facts.probeOpen = @(& $probe)
+    if ($facts.probe) { throw 'probe' }
+
     # Stop, while Private time is on.
     Start-Kit 'Reminder'
     $facts.privateAfter = Wait-For { (Get-Sign) -match 'Private' } 90
