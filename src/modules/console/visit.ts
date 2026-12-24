@@ -8,7 +8,8 @@ import { asServer, run } from "@/lib/database/clients";
 import { databaseUrl, publishableKey } from "@/lib/database/keys";
 import { signInFetch } from "@/lib/database/sign-in-fetch";
 import { addressIn } from "@/lib/database/visitor";
-import { sendEmail, type Email } from "@/lib/email";
+import type { Email } from "@/lib/email";
+import { sendNow } from "@/modules/messages/send";
 import { deviceFrom } from "@/modules/sign-in/device";
 
 /** One request to the console. */
@@ -65,8 +66,7 @@ export const ask = <T>(name: string, values: Record<string, unknown>) => run<T>(
 export const report = (error: unknown) => void Sentry.captureException(error);
 
 /** Emails that nobody waits for. */
-export const tell = (emails: Email[]) =>
-  after(() => Promise.all(emails.map((email) => sendEmail(email))).catch(report));
+export const tell = (emails: Email[]) => after(() => Promise.all(emails.map((email) => sendNow(email))).catch(report));
 
 /** Asks the sign-in service whether a password is right, and ends that sign-in at once. It never reaches the browser. */
 export async function passwordIsRight(visit: Visit, address: string, password: string) {

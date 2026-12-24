@@ -740,7 +740,7 @@ describe("messages of the day", () => {
 describe("the daily limit of the email service", () => {
   it("holds alerts and digests until tomorrow at 80%, and a sign-in code still goes", async () => {
     await start(async (query, a) => {
-      await query("update public.platform_settings set daily_emails = 100");
+      expect(await query("select daily_emails from public.platform_settings")).toEqual([{ daily_emails: 100 }]);
       await query(
         `insert into public.alerts (entity_id, pc_id, person_id, type, fired_at) values ($1, $2, null, 'tamper', now())`,
         [a.id, a.pcs.stores],
@@ -766,7 +766,20 @@ describe("the daily limit of the email service", () => {
 
       await query("update app.outbox set next_at = now() where event = 'alert_raised'");
       await query("update app.email_days set sent = 79");
-      expect((await take(query)).map(({ event }) => event)).toEqual(["alert_raised", "alert_raised"]);
+      expect((await take(query)).map(({ event }) => event)).toEqual(["alert_raised"]);
+      expect(
+        await query("select count(*)::int as held from app.outbox where tries = 0 and event = 'alert_raised'"),
+      ).toEqual([{ held: 1 }]);
+    });
+  });
+});
+
+describe("an email without a line in a company's log", () => {
+  it("counts towards the day's limit", async () => {
+    await start(async (query) => {
+      await ask(query, "email_sent()", []);
+      await ask(query, "email_sent()", []);
+      expect(await query("select sent from app.email_days where day = app.today()")).toEqual([{ sent: 2 }]);
     });
   });
 });

@@ -1,7 +1,7 @@
 import { createECDH, randomBytes } from "node:crypto";
 import { captureException } from "@sentry/nextjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sendDirect, sendWaitingMessages } from "@/modules/messages/send";
+import { sendDirect, sendNow, sendWaitingMessages } from "@/modules/messages/send";
 import { mayBePushedTo, sendPush } from "@/modules/messages/push";
 
 const run = vi.hoisted(() => vi.fn());
@@ -80,6 +80,13 @@ describe("the messages that wait", () => {
 
   it("are asked for on the channels that are set up", async () => {
     vi.stubEnv("ZOHO_CPAAS_EMAIL_KEY", "");
+    hands([]);
+    await sendWaitingMessages(site);
+    expect(calls("messages_take")).toEqual([{ channels: ["push"] }]);
+  });
+
+  it("still reach the browsers when the email service's address was pasted wrongly", async () => {
+    vi.stubEnv("EMAIL_API_URL", "Zoho-enczapikey a-token");
     hands([]);
     await sendWaitingMessages(site);
     expect(calls("messages_take")).toEqual([{ channels: ["push"] }]);
@@ -256,5 +263,30 @@ describe("an email that someone waits for", () => {
     expect(calls("message_note")).toEqual([
       { event: "signin.code", address: "omana@mail.test", problem: "answered_500" },
     ]);
+  });
+});
+
+describe("an email in DayDesk's own words, such as an invitation", () => {
+  const letter = { to: { email: "omana@mail.test", name: "Omana" }, subject: "Hello", text: "Hello" };
+
+  it("counts towards the day's limit once it left", async () => {
+    run.mockResolvedValue(null);
+    answers(() => 200);
+    await sendNow(letter);
+    expect(calls("email_sent")).toHaveLength(1);
+  });
+
+  it("doesn't count when it failed, or when the address is made up", async () => {
+    answers(() => 500);
+    await expect(sendNow(letter)).rejects.toThrow("The email service answered 500");
+    await sendNow({ ...letter, to: { email: "arjun.menon@demoexports.example", name: "Arjun" } });
+    expect(calls("email_sent")).toEqual([]);
+  });
+
+  it("has left, also when the count can't be written down", async () => {
+    run.mockRejectedValue(new Error("no answer"));
+    answers(() => 200);
+    await sendNow(letter);
+    expect(captureException).toHaveBeenCalledOnce();
   });
 });
