@@ -231,6 +231,10 @@ The database tests check points 1, 2, 3 and 5, and that nobody can write directl
 4. No direct writing. A change goes through a checked function that also calls `app.write_audit` in the same transaction.
 5. A row for the table in `tests/db/two-customers.ts`, so the A-against-B test covers it.
 
+## Changing or deleting rows in a function
+
+Supabase refuses a change or a delete without a `WHERE` in whatever the website asks for, inside a function too. A table of one row needs it as well, such as `where only_row`. The database tests switch the same guard on while they ask as the website does, and `tests/db/no-where.test.ts` reads every function for it. That test can't read a statement that a function puts together as text, one on a temporary table, a trigger function that no trigger uses yet, or an SQL function that takes any type, so a reviewer checks those.
+
 ## Tried as an attacker
 
 These tests run with every change, against two companies of which each table has rows:

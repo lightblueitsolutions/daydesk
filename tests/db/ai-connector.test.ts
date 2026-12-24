@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { as, asServer, call, createPool, refusal, type Query, type Row } from "./client";
+import { actAs, actAsOwner, as, asServer, call, createPool, refusal, type Query, type Row } from "./client";
 import {
   allowed,
   back,
@@ -645,9 +645,9 @@ describe("what an assistant gets", () => {
         await query("select set_config('request.jwt.claims', $1, true)", [
           JSON.stringify({ ai_connection: id, role: "authenticated" }),
         ]);
-        await query("set local role authenticated");
+        await actAs(query, "authenticated");
         const said = await refusal(query, `select public.${sql}`);
-        await query("reset role");
+        await actAsOwner(query);
         await query("select set_config('request.jwt.claims', '', true)");
         return said;
       };

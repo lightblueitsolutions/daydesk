@@ -426,6 +426,60 @@ test.describe("customers", () => {
   });
 });
 
+test("without a list price the console says where to set it, and the prices can be saved", async ({
+  page,
+  context,
+}) => {
+  const admin = await newProductAdmin();
+  await signedIn(context, admin);
+  const noPrices =
+    "update public.platform_settings set pc_list_price = null, work_list_price = null, pc_lowest_price = null, work_lowest_price = null, yearly_discount_percent = 0";
+  await sql(noPrices);
+  try {
+    const customer = await newCustomer(`List ${randomInt(1e8)}`);
+    await sql(
+      `insert into public.subscriptions (entity_id, plan, pc_seats, work_seats, price, pc_price, work_price, currency, term_start, term_end)
+       values ($1, 'both', 10, 5, 'custom', 450, 90, 'INR', current_date - 10, current_date + 20)`,
+      [customer.id],
+    );
+    const useListPrice = async () => {
+      await page.goto(`${consoleSite}/customers/${customer.id}`);
+      const plan = part(page, "Change the plan");
+      await plan.locator("summary").click();
+      await box(plan, "Price").selectOption("list");
+      await plan.getByRole("button", { name: "Save plan" }).click();
+    };
+    await useListPrice();
+    await expect(alert(page)).toHaveText(
+      "There is no list price yet. Set it on the Prices page, or choose a custom price.",
+    );
+
+    await page.goto(`${consoleSite}/prices`);
+    const typed = {
+      "List price for one PC a month": "600",
+      "List price for one Work user a month": "120.5",
+      "Lowest custom price for one PC a month": "400",
+      "Lowest custom price for one Work user a month": "",
+      "Discount for 12 months or more, in percent": "5",
+    };
+    for (const [label, value] of Object.entries(typed)) await box(page, label).fill(value);
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status")).toHaveText("Saved.");
+    await page.goto(`${consoleSite}/prices`);
+    for (const [label, value] of Object.entries(typed)) await expect(box(page, label)).toHaveValue(value);
+
+    await useListPrice();
+    await expect(page.getByRole("status")).toHaveText("Plan changed.");
+    expect(
+      await sql("select pc_price::float, work_price::float from public.subscriptions where entity_id = $1", [
+        customer.id,
+      ]),
+    ).toEqual([{ pc_price: 600, work_price: 120.5 }]);
+  } finally {
+    await sql(noPrices);
+  }
+});
+
 test("usage, prices, activity and backup codes open, and show no person's name", async ({ page, context }) => {
   const admin = await newProductAdmin();
   await signedIn(context, admin);
