@@ -75,6 +75,20 @@ public sealed class SpoolCopiesTests
     }
 
     [Fact]
+    public void Room_that_Windows_made_for_a_job_isnt_a_copy_and_what_it_fills_in_later_makes_no_second_one()
+    {
+        See(One, new byte[65_536]);
+        Assert.Empty(_copies.Describe());
+
+        byte[] begun = [.. Named("Receipt", 500), .. new byte[65_036]];
+        begun.AsSpan(32, 8).Clear();
+        See(One, begun);
+        See(One, Named("Receipt", 500));
+        Assert.Equal(Named("Receipt", 500), Find("Receipt", 500));
+        Assert.Null(Find("Receipt", 500));
+    }
+
+    [Fact]
     public void What_Windows_added_ahead_of_time_is_cut_off()
     {
         See(One, [.. Xps(3000), .. new byte[62_536]]);

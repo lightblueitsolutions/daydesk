@@ -69,6 +69,12 @@ public sealed class SpoolCopies(TimeProvider time)
             return;
         }
 
+        if (!bytes.AsSpan().ContainsAnyExcept((byte)0))
+        {
+            // Windows made room for a job and has written nothing yet.
+            return;
+        }
+
         if (Open(path) is { } copy)
         {
             if (copy.Bytes.AsSpan().SequenceEqual(bytes))
@@ -159,7 +165,8 @@ public sealed class SpoolCopies(TimeProvider time)
     /// <summary>The same job, further on. A file is made longer ahead of time, and cut to its length at the end.</summary>
     private static bool IsSame(ReadOnlySpan<byte> before, ReadOnlySpan<byte> now)
     {
-        var head = Math.Min(HeadLength, Math.Min(before.Length, now.Length));
+        // What follows the names in a file of pictures can still be filled in.
+        var head = Math.Min(DocumentOf(now) is null ? HeadLength : BinaryPrimitives.ReadInt32LittleEndian(now[4..]), Math.Min(before.Length, now.Length));
         return before[..head].SequenceEqual(now[..head]) && (now.Length >= before.Length || !before[now.Length..].ContainsAnyExcept((byte)0));
     }
 

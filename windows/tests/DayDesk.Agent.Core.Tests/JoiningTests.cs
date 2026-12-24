@@ -27,6 +27,15 @@ public sealed class JoiningTests
     }
 
     [Fact]
+    public async Task A_PC_that_joins_says_by_which_codes_it_can_be_known_again()
+    {
+        var codes = new PcIdentity(System: new string('a', 64), Network: new string('b', 64));
+        var agent = new AgentLoop(_server, _store, _time, new PcFacts("DEMO-PC-01", "10.0.19045", "0.1.0"), StandInServer.GoodCode) { Identity = () => codes };
+        await agent.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(codes, Assert.Single(_server.Enrolments).Identity);
+    }
+
+    [Fact]
     public async Task Restarting_does_not_enrol_the_same_pc_twice()
     {
         await NewAgent().RunOnceAsync(CancellationToken.None);

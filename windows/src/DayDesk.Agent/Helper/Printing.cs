@@ -277,6 +277,8 @@ internal sealed partial class Printing : IDisposable
 
     private void Finish(Job job)
     {
+        // That something was printed is told soon, also while the PC is busy. Its other pages can wait.
+        Thread.CurrentThread.Priority = ThreadPriority.Normal;
         PrintedPages? pages = null;
         var first = Array.Empty<byte>();
         try
@@ -296,6 +298,7 @@ internal sealed partial class Printing : IDisposable
             var count = Math.Max(job.Pages, pages?.Count ?? 0);
             Tell(new HelperReport(Print: new PrintNews(
                 job.Id, Stopwatch.GetElapsedTime(job.Since), job.Document, job.Printer, count, job.Copies, job.IsColour, job.App, first.Length > 0)));
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
             for (var page = 0; first.Length > 0 && page < Math.Min(pages!.Count, PrintDesk.MostPages) && !_isOver; page++)
             {
                 try

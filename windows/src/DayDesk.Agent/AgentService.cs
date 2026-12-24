@@ -38,7 +38,7 @@ internal sealed class AgentService : ServiceBase
         _server = new HttpServerConnection(new Uri(store.Server ?? Folders.DefaultServer));
         var outbox = new Outbox(Folders.Waiting, store.OutboxKey);
         var ruleNews = new Outbox(Folders.RuleNews, store.OutboxKey);
-        _loop = new AgentLoop(_server, store, TimeProvider.System, facts, store.EnrolmentCode ?? string.Empty, outbox, ruleNews);
+        _loop = new AgentLoop(_server, store, TimeProvider.System, facts, store.EnrolmentCode ?? string.Empty, outbox, ruleNews) { Identity = PcHardware.Identity };
         var logs = new LogDesk(TimeProvider.System, _loop.Clock, outbox);
         _loop.IsPrivate = logs.IsPrivate;
         try

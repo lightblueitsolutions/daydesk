@@ -46,7 +46,8 @@ public static class NoticeWords
         "What you print, with an image of the pages where the printer allows it, and what you scan",
         "USB devices that are plugged in or removed, and sign-ins to Windows that fail",
         "Which network the PC uses, when it has no internet, and roughly where it is",
-        "What the PC is made of, and a code made from its serial numbers, so that it is recognised if DayDesk is installed on it again",
+        "What the PC is made of, and its own number (UUID)",
+        "Codes made from the serial numbers of the PC and of its network card, so that the same PC is recognised if DayDesk is installed on it again",
     ];
 
     public const string LiveView =

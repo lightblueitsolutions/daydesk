@@ -23,12 +23,13 @@ function Get-Done([string] $Id) { @(Get-Messages 'media-done' | ForEach-Object {
 function Get-Print([string] $Document) { @(Get-Uploads 'prints' | Where-Object { $_.document -eq $Document }) }
 function Update-Now { Start-Process $Setup -ArgumentList '--quiet', '--server', 'http://localhost:5080' -Wait }
 # As an app does it: each page has its number in large letters.
-function Out-Printed([string] $Document, [int] $Pages, [int] $Copies = 1) {
+function Out-Printed([string] $Document, [int] $Pages, [int] $Copies = 1, [string] $File = '') {
     $script:page = 0
     $job = New-Object Drawing.Printing.PrintDocument
     $job.PrintController = New-Object Drawing.Printing.StandardPrintController
     $job.PrinterSettings.PrinterName = $printer
     $job.PrinterSettings.Copies = $Copies
+    if ($File) { $job.PrinterSettings.PrintToFile = $true; $job.PrinterSettings.PrintFileName = $File }
     $job.DocumentName = $Document
     $job.add_PrintPage({
             param($from, $e)
@@ -99,6 +100,14 @@ try {
     $facts.copies = @(Get-Print 'Two copies')[0].copies
     $checks['each job is told once'] = -not (@(Get-Uploads 'prints' | Group-Object document | Where-Object Count -gt 1))
     $checks['nothing was noted before the notice was confirmed'] = @(Get-Print 'Before the notice').Count -eq 0
+
+    # DayDesk may not spoil what a person prints: until 0.1.11 most of these files were empty.
+    $printed = 1..6 | ForEach-Object { Join-Path $OutFolder "whole $_.pdf" }
+    foreach ($file in $printed) { Out-Printed (Split-Path -Leaf $file) 1 1 $file; Start-Sleep -Milliseconds 1500 }
+    $sizes = { @($printed | ForEach-Object { if (Test-Path $_) { (Get-Item $_).Length } else { -1 } }) }
+    $checks['what is printed comes out whole'] = $null -ne (Wait-For { @(& $sizes | Where-Object { $_ -lt 500 }).Count -eq 0 } 60)
+    $facts.printed = (& $sizes) -join ' '
+    $checks['and each is told with its page'] = $null -ne (Wait-For { @($printed | Where-Object { @(Get-Print (Split-Path -Leaf $_) | Where-Object { $_.pageImages }).Count -eq 1 }).Count -eq 6 } 90)
 
     # With recording off nothing is noted.
     Set-Answer -Version 2 -Record $false

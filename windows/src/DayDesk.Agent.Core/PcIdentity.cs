@@ -7,7 +7,7 @@ namespace DayDesk.Agent.Core;
 /// By which the site knows a PC again when DayDesk or Windows was installed anew. Each part is a code made from a
 /// number that the maker gave to this one PC. The numbers themselves never leave it, and nothing of this is kept here.
 /// </summary>
-public sealed record PcIdentity(string? System = null, string? Board = null, string? Serial = null)
+public sealed record PcIdentity(string? System = null, string? Board = null, string? Serial = null, string? Network = null)
 {
     private const int Shortest = 5;
 
@@ -19,22 +19,53 @@ public sealed record PcIdentity(string? System = null, string? Board = null, str
     ];
 
     /// <summary>Null when this PC has no number of its own.</summary>
-    public static PcIdentity? Of(string? system, string? boardMaker, string? board, string? maker, string? serial)
+    public static PcIdentity? Of(string? system, string? boardMaker, string? board, string? maker, string? serial, IEnumerable<NetworkCard>? cards = null)
     {
         var all = new PcIdentity(
-            Code("system", null, Guid.TryParse(system, out _) ? system : null), Code("board", boardMaker ?? string.Empty, board), Code("serial", maker ?? string.Empty, serial));
-        return all is { System: null, Board: null, Serial: null } ? null : all;
+            Code("system", null, Guid.TryParse(system, out _) ? system : null), Code("board", boardMaker ?? string.Empty, board), Code("serial", maker ?? string.Empty, serial),
+            Code("network", null, BuiltIn(cards ?? [])));
+        return all is { System: null, Board: null, Serial: null, Network: null } ? null : all;
     }
+
+    /// <summary>The PC's own number as people read it, UUID. Null when its maker left it out.</summary>
+    public static string? Readable(string? system) => Guid.TryParse(system, out var number) && IsOwn(Plain(system)) ? number.ToString("D").ToUpperInvariant() : null;
+
+    /// <summary>
+    /// The address that the maker gave to the network card inside the PC: a wired one first. Never one that is
+    /// plugged in, made by a program, or changed by someone.
+    /// </summary>
+    private static string? BuiltIn(IEnumerable<NetworkCard> cards) =>
+        cards.Where(c => c.IsReal && c.Device?.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase) == true && c.Kind is NetworkCard.Wired or NetworkCard.Wireless)
+            .Select(c => (c.Kind, Address: Address(c.Address))).Where(c => c.Address is not null)
+            .OrderBy(c => c.Kind == NetworkCard.Wired ? 0 : 1).ThenBy(c => c.Address, StringComparer.Ordinal)
+            .Select(c => c.Address).FirstOrDefault();
+
+    private static string? Address(string? text)
+    {
+        const int length = 12;
+        const int madeUpOrForMany = 0x3;
+        var plain = string.Concat(Plain(text).Where(char.IsAsciiHexDigit));
+        return plain.Length == length && (Convert.ToInt32(plain[..2], 16) & madeUpOrForMany) == 0 && plain.Distinct().Count() > 1 ? plain : null;
+    }
+
+    private static bool IsOwn(string value) =>
+        value.Length >= Shortest && value.Where(char.IsLetterOrDigit).Distinct().Count() >= 2 && !Array.Exists(Fillers, value.Contains);
 
     private static string? Code(string kind, string? maker, string? number)
     {
         var value = Plain(number);
-        var letters = value.Where(char.IsLetterOrDigit).Distinct().Count();
-        return value.Length < Shortest || letters < 2 || Array.Exists(Fillers, value.Contains) ? null
+        return !IsOwn(value) ? null
             : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('|', new[] { "daydesk-pc", kind, maker is null ? null : Plain(maker), value }.OfType<string>()))));
     }
 
     private static string Plain(string? text) => (text ?? string.Empty).Trim().ToUpperInvariant();
+}
+
+/// <summary>One of the PC's network cards as Windows lists it. Address is the maker's, not the one in use.</summary>
+public sealed record NetworkCard(string? Address, string? Device, int Kind, bool IsReal)
+{
+    public const int Wired = 6;
+    public const int Wireless = 71;
 }
 
 /// <summary>What people call the kind of a PC.</summary>

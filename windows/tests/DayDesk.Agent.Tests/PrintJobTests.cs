@@ -95,6 +95,9 @@ public sealed class PrintJobTests : IDisposable
         Assert.True(
             missing.Count + bare.Count + twice.Count == 0,
             $"Of {all}, missing {missing.Count}: {string.Join(", ", missing)}. Without a page {bare.Count}: {string.Join(", ", bare)}. Twice: {string.Join(", ", twice)}. {string.Join(" | ", problems.Distinct())} {spool.Problem} Copies left: {string.Join("; ", spool.Describe())}");
+
+        // Each job has one copy, and all were asked for.
+        Assert.DoesNotContain(spool.Describe(), c => !c.Contains(" given", StringComparison.Ordinal));
         Assert.All(told, t => Assert.Equal((Quick, 1, 1, "Notepad"), (t.Printer, t.Pages, t.Copies, t.App)));
     }
 
