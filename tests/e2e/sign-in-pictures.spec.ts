@@ -13,6 +13,8 @@ async function openPrototypePage(browser: Browser, address: string, theme: Theme
     for (const part of document.querySelectorAll<HTMLElement>('[data-act="si-back"], .brandside > .small'))
       part.style.visibility = "hidden";
     for (const box of document.querySelectorAll("input")) box.placeholder = "";
+    // The owner took the choice between Monitoring and Work out (docs/decision-log.md, 24 December).
+    for (const choice of document.querySelectorAll(".formside .ch .seg")) choice.remove();
   });
   return page;
 }

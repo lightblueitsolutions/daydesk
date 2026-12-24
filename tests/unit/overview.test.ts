@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dateIn, daysAfter, latestDay } from "@/modules/activity/day";
 import { addressOf, idOf, slotsOf } from "@/modules/overview/overview";
-import { startPage } from "@/modules/sign-in/addresses";
+import { startsAt } from "@/modules/sign-in/addresses";
 
 describe("a day's letters", () => {
   it("become the pieces of 10 minutes, without the empty ones", () => {
@@ -31,8 +31,9 @@ describe("an address", () => {
   });
 });
 
-it("a person starts on the page that is theirs", () => {
-  expect(["monitor", "work", "profile", null].map(startPage)).toEqual([
+it("a person starts on the page that is theirs", async () => {
+  const start = (says: string | null) => startsAt(async () => says, "127.0.0.1", undefined);
+  expect(await Promise.all(["monitor", "work", "profile", null].map(start))).toEqual([
     "/mon-home",
     "/work-my",
     "/me-profile",

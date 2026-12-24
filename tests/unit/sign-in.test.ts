@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readdirSync } from "node:fs";
 import { deviceFrom } from "@/modules/sign-in/device";
-import { appPages, isAppPage, recordPages, safeNext, siteAddress } from "@/modules/sign-in/addresses";
+import { appPages, isAppPage, recordPages, safeNext, siteAddress, siteOf, startsAt } from "@/modules/sign-in/addresses";
 import { passwordProblem, tooManyTries, usernameProblem, wrongDetails } from "@/modules/sign-in/words";
 import { sendEmail } from "@/lib/email";
 
@@ -74,12 +74,55 @@ describe("where a person goes after signing in", () => {
     expect(safeNext("/pc-PC-001/../mon-pcs?a=1#b")).toBe("/mon-pcs?a=1#b");
   });
 
-  it("is the site they chose, on the live addresses only", () => {
+  it("is the address of the module, on the live addresses only", () => {
     expect(siteAddress("monitor", "work.daydesk.in")).toBe("https://monitor.daydesk.in");
     expect(siteAddress("work", "www.daydesk.in")).toBe("https://work.daydesk.in");
     expect(siteAddress("work", "daydesk-git-branch.vercel.app")).toBe("");
     expect(siteAddress("work", "daydesk.in.example.com")).toBe("");
     expect(siteAddress("work", "127.0.0.1:3100")).toBe("");
+  });
+
+  it.each([
+    ["/work-tasks?view=board", "work"],
+    ["/task-P001-TSK-004", "work"],
+    ["/Project-P001", "work"],
+    ["/mon-now", "monitor"],
+    ["/pc-PC-001", "monitor"],
+    ["/person-40128301", "monitor"],
+    ["/me-profile", undefined],
+    ["/set-users", undefined],
+    ["/", undefined],
+  ])("%s belongs to %s", (page, site) => expect(siteOf(page)).toBe(site));
+
+  describe("without a page of their own choice, is", () => {
+    const [monitor, work, www] = ["monitor.daydesk.in", "work.daydesk.in", "www.daydesk.in"];
+    const summary = "https://monitor.daydesk.in/mon-home";
+    const myWork = "https://work.daydesk.in/work-my";
+    const dashboard = "https://work.daydesk.in/work-home";
+    const both = { starts_at: "monitor", work_menu: {} };
+    const onlyMonitor = { starts_at: "monitor", work_menu: null };
+    const onlyWork = { starts_at: "work", work_menu: {} };
+    const neither = { starts_at: "profile", work_menu: null };
+    it.each([
+      // [what the database says], [address], [module used last], [where they land]
+      ["both", both, monitor, "work", summary],
+      ["both", both, work, "monitor", dashboard],
+      ["both", both, www, undefined, summary],
+      ["both", both, www, "work", dashboard],
+      ["both", both, www, "monitor", summary],
+      ["both", both, www, "nonsense", summary],
+      ["Monitor alone", onlyMonitor, monitor, undefined, summary],
+      ["Monitor alone", onlyMonitor, work, "work", summary],
+      ["Monitor alone", onlyMonitor, www, "work", summary],
+      ["Work alone", onlyWork, monitor, "monitor", myWork],
+      ["Work alone", onlyWork, work, undefined, myWork],
+      ["Work alone", onlyWork, www, undefined, myWork],
+      ["neither", neither, work, undefined, "/me-profile"],
+      ["both", both, "127.0.0.1", "work", "/work-home"],
+      ["Work alone", onlyWork, "work.localhost", undefined, "/work-my"],
+    ] as const)("with %s", async (_modules, says, host, last, page) =>
+      expect(await startsAt(async (name) => says[name], host, last)).toBe(page),
+    );
   });
 
   it("every page behind the sign-in is on the list that asks for one", () => {

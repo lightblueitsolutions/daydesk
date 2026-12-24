@@ -22,7 +22,7 @@ const start: ReturnType<typeof withTwoCustomers> = (work) =>
 
 const audited = (query: Query, a: Customer, action: string) =>
   query<{ detail: string; before_after: Row | null }>(
-    "select detail, before_after from public.audit_log where entity_id = $1 and action = $2 order by created_at, ctid",
+    "select detail, before_after from public.audit_log where entity_id = $1 and action = $2 order by created_at, cmin::text::bigint",
     [a.id, action],
   );
 

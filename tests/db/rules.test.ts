@@ -43,7 +43,7 @@ const list = async (query: Query, person: Person) =>
 const audit = (query: Query, a: Customer) =>
   query<{ action: string; detail: string; before: Row | null; after: Row | null }>(
     `select action, detail, before_after -> 'before' as before, before_after -> 'after' as after from public.audit_log
-     where entity_id = $1 and action like 'Rule%' order by ctid`,
+     where entity_id = $1 and action like 'Rule%' order by cmin::text::bigint`,
     [a.id],
   );
 

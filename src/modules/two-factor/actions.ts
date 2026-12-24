@@ -62,7 +62,7 @@ async function goOn(person: Person, mine: TwoFactor, typed: FormData): Promise<n
   const next = words(typed, "next");
   if (words(typed, "then") === "set-up") redirect(stepPage(steps.setUp, { next }));
   if (!mine.second_step) redirect(landing(next));
-  return arrive(person, { next, site: words(typed, "site") });
+  return arrive(person, { next });
 }
 
 async function checkAppCode(mine: TwoFactor, code: string | undefined, computer_hash: string | null = null) {
@@ -120,7 +120,7 @@ export async function setUpStep(last: StepAnswer, typed: FormData): Promise<Step
     if (words(typed, "step") === "finish") {
       // The codes are kept only as fingerprints and won't show again, so the person says that they have them.
       if (!words(typed, "saved")) return { codes: last.codes, problem: "Tick the box once you have saved them." };
-      return await arrive(person, { next, site: words(typed, "site") });
+      return await arrive(person, { next });
     }
     const mine = await getTwoFactor(next);
     const byEmail = words(typed, "by") === "email";
@@ -134,7 +134,7 @@ export async function setUpStep(last: StepAnswer, typed: FormData): Promise<Step
     if (!("backup_codes" in saved)) return saved;
     if (saved.backup_codes) return { codes: await makeBackupCodes(mine) };
     if (!mine.second_step) redirect(landing(next));
-    return await arrive(person, { next, site: words(typed, "site") });
+    return await arrive(person, { next });
   } catch (error) {
     if (refusedWith(error, "second_step_needed")) redirect(stepPage(steps.code, { next, then: "set-up" }));
     return { sent: true, ...failed(error, "Couldn't save. Try again.") };
