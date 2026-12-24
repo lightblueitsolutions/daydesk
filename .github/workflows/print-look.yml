@@ -1,0 +1,54 @@
+# Temporary: why a page of a quick print is missed now and then. Goes before this branch is merged.
+name: Look at quick prints
+on:
+  push:
+    branches: [claude/project-thread-cbf1j3]
+    paths: [".github/workflows/print-look.yml", "windows/src/**", "windows/tests/**"]
+permissions:
+  contents: read
+concurrency: { group: "print-look-${{ github.sha }}" }
+jobs:
+  look:
+    name: Look (${{ matrix.keeper }}, ${{ matrix.os }}, ${{ matrix.n }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        keeper: [two]
+        os: [windows-2025]
+        n: [1, 2, 3]
+        include: [{ keeper: two, os: windows-2022, n: 1 }]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with: { global-json-file: windows/global.json }
+      - shell: pwsh
+        run: |
+          cd windows
+          function Edit($p, $before, $new) { $t = [IO.File]::ReadAllText("$pwd/$p"); $i = $t.IndexOf($before); if ($i -lt 0) { throw "$before is not in $p" }; [IO.File]::WriteAllText("$pwd/$p", $t.Insert($i, $new + "`n")) }
+          Edit 'src/DayDesk.Agent.Core/SpoolCopies.cs' '                copy.IsGiven = true;' 'File.AppendAllText(@"C:\look.txt", $"DELTA {(copy.BeganAt - when.SentAt).TotalMilliseconds:0.0}\n");'
+          Edit 'src/DayDesk.Agent.Core/SpoolFolder.cs' '        if (length <= LongestFile && copies.Wants' 'Note($"{System.IO.Path.GetFileName(path)} {length}");'
+          Edit 'src/DayDesk.Agent.Core/SpoolFolder.cs' '    private long Read(string path' 'public static readonly System.Collections.Concurrent.ConcurrentQueue<string> Notes = new(); private static string s_last = ""; public static void Note(string what) { if (what != s_last) { s_last = what; Notes.Enqueue($"{DateTime.UtcNow:ss.fff} {what}"); } }'
+          Edit 'src/DayDesk.Agent/Watching/SpoolKeeper.cs' '            Problem = null;' 'SpoolFolder.Note("ready");'
+          Edit 'src/DayDesk.Agent/Watching/SpoolKeeper.cs' '            GetReady();' 'SpoolFolder.Note("turn");'
+          Edit 'src/DayDesk.Agent/Watching/SpoolKeeper.cs' '        _isOver = true;' 'File.WriteAllLines($@"C:\notes-{DateTime.UtcNow:HHmmss}.txt", SpoolFolder.Notes); SpoolFolder.Notes.Clear();'
+          dotnet build tests/DayDesk.Agent.Tests
+          foreach ($i in 1..3) {
+            Remove-Item C:\notes-*.txt -ErrorAction SilentlyContinue
+            $said = dotnet test --project tests/DayDesk.Agent.Tests --no-build --filter-method "*Every_small_job*" --filter-method "*Jobs_of_one_name*" --filter-method "*Private_time_is_never*" 2>&1 | Out-String
+            foreach ($m in [regex]::Matches($said, 'Of \d+, missing[^\n]*?Copies left|(?m)^\s*(First )?\d+[, ][^\n]*,[^\n]*|error[^\n]*')) { "LOOK run $i $($m.Value.Trim())" }
+            foreach ($m in [regex]::Matches($said, 'FP\d+\.SPL [^;\n]*|total: \d+|failed: \d+|succeeded: \d+')) { "LOOK run $i   $($m.Value)" }
+            $notes = @(Get-ChildItem C:\notes-*.txt | Sort-Object Name | ForEach-Object { "== $($_.Name)"; Get-Content $_ })
+            foreach ($m in [regex]::Matches($said, 'job (\d+) ([^;\n]*?) sent (\d\d\.\d\d\d)')) {
+              if ($m.Groups[2].Value -notlike '* given') {
+                "LOOK run $i UNGIVEN $($m.Value)"
+                $at = [double]$m.Groups[3].Value
+                $notes | Where-Object { $_ -match '^\d\d\.\d\d\d' -and [math]::Abs([double]$_.Substring(0, 6) - $at) -lt 0.4 } | Select-Object -First 30 | ForEach-Object { "LOOK run $i     $_" }
+              }
+            }
+            "LOOK run $i first notes"; $notes | Where-Object { $_ -match 'turn|ready|==' } | ForEach-Object { "LOOK run $i     $_" }
+            foreach ($file in Get-ChildItem C:\notes-*.txt) { Get-Content $file | Where-Object { $_ -match 'FP' } | Select-Object -First 8 | ForEach-Object { "LOOK run $i $($file.Name)    $_" } }
+          }
+          Get-Content C:\look.txt | Group-Object { [int]($_ -split ' ')[1] } | Sort-Object { [int]$_.Name } | ForEach-Object { "DELTAS $($_.Name) ms: $($_.Count)" }
+          exit 0
