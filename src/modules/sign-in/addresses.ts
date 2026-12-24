@@ -91,10 +91,6 @@ export const arrivedCookie = "arrived";
 /** Where a person lands. It leads each one to the page they start on. */
 export const firstPage = "/home";
 
-/** The page a person starts on, by what the database says about them. */
-export const startPage = (at: string | null) =>
-  at === "monitor" ? "/mon-home" : at === "work" ? "/work-my" : "/me-profile";
-
 /** Where a person lets their AI assistant in. An app sends them there, so it has to survive the sign-in. */
 export const allowPage = "/connect-ai/allow";
 
@@ -125,6 +121,34 @@ export const landing = (next: string | null | undefined) => {
 export const siteAddress = (site: Site, host: string) =>
   /(^|\.)daydesk\.in$/.test(host) ? `https://${site}.daydesk.in` : "";
 
+/** The module whose address a page has. My profile, Reports and most of Settings have none of their own. */
+export const siteOf = (page: string): Site | undefined =>
+  /^\/(work|task|project)-/i.test(page) ? "work" : /^\/(mon|pc|loc|area|person)-/i.test(page) ? "monitor" : undefined;
+
+/** Remembers in this browser which module was open last. */
+export const lastSiteCookie = "last-module";
+
+/** The module of the address in use. Plain daydesk.in is the address of neither: there it is the one used last. */
+export const siteAt = (host: string, last: string | undefined): Site =>
+  host.startsWith("work.") || (last === "work" && !host.startsWith("monitor.")) ? "work" : "monitor";
+
+/**
+ * The page a person starts on: in the module of the address they used, or else in the one that they have. `ask` runs a
+ * database function as this person.
+ */
+export async function startsAt(
+  ask: (name: "starts_at" | "work_menu") => Promise<unknown>,
+  host: string,
+  last: string | undefined,
+) {
+  const starts = await ask("starts_at");
+  if (starts === "monitor")
+    return siteAt(host, last) === "work" && (await ask("work_menu"))
+      ? `${siteAddress("work", host)}/work-home`
+      : `${siteAddress("monitor", host)}/mon-home`;
+  return starts === "work" ? `${siteAddress("work", host)}/work-my` : "/me-profile";
+}
+
 export function signInPage(from: { next?: string; say?: "ended" | "password-changed" }) {
   const next = safeNext(from.next);
   const details = new URLSearchParams({ ...(from.say && { say: from.say }), ...(next !== "/" && { next }) });
@@ -136,18 +160,20 @@ export const steps = { newPassword: "/change-password", code: "/two-factor", set
 export const isStep = (path: string) => Object.values<string>(steps).includes(path);
 
 /** One of those pages, or a page that asks for a fresh code first. It remembers where the person was going. */
-export function stepPage(step: string, going: { next?: string; site?: string; by?: string; then?: string } = {}) {
+export function stepPage(step: string, going: { next?: string; by?: string; then?: string } = {}) {
   const next = safeNext(going.next);
   const details = new URLSearchParams({
     ...(going.by && { by: going.by }),
     ...(going.then === "set-up" && { then: going.then }),
-    ...(going.site === "work" && { site: going.site }),
     ...(next !== "/" && { next }),
   });
   return details.size ? `${step}?${details}` : step;
 }
 
-export const forgetArrival = () => {
+/** For what the pages themselves keep in the browser, at all of DayDesk's addresses. Nothing secret goes in here. */
+const keep = (name: string, value: string, seconds: number) => {
   const everywhere = siteAddress("work", location.hostname) && "; Domain=daydesk.in";
-  document.cookie = `${arrivedCookie}=; Path=/; Max-Age=0${everywhere}`;
+  document.cookie = `${name}=${value}; Path=/; Max-Age=${seconds}; SameSite=Lax${everywhere}`;
 };
+export const forgetArrival = () => keep(arrivedCookie, "", 0);
+export const rememberSite = (site: Site) => keep(lastSiteCookie, site, 365 * 24 * 60 * 60);

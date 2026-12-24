@@ -12,8 +12,9 @@ import {
   isAppPage,
   isStep,
   landing,
+  lastSiteCookie,
   signInPage,
-  startPage,
+  startsAt,
   stepPage,
   steps,
 } from "@/modules/sign-in/addresses";
@@ -107,8 +108,16 @@ async function checkSession(request: NextRequest): Promise<Session & { changed: 
     if (locked || owes || request.nextUrl.pathname !== firstPage)
       return { state: locked ? "locked" : "signed in", owes };
     // Answered here, because a page that has begun can't send on a browser whose scripts haven't loaded.
-    const startsAt = await person.rpc("starts_at");
-    return { state: "signed in", start: startsAt.error ? undefined : startPage(startsAt.data) };
+    const start = await startsAt(
+      async (name) => {
+        const { data, error } = await person.rpc(name);
+        if (error) throw error;
+        return data;
+      },
+      hostIn(request.headers),
+      request.cookies.get(lastSiteCookie)?.value,
+    ).catch(() => undefined);
+    return { state: "signed in", start };
   };
   const session = await within(3000, ask());
   // Nobody is signed out because the internet or the database had a bad moment. The cookies stay as they were.

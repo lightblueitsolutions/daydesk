@@ -4,7 +4,7 @@ import { count, day, duration, money } from "@/lib/formats";
 import { alertText, nameOf, type AlertFacts } from "@/modules/alerts/alerts";
 import { reportTitle } from "@/modules/reports/reports";
 import { firedWords } from "@/modules/rules/rules";
-import { siteAddress } from "@/modules/sign-in/addresses";
+import { siteAddress, siteOf } from "@/modules/sign-in/addresses";
 import { ownWords, type OwnWord, type Words } from "@/modules/words/words";
 import { weekWords } from "@/modules/work/reconcile";
 import { minutesToHours } from "@/modules/work/work";
@@ -189,8 +189,7 @@ const liveSite = /(^|\.)daydesk\.in$/;
 export function linkTo(path: string, origin: string) {
   if (/^https?:/.test(path)) return path;
   const { hostname } = new URL(origin);
-  const site = /^\/(work-|task-|project-)/.test(path) ? "work" : "monitor";
-  return `${liveSite.test(hostname) ? siteAddress(site, hostname) : origin}${path}`;
+  return `${liveSite.test(hostname) ? siteAddress(siteOf(path) ?? "monitor", hostname) : origin}${path}`;
 }
 
 /** A company's words, or DayDesk's, with everything filled in. */
