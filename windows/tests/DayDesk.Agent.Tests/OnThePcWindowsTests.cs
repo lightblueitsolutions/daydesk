@@ -454,7 +454,7 @@ public sealed partial class OnThePcWindowsTests
         {
             Assert.Equal(before.Keys, devices.Now()!.Keys);
             var there = devices.Now()!;
-            Assert.EndsWith("Virtual DVD-ROM (DVD drive)", Assert.Single(there, t => !before.ContainsKey(t.Key)).Value, StringComparison.OrdinalIgnoreCase);
+            Assert.Matches(@"^Msft Virtual DVD-ROM.* \(DVD drive\)$", Assert.Single(there, t => !before.ContainsKey(t.Key)).Value);
         }
 
         Assert.Equal(before.Count + 1, devices.Now()!.Count);

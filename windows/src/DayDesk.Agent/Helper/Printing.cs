@@ -47,7 +47,7 @@ internal sealed class Printing : IDisposable
     {
         (_appInFront, _tell, _copyOf) = (appInFront, tell, copyOf);
         _watching = new Thread(Watch) { IsBackground = true, Name = "Printing", Priority = ThreadPriority.AboveNormal };
-        _drawing = new Thread(Draw) { IsBackground = true, Name = "Printed pages", Priority = ThreadPriority.BelowNormal };
+        _drawing = new Thread(Draw) { IsBackground = true, Name = "Printed pages" };
 
         _watching.Start();
         _drawing.Start();
@@ -270,13 +270,16 @@ internal sealed class Printing : IDisposable
             {
                 Trace.WriteLine($"A print job was lost: {problem.GetType().Name}");
             }
+            finally
+            {
+                // That something was printed is told soon, also while the PC is busy. Only its other pages can wait.
+                Thread.CurrentThread.Priority = ThreadPriority.Normal;
+            }
         }
     }
 
     private void Finish(Job job)
     {
-        // That something was printed is told soon, also while the PC is busy. Its other pages can wait.
-        Thread.CurrentThread.Priority = ThreadPriority.Normal;
         PrintedPages? pages = null;
         var first = Array.Empty<byte>();
         try

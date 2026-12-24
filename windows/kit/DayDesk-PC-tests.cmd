@@ -747,7 +747,7 @@ try {
         $on = Get-Date
         Set-Content $netAsk 'end'
         if (-not (Wait-For { Test-Internet } 90)) { throw 'The internet did not come back by itself. Restart the PC.' }
-        if (($on - $off).TotalSeconds -lt $long - 30) { throw "The internet was back after $([int]($on - $off).TotalSeconds) seconds already, so this wasn't tested." }
+        if (($on - $off).TotalSeconds -lt $long - [Math]::Min(30, $long / 10)) { throw "The internet was back after $([int]($on - $off).TotalSeconds) seconds already, so this wasn't tested." }
         if (-not $blocked) { throw 'The blocked website did not get DayDesk''s page without internet.' }
         "WEBSITE: Off from $($off.ToString('HH:mm:ss')) to $($on.ToString('HH:mm:ss')), and back by itself. The blocked website had its page without internet too. The work of that time must be on the website a few minutes later."
     }

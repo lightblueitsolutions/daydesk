@@ -90,6 +90,21 @@ public sealed class SpoolCopiesTests
     }
 
     [Fact]
+    public void A_file_that_is_cut_to_its_length_stays_one_job_also_when_it_was_given_before()
+    {
+        // Beyond the job there is what happened to be in Windows' memory.
+        byte[] uncut = [.. Named("Receipt", 500), .. Enumerable.Repeat((byte)9, 65_036)];
+        See(One, uncut);
+        See(One, Named("Receipt", 500));
+        See(One, []);
+        See(One, uncut);
+        Assert.Equal(Named("Receipt", 500), Find("Receipt", 500));
+        Assert.Equal(Named("Receipt", 500), Find("Receipt", 500));
+        See(One, Named("Receipt", 500));
+        Assert.Null(Find("Receipt", 500));
+    }
+
+    [Fact]
     public void What_Windows_added_ahead_of_time_is_cut_off()
     {
         See(One, [.. Xps(3000), .. new byte[62_536]]);

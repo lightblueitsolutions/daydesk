@@ -29,6 +29,9 @@ public sealed class SpoolCopies(TimeProvider time)
     private const int SeldomSame = 25;
     private const long MostInAll = 160_000_000;
     private const int HeadLength = 64;
+
+    /// <summary>Windows makes room in such pieces, and cuts the file to its length at the end.</summary>
+    private const int AheadOfTime = 1 << 16;
     private static readonly TimeSpan KeptFor = TimeSpan.FromMinutes(2);
 
     /// <summary>A helper hears of a job a little after its file was made.</summary>
@@ -96,8 +99,8 @@ public sealed class SpoolCopies(TimeProvider time)
                 return;
             }
 
-            // One that was given was whole. What comes after it in the same file is another job.
-            if (!copy.IsGiven && !copy.IsDropped && IsSame(copy.Bytes, bytes))
+            // One that was given was whole, but Windows may still cut its file to its length. What else comes in it is another job.
+            if (!copy.IsDropped && (!copy.IsGiven || bytes.Length < copy.Bytes.Length) && IsSame(copy.Bytes, bytes))
             {
                 (copy.Bytes, copy.TimesSame) = (bytes, 0);
                 Forget();
@@ -138,7 +141,7 @@ public sealed class SpoolCopies(TimeProvider time)
     {
         Forget();
         var possible = _copies.Where(c => !c.IsOld && !c.IsGiven && !c.IsDropped && time.GetElapsedTime(c.Since) <= wish.Before + Late).ToList();
-        possible = possible.Where(c => IsOfSize(c.Bytes, wish.Bytes)).ToList();
+        possible = possible.Where(c => IsOfSize(c.Bytes, wish.Bytes) || (DocumentOf(c.Bytes) is not null && c.Bytes.Length % AheadOfTime == 0 && wish.Bytes > 0 && wish.Bytes < c.Bytes.Length)).ToList();
 
         // Two with the same name and size: the older one belongs to the job that is asked for first. Without a name
         // nobody can say which it is.
@@ -190,7 +193,25 @@ public sealed class SpoolCopies(TimeProvider time)
     {
         // What follows the names in a file of pictures can still be filled in.
         var head = Math.Min(DocumentOf(now) is null ? HeadLength : BinaryPrimitives.ReadInt32LittleEndian(now[4..]), Math.Min(before.Length, now.Length));
-        return before[..head].SequenceEqual(now[..head]) && (now.Length >= before.Length || !before[now.Length..].ContainsAnyExcept((byte)0));
+        if (!before[..head].SequenceEqual(now[..head]))
+        {
+            return false;
+        }
+
+        if (now.Length >= before.Length)
+        {
+            return true;
+        }
+
+        // Cut to its length. What was beyond that can be anything. A few numbers in it can have been filled in since.
+        const int mostFilledIn = 16;
+        var changed = 0;
+        for (var i = 0; i < now.Length && changed <= mostFilledIn; i++)
+        {
+            changed += before[i] != now[i] && before[i] != 0 ? 1 : 0;
+        }
+
+        return changed <= mostFilledIn;
     }
 
     private Copy? Open(string path) => _copies.Find(c => !c.IsOver && c.Path == path);
