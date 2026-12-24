@@ -1,0 +1,21 @@
+# Temporary: how Windows 11's Notepad looks to another program. Goes before this branch is merged.
+name: Look at the machines
+on:
+  push:
+    branches: [claude/project-thread-cbf1j3]
+    paths: [".github/workflows/look.yml", "windows/look/**"]
+permissions:
+  contents: read
+concurrency: { group: "look-${{ github.sha }}" }
+jobs:
+  look:
+    name: Look at Notepad
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - shell: powershell
+        run: windows/look/first-day.ps1 -OutFolder "$env:RUNNER_TEMP\trial\first-day"
+      - if: always()
+        shell: powershell
+        run: windows/look/notepad.ps1
