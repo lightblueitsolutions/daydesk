@@ -45,19 +45,20 @@ function New-Second {
     if ($null -eq (Wait-For { Get-SessionOf $second } 90)) { Save-Screen 'no-second.png'; throw 'The second person could not sign in.' }
     Start-Sleep -Seconds 10
 }
-# Whose turn it is: the first person sits at the PC, or leaves it to the second one, as with "Switch user".
+# Whose turn it is at the PC itself, as with "Switch user": one leaves, and the other comes.
 function Switch-To([string] $Person) {
-    $mine = (Get-Process -Id $PID).SessionId
-    if ($Person -eq $second) { tsdiscon.exe $mine }
-    else {
-        # Only Windows' own account may bring someone back without a password.
-        $name = 'DayDesk trial, switch'
-        Register-ScheduledTask $name -Force -User 'SYSTEM' -RunLevel Highest -Action (New-ScheduledTaskAction 'cmd.exe' "/c tscon.exe $mine /dest:console /v > `"$both\switch.txt`" 2>&1") | Out-Null
-        Start-ScheduledTask $name
-    }
-    $isAt = "^[ >]console\s+$env:USERNAME\s"
-    $took = Wait-For { [bool]((query.exe session) -match $isAt) -eq ($Person -ne $second) } 20
-    if ($Person -ne $second) { Unregister-ScheduledTask $name -Confirm:$false }
+    $console = "^[ >]console\s+(\S+)\s+\d+\s+Active"
+    $there = (query.exe session) -match $console
+    if ($there -and "$there" -match $console -and $Matches[1] -eq $Person) { return }
+    if ($there) { tsdiscon.exe console }
+    Wait-For { -not ((query.exe session) -match $console) } 20 | Out-Null
+    # Only Windows' own account may bring someone back without a password.
+    $session = Get-SessionOf $Person
+    $name = 'DayDesk trial, switch'
+    Register-ScheduledTask $name -Force -User 'SYSTEM' -RunLevel Highest -Action (New-ScheduledTaskAction 'cmd.exe' "/c tscon.exe $session /dest:console /v > `"$both\switch.txt`" 2>&1") | Out-Null
+    Start-ScheduledTask $name
+    $took = Wait-For { (query.exe session) -match "^[ >]console\s+$Person\s+\d+\s+Active" } 20
+    Unregister-ScheduledTask $name -Confirm:$false
     if ($null -eq $took) { throw "It did not become the turn of ${Person}: $(Get-Content "$both\switch.txt" -ErrorAction SilentlyContinue) $(query.exe session)" }
     Start-Sleep -Seconds 3
 }
