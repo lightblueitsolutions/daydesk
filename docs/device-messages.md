@@ -15,6 +15,10 @@ Every call but the first carries the PC's own key: `Authorization: Bearer <devic
 | 429 | Too much at once | Keeps everything and tries again after 10 minutes |
 | Anything else, or no answer | A fault on the way | Keeps everything and tries again later |
 
+## `enrol`, once
+
+The company's code, an id for this request, the PC's name, the Windows version and the program's version, as in `messages.json`. From 0.1.12 on also `identity`, with the parts named under "Hardware" below. Whether the PC is the company's own isn't known yet, so here the site only compares them and keeps nothing.
+
 ## `check-in`, each minute
 
 | Part | What it is |
@@ -42,7 +46,7 @@ On an employee's own PC the site forgets every account that isn't a chosen work 
 | `record` | False: capture nothing on this PC |
 | `idleAfterMinutes` | For the program's own prompts. The site itself works out which minutes are idle. Empty: ask nothing, because no answer would be taken |
 | `company` | The customer's own name, for the monitoring notice. The program never has a company name built in |
-| `noticeVersion` | The number of the notice's text. An account that has not confirmed this number sees the notice before anything is captured |
+| `noticeVersion` | The number of the notice's text. An account that has not confirmed this number sees the notice before anything is captured. 1 for programs before 0.1.12, 2 from then on, because the new text also names `uuid` and the parts of `identity`, see "Hardware" |
 | `clipboard` | Whether the company logs what is copied. False: read nothing of the clipboard |
 | `privateMinutes` | How much Private time a day the company allows, for the window about it. More than this tells the manager and never ends it |
 | `wholePcSignals` | False on an employee's own PC: capture nothing that isn't tied to one Windows account, such as printing, scans, USB, network or failed sign-ins |
@@ -174,6 +178,18 @@ Nothing is noted while the screen is locked or during Private time. The site dro
 ### Hardware
 
 `windows` (such as `Windows 11 Pro 23H2`), `make`, `model`, `processor`, `memoryMb`, `disks` (`gb`, `kind`), `graphics`, `displays` (`inches`, `width`, `height`). On an employee's own PC send only `windows`; the site keeps nothing else.
+
+From 0.1.12 on also:
+
+| Part | What it is |
+|---|---|
+| `form` | What kind of PC it is: `desktop`, `mini`, `all_in_one`, `laptop`, `tablet`, `server` or `virtual`. Left out when Windows doesn't say |
+| `uuid` | The PC's own number (UUID) as its firmware gives it, 36 characters in capitals with dashes. One PC shows it. Left out when it has none or a filler such as all zeros |
+| `identity` | Fingerprints (SHA-256, 64 small letters and digits) of what the maker gave this PC: `system` (the UUID), `board` (the serial number of the main board), `serial` (the PC's own) and `network` (the permanent address of its built-in network card, never a random one or that of an adapter). Each is left out when it is empty or one that many PCs share, such as "To be filled by O.E.M." |
+
+With `identity` the site knows a PC again after Windows was reset and DayDesk installed once more, and gives it the device ID that it had. Two or more parts that are the same and none that differs: it is that PC. Fewer, or some that differ, and only one PC that it can be: an Admin is asked on One PC. When it could be several, or when that PC is in contact, it is another PC. Once a PC has its device ID, a single part that reads differently changes nothing, so send only what was really read. Nothing is left on the PC when DayDesk is removed.
+
+The site compares only PCs of one customer, and it keeps each fingerprint mixed with the customer's own id, so the same PC at two customers can't be matched. It learns only from a program that sent `identity` at least once before the reset.
 
 ### A notice
 

@@ -50,13 +50,25 @@ export const as = <T>(
 /** Does the work as DayDesk's own server does it, with the server key. */
 export const asServer = <T>(query: Query, work: () => Promise<T>) => withRole(query, "service_role", {}, work);
 
+/** From here on the statements are the website's: with the rights of this role, and with the guard that set-up.ts explains. */
+export async function actAs(query: Query, role: string) {
+  await query("set local safeupdate.enabled = on");
+  await query(`set local role ${role}`);
+}
+
+/** From here on the statements are those of the database's owner again. */
+export async function actAsOwner(query: Query) {
+  await query("reset role");
+  await query("set local safeupdate.enabled = off");
+}
+
 async function withRole<T>(query: Query, role: string, claims: Row, work: () => Promise<T>) {
   await query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ ...claims, role })]);
-  await query(`set local role ${role}`);
+  await actAs(query, role);
   try {
     return await work();
   } finally {
-    await query("reset role").catch(() => {});
+    await actAsOwner(query).catch(() => {});
     await query("select set_config('request.jwt.claims', '', true)").catch(() => {});
   }
 }

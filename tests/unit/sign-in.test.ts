@@ -3,7 +3,7 @@ import { readdirSync } from "node:fs";
 import { deviceFrom } from "@/modules/sign-in/device";
 import { appPages, isAppPage, recordPages, safeNext, siteAddress, siteOf, startsAt } from "@/modules/sign-in/addresses";
 import { passwordProblem, tooManyTries, usernameProblem, wrongDetails } from "@/modules/sign-in/words";
-import { sendEmail } from "@/lib/email";
+import { emailIsSetUp, sendEmail } from "@/lib/email";
 
 describe("the words after a wrong sign-in", () => {
   it("count down", () => {
@@ -204,6 +204,94 @@ describe("sending an email", () => {
       track_opens: false,
       track_clicks: false,
     });
+  });
+
+  const sentWith = async (settings: Record<string, string>) => {
+    ready();
+    for (const [name, value] of Object.entries(settings)) vi.stubEnv(name, value);
+    const send = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", send);
+    await sendEmail(letter);
+    const [address, request] = send.mock.calls[0] as unknown as [string, RequestInit];
+    return {
+      address,
+      authorization: new Headers(request.headers).get("authorization"),
+      from: JSON.parse(String(request.body)).from,
+    };
+  };
+
+  it.each([
+    "stand-in",
+    "Zoho-enczapikey stand-in",
+    "zoho-enczapikey  stand-in",
+    "Authorization: Zoho-enczapikey stand-in",
+    " stand-in\n",
+    '"stand-in"',
+    "'Zoho-enczapikey stand-in'",
+    "“stand-in”",
+    'Zoho-enczapikey "stand-in"',
+  ])("takes the token as it was copied: %j", async (key) => {
+    const { authorization } = await sentWith({ ZOHO_CPAAS_EMAIL_KEY: key });
+    expect(authorization).toBe("Zoho-enczapikey stand-in");
+  });
+
+  it.each([
+    "https://mail.test/v1.1/email",
+    " https://mail.test/v1.1/email/\n",
+    "'https://mail.test/'",
+    "mail.test/",
+    "mail.test",
+  ])("takes the service's address as it was copied: %j", async (copied) => {
+    const { address } = await sentWith({ EMAIL_API_URL: copied });
+    expect(address).toBe("https://mail.test/v1.1/email");
+  });
+
+  it.each([
+    ["EMAIL_API_URL", "http://mail.test/v1.1/email"],
+    ["EMAIL_API_URL", "https:// mail.test"],
+    ["EMAIL_API_URL", "https//mail.test/v1.1/email"],
+    ["EMAIL_API_URL", "Zoho-enczapikey a-token"],
+    ["EMAIL_API_URL", "a-token"],
+    ["EMAIL_API_URL", "no-reply@daydesk.test"],
+    ["EMAIL_FROM", "DayDesk"],
+    ["EMAIL_FROM", "mailto:no-reply@daydesk.test"],
+    ["EMAIL_FROM", "DayDesk <no-reply@daydesk>"],
+    ["ZOHO_CPAAS_EMAIL_KEY", "Zoho-enczapikey"],
+    ["ZOHO_CPAAS_EMAIL_KEY", "a-to\nken"],
+    ["ZOHO_CPAAS_EMAIL_KEY", "a-to\u200bken"],
+    ["ZOHO_CPAAS_EMAIL_KEY", "https://mail.test/v1.1/email"],
+    ["ZOHO_CPAAS_EMAIL_KEY", "DayDesk <no-reply@daydesk.test>"],
+  ])("counts a wrong %s as missing, and doesn't tell what was typed: %j", async (name, typed) => {
+    ready();
+    vi.stubEnv(name, typed);
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    expect(emailIsSetUp()).toBe(false);
+    const problem = await sendEmail(letter).catch((error: Error) => error);
+    expect(problem).toEqual(new Error("Email isn't set up yet"));
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["DayDesk - Notifications <no-reply@daydesk.test>", "DayDesk - Notifications"],
+    [" DayDesk <no-reply@daydesk.test> ", "DayDesk"],
+    ['"DayDesk" < no-reply@daydesk.test >', "DayDesk"],
+    ['"DayDesk <no-reply@daydesk.test>"', "DayDesk"],
+    ["no-reply@daydesk.test", "DayDesk"],
+  ])("takes the sender as it was copied: %j", async (copied, name) => {
+    const { from } = await sentWith({ EMAIL_FROM: copied });
+    expect(from).toEqual({ address: "no-reply@daydesk.test", name });
+  });
+
+  it.each([
+    [{ error: { code: "TM_4001", details: [{ code: "SM_111", target: "new@mail.test" }] } }, " (TM_4001, SM_111)"],
+    [{ data: [{ error_code: "TM_3004", message: "AB_1234@mail.test" }], message: "error" }, " (TM_3004)"],
+    [{ error: { code: "new@mail.test" } }, ""],
+  ])("says the service's own codes for what went wrong, and nothing else of its answer", async (refused, codes) => {
+    ready();
+    vi.stubGlobal("fetch", async () => Response.json(refused, { status: 401 }));
+    const problem = await sendEmail(letter).catch((error: Error) => error);
+    expect((problem as Error).message).toBe(`The email service answered 401${codes}`);
   });
 
   it("tries once more, then says that it failed without naming the person", async () => {

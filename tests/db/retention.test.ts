@@ -431,9 +431,9 @@ describe("the night", () => {
       for (const sql of ["select public.expired_take(true)", "select public.expired_gone('[]')"])
         for (const who of [a.people.owner.signIn, null])
           expect(await as(query, who, () => refusal(query, sql)), sql).toContain("permission denied");
-      expect(await as(query, a.people.owner.signIn, () => refusal(query, "delete from public.screenshots"))).toContain(
-        "permission denied",
-      );
+      expect(
+        await as(query, a.people.owner.signIn, () => refusal(query, "delete from public.screenshots where true")),
+      ).toContain("permission denied");
     });
   });
 

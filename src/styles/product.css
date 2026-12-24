@@ -414,7 +414,8 @@ button.cb:disabled {
 
   /* A cell with two lines pushes the next one down. */
   table.t td.wrap,
-  table.t td:has(> .reasons) {
+  table.t td:has(> .reasons),
+  table.t td:has(> .two) {
     height: auto;
     min-height: var(--row);
   }
@@ -524,6 +525,11 @@ button.cb:disabled {
 /* A long web address breaks where it must, instead of pushing the columns after it out of sight. */
 .t td.wrap {
   overflow-wrap: anywhere;
+}
+
+/* A cell with small print under its value has air above and below. */
+.t td:has(> .two) {
+  padding-block: var(--space-1);
 }
 
 /* So does a long name in a row of settings. */

@@ -80,6 +80,14 @@ export const cancelKey = async (pc: { id: string; number: string }): Promise<Sav
   return saved.ok ? { ok: true } : saved;
 };
 
+/** Its history goes on from the earlier PC's, or it is never asked about that one again. */
+export async function answerSamePc(pc: { id: string; number: string }, typed: FormData): Promise<SaveResult> {
+  const answer = words(typed, "same");
+  if (answer !== "yes" && answer !== "no") return { ok: false, fields: { same: "Choose one." } };
+  const saved = await change(`/pc-${pc.number}`, "pc_is_same", { pc_id: pc.id, is_same: answer === "yes" });
+  return saved.ok ? { ok: true } : saved;
+}
+
 /** The version that "Download installer" would give. */
 export async function findProgram(): Promise<Program | { problem: string }> {
   const problem = "The program can't be downloaded now. Try again later.";

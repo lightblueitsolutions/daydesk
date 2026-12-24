@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { as, createPool, refusal, trial, type Query } from "./client";
+import { actAs, actAsOwner, as, createPool, refusal, trial, type Query } from "./client";
 import { brokenRules, customerTables } from "./table-rules";
 import { createCustomer, createTwoCustomers, type Customer } from "./two-customers";
 
@@ -290,8 +290,8 @@ describe("the audit trail", () => {
     await trial(pool, async (query) => {
       const a = await createCustomer(query, "Customer A", "7302948156");
       const changes = [
-        "update public.audit_log set action = 'x'",
-        "delete from public.audit_log",
+        "update public.audit_log set action = 'x' where true",
+        "delete from public.audit_log where true",
         "truncate public.audit_log",
       ];
       // Not even when the owner tells the database to skip its ordinary checks.
@@ -300,9 +300,9 @@ describe("the audit trail", () => {
       await query("set local session_replication_role = origin");
       for (const change of changes) {
         expect(await refusal(query, change), `owner: ${change}`).toContain("audit trail");
-        await query("set local role service_role");
+        await actAs(query, "service_role");
         expect(await refusal(query, change), `server key: ${change}`).toContain("permission denied");
-        await query("reset role");
+        await actAsOwner(query);
         expect(await as(query, a.people.owner.signIn, () => refusal(query, change)), change).toContain(
           "permission denied",
         );
@@ -320,9 +320,9 @@ describe("the audit trail", () => {
       ];
       for (const call of calls) {
         expect(await as(query, a.people.owner.signIn, () => refusal(query, call))).toContain("permission denied");
-        await query("set local role service_role");
+        await actAs(query, "service_role");
         expect(await refusal(query, call), "the server key").toContain("permission denied");
-        await query("reset role");
+        await actAsOwner(query);
       }
     });
   });

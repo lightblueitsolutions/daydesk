@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { asPerson, asServer, run, sessionEnded } from "@/lib/database/clients";
 import { serverKey } from "@/lib/database/keys";
-import { sendEmail } from "@/lib/email";
+import { sendNow } from "@/modules/messages/send";
 import { handedOverEmail, handoverEmail } from "@/modules/sign-in/emails";
 import { failed, fingerprint, later, newCode, wayBack, words } from "@/modules/sign-in/server";
 import { tooManyTries } from "@/modules/sign-in/words";
@@ -30,8 +30,8 @@ export async function startHandover(new_owner: string, next_role: string): Promi
     if (started.wait_seconds > 0) return { ok: false, problem: tooManyTries(started.wait_seconds) };
     const { from, to } = started;
     await Promise.all([
-      sendEmail(handoverEmail(mailbox(from), from.name, to.name, codes.from)),
-      sendEmail(handoverEmail(mailbox(to), from.name, to.name, codes.to)),
+      sendNow(handoverEmail(mailbox(from), from.name, to.name, codes.from)),
+      sendNow(handoverEmail(mailbox(to), from.name, to.name, codes.to)),
     ]);
     refresh();
     return { ok: true };
@@ -60,7 +60,7 @@ export async function confirmHandover(_last: FormAnswer, typed: FormData): Promi
     if (!answer.finished) return { done: "Confirmed" };
     const { from, to, others } = answer;
     later(() =>
-      Promise.all([from, to, ...others].map((one) => sendEmail(handedOverEmail(mailbox(one), from.name, to.name)))),
+      Promise.all([from, to, ...others].map((one) => sendNow(handedOverEmail(mailbox(one), from.name, to.name)))),
     );
     return {
       done: words(typed, "i_am") === "to" ? "You are the Super Admin now" : `${to.name} is the Super Admin now`,
