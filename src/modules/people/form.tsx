@@ -5,6 +5,7 @@ import { dayOf } from "@/lib/dates";
 import { phoneText } from "@/lib/phone";
 import { ScopePicker, type ScopeChoices } from "@/modules/scope/picker";
 import { CodeField } from "@/modules/sign-in/forms";
+import { useModules } from "@/modules/me/modules";
 import { useTerms } from "@/modules/words/context";
 import { Button, ButtonLink } from "@/ui/button";
 import { Popup } from "@/ui/dialog";
@@ -59,6 +60,7 @@ const managerOptions = (users: ListedPerson[], but?: string) => [
 
 export function AddUser(props: { users: ListedPerson[]; choices: FormChoices; reader: Reader; onClose: () => void }) {
   const { area } = useTerms();
+  const has = useModules();
   const [withPassword, setWithPassword] = useState(false);
   const roles = props.choices.roles.filter((role) => role.may_give);
   return (
@@ -80,7 +82,7 @@ export function AddUser(props: { users: ListedPerson[]; choices: FormChoices; re
           label="Email"
           type="email"
           autoComplete="off"
-          placeholder="Leave empty for monitored-only people"
+          placeholder={has.monitoring ? "Leave empty for monitored-only people" : undefined}
         />
         <TextField name="mobile" label="Mobile number" type="tel" autoComplete="off" placeholder="+91 98450 00000" />
       </div>
@@ -96,7 +98,7 @@ export function AddUser(props: { users: ListedPerson[]; choices: FormChoices; re
       </div>
       <SelectField name="manager_id" label="Reporting manager" options={managerOptions(props.users)} />
       <SelectField name="area_id" label={`Home ${area.one}`} options={areaOptions(props.choices)} />
-      <TickBox name="has_work_login" label="Has a Work login (uses a Work seat)" defaultChecked />
+      {has.work && <TickBox name="has_work_login" label="Has a Work login (uses a Work seat)" defaultChecked />}
       {props.reader.maySetPassword && (
         <TickBox
           name="password_now"
@@ -136,6 +138,7 @@ export function EditUser(props: {
 }) {
   const { person, users, choices, reader, onClose } = props;
   const { location, area, team, task } = useTerms();
+  const has = useModules();
   const [names, setNames] = useState({
     first: person.first_name,
     preferred: person.preferred_name ?? "",
@@ -238,7 +241,7 @@ export function EditUser(props: {
             name="email"
             label="Email"
             type="email"
-            placeholder="No email needed if monitored only"
+            placeholder={has.monitoring ? "No email needed if monitored only" : undefined}
             hint="For sign-in and email notifications"
             // Once it lets them in, it changes with a code from the new address.
             {...(person.signs_in
@@ -306,47 +309,57 @@ export function EditUser(props: {
             options={choices.teams.map((one) => ({ value: one.id, label: one.name }))}
             ticked={person.team_ids}
           />
-          <SelectField
-            name="mode"
-            label="Monitoring mode"
-            hint={
-              person.is_me
-                ? "You can't change your own monitoring settings"
-                : `Never set per ${team.one}. Switches both ways remotely.`
-            }
-            options={[
-              { value: "", label: `From role (${modeWords[roleMode]})` },
-              { value: "interactive", label: "Interactive · for this person" },
-              { value: "background", label: "Background · for this person" },
-            ]}
-            defaultValue={person.mode ?? ""}
-            disabled={person.is_me}
-          />
+          {has.monitoring && (
+            <SelectField
+              name="mode"
+              label="Monitoring mode"
+              hint={
+                person.is_me
+                  ? "You can't change your own monitoring settings"
+                  : `Never set per ${team.one}. Switches both ways remotely.`
+              }
+              options={[
+                { value: "", label: `From role (${modeWords[roleMode]})` },
+                { value: "interactive", label: "Interactive · for this person" },
+                { value: "background", label: "Background · for this person" },
+              ]}
+              defaultValue={person.mode ?? ""}
+              disabled={person.is_me}
+            />
+          )}
         </div>
         <div className="grid g3">
-          <TickBox
-            name="is_monitored"
-            label="Monitored (hidden from monitoring lists if off)"
-            defaultChecked={person.is_monitored}
-            disabled={person.is_me}
-          />
-          <TickBox name="has_work_login" label="Has a Work login" defaultChecked={person.has_work_login} />
-          <TickBox
-            name="task_check_on"
-            label={`${task.One}-vs-activity check (logged)`}
-            defaultChecked={person.task_check_on}
-            disabled={person.is_me || !reader.maySwitchCheck}
-            title={reader.maySwitchCheck ? undefined : "Admins only"}
-          />
+          {has.monitoring && (
+            <TickBox
+              name="is_monitored"
+              label="Monitored (hidden from monitoring lists if off)"
+              defaultChecked={person.is_monitored}
+              disabled={person.is_me}
+            />
+          )}
+          {has.work && (
+            <TickBox name="has_work_login" label="Has a Work login" defaultChecked={person.has_work_login} />
+          )}
+          {has.monitoring && has.work && (
+            <TickBox
+              name="task_check_on"
+              label={`${task.One}-vs-activity check (logged)`}
+              defaultChecked={person.task_check_on}
+              disabled={person.is_me || !reader.maySwitchCheck}
+              title={reader.maySwitchCheck ? undefined : "Admins only"}
+            />
+          )}
         </div>
-        <div style={{ margin: "8px 0 16px" }}>
-          <TickBox
-            name="private_time_allowed"
-            label="Private time allowed (Interactive only)"
-            defaultChecked={person.private_time_allowed}
-            disabled={person.is_me}
-          />
-        </div>
+        {has.monitoring && (
+          <div style={{ margin: "8px 0 16px" }}>
+            <TickBox
+              name="private_time_allowed"
+              label="Private time allowed (Interactive only)"
+              defaultChecked={person.private_time_allowed}
+              disabled={person.is_me}
+            />
+          </div>
+        )}
         <div className="overline" style={{ marginBottom: 8 }}>
           Viewing scope · advanced picker
         </div>
@@ -377,15 +390,15 @@ export function EditUser(props: {
             save={() => deactivateUser(person.id)}
             saveLabel="Deactivate"
             danger
-            done={`${person.name} deactivated${person.has_work_login ? " · seat freed" : ""}`}
+            done={`${person.name} deactivated${has.work && person.has_work_login ? " · seat freed" : ""}`}
             onClose={() => setAsking(undefined)}
             onSaved={onClose}
           >
             <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
               <li>The seat frees at once and sign-in stops.</li>
               <li>Their data stays for the retention period.</li>
-              <li>Their Personal PC moves to Unassigned.</li>
-              {person.has_work_login && <li>{`A running ${task.one} timer stops now.`}</li>}
+              {has.monitoring && <li>Their Personal PC moves to Unassigned.</li>}
+              {has.work && person.has_work_login && <li>{`A running ${task.one} timer stops now.`}</li>}
             </ul>
           </FormPopup>
         ))}

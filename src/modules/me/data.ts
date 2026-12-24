@@ -5,6 +5,7 @@ import { cache } from "react";
 import { asPerson, run } from "@/lib/database/clients";
 import { askedPage } from "@/lib/database/visitor";
 import { wayBack } from "@/modules/sign-in/server";
+import type { Modules } from "./modules";
 
 export type Me = {
   id: string;
@@ -23,7 +24,11 @@ export type Me = {
   time_zone: string;
   company: string;
   org_id: string;
+  /** What their role allows, without what belongs to a module that the company hasn't bought. */
   rights: string[];
+  modules: Modules;
+  /** Their role looks after others. */
+  oversees: boolean;
   /** When two-factor starts, for someone who still has to set it up. */
   two_factor_by: string | null;
   /** They give or get Super Admin, and it isn't finished yet. */

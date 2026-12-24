@@ -204,7 +204,7 @@ const fromPage: Record<PageFile, (asked: Asked) => Promise<Ready>> = {
       asked: { day, person: number },
     };
   },
-  async scorecard({ query, words }) {
+  async scorecard({ query, me, words }) {
     const asked = query.get("week");
     const first = await getScorecard(isDate(asked) ? weekOf(asked) : undefined, 1, 10_000);
     const days = { from: first.week, to: daysAfter(first.week, 6) };
@@ -212,7 +212,7 @@ const fromPage: Record<PageFile, (asked: Asked) => Promise<Ready>> = {
       table: {
         title: "Weekly scorecard",
         lines: [periodWords(days)],
-        columns: inFile(scoreColumns(words)),
+        columns: inFile(scoreColumns(words, me.modules)),
         found: first.found,
         sample: first.rows,
         rows: pageAfterPage(

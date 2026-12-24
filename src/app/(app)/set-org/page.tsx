@@ -18,6 +18,11 @@ export const instant = false;
 export default async function OrganisationProfilePage() {
   const me = await openSettings("/set-org");
   const [{ company, office }, words] = await Promise.all([getCompany(), getWords()]);
+  const { monitoring, work } = me.modules;
+  const sites: [string, string, boolean][] = [
+    ...(monitoring ? [["Monitor", "monitor.daydesk.in", true] as [string, string, boolean]] : []),
+    ...(work ? [["Work", "work.daydesk.in", true] as [string, string, boolean]] : []),
+  ];
   const details: [string, ReactNode, boolean?][] = [
     ["Legal name", company.name],
     ["Short name", company.short_name],
@@ -40,19 +45,19 @@ export default async function OrganisationProfilePage() {
           <Facts facts={details} />
         </Panel>
         <Panel title="Sites">
-          <Facts
-            facts={[
-              ["Monitor", "monitor.daydesk.in", true],
-              ["Work", "work.daydesk.in", true],
-            ]}
-          />
-          <p className="small muted" style={{ marginTop: 8 }}>
-            One sign-in works on both sites.
-          </p>
+          <Facts facts={sites} />
+          {monitoring && work && (
+            <p className="small muted" style={{ marginTop: 8 }}>
+              One sign-in works on both sites.
+            </p>
+          )}
         </Panel>
         <Panel title="Whole-organisation actions">
           {me.super_admin && (
-            <SettingRow title="Export all data" detail="One zip with every record and a Screenshots folder">
+            <SettingRow
+              title="Export all data"
+              detail={`One zip with every record${monitoring ? " and a Screenshots folder" : ""}`}
+            >
               <ButtonLink href={exportPage}>Open</ButtonLink>
             </SettingRow>
           )}

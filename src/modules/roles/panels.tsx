@@ -3,6 +3,7 @@
 import { useOptimistic, useState } from "react";
 import { TwoFactorPopup } from "@/modules/security/panels";
 import type { Leader } from "@/modules/teams/data";
+import { useModules } from "@/modules/me/modules";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { Chips } from "@/ui/chips";
@@ -33,6 +34,7 @@ export function RoleMaster({ roles: saved, held, superAdmin, leaders }: Props) {
   );
   const [saving, save] = useSaving();
   const { team } = useTerms();
+  const { monitoring, work } = useModules();
   const [chosenId, choose] = useState((saved.find((role) => role.base === "manager") ?? saved[0])?.id);
   const [open, setOpen] = useState<OpenPopup>();
   const role = roles.find((one) => one.id === chosenId) ?? roles[0];
@@ -47,6 +49,8 @@ export function RoleMaster({ roles: saved, held, superAdmin, leaders }: Props) {
     change(of, { rights }, () => saveRights(of.id, give, take), `${of.name}: ${done} · logged`);
   };
   const close = () => setOpen(undefined);
+  const decided = [work && "timesheets", monitoring && "disputes", "seat-free requests"].filter(Boolean).join(", ");
+  const approves = decided[0]!.toUpperCase() + decided.slice(1);
   return (
     <>
       <PageHead
@@ -70,43 +74,47 @@ export function RoleMaster({ roles: saved, held, superAdmin, leaders }: Props) {
         <div className="split">
           <Panel title={`${role.name} · permissions`} flush>
             <RightsTable {...{ roles, role, held, mayChange, saving, setRights }} />
-            <p className="note" style={{ padding: "8px 12px" }}>
-              Employees never see screenshots or check results. Nobody deletes captured data by hand, not even Super
-              Admin. Nobody changes their own monitoring settings.
-            </p>
+            {monitoring && (
+              <p className="note" style={{ padding: "8px 12px" }}>
+                Employees never see screenshots or check results. Nobody deletes captured data by hand, not even Super
+                Admin. Nobody changes their own monitoring settings.
+              </p>
+            )}
           </Panel>
           <Panel title={`${role.name} · settings`}>
-            <SettingRow
-              title="Default monitoring mode"
-              detail={`People get this unless it is changed for them. Never per ${team.one}.`}
-            >
-              {mayChangeThis && !role.mine ? (
-                <div className="seg" role="group" aria-label="Default monitoring mode">
-                  {modes.map(([mode, name]) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      className={role.default_mode === mode ? "on" : undefined}
-                      aria-pressed={role.default_mode === mode}
-                      disabled={saving}
-                      onClick={() =>
-                        role.default_mode !== mode &&
-                        change(
-                          role,
-                          { default_mode: mode },
-                          () => saveMode(role.id, mode),
-                          `${role.name} default mode → ${name}`,
-                        )
-                      }
-                    >
-                      {name}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <Tag>{modes.find(([mode]) => mode === role.default_mode)![1]}</Tag>
-              )}
-            </SettingRow>
+            {monitoring && (
+              <SettingRow
+                title="Default monitoring mode"
+                detail={`People get this unless it is changed for them. Never per ${team.one}.`}
+              >
+                {mayChangeThis && !role.mine ? (
+                  <div className="seg" role="group" aria-label="Default monitoring mode">
+                    {modes.map(([mode, name]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        className={role.default_mode === mode ? "on" : undefined}
+                        aria-pressed={role.default_mode === mode}
+                        disabled={saving}
+                        onClick={() =>
+                          role.default_mode !== mode &&
+                          change(
+                            role,
+                            { default_mode: mode },
+                            () => saveMode(role.id, mode),
+                            `${role.name} default mode → ${name}`,
+                          )
+                        }
+                      >
+                        {name}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <Tag>{modes.find(([mode]) => mode === role.default_mode)![1]}</Tag>
+                )}
+              </SettingRow>
+            )}
             <SettingRow
               title="Two-factor sign-in"
               detail="On by default for Super Admin and roles with sensitive rights"
@@ -121,7 +129,7 @@ export function RoleMaster({ roles: saved, held, superAdmin, leaders }: Props) {
             </SettingRow>
             <SettingRow
               title="Approver for this role"
-              detail="Timesheets, disputes, seat-free requests. If the approver is away, anyone in that approver role can act."
+              detail={`${approves}. If the approver is away, anyone in that approver role can act.`}
             >
               {leaders && mayChangeThis ? (
                 <ApproverChoice
@@ -280,6 +288,10 @@ function RightsTable(props: {
 }) {
   const { roles, role: chosen, mayChange, saving, setRights } = props;
   const words = useTerms();
+  // The Super Admin has every right there is, so a row that they don't have belongs to a module the company hasn't bought.
+  const all = new Set(roles.flatMap((role) => (role.base === "super_admin" ? role.rights : [])));
+  const rows = rightRows.filter((row) => row.steps.every((step) => step.rights.every((right) => all.has(right))));
+  const guarded = sensitiveRows.filter(({ right }) => all.has(right));
   const mayGive = (rights: string[]) => rights.every((right) => props.held.includes(right));
   const notHeld = "You can only give or take rights that you have yourself";
 
@@ -367,7 +379,7 @@ function RightsTable(props: {
           </tr>
         </thead>
         <tbody>
-          {rightRows.map((row) => {
+          {rows.map((row) => {
             const name = typeof row.name === "string" ? row.name : row.name(words);
             return (
               <tr key={name}>
@@ -380,12 +392,14 @@ function RightsTable(props: {
               </tr>
             );
           })}
-          <tr>
-            <td colSpan={roles.length + 1} style={{ background: "var(--surface-sunken)" }}>
-              <b className="overline">Sensitive rights ★ · off by default except Super Admin</b>
-            </td>
-          </tr>
-          {sensitiveRows.map((row) => (
+          {guarded.length > 0 && (
+            <tr>
+              <td colSpan={roles.length + 1} style={{ background: "var(--surface-sunken)" }}>
+                <b className="overline">Sensitive rights ★ · off by default except Super Admin</b>
+              </td>
+            </tr>
+          )}
+          {guarded.map((row) => (
             <tr key={row.right}>
               <td data-l="Right">★ {row.name}</td>
               {roles.map((role) => (

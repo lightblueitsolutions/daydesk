@@ -150,6 +150,8 @@ A sign-in token alone opens nothing: `app.my_user_id()` also wants a live row in
 
 The helpers in the table below that start with `my_`, `app.can` and `app.sees_everyone`. They only answer about the person who asks. A new function that people may run is added to `openToSignedIn` in `tests/db/table-rules.ts`. It checks who is asking, their right and their scope before anything else.
 
+What a company has bought counts as well as the role. `app.can` answers no for a right of a module that the company doesn't have, functions without such a right call `app.need_module`, and the policies ask `app.my_company_has` or leave out what the `app.my_gone_...` functions name. Every right, message event, alert type and report names its modules, and `tests/db/modules-of-functions.ts` says for each function which module it belongs to, so a new one can't be forgotten.
+
 A person's mobile number isn't readable from `users`. A checked function gives it.
 
 ## Open to the server key
@@ -181,6 +183,8 @@ A PC gets only the rules that it has to watch for, for the account that is in fr
 
 The website sends the server key itself with two requests more: signing in and renewing a sign-in at Supabase, so that Supabase limits each visitor by their own network address (`src/lib/database/sign-in-fetch.ts`).
 
+Before a password is looked at, Cloudflare Turnstile checks that a person is there (`src/lib/captcha.ts`), on the sign-in page and in the console. A refused visit counts as no try, so a robot can't lock anyone out and learns nothing about who has an account. Supabase's own CAPTCHA switch stays off: it lets every request with the server key through. Going to Supabase directly with the public key needs a person's random sign-in address, which is given out for Demo Exports only. Cloudflare learns the visitor's browser and network address, and never the name or the password. Its script may run on the site's pages because the sign-in can open without a new page; in the console it may run on the sign-in only.
+
 A browser's message address comes from the browser, so the site sends only to the message services of Google, Mozilla, Microsoft and Apple (`mayBePushedTo` in `src/modules/messages/push.ts`), and never follows a redirect. What it sends is locked with that browser's own key. `public/push.js` shows a message and opens the link that the server put in it. It keeps no page and sees no request.
 
 The server key skips row security, so a function it needs is granted to `service_role` by name, and tables never are.
@@ -194,7 +198,7 @@ For the sign-in of an AI assistant the site runs `ai_app_add`, `ai_code_use`, `a
 DayDesk's own people sign in at `product.admin.console.daydesk.in`, apart from customers. Any other address answers 404 for its pages, that address answers 404 for the product's, and previews have no console.
 
 1. **Product-wide tables.** `product_identity`, `platform_admins`, `platform_backup_codes`, `platform_sign_ins`, `platform_sessions`, `platform_audit`, `platform_settings`, `announcements`, `program_versions` and `program_rollouts` belong to no customer. They have row security on and no rule, so nobody signed in can read them. They are named in `productWide` in `tests/db/table-rules.ts`.
-2. **Signing in.** Email, Product ID and password, then the authenticator app or a backup code, then an emailed code. Each step works only for the browser that passed the one before. Every failure has the same answer, for an unknown email too. Five failures in 10 minutes, for one account or one network address, stop sign-in for 30 minutes and email every Product Admin. Someone who doesn't have the Product ID is counted apart, so they can't keep a Product Admin out, and a session that is already open has a count of its own. Such strangers cause at most one email in 30 minutes and 60 lines an hour in the log. A home or office network counts as one address.
+2. **Signing in.** Cloudflare's check for robots comes first, before anything is counted. Email, Product ID and password, then the authenticator app or a backup code, then an emailed code. Each step works only for the browser that passed the one before. Every failure has the same answer, for an unknown email too. Five failures in 10 minutes, for one account or one network address, stop sign-in for 30 minutes and email every Product Admin. Someone who doesn't have the Product ID is counted apart, so they can't keep a Product Admin out, and a session that is already open has a count of its own. Such strangers cause at most one email in 30 minutes and 60 lines an hour in the log. A home or office network counts as one address.
 3. **The Product ID** is made inside the database and never leaves it, except on the console's own pages for someone signed in. It isn't in the repository, a log, an address, an email or an error report. The owner reads it once in Supabase.
 4. **Sessions** end after 30 minutes without use, and after 8 hours. The cookie belongs to this address only and is never sent from another site. A console session opens no customer table, because the database knows no such person there.
 5. **Every console function** starts by checking the session. One that changes something also wants the second step within the last 5 minutes, and writes to `platform_audit`. A repeated request gets the first answer and changes nothing twice.

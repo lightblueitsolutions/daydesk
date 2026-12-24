@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { modeWords } from "@/modules/activity/day";
 import type { Place } from "@/modules/places/data";
 import type { Team } from "@/modules/teams/data";
+import { useModules } from "@/modules/me/modules";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { useMistake } from "@/ui/form";
@@ -165,6 +166,7 @@ function Covered({ items, note, monitored }: { items: ScopeItem[]; note?: string
 
   const known = nobody ? { people: [], pcs: 0 } : answer?.asked === asked ? answer.preview : undefined;
   const people = known?.people ?? [];
+  const { monitoring } = useModules();
   return (
     <>
       <div className="sc-res">
@@ -172,8 +174,13 @@ function Covered({ items, note, monitored }: { items: ScopeItem[]; note?: string
         <b role="status">
           {known ? (
             <>
-              Applies to <span className="mono">{people.length}</span> {people.length === 1 ? "person" : "people"} on{" "}
-              <span className="mono">{known.pcs}</span> {known.pcs === 1 ? "PC" : "PCs"}
+              Applies to <span className="mono">{people.length}</span> {people.length === 1 ? "person" : "people"}
+              {monitoring && (
+                <>
+                  {" "}
+                  on <span className="mono">{known.pcs}</span> {known.pcs === 1 ? "PC" : "PCs"}
+                </>
+              )}
             </>
           ) : answer?.asked === asked ? (
             "Couldn't count them just now"
@@ -193,7 +200,8 @@ function Covered({ items, note, monitored }: { items: ScopeItem[]; note?: string
             <span key={person.id}>
               <Avatar name={person.name} /> {person.name}{" "}
               <small className="subtle">
-                {person.location} · {person.mode ? modeWords[person.mode] : "Not monitored"}
+                {person.location}
+                {monitoring && ` · ${person.mode ? modeWords[person.mode] : "Not monitored"}`}
               </small>
             </span>
           ))}

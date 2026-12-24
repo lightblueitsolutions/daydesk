@@ -36,7 +36,7 @@ export default async function MyProfilePage() {
     <>
       <PageHead
         title="My profile"
-        description="Your User ID never changes. Your username is product-wide and you can change it. You can't change your own monitoring settings."
+        description={`Your User ID never changes. Your username is product-wide and you can change it.${me.modules.monitoring ? " You can't change your own monitoring settings." : ""}`}
       />
       <div className="stack">
         <div className="grid g2">

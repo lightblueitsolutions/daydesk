@@ -1,5 +1,6 @@
 "use client";
 
+import { useModules } from "@/modules/me/modules";
 import { useTerms } from "@/modules/words/context";
 import { weekWords } from "@/modules/work/reconcile";
 import { PageHead, Panel } from "@/ui/page";
@@ -25,6 +26,7 @@ export const ScorecardHead = ({ week, today = "" }: { week?: string; today?: str
 /** One row for each person: the last whole week. */
 export function ScorecardRows({ card, page }: { card: Scorecard; page: number }) {
   const words = useTerms();
+  const has = useModules();
   if (!card.found) return <EmptyState text="Nothing here yet." />;
   return (
     <Panel title="Scorecard" flush>
@@ -33,7 +35,7 @@ export function ScorecardRows({ card, page }: { card: Scorecard; page: number })
         rowKey={(row) => row.number}
         href={(row) => `/person-${row.number}`}
         empty="Nothing here."
-        columns={drawn(scoreColumns(words))}
+        columns={drawn(scoreColumns(words, has))}
       />
       <Pager
         page={page}

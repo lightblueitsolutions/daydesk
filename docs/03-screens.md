@@ -1075,6 +1075,7 @@ One sign-in for both sites, with nothing to choose. Brand panel on the left, for
 - daydesk.in, monitor.daydesk.in and work.daydesk.in all lead someone who isn't signed in here.
 - Someone with one module lands in it from any address. Someone with both lands in the module of the address they used; from plain daydesk.in in the one they used last in this browser, and in Monitor the first time.
 - A link to a page still opens that page after the sign-in. The prototype's Monitoring or Work button is gone (docs/decision-log.md, 24 Dec 2026).
+- On the live site Cloudflare Turnstile checks that a person signs in. Mostly nothing shows. When Cloudflare asks something, its box stands above the button.
 
 - **Address:** `sign-in`. **Who:** Anyone not signed in. **Stories:** J1, J3.
 

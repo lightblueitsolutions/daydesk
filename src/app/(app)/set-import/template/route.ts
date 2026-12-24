@@ -5,6 +5,7 @@ import { getWords } from "@/modules/company/mine";
 import { getImports } from "@/modules/import/data";
 import { aboutKinds, kindNamed } from "@/modules/import/kinds";
 import { templateFile } from "@/modules/import/template";
+import { getMe } from "@/modules/me/data";
 import { typeOf } from "@/modules/reports/file";
 import { failed } from "@/modules/sign-in/server";
 
@@ -16,7 +17,8 @@ export async function GET(request: NextRequest) {
   if (!kind) return notFound();
   try {
     if (!(await getImports()).includes(kind)) return notFound();
-    const about = aboutKinds(await getWords())[kind];
+    const [words, { modules }] = await Promise.all([getWords(), getMe()]);
+    const about = aboutKinds(words, modules)[kind];
     const file = Readable.from(templateFile(about), { objectMode: false });
     return new Response(Readable.toWeb(file) as ReadableStream, {
       headers: {

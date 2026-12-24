@@ -31,7 +31,7 @@ export function MyMessages({ tasks, summary, mayHaveSummary, works, pushIsOn }: 
           isOn={summary}
         />
       )}
-      <BrowserMessages isOn={pushIsOn} monitors={mayHaveSummary} />
+      <BrowserMessages isOn={pushIsOn} monitors={mayHaveSummary} works={works} />
     </>
   );
 }
@@ -73,9 +73,9 @@ function Choice(props: { choice: "tasks" | "summary"; title: string; detail: str
 
 const never = () => () => {};
 
-function BrowserMessages({ isOn, monitors }: { isOn: boolean; monitors: boolean }) {
+function BrowserMessages({ isOn, monitors, works }: { isOn: boolean; monitors: boolean; works: boolean }) {
   const { task } = useTerms();
-  const what = monitors ? `Alerts and ${task.one} messages` : `${task.One} alerts`;
+  const what = monitors ? (works ? `Alerts and ${task.one} messages` : "Alerts") : `${task.One} alerts`;
   const details: Record<PushState, string> = {
     on: `${what} in this browser, also while DayDesk is closed`,
     off: `${what} in the browser if you allow them`,
