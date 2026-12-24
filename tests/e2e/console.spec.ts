@@ -215,7 +215,7 @@ test.describe("console sign-in while the emailed code is paused", () => {
   test.afterEach(() => codeNeeded(true));
 
   test("ends with the authenticator, sends no code, and is noted in the activity", async ({ page, context }) => {
-    const admin = await newProductAdmin();
+    const admin = await newProductAdmin(`Asha ${randomInt(1e8)}`);
     await firstStep(page, admin.email, await productId());
     await box(page, "Authenticator code").fill("000000");
     await page.getByRole("button", { name: "Continue" }).click();
@@ -232,8 +232,8 @@ test.describe("console sign-in while the emailed code is paused", () => {
     expect(cookies.map(({ name }) => name)).toEqual(["__Host-daydesk-console"]);
     expect(cookies[0]).toMatchObject({ httpOnly: true, secure: true, sameSite: "Strict", path: "/" });
     await page.goto(`${consoleSite}/activity`);
-    await expect(page.getByRole("row").filter({ hasText: "Without the emailed code" }).first()).toContainText(
-      admin.name,
+    await expect(page.getByRole("row").filter({ hasText: admin.name }).first()).toContainText(
+      "Without the emailed code",
     );
   });
 

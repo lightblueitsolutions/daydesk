@@ -1,6 +1,6 @@
--- The emailed code is the last step of the console's sign-in. The owner paused it on 24 December 2026, until he says so
--- (docs/decision-log.md). This switch is changed by a reviewed database change only: no function here changes it, and neither
--- a browser nor DayDesk's server can. To need the code again:
+-- The emailed code is the last step of the console's sign-in. This change pauses it on the owner's order, until he
+-- says so (docs/decision-log.md). The switch is moved by a reviewed database change only: no function here moves it, and
+-- neither a browser nor DayDesk's server can. To need the code again:
 --   update public.platform_settings set console_email_code = true;
 alter table public.platform_settings add column console_email_code boolean not null default true;
 comment on column public.platform_settings.console_email_code is

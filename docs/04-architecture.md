@@ -362,7 +362,7 @@ Each is worked out **once per request**, not once per row (§13.2). Each table i
 ## 7. Product Admin Console (§24)
 
 1. **Address:** product.admin.console.daydesk.in. It answers nowhere else, and customer pages don't open there.
-2. **Sign-in:** email + Product ID + password, then authenticator code, then emailed code. No shortcuts. (Since 24 December 2026 the owner has paused the emailed code for a while. It is back before the first real customer's data is in: decision log.)
+2. **Sign-in:** email + Product ID + password, then authenticator code, then emailed code. No shortcuts. (The owner has paused the emailed code for a while. It is back before the first real customer's data is in: decision log.)
 3. Its accounts, session and activity log are separate from customers'.
 4. **Plain on purpose:** no logo, colours or icons.
 

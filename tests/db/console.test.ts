@@ -385,6 +385,14 @@ describe("while the emailed code is paused", () => {
     });
   });
 
+  it("the code is needed when the switch itself is missing", async () => {
+    await withAdmin(async (query, admin) => {
+      await upToTheCode(query, admin);
+      await query("delete from public.platform_settings");
+      expect(await finish(query)).toBe(false);
+    });
+  });
+
   it("a sign-in ends after 15 minutes, and a removed Product Admin or a stranger's token gets nothing", async () => {
     for (const change of [
       "update public.platform_sign_ins set created_at = now() - interval '15 minutes'",
