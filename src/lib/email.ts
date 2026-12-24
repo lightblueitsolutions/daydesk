@@ -1,5 +1,7 @@
 import "server-only";
 
+import { pasted } from "./pasted";
+
 export type Email = { to: { email: string; name: string }; subject: string; text: string };
 
 const escaped = (text: string) =>
@@ -10,14 +12,6 @@ const asPage = (text: string) =>
     .split("\n\n")
     .map((part) => `<p>${escaped(part).replaceAll("\n", "<br>")}</p>`)
     .join("");
-
-const pairs: Record<string, string> = { '"': '"', "'": "'", "“": "”", "‘": "’" };
-
-/** The settings are pasted by hand, so spaces and quotes may come along. */
-function pasted(setting = ""): string {
-  const text = setting.trim();
-  return text.length > 1 && pairs[text[0]!] === text.at(-1) ? pasted(text.slice(1, -1)) : text;
-}
 
 /** Some of Zoho's examples show only the name of the server. The token never travels unlocked, so it has to be https. */
 function wholeAddress(copied: string) {

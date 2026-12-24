@@ -1,5 +1,6 @@
 import "server-only";
 
+import { captchaSiteKey, isPerson } from "@/lib/captcha";
 import { sendNow } from "@/modules/messages/send";
 import { tooManyTries } from "@/modules/sign-in/words";
 import { authenticatorBox, box, form, type Answers } from "./boxes";
@@ -32,8 +33,18 @@ const said: Record<string, string> = {
   ready: "You are set up. Sign in now.",
 };
 
-export const signInPage = ({ query }: Pick<Visit, "query">, answers: Answers = {}) =>
+/** Cloudflare's script fills this in, and adds what it found out to the form. Mostly nothing shows. */
+const captchaBox = (siteKey: string) =>
+  html`<div
+    class="cf-turnstile"
+    data-sitekey="${siteKey}"
+    data-appearance="interaction-only"
+    data-theme="light"
+  ></div>`;
+
+export const signInPage = ({ query }: Pick<Visit, "query">, answers: Answers = {}, siteKey = captchaSiteKey()) =>
   page({
+    withCaptcha: Boolean(siteKey),
     title: "Sign in",
     problem: answers.problem,
     done: answers.problem ? undefined : said[query.get("say") ?? ""],
@@ -41,12 +52,16 @@ export const signInPage = ({ query }: Pick<Visit, "query">, answers: Answers = {
       box({ name: "email", label: "Email", type: "email", autocomplete: "username" }, answers),
       box({ name: "product_id", label: "Product ID" }),
       box({ name: "password", label: "Password", type: "password", autocomplete: "current-password" }),
+      siteKey && captchaBox(siteKey),
     ]),
   });
 
 export async function signIn(visit: Visit) {
   const { email = "", product_id = "", password = "" } = visit.typed;
   const again = (problem: string) => signInPage(visit, { typed: { email }, problem });
+  // Before anything is counted, so that a robot can't lock a Product Admin out.
+  if (!(await isPerson(visit.typed["cf-turnstile-response"] ?? "")))
+    return again("Couldn't check that you aren't a robot. Reload the page and try again.");
   try {
     // An unknown email is answered sooner. Waiting hides that.
     const longEnough = new Promise((done) => setTimeout(done, 600));

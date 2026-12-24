@@ -35,3 +35,12 @@ export const pushKeys = {
   NEXT_PUBLIC_VAPID_PUBLIC_KEY: pair.getPublicKey("base64url"),
   VAPID_PRIVATE_KEY: pair.getPrivateKey("base64url"),
 };
+
+/** A copy of the site that asks Cloudflare whether a person signs in. The other two have no keys for it. */
+export const captchaSitePort = 3102;
+export const captchaPort = 4323;
+export const captcha = {
+  NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY: "stand-in",
+  CLOUDFLARE_TURNSTILE_SECRET_KEY: "stand-in secret",
+  TURNSTILE_ADDRESS: `http://127.0.0.1:${captchaPort}/siteverify`,
+};

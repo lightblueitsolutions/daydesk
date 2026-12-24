@@ -1,6 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 import { localDatabase } from "./tests/e2e/local-database";
 import {
+  captcha,
+  captchaPort,
+  captchaSitePort,
   emailAddress,
   emailPort,
   errorCollectorDsn,
@@ -57,6 +60,11 @@ export default defineConfig({
       PUSH_ADDRESS: pushAddress,
       PROGRAM_RELEASES: programReleases,
     }),
+    site(captchaSitePort, {
+      SUPABASE_SECRET_KEY: localDatabase().serverKey,
+      TOTP_ENCRYPTION_KEY: testAuthenticatorKey,
+      ...captcha,
+    }),
     site(previewPort, { SUPABASE_SECRET_KEY: "", TOTP_ENCRYPTION_KEY: "" }),
     { command: "node tests/e2e/email-stand-in.ts", url: `http://127.0.0.1:${emailPort}`, reuseExistingServer },
     { command: "node tests/e2e/push-stand-in.ts", url: pushAddress, reuseExistingServer },
@@ -65,6 +73,7 @@ export default defineConfig({
       url: `${programReleases}/latest/download/program.json`,
       reuseExistingServer,
     },
+    { command: "node tests/e2e/captcha-stand-in.ts", url: `http://127.0.0.1:${captchaPort}`, reuseExistingServer },
     { command: "node tests/e2e/file-store-stand-in.ts", url: `http://127.0.0.1:${fileStorePort}`, reuseExistingServer },
   ],
 });

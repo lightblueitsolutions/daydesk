@@ -41,21 +41,48 @@ document.addEventListener("click", (event) => {
   }
 });
 let sending = false;
-document.addEventListener("submit", (event) => { if (sending) event.preventDefault(); sending = true; });
+document.addEventListener("submit", (event) => {
+  if (sending) return event.preventDefault();
+  sending = true;
+  const form = event.target;
+  const box = form.querySelector(".cf-turnstile");
+  const checked = () => form.querySelector("[name=cf-turnstile-response]")?.value;
+  if (!box || checked()) return;
+  // Cloudflare isn't done yet. While its box shows, it asks something.
+  event.preventDefault();
+  const button = event.submitter;
+  const words = button.textContent;
+  button.textContent = "Checking\u2026";
+  let end = Date.now() + 10000;
+  const look = setInterval(() => {
+    if (box.offsetHeight) end = Date.now() + 10000;
+    if (!checked() && Date.now() < end) return;
+    clearInterval(look);
+    button.textContent = words;
+    form.submit();
+  }, 100);
+});
 addEventListener("pageshow", () => { sending = false; });
 `;
 
 const sha = (text: string) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
 
-const safety = {
-  "content-security-policy": [
+const captcha = "https://challenges.cloudflare.com";
+
+/** Only the sign-in lets Cloudflare in, for its check that a person is there. */
+const contentSecurityPolicy = (withCaptcha: boolean) =>
+  [
     "default-src 'none'",
-    `script-src ${sha(script)}`,
+    `script-src ${sha(script)}${withCaptcha ? ` ${captcha}` : ""}`,
     `style-src ${sha(style)}`,
+    ...(withCaptcha ? [`frame-src ${captcha}`] : []),
     "form-action 'self'",
     "base-uri 'none'",
     "frame-ancestors 'none'",
-  ].join("; "),
+  ].join("; ");
+
+const safety = {
+  "content-security-policy": contentSecurityPolicy(false),
   "cache-control": "no-store",
   "referrer-policy": "no-referrer",
   "x-robots-tag": "noindex, nofollow",
@@ -96,9 +123,12 @@ export type Shown = {
   done?: Part;
   problem?: Part;
   status?: number;
+  /** The page has a place for Cloudflare's box. */
+  withCaptcha?: boolean;
 };
 
-export function page({ title, body, productId, done, problem, status = problem ? 422 : 200 }: Shown) {
+export function page(shown: Shown) {
+  const { title, body, productId, done, problem, status = problem ? 422 : 200, withCaptcha = false } = shown;
   const written = html`<!doctype html>
     <html lang="en">
       <head>
@@ -124,7 +154,11 @@ export function page({ title, body, productId, done, problem, status = problem ?
           ${problem && html`<p role="alert" class="problem">${problem}</p>`} ${body}
         </main>
         ${raw(`<script>${script}</script>`)}
+        ${withCaptcha && raw(`<script src="${captcha}/turnstile/v0/api.js" async defer></script>`)}
       </body>
     </html>`;
-  return answer(status, String(written), { "content-type": "text/html; charset=utf-8" });
+  return answer(status, String(written), {
+    "content-type": "text/html; charset=utf-8",
+    "content-security-policy": contentSecurityPolicy(withCaptcha),
+  });
 }
