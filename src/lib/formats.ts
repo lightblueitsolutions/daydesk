@@ -27,6 +27,18 @@ export function duration(minutes: number) {
   return hours ? `${hours}h ${String(whole % 60).padStart(2, "0")}m` : `${whole}m`;
 }
 
+/** How long something took in seconds, as "2m 10s", and from an hour on as "2h 15m". */
+export function lasted(seconds: number) {
+  const whole = Math.max(0, Math.round(seconds));
+  return whole < 3600 ? `${Math.floor(whole / 60)}m ${String(whole % 60).padStart(2, "0")}s` : duration(whole / 60);
+}
+
+/** How long someone had something, as "13 days 4h", and "31h 05m" when it is less than two days. */
+export function span(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  return hours < 48 ? duration(minutes) : `${count(Math.floor(hours / 24), "day")} ${hours % 24}h`;
+}
+
 /** 1 PC, 4 PCs. The word for several is given when it isn't the word for one and an s. */
 export const count = (number: number, one: string, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
 

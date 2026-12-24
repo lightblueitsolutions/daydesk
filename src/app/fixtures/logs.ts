@@ -1,6 +1,19 @@
-import type { Connection, Copy, Devices, Log, PcLogs, Scan, SignIns, Snapshot, Usb } from "@/modules/pc-logs/logs";
+import type {
+  Connection,
+  Copy,
+  Devices,
+  Log,
+  Network,
+  PcLogs,
+  Scan,
+  SignIns,
+  Snapshot,
+  Usb,
+} from "@/modules/pc-logs/logs";
+import { isOnline } from "@/modules/pcs/pc";
 import type { Print, Prints } from "@/modules/printing/prints";
 import type { Found, Hit } from "@/modules/screen-text/found";
+import { demoNow, demoPc } from "./pcs";
 
 const when = (at: string) => ({ at: `2026-12-${at}:00+05:30`, time_zone: "Asia/Kolkata" });
 
@@ -199,33 +212,63 @@ const networks: Record<string, [Connection["kind"], string]> = {
   "PC-018": ["cable", mumbai],
   "PC-020": ["cable", store],
 };
+const connection = (pc: string, more: Partial<Connection>): Connection => {
+  const { windowsName, use, ownership, location, area, person } = demoPc(pc);
+  const made = pc.endsWith("2")
+    ? (["laptop", "Lenovo", "ThinkPad E14 Gen 5"] as const)
+    : (["desktop", "Dell", "OptiPlex 7010"] as const);
+  const [form, make, model] = ownership === "employee" ? ([null, null, null] as const) : made;
+  return {
+    ...{ id: pc, pc, pc_name: windowsName, use, ownership, form, make, model, person },
+    ...{ location: location!, area: area!, time_zone: "Asia/Kolkata", kind: "wifi", name: null },
+    ...{ at: "2026-12-22T09:02:00+05:30", to: null, state: "on", until: demoNow.now },
+    ...more,
+  };
+};
 const connectionsOf = (pc: string): Connection[] => {
   const [kind, name] = networks[pc] ?? ["cable", office];
-  const entry = { pc, time_zone: "Asia/Kolkata" };
+  const back = "2026-12-22T08:00:15+05:30";
+  const isOn = isOnline(demoPc(pc), demoNow);
   return [
-    { ...entry, id: `${pc} on`, kind, name, at: "2026-12-22T09:02:00+05:30", to: null },
-    {
-      ...entry,
-      id: `${pc} off`,
-      kind: "drop",
-      name: null,
-      at: "2026-12-22T07:58:05+05:30",
-      to: "2026-12-22T08:00:15+05:30",
-    },
+    connection(pc, {
+      ...{ id: `${pc} on`, kind, name },
+      ...(!isOn && { at: "2026-12-19T09:05:00+05:30", state: "offline", until: demoPc(pc).lastSeenAt }),
+    }),
+    connection(pc, {
+      ...{ id: `${pc} off`, kind: "drop", at: "2026-12-22T07:58:05+05:30", to: back, state: "ended", until: back },
+      ...(!isOn && {
+        ...{ at: "2026-12-19T08:02:00+05:30", to: "2026-12-19T09:05:00+05:30", until: "2026-12-19T09:05:00+05:30" },
+      }),
+    }),
   ];
 };
 /** Its first 14 PCs. */
-export const demoConnections = log(
-  ...Array.from({ length: 14 }, (_, n) => `PC-${String(n + 1).padStart(3, "0")}`).flatMap(connectionsOf),
-);
-/** One that began on another day, and a long time without internet. */
-export const oddConnections: Log<Connection> = {
-  found: 1000,
+const firstPcs = Array.from({ length: 14 }, (_, n) => `PC-${String(n + 1).padStart(3, "0")}`);
+export const demoConnections: Network = {
+  ...log(...firstPcs.flatMap(connectionsOf).sort((a, b) => b.at.localeCompare(a.at))),
+  today: { cable: 9, wifi: 4, drops: 13, drop_pcs: 13, drop_seconds: 13 * 130, networks: 2 },
+};
+/** One without a known end, one that went on for weeks, a long time without internet, and a Shared PC that tells little. */
+export const oddConnections: Network = {
+  found: 10000,
   more: true,
   rows: [
-    { ...connectionsOf("PC-020")[0]!, at: "2026-12-19T09:02:00+05:30", to: "2026-12-22T06:30:00+05:30" },
-    { ...connectionsOf("PC-020")[1]!, at: "2026-12-22T06:30:00+05:30", to: "2026-12-22T08:45:00+05:30" },
+    connection("PC-023", { id: "1", name: "x".repeat(32), form: null, make: null, model: null }),
+    connection("PC-020", {
+      ...{ id: "2", kind: "drop", state: "ended", at: "2026-12-22T06:30:00+05:30" },
+      ...{ to: "2026-12-22T08:45:00+05:30", until: "2026-12-22T08:45:00+05:30" },
+    }),
+    connection("PC-020", { id: "3", kind: "cable", name: store, state: "lost", until: null }),
+    connection("PC-020", {
+      ...{ id: "4", kind: "cable", name: store, form: null, state: "ended", at: "2026-12-02T09:02:00+05:30" },
+      ...{ to: "2026-12-19T06:30:00+05:30", until: "2026-12-19T06:30:00+05:30" },
+    }),
   ],
+  today: { cable: 0, wifi: 1, drops: 1, drop_pcs: 1, drop_seconds: 8100, networks: 1 },
+};
+export const noConnections: Network = {
+  ...log<Connection>(),
+  today: { cable: 0, wifi: 0, drops: 0, drop_pcs: 0, drop_seconds: 0, networks: 0 },
 };
 
 const snapshot = (time: string, place: string | null) => ({

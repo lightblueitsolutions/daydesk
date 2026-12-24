@@ -2,6 +2,18 @@ import { count } from "@/lib/formats";
 import type { PcShots } from "@/modules/capture/capture";
 import type { Mark } from "@/ui/marks";
 
+/** What kind of PC it is, as its program tells it. */
+export const formWords = {
+  desktop: "Desktop",
+  mini: "Mini PC",
+  all_in_one: "All-in-one",
+  laptop: "Laptop",
+  tablet: "Tablet",
+  server: "Server",
+  virtual: "Virtual machine",
+};
+export type Form = keyof typeof formWords;
+
 type Mode = "background" | "interactive";
 
 export type Pc = {
@@ -40,6 +52,8 @@ export type Account = {
 
 export type Hardware = {
   windows: string;
+  /** What kind of PC it is. Empty until its program tells it. */
+  form: Form | null;
   make: string | null;
   model: string | null;
   processor: string | null;
@@ -47,10 +61,14 @@ export type Hardware = {
   disks: { gb: number | null; kind: string | null }[] | null;
   graphics: string | null;
   displays: { inches: number | null; width: number | null; height: number | null }[] | null;
+  /** The number that its maker gave it. */
+  uuid: string | null;
   changedAt: string | null;
 };
 
 export type PcPage = Pc & {
+  /** DayDesk's own 16 digits for the physical PC, which it keeps when it joins again. */
+  deviceNumber: string | null;
   areaId: string | null;
   personId: string | null;
   personNumber: string | null;
@@ -59,16 +77,48 @@ export type PcPage = Pc & {
   signedIn: string | null;
   stopsToday: number;
   noticeAt: string | null;
+  joinedAt: string;
   /** When DayDesk was removed from it, or an Admin cancelled its key. */
   removedAt: string | null;
   /** An Admin cancelled its key, so it can send nothing any more. DayDesk may still be on it, until it is online. */
   keyCancelled: boolean;
+  /** DayDesk was installed on it once more, without a removal before. */
+  installedAgain: boolean;
+  /** The number under which a removed PC goes on, once it has joined again. */
+  isNow: string | null;
+  /** The number of an earlier PC that it may be. For who can answer that. */
+  maybe: string | null;
   /** The time of the oldest thing that it still keeps. */
   unsentSince: string | null;
   accounts: Account[];
   hardware: Hardware | null;
   /** Empty until the PC is set up, when its person isn't monitored, and for people who may not see the settings. */
   screenshots: PcShots | null;
+};
+
+/** Each time that this physical PC joined, and who had it. Only people whom the reader sees. */
+export type PcHistory = {
+  joins: { pc: string; name: string; joined_at: string; removed_at: string | null; last_seen_at: string | null }[];
+  people: {
+    id: number;
+    /** Empty for an earlier number of the PC that the reader doesn't see. */
+    pc: string | null;
+    /** Their own PC, their Windows account on it, or nobody's while it was a Shared PC. */
+    kind: "person" | "account" | "shared";
+    account: string | null;
+    person: string | null;
+    /** Empty for someone without a page of their own. */
+    number: string | null;
+    from: string;
+    to: string | null;
+    /** Minutes of work on it, counted from `counted_from` on, and the last of them. */
+    active: number;
+    last: string | null;
+  }[];
+  /** There are more than are listed. */
+  more: boolean;
+  since: string;
+  counted_from: string | null;
 };
 
 /** One page of the list. A location's count is of all its PCs that the filter lets through. */
@@ -93,6 +143,17 @@ export const mayOpenPcs = (rights: string[]) => rights.includes("monitoring.view
 
 /** The installer holds a new code of the company, which only someone who manages PCs may make. */
 export const mayDownload = (rights: string[]) => rights.includes("program.download") && rights.includes("pcs.manage");
+
+/** 4820193756102284 as "4820 1937 5610 2284". */
+export const deviceWords = (number: string) => number.replace(/(\d{4})(?=\d)/g, "$1 ");
+
+/** What kind of PC it is and which one, as far as it is known. */
+export function kindOfPc(pc: Pick<Hardware, "form" | "make" | "model"> & Pick<Pc, "ownership">): [string, string?] {
+  const made = [pc.make, pc.model].filter(Boolean).join(" ");
+  if (pc.ownership === "employee") return ["Not collected"];
+  const kind = pc.form ? formWords[pc.form] : "Unknown";
+  return made ? [kind, made] : [kind];
+}
 
 /** The PC's number from an address. Nothing when no PC can have it. */
 export const pcNumber = (typed: string) => (/^PC-\d{3,9}$/i.test(typed) ? typed.toUpperCase() : undefined);
@@ -180,7 +241,7 @@ export function stateOf(pc: Pick<Pc, "seat" | "lastSeenAt"> & { doing?: Pc["doin
   return ["offline", days ? `Offline ${count(days, "day")}` : "Offline"];
 }
 
-export const lastSeen = (pc: Pc, when: When) => momentWords(pc.lastSeenAt, when);
+export const lastSeen = (pc: Pc, when: When) => momentWords(pc.lastSeenAt, when, true);
 
 /** A moment as the reader's clock and calendar show it, with no more of the date than it takes, or always with its day. */
 export function momentWords(moment: string | null, { now, timeZone }: When, alwaysDated = false) {
@@ -216,6 +277,7 @@ export function hardwareWords(hardware: Hardware): Record<string, string> {
     )
     .filter(Boolean);
   return {
+    Type: hardware.form ? formWords[hardware.form] : "Unknown",
     "Make, model": joined([hardware.make, hardware.model], " "),
     CPU: hardware.processor ?? "—",
     RAM: hardware.memoryMb ? `${Math.round(hardware.memoryMb / 1024)} GB` : "—",
@@ -244,7 +306,7 @@ export const tellApart = (people: Choices["people"]) =>
 /** The one-time monitoring notice: when it was confirmed. Nobody is asked while nothing is recorded. */
 function notice(due: boolean, confirmedAt: string | null, when: When) {
   if (!due) return "—";
-  return confirmedAt ? `Confirmed ${momentWords(confirmedAt, when)}` : "Not confirmed yet";
+  return confirmedAt ? `Confirmed ${momentWords(confirmedAt, when, true)}` : "Not confirmed yet";
 }
 
 export function noticeOf(pc: PcPage, when: When) {

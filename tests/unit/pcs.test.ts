@@ -1,5 +1,7 @@
 import { describe, expect, it, test } from "vitest";
 import {
+  deviceWords,
+  kindOfPc,
   clockMinutesOff,
   daysOffline,
   filterOf,
@@ -66,11 +68,11 @@ describe("a PC's status", () => {
 
 describe("a PC's times", () => {
   it("shows the time today, the date before that, and the year when it isn't this one", () => {
-    expect(lastSeen(seen("2026-12-22T09:05:00+05:30"), at)).toBe("09:05");
+    expect(lastSeen(seen("2026-12-22T09:05:00+05:30"), at)).toBe("22 Dec 09:05");
     expect(lastSeen(seen("2026-12-19T18:52:00+05:30"), at)).toBe("19 Dec 18:52");
     expect(lastSeen(seen("2025-12-19T18:52:00+05:30"), at)).toBe("19 Dec 2025 18:52");
     expect(lastSeen(seen(null), at)).toBe("—");
-    expect(lastSeen(seen("2026-12-22T00:10:00+05:30"), at)).toBe("00:10");
+    expect(lastSeen(seen("2026-12-22T00:10:00+05:30"), at)).toBe("22 Dec 00:10");
   });
 
   it("says how much of its 7 days a PC has used to keep what it couldn't send", () => {
@@ -112,6 +114,21 @@ describe("a PC's number in an address", () => {
   });
 });
 
+describe("which PC it is", () => {
+  it("has its device ID in groups that can be read out", () => {
+    expect(deviceWords("4820193756102284")).toBe("4820 1937 5610 2284");
+  });
+
+  it("is told by its kind, or by who made it as long as the kind isn't known", () => {
+    const [make, model, company] = ["Dell", "OptiPlex 7010", { ownership: "company" as const }];
+    expect(kindOfPc({ form: "all_in_one", make, model, ...company })).toEqual(["All-in-one", "Dell OptiPlex 7010"]);
+    expect(kindOfPc({ form: "virtual", make: null, model: null, ...company })).toEqual(["Virtual machine"]);
+    expect(kindOfPc({ form: null, make, model, ...company })).toEqual(["Unknown", "Dell OptiPlex 7010"]);
+    expect(kindOfPc({ form: null, make: null, model: null, ...company })).toEqual(["Unknown"]);
+    expect(kindOfPc({ form: null, make: null, model: null, ownership: "employee" })).toEqual(["Not collected"]);
+  });
+});
+
 describe("the address of the list", () => {
   it.each(["offline", "multi_user"])("knows %s", (filter) => expect(filterOf(filter)).toBe(filter));
   it.each([undefined, "", "everything", ["offline", "shared"]])("takes %s as all", (asked) =>
@@ -138,6 +155,7 @@ describe("a Windows account's name", () => {
 describe("the hardware in words", () => {
   const nothing: Hardware = {
     windows: "Windows 11 Pro 23H2",
+    form: null,
     make: null,
     model: null,
     processor: null,
@@ -145,6 +163,7 @@ describe("the hardware in words", () => {
     disks: null,
     graphics: null,
     displays: null,
+    uuid: null,
     changedAt: null,
   };
   it("counts equal displays together, and names every disk", () => {
@@ -181,7 +200,8 @@ describe("the hardware in words", () => {
     expect(words).toMatchObject({ Disks: "512 GB + SSD", Displays: "—" });
   });
   it("has a dash for what the PC didn't say", () => {
-    const { Windows, ...rest } = hardwareWords(nothing);
+    const { Windows, Type, ...rest } = hardwareWords(nothing);
+    expect(Type).toBe("Unknown");
     expect(Windows).toBe("Windows 11 Pro 23H2");
     expect(new Set(Object.values(rest))).toEqual(new Set(["—"]));
   });
@@ -211,8 +231,13 @@ describe("the monitoring notice of a PC", () => {
     mode: "background",
     signedIn: null,
     stopsToday: 0,
+    deviceNumber: "4820193756102284",
+    joinedAt: "2026-12-01T09:00:00+05:30",
     removedAt: null,
     keyCancelled: false,
+    installedAgain: false,
+    isNow: null,
+    maybe: null,
     unsentSince: null,
     noticeAt: null,
     accounts: [],
