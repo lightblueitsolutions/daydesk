@@ -4,7 +4,7 @@ namespace DayDesk.Agent.Core;
 public sealed record PcFacts(string PcName, string WindowsVersion, string ProgramVersion, string BootId = "boot-1");
 
 /// <summary>RequestId stays the same when a lost reply is asked for again, so one PC is made.</summary>
-public sealed record EnrolRequest(Guid RequestId, string EnrolmentCode, string PcName, string WindowsVersion, string ProgramVersion);
+public sealed record EnrolRequest(Guid RequestId, string EnrolmentCode, string PcName, string WindowsVersion, string ProgramVersion, PcIdentity? Identity = null);
 
 /// <summary>The device key is a secret: ToString never shows it, so it can't reach a log.</summary>
 public sealed record EnrolReply(string DeviceKey)

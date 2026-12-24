@@ -1,0 +1,69 @@
+name: PC tests
+
+# The file with which a real Windows 10 PC tests DayDesk by itself (windows/kit). It is tried here first, on a throwaway
+# machine, also stopped in the middle. From main it is then put up for download under the tag "pc-tests".
+on:
+  pull_request:
+    paths: ["windows/kit/**", ".github/workflows/pc-tests.yml"]
+  push:
+    branches: [main]
+    paths: ["windows/kit/**", ".github/workflows/pc-tests.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pc-tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  trial:
+    name: Trial of the PC tests (${{ matrix.part }})
+    runs-on: windows-2022
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix: { part: [stopped, whole] }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with: { global-json-file: windows/global.json }
+      - name: Build the installer and the stand-in server
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet publish src/DayDesk.Agent -c Release -o "$env:RUNNER_TEMP/setup" -p:RestoreLockedMode=true
+          dotnet publish tools/StandInServer -c Release -o "$env:RUNNER_TEMP/stand-in" -p:RestoreLockedMode=true
+        working-directory: windows
+      - name: Trial
+        shell: powershell
+        run: |
+          $folder = "$env:RUNNER_TEMP\trial\kit"
+          windows/kit/kit-trial.ps1 -Setup "$env:RUNNER_TEMP\setup\DayDeskDeviceManager.exe" -StandIn "$env:RUNNER_TEMP\stand-in\StandInServer.exe" -OutFolder $folder -Part ${{ matrix.part }}
+          $result = Get-Content "$folder\result.json" -Raw
+          Write-Output $result
+          if (($result | ConvertFrom-Json).verdict -ne 'PASS') { exit 1 }
+      - name: Pictures as text
+        if: always()
+        shell: powershell
+        run: windows/trials/show-pictures.ps1
+
+  publish:
+    name: Put the PC tests up for download
+    needs: trial
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v6
+      # Never "latest": that one is the Windows program, which the site fetches.
+      - run: |
+          gh release view pc-tests >/dev/null 2>&1 || gh release create pc-tests --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "PC tests" --notes "One file that tests DayDesk by itself on a Windows 10 PC on which it is installed. It runs in plain sight, has a Stop button, and puts back what it changes."
+          gh release upload pc-tests windows/kit/DayDesk-PC-tests.cmd --clobber

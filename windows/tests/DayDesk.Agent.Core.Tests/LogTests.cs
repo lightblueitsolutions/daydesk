@@ -78,6 +78,85 @@ public sealed class LogTests : IDisposable
     }
 
     [Fact]
+    public void The_network_goes_on_from_the_first_full_minute_after_Private_time()
+    {
+        // The site counts Private time by whole minutes, and refuses a connection that begins in the last of them.
+        NetworkNow[] office = [new("1", ConnectionKind.Cable, "OFFICE")];
+        _desk.SetFront(Asha, mayNote: true);
+        _desk.Usb(NoStick);
+        _desk.Networks(office, hasInternet: true);
+        Live(30);
+        _desk.SetPrivate(Asha, true);
+        Live(75);
+        _desk.SetPrivate(Asha, false);
+        _desk.Usb(NoStick);
+        _desk.Networks(office, hasInternet: true);
+        Live(5);
+
+        // A stick that comes in the rest of that minute isn't forgotten.
+        _desk.Usb(Stick);
+        _desk.Networks(office, hasInternet: true);
+        Assert.Single(Kept().Network!);
+        Assert.Null(Kept().Usb);
+        StartAgain();
+        _desk.SetFront(Asha, mayNote: true);
+        Live(5);
+        _desk.Usb(Stick);
+        _desk.Networks(office, hasInternet: true);
+        Assert.Single(Kept().Network!);
+        Live(5);
+        _desk.Usb(Stick);
+        _desk.Networks(office, hasInternet: true);
+        Assert.Equal((Start.AddMinutes(2), null), (Kept().Network![^1].From, Kept().Network![^1].To));
+        Assert.Equal((UsbEvent.PluggedIn, Start.AddMinutes(2)), (Kept().Usb!.Single().Event, Kept().Usb!.Single().At));
+    }
+
+    [Fact]
+    public void A_phone_or_a_printer_is_told_like_a_stick_but_is_no_storage_for_the_rules()
+    {
+        var used = new List<string>();
+        _desk.Used = (_, _, name) => used.Add(name);
+        var keyboard = new Dictionary<string, string> { ["k"] = "USB Keyboard (keyboard)" };
+        var both = new Dictionary<string, string>(keyboard) { ["p"] = "Galaxy A52 (phone or camera)" };
+        _desk.SetFront(Asha, mayNote: true);
+        _desk.Usb(NoStick);
+        _desk.UsbDevices(null);
+        _desk.UsbDevices(keyboard);
+        Assert.Null(Kept().Usb);
+        _desk.UsbDevices(both);
+        Live(1);
+        _desk.Usb(Stick);
+        Live(1);
+        _desk.UsbDevices(keyboard);
+        Live(1);
+        Assert.Equal(
+            [("Galaxy A52 (phone or camera)", UsbEvent.PluggedIn), ("SanDisk Ultra 64 GB", UsbEvent.PluggedIn), ("Galaxy A52 (phone or camera)", UsbEvent.Removed)],
+            Kept().Usb!.Select(u => (u.Device, u.Event)));
+        Assert.Equal(["SanDisk Ultra 64 GB"], used);
+
+        // Private time: neither what comes in it nor what goes in it is told, also later.
+        _desk.SetPrivate(Asha, true);
+        _desk.UsbDevices(both);
+        _desk.SetPrivate(Asha, false);
+        _desk.Usb(Stick);
+
+        // The program is sure of a device after two looks, so one that came just before the end shows up after it.
+        _desk.UsbDevices(keyboard);
+        _desk.UsbDevices(both);
+        Live(61);
+        _desk.UsbDevices(both);
+        Assert.Equal(3, Kept().Usb!.Count);
+
+        // And over a restart.
+        Live(60);
+        StartAgain();
+        _desk.SetFront(Asha, mayNote: true);
+        _desk.UsbDevices(keyboard);
+        Assert.Equal(UsbEvent.Removed, Kept().Usb![^1].Event);
+        Assert.Equal(4, Kept().Usb!.Count);
+    }
+
+    [Fact]
     public void What_was_plugged_in_while_the_PC_was_off_is_told_once_someone_is_there()
     {
         _desk.SetFront(Asha, mayNote: true);
