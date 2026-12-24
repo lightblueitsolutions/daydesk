@@ -1,14 +1,29 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { placeIn } from "@/lib/database/visitor";
-import { connectionName, recentWords, tabOf } from "@/modules/pc-logs/logs";
+import { connectionLength, networkAddress, networkFilterOf, recentWords, tabOf } from "@/modules/pc-logs/logs";
 
 describe("the logs of a PC", () => {
-  const drop = (to: string) => ({ kind: "drop" as const, name: null, at: "2026-12-22T07:58:05Z", to });
+  it("a connection is as long as what is known of it", () => {
+    const from = "2026-12-22T07:58:05Z";
+    const length = (until: string | null) => connectionLength({ at: from, until });
+    expect(length("2026-12-22T08:00:15Z")).toBe("2m 10s");
+    expect(length("2026-12-22T10:13:05Z")).toBe("2h 15m");
+    expect(length("2026-12-24T09:59:05Z")).toBe("50h 01m");
+    expect(length("2026-12-22T07:58:04Z")).toBe("0m 00s");
+    expect(length(null)).toBeNull();
+  });
 
-  it("a time without internet is named by how long it took", () => {
-    expect(connectionName(drop("2026-12-22T08:00:15Z"))).toBe("2m 10s");
-    expect(connectionName(drop("2026-12-22T10:13:05Z"))).toBe("2h 15m");
-    expect(connectionName({ kind: "wifi", name: "DEX-5G", at: "2026-12-22T07:58:05Z", to: null })).toBe("DEX-5G");
+  it("the page of connections has an address for each thing that can be asked for", () => {
+    const all = { show: "all", period: { key: "all", from: null, to: null } } as const;
+    expect(networkAddress(all)).toBe("/mon-network");
+    expect(networkAddress({ ...all, show: "drop", pc: "PC-031" }, 2)).toBe("/mon-network?show=drop&pc=PC-031&page=2");
+    const days = { key: "custom", from: "2026-12-01", to: "2026-12-04" } as const;
+    expect(networkAddress({ ...all, period: days })).toBe("/mon-network?from=2026-12-01&to=2026-12-04");
+    expect([networkFilterOf("cable"), networkFilterOf("x"), networkFilterOf(undefined)]).toEqual([
+      "cable",
+      "all",
+      "all",
+    ]);
   });
 
   it("the latest of a PC are sentences", () => {

@@ -12,6 +12,7 @@ import { Badge, Tag } from "@/ui/marks";
 import { Panel } from "@/ui/page";
 import { Pager } from "@/ui/pager";
 import { EmptyState } from "@/ui/states";
+import { Moment } from "@/ui/lines";
 import { Table } from "@/ui/table";
 import {
   clockMinutesOff,
@@ -88,7 +89,10 @@ export function PcList({ list, show, page, when, installer, subscription }: Prop
             empty="Nothing to show."
             columns={[
               { head: "PC", cell: (pc) => <span className="mono">{pc.number}</span> },
-              { head: "Name", cell: (pc) => <span className="mono">{pc.windowsName}</span> },
+              {
+                head: "Name",
+                cell: (pc) => <span className="mono">{pc.windowsName}</span>,
+              },
               { head: area.One, cell: (pc) => pc.area ?? "—" },
               { head: "Use", cell: (pc) => (pc.use ? usedAs[pc.use] : "—") },
               { head: "Ownership", cell: ownership },
@@ -100,7 +104,7 @@ export function PcList({ list, show, page, when, installer, subscription }: Prop
                   return <Badge kind={kind}>{words}</Badge>;
                 },
               },
-              { head: "Last seen", cell: (pc) => <span className="mono">{lastSeen(pc, when)}</span> },
+              { head: "Last seen", cell: (pc) => <Moment words={lastSeen(pc, when).replace(/ (\S+)$/, ", $1")} /> },
               {
                 head: "Version",
                 cell: (pc) => (

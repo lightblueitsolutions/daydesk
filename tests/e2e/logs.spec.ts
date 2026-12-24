@@ -188,14 +188,16 @@ test("what a PC notes of its devices, network and sign-ins stands on its pages a
   await expectEasyToUse(page, "Clipboard");
 
   await page.goto("/mon-network");
-  await expect(row(/SHOP-5G/)).toContainText("Wi-Fi");
+  for (const words of ["Wi-Fi", "Asha Test", "Connected now", "so far"])
+    await expect(row(/SHOP-5G/)).toContainText(words);
   await upload({ network: [{ ...connection, to: ago(1) }] });
   await page.reload();
-  await expect(
+  const cell = (place: number) =>
     row(/SHOP-5G/)
       .getByRole("cell")
-      .last(),
-  ).toHaveText(/^\d\d:\d\d$/);
+      .nth(place);
+  for (const place of [-3, -2]) await expect(cell(place)).toHaveText(/^\d\d [A-Z][a-z]{2} \d{4}\d\d:\d\d$/);
+  await expect(cell(-1)).toHaveText(/^(\d+h )?\d+m( \d\ds)?$/);
   await page.goto("/mon-signins");
   await expect(row(/SHOP.asha/)).toContainText("3");
   expect(await sql("select count from public.alerts where pc_id = $1 and type = 'failed_signins'", [pc.id])).toEqual([

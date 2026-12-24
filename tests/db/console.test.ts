@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
-import { as, createPool, refusal, trial, type Query, type Row } from "./client";
+import { actAs, actAsOwner, as, createPool, refusal, trial, type Query, type Row } from "./client";
 import { ask, createProductAdmin, hash, newCustomer, productId, type ProductAdmin } from "./product-admin";
 import { createCustomer, type Customer } from "./two-customers";
 
@@ -21,9 +21,9 @@ const activity = (query: Query) =>
 /** The refusal of a console function, asked with the server key. */
 const refused = async (query: Query, sql: string, values: unknown[]) => {
   await query("select set_config('request.jwt.claims', '{\"role\":\"service_role\"}', true)");
-  await query("set local role service_role");
+  await actAs(query, "service_role");
   const answer = await refusal(query, `select public.${sql}`, values);
-  await query("reset role");
+  await actAsOwner(query);
   return answer;
 };
 

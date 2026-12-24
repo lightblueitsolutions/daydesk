@@ -20,6 +20,7 @@ export default defineConfig({
           name: "db",
           environment: "node",
           include: ["tests/db/**/*.test.ts"],
+          globalSetup: "tests/db/set-up.ts",
           fileParallelism: false,
         },
       },

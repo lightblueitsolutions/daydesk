@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PoolClient } from "pg";
 import { allowed, connect } from "./assistant";
 import { attacks, namesNoRecord, onlyWords, type Attack } from "./attack-calls";
-import { createPool, type Query, type Row } from "./client";
+import { actAs, actAsOwner, createPool, type Query, type Row } from "./client";
 import { markEveryWord } from "./marks";
 import { createTwoCustomers, keyOf, printOf, type Customer } from "./two-customers";
 
@@ -277,12 +277,12 @@ async function tryAll(who: { signIn: string } | null, calls: string[]) {
     ? { sub: who.signIn, session_id: who.signIn, amr: [{ method: "password" }], role: "authenticated" }
     : { role: "anon" };
   await query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]);
-  await query(`set local role ${claims.role}`);
+  await actAs(query, claims.role);
   const said = await query<{ said: Said }>(
     "select public.attack_try('public.' || call) as said from unnest($1::text[]) with ordinality c (call, place) order by place",
     [calls],
   );
-  await query("reset role");
+  await actAsOwner(query);
   return said.map((row) => row.said);
 }
 const inOneStep = async (attack: Attack, work: () => Promise<void>) => {

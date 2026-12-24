@@ -147,6 +147,8 @@ export const attacks: Attack[] = [
   // PCs
   { call: "pc_page('{pcs:number}', now())" },
   { call: "pc_logs('{pcs:number}')" },
+  { call: "pc_history('{pcs:number}')" },
+  { call: "network_log(1, 'all', null, null, '{pcs:number}')" },
   { call: "pc_assign('{pcs}', 'personal', 'company', '{users}', null, null)" },
   { call: "pc_assign('{pcs}', 'shared', 'company', null, '{areas}', null)" },
   {
@@ -159,6 +161,10 @@ export const attacks: Attack[] = [
     ],
   },
   { call: "pc_key_cancel('{pcs}')" },
+  {
+    call: "pc_is_same('{pcs}', false)",
+    first: ["update public.pcs p set maybe_machine_id = (app.new_machine(p.entity_id)).id where p.entity_id = $1"],
+  },
   { call: "uninstall_approve('{uninstall_requests}', 'a code')", first: waiting },
   { call: "uninstall_new_code('{uninstall_requests}', repeat('a', 64))", first: waiting },
 

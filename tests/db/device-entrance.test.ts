@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { randomInt, randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as checkIn } from "@/app/api/device/check-in/route";
 import { POST as enrol } from "@/app/api/device/enrol/route";
@@ -70,6 +70,7 @@ afterAll(async () => {
   await pool.query(`begin;
     alter table public.audit_log disable trigger add_only;
     ${["audit_log", "anomaly_flags", "risk_scores", "rule_fires", "alerts", "notifications", "message_log", "recordings", "rules", "scope_items", "scope_sets", "pcs", "user_logins", "users", "roles", "subscriptions", "enrolment_codes", "areas", "locations"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
+    delete from app.machines where entity_id = '${customer}';
     delete from app.old_files where path like '${customer}/%';
     delete from public.entities where id = '${customer}';
     alter table public.audit_log enable always trigger add_only;
@@ -127,7 +128,8 @@ describe("the messages of a PC that is set up", () => {
     await pool.query("update public.pc_assignments set starts_at = now() - interval '1 day' where pc_id = $1", [pc.id]);
 
     const told = (await (await send(checkIn, captured.checkIn.request, key)).json()) as typeof captured.checkIn.reply;
-    expect(told.settings).toEqual(captured.checkIn.reply.settings);
+    // Programs from 0.1.12 on have the second notice. The example is changed together with that program.
+    expect(told.settings).toEqual({ ...captured.checkIn.reply.settings, noticeVersion: 2 });
 
     // The example, moved to an hour ago.
     const example = captured.uploadBatch.request;
@@ -553,6 +555,31 @@ describe("the same join request sent twice at once", () => {
     );
     expect(rows).toEqual([{ pcs: 1, keys: 1 }]);
   });
+});
+
+it("a PC that joins again after a reset is known by what it says of itself, also when that is nonsense", async () => {
+  const identity = Object.fromEntries(
+    ["system", "board", "serial", "network"].map((part) => [part, createHash("sha256").update(part).digest("hex")]),
+  );
+  const machineOf = async (change: object) => {
+    const reply = await join(change);
+    expect(reply.status).toBe(200);
+    const { rows } = await pool.query<{ machine_id: string | null; id: string }>(
+      `select p.id, p.machine_id from public.pcs p join public.device_keys k on k.pc_id = p.id
+       where k.key_hash = app.fingerprint($1)`,
+      [((await reply.json()) as { deviceKey: string }).deviceKey],
+    );
+    return rows[0]!;
+  };
+  const first = await machineOf({ identity });
+  // As if it had been set up and had told its hardware, which keeps the codes.
+  await pool.query(
+    "update app.machines m set parts = app.machine_parts(m.entity_id, $2) from public.pcs p where p.id = $1 and m.id = p.machine_id",
+    [first.id, JSON.stringify(identity)],
+  );
+  expect((await machineOf({ identity })).machine_id).toBe(first.machine_id);
+  for (const nonsense of ["x", 7, null, [], {}, { system: { deep: 1 } }])
+    expect((await machineOf({ identity: nonsense })).machine_id).toBeNull();
 });
 
 describe("a call that can't be accepted", () => {
