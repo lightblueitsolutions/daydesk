@@ -47,8 +47,8 @@ internal sealed partial class SpoolKeeper : IDisposable
     private readonly AutoResetEvent _printing = new(false);
     private long _heardAt;
     private string? _folder;
-    private volatile WindowsAccount? _for;
-    private WindowsAccount? _watchedFor;
+    private volatile Turn? _for;
+    private Turn? _watchedFor;
     private int _asking;
     private volatile bool _isOver;
 
@@ -70,9 +70,9 @@ internal sealed partial class SpoolKeeper : IDisposable
     {
         set
         {
-            if (_for != value)
+            if (_for?.Account != value)
             {
-                _for = value;
+                _for = value is null ? null : new Turn(value);
                 _changed.Set();
             }
         }
@@ -96,7 +96,7 @@ internal sealed partial class SpoolKeeper : IDisposable
             }
 
             var watch = Stopwatch.StartNew();
-            for (var time = 0; time < MostTries && _for == account; time++)
+            for (var time = 0; time < MostTries && _for?.Account == account; time++)
             {
                 if (await Task.Run(() => Find(account, wish with { Before = wish.Before + watch.Elapsed })).ConfigureAwait(false) is { } file)
                 {
@@ -118,7 +118,7 @@ internal sealed partial class SpoolKeeper : IDisposable
     {
         lock (_asks)
         {
-            if (_for != account)
+            if (_for?.Account != account)
             {
                 return null;
             }
@@ -132,11 +132,19 @@ internal sealed partial class SpoolKeeper : IDisposable
                     return null;
                 }
 
-                if (own is not null)
+                if (own is null)
                 {
-                    own.IsGiven = true;
+                    return file;
                 }
 
+                // Files are seen before Windows says whose they are. Someone else's of the same name may have come just now.
+                TakeJobs();
+                if (OwnJob(account, wish) != own)
+                {
+                    return null;
+                }
+
+                own.IsGiven = true;
                 return file;
             }
             catch (Exception problem) when (problem is IOException or UnauthorizedAccessException or Win32Exception)
@@ -156,7 +164,7 @@ internal sealed partial class SpoolKeeper : IDisposable
         {
             lock (_gate)
             {
-                if (_watchedFor != account || _for != account)
+                if (_watchedFor is not { } turn || turn != _for || turn.Account != account)
                 {
                     return null;
                 }
@@ -201,9 +209,9 @@ internal sealed partial class SpoolKeeper : IDisposable
             var watched = Stopwatch.StartNew();
             try
             {
-                if (_for is { } account)
+                if (_for is { } turn)
                 {
-                    WatchFor(account);
+                    WatchFor(turn);
                 }
             }
             catch (Exception problem)
@@ -223,7 +231,7 @@ internal sealed partial class SpoolKeeper : IDisposable
     }
 
     /// <summary>Until it is someone else's turn.</summary>
-    private void WatchFor(WindowsAccount account)
+    private void WatchFor(Turn turn)
     {
         const uint jobsAndPrinters = 0x0000_0F05;
         const nint none = -1;
@@ -252,17 +260,17 @@ internal sealed partial class SpoolKeeper : IDisposable
                 _folder = folder;
                 Look();
                 _copies.MarkOld();
-                _watchedFor = account;
+                _watchedFor = turn;
             }
 
-            _printing.Set();
+            Hear();
 
             Problem = null;
-            while (_for == account && !_isOver)
+            while (_for == turn && !_isOver)
             {
                 if (WaitHandle.WaitAny([_changed, signal], LookAnywayMs) == 1)
                 {
-                    Follow(account, news, signal);
+                    Follow(turn, news, signal);
                 }
                 else
                 {
@@ -272,14 +280,10 @@ internal sealed partial class SpoolKeeper : IDisposable
                         TakeJobs();
                     }
 
-                    if (Folder() is var now && now != folder)
+                    if (Folder() != folder)
                     {
-                        lock (_gate)
-                        {
-                            _folder = folder = now;
-                        }
-
-                        _printing.Set();
+                        // What is there already is from before, so this begins anew.
+                        return;
                     }
                 }
             }
@@ -313,11 +317,11 @@ internal sealed partial class SpoolKeeper : IDisposable
     }
 
     /// <summary>While something is printed: what Windows says of the printers and the jobs.</summary>
-    private void Follow(WindowsAccount account, nint news, Signal signal)
+    private void Follow(Turn turn, nint news, Signal signal)
     {
         const uint printers = 0x5;
-        var began = Stopwatch.GetTimestamp();
-        for (var hasNews = true; hasNews || (_for == account && !_isOver && HeardAgo() < QuietFor && Stopwatch.GetElapsedTime(began) < LongestJob); hasNews = signal.WaitOne(NewsMs))
+        var (began, jobsAt) = (Stopwatch.GetTimestamp(), 0L);
+        for (var hasNews = true; hasNews || (_for == turn && !_isOver && HeardAgo() < QuietFor && Stopwatch.GetElapsedTime(began) < LongestJob); hasNews = signal.WaitOne(NewsMs))
         {
             var what = 0u;
             if (hasNews)
@@ -337,7 +341,11 @@ internal sealed partial class SpoolKeeper : IDisposable
                     OpenPrinters();
                 }
 
-                TakeJobs();
+                if (Stopwatch.GetElapsedTime(jobsAt).TotalMilliseconds >= NewsMs)
+                {
+                    TakeJobs();
+                    jobsAt = Stopwatch.GetTimestamp();
+                }
             }
         }
     }
@@ -356,7 +364,6 @@ internal sealed partial class SpoolKeeper : IDisposable
     /// </summary>
     private void LookAtFiles()
     {
-        using var over = new ManualResetEvent(false);
         while (!_isOver)
         {
             string? folder;
@@ -371,13 +378,24 @@ internal sealed partial class SpoolKeeper : IDisposable
                 continue;
             }
 
-            const uint names = 0x1;
+            // Windows also uses a file again, which changes no name.
+            const uint nameOrSizeOrTime = 0x1 | 0x8 | 0x10;
             const nint none = -1;
-            var files = FindFirstChangeNotification(folder, watchesBelow: false, names);
+            var files = FindFirstChangeNotification(folder, watchesBelow: false, nameOrSizeOrTime);
             try
             {
-                using var signal = files is 0 or none ? null : new Signal(files);
-                LookWhile(folder, files, signal ?? (WaitHandle)over);
+                if (files is 0 or none)
+                {
+                    throw new Win32Exception(Marshal.GetLastPInvokeError());
+                }
+
+                using var signal = new Signal(files);
+                LookWhile(folder, files, signal);
+            }
+            catch (Exception problem)
+            {
+                Problem = Name(problem);
+                _printing.WaitOne(SeldomMs);
             }
             finally
             {
@@ -390,7 +408,7 @@ internal sealed partial class SpoolKeeper : IDisposable
     }
 
     /// <summary>Until that folder isn't looked at any more.</summary>
-    private void LookWhile(string folder, nint files, WaitHandle signal)
+    private void LookWhile(string folder, nint files, Signal signal)
     {
         var isQuick = false;
         try
@@ -423,14 +441,7 @@ internal sealed partial class SpoolKeeper : IDisposable
 
                     if (_for == _watchedFor)
                     {
-                        try
-                        {
-                            Look();
-                        }
-                        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
-                        {
-                            Problem = Name(problem);
-                        }
+                        Look();
                     }
                 }
             }
@@ -544,6 +555,12 @@ internal sealed partial class SpoolKeeper : IDisposable
         public PrintQueue.JobInfo Info { get; set; } = info;
 
         public bool IsGiven { get; set; }
+    }
+
+    /// <summary>Two of the same person are not the same: between them was Private time, or someone else.</summary>
+    private sealed class Turn(WindowsAccount account)
+    {
+        public WindowsAccount Account => account;
     }
 
     private sealed class Signal : WaitHandle
