@@ -653,7 +653,7 @@ begin
         where m.entity_id = u.entity_id and m.user_id = u.id) end,
       'profiles', case when shows_profiles then (
         select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name) order by lower(p.name)), '[]')
-        from public.productivity_profiles p where p.id = any (app.my_profile_ids())) end,
+        from public.productivity_profiles p where p.id = any ((select app.my_profile_ids())::uuid[])) end,
       'mode', u.mode_override, 'is_monitored', u.is_monitored, 'has_work_login', u.has_work_login,
       'task_check_on', u.task_check_on, 'private_time_allowed', u.private_time_allowed, 'is_me', u.id = me.id,
       'signs_in', coalesce(l.auth_user_id is not null, false),
