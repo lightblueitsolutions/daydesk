@@ -113,6 +113,42 @@ public sealed class SpoolCopiesTests
         Assert.Equal(Xps(3000), Find("page.pdf", 3000));
     }
 
+    /// <summary>While a job comes in, Windows gives any number for its size, and a job that is printed at once may never get the right one.</summary>
+    [Theory]
+    [InlineData(64_692)]
+    [InlineData(65_536)]
+    [InlineData(0)]
+    public void A_file_with_the_name_that_was_cut_to_its_length_is_given_whatever_size_Windows_last_said(long said)
+    {
+        See(One, [.. Named("Receipt 1", 500), .. Enumerable.Repeat((byte)9, 65_036)]);
+        See(One, Named("Receipt 1", 500));
+        See(One, []);
+        See(One, Named("Receipt 2", 500));
+        Assert.Equal(Named("Receipt 1", 500), Find("Receipt 1", said));
+        Assert.Null(Find("Receipt 1", said));
+    }
+
+    [Theory]
+    [InlineData(200_000)]
+    [InlineData(0)]
+    public void One_that_may_only_be_the_beginning_is_not_given(long said)
+    {
+        See(One, [.. Named("Report", 65_000), .. Enumerable.Repeat((byte)9, 536)]);
+        Assert.Null(Find("Report", said));
+    }
+
+    [Fact]
+    public void With_a_wrong_size_nothing_is_given_when_two_files_have_the_name()
+    {
+        See(One, Named("Receipt", 500, 1));
+        See(Two, Named("Receipt", 600, 2));
+        Assert.Null(Find("Receipt", 64_692));
+
+        // Once the other one has its own, only one is left.
+        Assert.Equal(Named("Receipt", 600, 2), Find("Receipt", 600));
+        Assert.Equal(Named("Receipt", 500, 1), Find("Receipt", 64_692));
+    }
+
     [Theory]
     [InlineData(2000)]
     [InlineData(4000)]

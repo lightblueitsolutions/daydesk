@@ -140,21 +140,31 @@ public sealed class SpoolCopies(TimeProvider time)
     public byte[]? Find(SpoolWish wish)
     {
         Forget();
-        var possible = _copies.Where(c => !c.IsOld && !c.IsGiven && !c.IsDropped && time.GetElapsedTime(c.Since) <= wish.Before + Late).ToList();
-        possible = possible.Where(c => (wish.Bytes > 0 && c.Bytes.Length == wish.Bytes) || IsOfSize(c.Bytes, wish.Bytes) || (DocumentOf(c.Bytes) is not null && c.Bytes.Length % AheadOfTime == 0 && wish.Bytes > 0 && wish.Bytes < c.Bytes.Length)).ToList();
+        var open = _copies.Where(c => !c.IsOld && !c.IsGiven && !c.IsDropped && time.GetElapsedTime(c.Since) <= wish.Before + Late).ToList();
+        var possible = open.Where(c => (wish.Bytes > 0 && c.Bytes.Length == wish.Bytes) || IsOfSize(c.Bytes, wish.Bytes) || (DocumentOf(c.Bytes) is not null && c.Bytes.Length % AheadOfTime == 0 && wish.Bytes > 0 && wish.Bytes < c.Bytes.Length)).ToList();
 
         // Two with the same name and size: the older one belongs to the job that is asked for first. Without a name
         // nobody can say which it is.
         var unnamed = possible.Where(c => DocumentOf(c.Bytes) is null).ToList();
         var named = possible.Where(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document).ToList();
-        var found = named.Find(c => c.Bytes.Length == wish.Bytes) ?? named.FirstOrDefault() ?? (unnamed.Count == 1 ? unnamed[0] : null);
+        var found = named.Find(c => c.Bytes.Length == wish.Bytes) ?? named.FirstOrDefault() ?? (unnamed.Count == 1 ? unnamed[0] : null) ?? OnlyOneOfName(open, wish);
         if (found is null)
         {
             return null;
         }
 
         found.IsGiven = true;
-        return wish.Bytes < found.Bytes.Length ? found.Bytes[..(int)wish.Bytes] : found.Bytes;
+        return wish.Bytes > 0 && wish.Bytes < found.Bytes.Length ? found.Bytes[..(int)wish.Bytes] : found.Bytes;
+    }
+
+    /// <summary>
+    /// While a job comes in, Windows says more than its size, or nothing. A job that is printed at once may never get the
+    /// right number. Its name is enough when one file has it and Windows has cut that to its length, so that it is whole.
+    /// </summary>
+    private static Copy? OnlyOneOfName(List<Copy> open, SpoolWish wish)
+    {
+        var named = open.Where(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document).ToList();
+        return named is [var one] && one.Bytes.Length % AheadOfTime != 0 && (wish.Bytes == 0 || wish.Bytes > one.Bytes.Length) ? one : null;
     }
 
     /// <summary>What there is, for the program's own tests.</summary>

@@ -48,9 +48,6 @@ internal sealed partial class SpoolKeeper : IDisposable
     private long _heardAt;
     private string? _folder;
     private volatile Turn? _for;
-    public static readonly System.Collections.Concurrent.ConcurrentQueue<string> Seen = [];
-    private readonly Dictionary<string, (long, uint)> _last = [];
-    public static void Note(string what) => Seen.Enqueue($"{Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency:0.0} {what}");
     private Turn? _watchedFor;
     private int _asking;
     private volatile bool _isOver;
@@ -119,7 +116,6 @@ internal sealed partial class SpoolKeeper : IDisposable
 
     private byte[]? Find(WindowsAccount account, SpoolWish wish)
     {
-        Note($"wish {wish.Document} {wish.Bytes} {wish.Before.TotalMilliseconds:0}");
         lock (_asks)
         {
             if (_for?.Account != account)
@@ -415,7 +411,6 @@ internal sealed partial class SpoolKeeper : IDisposable
     private void LookWhile(string folder, nint files, Signal signal)
     {
         var isQuick = false;
-        var (lastLook, pause) = (Stopwatch.GetTimestamp(), GC.GetTotalPauseDuration());
         try
         {
             while (!_isOver)
@@ -428,11 +423,7 @@ internal sealed partial class SpoolKeeper : IDisposable
                     isQuick = isBusy;
                 }
 
-                var asksAt = Stopwatch.GetTimestamp();
-                var why = WaitHandle.WaitAny([signal, _printing], ago < OftenFor ? OftenMs : isBusy ? SeldomMs : Timeout.Infinite);
-                var wokeAt = Stopwatch.GetTimestamp();
-                if (!isBusy || ago >= OftenFor) { Note($"woke by {why}"); }
-                if (why == 0)
+                if (WaitHandle.WaitAny([signal, _printing], ago < OftenFor ? OftenMs : isBusy ? SeldomMs : Timeout.Infinite) == 0)
                 {
                     Volatile.Write(ref _heardAt, Stopwatch.GetTimestamp());
                     if (!FindNextChangeNotification(files))
@@ -450,15 +441,7 @@ internal sealed partial class SpoolKeeper : IDisposable
 
                     if (_for == _watchedFor)
                     {
-                        var hasAt = Stopwatch.GetTimestamp();
                         Look();
-                        var (now, paused) = (Stopwatch.GetTimestamp(), GC.GetTotalPauseDuration());
-                        if (ago < OftenFor && Stopwatch.GetElapsedTime(lastLook, now).TotalMilliseconds > 10)
-                        {
-                            Note($"gap {Stopwatch.GetElapsedTime(lastLook, now).TotalMilliseconds:0}: rest {Stopwatch.GetElapsedTime(lastLook, asksAt).TotalMilliseconds:0} wait {Stopwatch.GetElapsedTime(asksAt, wokeAt).TotalMilliseconds:0} lock {Stopwatch.GetElapsedTime(wokeAt, hasAt).TotalMilliseconds:0} look {Stopwatch.GetElapsedTime(hasAt, now).TotalMilliseconds:0} GC {(paused - pause).TotalMilliseconds:0}");
-                        }
-
-                        (lastLook, pause) = (now, paused);
                     }
                 }
             }
@@ -476,12 +459,6 @@ internal sealed partial class SpoolKeeper : IDisposable
     {
         var paths = Directory.GetFiles(_folder!, "*.SPL");
         _copies.OnlyThere(paths);
-        foreach (var gone in _last.Keys.Except(paths).ToList())
-        {
-            _last.Remove(gone);
-            Note($"gone {Path.GetFileName(gone)}");
-        }
-
         foreach (var path in paths)
         {
             try
@@ -489,11 +466,6 @@ internal sealed partial class SpoolKeeper : IDisposable
                 // Whoever has it open, or wants to delete it, isn't in the way, and neither is this. It is closed at once.
                 using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 var length = RandomAccess.GetLength(file);
-                if (!_last.TryGetValue(path, out var was) || was.Item1 != length)
-                {
-                    _last[path] = (length, 0);
-                    Note($"{Path.GetFileName(path)} {length}{(isLast ? " asked" : "")}");
-                }
                 if (length <= LongestFile && _copies.Wants(path, length, isLast))
                 {
                     var bytes = new byte[length];
@@ -508,7 +480,7 @@ internal sealed partial class SpoolKeeper : IDisposable
             }
             catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
             {
-                Note($"{Path.GetFileName(path)} {problem.HResult:X8}");
+                // It went away just now, or nobody may read it.
             }
         }
     }
