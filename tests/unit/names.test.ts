@@ -1,0 +1,101 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { answeredAs, askedAs, forgetNames, inItsNames } from "../../src/lib/database/names";
+
+test("a function is called by the name and with the values that the database knows", () => {
+  expect(askedAs("pc_page", { pc_number: "PC-001", since: null }, "new")).toEqual([
+    "device_page",
+    { device_number: "PC-001", since: null },
+  ]);
+  expect(askedAs("devices_log", { show: "usb" }, "new")).toEqual(["peripherals_log", { show: "usb" }]);
+  expect(askedAs("peripherals_log", { show: "usb" }, "old")).toEqual(["devices_log", { show: "usb" }]);
+  // A browser at the sign-in is a "device" in both.
+  expect(askedAs("session_start", { device: "Mac", browser: "Safari" }, "old")).toEqual([
+    "session_start",
+    { device: "Mac", browser: "Safari" },
+  ]);
+  expect(askedAs("record_start", { device: "PC-001", seconds: 30 }, "old")).toEqual([
+    "record_start",
+    { pc: "PC-001", seconds: 30 },
+  ]);
+});
+
+test("stored codes change where a code stands, and never what a person typed", () => {
+  const typed = { name: "pc", conditions: { days: [1], pc_use: ["shared"] }, permissions: ["pcs.view", "people.view"] };
+  const [, asked] = askedAs("rule_save", { rule: null, typed }, "new");
+  expect(asked).toEqual({
+    rule: null,
+    typed: {
+      name: "pc",
+      conditions: { days: [1], device_use: ["shared"] },
+      permissions: ["devices.view", "people.view"],
+    },
+  });
+  expect(askedAs("rule_save", asked, "old")[1]).toEqual({ rule: null, typed });
+  expect(askedAs("capture_save", { level: "pc", target: "PC-001" }, "new")[1]).toEqual({
+    level: "device",
+    target: "PC-001",
+  });
+  expect(askedAs("report_run", { report: "pcs", filters: {} }, "new")[1]).toEqual({ report: "devices", filters: {} });
+});
+
+test("answers come back in the site's own names, and there and back is the same", () => {
+  const old = {
+    pcs: [{ number: "PC-001", pc_use: "personal", settings: { wholePcSignals: true } }],
+    rows: [{ pc: "PC-002", device: "SanDisk", event: "plugged_in" }],
+    alerts: [{ type: "pc_silent", pc: "PC-003" }],
+    people: [{ now: "no_pc" }],
+    text: "{{pc_name}} waits for a seat on a pc",
+  };
+  const now = {
+    devices: [{ number: "PC-001", device_use: "personal", settings: { wholePcSignals: true } }],
+    rows: [{ device: "PC-002", usb_device: "SanDisk", event: "plugged_in" }],
+    alerts: [{ type: "device_silent", device: "PC-003" }],
+    people: [{ now: "no_device" }],
+    text: "{{device_name}} waits for a seat on a pc",
+  };
+  expect(answeredAs("pc_page", old, "new")).toEqual(now);
+  expect(answeredAs("device_page", now, "old")).toEqual(old);
+  expect(answeredAs("import_choices", ["users", "devices"], "old")).toEqual(["users", "pcs"]);
+  expect(answeredAs("sessions_list", [{ device: "Mac" }], "old")).toEqual([{ device: "Mac" }]);
+});
+
+test("what an installed program sends keeps its names inside", () => {
+  const logs = { usb: [{ device: "SanDisk", event: "removed" }] };
+  expect(askedAs("device_upload_batch", { device_key: "k", logs }, "new", true)[1]).toEqual({ device_key: "k", logs });
+  expect(askedAs("device_enrol", { pc_name: "OFFICE-1" }, "new", true)[1]).toEqual({ device_name: "OFFICE-1" });
+});
+
+beforeEach(forgetNames);
+afterEach(() => vi.unstubAllGlobals());
+
+const says = (code: string) => vi.fn(async () => Response.json({ code }));
+
+test("while the database changes its names the question is asked again, and nothing is asked twice that was understood", async () => {
+  vi.useFakeTimers();
+  // At first it still has the old names. Then it changes them between the look and the question.
+  const look = vi.fn().mockImplementationOnce(says("42501")).mockImplementation(says("PGRST202"));
+  vi.stubGlobal("fetch", look);
+  const ask = vi.fn(async (name: string) => (name === "device_page" ? { data: { device: 1 } } : { code: "PGRST202" }));
+  const asked = inItsNames("pc_page", {}, ask, (answer) => ("code" in answer ? answer.code : undefined));
+  await vi.runAllTimersAsync();
+  const { answer, own, refusal } = await asked;
+  expect(["device_use", "username", "invalid: device_seats", "forbidden"].map(refusal)).toEqual([
+    "pc_use",
+    "username",
+    "invalid: pc_seats",
+    "forbidden",
+  ]);
+  expect(own((answer as { data: unknown }).data)).toEqual({ pc: 1 });
+  expect(ask.mock.calls.map(([name]) => name)).toEqual(["pc_page", "device_page"]);
+  // The new names are for good: no more looking.
+  await inItsNames("pc_page", {}, ask, () => undefined);
+  expect(look).toHaveBeenCalledTimes(2);
+  vi.useRealTimers();
+});
+
+test("without an answer about the names the site goes on with its own", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  const ask = vi.fn(async () => ({}));
+  await inItsNames("pc_page", { pc_number: "PC-001" }, ask, () => undefined);
+  expect(ask).toHaveBeenCalledWith("pc_page", { pc_number: "PC-001" });
+});

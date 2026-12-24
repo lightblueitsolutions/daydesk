@@ -1,6 +1,7 @@
 import "server-only";
 
 import { asPerson, run } from "@/lib/database/clients";
+import { databaseNames } from "@/lib/database/names";
 import { startOfDay, whenOf, type Choices, type Filter, type PcPage, type PcsPage } from "./pc";
 
 /** The PCs the signed-in person may see, 50 at a time: new ones without a place first, then by location. */
@@ -22,7 +23,7 @@ export async function countPcsToSettle() {
   const person = await asPerson();
   // Without an answer the menu shows no number. A page that needs the PCs says so itself.
   const { count } = await person
-    .from("pcs")
+    .from((await databaseNames()) === "new" ? "devices" : "pcs")
     .select("id", { count: "exact", head: true })
     .neq("seat_state", "ok")
     .is("removed_at", null);
