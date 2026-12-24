@@ -45,10 +45,11 @@ function New-Second {
 function Switch-To([string] $Person) {
     $session = Get-SessionOf $Person
     $name = 'DayDesk trial, switch'
-    Register-ScheduledTask $name -Force -User 'SYSTEM' -RunLevel Highest -Action (New-ScheduledTaskAction 'tscon.exe' "$session /dest:console") | Out-Null
+    Register-ScheduledTask $name -Force -User 'SYSTEM' -RunLevel Highest -Action (New-ScheduledTaskAction 'cmd.exe' "/c tscon.exe $session /dest:console /v > `"$both\switch.txt`" 2>&1") | Out-Null
     Start-ScheduledTask $name
-    Wait-For { (query.exe session) -match "^[ >]console\s+$Person\s" } 20 | Out-Null
+    $took = Wait-For { (query.exe session) -match "^[ >]console\s+$Person\s" } 20
     Unregister-ScheduledTask $name -Confirm:$false
+    if ($null -eq $took) { throw "It did not become the turn of ${Person}: $(Get-Content "$both\switch.txt") $(query.exe session)" }
     Start-Sleep -Seconds 3
 }
 # Runs something in the Windows session of the second person, with that person's own rights, and gives back what it says.
