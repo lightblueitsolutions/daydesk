@@ -11,6 +11,8 @@ namespace DayDesk.Agent.Watching;
 /// Copies what Windows keeps of a print job, for the helper that draws its pages. Only Windows itself may read these
 /// files, so this runs in the service. It looks at them only while something is printed, and many times a second then: a
 /// quick printer is done with a page in a blink. Nothing of it is written anywhere.
+/// Two threads do this. The one that looks never asks Windows' printing part anything: on a busy PC that answers after
+/// a tenth of a second or more, and a receipt is gone by then. The other one asks.
 /// It also knows whose each job is, and doesn't take a helper's word for it.
 /// </summary>
 /// <param name="isAlone">Whether nobody else can be printing on this PC. The tests say it themselves.</param>
@@ -21,12 +23,12 @@ internal sealed partial class SpoolKeeper : IDisposable
     private const int OftenMs = 2;
     private const int SeldomMs = 100;
     private const int LookAnywayMs = 60_000;
+    private const int NewsMs = 100;
     private static readonly TimeSpan OftenFor = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan QuietFor = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan LongestJob = TimeSpan.FromMinutes(30);
 
     private static readonly TimeSpan MostRest = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan JobsEvery = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan JobsKeptFor = TimeSpan.FromMinutes(5);
     private const int MostTries = 20;
     private const int MostAtOnce = 50;
@@ -36,9 +38,14 @@ internal sealed partial class SpoolKeeper : IDisposable
     private readonly Dictionary<string, PrintQueue.Printer> _printers = [];
     private readonly List<SeenJob> _jobs = [];
 
-    /// <summary>For the copies and the jobs. Whoever sets For doesn't wait for it: files are read under it.</summary>
+    /// <summary>For the jobs and the printers. Windows is asked under it, so it can take long. Taken before the other one, never after it.</summary>
+    private readonly Lock _asks = new();
+
+    /// <summary>For the copies. Only files are read under it, and whoever has it hurries: a page is lost if the one that looks waits.</summary>
     private readonly Lock _gate = new();
     private readonly AutoResetEvent _changed = new(false);
+    private readonly AutoResetEvent _printing = new(false);
+    private long _heardAt;
     private string? _folder;
     private volatile WindowsAccount? _for;
     private WindowsAccount? _watchedFor;
@@ -48,7 +55,8 @@ internal sealed partial class SpoolKeeper : IDisposable
     public SpoolKeeper(Func<bool>? isAlone = null)
     {
         _isAlone = isAlone ?? (() => Sessions.Now().Count <= 1 && PrintQueue.IsAnyShared() == false);
-        new Thread(Watch) { IsBackground = true, Name = "Print files", Priority = ThreadPriority.AboveNormal }.Start();
+        new Thread(Watch) { IsBackground = true, Name = "Print news", Priority = ThreadPriority.AboveNormal }.Start();
+        new Thread(LookAtFiles) { IsBackground = true, Name = "Print files", Priority = ThreadPriority.AboveNormal }.Start();
     }
 
     /// <summary>For the program's own log.</summary>
@@ -74,6 +82,7 @@ internal sealed partial class SpoolKeeper : IDisposable
     {
         _isOver = true;
         _changed.Set();
+        _printing.Set();
     }
 
     /// <summary>What Windows kept of that job, or null. Waits a little: Windows may not have said everything of it yet.</summary>
@@ -105,41 +114,11 @@ internal sealed partial class SpoolKeeper : IDisposable
         }
     }
 
-    private static readonly bool Raise = Environment.GetEnvironmentVariable("LOOK_RAISE") == "1";
-    public static readonly System.Collections.Concurrent.ConcurrentQueue<string> Gaps = [];
-    private volatile string _holder = "";
-
     private byte[]? Find(WindowsAccount account, SpoolWish wish)
     {
-        if (Raise)
+        lock (_asks)
         {
-            Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
-        }
-
-        lock (_gate)
-        {
-            var heldSince = Stopwatch.GetTimestamp();
-            _holder = "find";
-            try
-            {
-                return FindHeld(account, wish);
-            }
-            finally
-            {
-                _holder = "";
-                if (Stopwatch.GetElapsedTime(heldSince).TotalMilliseconds > 15)
-                {
-                    Gaps.Enqueue($"find held {Stopwatch.GetElapsedTime(heldSince).TotalMilliseconds:0} for {wish.Document}");
-                }
-            }
-        }
-    }
-
-    private byte[]? FindHeld(WindowsAccount account, SpoolWish wish)
-    {
-        lock (_gate)
-        {
-            if (_watchedFor != account || _for != account)
+            if (_for != account)
             {
                 return null;
             }
@@ -147,26 +126,48 @@ internal sealed partial class SpoolKeeper : IDisposable
             try
             {
                 TakeJobs();
-                Look(isLast: true);
+                var own = OwnJob(account, wish);
+                if ((own is null && !_isAlone()) || CopyOf(account, wish) is not { } file)
+                {
+                    return null;
+                }
+
+                if (own is not null)
+                {
+                    own.IsGiven = true;
+                }
+
+                return file;
             }
             catch (Exception problem) when (problem is IOException or UnauthorizedAccessException or Win32Exception)
             {
                 Problem = Name(problem);
                 return null;
             }
+        }
+    }
 
-            var own = OwnJob(account, wish);
-            if ((own is null && !_isAlone()) || _copies.Find(wish) is not { } file)
+    private byte[]? CopyOf(WindowsAccount account, SpoolWish wish)
+    {
+        // On a busy PC a thread of the usual kind can lose its turn for long, and it would have the lock all that time.
+        var before = Thread.CurrentThread.Priority;
+        Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
+        try
+        {
+            lock (_gate)
             {
-                return null;
-            }
+                if (_watchedFor != account || _for != account)
+                {
+                    return null;
+                }
 
-            if (own is not null)
-            {
-                own.IsGiven = true;
+                Look(isLast: true);
+                return _copies.Find(wish);
             }
-
-            return file;
+        }
+        finally
+        {
+            Thread.CurrentThread.Priority = before;
         }
     }
 
@@ -183,9 +184,12 @@ internal sealed partial class SpoolKeeper : IDisposable
 
     internal IReadOnlyList<string> Describe()
     {
-        lock (_gate)
+        lock (_asks)
         {
-            return [.. _copies.Describe(), .. _jobs.Select(j => $"job {j.Info.Number} {j.Info.Document}{(j.IsGiven ? " given" : "")}")];
+            lock (_gate)
+            {
+                return [.. _copies.Describe(), .. _jobs.Select(j => $"job {j.Info.Number} {j.Info.Document}{(j.IsGiven ? " given" : "")}")];
+            }
         }
     }
 
@@ -237,14 +241,21 @@ internal sealed partial class SpoolKeeper : IDisposable
             }
 
             using var signal = new Signal(news);
+            var folder = Folder();
+            lock (_asks)
+            {
+                OpenPrinters();
+            }
+
             lock (_gate)
             {
-                _folder = Folder();
-                OpenPrinters();
+                _folder = folder;
                 Look();
                 _copies.MarkOld();
                 _watchedFor = account;
             }
+
+            _printing.Set();
 
             Problem = null;
             while (_for == account && !_isOver)
@@ -255,11 +266,20 @@ internal sealed partial class SpoolKeeper : IDisposable
                 }
                 else
                 {
-                    lock (_gate)
+                    lock (_asks)
                     {
-                        _folder = Folder();
                         OpenPrinters();
                         TakeJobs();
+                    }
+
+                    if (Folder() is var now && now != folder)
+                    {
+                        lock (_gate)
+                        {
+                            _folder = folder = now;
+                        }
+
+                        _printing.Set();
                     }
                 }
             }
@@ -270,6 +290,10 @@ internal sealed partial class SpoolKeeper : IDisposable
             {
                 _watchedFor = null;
                 _copies.Clear();
+            }
+
+            lock (_asks)
+            {
                 _jobs.Clear();
                 foreach (var printer in _printers.Values)
                 {
@@ -288,56 +312,135 @@ internal sealed partial class SpoolKeeper : IDisposable
         }
     }
 
-    /// <summary>While something is printed.</summary>
+    /// <summary>While something is printed: what Windows says of the printers and the jobs.</summary>
     private void Follow(WindowsAccount account, nint news, Signal signal)
     {
         const uint printers = 0x5;
-        _ = TimeBeginPeriod(1);
+        var began = Stopwatch.GetTimestamp();
+        for (var hasNews = true; hasNews || (_for == account && !_isOver && HeardAgo() < QuietFor && Stopwatch.GetElapsedTime(began) < LongestJob); hasNews = signal.WaitOne(NewsMs))
+        {
+            var what = 0u;
+            if (hasNews)
+            {
+                Hear();
+                if (!FindNextPrinterChangeNotification(news, out what, 0, 0))
+                {
+                    // The part of Windows that prints was started again.
+                    throw new Win32Exception(Marshal.GetLastPInvokeError());
+                }
+            }
+
+            lock (_asks)
+            {
+                if ((what & printers) != 0)
+                {
+                    OpenPrinters();
+                }
+
+                TakeJobs();
+            }
+        }
+    }
+
+    private void Hear()
+    {
+        Volatile.Write(ref _heardAt, Stopwatch.GetTimestamp());
+        _printing.Set();
+    }
+
+    private TimeSpan HeardAgo() => Stopwatch.GetElapsedTime(Volatile.Read(ref _heardAt));
+
+    /// <summary>
+    /// Looks at the files while something is printed. Windows itself says at once that there is a new file, without its
+    /// printing part.
+    /// </summary>
+    private void LookAtFiles()
+    {
+        using var over = new ManualResetEvent(false);
+        while (!_isOver)
+        {
+            string? folder;
+            lock (_gate)
+            {
+                folder = _watchedFor is null ? null : _folder;
+            }
+
+            if (folder is null)
+            {
+                _printing.WaitOne();
+                continue;
+            }
+
+            const uint names = 0x1;
+            const nint none = -1;
+            var files = FindFirstChangeNotification(folder, watchesBelow: false, names);
+            try
+            {
+                using var signal = files is 0 or none ? null : new Signal(files);
+                LookWhile(folder, files, signal ?? (WaitHandle)over);
+            }
+            finally
+            {
+                if (files is not (0 or none))
+                {
+                    FindCloseChangeNotification(files);
+                }
+            }
+        }
+    }
+
+    /// <summary>Until that folder isn't looked at any more.</summary>
+    private void LookWhile(string folder, nint files, WaitHandle signal)
+    {
+        var isQuick = false;
         try
         {
-            var (began, heardAt, jobsAt) = (Stopwatch.GetTimestamp(), Stopwatch.GetTimestamp(), Stopwatch.GetTimestamp());
-            var (lastLook, pause) = (Stopwatch.GetTimestamp(), GC.GetTotalPauseDuration());
-            for (var first = true; first || (_for == account && !_isOver && Stopwatch.GetElapsedTime(heardAt) < QuietFor && Stopwatch.GetElapsedTime(began) < LongestJob); first = false)
+            while (!_isOver)
             {
-                var what = 0u;
-                if (first || signal.WaitOne(Stopwatch.GetElapsedTime(heardAt) < OftenFor ? OftenMs : SeldomMs))
+                var ago = HeardAgo();
+                var isBusy = ago < QuietFor;
+                if (isBusy != isQuick)
                 {
-                    heardAt = Stopwatch.GetTimestamp();
-                    if (!FindNextPrinterChangeNotification(news, out what, 0, 0))
+                    _ = isBusy ? TimeBeginPeriod(1) : TimeEndPeriod(1);
+                    isQuick = isBusy;
+                }
+
+                if (WaitHandle.WaitAny([signal, _printing], ago < OftenFor ? OftenMs : isBusy ? SeldomMs : Timeout.Infinite) == 0)
+                {
+                    Volatile.Write(ref _heardAt, Stopwatch.GetTimestamp());
+                    if (!FindNextChangeNotification(files))
                     {
-                        // The part of Windows that prints was started again.
-                        throw new Win32Exception(Marshal.GetLastPInvokeError());
+                        return;
                     }
                 }
 
-                var (asks, holder) = (Stopwatch.GetTimestamp(), _holder);
                 lock (_gate)
                 {
-                    var has = Stopwatch.GetTimestamp();
-                    Look();
-                    var (looked, paused) = (Stopwatch.GetTimestamp(), GC.GetTotalPauseDuration());
-                    if (Stopwatch.GetElapsedTime(lastLook, looked).TotalMilliseconds > 15)
+                    if (_watchedFor is null || _folder != folder)
                     {
-                        Gaps.Enqueue($"gap {Stopwatch.GetElapsedTime(lastLook, looked).TotalMilliseconds:0}: before the lock {Stopwatch.GetElapsedTime(lastLook, asks).TotalMilliseconds:0}, lock {Stopwatch.GetElapsedTime(asks, has).TotalMilliseconds:0} {holder}, look {Stopwatch.GetElapsedTime(has, looked).TotalMilliseconds:0}, GC {(paused - pause).TotalMilliseconds:0}");
+                        return;
                     }
 
-                    (lastLook, pause) = (looked, paused);
-                    if ((what & printers) != 0)
+                    if (_for == _watchedFor)
                     {
-                        OpenPrinters();
-                    }
-
-                    if (Stopwatch.GetElapsedTime(jobsAt) > JobsEvery)
-                    {
-                        jobsAt = Stopwatch.GetTimestamp();
-                        TakeJobs();
+                        try
+                        {
+                            Look();
+                        }
+                        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+                        {
+                            Problem = Name(problem);
+                        }
                     }
                 }
             }
         }
         finally
         {
-            _ = TimeEndPeriod(1);
+            if (isQuick)
+            {
+                _ = TimeEndPeriod(1);
+            }
         }
     }
 
@@ -466,6 +569,17 @@ internal sealed partial class SpoolKeeper : IDisposable
     [LibraryImport("winspool.drv")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool FindClosePrinterChangeNotification(nint news);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "FindFirstChangeNotificationW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    private static partial nint FindFirstChangeNotification(string folder, [MarshalAs(UnmanagedType.Bool)] bool watchesBelow, uint what);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool FindNextChangeNotification(nint news);
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool FindCloseChangeNotification(nint news);
 
     [LibraryImport("winmm.dll", EntryPoint = "timeBeginPeriod")]
     private static partial uint TimeBeginPeriod(uint ms);

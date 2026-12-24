@@ -77,22 +77,23 @@ public sealed class PrintJobTests : IDisposable
         (printing.IsOn, spool.For) = (true, Me);
         await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
-        const int all = 400;
+        // On a busy PC one in a hundred was missed once, so forty say too little.
+        var all = isBusy ? 120 : 40;
         for (var number = 1; number <= all; number++)
         {
             Print($"Receipt {number}");
-            await Task.Delay(number % 4 * 150, TestContext.Current.CancellationToken);
+
+            // Now and then nothing is printed for a while. The next one has to be noticed as fast as the others.
+            await Task.Delay(number % 10 == 0 ? 4000 : number % 4 * 150, TestContext.Current.CancellationToken);
         }
 
         var watch = Stopwatch.StartNew();
-        while (told.Count < all && watch.Elapsed < TimeSpan.FromSeconds(240))
+        while (told.Count < all && watch.Elapsed < TimeSpan.FromSeconds(90))
         {
             await Task.Delay(200, TestContext.Current.CancellationToken);
         }
 
         await over.CancelAsync();
-        await File.AppendAllLinesAsync(Environment.GetEnvironmentVariable("LOOK_FILE")!, [$"busy {isBusy}: {string.Join(" | ", problems.Distinct())}", .. SpoolKeeper.Gaps], TestContext.Current.CancellationToken);
-
         var wanted = Enumerable.Range(1, all).Select(n => $"Receipt {n}").ToList();
         var missing = wanted.Except(told.Select(t => t.Document)).ToList();
         var bare = told.Where(t => !t.PageImages).Select(t => t.Document).ToList();

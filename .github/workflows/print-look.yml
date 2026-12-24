@@ -9,21 +9,19 @@ permissions:
 concurrency: { group: print-look, cancel-in-progress: true }
 jobs:
   look:
-    name: Look (raise ${{ matrix.raise }}, ${{ matrix.n }})
-    runs-on: windows-latest
+    name: Look (${{ matrix.os }}, ${{ matrix.n }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix: { raise: ["0", "1"], n: [1, 2, 3] }
+      matrix: { os: [windows-2025, windows-2022], n: [1, 2, 3] }
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
         with: { global-json-file: windows/global.json }
       - shell: pwsh
         working-directory: windows
-        env: { LOOK_RAISE: "${{ matrix.raise }}" }
         run: |
-          $env:LOOK_FILE = "$env:RUNNER_TEMP\look.txt"
-          dotnet test --project tests/DayDesk.Agent.Tests --filter-method "*Every_small_job*" 2>&1 | Select-Object -Last 25
-          Write-Output "=== LOOK"; Get-Content $env:LOOK_FILE | ForEach-Object { $_.Substring(0, [math]::Min(1500, $_.Length)) }
+          dotnet build tests/DayDesk.Agent.Tests
+          foreach ($i in 1..4) { dotnet test --project tests/DayDesk.Agent.Tests --no-build --filter-method "*Every_small_job*" 2>&1 | Select-String -Pattern 'Of \d+, missing|total:|failed:|succeeded:|duration:' | ForEach-Object { "LOOK $_".Substring(0, [math]::Min(900, "LOOK $_".Length)) } }
           exit 0
