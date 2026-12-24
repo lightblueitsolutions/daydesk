@@ -244,14 +244,23 @@ describe("sending an email", () => {
   });
 
   it.each([
-    "http://mail.test/v1.1/email",
-    "https:// mail.test",
-    "https//mail.test/v1.1/email",
-    "Zoho-enczapikey a-token",
-    "a-token",
-  ])("counts a wrong address as missing, and doesn't tell what was typed: %j", async (typed) => {
+    ["EMAIL_API_URL", "http://mail.test/v1.1/email"],
+    ["EMAIL_API_URL", "https:// mail.test"],
+    ["EMAIL_API_URL", "https//mail.test/v1.1/email"],
+    ["EMAIL_API_URL", "Zoho-enczapikey a-token"],
+    ["EMAIL_API_URL", "a-token"],
+    ["EMAIL_API_URL", "no-reply@daydesk.test"],
+    ["EMAIL_FROM", "DayDesk"],
+    ["EMAIL_FROM", "mailto:no-reply@daydesk.test"],
+    ["EMAIL_FROM", "DayDesk <no-reply@daydesk>"],
+    ["ZOHO_CPAAS_EMAIL_KEY", "Zoho-enczapikey"],
+    ["ZOHO_CPAAS_EMAIL_KEY", "a-to\nken"],
+    ["ZOHO_CPAAS_EMAIL_KEY", "a-to\u200bken"],
+    ["ZOHO_CPAAS_EMAIL_KEY", "https://mail.test/v1.1/email"],
+    ["ZOHO_CPAAS_EMAIL_KEY", "DayDesk <no-reply@daydesk.test>"],
+  ])("counts a wrong %s as missing, and doesn't tell what was typed: %j", async (name, typed) => {
     ready();
-    vi.stubEnv("EMAIL_API_URL", typed);
+    vi.stubEnv(name, typed);
     const send = vi.fn();
     vi.stubGlobal("fetch", send);
     expect(emailIsSetUp()).toBe(false);

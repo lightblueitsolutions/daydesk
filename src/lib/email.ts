@@ -23,15 +23,18 @@ function pasted(setting = ""): string {
 function wholeAddress(copied: string) {
   const text = copied.includes("://") ? copied : `https://${copied}`;
   const address = URL.canParse(text) ? new URL(text) : undefined;
-  if (!address?.hostname.includes(".") && address?.hostname !== "localhost") return undefined;
+  if (!address || address.username || !(address.hostname.includes(".") || address.hostname === "localhost"))
+    return undefined;
   if (address.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(address.hostname)) return undefined;
   return address.origin + (address.pathname.replace(/\/+$/, "") || "/v1.1/email");
 }
 
 /** "Name <address>", or the address alone. */
 function senderOf(copied: string) {
-  const [, name, address] = copied.match(/^(.*?)\s*<\s*([^<>\s]+@[^<>\s]+)\s*>$/) ?? [undefined, "", copied];
-  return /^[^<>\s]+@[^<>\s]+$/.test(address!) ? { name: pasted(name) || "DayDesk", address: address! } : undefined;
+  const [, name, address] = copied.match(/^(.*?)\s*<\s*([^<>]+?)\s*>$/) ?? [undefined, "", copied];
+  return /^[^<>\s:@]+@[^<>\s:@]+\.[^<>\s:@]+$/.test(address!)
+    ? { name: pasted(name) || "DayDesk", address: address! }
+    : undefined;
 }
 
 /** A setting that can't be right counts as missing. Its value is never told, as it may be the token in the wrong box. */
@@ -39,8 +42,10 @@ function account() {
   const { EMAIL_API_URL, EMAIL_FROM, ZOHO_CPAAS_EMAIL_KEY } = process.env;
   const address = wholeAddress(pasted(EMAIL_API_URL));
   const sender = senderOf(pasted(EMAIL_FROM));
-  const key = pasted(pasted(ZOHO_CPAAS_EMAIL_KEY).replace(/^(authorization:\s*)?zoho-enczapikey\s+/i, ""));
-  return address && sender && key ? { address, sender, key } : undefined;
+  const key = pasted(pasted(ZOHO_CPAAS_EMAIL_KEY).replace(/^(authorization:\s*)?zoho-enczapikey(\s+|$)/i, ""));
+  // One run of plain characters, and not the address or the sender in the wrong box.
+  const canBeKey = /^[\x21-\x7e]+$/.test(key) && !/:\/\/|@/.test(key);
+  return address && sender && canBeKey ? { address, sender, key } : undefined;
 }
 
 export const emailIsSetUp = () => account() !== undefined;
