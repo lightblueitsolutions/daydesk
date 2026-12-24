@@ -51,7 +51,7 @@ public sealed class PrintJobTests : IDisposable
         var told = new ConcurrentQueue<PrintNews>();
         var problems = new ConcurrentQueue<string>();
         var asked = new ConcurrentQueue<string?>();
-        using var spool = new SpoolKeeper(isAlone: () => Environment.GetEnvironmentVariable("LOOK_ALONE") == "1");
+        using var spool = new SpoolKeeper(isAlone: () => false);
         using var printing = new Printing(() => "Notepad", report =>
         {
             if (report.Print is { } print)
@@ -119,7 +119,7 @@ public sealed class PrintJobTests : IDisposable
     {
         const int all = 40;
         var given = new ConcurrentDictionary<Guid, (long Began, int Length)>();
-        using var spool = new SpoolKeeper(isAlone: () => true);
+        using var spool = new SpoolKeeper(isAlone: () => false);
         using var printing = new Printing(() => "Notepad", _ => Task.CompletedTask, async wish =>
         {
             var began = Stopwatch.GetTimestamp() - (long)(wish.Before.TotalSeconds * Stopwatch.Frequency);

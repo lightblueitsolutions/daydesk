@@ -14,6 +14,9 @@ foreach ($left in Get-CimInstance Win32_Process | Where-Object { $_.CommandLine 
     & "$env:RUNNER_TEMP\tools\dotnet-stack.exe" report -p $left.ProcessId 2>&1 | ForEach-Object { "STACK $_" }
     Get-Process -Id $left.ProcessId | ForEach-Object { "STACK window '$($_.MainWindowTitle)' threads $($_.Threads.Count) cpu $($_.CPU)" }
 }
+$all = Get-CimInstance Win32_Process
+foreach ($one in $all | Where-Object Name -in 'wsl.exe', 'WindowsTerminal.exe') { $up = $all | Where-Object ProcessId -eq $one.ParentProcessId; "WSL $($one.CommandLine) at $($one.CreationDate) from $($up.Name) $($up.CommandLine)" }
+Get-ScheduledTask | Where-Object { "$($_.Actions.Execute) $($_.Actions.Arguments)" -match 'wsl' } | ForEach-Object { "WSL task $($_.TaskName)" }
 '--- in front'
 [F]::Now()
 $map = Start-Process charmap.exe -PassThru; Start-Sleep 4

@@ -15,17 +15,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        keeper: [strict, alone]
+        keeper: [two]
         os: [windows-2025]
-        n: [1, 2, 3]
-        include: [{ keeper: strict, os: windows-2022, n: 1 }, { keeper: alone, os: windows-2022, n: 1 }]
+        n: [1, 2, 3, 4, 5, 6, 7]
+        include: [{ keeper: two, os: windows-2022, n: 1 }]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
         with: { global-json-file: windows/global.json }
       - shell: pwsh
         run: |
-          if ('${{ matrix.keeper }}' -eq 'alone') { $env:LOOK_ALONE = '1' }
           cd windows
           dotnet build tests/DayDesk.Agent.Tests
           foreach ($i in 1..3) {

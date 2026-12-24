@@ -113,42 +113,6 @@ public sealed class SpoolCopiesTests
         Assert.Equal(Xps(3000), Find("page.pdf", 3000));
     }
 
-    /// <summary>While a job comes in, Windows gives any number for its size, and a job that is printed at once may never get the right one.</summary>
-    [Theory]
-    [InlineData(64_692)]
-    [InlineData(65_536)]
-    [InlineData(0)]
-    public void The_only_job_of_its_name_gets_the_file_that_was_cut_to_its_length_whatever_size_Windows_said(long said)
-    {
-        See(One, [.. Named("Receipt 1", 500), .. Enumerable.Repeat((byte)9, 65_036)]);
-        See(One, Named("Receipt 1", 500));
-        See(One, []);
-        See(One, Named("Receipt 2", 500));
-        Assert.Null(Find("Receipt 1", said));
-        Assert.Equal(Named("Receipt 1", 500), Find("Receipt 1", said, isOnlyOne: true));
-        Assert.Null(Find("Receipt 1", said, isOnlyOne: true));
-    }
-
-    /// <summary>Its own file may never have been copied: it was too long, or there was no room for it.</summary>
-    [Theory]
-    [InlineData(65_537)]
-    [InlineData(155_000_000)]
-    public void A_job_that_is_longer_than_the_room_for_that_file_is_another_one(long said)
-    {
-        See(One, Named("Report", 500));
-        Assert.Null(Find("Report", said, isOnlyOne: true));
-        Assert.Equal(Named("Report", 500), Find("Report", 500));
-    }
-
-    [Theory]
-    [InlineData(200_000)]
-    [InlineData(0)]
-    public void One_that_may_only_be_the_beginning_is_not_given(long said)
-    {
-        See(One, [.. Named("Report", 65_000), .. Enumerable.Repeat((byte)9, 536)]);
-        Assert.Null(Find("Report", said, isOnlyOne: true));
-    }
-
     /// <summary>Windows writes the names first. The size that it tells then can be the room or less, so it proves nothing.</summary>
     [Theory]
     [InlineData(64_692)]
@@ -157,23 +121,9 @@ public sealed class SpoolCopiesTests
     {
         byte[] begun = [.. Named("Receipt 1", 500)[..60], .. Enumerable.Repeat((byte)8, 65_476)];
         See(One, begun);
-        Assert.Null(Find("Receipt 1", said, isOnlyOne: true));
-        See(One, Named("Receipt 1", 500)[..60]);
-        Assert.Null(Find("Receipt 1", said, isOnlyOne: true));
+        Assert.Null(Find("Receipt 1", said));
         See(One, Named("Receipt 1", 500));
-        Assert.Equal(Named("Receipt 1", 500), Find("Receipt 1", said, isOnlyOne: true));
-    }
-
-    [Fact]
-    public void With_a_wrong_size_nothing_is_given_when_two_files_have_the_name()
-    {
-        See(One, Named("Receipt", 500, 1));
-        See(Two, Named("Receipt", 600, 2));
-        Assert.Null(Find("Receipt", 64_692, isOnlyOne: true));
-
-        // Once the other one has its own, only one is left.
-        Assert.Equal(Named("Receipt", 600, 2), Find("Receipt", 600));
-        Assert.Equal(Named("Receipt", 500, 1), Find("Receipt", 64_692, isOnlyOne: true));
+        Assert.Equal(Named("Receipt 1", 500), Find("Receipt 1", 500));
     }
 
     /// <summary>A job of Private time may only have an empty file when Private time ends.</summary>
@@ -335,8 +285,8 @@ public sealed class SpoolCopiesTests
         }
     }
 
-    private byte[]? Find(string? document, long size, TimeSpan before = default, bool isOnlyOne = false) =>
-        _copies.Find(new SpoolWish(Guid.NewGuid(), document, size, before), isOnlyOne);
+    private byte[]? Find(string? document, long size, TimeSpan before = default) =>
+        _copies.Find(new SpoolWish(Guid.NewGuid(), document, size, before));
 
     /// <summary>A file of pictures: a kind, the size of the beginning, where the names are, and then one page that fills it.</summary>
     private static byte[] Named(string document, int length, byte fill = 7)
