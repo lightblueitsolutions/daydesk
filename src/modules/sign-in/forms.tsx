@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Button, ButtonLink } from "@/ui/button";
 import { FormProblem, PageForm, PasswordField, SendButton, TextField } from "@/ui/form";
 import {
@@ -12,6 +12,7 @@ import {
   signOut,
   type CodeAnswer,
 } from "./actions";
+import { openCaptcha } from "./captcha";
 import { CardFoot, CardHead } from "./card";
 import type { Invitation } from "./data";
 import { UsernameField } from "./username-field";
@@ -50,11 +51,40 @@ const NewPassword = ({ label = "New password", name = "password" }: { label?: st
 export const Kept = ({ name, value }: { name: string; value?: string }) =>
   value ? <input type="hidden" name={name} value={value} /> : null;
 
-export function SignInForm({ next, note }: { next: string; note?: string }) {
+/** Cloudflare's box, the token it gives, and when the form asks for one. */
+function useCaptcha(siteKey: string | undefined) {
+  const box = useRef<HTMLDivElement>(null);
+  const token = useRef<HTMLInputElement>(null);
+  const captcha = useRef<ReturnType<typeof openCaptcha>>(undefined);
+  useEffect(() => {
+    if (!siteKey) return;
+    const opened = openCaptcha(box.current!, siteKey);
+    captcha.current = opened;
+    return opened.close;
+  }, [siteKey]);
+  const before = siteKey
+    ? {
+        ready: async (form: HTMLFormElement) => {
+          const typed = new FormData(form);
+          // The server says what is missing without asking Cloudflare.
+          if (!typed.get("name") || !typed.get("password")) return true;
+          const given = await captcha.current!.take();
+          if (given === undefined) return false;
+          token.current!.value = given;
+          return true;
+        },
+        answered: () => captcha.current?.renew(),
+      }
+    : undefined;
+  return { box, token, before };
+}
+
+export function SignInForm({ next, note, siteKey }: { next: string; note?: string; siteKey?: string }) {
+  const { box, token, before } = useCaptcha(siteKey);
   return (
     <>
       <CardHead title="Sign in to DayDesk" />
-      <PageForm action={signIn} first={{}} className={stack}>
+      <PageForm action={signIn} before={before} first={{}} className={stack}>
         {(answer) => (
           <>
             {note && !answer.problem && !answer.fields && (
@@ -65,7 +95,11 @@ export function SignInForm({ next, note }: { next: string; note?: string }) {
             <Kept name="next" value={next} />
             <NameField />
             <PasswordField name="password" label="Password" autoComplete="current-password" />
-            <FormProblem>{answer.problem}</FormProblem>
+            <div>
+              <div ref={box} />
+              {siteKey && <input type="hidden" name="captcha" ref={token} />}
+              <FormProblem>{answer.problem}</FormProblem>
+            </div>
             <SendButton look="main">Sign in</SendButton>
             <div className="row">
               <ButtonLink look="quiet" small href="/forgot-password">
