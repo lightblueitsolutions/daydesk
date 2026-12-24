@@ -22,7 +22,7 @@
         "record": true,
         "idleAfterMinutes": 5,
         "company": "Entrance Test",
-        "noticeVersion": 1,
+        "noticeVersion": 2,
         "clipboard": false,
         "privateMinutes": 60,
         "wholePcSignals": true,

@@ -60,7 +60,6 @@ for (const theme of ["light", "dark"] as const) {
       });
 
     for (const [address, scene, on] of [
-      ["mon-network", "network", false],
       ["mon-location", "snapshots", true],
       ["mon-location", "snapshots-off", false],
       ["mon-signins", "sign-ins", false],
@@ -80,6 +79,15 @@ for (const theme of ["light", "dark"] as const) {
         await expectSamePicture(page, prototype, whole);
         await expectSameWords(page, prototype, "main.content :is(h1, h2, .page-head p, th, td, .empty)");
       });
+
+    // the owner's wish of 24 December made this page fuller than the prototype's, so only its frame is still the same.
+    test("mon-network: the page around the connections", async ({ page, browser }) => {
+      const prototype = await openPrototype(browser, "mon-network", { theme, viewport: tall });
+      await openScene(page, "network", theme, tall);
+      await expectEasyToUse(page, "Network");
+      await expectSamePicture(page, prototype, { sidebar: ".tree", "top bar": "header.topbar" });
+      await expectSameWords(page, prototype, "main.content :is(h1, .page-head p)");
+    });
 
     for (const [address, scene, state, words] of [
       ["mon-ocr", "screen-text", "empty", ".empty"],
@@ -119,6 +127,7 @@ test("on a phone nothing is cut off, and everything can be pressed", async ({ pa
     "devices-error",
     "network",
     "network-odd",
+    "network-one-pc",
     "network-empty",
     "snapshots",
     "snapshots-off-again",
@@ -157,9 +166,45 @@ test("what the prototype doesn't show: logs that go on after a switch was turned
   await openScene(page, "devices-clipboard-locked", "light", desktop);
   await expect(page.getByText("Your role doesn't have this right")).toBeVisible();
   await expect(page.getByRole("tab", { name: "Clipboard" })).toHaveText("Clipboard");
-  await openScene(page, "network-odd", "light", desktop);
-  await expect(page.getByRole("row", { name: /DEX-WH/ })).toContainText("19 Dec 09:02");
-  await expect(page.getByRole("row", { name: /Internet drop/ })).toContainText("2h 15m");
   await openScene(page, "sign-ins-odd", "light", desktop);
   await expect(page.getByRole("row", { name: /PC-022/ })).toContainText("Unknown account");
+});
+
+test("each connection says which PC, where, whose, and from when to when with its length", async ({ page }) => {
+  await openScene(page, "network", "light", tall);
+  const rows = page.getByRole("main").getByRole("row");
+  await expect(rows.first()).toHaveText(/PC\s*Type of PC\s*Location\s*Connection\s*Used by\s*Start\s*End\s*Duration/);
+  const open = rows.filter({ hasText: "PC-002" }).first();
+  for (const words of ["DEX-HO-SAL-01", "Laptop", "Lenovo ThinkPad E14 Gen 5", "Head Office", "Sales", "Rahul Varma"])
+    await expect(open).toContainText(words);
+  await expect(open).toContainText(/22 Dec 2026\s*09:02\s*Connected now\s*2h 38m\s*so far/);
+  await expect(rows.filter({ hasText: "PC-012" }).last()).toContainText(
+    /Internet drop.*19 Dec 2026\s*08:02\s*19 Dec 2026\s*09:05\s*1h 03m/,
+  );
+  for (const [name, value] of [
+    ["Connected now", "13"],
+    ["Internet drops today", "13"],
+    ["Without internet today", "28m 10s"],
+    ["Networks used today", "2"],
+  ] as const)
+    await expect(page.locator(".kpi", { hasText: name })).toContainText(value);
+  // The whole table is in sight on a small laptop.
+  const { scrollWidth, clientWidth } = await page.locator("main .scroll").evaluate((of) => ({
+    scrollWidth: of.scrollWidth,
+    clientWidth: of.clientWidth,
+  }));
+  expect(scrollWidth).toBe(clientWidth);
+});
+
+test("a connection whose end nobody knows says so, and one PC can be looked at alone", async ({ page }) => {
+  await openScene(page, "network-odd", "light", desktop);
+  await expectEasyToUse(page, "Network, odd");
+  const row = (words: RegExp) => page.getByRole("row", { name: words });
+  await expect(row(/The PC didn't report it/)).toContainText(/22 Dec 2026\s*09:02\s*Not known/);
+  await expect(row(/405h 28m/)).toContainText(/02 Dec 2026\s*09:02\s*19 Dec 2026\s*06:30/);
+  await expect(row(/Internet drop/)).toContainText("2h 15m");
+  await expect(page.getByText("Connections · 10,000+ entries")).toBeVisible();
+  await openScene(page, "network-one-pc", "light", desktop);
+  await expect(page.getByRole("link", { name: "Only PC-012" })).toHaveAttribute("href", /^\/mon-network(?!.*pc=)/);
+  await expect(page.getByText("No connections match this filter.")).toBeVisible();
 });

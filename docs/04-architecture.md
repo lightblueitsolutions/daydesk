@@ -189,7 +189,8 @@ The organisation, PC and person on each row are filled in **by the server** from
 | `pc_accounts` | Windows accounts tied to people on Multi-user PCs, and the chosen work accounts on employee-owned PCs |
 | `pc_assignments` | Who had the PC and from when to when, so past data stays with the right person |
 | `enrolment_codes`, `device_keys` | Fingerprints, issued, cancelled, last used |
-| `pc_hardware` | Processor, memory, disks, displays, and when they changed |
+| `pc_hardware` | The kind of PC, its UUID, processor, memory, disks, displays, and when they changed |
+| `app.machines` | The permanent device ID of each PC and fingerprints of its parts, so that it is known again after a new install |
 | `uninstall_requests` | Attempts, approver, result |
 
 ### 4.4 Captured data
@@ -622,7 +623,7 @@ Each one: checks the permission, checks the customer and scope, validates, saves
 | People | `user_create`, `user_update`, `user_deactivate`, `user_reactivate`, `user_set_scope`, `user_set_mode`, `user_set_check`, `role_save`, `role_duplicate`, `team_save`, `invite_send`, `two_factor_reset`, `import_preview`, `import_commit` |
 | Sign-in | `password_reset_request`, `password_reset_finish`, `password_change`, `two_factor_start`, `two_factor_finish`, `backup_codes_create`, `sessions_end_mine`, `sessions_end_others` (Super Admin only), `auto_sign_out_save` (Super Admin only) |
 | Places | `location_save`, `location_deactivate`, `area_save`, `area_deactivate` |
-| PCs | `pc_assign`, `pc_account_match`, `pc_key_cancel`, `enrolment_code_renew`, `uninstall_request`, `uninstall_approve` |
+| PCs | `pc_assign`, `pc_account_match`, `pc_is_same`, `pc_key_cancel`, `enrolment_code_renew`, `uninstall_request`, `uninstall_approve` |
 | Settings | `rule_save`, `rule_toggle`, `rule_delete`, `alert_rule_save`, `capture_save`, `profile_save`, `shift_save`, `shift_remove`, `break_save`, `target_save`, `approver_save`, `notification_save` |
 | Media | `media_link` (check, then link), `screenshot_blur`, `live_start`, `live_extend`, `live_end`, `capture_now`, `record_start`, `record_stop` |
 | Messages | `template_message_save`, `template_message_reset`, `channel_switch`, `push_allow`, `push_remove` |

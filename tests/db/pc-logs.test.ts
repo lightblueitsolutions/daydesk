@@ -66,7 +66,11 @@ const devices = async (query: Query, by: Person, show: string, page = 1) =>
   without(await asked<Devices>(query, by, "public.devices_log($1, $2)", [show, page]));
 const places = async (query: Query, by: Person) =>
   without(await asked<Log & { on: boolean }>(query, by, "public.location_log()"));
-const network = (query: Query, by: Person) => asked<Log>(query, by, "public.network_log()");
+const now = (days = 0) => new Date(Date.now() + 5.5 * 3_600_000 - days * 86_400_000).toISOString().slice(0, 10);
+type Today = Record<"cable" | "wifi" | "drops" | "drop_pcs" | "drop_seconds" | "networks", number>;
+/** The connections of today, unless something else is asked for. */
+const network = (query: Query, by: Person, show = "all", from: string | null = now(), to = from, pc?: string) =>
+  asked<Log & { today: Today }>(query, by, "public.network_log(1, $1, $2, $3, $4)", [show, from, to, pc ?? null]);
 const signIns = async (query: Query, by: Person) => {
   const log = await asked<Log>(query, by, "public.sign_in_log()");
   return log.rows!.filter(({ account: name }) => name !== old);
@@ -652,8 +656,8 @@ describe("the network", () => {
       expect(await send(query, "employee", { network: [cable, drop, before] })).toEqual(kept);
       const rows = async () => (await network(query, a.people.admin)).rows!;
       expect(await rows()).toMatchObject([
-        { pc: "PC-001", kind: "cable", name: "DEX-OFFICE", to: null },
-        { pc: "PC-001", kind: "drop", name: null, to: expect.any(String) },
+        { pc: "PC-001", kind: "cable", name: "DEX-OFFICE", to: null, state: "on" },
+        { pc: "PC-001", kind: "drop", name: null, to: expect.any(String), state: "ended" },
       ]);
       await send(query, "employee", { network: [{ ...cable, to: today(5) }] });
       await send(query, "employee", { network: [{ ...cable, to: today(1) }] });
@@ -666,8 +670,15 @@ describe("the network", () => {
       const lost = connected("09:00:00", null, { from: ago(300) });
       const cable = connected("09:00:00", null, { kind: "cable", name: "DESK", from: ago(200) });
       await send(query, "employee", { network: [lost, cable, connected("09:00:00", null, { from: ago(10) })] });
-      const shown = (await network(query, a.people.admin)).rows!.map(({ kind }) => kind);
-      expect(shown).toEqual(["wifi", "cable"]);
+      const shown = (await network(query, a.people.admin)).rows!;
+      expect(shown.map(({ kind, state, until }) => [kind, state, until !== null])).toEqual([
+        ["wifi", "on", true],
+        ["cable", "on", true],
+        // It isn't on, and nobody knows since when. So no time is given for it.
+        ["wifi", "lost", false],
+      ]);
+      const on = await network(query, a.people.admin, "now", null);
+      expect([on.found, on.rows!.map(({ kind }) => kind)]).toEqual([2, ["wifi", "cable"]]);
     });
   });
 
@@ -691,6 +702,89 @@ describe("the network", () => {
       expect((await network(query, a.people.admin)).rows).toHaveLength(1);
       await query("update public.pcs set last_seen_at = now() - interval '2 days' where id = $1", [a.pcs.employee]);
       expect((await network(query, a.people.admin)).rows).toEqual([]);
+      // It counts until the PC was last heard from.
+      const [row] = (await network(query, a.people.admin, "all", null, null, "PC-001")).rows!;
+      const { last_seen_at } = (
+        await query<{ last_seen_at: Date }>("select last_seen_at from public.pcs where id = $1", [a.pcs.employee])
+      )[0]!;
+      expect(row).toMatchObject({ state: "offline", to: null });
+      expect(Date.parse(row!.until as string)).toBe(Math.max(last_seen_at.getTime(), Date.parse(row!.at as string)));
+    });
+  });
+
+  it("says which PC it was, what kind, where it stands and who had it", async () => {
+    await withPcs(async (query, a) => {
+      await query("delete from public.pc_hardware where pc_id = $1", [a.pcs.employee]);
+      await query(
+        "insert into public.pc_hardware (entity_id, pc_id, windows, form, make, model) values ($1, $2, 'Windows 11 Pro', 'laptop', 'Lenovo', 'ThinkPad E14')",
+        [a.id, a.pcs.employee],
+      );
+      await send(query, "employee", { network: [connected()] });
+      await send(query, "stores", { network: [connected("09:05:00", null, {}, "counter")] });
+      expect((await network(query, a.people.admin, "now")).rows).toMatchObject([
+        { pc: "PC-002", pc_name: "TEST-02", use: "shared", person: null, area: "Stores" },
+        {
+          ...{ pc: "PC-001", pc_name: "TEST-01", use: "personal", ownership: "company", person: "employee Test" },
+          ...{ form: "laptop", make: "Lenovo", model: "ThinkPad E14", location: "Head", area: "Stores" },
+        },
+      ]);
+    });
+  });
+
+  it("shows all that is kept, or a period, one kind or one PC", async () => {
+    await withPcs(async (query, a) => {
+      await query("delete from public.network_events where entity_id = $1", [a.id]);
+      await send(query, "employee", {
+        network: [
+          connected("08:00:00", "09:00:00"),
+          connected("09:00:00", "09:10:00", { kind: "drop", name: null }),
+          connected("09:10:00", null, { kind: "cable", name: "DESK" }),
+        ],
+      });
+      await send(query, "stores", { network: [connected("10:00:00", "11:00:00", {}, "counter")] });
+      const kinds = async (...asking: [show?: string, from?: string | null, to?: string | null, pc?: string]) => {
+        const { found, rows } = await network(query, a.people.admin, ...asking);
+        expect(found).toBe(rows!.length);
+        return rows!.map(({ pc, kind }) => `${String(pc).slice(-1)} ${kind}`);
+      };
+      expect(await kinds("all", null)).toEqual(["2 wifi", "1 cable", "1 drop", "1 wifi"]);
+      expect(await kinds("all", now(1))).toEqual(["2 wifi", "1 cable", "1 drop", "1 wifi"]);
+      // Of yesterday's, one still goes on.
+      expect(await kinds("all", now())).toEqual(["1 cable"]);
+      expect(await kinds("all", now(9), now(2))).toEqual([]);
+      expect(await kinds("wifi", null)).toEqual(["2 wifi", "1 wifi"]);
+      expect(await kinds("drop", now(1))).toEqual(["1 drop"]);
+      expect(await kinds("all", null, null, "PC-002")).toEqual(["2 wifi"]);
+      expect(await kinds("all", null, null, "PC-404")).toEqual([]);
+      expect(await refused(query, a.people.admin, "public.network_log(1, 'x')")).toContain("invalid");
+    });
+  });
+
+  it("counts today's: which PCs are on, over what, and how long the internet was gone", async () => {
+    await withPcs(async (query, a) => {
+      await query("delete from public.network_events where entity_id = $1", [a.id]);
+      const { admin } = a.people;
+      const nothing = { cable: 0, wifi: 0, drops: 0, drop_pcs: 0, drop_seconds: 0, networks: 0 };
+      expect((await network(query, admin)).today).toEqual(nothing);
+      const soFar = ((Date.now() + 5.5 * 3_600_000) % 86_400_000) / 60_000;
+      const share = Math.min(1, soFar / 41);
+      const today = (minutesAgo: number) => ago(minutesAgo * share);
+      await send(query, "employee", {
+        network: [
+          connected("09:00:00", null, { kind: "cable", name: "DESK" }),
+          connected("09:00:00", null),
+          connected("09:00:00", null, { kind: "drop", name: null, from: today(40), to: today(38) }),
+          connected("09:00:00", null, { kind: "drop", name: null, from: today(20), to: today(17) }),
+          // Yesterday's doesn't count.
+          connected("09:00:00", "09:30:00", { kind: "drop", name: null }),
+        ],
+      });
+      await send(query, "stores", { network: [connected("10:00:00", null, {}, "counter")] });
+      const { today: figures } = await network(query, admin, "wifi", null);
+      expect(figures).toMatchObject({ cable: 1, wifi: 1, drops: 2, drop_pcs: 1, networks: 2 });
+      expect(Math.abs(figures.drop_seconds - 300 * share)).toBeLessThanOrEqual(1);
+      await query("update public.pcs set last_seen_at = now() - interval '5 minutes' where id = $1", [a.pcs.employee]);
+      expect((await network(query, admin)).today).toMatchObject({ cable: 0, wifi: 1, drops: 2 });
     });
   });
 });
@@ -711,7 +805,10 @@ describe("the page of one PC", () => {
       const logs = await asked<{ network: Row[]; recent: Row[] }>(query, a.people.admin, "public.pc_logs($1)", [
         "PC-001",
       ]);
-      expect(logs.network[0]).toMatchObject({ kind: "wifi", name: "DEX-OFFICE" });
+      expect(logs.network[0]).toMatchObject({
+        ...{ kind: "wifi", name: "DEX-OFFICE", person: "employee Test", state: "ended" },
+        until: logs.network[0]!.to,
+      });
       expect(logs.recent.slice(0, 4)).toMatchObject([
         { kind: "usb", device: "SanDisk Ultra 64 GB", event: "plugged_in" },
         { kind: "print", document: null },
@@ -773,7 +870,7 @@ describe("the company's two switches", () => {
 });
 
 describe("who sees the logs", () => {
-  const pages = ["devices_log('usb')", "location_log()", "network_log()", "sign_in_log()"];
+  const pages = ["devices_log('usb')", "location_log()", "network_log()", "network_log(1, 'now')", "sign_in_log()"];
 
   it("nobody without the right to monitoring", async () => {
     await withPcs(async (query, a) => {
@@ -864,15 +961,21 @@ it("a busy company's logs open quickly, 50 at a time", async () => {
     await query("update public.pcs set last_seen_at = now() where id = $1", [a.pcs.employee]);
     // A running database does this by itself when a table has grown.
     await query("analyze public.usb_events, public.failed_signins, public.network_events, public.pcs");
-    for (const page of ["devices_log('usb', 2)", "sign_in_log(2)", "network_log(1)", "location_log(1)"]) {
+    const pages = ["devices_log('usb', 2)", "sign_in_log(2)", "network_log(1)", "location_log(1)"];
+    const periods = [`'${now(1)}', '${now()}'`, `'${now(60)}', '${now(50)}'`];
+    for (const show of ["all", "wifi", "cable"])
+      pages.push(...periods.map((days) => `network_log(1, '${show}', ${days})`));
+    pages.push("network_log(2, 'now')", "network_log(1, 'all', null, null, 'PC-001')");
+    for (const page of pages) {
       const start = performance.now();
       const log = await asked<Log>(query, a.people.admin, `public.${page}`);
       expect(performance.now() - start, page).toBeLessThan(600);
-      if (!page.startsWith("location")) expect(log.rows!.length, page).toBe(50);
+      if (!page.startsWith("location") && !/cable.*-.*-/.test(page)) expect(log.rows!.length, page).toBe(50);
       if (page.startsWith("devices"))
         expect([log.found, log.more, log.rows![0]!.device]).toEqual([1000, true, "Stick 51"]);
       // Every PC of a big company stands in it, not only the first ones.
-      if (page.startsWith("network")) expect(log.found).toBeGreaterThan(2000);
+      if (page === "network_log(1)") expect(log.found).toBeGreaterThan(2000);
+      if (page.includes("'now'")) expect(log.found).toBe(2000);
     }
     // Someone who sees few people gets theirs from under everyone else's.
     await query("update public.usb_events set person_id = $2 where pc_id = $1 and device = 'Stick 39999'", [

@@ -7,8 +7,9 @@ import { Segments } from "@/ui/chips";
 import { FormPopup, TextField } from "@/ui/form";
 import { addressOf, daysTyped, periodOf, periods, periodWords, type Period } from "./period";
 
-/** Opens the same page for another period. */
-export function PeriodPicker({ period, today }: { period: Period; today: string }) {
+/** Opens the same page for another period, or the address that a page makes for it. */
+export function PeriodPicker(props: { period: Period; today: string; address?: (period: Period) => string }) {
+  const { period, today, address } = props;
   const router = useRouter();
   const path = usePathname();
   const [shown, show] = useOptimistic(period);
@@ -17,7 +18,7 @@ export function PeriodPicker({ period, today }: { period: Period; today: string 
   const open = (next: Period) =>
     start(() => {
       show(next);
-      router.push(`${path}?${addressOf(next)}`);
+      router.push(address?.(next) ?? `${path}?${addressOf(next)}`);
     });
   return (
     <>

@@ -263,7 +263,8 @@ test("an Admin sets a new PC up for a person, and then for several", async ({ pa
   await setUp.getByLabel("PC use").selectOption("Multi-user");
   await setUp.getByRole("button", { name: "Save" }).click();
   await expect(setUp).toBeHidden();
-  const account = page.getByRole("row", { name: /karthik/ });
+  const panel = (title: string) => page.locator(".card", { has: page.getByRole("heading", { name: title }) });
+  const account = panel("Windows accounts").getByRole("row", { name: /karthik/ });
   await expect(account).toContainText("Not matched");
   await expect(account).toContainText("In use");
   await account.getByRole("button", { name: "Match karthik" }).click();
@@ -274,6 +275,9 @@ test("an Admin sets a new PC up for a person, and then for several", async ({ pa
   await match.getByRole("button", { name: "Save" }).click();
   await expect(page.locator(".toast.on")).toHaveText("karthik matched");
   await expect(account).toContainText("Karthik Test");
+  await expect(panel("Who used this PC").getByRole("row", { name: /Karthik Test Windows account/ })).toContainText(
+    "Until now",
+  );
   await page.getByRole("button", { name: "Edit set-up" }).click();
   await setUp.getByLabel("PC use").selectOption("Shared");
   await expect(setUp.getByText("Its Windows accounts will no longer be matched to people.")).toBeVisible();
