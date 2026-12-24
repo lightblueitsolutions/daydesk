@@ -109,7 +109,9 @@ describe("a device's number in an address", () => {
   it("is taken in any case, and anything else is no device", () => {
     expect(deviceNumber("DEV-001")).toBe("DEV-001");
     expect(deviceNumber("pc-1000")).toBe("DEV-1000");
-    for (const other of ["DEV-1", "PC-", "%", "DEV-001%", "DEV-001/x", "PC-" + "1".repeat(3000)])
+    // A company's own, once it can choose one.
+    for (const number of ["front-1", "DEV-002-OLD", "7b"]) expect(deviceNumber(number)).toBe(number.toUpperCase());
+    for (const other of ["", "12345678", "PC-", "%", "DEV-001%", "DEV-001/x", "PC-" + "1".repeat(3000)])
       expect(deviceNumber(other)).toBeUndefined();
   });
 });

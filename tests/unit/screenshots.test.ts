@@ -64,7 +64,7 @@ describe("the words on Screenshots", () => {
 
 it("an address names a person or a device, a day and an hour, and nothing else counts", () => {
   expect(shotsAddress("DEV-002", "2026-12-21", 9)).toBe("/mon-shots?who=DEV-002&day=2026-12-21&hour=9");
-  expect(["40128301", "DEV-002", "DEV-1", "0", "' or 1", ["DEV-002"], undefined].map(whoFrom)).toEqual([
+  expect(["40128301", "DEV-002", "DEV-1/", "0", "' or 1", ["DEV-002"], undefined].map(whoFrom)).toEqual([
     "40128301",
     "DEV-002",
     null,
