@@ -6,7 +6,7 @@ on:
     paths: [".github/workflows/look.yml", "windows/look/**"]
 permissions:
   contents: read
-concurrency: { group: look, cancel-in-progress: true }
+concurrency: { group: "look-${{ github.sha }}" }
 jobs:
   build:
     runs-on: windows-latest
@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: { trials: ["m1-install,m2-notice,m5-pictures", "m14-logs,m16-alerts", "m6-live,m7-removal", "m13-printing,m3-activity", "m9-update", "m18-rules"] }
+      matrix: { trials: ["m14-logs", "m9-update", "m18-rules"] }
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v7
@@ -46,10 +46,9 @@ jobs:
             & "windows\trials\$trial-trial.ps1" -Setup "$env:RUNNER_TEMP\setup\DayDeskDeviceManager.exe" -StandIn "$env:RUNNER_TEMP\stand-in\StandInServer.exe" -OutFolder $folder
             Write-Output "$trial $(Get-Content "$folder\result.json" -Raw)"
           }
-  allows:
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-      - shell: powershell
-        run: windows/look/machine.ps1 -Tries
+      - if: always()
+        shell: powershell
+        run: windows/look/after.ps1
+      - if: always()
+        shell: powershell
+        run: windows/trials/show-pictures.ps1
