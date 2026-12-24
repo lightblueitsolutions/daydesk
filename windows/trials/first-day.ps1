@@ -25,7 +25,16 @@ $done = Wait-For {
     Start-Sleep -Seconds 2
     return $false
 } 90
+if ($null -eq $done) { Save-Screen 'first-day.png'; throw 'Windows still asks its first questions.' }
+# Then it opens the Start menu by itself, over everything else. While that is open the taskbar isn't in Windows' list.
+$bar = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Shell_TrayWnd')
 Start-Sleep -Seconds 5
+$closed = Wait-For {
+    if ([System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $bar)) { return $true }
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+    Start-Sleep -Seconds 2
+    return $false
+} 40
 Save-Screen 'first-day.png'
-if ($null -eq $done) { throw 'Windows still asks its first questions.' }
+if ($null -eq $closed) { throw 'The Start menu did not close.' }
 Write-Host "Ready after $done seconds."

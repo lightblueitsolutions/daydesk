@@ -26,19 +26,24 @@ jobs:
         with: { name: built, path: "${{ runner.temp }}/out", retention-days: 1 }
   eleven:
     needs: build
-    runs-on: windows-11-arm
+    runs-on: ${{ matrix.trials == 'orphan-server' && 'windows-latest' || 'windows-11-arm' }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      matrix: { trials: ["m14-logs", "m9-update", "m18-rules"] }
+      matrix: { trials: ["m14-logs", "m18-rules", "orphan", "orphan-server"] }
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v7
         with: { name: built, path: "${{ runner.temp }}" }
       - name: First questions of Windows
+        if: matrix.trials != 'orphan-server'
         shell: powershell
         run: windows/trials/first-day.ps1 -OutFolder "$env:RUNNER_TEMP\trial\first-day"
+      - if: startsWith(matrix.trials, 'orphan')
+        shell: powershell
+        run: windows/look/orphan.ps1
       - name: Trials
+        if: ${{ !startsWith(matrix.trials, 'orphan') }}
         shell: powershell
         run: |
           foreach ($trial in '${{ matrix.trials }}' -split ',') {
