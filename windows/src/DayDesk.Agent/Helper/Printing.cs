@@ -299,11 +299,12 @@ internal sealed class Printing : IDisposable
             var count = Math.Max(job.Pages, pages?.Count ?? 0);
             Tell(new HelperReport(Print: new PrintNews(
                 job.Id, Stopwatch.GetElapsedTime(job.Since), job.Document, job.Printer, count, job.Copies, job.IsColour, job.App, first.Length > 0)));
-            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
             for (var page = 0; first.Length > 0 && page < Math.Min(pages!.Count, PrintDesk.MostPages) && !_isOver; page++)
             {
                 try
                 {
+                    // The first is told at once. For the others the person's own work goes first.
+                    Thread.CurrentThread.Priority = page == 0 ? ThreadPriority.AboveNormal : ThreadPriority.BelowNormal;
                     Tell(new HelperReport(Page: new PrintedPage(job.Id, page + 1, page == 0 ? first : pages.Draw(page))));
                 }
                 catch (Exception)
