@@ -101,6 +101,12 @@ for (const plan of ["monitoring", "work"] as const) {
         page.getByRole("link", { name: gone === "work" ? "Work" : "Monitor", exact: true }),
         who,
       ).toHaveCount(0);
+      // An employee without Work has nothing to search, so no box.
+      const hints = await page
+        .getByRole("searchbox", { name: "Search", exact: true })
+        .evaluateAll((all) => all.map((one) => (one as HTMLInputElement).placeholder));
+      expect(hints.length, `${who} has a search box`).toBe(plan === "monitoring" && who === "employee" ? 0 : 1);
+      expect(hints.join().match(words[gone]) ?? [], `${who}: what the search box offers`).toEqual([]);
     }
   });
 
