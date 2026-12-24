@@ -25,11 +25,18 @@ $pictures = @{ everyMinutes = 60; blur = $false }
 function Get-Part([string] $Role) { Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match "kit\.ps1.* -Role $Role " } | Select-Object -First 1 }
 function Get-Routes { @(Get-NetRoute -PolicyStore ActiveStore | Where-Object { $_.DestinationPrefix -in '0.0.0.0/0', '::/0' } | ForEach-Object { "$($_.DestinationPrefix) $($_.InterfaceIndex) $($_.NextHop) $($_.RouteMetric)" } | Sort-Object) -join '; ' }
 function Test-Site { try { $c = New-Object Net.Sockets.TcpClient; $c.BeginConnect('example.com', 443, $null, $null).AsyncWaitHandle.WaitOne(5000) -and $c.Connected } catch { $false } finally { $c.Close() } }
+# Behind Windows' small arrow a sign has no name until that is open. Only for when the tests aren't at work.
 function Get-Sign {
-    foreach ($kind in 'Shell_TrayWnd', 'NotifyIconOverflowWindow') {
-        $of = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, $kind)
-        $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $of)
-        if ($bar) { $bar.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -match '^DayDesk(: Private time is on)?$' } | ForEach-Object { $_.Current.Name } }
+    foreach ($try in 1, 2) {
+        $names = foreach ($kind in 'Shell_TrayWnd', 'NotifyIconOverflowWindow') {
+            $of = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, $kind)
+            $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $of)
+            if ($bar) { Get-WindowTexts $bar | Where-Object { $_ -match '^DayDesk(: Private time is on)?$' } }
+        }
+        if ($names) { return @($names)[0] }
+        $of = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Shell_TrayWnd')
+        Press-Button ([System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $of)) 'Notification Chevron'
+        Start-Sleep -Seconds 1
     }
 }
 # A folder of the last run would say that this one has got further than it has.
@@ -49,11 +56,11 @@ function Close-Kit {
     if ($window) { Wait-For { (Get-WindowTexts (Get-Window 'PC tests for DayDesk')) -contains 'Close' } 20 | Out-Null; Press-Button (Get-Window 'PC tests for DayDesk') 'Close' }
     $null -ne (Wait-For { $open.HasExited -and -not (Get-Part '\w+') } 60)
 }
-function Test-Left {
+function Test-Left([string] $Sign = 'DayDesk') {
     @(
         if ((Get-Routes) -ne $routes) { "routes: $(Get-Routes)" }
         if (-not (Wait-For { Test-Site } 30)) { 'no internet' }
-        if ((Get-Sign) -match 'Private') { 'Private time' }
+        if (($there = [string](Get-Sign)) -ne $Sign) { "sign: $there" }
         if (Test-Path "$folder\routes.xml") { 'routes.xml' }
         Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'notepad.exe', 'chrome.exe' -and $_.CommandLine -like '*DayDesk-PC-tests*' } | ForEach-Object { $_.Name }
     ) -join ', '
@@ -71,49 +78,15 @@ try {
     $routes = Get-Routes
     $facts.routes = $routes
 
-    # PROBE
-    $probe = {
-        foreach ($kind in 'Shell_TrayWnd', 'NotifyIconOverflowWindow') {
-            $of = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, $kind)
-            $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $of)
-            "$kind there=$($null -ne $bar)"
-            $h = [Probe]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, $kind, $null)
-            "$kind handle=$h"
-            if ($h -ne [IntPtr]::Zero) { [System.Windows.Automation.AutomationElement]::FromHandle($h).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { "  $($_.Current.ClassName) '$($_.Current.Name)' $($_.Current.ControlType.ProgrammaticName) off=$($_.Current.IsOffscreen) $($_.Current.BoundingRectangle)" } }
-            if ($h -ne [IntPtr]::Zero) { [System.Windows.Automation.AutomationElement]::FromHandle($h).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ClassName -eq 'ToolbarWindow32' } | ForEach-Object { "  bar '$($_.Current.Name)' handle $($_.Current.NativeWindowHandle) buttons $([Probe]::SendMessage([IntPtr]$_.Current.NativeWindowHandle, 0x418, [IntPtr]0, [IntPtr]0))" } }
-        }
-        foreach ($p in Get-Process DayDeskDeviceManager) { foreach ($w in [Probe]::WindowsOf($p.Id)) { foreach ($id in 0..3) { $rc = [Probe]::Rect($w, $id); if ($rc -notlike '-*') { "  icon of $($p.Id) window $w id $id : $rc" } } } }
-    }
-    Add-Type @'
-using System; using System.Collections.Generic; using System.Runtime.InteropServices;
-public static class Probe {
-    [StructLayout(LayoutKind.Sequential)] struct Id { public int Size; public IntPtr Window; public uint Number; public Guid Guid; }
-    [StructLayout(LayoutKind.Sequential)] struct Box { public int L, T, R, B; }
-    delegate bool Each(IntPtr w, IntPtr x);
-    [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref Id id, out Box box);
-    [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr x);
-    [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr w, out int p);
-    [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr w, int m, IntPtr a, IntPtr b);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string name);
-    public static List<IntPtr> WindowsOf(int process) { var all = new List<IntPtr>(); EnumWindows((w, x) => { int p; GetWindowThreadProcessId(w, out p); if (p == process) all.Add(w); return true; }, IntPtr.Zero); return all; }
-    public static string Rect(IntPtr w, int n) { var id = new Id { Window = w, Number = (uint)n }; id.Size = Marshal.SizeOf(typeof(Id)); Box b; int r = Shell_NotifyIconGetRect(ref id, out b); return r < 0 ? "-" + r : r + " " + b.L + "," + b.T + "," + b.R + "," + b.B; }
-}
-'@
-    $facts.probe = @(& $probe)
-    $bar = [System.Windows.Automation.AutomationElement]::FromHandle([Probe]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, 'Shell_TrayWnd', $null))
-    $bar.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -match 'Chevron|hidden icons' } | Select-Object -First 1 | ForEach-Object { $_.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
-    Start-Sleep -Seconds 1
-    Save-Screen 'overflow.png'
-    $facts.probeOpen = @(& $probe)
-    if ($facts.probe) { throw 'probe' }
-
     # Stop, while Private time is on.
     Start-Kit 'Reminder'
-    $facts.privateAfter = Wait-For { (Get-Sign) -match 'Private' } 90
-    Start-Sleep -Seconds 8
+    # Its own Notepad opens when Private time has begun.
+    $facts.privateAfter = Wait-For { Test-Path "$folder\private.txt" } 90
+    Start-Sleep -Seconds 5
     Save-Screen 'private.png'
     Press-Button (Get-Window 'PC tests for DayDesk') 'Stop'
     $facts.stoppedAfter = Wait-For { Test-Finished } 60
+    $facts.saidByStop = @(Get-Content $onDesktop -ErrorAction SilentlyContinue)
     $facts.leftByStop = Test-Left
     $checks['Stop ends Private time and closes what was opened'] = $null -ne $facts.privateAfter -and $null -ne $facts.stoppedAfter -and -not $facts.leftByStop
     $checks['and it says that it was stopped'] = (Get-Content $onDesktop -Raw) -match 'Stopped by hand'
@@ -129,6 +102,7 @@ public static class Probe {
         Stop-Process -Id $ends.ProcessId -Force
         $facts["backAfter$part"] = Wait-For { (Get-Routes) -eq $routes } 30
         Wait-For { Test-Finished } 180 | Out-Null
+        $facts["saidBy$part"] = @(Get-Content $onDesktop -ErrorAction SilentlyContinue)
         $facts["leftBy$part"] = Test-Left
         $checks["the internet comes back when $part is closed"] = $null -ne $off -and $gone -and $null -ne $facts["backAfter$part"] -and $facts["backAfter$part"] -lt 20 -and -not $facts["leftBy$part"]
         $checks["and every part ends after $part is closed"] = Close-Kit
@@ -147,7 +121,7 @@ public static class Probe {
     $facts.steps = @($steps | ForEach-Object { "$($_.from) $($_.to) $($_.step): $($_.result). $($_.said)" })
     $checks['all nine steps were done'] = $steps.Count -eq 9
     foreach ($step in $steps) { $checks["$($step.step): $($step.said)"] = $step.result -eq 'passed' }
-    $facts.leftAtTheEnd = Test-Left
+    $facts.leftAtTheEnd = Test-Left -Sign ''
     $checks['everything is as it was'] = -not $facts.leftAtTheEnd
     $facts.onDesktop = @(Get-Content $onDesktop)
     $checks['the results are on the Desktop'] = $facts.onDesktop.Count -ge 10

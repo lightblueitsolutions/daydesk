@@ -140,6 +140,28 @@ public static class Pc {
     [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);
     [DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint what);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+    [StructLayout(LayoutKind.Sequential)] struct Sign { public int Size; public IntPtr Window; public uint Number; public Guid Guid; }
+    [StructLayout(LayoutKind.Sequential)] struct Box { public int Left, Top, Right, Bottom; }
+    delegate bool Each(IntPtr window, IntPtr extra);
+    [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref Sign sign, out Box box);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr extra);
+    [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr window, out int process);
+    // Whether one of these programs has a sign near the clock, also behind the small arrow. It opens nothing.
+    public static bool HasSign(int[] processes) {
+        bool has = false;
+        EnumWindows((window, extra) => {
+            int process; GetWindowThreadProcessId(window, out process);
+            if (Array.IndexOf(processes, process) >= 0) {
+                for (uint number = 1; number <= 50 && !has; number++) {
+                    var sign = new Sign { Window = window, Number = number }; sign.Size = Marshal.SizeOf(typeof(Sign));
+                    Box box; has = Shell_NotifyIconGetRect(ref sign, out box) >= 0;
+                }
+            }
+            return !has;
+        }, IntPtr.Zero);
+        return has;
+    }
     static void Send(Input one) { SendInput(1, new[] { one }, Marshal.SizeOf(typeof(Input))); }
     public static void Press(int key) {
         Send(new Input { Kind = 1, B = new Body { K = new Key { Code = (ushort)key } } });
@@ -219,30 +241,30 @@ function Click-On($Thing) {
 }
 function Move-Away { [Pc]::SetCursorPos(620, 260) | Out-Null; [Pc]::Nudge(1, 0) }
 
-# The DayDesk sign near the clock. Windows keeps new signs behind its small arrow, and tells of them there too.
+# The DayDesk sign near the clock. Windows keeps new signs behind its small arrow, and tells their names only while that is open.
+function Test-Sign { [Pc]::HasSign(@(Get-Process DayDeskDeviceManager -ErrorAction SilentlyContinue | ForEach-Object Id)) }
+function Get-Bar([string] $Kind) { [Pc]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, $Kind, $null) }
+function Find-In([IntPtr] $Bar, [string] $Names) {
+    if (-not [Pc]::IsWindowVisible($Bar)) { return }
+    [System.Windows.Automation.AutomationElement]::FromHandle($Bar).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) |
+        Where-Object { $_.Current.Name -match $Names -and -not $_.Current.IsOffscreen } | Select-Object -First 1
+}
+function Switch-Arrow {
+    $arrow = Find-In (Get-Bar 'Shell_TrayWnd') '^(Notification Chevron|Show hidden icons|Hide)$'
+    if ($arrow) { Click-On $arrow; Start-Sleep -Milliseconds 700 }
+}
 function Find-Sign {
-    foreach ($kind in 'Shell_TrayWnd', 'NotifyIconOverflowWindow') {
-        $handle = [Pc]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, $kind, $null)
-        if ($handle -eq [IntPtr]::Zero) { continue }
-        $found = [System.Windows.Automation.AutomationElement]::FromHandle($handle).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) |
-            Where-Object { $_.Current.Name -match '^DayDesk(: Private time is on)?$' } | Select-Object -First 1
-        if ($found) { return $found }
+    $name = '^DayDesk(: Private time is on)?$'
+    foreach ($try in 1..4) {
+        foreach ($kind in 'Shell_TrayWnd', 'NotifyIconOverflowWindow') { if ($sign = Find-In (Get-Bar $kind) $name) { return $sign } }
+        if (-not (Test-Sign)) { return }
+        if (-not [Pc]::IsWindowVisible((Get-Bar 'NotifyIconOverflowWindow'))) { Switch-Arrow } else { Start-Sleep -Milliseconds 700 }
     }
 }
-function Test-Shown($Sign) { $Sign -and -not $Sign.Current.IsOffscreen -and $Sign.Current.BoundingRectangle.Width -gt 0 }
 function Open-Private {
     foreach ($try in 1..3) {
         $sign = Find-Sign
-        if (-not $sign) { throw 'There is no DayDesk sign near the clock.' }
-        if (-not (Test-Shown $sign)) {
-            $bar = [System.Windows.Automation.AutomationElement]::FromHandle([Pc]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, 'Shell_TrayWnd', $null))
-            $arrow = $bar.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) |
-                Where-Object { $_.Current.Name -match 'Notification Chevron|Show hidden icons' } | Select-Object -First 1
-            if ($arrow) { Click-On $arrow }
-            Start-Sleep -Seconds 1
-            $sign = Find-Sign
-        }
-        if (Test-Shown $sign) {
+        if ($sign) {
             Click-On $sign
             if (Wait-For { Get-Window 'DayDesk' } 6) {
                 Start-Sleep -Milliseconds 400
@@ -254,7 +276,16 @@ function Open-Private {
     }
     throw 'The menu of the DayDesk sign did not open.'
 }
-function Test-Private { $sign = Find-Sign; $sign -and $sign.Current.Name -like '*Private time is on' }
+function Test-Private {
+    $sign = Find-Sign
+    if (-not $sign) {
+        if (Test-Sign) { throw 'The name of the DayDesk sign could not be read.' }
+        return $false
+    }
+    $is = $sign.Current.Name -like '*Private time is on'
+    if ([Pc]::IsWindowVisible((Get-Bar 'NotifyIconOverflowWindow'))) { Switch-Arrow }
+    return $is
+}
 function Stop-Private {
     foreach ($try in 1..4) {
         if (-not (Test-Private)) { return $true }
@@ -449,7 +480,7 @@ try {
     $results.Add("DayDesk $($entry.DisplayVersion), Windows $([Environment]::OSVersion.Version), $((Get-Date).ToString('d MMM yyyy'))") | Out-Null
     if ([Environment]::OSVersion.Version.Build -ge 22000) { throw 'These tests are for Windows 10. This PC has a newer Windows.' }
     if (-not $chrome) { throw 'Google Chrome is not on this PC.' }
-    if (-not (Wait-For { Find-Sign } 20)) { throw 'There is no DayDesk sign near the clock. Is this person in Interactive mode, and is the notice confirmed?' }
+    if (-not (Wait-For { Test-Sign } 20)) { throw 'There is no DayDesk sign near the clock. Is this person in Interactive mode, and is the notice confirmed?' }
     if (Test-Private) { throw 'Private time is on. End it first, and open the tests again.' }
     Close-Talk
     try { Start-Process $shell -Verb RunAs -ArgumentList (Get-Call 'Net' $PID) -WindowStyle Minimized } catch { }
@@ -624,7 +655,7 @@ try {
         while ($gone -lt 3) {
             if ($watch.Elapsed.TotalHours -gt 8) { throw 'Quiet mode was not switched on in 8 hours, so its test was not done.' }
             Rest 4
-            $gone = if (Find-Sign) { 0 } else { $gone + 1 }
+            $gone = if (Test-Sign) { 0 } else { $gone + 1 }
         }
         $still = $false
     }
@@ -650,7 +681,7 @@ try {
         [Pc]::Nudge(7, 3)
         if (Wait-For $seen 15) { throw 'A window of DayDesk came after the pause.' }
         Save-Picture 'quiet'
-        if (Find-Sign) { throw 'The DayDesk sign is back.' }
+        if (Test-Sign) { throw 'The DayDesk sign is back.' }
         $listed = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\DayDeskDeviceManager'
         if ($listed.DisplayName -ne 'DayDesk Device Manager' -or $listed.PSObject.Properties['SystemComponent']) { throw 'Windows does not list DayDesk Device Manager.' }
         if ((Get-Service DayDeskDeviceManager).Status -ne 'Running') { throw 'The program does not run.' }
