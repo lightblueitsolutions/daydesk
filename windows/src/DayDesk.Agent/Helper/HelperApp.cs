@@ -109,7 +109,6 @@ internal sealed partial class HelperApp : ApplicationContext
         {
             // Without the service there is nothing to do here, however it went. A new one starts a new helper.
             Trace.WriteLine($"The pipe to the service ended: {problem.GetType().Name}");
-            File.AppendAllText(Path.Combine(Path.GetTempPath(), "helper-ends.txt"), $"{DateTime.UtcNow:O} {Environment.ProcessId} {problem}\n"); // LOOK
         }
 
         EndSoon();
