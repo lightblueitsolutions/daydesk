@@ -1,0 +1,182 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { readdirSync } from "node:fs";
+import { deviceFrom } from "@/modules/sign-in/device";
+import { appPages, isAppPage, recordPages, safeNext, siteAddress } from "@/modules/sign-in/addresses";
+import { passwordProblem, tooManyTries, usernameProblem, wrongDetails } from "@/modules/sign-in/words";
+import { sendEmail } from "@/lib/email";
+
+describe("the words after a wrong sign-in", () => {
+  it("count down", () => {
+    expect(wrongDetails(2)).toBe("Sign-in details incorrect. 2 tries left before a 15-minute wait.");
+    expect(wrongDetails(1)).toBe("Sign-in details incorrect. 1 try left before a 15-minute wait.");
+  });
+  it("say how long is left to wait", () => {
+    expect(tooManyTries(900)).toBe("Too many tries. Try again in 15 minutes.");
+    expect(tooManyTries(61)).toBe("Too many tries. Try again in 2 minutes.");
+    expect(tooManyTries(12)).toBe("Too many tries. Try again in 1 minute.");
+    expect(tooManyTries(86_000)).toBe("Too many tries. Try again in 24 hours.");
+  });
+});
+
+describe("a new password", () => {
+  it.each([
+    ["Abcdefg1", undefined],
+    ["a1".repeat(36), undefined],
+    ["Abcdef1", "Use at least 8 characters."],
+    ["a1".repeat(36) + "x", "Use at most 72 characters."],
+    // The sign-in service counts bytes, and a Malayalam letter takes three.
+    ["a1" + "\u0d15".repeat(24), "This password is too long. Letters outside A to Z take more room."],
+    ["abcdefgh", "Use at least one letter and one digit."],
+    ["12345678", "Use at least one letter and one digit."],
+    ["", "Enter a password."],
+  ])("%s", (password, problem) => expect(passwordProblem(password)).toBe(problem));
+});
+
+describe("a username", () => {
+  it.each([
+    ["arjun.m", undefined],
+    [" Arjun.M ", undefined],
+    ["", "Enter a username."],
+    ["ab", "Use 3 to 30 characters."],
+    ["a".repeat(31), "Use 3 to 30 characters."],
+    ["arjun,m", "Use letters, digits, dot, hyphen and underscore only."],
+    ["arjun.", "Start and end with a letter or a digit."],
+  ])("%s", (username, problem) => expect(usernameProblem(username)).toBe(problem));
+});
+
+describe("where a person goes after signing in", () => {
+  it("is a page of DayDesk and nowhere else", () => {
+    expect(safeNext("/me-profile?tab=1")).toBe("/me-profile?tab=1");
+    for (const address of [
+      "https://example.com",
+      "//example.com",
+      "/\\example.com",
+      "/\t/example.com",
+      "javascript:alert(1)",
+      "me-profile",
+      "",
+      null,
+      "/sign-in",
+    ])
+      expect(safeNext(address), String(address)).toBe("/");
+  });
+
+  it("is never another website, however the address is dressed up", () => {
+    for (const address of [
+      "/me-profile/..//example.com",
+      "/pc-/..//example.com",
+      "/pc/..//example.com",
+      "/pc-\\..\\\\example.com",
+      "/pc-/%2e%2e//example.com",
+      "/pc-/.\t.//example.com",
+    ])
+      expect(safeNext(address), address).toBe("/");
+    expect(safeNext("/pc-PC-001/../mon-pcs?a=1#b")).toBe("/mon-pcs?a=1#b");
+  });
+
+  it("is the site they chose, on the live addresses only", () => {
+    expect(siteAddress("monitor", "work.daydesk.in")).toBe("https://monitor.daydesk.in");
+    expect(siteAddress("work", "www.daydesk.in")).toBe("https://work.daydesk.in");
+    expect(siteAddress("work", "daydesk-git-branch.vercel.app")).toBe("");
+    expect(siteAddress("work", "daydesk.in.example.com")).toBe("");
+    expect(siteAddress("work", "127.0.0.1:3100")).toBe("");
+  });
+
+  it("every page behind the sign-in is on the list that asks for one", () => {
+    const pages = readdirSync(new URL("../../src/app/(app)", import.meta.url), { recursive: true, withFileTypes: true })
+      .filter((file) => /^(page|route)\.tsx?$/.test(file.name))
+      .map((file) => file.parentPath.split("(app)")[1]!);
+    expect(pages.length).toBeGreaterThan(0);
+    for (const page of pages) expect(isAppPage(page), page).toBe(true);
+    for (const page of appPages) expect(pages).toContain(page);
+    for (const [address, folder] of Object.entries(recordPages)) {
+      expect(
+        pages.some((page) => page.startsWith(`${folder}[`)),
+        folder,
+      ).toBe(true);
+      expect(isAppPage(`${address}1`)).toBe(true);
+      // The rewrite in next.config.ts takes capitals too.
+      expect(isAppPage(`${address.toUpperCase()}1`)).toBe(true);
+    }
+    expect(isAppPage("/sign-in")).toBe(false);
+  });
+});
+
+describe("the device of a session", () => {
+  it.each([
+    [
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+      "Windows",
+      "Chrome",
+    ],
+    [
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0",
+      "Windows",
+      "Edge",
+    ],
+    [
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1",
+      "iPhone",
+      "Safari",
+    ],
+    ["Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/143.0.0.0 Mobile Safari/537.36", "Android", "Chrome"],
+    ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:145.0) Gecko/20100101 Firefox/145.0", "Mac", "Firefox"],
+    ["", "Unknown device", "Unknown browser"],
+  ])("%s", (agent, device, browser) => expect(deviceFrom(agent)).toEqual({ device, browser }));
+});
+
+describe("sending an email", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+  const letter = {
+    to: { email: "new@mail.test", name: "New" },
+    subject: "Hello <you>",
+    text: "Line one\n\n<b>two</b>",
+  };
+  const ready = () => {
+    vi.stubEnv("EMAIL_API_URL", "https://mail.test/v1.1/email");
+    vi.stubEnv("EMAIL_FROM", "DayDesk <hello@daydesk.test>");
+    vi.stubEnv("ZOHO_CPAAS_EMAIL_KEY", "stand-in");
+  };
+
+  it("hands it to the email service, with opens and clicks not followed", async () => {
+    ready();
+    const send = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", send);
+    await sendEmail(letter);
+    const [address, request] = send.mock.calls[0] as unknown as [string, RequestInit];
+    expect(address).toBe("https://mail.test/v1.1/email");
+    expect(new Headers(request.headers).get("authorization")).toBe("Zoho-enczapikey stand-in");
+    expect(JSON.parse(String(request.body))).toEqual({
+      from: { address: "hello@daydesk.test", name: "DayDesk" },
+      to: [{ email_address: { address: "new@mail.test", name: "New" } }],
+      subject: "Hello <you>",
+      textbody: "Line one\n\n<b>two</b>",
+      htmlbody: "<p>Line one</p><p>&lt;b&gt;two&lt;/b&gt;</p>",
+      track_opens: false,
+      track_clicks: false,
+    });
+  });
+
+  it("tries once more, then says that it failed without naming the person", async () => {
+    ready();
+    const send = vi.fn(async () => new Response("new@mail.test was refused", { status: 500 }));
+    vi.stubGlobal("fetch", send);
+    await expect(sendEmail(letter)).rejects.toThrow(/^The email service answered 500$/);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("says so while the email account isn't set up", async () => {
+    await expect(sendEmail(letter)).rejects.toThrow("Email isn't set up yet");
+  });
+
+  it("never writes to a made-up .example address", async () => {
+    ready();
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    await sendEmail({ ...letter, to: { email: "arjun.menon@demoexports.example", name: "Arjun" } });
+    expect(send).not.toHaveBeenCalled();
+  });
+});

@@ -683,7 +683,7 @@ try {
         $took = Wait-For { (Test-Path $pdf) -and (Get-Item $pdf).Length -gt 500 } 120
         if (-not $took) {
             $queue = (@(Get-PrintJob -PrinterName $printer -ErrorAction SilentlyContinue | ForEach-Object { "$($_.JobStatus) $($_.Size)" }) -join ', ')
-            throw "No PDF was made in 2 minutes. In the printer's list: $(if ($queue) { $queue } else { 'nothing' })."
+            throw "No PDF was made in 2 minutes. $(if (Test-Path $pdf) { "The file has $((Get-Item $pdf).Length) bytes" } else { 'There is no file' }). In the printer's list: $(if ($queue) { $queue } else { 'nothing' })."
         }
         # Small pages right after each other, as at a counter: a printer is done with one before anybody looks.
         foreach ($number in 1..8) {

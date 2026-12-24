@@ -346,6 +346,8 @@ public sealed class WindowsPartsTests
         Assert.Equal(16384, PcHardware.WholeGigabytes(17_000_000_000));
         Assert.Equal(("NVMe SSD", "SSD", "HDD", null), (PcHardware.KindOf(4, 17), PcHardware.KindOf(4, 11), PcHardware.KindOf(3, 11), PcHardware.KindOf(0, 0)));
         Assert.NotEqual("Windows", PcHardware.Read().Windows);
+        Assert.Equal(("virtual", 64), (PcHardware.Read().Form, PcHardware.Read().Identity?.System?.Length));
+        Assert.Equal(PcHardware.Read().Identity, PcHardware.Read().Identity);
         var sheet = new byte[128];
         (sheet[21], sheet[22]) = (53, 30);
         Assert.Equal(24, Screens.InchesOf(sheet));

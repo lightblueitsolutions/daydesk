@@ -19,6 +19,12 @@ internal static class PcHardware
             .Select(d => new Disk((int)(Number(d, "Size") / 1_000_000_000), KindOf(Number(d, "MediaType"), Number(d, "BusType"))))
             .OrderByDescending(d => d.Gb).ThenBy(d => d.Kind, StringComparer.Ordinal).ToList();
 
+        var product = Ask(@"root\cimv2", "SELECT UUID FROM Win32_ComputerSystemProduct").FirstOrDefault();
+        var board = Ask(@"root\cimv2", "SELECT Manufacturer, SerialNumber FROM Win32_BaseBoard").FirstOrDefault();
+        var firmware = Ask(@"root\cimv2", "SELECT SerialNumber FROM Win32_BIOS").FirstOrDefault();
+        var cases = Ask(@"root\cimv2", "SELECT ChassisTypes FROM Win32_SystemEnclosure")
+            .SelectMany(c => c["ChassisTypes"] is ushort[] kinds ? kinds : []).Select(k => (int)k);
+
         return new HardwareFacts(
             WindowsName(),
             Text(pc, "Manufacturer"),
@@ -26,7 +32,9 @@ internal static class PcHardware
             Text(processor, "Name"),
             Number(pc, "TotalPhysicalMemory") is > 0 and var bytes ? WholeGigabytes(bytes) : null,
             disks.Count > 0 ? disks : null,
-            string.Join(", ", graphics.Distinct().Order(StringComparer.Ordinal)) is { Length: > 0 } names ? names : null);
+            string.Join(", ", graphics.Distinct().Order(StringComparer.Ordinal)) is { Length: > 0 } names ? names : null,
+            Form: PcForm.Of(cases, Text(pc, "Manufacturer"), Text(pc, "Model")),
+            Identity: PcIdentity.Of(Text(product, "UUID"), Text(board, "Manufacturer"), Text(board, "SerialNumber"), Text(pc, "Manufacturer"), Text(firmware, "SerialNumber")));
     }
 
     /// <summary>Such as "Windows 11 Pro 23H2". Windows 11 still calls itself Windows 10 in this place.</summary>

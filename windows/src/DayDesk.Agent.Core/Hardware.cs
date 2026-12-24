@@ -13,7 +13,9 @@ public sealed record HardwareFacts(
     int? MemoryMb = null,
     IReadOnlyList<Disk>? Disks = null,
     string? Graphics = null,
-    IReadOnlyList<Display>? Displays = null)
+    IReadOnlyList<Display>? Displays = null,
+    string? Form = null,
+    PcIdentity? Identity = null)
 {
     public HardwareFacts WindowsOnly() => new(Windows);
 }

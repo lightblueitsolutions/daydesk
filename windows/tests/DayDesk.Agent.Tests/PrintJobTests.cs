@@ -22,9 +22,24 @@ public sealed class PrintJobTests : IDisposable
 
     public void Dispose() => PowerShell($"Remove-Printer -Name '{Quick}'");
 
-    [Fact]
-    public async Task Every_small_job_is_told_with_its_page_also_when_the_printer_is_done_at_once()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Every_small_job_is_told_with_its_page_also_when_the_printer_is_done_at_once(bool isBusy)
     {
+        // A small PC that has a lot to do gives a program its turn late.
+        using var over = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        for (var i = 0; isBusy && i < Environment.ProcessorCount * 6; i++)
+        {
+            new Thread(() =>
+            {
+                while (!over.IsCancellationRequested)
+                {
+                    Thread.SpinWait(1000);
+                }
+            }) { IsBackground = true }.Start();
+        }
+
         var library = Directory.CreateTempSubdirectory("daydesk-test-").FullName;
         PictureLibrary.LayBeside(library);
         PictureLibrary.LoadFrom(library);
@@ -55,11 +70,12 @@ public sealed class PrintJobTests : IDisposable
         }
 
         var watch = Stopwatch.StartNew();
-        while (told.Count < all && watch.Elapsed < TimeSpan.FromSeconds(30))
+        while (told.Count < all && watch.Elapsed < TimeSpan.FromSeconds(90))
         {
             await Task.Delay(200, TestContext.Current.CancellationToken);
         }
 
+        await over.CancelAsync();
         var wanted = Enumerable.Range(1, all).Select(n => $"Receipt {n}").ToList();
         var missing = wanted.Except(told.Select(t => t.Document)).ToList();
         var bare = told.Where(t => !t.PageImages).Select(t => t.Document).ToList();
@@ -70,10 +86,52 @@ public sealed class PrintJobTests : IDisposable
         Assert.All(told, t => Assert.Equal((Quick, 1, 1, "Notepad"), (t.Printer, t.Pages, t.Copies, t.App)));
     }
 
-    private static void Print(string name)
+    /// <summary>DayDesk only reads along. What a person prints has to come out whole, whether it watches or not.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task What_is_printed_comes_out_whole(bool isWatched)
+    {
+        var folder = Directory.CreateTempSubdirectory("daydesk-test-").FullName;
+        var told = new ConcurrentQueue<PrintNews>();
+        using var printing = new Printing(() => "Notepad", report =>
+        {
+            if (report.Print is { } print)
+            {
+                told.Enqueue(print);
+            }
+
+            return Task.CompletedTask;
+        });
+        printing.IsOn = isWatched;
+        await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var files = Enumerable.Range(1, 12).Select(n => Path.Combine(folder, $"page {n}.pdf")).ToList();
+        foreach (var file in files)
+        {
+            Print(Path.GetFileName(file), "Microsoft Print to PDF", file);
+            await Task.Delay(1500, TestContext.Current.CancellationToken);
+        }
+
+        static long Size(string file) => File.Exists(file) ? new FileInfo(file).Length : -1;
+        var watch = Stopwatch.StartNew();
+        while (files.Any(f => Size(f) < 500) && watch.Elapsed < TimeSpan.FromSeconds(60))
+        {
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(files.All(f => Size(f) >= 500), $"Sizes: {string.Join(", ", files.Select(Size))}. Told: {told.Count}, with a page {told.Count(t => t.PageImages)}.");
+        Assert.Equal(isWatched ? files.Count : 0, told.Count(t => t.PageImages));
+    }
+
+    private static void Print(string name, string printer = Quick, string? file = null)
     {
         using var job = new PrintDocument { DocumentName = name, PrintController = new StandardPrintController() };
-        job.PrinterSettings.PrinterName = Quick;
+        job.PrinterSettings.PrinterName = printer;
+        if (file is not null)
+        {
+            (job.PrinterSettings.PrintToFile, job.PrinterSettings.PrintFileName) = (true, file);
+        }
+
         job.PrintPage += (_, page) =>
         {
             using var font = new Font("Arial", 14);
