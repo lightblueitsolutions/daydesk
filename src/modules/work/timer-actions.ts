@@ -5,6 +5,7 @@ import { change } from "@/modules/settings/server";
 import { words } from "@/modules/sign-in/server";
 import { duration } from "@/lib/formats";
 import type { SaveResult } from "@/ui/form";
+import { noTimeNow } from "@/modules/private-time/private-time";
 import { minutesOf, type IdleChoice } from "./timer";
 
 /** The way back after signing in again. A timer can be paused on any page. */
@@ -21,6 +22,7 @@ export async function startTimer(task: { id: string; code: string }): Promise<Sa
     {
       not_open: { problem: `This ${word.one} is finished or archived.` },
       not_yours: { problem: `Your role can't change this ${word.one}.` },
+      ...noTimeNow,
     },
     "Couldn't start the timer. Try again.",
   );
@@ -37,7 +39,7 @@ export async function pauseTimer(id: string): Promise<SaveResult> {
 }
 
 export async function resumeTimer(id: string): Promise<SaveResult> {
-  const saved = await change(home, "timer_resume", { timer_id: id }, stoppedAlready);
+  const saved = await change(home, "timer_resume", { timer_id: id }, { ...stoppedAlready, ...noTimeNow });
   return saved.ok ? { ok: true } : saved;
 }
 

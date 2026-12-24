@@ -493,7 +493,7 @@ describe("a PC that is idle", () => {
     });
   });
 
-  it("keeps running in private time, over a short gap, and for someone without a PC", async () => {
+  it("isn't one in Private time, over a short gap, or for someone without a PC", async () => {
     await start(async (query, a) => {
       const { employee, lead } = a.people;
       await usesPc(query, a);

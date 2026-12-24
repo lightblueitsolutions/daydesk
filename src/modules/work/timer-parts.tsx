@@ -93,7 +93,9 @@ function Bar({ now, timer }: { now: TimerNow; timer: Running }) {
   const seconds = useSeconds(now);
   const about = [
     title === null ? `This ${task.one} isn't open to you any more` : (project ?? "Standalone"),
+    state === "private" && "paused, because Private time is on",
     now.tells_idle &&
+      state !== "private" &&
       (state === "idle"
         ? "paused, because the PC is idle"
         : pauses

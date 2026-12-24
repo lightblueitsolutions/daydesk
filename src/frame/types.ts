@@ -1,5 +1,6 @@
 import type { IconName } from "@/ui/icon";
 import type { Mark } from "@/ui/marks";
+import type { PrivateTimes } from "@/modules/private-time/private-time";
 
 export type MenuLink = { href: string; label: string; icon: IconName; count?: number | Promise<number> };
 
@@ -49,5 +50,9 @@ export type FrameProps = {
   announcements?: { messages: { id: string; text: string }[]; closed: string[] };
   /** What this person still has to do, with the page to do it on. */
   reminders?: { text: string; href: string; label: string }[];
+  /** Where the person's own Private time is on. It stays on top of every page until it ends. */
+  privateTimes?: PrivateTimes;
+  /** They have a Work login, and so time to log. */
+  logsTime?: boolean;
   signOut: () => Promise<void>;
 };

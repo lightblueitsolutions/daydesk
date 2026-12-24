@@ -158,6 +158,7 @@ const openToSignedIn = [
   "my_company()",
   "my_day()",
   "my_notifications()",
+  "my_private_time()",
   "my_timer()",
   "my_two_factor()",
   "my_work(text,integer)",

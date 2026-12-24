@@ -10,7 +10,7 @@ export type TimerNow = {
     /** Nothing when the task isn't open to them any more. */
     title: string | null;
     project: string | null;
-    state: "running" | "paused" | "idle";
+    state: "running" | "paused" | "idle" | "private";
     seconds: number;
     /** Whether it pauses while the PC is idle. Nothing for someone who may not read about that. */
     pauses: boolean | null;

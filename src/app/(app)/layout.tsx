@@ -9,6 +9,7 @@ import { countStepsLeft } from "@/modules/checklist/data";
 import { getMe } from "@/modules/me/data";
 import { getBell } from "@/modules/notices/bell-data";
 import { getNotices } from "@/modules/notices/data";
+import { getPrivateTime } from "@/modules/private-time/data";
 import { countPcsToSettle } from "@/modules/pcs/data";
 import { mayOpenPcs } from "@/modules/pcs/pc";
 import { countSchedules } from "@/modules/reports/data";
@@ -24,7 +25,7 @@ import { getMyCompany, getWords } from "@/modules/company/mine";
 export const instant = false;
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const [me, host, jar, messages, company, words, work, bell, places] = await Promise.all([
+  const [me, host, jar, messages, company, words, work, bell, privateTimes, places] = await Promise.all([
     getMe(),
     siteHost(),
     cookies(),
@@ -33,6 +34,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     getWords(),
     getWorkMenu(),
     getBell(),
+    getPrivateTime(),
     getMe().then(({ rights }) => (mayOpenPcs(rights) ? getPlacesMenu() : [])),
   ]);
   const mayMonitor = me.rights.includes("monitoring.view");
@@ -118,6 +120,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         alerts={me.my_day || me.rights.includes("alerts.view") ? countAlerts() : undefined}
         work={work}
         bell={bell}
+        privateTimes={privateTimes}
         schedules={me.rights.includes("reports.schedule") ? countSchedules() : undefined}
         stepsLeft={me.rights.includes("masters.manage") ? countStepsLeft() : undefined}
         arrived={
