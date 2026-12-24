@@ -5,7 +5,7 @@ import { clickRate, productiveShare, typingSpeed, type Input } from "@/modules/a
 import { alertName } from "@/modules/alerts/alerts";
 import { statusWords, type Status } from "@/modules/overview/overview";
 import { eventWords, type Usb } from "@/modules/pc-logs/logs";
-import { hardwareWords, usedAs, type Hardware, type Pc } from "@/modules/pcs/pc";
+import { hardwareWords, usedAs, type Form, type Hardware, type Pc } from "@/modules/pcs/pc";
 import { lengthWords } from "@/modules/recordings/clips";
 import { goalLevel, goalStates, type Goal } from "@/modules/targets/targets";
 import type { Words } from "@/modules/words/words";
@@ -187,6 +187,7 @@ type Private = Someone & { day: string; private: number; limit: number };
 type PcRow = Omit<Someone, "number"> & {
   pc: string;
   windows_name: string;
+  form: Form | null;
   use: Pc["use"];
   location: string | null;
   area: string | null;
@@ -211,13 +212,13 @@ const viewWords = { video: "Full screen", wall: "Live wall" };
 const plain = ([words, mark]: [string, ReportCell["mark"]]) => text(words, mark);
 
 /** The hardware of a PC, in the words of its own page. */
-const hardware = (head: "Make, model" | "CPU" | "RAM" | "Disks"): ReportColumn<PcRow> => ({
+const hardware = (head: "Type" | "Make, model" | "CPU" | "RAM" | "Disks"): ReportColumn<PcRow> => ({
   head,
-  cell: ({ windows, make, model, processor, memory_mb, disks }) =>
+  cell: ({ windows, form, make, model, processor, memory_mb, disks }) =>
     text(
       hardwareWords({
-        ...{ windows: windows ?? "", make, model, processor, disks, memoryMb: memory_mb },
-        ...{ graphics: null, displays: null, changedAt: null },
+        ...{ windows: windows ?? "", form, make, model, processor, disks, memoryMb: memory_mb },
+        ...{ graphics: null, displays: null, uuid: null, changedAt: null },
       })[head],
     ),
 });
@@ -472,7 +473,7 @@ export function columnsOf(name: ReportName, answer: Answer, words: Words): AnyCo
         { head: "Version", look: "code", cell: ({ version }) => text(version) },
         { head: "Last seen", cell: ({ last_seen_at, zone }) => moment(last_seen_at, zone) },
         { head: "Windows", cell: ({ windows }) => text(windows) },
-        ...(["Make, model", "CPU", "RAM", "Disks"] as const).map(hardware),
+        ...(["Type", "Make, model", "CPU", "RAM", "Disks"] as const).map(hardware),
       );
   }
 }

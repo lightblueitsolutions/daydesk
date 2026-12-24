@@ -4,10 +4,12 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { count } from "@/lib/formats";
 import { shotsWords } from "@/modules/capture/capture";
-import { recentWords, type PcLogs } from "@/modules/pc-logs/logs";
+import { momentOf } from "@/lib/dates";
+import { networkAddress, recentWords, type PcLogs } from "@/modules/pc-logs/logs";
 import { connectionColumns } from "@/modules/pc-logs/network";
 import { useTerms } from "@/modules/words/context";
 import type { Words } from "@/modules/words/words";
+import { ButtonLink } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icon";
 import { Badge, Tag } from "@/ui/marks";
 import { Facts, PageHead, Panel } from "@/ui/page";
@@ -16,6 +18,7 @@ import {
   backToAllPcs,
   clockMinutesOff,
   daysOffline,
+  deviceWords,
   hardwareWords,
   isOnline,
   lastSeen,
@@ -29,11 +32,12 @@ import {
   storeWords,
   usedAs,
   type Choices,
-  type Hardware,
+  type PcHistory,
   type PcPage,
   type When,
 } from "./pc";
-import { CancelKeyButton, MatchButton, SetUpButton, SetUpNowButton } from "./set-up";
+import { History } from "./history";
+import { CancelKeyButton, MatchButton, SamePcButton, SetUpButton, SetUpNowButton } from "./set-up";
 
 type Props = {
   pc: PcPage;
@@ -43,13 +47,14 @@ type Props = {
   /** The Super Admin's button for a PC without a seat. */
   requestSeats?: ReactNode;
   logs: PcLogs;
+  history: PcHistory;
 };
 
 /** One PC: its set-up, how it is doing now, its hardware and its Windows accounts. */
-export function OnePc({ pc, when, choices, requestSeats, logs }: Props) {
+export function OnePc({ pc, when, choices, requestSeats, logs, history }: Props) {
   const terms = useTerms();
   const [kind, words] = pc.removedAt
-    ? (["offline", pc.keyCancelled ? "Key cancelled" : "Removed"] as const)
+    ? (["offline", pc.keyCancelled ? "Key cancelled" : pc.installedAgain ? "Installed again" : "Removed"] as const)
     : stateOf(pc, when);
   const status = <Badge kind={kind}>{words}</Badge>;
   const clockOff = clockMinutesOff(pc);
@@ -95,8 +100,31 @@ export function OnePc({ pc, when, choices, requestSeats, logs }: Props) {
         )}
         {pc.removedAt && !pc.keyCancelled && (
           <Banner icon="shield" info>
-            <b>DayDesk was removed from this PC</b> on {momentWords(pc.removedAt, when, true)}, with approval. What it
-            recorded stays.
+            {pc.installedAgain ? (
+              <>
+                <b>DayDesk was installed on this PC again</b> on {momentWords(pc.removedAt, when, true)}. What it
+                recorded before stays here.
+              </>
+            ) : (
+              <>
+                <b>DayDesk was removed from this PC</b> on {momentWords(pc.removedAt, when, true)}, with approval. What
+                it recorded stays.
+              </>
+            )}
+          </Banner>
+        )}
+        {pc.isNow && (
+          <Banner
+            icon="screen"
+            info
+            action={<ButtonLink small href={`/pc-${pc.isNow}`}>{`Open ${pc.isNow}`}</ButtonLink>}
+          >
+            <b>The same PC is {pc.isNow} now.</b> Its page shows everyone who had it.
+          </Banner>
+        )}
+        {pc.maybe && (
+          <Banner icon="screen" action={<SamePcButton pc={pc} earlier={pc.maybe} />}>
+            <b>This may be {pc.maybe} again.</b> Some of its serial numbers are the same, but not enough to be sure.
           </Banner>
         )}
         {pc.seat === "unassigned" && !pc.removedAt && (
@@ -148,39 +176,46 @@ export function OnePc({ pc, when, choices, requestSeats, logs }: Props) {
             />
           </Panel>
           <Panel title="Hardware inventory">
-            {pc.hardware ? (
-              <HardwareFacts pc={pc} hardware={pc.hardware} when={when} />
-            ) : (
-              <p className="small muted">Hardware details not received yet.</p>
-            )}
+            <HardwareFacts pc={pc} when={when} />
           </Panel>
         </div>
         {pc.use === "multi_user" && <Accounts pc={pc} when={when} choices={choices} />}
-        <div className="grid g2">
-          <Panel title="Network connections" flush>
-            <Table
-              rows={logs.network}
-              rowKey={({ id }) => id}
-              empty={pc.ownership === "employee" ? "Not collected on an employee-owned PC." : "Nothing here yet."}
-              columns={connectionColumns((moment) => momentWords(moment, when))}
-            />
-          </Panel>
-          <Panel title="Recent captures" flush>
-            <Table
-              rows={logs.recent}
-              rowKey={({ id }) => id}
-              empty="Nothing captured yet."
-              columns={[
-                { head: "When", cell: ({ at }) => <span className="mono">{momentWords(at, when, true)}</span> },
-                { head: "What", wrap: true, cell: recentWords },
-              ]}
-            />
-          </Panel>
-        </div>
+        <History pc={pc} history={history} when={when} />
+        <Panel
+          title="Network connections"
+          flush
+          actions={
+            logs.network.length > 0 && (
+              <ButtonLink small icon="globe" href={networkAddress({ show: "all", period: allTime, pc: pc.number })}>
+                All of this PC
+              </ButtonLink>
+            )
+          }
+        >
+          <Table
+            rows={logs.network}
+            rowKey={({ id }) => id}
+            empty={pc.ownership === "employee" ? "Not collected on an employee-owned PC." : "Nothing here yet."}
+            columns={connectionColumns((moment) => momentOf(moment, when.timeZone))}
+          />
+        </Panel>
+        <Panel title="Recent captures" flush>
+          <Table
+            rows={logs.recent}
+            rowKey={({ id }) => id}
+            empty="Nothing captured yet."
+            columns={[
+              { head: "When", cell: ({ at }) => <span className="mono">{momentWords(at, when, true)}</span> },
+              { head: "What", wrap: true, cell: recentWords },
+            ]}
+          />
+        </Panel>
       </div>
     </>
   );
 }
+
+const allTime = { key: "all", from: null, to: null } as const;
 
 type Fact = [name: string, value: ReactNode, mono?: boolean];
 
@@ -231,21 +266,42 @@ function setUp(pc: PcPage, when: When, { location, area }: Words): Fact[] {
         ],
     ["Mode", use === "shared" ? "Behaves like Background" : use === "multi_user" ? "Per account" : (mode ?? "—")],
     ["Notice", noticeOf(pc, when)],
+    ["Joined", momentOf(pc.joinedAt, when.timeZone), true],
     ...(pc.screenshots ? [["Screenshots", shotsWords(pc.screenshots, use, pc.location)] as Fact] : []),
   ];
 }
 
-function HardwareFacts({ pc, hardware, when }: { pc: PcPage; hardware: Hardware; when: When }) {
-  const words = hardwareWords(hardware);
+function HardwareFacts({ pc, when }: { pc: PcPage; when: When }) {
+  const { hardware } = pc;
+  const words = hardware && hardwareWords(hardware);
+  const ourId: Fact = [
+    "Device ID",
+    pc.deviceNumber ? (
+      // Breaks in the middle where the whole number doesn't fit.
+      <>
+        <span style={{ whiteSpace: "nowrap" }}>{deviceWords(pc.deviceNumber).slice(0, 9)}</span>{" "}
+        <span style={{ whiteSpace: "nowrap" }}>{deviceWords(pc.deviceNumber).slice(10)}</span>
+      </>
+    ) : (
+      <span className="subtle" style={{ fontFamily: "var(--font-sans)" }}>
+        Given once this PC is set up and in contact
+      </span>
+    ),
+    true,
+  ];
+  if (!words)
+    return (
+      <>
+        <Facts facts={[ourId]} />
+        <p className="small muted" style={{ marginTop: 8 }}>
+          Hardware details not received yet.
+        </p>
+      </>
+    );
   if (pc.ownership === "employee")
     return (
       <>
-        <Facts
-          facts={[
-            ["PC name", pc.windowsName, true],
-            ["Windows", words.Windows],
-          ]}
-        />
+        <Facts facts={[ourId, ["PC name", pc.windowsName, true], ["Windows", words.Windows]]} />
         <p className="note" style={{ marginTop: 8 }}>
           Nothing else is collected on an employee-owned PC.
         </p>
@@ -254,12 +310,14 @@ function HardwareFacts({ pc, hardware, when }: { pc: PcPage; hardware: Hardware;
   return (
     <Facts
       facts={[
+        ourId,
+        ["Computer's UUID", hardware.uuid ?? "Not available", Boolean(hardware.uuid)],
         ...Object.entries(words).map(([name, value]): Fact => [
           name,
           value,
           name === "RAM" || name === "Disks" || name === "Displays",
         ]),
-        ...(hardware.changedAt ? [["Changed", momentWords(hardware.changedAt, when), true] as Fact] : []),
+        ...(hardware.changedAt ? [["Changed", momentWords(hardware.changedAt, when, true), true] as Fact] : []),
       ]}
     />
   );

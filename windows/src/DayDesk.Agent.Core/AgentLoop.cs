@@ -174,6 +174,9 @@ public sealed class AgentLoop(
     /// <summary>What the PC is made of, or null while that isn't known yet.</summary>
     public HardwareFacts? Hardware { get; set; }
 
+    /// <summary>Asks for the codes by which the site knows this PC again when it joins.</summary>
+    public Func<PcIdentity?>? Identity { get; init; }
+
     /// <summary>
     /// What the program's helper does in one Windows account, or null when nothing of DayDesk runs
     /// there. Nothing is captured before the person has confirmed the notice.
@@ -479,7 +482,7 @@ public sealed class AgentLoop(
             store.Save();
         }
 
-        var request = new EnrolRequest(requestId, enrolmentCode, facts.PcName, facts.WindowsVersion, facts.ProgramVersion);
+        var request = new EnrolRequest(requestId, enrolmentCode, facts.PcName, facts.WindowsVersion, facts.ProgramVersion, Identity?.Invoke());
         var reply = await server.EnrolAsync(request, cancel).ConfigureAwait(false);
         lock (_gate)
         {

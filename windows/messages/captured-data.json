@@ -22,7 +22,7 @@
         "record": true,
         "idleAfterMinutes": 5,
         "company": "Entrance Test",
-        "noticeVersion": 1,
+        "noticeVersion": 2,
         "clipboard": false,
         "privateMinutes": 60,
         "wholePcSignals": true,
@@ -86,7 +86,15 @@
             "width": 1920,
             "height": 1080
           }
-        ]
+        ],
+        "form": "desktop",
+        "uuid": "4C4C4544-0042-3510-8052-B4C04F4D4532",
+        "identity": {
+          "system": "714389a4e9c1c51d71068b33c327682ab2223b3f024fb99ff256318321a8f631",
+          "board": "bad88597ab7a2d807244e4bf7faff1771dd66159afbaa7e1916fd638540afee4",
+          "serial": "fcaee0db0fe45b3a89d6907ecf077e4f232c852f9a4b71bca44fc701948fed67",
+          "network": "7f14da337ecf2806bdbc7cc98dc7cdcf693cd7fa1aebc2fdbdab388c983de300"
+        }
       },
       "notices": [
         {

@@ -1,0 +1,2 @@
+# Windows' command window wants its own line ends.
+*.cmd text eol=crlf

@@ -10,10 +10,11 @@ namespace DayDesk.Agent.Watching;
 /// Which storage is plugged into this PC by USB: sticks, disks and cards in a reader. It asks each disk only what it
 /// is, and never what is on it.
 /// </summary>
-internal sealed unsafe partial class UsbStorage
+/// <param name="bus">Windows' number for USB. The tests take another, whose disks they can plug in.</param>
+internal sealed unsafe partial class UsbStorage(int bus = UsbStorage.Usb)
 {
     private const int MostDisks = 64;
-    private const int Usb = 7;
+    internal const int Usb = 7;
 
     /// <summary>A size is asked once: asking could wake a disk that rests.</summary>
     private readonly Dictionary<string, string> _names = [];
@@ -25,7 +26,7 @@ internal sealed unsafe partial class UsbStorage
         for (var number = 0; number < MostDisks; number++)
         {
             using var disk = Open(number);
-            if (disk.IsInvalid || WhatIs(disk) is not { Bus: Usb } what || (what.CanBeEmpty && !HasSomethingIn(disk)))
+            if (disk.IsInvalid || WhatIs(disk) is not { } what || what.Bus != bus || (what.CanBeEmpty && !HasSomethingIn(disk)))
             {
                 continue;
             }

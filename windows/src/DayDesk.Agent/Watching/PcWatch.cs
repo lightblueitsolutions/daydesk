@@ -3,7 +3,7 @@ using DayDesk.Agent.Core;
 namespace DayDesk.Agent.Watching;
 
 /// <summary>
-/// Looks every few seconds at what belongs to the whole PC: storage, networks and failed sign-ins. LogDesk decides
+/// Looks every few seconds at what belongs to the whole PC: USB devices, networks and failed sign-ins. LogDesk decides
 /// what of it is noted. On an employee's own PC, and before anybody has confirmed the notice, it doesn't look at all.
 /// </summary>
 internal sealed class PcWatch : IDisposable
@@ -14,6 +14,7 @@ internal sealed class PcWatch : IDisposable
     private readonly LogDesk _logs;
     private readonly RuleDesk _rules;
     private readonly UsbStorage _storage = new();
+    private readonly UsbDevices _devices = new();
     private readonly SignInWatch _signIns;
     private (SignInFailure What, long At)? _last;
     private string? _problem;
@@ -48,15 +49,35 @@ internal sealed class PcWatch : IDisposable
                 return;
             }
 
-            _logs.Usb(_storage.Now());
-            var (networks, hasInternet) = Connections.Now();
-            _logs.Networks(networks, hasInternet);
-            _problem = null;
+            string?[] problems =
+            [
+                Try("storage", () => _logs.Usb(_storage.Now())),
+                Try("USB devices", () => _logs.UsbDevices(_devices.Now())),
+                Try("networks", () =>
+                {
+                    var (networks, hasInternet) = Connections.Now();
+                    _logs.Networks(networks, hasInternet);
+                }),
+            ];
+            _problem = problems.FirstOrDefault(p => p is not null);
         }
         catch (Exception problem)
         {
-            // Whatever Windows doesn't answer now must not end the looking.
             _problem = $"{problem.GetType().Name} {problem.HResult:X8}";
+        }
+    }
+
+    /// <summary>Whatever Windows doesn't answer now must not end the looking, nor hide the rest.</summary>
+    private static string? Try(string what, Action look)
+    {
+        try
+        {
+            look();
+            return null;
+        }
+        catch (Exception problem)
+        {
+            return $"{what}: {problem.GetType().Name} {problem.HResult:X8}";
         }
     }
 

@@ -169,6 +169,33 @@ describe("seats", () => {
     },
   );
 
+  it("a PC that turns out to be an earlier one and an Admin who sets it up don't stop each other", async () => {
+    await together(async (admin, uploading, waits) => {
+      const signIn = await signedIn(admin);
+      const key = randomUUID();
+      const identity = Object.fromEntries(["system", "board"].map((part) => [part, "ab".repeat(32)]));
+      const pc = pcNamed("PC-003");
+      // Kept, as both have to see it, and taken back below.
+      await pool.query(
+        `insert into public.device_keys (entity_id, pc_id, key_hash) values (${demo}, ${pc}, app.fingerprint($1))`,
+        [key],
+      );
+      try {
+        await uploading("select app.hold_for_machine($1, $2)", [key, { identity }]);
+        const saved = as(admin, signIn, () => admin(`select public.pc_key_cancel(${pc})`));
+        // The Admin waits for the seats, and doesn't hold the PC meanwhile.
+        await waits();
+        await uploading("set local lock_timeout = '1s'");
+        await uploading("select app.pc_of_key($1)", [key]);
+        await uploading("rollback");
+        await saved;
+      } finally {
+        await admin("rollback");
+        await pool.query("delete from public.device_keys where key_hash = app.fingerprint($1)", [key]);
+      }
+    });
+  });
+
   it("fewer seats and someone who leaves don't stop each other", async () => {
     await together(async (leaving, fewer, waits) => {
       await paySeats(fewer, "pc_seats");
