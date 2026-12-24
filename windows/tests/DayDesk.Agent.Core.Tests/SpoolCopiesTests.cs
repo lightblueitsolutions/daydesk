@@ -173,6 +173,29 @@ public sealed class SpoolCopiesTests
         Assert.Equal(Named("Letter", 500, 3), Find("Letter", 500));
     }
 
+    /// <summary>Windows keeps empty files for the next jobs. With no job from before, nothing of before can come in them.</summary>
+    [Fact]
+    public void An_empty_file_is_as_good_as_new_when_no_job_is_left_from_before()
+    {
+        See(One, []);
+        _copies.MarkOld();
+        _copies.NoJobIsLeft();
+        See(One, Named("Letter", 500, 1));
+        Assert.Equal(Named("Letter", 500, 1), Find("Letter", 500));
+    }
+
+    [Fact]
+    public void Only_an_empty_file_is_as_good_as_new_when_no_job_is_left_from_before()
+    {
+        See(One, Named("Letter", 500, 1));
+        _copies.CantRead(Two);
+        _copies.MarkOld();
+        _copies.NoJobIsLeft();
+        See(One, Named("Letter", 500, 1));
+        See(Two, Named("Letter", 500, 2));
+        Assert.Null(Find("Letter", 500));
+    }
+
     [Theory]
     [InlineData(2000)]
     [InlineData(4000)]

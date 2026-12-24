@@ -48,6 +48,7 @@ public sealed class SpoolCopies(TimeProvider time)
     /// <summary>Files in which nothing stands yet, and those of them that were so when what was there became old.</summary>
     private readonly HashSet<string> _empty = [];
     private readonly HashSet<string> _emptyBefore = [];
+    private readonly HashSet<string> _unread = [];
 
     /// <summary>Whether Windows has cut a file to its length, so that all of it is there.</summary>
     public static bool IsCut(long length) => length % AheadOfTime != 0;
@@ -56,6 +57,7 @@ public sealed class SpoolCopies(TimeProvider time)
     /// <param name="isLast">Someone waits for it: what is there now is wanted, also when it could grow.</param>
     public bool Wants(string path, long length, bool isLast = false)
     {
+        _unread.Remove(path);
         if (length <= 0)
         {
             _empty.Add(path);
@@ -141,7 +143,16 @@ public sealed class SpoolCopies(TimeProvider time)
     }
 
     /// <summary>There is a file, and what is in it isn't known. If that is so when what is there becomes old, it is old too.</summary>
-    public void CantRead(string path) => _empty.Add(path);
+    public void CantRead(string path)
+    {
+        _empty.Add(path);
+        _unread.Add(path);
+    }
+
+    /// <summary>
+    /// No job of before is left in Windows. It keeps some empty files for the next jobs, so what comes in those now is new.
+    /// </summary>
+    public void NoJobIsLeft() => _emptyBefore.IntersectWith(_unread);
 
     /// <summary>What is there now is from before: from Private time, or from someone else.</summary>
     public void MarkOld()
@@ -164,6 +175,7 @@ public sealed class SpoolCopies(TimeProvider time)
 
         _empty.IntersectWith(paths);
         _emptyBefore.IntersectWith(paths);
+        _unread.IntersectWith(paths);
         Forget();
     }
 
@@ -172,6 +184,7 @@ public sealed class SpoolCopies(TimeProvider time)
         _copies.Clear();
         _empty.Clear();
         _emptyBefore.Clear();
+        _unread.Clear();
         _made.Clear();
     }
 

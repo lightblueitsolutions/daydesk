@@ -152,6 +152,36 @@ public sealed class PrintJobTests : IDisposable
         Assert.True(wrong.Count == 0 && lengths.Count(l => l > 0) >= all * 9 / 10, $"First {one}, each {more} more: {string.Join(", ", lengths)}");
     }
 
+    /// <summary>Windows keeps files that a printer to PDF had, empty, and uses them for the next jobs of any printer.</summary>
+    [Fact]
+    public async Task The_first_job_has_its_page_also_in_a_file_that_Windows_kept()
+    {
+        var folder = Directory.CreateTempSubdirectory("daydesk-test-").FullName;
+        for (var number = 1; number <= 3; number++)
+        {
+            var file = Path.Combine(folder, $"page {number}.pdf");
+            Print("Before", "Microsoft Print to PDF", file);
+            await Until(() => File.Exists(file) && new FileInfo(file).Length > 500);
+        }
+
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        static string Files() => string.Join(", ", new DirectoryInfo(Path.Combine(Environment.SystemDirectory, "spool", "PRINTERS")).GetFiles().Select(f => $"{f.Name} {f.Length}"));
+        var before = Files();
+        using var spool = new SpoolKeeper(isAlone: () => false);
+        var given = new ConcurrentQueue<byte[]>();
+        using var printing = Follow(spool, (_, _, page) => given.Enqueue(page));
+        (printing.IsOn, spool.For) = (true, Me);
+        await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        for (var number = 1; number <= 4; number++)
+        {
+            Print($"Receipt {number}");
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+        }
+
+        await Until(() => given.Count == 4);
+        Assert.True(given.Count == 4 && given.All(p => p.Length > 0), $"Before: {before}. Pages: {string.Join(", ", given.Select(p => p.Length))}. {spool.Problem} Now: {Files()}. Copies left: {string.Join("; ", spool.Describe())}");
+    }
+
     /// <summary>What was still on its way to the printer when Private time ended stays private, also when the next job has its name.</summary>
     [Fact]
     public async Task A_page_of_Private_time_is_never_given()

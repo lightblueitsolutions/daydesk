@@ -21,6 +21,9 @@ internal sealed partial class SpoolKeeper : IDisposable
     private const int OftenMs = 2;
     private const int SeldomMs = 100;
     private const int LookAnywayMs = 60_000;
+
+    /// <summary>A job's file is there up to 37 ms before Windows lists the job, as measured.</summary>
+    private const int ListedAfterMs = 300;
     private const int NewsMs = 100;
     private static readonly TimeSpan OftenFor = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan QuietFor = TimeSpan.FromSeconds(3);
@@ -277,9 +280,10 @@ internal sealed partial class SpoolKeeper : IDisposable
             Hear();
 
             Problem = null;
+            var (isClear, wait) = (false, ListedAfterMs);
             while (_for == turn && !_isOver)
             {
-                if (WaitHandle.WaitAny([_changed, signal], LookAnywayMs) == 1)
+                if (WaitHandle.WaitAny([_changed, signal], isClear ? LookAnywayMs : wait) == 1)
                 {
                     Follow(turn, news, signal);
                 }
@@ -289,8 +293,10 @@ internal sealed partial class SpoolKeeper : IDisposable
                     {
                         OpenPrinters();
                         TakeJobs();
+                        isClear = isClear || IsNoJobLeft();
                     }
 
+                    wait = Math.Min(wait * 2, LookAnywayMs);
                     if (Folder() != folder)
                     {
                         // What is there already is from before, so this begins anew.
@@ -327,6 +333,42 @@ internal sealed partial class SpoolKeeper : IDisposable
             ClosePrinter(server);
         }
     }
+
+    /// <summary>
+    /// Windows keeps some files for the next jobs, empty. When a turn begins, one of them can be a job's of before that has
+    /// only begun, and what comes in it isn't given. Once no job at all is left there is no doubt any more.
+    /// </summary>
+    private bool IsNoJobLeft()
+    {
+        // The jobs of a printer in the network aren't all listed here, and a person's own ones of that kind not at all.
+        if (PrintQueue.Names() is not { } names || names.Count != _printers.Count || names.Any(n => n.StartsWith('\\'))
+            || HasAnyoneNetworkPrinters() || !_printers.Values.All(p => p.Jobs() is { Count: 0 }))
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            // One that has just ended can still have its page there.
+            LookNow();
+            _copies.NoJobIsLeft();
+        }
+
+        return true;
+    }
+
+    private static bool HasAnyoneNetworkPrinters() => Registry.Users.GetSubKeyNames().Any(who =>
+    {
+        try
+        {
+            using var printers = Registry.Users.OpenSubKey($@"{who}\Printers\Connections");
+            return printers?.SubKeyCount > 0;
+        }
+        catch (Exception problem) when (problem is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return true;
+        }
+    });
 
     /// <summary>
     /// .NET makes ready what runs for the first time, which can take longer than a receipt is there. So all of it is done
