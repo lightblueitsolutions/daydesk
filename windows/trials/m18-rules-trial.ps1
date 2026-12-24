@@ -36,7 +36,7 @@ try {
     New-Item -ItemType Directory -Force $web | Out-Null
     Set-Content (Join-Path $web 'shop.html') '<title>Shoe shop</title><h1>A made-up shop</h1>'
     Set-Content (Join-Path $web 'prices.html') '<title>Orders</title><h1>Export price list 4417</h1>'
-    $pages = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--bind', '127.0.0.1', '--directory', "`"$web`"" -PassThru -WindowStyle Hidden
+    $pages = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--directory', "`"$web`"" -PassThru -WindowStyle Hidden
     # The shop is at 127.0.0.1. What stands for DayDesk is at localhost, and is never blocked.
     Set-Answer -Version 1 -Record $true -Interactive -Screenshots @{ everyMinutes = 60; blur = $false } -Rules @(
         @{ id = $rules.site; type = 'web'; minutes = 0; sites = @('127.0.0.1'); do = @{ block = $true } }

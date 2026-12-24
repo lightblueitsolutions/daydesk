@@ -105,14 +105,11 @@ internal sealed partial class HelperApp : ApplicationContext
                 _onScreenThread.BeginInvoke(() => Follow(orders));
             }
         }
-        catch (Exception problem)
+        catch (Exception problem) when (problem is IOException or TimeoutException or InvalidDataException or ObjectDisposedException)
         {
-            // Without the service there is nothing to do here, however it went. A new one starts a new helper.
-            Trace.WriteLine($"The pipe to the service ended: {problem.GetType().Name}");
-            File.AppendAllText(Path.Combine(Path.GetTempPath(), "helper-ends.txt"), $"{DateTime.UtcNow:O} {Environment.ProcessId} {problem}\n"); // LOOK
+            // Without the service there is nothing to do here. A new one starts a new helper.
         }
 
-        EndSoon();
         _live.Dispose();
         _onScreenThread.BeginInvoke(() =>
         {
@@ -131,16 +128,6 @@ internal sealed partial class HelperApp : ApplicationContext
             ExitThread();
         });
     }
-
-    /// <summary>
-    /// A helper that stays without its service keeps the program's file open, and the program can't be removed then. So it
-    /// ends even when one of its parts hangs. The service itself waits 3 seconds at most.
-    /// </summary>
-    private static void EndSoon() => new Thread(() =>
-    {
-        Thread.Sleep(TimeSpan.FromSeconds(10));
-        Process.GetCurrentProcess().Kill();
-    }) { IsBackground = true, Name = "The end" }.Start();
 
     private void Follow(HelperOrders orders)
     {
