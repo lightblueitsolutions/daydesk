@@ -20,6 +20,7 @@ it("closes every table to everyone in a locked customer, the Super Admin too, an
         expect(await as(query, person.signIn, () => query(`select from public.${table}`)), table).toEqual([]);
     for (const [does, values] of [
       ["public.pc_key_cancel($1)", [a.pcs.employee]],
+      ["public.pc_is_same($1, false)", [a.pcs.employee]],
       ["public.enrolment_code_renew()", []],
       ["public.username_change('someone.new')", []],
     ] as const) {

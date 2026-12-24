@@ -190,7 +190,8 @@ describe("a check-in", () => {
         record: true,
         idleAfterMinutes: 5,
         company: "Customer A",
-        noticeVersion: 1,
+        // This program is newer than 0.1.12, so its notice is the second.
+        noticeVersion: 2,
         clipboard: false,
         privateMinutes: 60,
         wholePcSignals: true,

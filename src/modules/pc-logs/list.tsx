@@ -23,6 +23,8 @@ export function LogList<Row extends { id: string }>(props: {
   columns: Column<Row>[];
   page: number;
   address: string;
+  /** What is said when nothing is in it. */
+  empty?: string;
   /** What is said when there is more than the page can show. */
   cut?: string;
 }) {
@@ -35,7 +37,12 @@ export function LogList<Row extends { id: string }>(props: {
         log.more && <span className="small muted">{props.cut ?? `The newest ${mostLogs.toLocaleString("en-IN")}`}</span>
       }
     >
-      <Table rows={log.rows} rowKey={({ id }) => id} empty="Nothing to show." columns={props.columns} />
+      <Table
+        rows={log.rows}
+        rowKey={({ id }) => id}
+        empty={props.empty ?? "Nothing to show."}
+        columns={props.columns}
+      />
       <Pager
         page={page}
         size={logsOnAPage}

@@ -10,6 +10,8 @@ export const POST = deviceEntrance({
     pc_name: text(message.pcName),
     windows_version: text(message.windowsVersion),
     program_version: text(message.programVersion),
+    // Programs from 0.1.12 on say which PC it is, as codes of its serial numbers.
+    ...(message.identity !== undefined && { identity: message.identity }),
   }),
   reply: (result) => ({ deviceKey: result.device_key }),
 });

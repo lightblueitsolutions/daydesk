@@ -24,7 +24,7 @@ import { AllowCard } from "@/modules/ai/allow";
 import { MyAssistant } from "@/modules/ai/my-assistant";
 import { ConnectorHead, ConnectorSettings } from "@/modules/ai/settings";
 import { Teams } from "../teams";
-import { demoChoices, demoNow, demoPc, demoPcList, noPcs } from "../pcs";
+import { demoChoices, demoHistory, demoNow, demoPc, demoPcList, noPcs, oldHistory } from "../pcs";
 import { demoDay, demoPeople, demoPeriod, demoPersonDay, demoTyped, nothingTyped, onlyClicked } from "../activity";
 import { DayPicker } from "@/modules/activity/day-picker";
 import { backToPeople } from "@/modules/activity/day";
@@ -137,12 +137,13 @@ import { LiveHead, LiveWall } from "@/modules/live/page";
 import { AllPcsHead } from "@/modules/pcs/head";
 import { PcList } from "@/modules/pcs/list";
 import { OnePc } from "@/modules/pcs/one";
+import type { PcPage } from "@/modules/pcs/pc";
 import type { Clips } from "@/modules/recordings/clips";
 import { Recordings, RecordingsHead } from "@/modules/recordings/page";
 import { PrintJobs, PrintJobsHead } from "@/modules/printing/page";
 import { DeviceLogs, DevicesHead } from "@/modules/pc-logs/devices";
 import { LocationHead, Snapshots } from "@/modules/pc-logs/location";
-import type { Connection, Devices, Log, SignIns, Snapshot } from "@/modules/pc-logs/logs";
+import type { Devices, Log, Network, NetworkAsked, SignIns, Snapshot } from "@/modules/pc-logs/logs";
 import { Connections, NetworkHead } from "@/modules/pc-logs/network";
 import { FailedSignIns, SignInsHead } from "@/modules/pc-logs/sign-ins";
 import type { Prints } from "@/modules/printing/prints";
@@ -202,6 +203,7 @@ import {
   demoUsb,
   lockedCopies,
   lockedPrints,
+  noConnections,
   noCopies,
   noHits,
   noPrints,
@@ -318,14 +320,15 @@ const allPcs = (state: ReactNode, failed = false): Scene => ({
   ),
 });
 
-const onePc = (number: string): Scene => ({
+const onePc = (number: string, history = demoHistory(number), more: Partial<PcPage> = {}): Scene => ({
   module: "mon",
   menu: "mon",
   place: { trail: ["All PCs"], title: number, link: "/mon-pcs" },
   page: (
     <OnePc
-      pc={demoPc(number)}
+      pc={{ ...demoPc(number), ...more }}
       logs={demoPcLogs(number)}
+      history={history}
       when={demoNow}
       choices={demoChoices}
       requestSeats={<RequestSeats inBanner subscription={demoSubscription} />}
@@ -571,8 +574,15 @@ const deviceLogs = (devices: Devices | ReactNode) =>
       devices
     ),
   );
-const network = (log: Log<Connection>) =>
-  logPage("Network", "/mon-network", <NetworkHead />, <Connections log={log} page={1} reader={reader} />);
+const network = (log: Network, more: Partial<NetworkAsked> = {}) => {
+  const asked: NetworkAsked = { show: "all", period: { key: "all", from: null, to: null }, ...more };
+  return logPage(
+    "Network",
+    "/mon-network",
+    <NetworkHead asked={asked} today={reader.today} />,
+    <Connections log={log} asked={asked} page={1} reader={reader} />,
+  );
+};
 const snapshots = (log: Log<Snapshot>, isOn = true) =>
   logPage(
     "Location snapshots", // words-ok: the name of a page
@@ -1065,6 +1075,12 @@ const scenes: Record<string, Scene> = {
   "pcs-error": allPcs(<FailedState text="Couldn't load PCs." />, true),
   "pc-clock": onePc("PC-010"),
   "pc-offline": onePc("PC-012"),
+  "pc-again": onePc("PC-012", oldHistory("PC-012")),
+  "pc-maybe": onePc("PC-010", undefined, { maybe: "PC-004" }),
+  "pc-before": onePc("PC-012", undefined, {
+    ...{ removedAt: "2026-12-20T15:30:00+05:30", installedAgain: true, isNow: "PC-030" },
+    ...{ person: null, personId: null, personNumber: null, use: null, ownership: null, mode: null },
+  }),
   "pc-stopped": onePc("PC-016"),
   "pc-multi": onePc("PC-019"),
   "pc-multi-own": onePc("PC-018"),
@@ -1231,7 +1247,8 @@ const scenes: Record<string, Scene> = {
   "devices-error": deviceLogs(<FailedState />),
   network: network(demoConnections),
   "network-odd": network(oddConnections),
-  "network-empty": network({ found: 0, more: false, rows: [] }),
+  "network-empty": network(noConnections),
+  "network-one-pc": network(noConnections, { show: "drop", pc: "PC-012" }),
   snapshots: snapshots(demoSnapshots),
   "snapshots-off": snapshots(noSnapshots, false),
   "snapshots-off-again": snapshots(demoSnapshots, false),

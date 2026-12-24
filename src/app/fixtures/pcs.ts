@@ -1,4 +1,12 @@
-import { whenOf, type Account, type Hardware, type Pc, type PcPage, type PcsPage } from "@/modules/pcs/pc";
+import {
+  whenOf,
+  type Account,
+  type Hardware,
+  type Pc,
+  type PcHistory,
+  type PcPage,
+  type PcsPage,
+} from "@/modules/pcs/pc";
 
 /** The prototype's moment, and its 30 PCs as Demo Exports has them in the database. */
 export const demoNow = whenOf("2026-12-22T11:40:00+05:30", "Asia/Kolkata");
@@ -49,6 +57,14 @@ const different: Record<string, Partial<Pc>> = {
   "PC-029": { seat: "waiting", lastSeenAt: "2026-12-22T10:58:00+05:30" },
 };
 
+/** Made-up device IDs: 16 digits without a pattern, the same each time. Nothing while a PC isn't set up. */
+const deviceOf = (number: string) => {
+  let digits = "";
+  for (let rest = Number(number.slice(3)) * 7919 + 104729; digits.length < 16; rest = (rest * 48271) % 2147483647)
+    digits += (rest % 9000) + 1000;
+  return digits;
+};
+
 /** The prototype's order. */
 const locations = ["Head Office", "Port Office", "Warehouse", "Mumbai Branch"];
 
@@ -84,7 +100,16 @@ export const demoPcList: PcsPage = {
 };
 export const noPcs: PcsPage = { all: 0, waiting: 0, found: 0, places: [] };
 
+/** Made up like the device IDs, in the form that makers use. */
+const uuidOf = (words: string) => {
+  let digits = "";
+  for (let rest = words.length * 104729; digits.length < 32; rest = (rest * 48271) % 2147483647)
+    digits += (rest % 65536).toString(16).toUpperCase().padStart(4, "0");
+  return digits.replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, "$1-$2-$3-$4-$5");
+};
+
 const hardware = (
+  form: NonNullable<Hardware["form"]>,
   words: string,
   memoryGb: number,
   disk: number,
@@ -94,6 +119,7 @@ const hardware = (
   const [windows, make, model, processor, graphics] = words.split("|") as [string, string, string, string, string];
   return {
     windows,
+    form,
     make,
     model: model || null,
     processor,
@@ -101,28 +127,37 @@ const hardware = (
     disks: [{ gb: disk, kind: "SSD" }],
     graphics,
     displays: Array.from({ length: displays }, () => display),
+    uuid: uuidOf(words),
     changedAt: null,
   } satisfies Hardware;
 };
 const dell = hardware(
+  "desktop",
   "Windows 11 Pro 23H2|Dell|OptiPlex 7010|Intel Core i5-13500|Intel UHD 770",
   16,
   512,
   { inches: 24, width: 1920, height: 1080 },
   2,
 );
-const lenovo = hardware("Windows 11 Pro 23H2|Lenovo|ThinkPad E14 Gen 5|Intel Core i5-1335U|Intel Iris Xe", 16, 512, {
-  inches: 14,
-  width: 1920,
-  height: 1200,
-});
-const hp = hardware("Windows 10 Pro 22H2|HP|ProDesk 400 G9|Intel Core i3-12100|Intel UHD 730", 8, 256, {
+const lenovo = hardware(
+  "laptop",
+  "Windows 11 Pro 23H2|Lenovo|ThinkPad E14 Gen 5|Intel Core i5-1335U|Intel Iris Xe",
+  16,
+  512,
+  {
+    inches: 14,
+    width: 1920,
+    height: 1200,
+  },
+);
+const hp = hardware("mini", "Windows 10 Pro 22H2|HP|ProDesk 400 G9|Intel Core i3-12100|Intel UHD 730", 8, 256, {
   inches: 22,
   width: 1920,
   height: 1080,
 });
 
 const assembled = hardware(
+  "desktop",
   "Windows 11 Home 23H2|Assembled||AMD Ryzen 7 5700G|NVIDIA RTX 3060",
   32,
   1024,
@@ -196,14 +231,97 @@ export function demoPc(number: string): PcPage {
     mode: pc.person ? "interactive" : null,
     signedIn: null,
     stopsToday: 0,
+    deviceNumber: number === "PC-028" || number === "PC-029" ? null : deviceOf(number),
+    joinedAt: "2026-11-02T10:12:00+05:30",
     removedAt: null,
     keyCancelled: false,
+    installedAgain: false,
+    isNow: null,
+    maybe: null,
     unsentSince: null,
     noticeAt: null,
     accounts: [],
     hardware: null,
     screenshots: pc.use && shotsOf(pc),
     ...pages[number],
+  };
+}
+
+/** Who had it: its person since it joined, or each account's, and before a Personal PC's person someone who has left. */
+export function demoHistory(number: string): PcHistory {
+  const pc = demoPc(number);
+  const spell = (id: number, more: Partial<PcHistory["people"][number]>): PcHistory["people"][number] => ({
+    ...{ id, pc: number, kind: "person", account: null, person: null, number: null },
+    ...{ from: pc.joinedAt, to: null, active: 0, last: null },
+    ...more,
+  });
+  const recent = { active: 2310, last: pc.lastSeenAt };
+  const people =
+    pc.seat !== "ok"
+      ? []
+      : pc.use === "shared"
+        ? [spell(1, { kind: "shared", ...recent })]
+        : pc.use === "multi_user"
+          ? pc.accounts
+              .filter(({ person }) => person)
+              .map(({ name, person }, place) =>
+                spell(place, { kind: "account", account: name, person, number: `4012800${place}`, ...recent }),
+              )
+          : [
+              spell(1, { person: pc.person, number: pc.personNumber, from: "2026-11-30T09:04:00+05:30", ...recent }),
+              spell(2, {
+                person: "Hari Krishnan",
+                to: "2026-11-28T18:10:00+05:30",
+                active: 7185,
+                last: "2026-11-28T17:56:00+05:30",
+              }),
+            ];
+  return {
+    joins: [
+      {
+        pc: number,
+        name: pc.windowsName,
+        joined_at: pc.joinedAt,
+        removed_at: null,
+        last_seen_at: pc.lastSeenAt,
+      },
+    ],
+    people,
+    more: false,
+    since: pc.joinedAt,
+    counted_from: pc.joinedAt,
+  };
+}
+/** Connected once more after a removal, and its minutes are kept for less long than who had it. */
+export function oldHistory(number: string): PcHistory {
+  const history = demoHistory(number);
+  const since = "2026-03-04T10:00:00+05:30";
+  return {
+    joins: [
+      ...history.joins,
+      {
+        pc: "PC-004",
+        name: "DEX-HO-OLD-04",
+        joined_at: since,
+        removed_at: "2026-10-30T17:20:00+05:30",
+        last_seen_at: "2026-10-30T17:19:00+05:30",
+      },
+    ],
+    people: [
+      ...history.people,
+      {
+        ...history.people[1]!,
+        id: 3,
+        pc: "PC-004",
+        person: "Leela Mohan",
+        from: since,
+        to: "2026-10-30T17:20:00+05:30",
+        last: "2026-10-30T17:02:00+05:30",
+      },
+    ],
+    more: true,
+    since,
+    counted_from: "2026-06-01T09:00:00+05:30",
   };
 }
 
