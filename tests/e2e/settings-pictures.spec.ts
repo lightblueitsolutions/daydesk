@@ -128,6 +128,8 @@ const looks: Record<string, Look> = {
         document
           .querySelector("main .card .ch")!
           .append(button("Use a template", false, true), button("Add app or website", true, true));
+        for (const last of document.querySelectorAll("main tbody td:last-child"))
+          last.append(button("Remove", false, true));
       }),
     parts: { title: ".page-head", tabs: "main .tabs", heading: "main .card .ch", heads: "main thead" },
     popups: ["Import", "New profile", "New team list", "Use a template", "Add app or website"],
