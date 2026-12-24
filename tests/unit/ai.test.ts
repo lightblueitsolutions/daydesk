@@ -120,7 +120,7 @@ describe("the tools", () => {
     ]);
     expect(Object.keys(done).sort()).toEqual(
       Object.keys(offered(true, true))
-        .filter((name) => !["working_now", "people_on_day", "person_on_day"].includes(name))
+        .filter((name) => !["working_now", "people_on_day", "person_on_day", "list_alerts"].includes(name))
         .sort(),
     );
     const takes = (tools: typeof seen, asked: object) =>

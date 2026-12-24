@@ -131,7 +131,8 @@ export function toolsFor(words: Words, has: Modules = { monitoring: true, work: 
     },
     {
       name: "list_alerts",
-      about: `Alerts about the people${has.monitoring ? " and PCs" : ""} that the person can see.`,
+      of: "monitoring",
+      about: "Alerts about the people and PCs that the person can see.",
       takes: { tab: z.enum(alertTabs.map(([tab]) => tab) as [string, ...string[]]).optional(), page },
     },
     {

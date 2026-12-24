@@ -42,6 +42,7 @@ const openToSignedIn = [
   "app.my_budget_project_ids()",
   "app.my_company_has(text)",
   "app.my_gone_alert_types()",
+  "app.my_gone_events()",
   "app.my_gone_notices()",
   "app.my_gone_reports()",
   "app.my_entity_id()",

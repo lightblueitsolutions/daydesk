@@ -147,6 +147,8 @@ A sign-in token alone opens nothing: `app.my_user_id()` also wants a live row in
 
 The helpers in the table below that start with `my_`, `app.can` and `app.sees_everyone`. They only answer about the person who asks. A new function that people may run is added to `openToSignedIn` in `tests/db/table-rules.ts`. It checks who is asking, their right and their scope before anything else.
 
+What a company has bought counts as well as the role. `app.can` answers no for a right of a module that the company doesn't have, functions without such a right call `app.need_module`, and the policies ask `app.my_company_has` or leave out what the `app.my_gone_...` functions name. Every right, message event, alert type and report names its modules, and `tests/db/modules-of-functions.ts` says for each function which module it belongs to, so a new one can't be forgotten.
+
 A person's mobile number isn't readable from `users`. A checked function gives it.
 
 ## Open to the server key

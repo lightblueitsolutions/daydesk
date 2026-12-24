@@ -142,6 +142,7 @@ describe("the tables themselves", () => {
         "email_recipients",
         "enrolment_codes",
         "expected_apps",
+        "export_jobs",
         "failed_signins",
         "idle_answers",
         "live_view_sessions",
@@ -233,6 +234,13 @@ describe("a company that drops a module", () => {
     async (plan) => {
       await start(async (query, a) => {
         await used(query, a, "10:00", "Tally 30");
+        const everyJob = async () => {
+          for (const { name } of await query<{ name: string }>("select name from app.jobs order by name"))
+            await query(`select app.job_${name}()`);
+          // The files that the night would delete, and whatever a job itself noted as gone wrong.
+          expect(await query("select name, last_problem from app.jobs where last_problem is not null")).toEqual([]);
+        };
+        await everyJob();
         const before = await counted(query, a);
         const day = [
           (await query("select user_number from public.users where id = $1", [a.people.employee.id]))[0]!.user_number,
@@ -241,8 +249,7 @@ describe("a company that drops a module", () => {
         const seen = () => asked(query, a.people.owner, "public.person_day($1, $2) - 'pcs'", day);
         const [was, task] = [await seen(), await asked(query, a.people.owner, "public.task_page('P001-TSK-001')")];
         await buy(query, a, plan);
-        for (const job of ["work_timers", "report_schedules", "seats"])
-          await query("select format('select app.job_%s()', $1::text)", [job]);
+        await everyJob();
         expect(await counted(query, a)).toEqual(before);
         await buy(query, a, "both");
         expect(await seen()).toEqual(was);
@@ -299,6 +306,65 @@ describe("a company that drops a module", () => {
       await buy(query, a, "work");
       expect(await asked(query, employee, "public.my_private_time()")).toEqual([]);
       expect(await refused(query, employee, "public.timer_start($1)", [a.task])).toBeUndefined();
+    });
+  });
+
+  it("keeps the Private time in a timer that runs when Monitoring goes", async () => {
+    await start(async (query, a) => {
+      const { employee } = a.people;
+      await query("delete from public.timer_segments where entity_id = $1", [a.id]);
+      await query("delete from public.timer_entries where entity_id = $1", [a.id]);
+      const pieces = async () =>
+        (
+          await query<{ kind: string; ended: boolean }>(
+            "select kind, to_at is not null as ended from public.timer_segments where entity_id = $1 order by from_at",
+            [a.id],
+          )
+        ).map(({ kind, ended }) => `${kind}${ended ? "" : " still"}`);
+      const [entry] = await query<{ id: string }>(
+        `insert into public.timer_entries (entity_id, person_id, task_id, started_at, checked_at, state)
+           values ($1, $2, $3, now() - interval '3 hours', now() - interval '1 minute', 'running') returning id`,
+        [a.id, employee.id, a.task],
+      );
+      await query(
+        "insert into public.timer_segments (entity_id, timer_entry_id, from_at, kind) values ($1, $2, now() - interval '3 hours', 'work')",
+        [a.id, entry!.id],
+      );
+      await query(
+        `insert into public.private_time (entity_id, pc_id, sent_id, person_id, location_id, area_id, started_at)
+         values ($1, $2, $3, $4, $5, $6, now() - interval '2 hours')`,
+        [a.id, a.pcs.employee, randomUUID(), employee.id, a.locations.head, a.areas.stores],
+      );
+      const settle = () =>
+        query("select app.settle_timer(e, now()) from public.timer_entries e where e.id = $1", [entry!.id]);
+      await settle();
+      expect(await pieces()).toEqual(["work", "private still"]);
+      await buy(query, a, "work");
+      // Twice: what the first look ended, the next one leaves.
+      for (const _ of [1, 2]) {
+        await settle();
+        expect((await pieces()).slice(0, 2)).toEqual(["work", "private"]);
+        const [{ minutes }] = (await query<{ minutes: number }>(
+          "select round(extract(epoch from sum(to_at - from_at)) / 60)::int as minutes from public.timer_segments where entity_id = $1 and kind = 'private'",
+          [a.id],
+        )) as [{ minutes: number }];
+        expect(minutes).toBeGreaterThanOrEqual(119);
+      }
+    });
+  });
+
+  it("captures nothing from the first moment of a plan that begins without Monitoring", async () => {
+    await start(async (query, a) => {
+      // As when a plan begins at midnight: the seats settle in the morning.
+      await query("alter table public.subscriptions disable trigger user");
+      await query("update public.subscriptions set plan = 'work', pc_seats = 0, work_seats = 20 where entity_id = $1", [
+        a.id,
+      ]);
+      expect(
+        await query("select seat_state, app.may_record(p) as records from public.pcs p where p.id = $1", [
+          a.pcs.employee,
+        ]),
+      ).toEqual([{ seat_state: "ok", records: false }]);
     });
   });
 
@@ -572,6 +638,143 @@ describe("people", () => {
       await query("update public.users set status = 'deactivated', has_work_login = true where id = $1", [employee.id]);
       await buy(query, a, "monitoring");
       expect(await refused(query, owner, "public.user_reactivate($1)", [employee.id])).toBeUndefined();
+    });
+  });
+});
+
+describe("what was made before", () => {
+  it("the file of a report of the other module doesn't open, and the bell doesn't name it", async () => {
+    await start(async (query, a) => {
+      const { owner } = a.people;
+      await query("delete from public.notifications where entity_id = $1", [a.id]);
+      const files: Record<string, string> = {};
+      for (const report of ["attendance", "timesheets"]) {
+        files[report] = randomUUID();
+        await query(
+          `insert into public.export_jobs (id, entity_id, asked_by, report, state, file_path, bytes, ready_at, ends_at, readers)
+             values ($1, $2, $3, $4, 'ready', 'a/' || $4, 1, now(), now() + interval '1 day', array[$3::uuid])`,
+          [files[report], a.id, owner.id, report],
+        );
+        await query(
+          `insert into app.file_links (job_id, recipient_id, token_hash, ends_at)
+             select $1, r.id, app.fingerprint($2), now() + interval '1 day' from public.email_recipients r where r.entity_id = $3 limit 1`,
+          [files[report], `link-${report}`, a.id],
+        );
+        for (const event of ["report_ready", "report_failed"])
+          await query(
+            "insert into public.notifications (entity_id, person_id, event, facts, link) values ($1, $2, $3, jsonb_build_object('name', $4::text), '/rep-list')",
+            [a.id, owner.id, event, report],
+          );
+      }
+      const opened = async () => {
+        const found: string[] = [];
+        for (const [report, id] of Object.entries(files)) {
+          if (await asked(query, owner, "public.export_open($1)", [id])) found.push(report);
+          const [{ shared }] = (await query("select public.export_shared($1) as shared", [`link-${report}`])) as [Row];
+          if (shared) found.push(`${report} by its link`);
+        }
+        type Bell = { waiting: number; notices: { facts: { name: string } }[] };
+        const { waiting, notices } = await asked<Bell>(query, owner, "public.bell()");
+        const read = await as(query, owner.signIn, () =>
+          query("select facts ->> 'name' as name from public.notifications"),
+        );
+        return { found, waiting, named: notices.map(({ facts }) => facts.name), read: read.map(({ name }) => name) };
+      };
+      const one = (report: string) => ({
+        found: [report, `${report} by its link`],
+        waiting: 2,
+        named: [report, report],
+        read: [report, report],
+      });
+      await buy(query, a, "work");
+      expect(await opened()).toEqual(one("timesheets"));
+      await buy(query, a, "monitoring");
+      expect(await opened()).toEqual(one("attendance"));
+      await buy(query, a, "both");
+      expect((await opened()).waiting).toBe(4);
+    });
+  });
+
+  it("disputes about alerts of the other module wait unseen", async () => {
+    await start(async (query, a) => {
+      const { owner, employee } = a.people;
+      await query("delete from public.alert_disputes where entity_id = $1", [a.id]);
+      await query("delete from public.notifications where entity_id = $1", [a.id]);
+      const [alert] = await query<{ id: string }>(
+        "insert into public.alerts (entity_id, person_id, type, fired_at) values ($1, $2, 'over_estimate', now()) returning id",
+        [a.id, employee.id],
+      );
+      expect(await refused(query, employee, "public.dispute_open($1, 'Not so')", [alert!.id])).toBeUndefined();
+      const [dispute] = await query<{ id: string }>("select id from public.alert_disputes where entity_id = $1", [
+        a.id,
+      ]);
+      type Page = { counts: { disputes: number } };
+      const waiting = async () =>
+        (await asked<Page>(query, owner, "public.alerts_page('disputes', 1)")).counts.disputes;
+      const told = async () => (await asked<{ waiting: number }>(query, owner, "public.bell()")).waiting;
+      expect(await waiting()).toBe(1);
+      const before = await told();
+      await buy(query, a, "monitoring");
+      expect(await waiting()).toBe(0);
+      expect(await told()).toBe(before === 0 ? 0 : before - 1);
+      expect(await refused(query, owner, "public.dispute_decide($1, true)", [dispute!.id])).toBe("not_found");
+      await buy(query, a, "both");
+      expect(await waiting()).toBe(1);
+    });
+  });
+
+  it("the raw lists of messages leave out the other module", async () => {
+    await start(async (query, a) => {
+      const { owner } = a.people;
+      for (const table of ["message_log", "message_templates", "notification_settings"])
+        await query(`delete from public.${table} where entity_id = $1`, [a.id]);
+      for (const event of ["alert.raised", "task.assigned", "rule.RL-01"]) {
+        await query(
+          "insert into public.message_log (entity_id, event, channel, sent_to, result) values ($1, $2, 'email', 'a@b.test', 'sent')",
+          [a.id, event],
+        );
+        await query(
+          "insert into public.message_templates (entity_id, event, channel, title, body) values ($1, $2, 'email', 'T', 'B')",
+          [a.id, event],
+        );
+        await query(
+          "insert into public.notification_settings (entity_id, event, channel, is_on) values ($1, $2, 'email', false)",
+          [a.id, event],
+        );
+      }
+      const read = async () => {
+        const lists: string[][] = [];
+        for (const table of ["message_log", "message_templates", "notification_settings"])
+          lists.push(
+            (await as(query, owner.signIn, () => query(`select event from public.${table} order by event`))).map(
+              ({ event }) => event as string,
+            ),
+          );
+        return lists;
+      };
+      await buy(query, a, "work");
+      expect(await read()).toEqual(Array(3).fill(["task.assigned"]));
+      await buy(query, a, "monitoring");
+      expect(await read()).toEqual(Array(3).fill(["alert.raised", "rule.RL-01"]));
+    });
+  });
+
+  it("schedules that sleep don't count towards the 20", async () => {
+    await start(async (query, a) => {
+      const { owner } = a.people;
+      await query("delete from public.report_schedules where entity_id = $1", [a.id]);
+      await query(
+        `insert into public.report_schedules (id, entity_id, owner_id, report, format, repeats, next_at)
+           select gen_random_uuid(), $1, $2, 'attendance', 'pdf', 'daily', now() + interval '1 day' from generate_series(1, 20)`,
+        [a.id, owner.id],
+      );
+      const save = () =>
+        refused(query, owner, "public.schedule_save(gen_random_uuid(), 'timesheets', 'weekly', 'pdf', $1)", [
+          JSON.stringify([{ person: owner.id }]),
+        ]);
+      expect(await save()).toBe("too_many");
+      await buy(query, a, "work");
+      expect(await save()).not.toBe("too_many");
     });
   });
 });

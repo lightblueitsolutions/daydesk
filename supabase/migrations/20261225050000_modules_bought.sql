@@ -22,7 +22,8 @@ update app.message_events set modules = case
   when key in ('alert.raised', 'digest.daily', 'uninstall.requested', 'dispute.decided', 'seat.limit_reached', 'rule.fired', 'rule.reminder')
     then '{monitoring}'
   -- The code that removes DayDesk from a PC still goes out: that works at the PC, whatever the plan is.
-  else '{}' end;
+  else '{}' end
+  where true;
 alter table app.message_events alter column modules drop default;
 
 alter table app.alert_types add column modules text[] not null default '{monitoring}' check (modules <@ '{monitoring,work}');
@@ -45,18 +46,45 @@ begin
   end if;
 end $$;
 
--- The notices in the bell that belong to a module which the company doesn't have.
+create function app.gone_alert_types(customer uuid) returns text[]
+language sql stable set search_path = '' as $$
+  select array(select t.type from app.alert_types t where not app.has_bought(customer, variadic t.modules));
+$$;
+create function app.report_modules(report text) returns text[]
+language sql immutable set search_path = '' as $$
+  select case
+    when report in ('tasktime', 'timesheets', 'estimates', 'budgets') then '{work}'::text[]
+    when report = 'recon' then '{monitoring,work}'
+    -- Finished tasks against the goals of each person: either side may read it, but the tasks are Work's.
+    when report = 'completion' then '{work}'
+    else '{monitoring}' end;
+$$;
+create function app.gone_reports(customer uuid) returns text[]
+language sql stable set search_path = '' as $$
+  select array(select r from unnest('{attendance,worked,productivity,apps,input,alerts,tasktime,recon,timesheets,estimates,budgets,targets,
+    completion,prints,usb,live,private,pcs}'::text[]) r where not app.has_bought(customer, variadic app.report_modules(r)));
+$$;
+-- The notices in the bell that belong to a module which the company doesn't have. An alert's kind and a report's name count
+-- too, because a notice says them.
 create function app.gone_notices(customer uuid) returns text[]
 language sql stable set search_path = '' as $$
   select array(
     select unnest(e.bell) from app.message_events e where not app.has_bought(customer, variadic e.modules)
     union all
     -- These two are never sent, so they aren't in Template Master.
-    select unnest('{my_alert,dispute_opened}'::text[]) where not app.has_bought(customer, 'monitoring'));
+    select unnest('{my_alert,dispute_opened}'::text[]) where not app.has_bought(customer, 'monitoring')
+    union all select 'alert:' || t from unnest(app.gone_alert_types(customer)) t
+    union all select 'report:' || t from unnest(app.gone_reports(customer)) t);
 $$;
-create function app.gone_alert_types(customer uuid) returns text[]
-language sql stable set search_path = '' as $$
-  select array(select t.type from app.alert_types t where not app.has_bought(customer, variadic t.modules));
+create function app.notice_shows(event text, facts jsonb, gone text[]) returns boolean
+language sql immutable set search_path = '' as $$
+  select event <> all (gone) and coalesce('alert:' || (facts ->> 'type') <> all (gone), true)
+    and (event not in ('report_ready', 'report_failed') or coalesce('report:' || (facts ->> 'name') <> all (gone), true));
+$$;
+-- The events of Template Master that the company doesn't have.
+create function app.my_gone_events() returns text[]
+language sql stable security definer set search_path = '' as $$
+  select array(select e.key from app.message_events e where not app.has_bought(app.my_entity_id(), variadic e.modules));
 $$;
 
 -- For the policies.
@@ -302,8 +330,16 @@ begin
       where t.entity_id = entry.entity_id and t.person_id = entry.person_id and t.started_at > entry.started_at - interval '7 days'
         and t.started_at < coalesce(entry.ended_at, 'infinity') and coalesce(t.ended_at, 'infinity') > entry.started_at)
     select s.*, (select coalesce(range_agg(tstzrange(o.started_at, o.until)), '{}') from spans o where o.id <> s.id) as others
-    from spans s where s.until < 'infinity' or app.has_bought(entry.entity_id, 'monitoring')
+    from spans s
   loop
+    -- One that was still on when the company let go of Monitoring: no PC says any more when it ends. It lasted as long as the
+    -- last look saw it.
+    if span.until = 'infinity' and not app.has_bought(entry.entity_id, 'monitoring') then
+      found_now := found_now + tstzmultirange(tstzrange(span.started_at, 'infinity')) * (
+        select coalesce(range_agg(case when upper(k.part) = 'infinity'
+          then tstzrange(lower(k.part), greatest(lower(k.part), entry.checked_at)) else k.part end), '{}') from unnest(known) k (part));
+      continue;
+    end if;
     pressed := array(select distinct p.moment from (select lower(r.part) as moment from unnest(on_times) r (part)
       union all select entry.resumed_at union all select unnest(entry.resumes)) p
       where p.moment > span.started_at and p.moment < span.until order by p.moment);
@@ -365,7 +401,7 @@ declare
   reader public.users;
 begin
   select u.* into reader from public.users u where u.id = person and u.status <> 'deactivated';
-  if reader.id is null or notify.event = any (app.gone_notices(reader.entity_id)) or (app.mode_of(reader.id) = 'background'
+  if reader.id is null or not app.notice_shows(notify.event, notify.facts, app.gone_notices(reader.entity_id)) or (app.mode_of(reader.id) = 'background'
       and exists (select from app.message_events e where notify.event = any (e.bell) and e.about_reader)) then
     return;
   end if;
@@ -391,13 +427,13 @@ begin
     'waiting', (
       select count(*) from public.notifications n
       where n.entity_id = customer and n.person_id = me and n.created_at > oldest and n.seen_at is null
-        and n.event <> all (gone)),
+        and app.notice_shows(n.event, n.facts, gone)),
     'notices', (
       select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'at', n.created_at, 'event', n.event, 'facts', n.facts,
         'link', n.link, 'seen', n.seen_at is not null) order by n.created_at desc), '[]')
       from (
         select * from public.notifications one
-        where one.entity_id = customer and one.person_id = me and one.created_at > oldest and one.event <> all (gone)
+        where one.entity_id = customer and one.person_id = me and one.created_at > oldest and app.notice_shows(one.event, one.facts, gone)
         order by one.created_at desc limit 50) n));
 end $$;
 
@@ -685,15 +721,6 @@ end $$;
 
 -- 6. Reports ----------------------------------------------------------------------------------------------------------------
 
-create function app.report_modules(report text) returns text[]
-language sql immutable set search_path = '' as $$
-  select case
-    when report in ('tasktime', 'timesheets', 'estimates', 'budgets') then '{work}'::text[]
-    when report = 'recon' then '{monitoring,work}'
-    -- Finished tasks against the goals of each person: either side may read it, but the tasks are Work's.
-    when report = 'completion' then '{work}'
-    else '{monitoring}' end;
-$$;
 
 create or replace function app.reports_of(me public.users) returns text[]
 language plpgsql stable set search_path = '' as $$
@@ -895,11 +922,9 @@ end $$;
 
 -- 7. Settings and lists -------------------------------------------------------------------------------------------------------
 
--- The reports of a company's schedules that wait for their module.
 create function app.my_gone_reports() returns text[]
 language sql stable security definer set search_path = '' as $$
-  select array(select distinct s.report from public.report_schedules s where s.entity_id = app.my_entity_id()
-    and not app.has_bought(s.entity_id, variadic app.report_modules(s.report)));
+  select app.gone_reports(app.my_entity_id());
 $$;
 alter policy report_schedules_read on public.report_schedules
   using (entity_id = (select app.my_entity_id()) and (select app.can('reports.schedule'))
@@ -1699,6 +1724,123 @@ begin
   return said;
 end $$;
 
+-- What was made before a module went.
+create or replace function public.export_open(id uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  me public.users;
+  made public.export_jobs;
+  opens boolean;
+begin
+  select u.* into me from public.users u where u.id = app.my_user_id();
+  select j.* into made from public.export_jobs j where j.id = export_open.id and j.entity_id = me.entity_id and j.kind <> 'all_data'
+    and (j.asked_by = me.id or me.id = any (j.readers));
+  opens := made.state = 'ready' and made.ends_at > now() and made.report <> all (app.gone_reports(me.entity_id)) and case
+    when made.kind = 'media' then app.may_open_media(me, made.filters)
+    else me.id = any (made.readers) or made.report = any (app.reports_of(me)) end;
+  return case when opens or made.kind = 'media' then jsonb_build_object('path', case when opens then made.file_path end, 'report', made.report,
+    'format', made.format, 'made_on', (made.ready_at at time zone coalesce(app.zone_of(me.id, null), 'Asia/Kolkata'))::date) end;
+end $$;
+
+create or replace function public.export_shared(token text, from_ip text default null) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  waits constant int := app.wrong_links_wait(from_ip);
+  file jsonb;
+begin
+  if waits > 0 then
+    return jsonb_build_object('wait_seconds', waits);
+  end if;
+  select jsonb_build_object('path', j.file_path, 'report', j.report, 'format', j.format,
+      'made_on', (j.ready_at at time zone coalesce(app.zone_of(j.asked_by, null), 'Asia/Kolkata'))::date)
+    into file
+  from app.file_links k join public.export_jobs j on j.id = k.job_id join public.entities e on e.id = j.entity_id
+  where k.token_hash = app.fingerprint(export_shared.token) and k.ends_at > now() and j.state = 'ready' and j.ends_at > now()
+    and e.status = 'active' and j.report <> all (app.gone_reports(j.entity_id));
+  if file is null and not exists (select from app.file_links k where k.token_hash = app.fingerprint(export_shared.token)) then
+    perform app.count_wrong_link(from_ip);
+  end if;
+  return file;
+end $$;
+
+create or replace function app.disputes_i_see(me public.users) returns setof public.alert_disputes
+language sql stable set search_path = '' as $$
+  select d.* from public.alert_disputes d join public.alerts a on a.id = d.alert_id
+  where d.entity_id = me.entity_id and a.person_id <> me.id and app.can('alerts.view')
+    and a.type <> all ((select app.gone_alert_types(me.entity_id))::text[])
+    and (a.person_id = any ((select app.my_person_ids())::uuid[]) or d.decided_by = me.id
+      or (d.state = 'waiting' and app.can('alerts.decide') and me.id = any (app.dispute_approvers(a.person_id))));
+$$;
+
+create or replace function app.send_summaries(at timestamptz) returns text
+language plpgsql set search_path = '' as $$
+declare
+  chosen record;
+  here date;
+  people uuid[];
+  facts jsonb;
+  problem text;
+begin
+  for chosen in
+    select s.id, u as reader, app.zone_of(u.id, null) as zone from public.notification_settings s
+    join public.users u on u.id = s.user_id and u.status = 'active'
+    join public.entities e on e.id = u.entity_id and e.status = 'active'
+    where s.event = 'summary' and s.is_on
+  loop
+    here := (at at time zone chosen.zone)::date;
+    continue when at < (here + time '08:00') at time zone chosen.zone;
+    update public.notification_settings s set last_sent_on = here
+      where s.id = chosen.id and s.last_sent_on is distinct from here and s.updated_at < (here + time '08:00') at time zone chosen.zone;
+    continue when not found or not app.role_may(app.role_of((chosen.reader).id), 'monitoring.view');
+    begin
+      people := array_remove(app.people_seen_by((chosen.reader).id), (chosen.reader).id);
+      select jsonb_build_object('day', here - 1, 'people', count(*), 'worked_min', sum(d.worked_min), 'late', count(*) filter (where d.is_late),
+          'alerts', (select count(*) from public.alerts a where a.entity_id = (chosen.reader).entity_id and a.person_id = any (people)
+            and a.type <> all ((select app.gone_alert_types((chosen.reader).entity_id))::text[])
+            and a.fired_at >= (here - 1)::timestamp at time zone chosen.zone and a.fired_at < here::timestamp at time zone chosen.zone))
+        into facts from public.daily_summaries d
+        where d.entity_id = (chosen.reader).entity_id and d.day = here - 1 and d.person_id = any (people) and d.state <> 'no_data';
+      if (facts ->> 'people')::int > 0 then
+        perform app.send(chosen.reader, 'day_summary', facts, '/mon-home');
+      end if;
+    exception when others then
+      problem := sqlstate || ' ' || left(sqlerrm, 150);
+    end;
+  end loop;
+  return problem;
+end $$;
+
+create or replace function public.schedule_save(id uuid, report text, repeats text, format text, recipients jsonb) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  me constant public.users := app.need_right('reports.schedule');
+  made public.report_schedules;
+begin
+  perform app.need(schedule_save.id is not null, 'id');
+  perform app.need(coalesce(report = any (app.reports_of(me)), false), 'report');
+  perform app.need(coalesce(repeats in ('daily', 'weekly', 'monthly'), false), 'repeats');
+  perform app.need(coalesce(format in ('xlsx', 'pdf'), false), 'format');
+  perform pg_advisory_xact_lock(hashtextextended('schedules ' || me.id, 0));
+  if exists (select from public.report_schedules s where s.id = schedule_save.id) then
+    return;
+  elsif (select count(*) from public.report_schedules s where s.entity_id = me.entity_id and s.owner_id = me.id
+      and s.report <> all ((select app.gone_reports(me.entity_id))::text[])) >= 20 then
+    raise exception 'too_many';
+  end if;
+  insert into public.report_schedules (id, entity_id, owner_id, report, format, repeats, next_at)
+    values (schedule_save.id, me.entity_id, me.id, schedule_save.report, schedule_save.format, schedule_save.repeats,
+      app.next_report_at(schedule_save.repeats, coalesce(app.zone_of(me.id, null), 'Asia/Kolkata'), now())) returning * into made;
+  perform app.save_recipients(me, recipients, null, made.id);
+  perform app.write_audit(me.entity_id, me.id, 'Report scheduled', 'report', made.id, null, app.schedule_details(made), made.report);
+end $$;
+
+-- Seats settle once a day. Until then nothing may be recorded that nobody can see or stop.
+create or replace function app.may_record(pc public.pcs) returns boolean
+language sql stable set search_path = '' as $$
+  select pc.seat_state = 'ok' and app.has_bought(pc.entity_id, 'monitoring') and not exists (
+    select from public.entities e where e.id = pc.entity_id and e.locked_at <= now() - interval '15 days');
+$$;
+
 -- 8. The tables that no right guards ----------------------------------------------------------------------------------------
 
 alter policy timer_entries_read on public.timer_entries
@@ -1713,10 +1855,28 @@ alter policy task_favourites_read on public.task_favourites
   using (entity_id = (select app.my_entity_id()) and (select app.my_company_has('work')) and person_id = (select app.my_user_id()));
 alter policy notifications_read on public.notifications
   using (entity_id = (select app.my_entity_id()) and person_id = (select app.my_user_id())
-    and event <> all ((select app.my_gone_notices())::text[]));
+    -- As app.notice_shows says, written out so that nothing runs for each row.
+    and event <> all ((select app.my_gone_notices())::text[])
+    and coalesce('alert:' || (facts ->> 'type') <> all ((select app.my_gone_notices())::text[]), true)
+    and (event not in ('report_ready', 'report_failed')
+      or coalesce('report:' || (facts ->> 'name') <> all ((select app.my_gone_notices())::text[]), true)));
+
+alter policy export_jobs_read on public.export_jobs
+  using (entity_id = (select app.my_entity_id()) and asked_by = (select app.my_user_id())
+    and report <> all ((select app.my_gone_reports())::text[]));
+alter policy message_log_read on public.message_log
+  using (entity_id = (select app.my_entity_id()) and (select app.can('masters.manage')) and event <> all ((select app.my_gone_events())::text[])
+    and ((select app.my_company_has('monitoring')) or event not like 'rule.%'));
+alter policy message_templates_read on public.message_templates
+  using (entity_id = (select app.my_entity_id()) and (select app.can('masters.manage')) and event <> all ((select app.my_gone_events())::text[])
+    and ((select app.my_company_has('monitoring')) or event not like 'rule.%'));
+alter policy notification_settings_read on public.notification_settings
+  using (entity_id = (select app.my_entity_id())
+    and (user_id = (select app.my_user_id()) or (user_id is null and (select app.can('masters.manage'))))
+    and coalesce(event <> all ((select app.my_gone_events())::text[]) and ((select app.my_company_has('monitoring')) or event not like 'rule.%'), true));
 
 alter policy live_view_sessions_read on public.live_view_sessions
   using (entity_id = (select app.my_entity_id()) and (select app.my_company_has('monitoring')) and (select app.can('audit.view')));
 
-grant execute on function app.my_company_has(text), app.my_gone_notices(), app.my_gone_alert_types(), app.my_gone_reports()
+grant execute on function app.my_company_has(text), app.my_gone_notices(), app.my_gone_alert_types(), app.my_gone_reports(), app.my_gone_events()
   to authenticated;
