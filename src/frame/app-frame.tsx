@@ -88,7 +88,7 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
     title: "Hand over Super Admin",
     menu: "settings",
   },
-  "/set-checklist": { trail: [], title: "First-login checklist", menu: "mon" },
+  "/set-checklist": { trail: [], title: "First-login checklist", menu: "module" },
   "/set-import": { trail: [], title: "Import from spreadsheet", menu: "module" },
   "/set-audit": { trail: ["Settings", "Audit Trail"], title: "Audit Trail", menu: "settings" },
   "/mon-capture": { trail: ["Settings", "Rule Settings", "Monitoring"], title: "Capture Settings", menu: "settings" },
@@ -507,14 +507,12 @@ export function AppFrame({
           ? !rights.includes("reports.view") || (link === scorecardPage && !monitors)
           : link === schedulesPage || link === importPage
             ? !rights.includes(link === importPage ? "masters.manage" : "reports.schedule")
-            : asked.menu === "work"
-              ? !work
-              : asked.menu === "mon" &&
-                !(link === "/mon-pcs" || /^\/(loc|area)-/.test(link ?? "")
-                  ? pcsToSettle
-                  : link === "/set-checklist"
-                    ? stepsLeft
-                    : monitors);
+            : link === "/set-checklist"
+              ? !stepsLeft
+              : asked.menu === "work"
+                ? !work
+                : asked.menu === "mon" &&
+                  !(link === "/mon-pcs" || /^\/(loc|area)-/.test(link ?? "") ? pcsToSettle : monitors);
   const place = closed
     ? { ...notFound, menu: "me" as const }
     : { ...asked, title: record?.path === path ? record.name : asked.title };

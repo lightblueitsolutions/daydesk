@@ -6,12 +6,13 @@ import { Icon } from "@/ui/icon";
 import { Panel } from "@/ui/page";
 import { useSaving } from "@/ui/saving";
 import { tickStep } from "./actions";
-import { progressWords, steps, type Step } from "./steps";
+import { progressWords, stepsIn, type Done } from "./steps";
 
 /** The first things to do in a new company. Most of them tick themselves. */
-export function Checklist({ done }: { done: Record<Step, boolean> }) {
+export function Checklist({ done }: { done: Done }) {
   const words = useTerms();
   const [saving, save] = useSaving();
+  const steps = stepsIn(done);
   const share = steps.filter(({ step }) => done[step]).length / steps.length;
   return (
     <Panel title={progressWords(done)}>

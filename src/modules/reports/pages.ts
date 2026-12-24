@@ -15,6 +15,7 @@ import {
 } from "@/modules/activity/day";
 import { statusWords, type Summary } from "@/modules/overview/overview";
 import type { EntryRow } from "@/modules/audit/entry";
+import type { Modules } from "@/modules/me/modules";
 import type { Words } from "@/modules/words/words";
 import { decisionOf, whyOf, type CheckLine } from "@/modules/work/checks";
 import {
@@ -48,7 +49,7 @@ export type ScoreLine = {
 export type Scorecard = { week: string; found: number; rows: ScoreLine[] };
 export const scoresOnAPage = 50;
 
-export const scoreColumns = ({ task }: Words): ReportColumn<ScoreLine>[] => [
+export const scoreColumns = ({ task }: Words, has: Modules): ReportColumn<ScoreLine>[] => [
   {
     ...personColumn,
     detail: { head: "Designation", cell: ({ title }) => text(title) },
@@ -57,9 +58,13 @@ export const scoreColumns = ({ task }: Words): ReportColumn<ScoreLine>[] => [
   { head: "Worked", number: true, cell: ({ worked }) => minutes(worked) },
   { head: "Productive", number: true, cell: ({ worked, productive }) => share(productive, worked) },
   { head: "Late", number: true, cell: ({ late }) => count(late) },
-  { head: `${task.Many} done`, number: true, cell: ({ done }) => count(done) },
-  { head: "On time", number: true, cell: ({ done, on_time }) => share(on_time, done) },
-  { head: "Flags", number: true, cell: ({ flags }) => count(flags) },
+  ...(has.work
+    ? ([
+        { head: `${task.Many} done`, number: true, cell: ({ done }) => count(done) },
+        { head: "On time", number: true, cell: ({ done, on_time }) => share(on_time, done) },
+        { head: "Flags", number: true, cell: ({ flags }) => count(flags) },
+      ] satisfies ReportColumn<ScoreLine>[])
+    : []),
 ];
 
 const person = <Row extends { name: string; title: string | null }>(): ReportColumn<Row>[] => [

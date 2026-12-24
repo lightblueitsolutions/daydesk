@@ -26,14 +26,15 @@ export function HomeHead({ projects, choices }: { projects: number; choices?: Ch
   );
 }
 
-/** The first page of Work. Its numbers hold only what the person can see. */
-export function Home({ home, choices }: { home: WorkHome; choices?: Choices }) {
+/** The first page of Work. Its numbers hold only what the person can see. `children` stand above them. */
+export function Home({ home, choices, children }: { home: WorkHome; choices?: Choices; children?: ReactNode }) {
   const { project, task, team } = useTerms();
   const { today } = home;
   if (!home.projects && !home.tasks)
     return (
       <div className="stack">
         <StoppedNote />
+        {children}
         <EmptyState text={choices ? `No ${project.many} yet. Create one.` : `No ${project.many} yet.`}>
           {choices && <NewProject small choices={choices} />}
         </EmptyState>
@@ -42,6 +43,7 @@ export function Home({ home, choices }: { home: WorkHome; choices?: Choices }) {
   return (
     <div className="stack">
       <StoppedNote />
+      {children}
       <Figures
         figures={[
           {

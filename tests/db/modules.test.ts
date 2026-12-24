@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
+import { reportModules } from "@/modules/ai/tools";
+import { reportNames } from "@/modules/reports/reports";
 import { as, createPool, type Query, type Row } from "./client";
 import { asked, refused, withTwoCustomers } from "./people-ask";
 import type { Customer, Person } from "./two-customers";
@@ -265,6 +267,24 @@ describe("a company that drops a module", () => {
     });
   });
 
+  it("says nothing of idle time, or of PCs that wait, without Monitoring", async () => {
+    await start(async (query, a) => {
+      const { owner } = a.people;
+      const [task] = await query<{ code: string }>(
+        "select code from public.tasks where entity_id = $1 and archived_at is null order by code limit 1",
+        [a.id],
+      );
+      const tellsIdle = async () =>
+        (await asked<{ tells_idle: boolean }>(query, owner, "public.task_page($1)", [task!.code])).tells_idle;
+      expect(await tellsIdle()).toBe(true);
+      await buy(query, a, "work");
+      expect(await tellsIdle()).toBe(false);
+      const waiting = "select from public.pcs where entity_id = $1 and seat_state = 'waiting'";
+      expect((await query(waiting, [a.id])).length).toBeGreaterThan(0);
+      expect(await asked(query, owner, "public.subscription()")).toMatchObject({ pcs_waiting: 0 });
+    });
+  });
+
   it("isn't held up by Private time that a PC never ended", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
@@ -403,7 +423,7 @@ describe("the bell and the messages", () => {
         );
       const [allEvents, allAlerts] = [await events(), await alerts()];
       const [taskEvents, taskAlerts] = [/^(task|comment|project|timesheet)\./, /^over_(estimate|budget)$/];
-      const seenEvents = /^(alert|uninstall\.requested|digest\.daily|dispute|seat\.limit|rule)/;
+      const seenEvents = /^(alert|uninstall|digest\.daily|dispute|seat\.limit|rule)/;
       await buy(query, a, "work");
       expect(await events()).toEqual(allEvents.filter((key) => !seenEvents.test(key)));
       expect(await alerts()).toEqual(["over_estimate", "over_budget"]);
@@ -556,6 +576,38 @@ describe("people", () => {
   });
 });
 
+describe("the person's own alerts and the assistant", () => {
+  it("someone's own alerts leave out the other module's", async () => {
+    await start(async (query, a) => {
+      const { employee } = a.people;
+      await query("delete from public.alert_disputes where entity_id = $1", [a.id]);
+      await query("delete from public.alerts where entity_id = $1", [a.id]);
+      const raised = await query<{ id: string }>(
+        "insert into public.alerts (entity_id, person_id, type, fired_at) select $1, $2, unnest($3::text[]), now() returning id",
+        [a.id, employee.id, ["late_login", "over_estimate"]],
+      );
+      const [late, over] = raised.map(({ id }) => id);
+      type Mine = { found: number; alerts: { id: string }[] };
+      const mine = () => asked<Mine>(query, employee, "public.my_alerts(1)");
+      const counted = async () => (await asked<{ mine: number }>(query, employee, "public.alert_counts()")).mine;
+      expect([(await mine()).found, await counted()]).toEqual([2, 2]);
+      await buy(query, a, "monitoring");
+      expect((await mine()).alerts.map(({ id }) => id)).toEqual([late]);
+      expect(await counted()).toBe(1);
+      expect(await refused(query, employee, "public.dispute_open($1, 'Not so')", [over])).toBe("not_found");
+    });
+  });
+
+  it("the website knows the module of each report as the database does", async () => {
+    await start(async (query) => {
+      const rows = await query("select r as name, app.report_modules(r) as modules from unnest($1::text[]) r", [
+        reportNames,
+      ]);
+      expect(Object.fromEntries(rows.map(({ name, modules }) => [name, modules]))).toEqual(reportModules);
+    });
+  });
+});
+
 describe("settings", () => {
   const save = (query: Query, person: Person, changes: Row) =>
     refused(query, person, "public.defaults_save($1)", [JSON.stringify(changes)]);
@@ -580,6 +632,74 @@ describe("settings", () => {
       for (const change of each(monitoring)) expect(await save(query, owner, change)).toBeUndefined();
       await buy(query, a, "both");
       for (const change of each(both)) expect(await save(query, owner, change)).toBeUndefined();
+    });
+  });
+
+  it("alert rules are about the alerts that there are", async () => {
+    await start(async (query, a) => {
+      const { owner } = a.people;
+      type Page = { rules: { type: string }[] };
+      const types = async () =>
+        (await asked<Page>(query, owner, "public.alert_rules_page()")).rules.map(({ type }) => type);
+      expect(await types()).toEqual(expect.arrayContaining(["over_estimate", "over_budget"]));
+      await buy(query, a, "monitoring");
+      expect(await types()).not.toContain("over_estimate");
+      expect(await types()).not.toContain("over_budget");
+      expect(await refused(query, owner, "public.alert_rule_switch('over_budget', false)")).toBe("not_found");
+      expect(await refused(query, owner, `public.alert_rule_save('over_estimate', '{"limit": 20}')`)).toBe("not_found");
+      expect(await refused(query, owner, "public.alert_rule_switch('long_idle', false)")).toBeUndefined();
+    });
+  });
+
+  it("a target of hours leaves the one about tasks as it was, which nobody sees without Work", async () => {
+    await start(async (query, a) => {
+      const { owner, employee } = a.people;
+      const save = (hours: string, tasks: string) =>
+        refused(query, owner, "public.target_save($1)", [
+          JSON.stringify({ for: "person", who: employee.id, worked: hours, productive: "", tasks }),
+        ]);
+      type Page = { goals_found: number; now: Row[]; choices: { role: Row[] } };
+      const page = () => asked<Page>(query, owner, "public.targets_page()");
+      const goal = "12 tasks a month";
+      const [title] = await query("update public.users set title = 'Packer' where id = $1 returning title", [
+        employee.id,
+      ]).then((rows) => rows.map((row) => row.title as string));
+      expect(await save("40", goal)).toBeUndefined();
+      const now = (list: Page) => list.now.find(({ who }) => who === employee.id);
+      expect(now(await page())).toMatchObject({ worked_hours: 40, tasks: goal });
+      expect((await page()).goals_found).toBeGreaterThan(0);
+      await buy(query, a, "monitoring");
+      const without = await page();
+      expect([without.goals_found, now(without)!.tasks, without.choices.role]).toEqual([0, null, []]);
+      expect(await save("38", "9 tasks a month")).toBe("invalid: tasks");
+      expect(
+        await refused(query, owner, "public.target_save($1)", [
+          JSON.stringify({ for: "role", who: title, worked: "", productive: "", tasks: "" }),
+        ]),
+      ).toBe("invalid: for");
+      expect(await save("38", "")).toBeUndefined();
+      await buy(query, a, "both");
+      expect(now(await page())).toMatchObject({ worked_hours: 38, tasks: goal });
+    });
+  });
+
+  it("a report asks for no project or task without Work", async () => {
+    await start(async (query, a) => {
+      type Choices = { projects: Row[]; tasks: Row[] };
+      const choices = () => asked<Choices>(query, a.people.owner, "public.report_choices()");
+      expect((await choices()).projects.length).toBeGreaterThan(0);
+      await buy(query, a, "monitoring");
+      expect(await choices()).toMatchObject({ projects: [], tasks: [] });
+    });
+  });
+
+  it("support is let in to media only where there is Monitoring, and shut out anywhere", async () => {
+    await start(async (query, a) => {
+      const { owner } = a.people;
+      expect(await refused(query, owner, "public.support_access_open()")).toBeUndefined();
+      await buy(query, a, "work");
+      expect(await refused(query, owner, "public.support_access_close()")).toBeUndefined();
+      expect(await refused(query, owner, "public.support_access_open()")).toBe("forbidden");
     });
   });
 

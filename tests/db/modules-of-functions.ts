@@ -6,6 +6,7 @@
 export const functionsOf = {
   /** Refused to a company without Monitoring. */
   monitoring: [
+    "support_access_open",
     "alert_counts",
     "alert_review",
     "alert_rule_save",
@@ -265,7 +266,6 @@ export const functionsOf = {
     "starts_in_work",
     "subscription",
     "support_access_close",
-    "support_access_open",
     "team_save",
     "teams_list",
     "template_message_reset",

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useId, useRef, useState, type ReactNode } from "react";
+import { useModules } from "@/modules/me/modules";
 import { useTerms } from "@/modules/words/context";
 import { ruleAddress } from "@/modules/rules/rules";
 import { Button } from "@/ui/button";
@@ -21,6 +22,7 @@ import {
   ruleEvent,
   ruleSamples,
   sampleValues,
+  typeFor,
   type Message,
   type MessageEvent,
   type Wording,
@@ -53,6 +55,7 @@ export function OneMessage(props: Props) {
 
 function Editor({ event, settings, company, channels }: Props & { event: MessageEvent }) {
   const terms = useTerms();
+  const has = useModules();
   const start: Words = { ...event.wording };
   for (const channel of event.channels) start[channel] = settings.wording[channel] ?? start[channel];
   const [words, setWords] = useState(start);
@@ -61,7 +64,7 @@ function Editor({ event, settings, company, channels }: Props & { event: Message
   const [problems, setProblems] = useState<string[]>();
   const [saving, save] = useSaving();
   const last = useRef<{ box: Box; field: Field }>(null);
-  const samples = settings.name ? ruleSamples(terms, settings.name) : sampleValues(terms);
+  const samples = settings.name ? ruleSamples(terms, settings.name) : sampleValues(terms, has);
   const values: Values = { ...samples, company_name: company };
 
   const type = (box: Box, text: string) => {
@@ -106,7 +109,7 @@ function Editor({ event, settings, company, channels }: Props & { event: Message
     <>
       <PageHead
         back={templatesBack}
-        over={event.rule ? "From a rule" : event.type}
+        over={event.rule ? "From a rule" : typeFor(event, has)}
         title={event.name}
         description={
           event.rule ? (

@@ -260,6 +260,11 @@ language sql stable set search_path = '' as $$
   select person.is_monitored and app.mode_of(person.id) = 'interactive' and app.has_bought(person.entity_id, 'monitoring');
 $$;
 
+create or replace function app.tells_idle(me public.users) returns boolean
+language sql stable set search_path = '' as $$
+  select app.has_bought(me.entity_id, 'monitoring') and ((app.role_of(me.id)).base <> 'employee' or (me.is_monitored and app.mode_of(me.id) = 'interactive'));
+$$;
+
 create or replace function app.is_checked(person public.users) returns boolean
 language sql stable set search_path = '' as $$
   select person.is_monitored and person.task_check_on and app.has_bought(person.entity_id, 'monitoring', 'work')
@@ -446,7 +451,8 @@ begin
             on s.entity_id = me.entity_id and s.user_id is null and s.event = e.key and s.channel = c.name),
         'wording', (select coalesce(jsonb_object_agg(t.channel, jsonb_build_object('title', t.title, 'body', t.body, 'dlt_id', t.dlt_id)), '{}')
           from public.message_templates t where t.entity_id = me.entity_id and t.event = e.key)) order by e.place)
-      from app.message_events e where not e.for_rules and app.has_bought(me.entity_id, variadic e.modules))
+      from app.message_events e where not e.for_rules and app.has_bought(me.entity_id, variadic e.modules)
+        and (e.key <> 'uninstall.code' or app.has_bought(me.entity_id, 'monitoring')))
     || (select coalesce(jsonb_agg(jsonb_build_object('key', 'rule.' || r.number, 'name', r.name, 'is_new', r.worded_at is null, 'on', app.rule_channels(r),
         'wording', (select coalesce(jsonb_object_agg(t.channel, jsonb_build_object('title', t.title, 'body', t.body, 'dlt_id', t.dlt_id)), '{}')
           from public.message_templates t where t.entity_id = me.entity_id and t.event = 'rule.' || r.number)) order by r.sequence desc), '[]')
@@ -1037,6 +1043,238 @@ begin
     where l.entity_id = me.entity_id and l.is_active and inside.areas is not null);
 end $$;
 
+create or replace function public.alert_rules_page() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  me constant public.users := app.need_right('rules.view');
+begin
+  return jsonb_build_object('may_change', app.can('rules.manage'),
+    'private_limit', (select e.private_limit_minutes from public.entities e where e.id = me.entity_id),
+    'rules', (select jsonb_agg(jsonb_build_object('type', r.type, 'is_on', r.is_on, 'send_to', r.send_to, 'delivery', r.delivery,
+        'limit', r.limit_value, 'lowest', t.lowest, 'highest', t.highest) order by t.place)
+      from app.alert_types t, lateral app.alert_rule(me.entity_id, t.type) r where t.place is not null
+        and app.has_bought(me.entity_id, variadic t.modules)));
+end $$;
+
+create or replace function public.alert_rule_save(type text, changes jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_variable
+declare
+  me constant public.users := app.need_right('rules.manage');
+  start constant app.alert_types := (select t from app.alert_types t where t.type = type and t.place is not null
+    and app.has_bought(me.entity_id, variadic t.modules));
+  rule public.alert_rules;
+  was jsonb;
+  now_is jsonb;
+  box text;
+begin
+  if start.type is null then
+    raise exception 'not_found';
+  end if;
+  if jsonb_typeof(changes) is distinct from 'object' then
+    raise exception 'invalid';
+  end if;
+  perform from public.entities e where e.id = me.entity_id for no key update;
+  rule := app.alert_rule(me.entity_id, type);
+  was := jsonb_strip_nulls(jsonb_build_object('limit', rule.limit_value, 'send_to', rule.send_to, 'delivery', rule.delivery));
+  now_is := was || changes;
+  for box in select jsonb_object_keys(changes) loop
+    perform app.need(was ? box, box);
+  end loop;
+  if start.lowest is not null then
+    perform app.number_between(now_is, 'limit', start.lowest, start.highest);
+  end if;
+  perform app.need(jsonb_typeof(now_is -> 'send_to') = 'array' and now_is -> 'send_to' <> '[]'
+    and now_is -> 'send_to' <@ '["manager", "admin", "super_admin"]', 'send_to');
+  perform app.need(now_is ->> 'delivery' in ('instant', 'digest'), 'delivery');
+  now_is := now_is || jsonb_build_object('send_to', (select jsonb_agg(r order by n) from unnest('{manager,admin,super_admin}'::text[]) with ordinality v (r, n)
+    where now_is -> 'send_to' ? r));
+  if now_is = was || jsonb_build_object('send_to', (select jsonb_agg(r order by n) from unnest('{manager,admin,super_admin}'::text[])
+    with ordinality v (r, n) where was -> 'send_to' ? r)) then
+    return;
+  end if;
+  if type = 'over_estimate' then
+    update public.entities e set over_estimate_percent = (now_is ->> 'limit')::int where e.id = me.entity_id;
+  end if;
+  insert into public.alert_rules as r (entity_id, type, is_on, send_to, delivery, limit_value)
+    values (me.entity_id, type, rule.is_on, array(select jsonb_array_elements_text(now_is -> 'send_to')), now_is ->> 'delivery',
+      case when type <> 'over_estimate' then (now_is ->> 'limit')::int end)
+    on conflict on constraint alert_rules_entity_id_type_key do update
+      set send_to = excluded.send_to, delivery = excluded.delivery, limit_value = excluded.limit_value;
+  perform app.write_audit(me.entity_id, me.id, 'Alert rule changed', 'alert_rule', null,
+    (select jsonb_object_agg(e.key, e.value) from jsonb_each(was) e where e.value <> now_is -> e.key),
+    (select jsonb_object_agg(e.key, e.value) from jsonb_each(now_is) e where e.value <> was -> e.key), start.name);
+end $$;
+
+create or replace function public.alert_rule_switch(type text, is_on boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_variable
+declare
+  me constant public.users := app.need_right('rules.manage');
+  rule public.alert_rules;
+begin
+  if not exists (select from app.alert_types t where t.type = type and t.place is not null
+    and app.has_bought(me.entity_id, variadic t.modules)) then
+    raise exception 'not_found';
+  end if;
+  perform app.need(is_on is not null, 'is_on');
+  rule := app.alert_rule(me.entity_id, type);
+  if rule.is_on = is_on then
+    return;
+  end if;
+  insert into public.alert_rules as r (entity_id, type, is_on, send_to, delivery)
+    values (me.entity_id, type, is_on, rule.send_to, rule.delivery)
+    on conflict on constraint alert_rules_entity_id_type_key do update set is_on = excluded.is_on;
+  perform app.write_audit(me.entity_id, me.id, 'Alert rule changed', 'alert_rule', null, jsonb_build_object('on', not is_on),
+    jsonb_build_object('on', is_on), type);
+end $$;
+
+-- The part of a target that is about tasks rests without Work.
+create or replace function public.targets_page(page int default 1, goals_page int default 1) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  me constant public.users := app.need_right('monitoring.view');
+  mine constant uuid[] := app.my_person_ids();
+  today constant date := app.my_day(me);
+  monday constant date := date_trunc('week', today)::date - 7;
+  edits constant boolean := app.may_set_targets();
+  people constant uuid[] := case when edits then app.target_people(me) else '{}' end;
+  teams constant uuid[] := case when edits then app.target_teams(me) else '{}' end;
+  works constant boolean := app.has_bought(me.entity_id, 'work');
+  roles constant boolean := works and edits and app.sees_everyone();
+begin
+  return (
+    with expected as materialized (
+      select u.id, app.full_name(u) as name, u.user_number, u.title, x.*,
+        row_number() over (order by lower(app.full_name(u)), u.user_number) as place
+      from app.hours_expected(me.entity_id, mine, today) x join public.users u on u.id = x.person_id
+      where u.is_monitored and u.status <> 'deactivated'
+    ),
+    goals as materialized (
+      select g.*, row_number() over (order by array_position(array['team', 'role', 'person'], g.level), lower(g.who), g.target_id) as place
+      from app.goals_in(me.entity_id, mine, today, today) g where works
+    )
+    select jsonb_build_object('may_edit', edits, 'week', monday, 'month', today, 'found', (select count(*) from expected),
+      'goals_found', (select count(*) from goals),
+      -- The same for everyone, or nothing.
+      'worked_target', (select case when count(distinct coalesce(e.worked_min, 0)) = 1 then max(e.worked_min) end from expected e),
+      'productive_target', (select case when count(distinct coalesce(e.productive_min, 0)) = 1 then max(e.productive_min) end from expected e),
+      'hours', (select coalesce(jsonb_agg(jsonb_build_object('number', e.user_number, 'name', e.name, 'title', e.title,
+          'worked', d.worked, 'productive', d.productive, 'worked_target', e.worked_min, 'productive_target', e.productive_min,
+          'for', e.level, 'who', e.source_id) order by e.place), '[]')
+        from expected e left join lateral (select sum(s.worked_min) as worked, sum(s.productive_min) as productive
+          from public.daily_summaries s where s.entity_id = me.entity_id and s.person_id = e.id and s.day between monday and monday + 6
+            and s.state <> 'no_data') d on true
+        where e.place > (greatest(page, 1)::bigint - 1) * 50 and e.place <= greatest(page, 1)::bigint * 50),
+      'goals', (select coalesce(jsonb_agg(jsonb_build_object('id', g.target_id, 'level', g.level, 'for', g.level,
+          'who', g.who, 'key', case when g.level = 'role' then g.who else g.source_id::text end, 'words', g.words,
+          'on_time', g.on_time, 'late', g.late, 'missed', g.missed, 'status', g.status) order by g.place), '[]')
+        from goals g where g.place > (greatest(goals_page, 1)::bigint - 1) * 50 and g.place <= greatest(goals_page, 1)::bigint * 50),
+      'choices', case when edits then jsonb_build_object(
+        'person', (select coalesce(jsonb_agg(jsonb_build_object('id', u.id, 'name', app.full_name(u)) order by lower(app.full_name(u)), u.user_number), '[]')
+          from public.users u where u.id = any (people)),
+        'team', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name) order by lower(t.name)), '[]')
+          from public.teams t where t.id = any (teams)),
+        'role', (select coalesce(jsonb_agg(jsonb_build_object('id', r.title, 'name', r.title) order by lower(r.title)), '[]') from (
+          select min(trim(u.title)) as title from public.users u where roles and u.entity_id = me.entity_id and u.status <> 'deactivated'
+            and trim(u.title) <> '' group by lower(trim(u.title))) r)) end,
+      -- What each of them has now, to start the boxes with.
+      'now', (select coalesce(jsonb_agg(jsonb_build_object('for', t.level, 'who', coalesce(t.person_id::text, t.team_id::text, lower(t.job_title)))
+          || app.target_facts(t) || case when works then '{}' else '{"tasks": null}'::jsonb end), '[]') from app.targets_on(me.entity_id, today) t
+        where app.target_facts(t) is not null and case t.level when 'person' then t.person_id = any (people)
+          when 'team' then t.team_id = any (teams) else roles end)));
+end $$;
+
+create or replace function public.target_save(typed jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  me public.users;
+  made public.targets;
+  was public.targets;
+  goal record;
+  called text;
+begin
+  select u.* into me from public.users u where u.id = app.my_user_id();
+  if me.id is null then
+    raise exception 'forbidden';
+  elsif not app.may_set_targets() then
+    raise exception 'not_yours';
+  end if;
+  made.entity_id := me.entity_id;
+  made.level := typed ->> 'for';
+  perform app.need(made.level in ('person', 'team', 'role'), 'for');
+  if made.level = 'person' then
+    made.person_id := app.typed_id('who', typed ->> 'who');
+    perform app.need(made.person_id = any (app.target_people(me)), 'who');
+    called := (select app.full_name(u) from public.users u where u.id = made.person_id);
+  elsif made.level = 'team' then
+    made.team_id := app.typed_id('who', typed ->> 'who');
+    perform app.need(made.team_id = any (app.target_teams(me)), 'who');
+    called := (select t.name from public.teams t where t.id = made.team_id);
+  else
+    perform app.need(app.sees_everyone(), 'who');
+    made.job_title := (select min(trim(u.title)) from public.users u where u.entity_id = me.entity_id and u.status <> 'deactivated'
+      and lower(trim(u.title)) = lower(trim(typed ->> 'who')) and trim(u.title) <> '');
+    perform app.need(made.job_title is not null, 'who');
+    called := made.job_title;
+  end if;
+  made.worked_min := round(app.typed_number('worked', typed ->> 'worked', 2, 168) * 60);
+  made.productive_min := round(app.typed_number('productive', typed ->> 'productive', 2, 168) * 60);
+  perform app.need(coalesce(made.worked_min > 0, true) and (made.level <> 'role' or made.worked_min is null), 'worked');
+  perform app.need(coalesce(made.productive_min > 0, true) and coalesce(made.productive_min <= made.worked_min, true)
+    and (made.level <> 'role' or made.productive_min is null), 'productive');
+  if not app.has_bought(me.entity_id, 'work') then
+    perform app.need(made.level <> 'role', 'for');
+    perform app.need(trim(coalesce(typed ->> 'tasks', '')) = '', 'tasks');
+  end if;
+  goal := app.typed_goal(me.entity_id, typed ->> 'tasks');
+  made.task_words := goal.words;
+  made.task_count := goal.how_many;
+  made.task_kind := goal.kind;
+  made.task_day := goal.by_day;
+  made.starts_on := app.my_day(me);
+
+  perform pg_advisory_xact_lock(hashtextextended('targets ' || me.entity_id, 0));
+  select t.* into was from app.targets_on(me.entity_id, made.starts_on) t where t.level = made.level
+    and coalesce(t.person_id, t.team_id) is not distinct from coalesce(made.person_id, made.team_id)
+    and lower(t.job_title) is not distinct from lower(made.job_title);
+  if not app.has_bought(me.entity_id, 'work') then
+    made.task_words := was.task_words;
+    made.task_count := was.task_count;
+    made.task_kind := was.task_kind;
+    made.task_day := was.task_day;
+  end if;
+  -- Two places a day ahead or behind each other must not put a change before the one that it follows.
+  made.starts_on := greatest(made.starts_on, was.starts_on);
+  if app.target_facts(was) is not distinct from app.target_facts(made) then
+    return;
+  end if;
+  delete from public.targets t where t.id = was.id and t.starts_on = made.starts_on;
+  insert into public.targets (entity_id, level, person_id, team_id, job_title, worked_min, productive_min, task_words, task_count,
+      task_kind, task_day, starts_on, created_by)
+    values (made.entity_id, made.level, made.person_id, made.team_id, made.job_title, made.worked_min, made.productive_min,
+      made.task_words, made.task_count, made.task_kind, made.task_day, made.starts_on, me.id);
+  perform app.write_audit(me.entity_id, me.id, 'Target changed', made.level, coalesce(made.person_id, made.team_id, me.entity_id),
+    app.target_facts(was), coalesce(app.target_facts(made), jsonb_build_object('worked_hours', null, 'productive_hours', null, 'tasks', null)), called);
+end $$;
+
+-- It opens screenshots, recordings and live view.
+create or replace function public.support_access_open() returns void
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  company public.entities;
+begin
+  if not app.can('subscription.manage') or not app.has_bought(app.my_entity_id(), 'monitoring') then
+    raise exception 'forbidden';
+  end if;
+  company := app.held_customer(app.my_entity_id());
+  if (app.open_support_access(company.id)).id is null then
+    insert into public.support_access (entity_id, opened_by) values (company.id, app.my_user_id());
+    perform app.write_audit(company.id, app.my_user_id(), 'Support access', 'entity', company.id, null, null,
+      'Switched on for 24 hours');
+  end if;
+end $$;
+
 create or replace function public.scope_preview(items jsonb, only_monitored boolean default false) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -1085,6 +1323,37 @@ begin
       select from public.user_logins l where l.user_id = u.id and l.auth_user_id is null) then 'invited' else 'active' end
     where u.id = back.id;
   perform app.write_audit(me.entity_id, me.id, 'User reactivated', 'user', back.id, null, null, app.full_name(back));
+end $$;
+
+create or replace function public.subscription() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  customer constant uuid := app.my_entity_id();
+  term public.subscriptions;
+begin
+  if customer is null or not app.can('subscription.view') then
+    raise exception 'forbidden';
+  end if;
+  term := app.current_term(customer);
+  if term.id is null then
+    return null;
+  end if;
+  return jsonb_build_object('plan', term.plan, 'currency', term.currency, 'discount_percent', term.discount_percent,
+    'pc_seats', term.pc_seats, 'pc_price', term.pc_price, 'work_seats', term.work_seats, 'work_price', term.work_price,
+    'monthly_total',
+      round((term.pc_seats * term.pc_price + term.work_seats * term.work_price) * (100 - term.discount_percent) / 100, 2),
+    'pcs_used', (select count(*) from public.pcs p where p.entity_id = customer and p.seat_state = 'ok'),
+    'pcs_waiting', (select count(*) from public.pcs p where p.entity_id = customer and p.seat_state = 'waiting'
+      and app.has_bought(customer, 'monitoring')),
+    'work_used', app.work_seats_used(customer),
+    'paid_until', (select max(p.covers_until) from public.payments p where p.entity_id = customer and p.status = 'paid'),
+    'overdue', (app.late_invoice_of(customer)).id is not null,
+    'requests', (
+      select coalesce(jsonb_agg(jsonb_build_object('number', r.number, 'at', r.created_at,
+        'by', concat_ws(' ', u.first_name, u.last_name), 'pc_seats', r.pc_seats, 'work_seats', r.work_seats,
+        'state', r.state) order by r.sequence desc), '[]')
+      from (select * from public.seat_requests where entity_id = customer order by sequence desc limit 50) r
+      join public.users u on u.id = r.requested_by));
 end $$;
 
 create or replace function public.fields_page() returns jsonb
@@ -1312,6 +1581,122 @@ begin
     perform app.write_audit(me.entity_id, me.id, 'Channel switched', 'message', null, null, null,
       'Push about tasks' || case when is_on then ' on' else ' off' end);
   end if;
+end $$;
+
+-- A person's own alerts, and what an assistant is offered.
+create or replace function public.my_alerts(page int) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  me constant uuid := app.my_user_id();
+  on_a_page constant int := 50;
+begin
+  if not coalesce(app.has_my_day(me), false) then
+    raise exception 'forbidden';
+  end if;
+  return (
+    with mine as materialized (select a.* from public.alerts a where a.entity_id = app.my_entity_id() and a.person_id = me
+      and app.is_told(a.type) and a.type <> all ((select app.my_gone_alert_types())::text[]))
+    select jsonb_build_object('found', (select count(*) from mine), 'alerts', (
+      select coalesce(jsonb_agg((app.alert_facts(m) - 'who') || jsonb_build_object('id', m.id, 'state', m.state, 'dispute', (
+          select jsonb_build_object('comment', d.comment, 'state', d.state) from public.alert_disputes d
+          where d.entity_id = m.entity_id and d.alert_id = m.id)) order by m.fired_at desc, m.id), '[]')
+      from (select * from mine order by fired_at desc, id limit on_a_page offset (greatest(coalesce(page, 1), 1)::bigint - 1) * on_a_page) m)));
+end $$;
+
+create or replace function public.alert_counts() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  me constant uuid := app.my_user_id();
+begin
+  return jsonb_build_object(
+    'new', case when app.can('alerts.view') then (select count(*) from app.alerts_i_see a where a.state = 'new') end,
+    'mine', case when app.has_my_day(me) then (select count(*) from public.alerts a
+      where a.entity_id = app.my_entity_id() and a.person_id = me and a.state = 'new' and app.is_told(a.type)
+        and a.type <> all ((select app.my_gone_alert_types())::text[])) end);
+end $$;
+
+create or replace function app.open_dispute(person public.users, alert uuid, comment text) returns void
+language plpgsql set search_path = '' as $$
+declare
+  about public.alerts;
+  said constant text := app.typed('comment', comment, 1, 500);
+  approver uuid;
+begin
+  if not coalesce(app.has_my_day(person.id), false) then
+    raise exception 'forbidden';
+  end if;
+  select a.* into about from public.alerts a where a.entity_id = person.entity_id and a.id = alert and a.person_id = person.id and app.is_told(a.type)
+      and app.has_bought(person.entity_id, variadic (select t.modules from app.alert_types t where t.type = a.type))
+    for no key update;
+  if about.id is null then
+    raise exception 'not_found';
+  end if;
+  insert into public.alert_disputes (entity_id, sequence, alert_id, comment)
+    select person.entity_id, app.next_number(person.entity_id, 'dispute'), about.id, said
+    where not exists (select from public.alert_disputes d where d.entity_id = person.entity_id and d.alert_id = about.id);
+  if not found then
+    raise exception 'already_added';
+  end if;
+  update public.alerts a set state = 'disputed', resolved_by = null, resolved_at = null where a.id = about.id;
+  perform app.write_audit(person.entity_id, person.id, 'Alert disputed', 'alert', about.id, null, null,
+    (select t.name from app.alert_types t where t.type = about.type));
+  foreach approver in array app.dispute_approvers(person.id) loop
+    perform app.notify(approver, 'dispute_opened', app.alert_facts(about) || jsonb_build_object('comment', said), '/mon-alerts?tab=disputes', true);
+  end loop;
+end $$;
+
+create or replace function public.ai_use(key text, tool text, asked jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = '' set statement_timeout = '20s' as $$
+declare
+  link public.ai_connections;
+  its_kind constant text := (select t.kind from app.ai_tools t where t.name = tool);
+  wait int;
+  claims constant text := current_setting('request.jwt.claims', true);
+  answer jsonb;
+  said jsonb;
+  result text := 'done';
+  problem text;
+  detail text;
+  state text;
+begin
+  select * into link from app.ai_connection_open((
+    select k.connection_id from app.ai_keys k where k.key_hash = app.fingerprint(key) and k.key_until > now()));
+  if link.id is null then
+    return '{"ended": true}';
+  elsif tool is null then
+    -- Only asks whether the key works, what this company calls things and which modules it has bought.
+    return jsonb_build_object('words', app.words_of(link.entity_id), 'modules', jsonb_build_object(
+      'monitoring', app.has_bought(link.entity_id, 'monitoring'), 'work', app.has_bought(link.entity_id, 'work')));
+  end if;
+  perform app.need(its_kind is not null and jsonb_typeof(asked) = 'object', 'tool');
+  wait := app.ai_wait(link);
+  if wait > 0 then
+    return jsonb_build_object('wait_seconds', wait);
+  end if;
+  -- From here on the database answers as this person. It ends with this call.
+  perform set_config('request.jwt.claims', jsonb_build_object('ai_connection', link.id, 'role', 'authenticated')::text, true);
+  begin
+    answer := app.ai_run(link.person_id, tool, asked);
+    said := jsonb_build_object('answer', answer);
+    if answer is null then
+      result := 'refused';
+      said := '{"refused": "not_found"}';
+    end if;
+  exception when query_canceled or others then
+    get stacked diagnostics problem = message_text, detail = pg_exception_detail, state = returned_sqlstate;
+    -- P0001 is a refusal of one of our functions. 22 is something that can't be read as a number or a day.
+    result := case when state = 'P0001' or state like '22%' then 'refused' else 'failed' end;
+    said := case when state = 'P0001' then jsonb_strip_nulls(jsonb_build_object('refused', problem, 'detail', nullif(detail, '')))
+      when result = 'refused' then '{"refused": "invalid"}' else jsonb_build_object('failed', state) end;
+  end;
+  perform set_config('request.jwt.claims', coalesce(claims, ''), true);
+  perform app.note_ai(link, tool, its_kind, nullif(concat_ws(', ', coalesce(answer ->> 'task', asked ->> 'task', case when its_kind = 'changed' then answer ->> 'code' end),
+    asked ->> 'report', upper(trim(asked ->> 'project')), asked ->> 'location', asked ->> 'person', asked ->> 'find',
+    asked ->> 'day', asked ->> 'from', asked ->> 'to'), ''), result);
+  -- Last, so that ending the connection never waits for a long report.
+  update public.ai_connections c set last_used_at = now()
+    where c.id = link.id and coalesce(c.last_used_at < now() - interval '1 minute', true);
+  return said;
 end $$;
 
 -- 8. The tables that no right guards ----------------------------------------------------------------------------------------

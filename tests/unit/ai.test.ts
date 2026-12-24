@@ -106,6 +106,35 @@ describe("the tools", () => {
     expect(whatOf({ tool: "connected" }, words)).toBe("Connected");
   });
 
+  it("are only those of the modules that the company has bought", () => {
+    const offered = (monitoring: boolean, work: boolean) =>
+      Object.fromEntries(toolsFor(productWords, { monitoring, work }).map((tool) => [tool.name, tool]));
+    const [seen, done] = [offered(true, false), offered(false, true)];
+    expect(Object.keys(seen)).toEqual([
+      "about_me",
+      "working_now",
+      "people_on_day",
+      "person_on_day",
+      "list_alerts",
+      "run_report",
+    ]);
+    expect(Object.keys(done).sort()).toEqual(
+      Object.keys(offered(true, true))
+        .filter((name) => !["working_now", "people_on_day", "person_on_day"].includes(name))
+        .sort(),
+    );
+    const takes = (tools: typeof seen, asked: object) =>
+      z.strictObject(tools.run_report!.takes).safeParse({ from: "2026-12-01", to: "2026-12-22", ...asked }).success;
+    expect([takes(seen, { report: "worked" }), takes(seen, { report: "budgets" })]).toEqual([true, false]);
+    expect([takes(done, { report: "worked" }), takes(done, { report: "budgets" })]).toEqual([false, true]);
+    expect([takes(seen, { report: "recon" }), takes(done, { report: "recon" })]).toEqual([false, false]);
+    expect(takes(seen, { report: "worked", project: "P001" })).toBe(false);
+    for (const { title, about } of Object.values(seen))
+      expect(`${title} ${about}`).not.toMatch(/\b(task|project|timer)/i);
+    for (const { title, about } of Object.values(done))
+      expect(`${title} ${about}`).not.toMatch(/\b(idle|PCs?|screenshot)\b/i);
+  });
+
   it("take only what they know", () => {
     for (const { name, takes } of toolsFor(productWords)) {
       expect(z.strictObject(takes).safeParse({ something: "else" }).success, name).toBe(false);

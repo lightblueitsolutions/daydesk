@@ -19,7 +19,10 @@ export default async function SecurityPage({ searchParams }: PageProps<"/set-sec
   ]);
   return (
     <>
-      <PageHead title="Security and Sign-in" description="One sign-in for monitor.daydesk.in and work.daydesk.in." />
+      <PageHead
+        title="Security and Sign-in"
+        description={`One sign-in for ${[me.modules.monitoring && "monitor.daydesk.in", me.modules.work && "work.daydesk.in"].filter(Boolean).join(" and ")}.`}
+      />
       <div className="stack">
         <div className="grid g2">
           <TwoFactorByRole roles={roles} mayChange={me.may("roles.manage")} superAdmin={me.super_admin} />

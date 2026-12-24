@@ -7,6 +7,7 @@ import { dayOf } from "@/lib/dates";
 import { countAlerts } from "@/modules/alerts/data";
 import { countStepsLeft } from "@/modules/checklist/data";
 import { getMe } from "@/modules/me/data";
+import { ModulesProvider } from "@/modules/me/modules";
 import { getBell } from "@/modules/notices/bell-data";
 import { getNotices } from "@/modules/notices/data";
 import { getPrivateTime } from "@/modules/private-time/data";
@@ -64,7 +65,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             key: "work",
             label: "Work",
             icon: "board" as const,
-            href: `${siteAddress("work", host)}${mayMonitor ? "/work-home" : "/work-my"}`,
+            href: `${siteAddress("work", host)}${me.oversees ? "/work-home" : "/work-my"}`,
           },
         ]
       : []),
@@ -101,41 +102,43 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const arrived = jar.get(arrivedCookie)?.value;
   return (
     <WordsProvider words={words}>
-      <AppFrame
-        home={firstPage}
-        company={me.company}
-        modules={modules}
-        module={mayMonitor && siteAt(host, jar.get(lastSiteCookie)?.value) === "monitor" ? "mon" : "work"}
-        timeZone={me.time_zone}
-        person={{
-          name: me.name,
-          shownAs: [me.shown_as, me.employee_id].filter(Boolean).join(" · "),
-          role: me.role,
-          profile: "/me-profile",
-        }}
-        rights={me.rights}
-        fullName={company.name}
-        reminders={reminders}
-        announcements={{ messages, closed: (jar.get("closed-banners")?.value ?? "").split(",") }}
-        username={me.username}
-        userNumber={me.user_number}
-        monitors={mayMonitor}
-        // Not waited for: the page must not hang on a number in the menu.
-        pcsToSettle={seesPcs ? countPcsToSettle() : undefined}
-        places={places}
-        myDay={me.my_day}
-        mayHaveAi={me.may_have_ai}
-        alerts={me.my_day || me.rights.includes("alerts.view") ? countAlerts() : undefined}
-        work={work}
-        bell={bell}
-        privateTimes={privateTimes}
-        schedules={me.rights.includes("reports.schedule") ? countSchedules() : undefined}
-        stepsLeft={me.rights.includes("masters.manage") ? countStepsLeft() : undefined}
-        arrived={arrived && `Signed in as ${me.name}`}
-        signOut={signOut}
-      >
-        {children}
-      </AppFrame>
+      <ModulesProvider modules={me.modules}>
+        <AppFrame
+          home={firstPage}
+          company={me.company}
+          modules={modules}
+          module={mayMonitor && (!work || siteAt(host, jar.get(lastSiteCookie)?.value) === "monitor") ? "mon" : "work"}
+          timeZone={me.time_zone}
+          person={{
+            name: me.name,
+            shownAs: [me.shown_as, me.employee_id].filter(Boolean).join(" · "),
+            role: me.role,
+            profile: "/me-profile",
+          }}
+          rights={me.rights}
+          fullName={company.name}
+          reminders={reminders}
+          announcements={{ messages, closed: (jar.get("closed-banners")?.value ?? "").split(",") }}
+          username={me.username}
+          userNumber={me.user_number}
+          monitors={mayMonitor}
+          // Not waited for: the page must not hang on a number in the menu.
+          pcsToSettle={seesPcs ? countPcsToSettle() : undefined}
+          places={places}
+          myDay={me.my_day}
+          mayHaveAi={me.may_have_ai}
+          alerts={me.my_day || me.rights.includes("alerts.view") ? countAlerts() : undefined}
+          work={work}
+          bell={bell}
+          privateTimes={privateTimes}
+          schedules={me.rights.includes("reports.schedule") ? countSchedules() : undefined}
+          stepsLeft={me.rights.includes("masters.manage") ? countStepsLeft() : undefined}
+          arrived={arrived && `Signed in as ${me.name}`}
+          signOut={signOut}
+        >
+          {children}
+        </AppFrame>
+      </ModulesProvider>
     </WordsProvider>
   );
 }

@@ -802,6 +802,7 @@ describe("AI Activity and the settings page", () => {
       const { key } = await connect(query, employee);
       expect(await withTool(query, key, null)).toEqual({
         words: [{ word: "area", singular: "Desk", plural: "Desks" }],
+        modules: { monitoring: true, work: true },
       });
       expect(await withTool(query, `dda_${"0".repeat(64)}`, null)).toEqual({ ended: true });
       // Asking only that isn't a use of anything.
