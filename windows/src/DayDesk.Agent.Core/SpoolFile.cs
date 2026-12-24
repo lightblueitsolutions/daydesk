@@ -24,12 +24,15 @@ public sealed class SpoolFile
     private const int RecordHead = 8;
     private const int PictureHead = 88;
 
-    private SpoolFile(SpoolKind kind, IReadOnlyList<Range> pages) => (Kind, Pages) = (kind, pages);
+    private SpoolFile(SpoolKind kind, IReadOnlyList<Range> pages, bool isWhole = false) => (Kind, Pages, IsWhole) = (kind, pages, isWhole);
 
     public SpoolKind Kind { get; }
 
     /// <summary>Where each page's picture is. Empty for the other kinds.</summary>
     public IReadOnlyList<Range> Pages { get; }
+
+    /// <summary>Whether its parts end exactly where the file does. False for the other kinds.</summary>
+    public bool IsWhole { get; }
 
     public static SpoolFile Of(ReadOnlySpan<byte> file)
     {
@@ -39,6 +42,7 @@ public sealed class SpoolFile
         }
 
         var pages = new List<Range>();
+        var end = 0L;
         if (file.Length >= RecordHead && BinaryPrimitives.ReadUInt32LittleEndian(file) == Version)
         {
             for (long at = BinaryPrimitives.ReadUInt32LittleEndian(file[4..]); at >= RecordHead && at + RecordHead <= file.Length;)
@@ -56,11 +60,11 @@ public sealed class SpoolFile
                     pages.Add((int)start..(int)(start + size));
                 }
 
-                at = start + size;
+                at = end = start + size;
             }
         }
 
-        return new SpoolFile(pages.Count > 0 ? SpoolKind.Pictures : SpoolKind.Raw, pages);
+        return new SpoolFile(pages.Count > 0 ? SpoolKind.Pictures : SpoolKind.Raw, pages, pages.Count > 0 && end == file.Length);
     }
 
     /// <summary>A whole page, a page on a form, each also in black and white, and the newer form of a page.</summary>

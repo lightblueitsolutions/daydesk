@@ -118,36 +118,81 @@ public sealed class PrintJobTests : IDisposable
     public async Task Jobs_of_one_name_never_get_each_others_page()
     {
         const int all = 40;
-        var given = new ConcurrentDictionary<Guid, (long Began, int Length)>();
         using var spool = new SpoolKeeper(isAlone: () => false);
-        using var printing = new Printing(() => "Notepad", _ => Task.CompletedTask, async wish =>
-        {
-            var began = Stopwatch.GetTimestamp() - (long)(wish.Before.TotalSeconds * Stopwatch.Frequency);
-            var file = await spool.FindAsync(Me, wish);
-            var page = file is null ? 0 : SpoolFile.Of(file).Pages.Select(p => p.End.Value - p.Start.Value).FirstOrDefault();
-            given[wish.Job] = (began, page);
-            return file;
-        });
+        var given = new ConcurrentQueue<(string? Document, long Began, int Length)>();
+        using var printing = Follow(spool, (wish, began, page) => given.Enqueue((wish.Document, began, page.Length)));
         (printing.IsOn, spool.For) = (true, Me);
         await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        // Names of the same length, so that only the lines make a page longer.
+        Print("Single1", lines: 1, text: "Paid");
+        await Task.Delay(2000, TestContext.Current.CancellationToken);
+        Print("Double2", lines: 2, text: "Paid");
+        await Task.Delay(2000, TestContext.Current.CancellationToken);
         for (var number = 1; number <= all; number++)
         {
-            Print("Receipt", lines: number);
+            Print("Receipt", lines: number, text: "Paid");
             await Task.Delay(number % 4 * 150, TestContext.Current.CancellationToken);
         }
 
+        await Until(() => given.Count >= all + 2);
+        int LengthOf(string name) => given.Single(g => g.Document == name).Length;
+        var (one, more) = (LengthOf("Single1"), LengthOf("Double2") - LengthOf("Single1"));
+        var lengths = given.Where(g => g.Document == "Receipt").OrderBy(g => g.Began).Select(g => g.Length).ToList();
+        Assert.True(one > 0 && more > 0 && lengths.Count == all, $"{one}, {more}, {lengths.Count}");
+        var wrong = lengths.Where((length, at) => length > 0 && length != one + (at * more)).ToList();
+        Assert.True(wrong.Count == 0 && lengths.Count(l => l > 0) >= all * 9 / 10, $"First {one}, each {more} more: {string.Join(", ", lengths)}");
+    }
+
+    /// <summary>What was still on its way to the printer when Private time ended stays private, also when the next job has its name.</summary>
+    [Fact]
+    public async Task A_page_of_Private_time_is_never_given()
+    {
+        const int rounds = 8;
+        using var spool = new SpoolKeeper(isAlone: () => true);
+        var given = new ConcurrentQueue<(string? Document, byte[] Page)>();
+        using var printing = Follow(spool, (wish, _, page) => given.Enqueue((wish.Document, page)));
+        (printing.IsOn, spool.For) = (true, Me);
+        await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Print("Letter", text: "Mine at work");
+        await Until(() => given.Count == 1);
+        var right = given.First().Page;
+        Assert.NotEmpty(right);
+        for (var round = 0; round < rounds; round++)
+        {
+            (printing.IsOn, spool.For) = (false, null);
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+            Print("Letter", text: "Mine only!!!");
+            await Task.Delay(round * 20, TestContext.Current.CancellationToken);
+            (printing.IsOn, spool.For) = (true, Me);
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+            Print("Letter", text: "Mine at work");
+            await Task.Delay(1500, TestContext.Current.CancellationToken);
+        }
+
+        await Until(() => given.Count > rounds);
+        var pages = given.Select(g => g.Page).Where(p => p.Length > 0).ToList();
+        Assert.True(pages.TrueForAll(p => p.AsSpan().SequenceEqual(right)), string.Join(", ", given.Select(g => $"{g.Page.Length} {g.Page.AsSpan().SequenceEqual(right)}")));
+        Assert.True(pages.Count > rounds / 2, $"{pages.Count} of {given.Count}");
+    }
+
+    private static async Task Until(Func<bool> isSo)
+    {
         var watch = Stopwatch.StartNew();
-        while (given.Count < all && watch.Elapsed < TimeSpan.FromSeconds(60))
+        while (!isSo() && watch.Elapsed < TimeSpan.FromSeconds(60))
         {
             await Task.Delay(200, TestContext.Current.CancellationToken);
         }
-
-        var lengths = given.Values.OrderBy(g => g.Began).Select(g => g.Length).ToList();
-        Assert.Equal(all, lengths.Count);
-        var there = lengths.Where(l => l > 0).ToList();
-        Assert.True(there.Zip(there.Skip(1)).All(two => two.First < two.Second), string.Join(", ", lengths));
-        Assert.True(there.Count >= all * 9 / 10, string.Join(", ", lengths));
     }
+
+    /// <summary>Tells the first page that each job gets, with the time at which the job began. The page is empty when there is none.</summary>
+    private static Printing Follow(SpoolKeeper spool, Action<SpoolWish, long, byte[]> tell) => new(() => "Notepad", _ => Task.CompletedTask, async wish =>
+    {
+        var began = Stopwatch.GetTimestamp() - (long)(wish.Before.TotalSeconds * Stopwatch.Frequency);
+        var file = await spool.FindAsync(Me, wish);
+        tell(wish, began, file is not null && SpoolFile.Of(file).Pages is [var page, ..] ? file[page] : []);
+        return file;
+    });
 
     /// <summary>The spool is shared by all who use the PC, and a helper runs with the rights of its person.</summary>
     [Fact]
@@ -221,7 +266,7 @@ public sealed class PrintJobTests : IDisposable
             $"Told: {told.Count}, with a page {told.Count(t => t.PageImages)}. {string.Join(" | ", problems.Distinct())} {spool.Problem} Asked: {string.Join("; ", asked)}. Copies left: {string.Join("; ", spool.Describe())}");
     }
 
-    private static void Print(string name, string printer = Quick, string? file = null, int lines = 1)
+    private static void Print(string name, string printer = Quick, string? file = null, int lines = 1, string? text = null)
     {
         using var job = new PrintDocument { DocumentName = name, PrintController = new StandardPrintController() };
         job.PrinterSettings.PrinterName = printer;
@@ -235,7 +280,7 @@ public sealed class PrintJobTests : IDisposable
             using var font = new Font("Arial", 14);
             for (var line = 0; line < lines; line++)
             {
-                page.Graphics!.DrawString(name, font, Brushes.Black, 60, 60 + (line * 20));
+                page.Graphics!.DrawString(text ?? name, font, Brushes.Black, 60, 60 + (line * 20));
             }
         };
         job.Print();

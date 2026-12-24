@@ -96,9 +96,10 @@ internal sealed partial class SpoolKeeper : IDisposable
             }
 
             var watch = Stopwatch.StartNew();
-            for (var time = 0; time < MostTries && _for?.Account == account; time++)
+            var turn = _for;
+            for (var time = 0; time < MostTries && turn?.Account == account && _for == turn; time++)
             {
-                if (await Task.Run(() => Find(account, wish with { Before = wish.Before + watch.Elapsed })).ConfigureAwait(false) is { } file)
+                if (await Task.Run(() => Find(turn, wish with { Before = wish.Before + watch.Elapsed })).ConfigureAwait(false) is { } file)
                 {
                     return file;
                 }
@@ -114,11 +115,11 @@ internal sealed partial class SpoolKeeper : IDisposable
         }
     }
 
-    private byte[]? Find(WindowsAccount account, SpoolWish wish)
+    private byte[]? Find(Turn turn, SpoolWish wish)
     {
         lock (_asks)
         {
-            if (_for?.Account != account)
+            if (_for != turn)
             {
                 return null;
             }
@@ -126,14 +127,19 @@ internal sealed partial class SpoolKeeper : IDisposable
             try
             {
                 TakeJobs();
-                var own = OwnJob(account, wish);
+                var own = OwnJob(turn.Account, wish);
                 if (own is null && !_isAlone())
                 {
                     return null;
                 }
 
-                // The helper may have asked before Windows said the right size.
-                var file = CopyOf(account, wish) ?? (own is { Info.Bytes: > 0 and var size } && size != wish.Bytes ? CopyOf(account, wish with { Bytes = size }) : null);
+                // The helper may have asked before Windows said the right size. With two jobs of one name it could be the other one's.
+                var file = CopyOf(turn, wish);
+                if (file is null && own is { Info.Bytes: > 0 and var size } && size != wish.Bytes && _jobs.Count(j => !j.IsGiven && j.Info.Document == wish.Document) == 1)
+                {
+                    file = CopyOf(turn, wish with { Bytes = size });
+                }
+
                 if (file is null)
                 {
                     return null;
@@ -146,7 +152,7 @@ internal sealed partial class SpoolKeeper : IDisposable
 
                 // Files are seen before Windows says whose they are. Someone else's of the same name may have come just now.
                 TakeJobs();
-                if (OwnJob(account, wish) != own)
+                if (OwnJob(turn.Account, wish) != own)
                 {
                     return null;
                 }
@@ -162,7 +168,7 @@ internal sealed partial class SpoolKeeper : IDisposable
         }
     }
 
-    private byte[]? CopyOf(WindowsAccount account, SpoolWish wish)
+    private byte[]? CopyOf(Turn turn, SpoolWish wish)
     {
         // On a busy PC a thread of the usual kind can lose its turn for long, and it would have the lock all that time.
         var before = Thread.CurrentThread.Priority;
@@ -171,7 +177,7 @@ internal sealed partial class SpoolKeeper : IDisposable
         {
             lock (_gate)
             {
-                if (_watchedFor is not { } turn || turn != _for || turn.Account != account)
+                if (_watchedFor != turn || _for != turn)
                 {
                     return null;
                 }

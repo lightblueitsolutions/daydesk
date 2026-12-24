@@ -99,7 +99,7 @@ public sealed class SpoolCopies(TimeProvider time)
         }
 
         _empty.Remove(path);
-
+        var isOld = _emptyBefore.Remove(path);
         if (Open(path) is { } copy)
         {
             if (copy.Bytes.AsSpan().SequenceEqual(bytes))
@@ -116,10 +116,12 @@ public sealed class SpoolCopies(TimeProvider time)
                 return;
             }
 
+            // Until the file was empty or gone, this can still be the job from before.
             copy.IsOver = true;
+            isOld |= copy.IsOld;
         }
 
-        _copies.Add(new Copy(path, bytes, time.GetTimestamp()) { LastLength = bytes.Length, IsOld = _emptyBefore.Remove(path) });
+        _copies.Add(new Copy(path, bytes, time.GetTimestamp()) { LastLength = bytes.Length, IsOld = isOld });
         Forget();
     }
 
@@ -158,7 +160,7 @@ public sealed class SpoolCopies(TimeProvider time)
     public byte[]? Find(SpoolWish wish)
     {
         Forget();
-        var possible = _copies.Where(c => !c.IsOld && !c.IsGiven && !c.IsDropped && !HasOnlyBegun(c.Bytes) && time.GetElapsedTime(c.Since) <= wish.Before + Late).ToList();
+        var possible = _copies.Where(c => !c.IsOld && !c.IsGiven && !c.IsDropped && !MayHaveOnlyBegun(c.Bytes, wish.Bytes) && time.GetElapsedTime(c.Since) <= wish.Before + Late).ToList();
         possible = possible.Where(c => (wish.Bytes > 0 && c.Bytes.Length == wish.Bytes) || IsOfSize(c.Bytes, wish.Bytes) || (DocumentOf(c.Bytes) is not null && c.Bytes.Length % AheadOfTime == 0 && wish.Bytes > 0 && wish.Bytes < c.Bytes.Length)).ToList();
 
         // Two with the same name and size: the older one belongs to the job that is asked for first. Without a name
@@ -199,8 +201,12 @@ public sealed class SpoolCopies(TimeProvider time)
         return end > 0 ? new string(text[..end]) : null;
     }
 
-    /// <summary>Windows writes the names before the pages, so a file with a name can be one that has only begun.</summary>
-    private static bool HasOnlyBegun(ReadOnlySpan<byte> file) => file.Length % AheadOfTime == 0 && DocumentOf(file) is not null && SpoolFile.Of(file).Pages.Count == 0;
+    /// <summary>
+    /// Windows writes the names before the pages, and what stands behind them until then is anything. So a file that it hasn't
+    /// cut yet counts only when its parts end at the size of the job.
+    /// </summary>
+    private static bool MayHaveOnlyBegun(ReadOnlySpan<byte> file, long size) =>
+        file.Length % AheadOfTime == 0 && DocumentOf(file) is not null && !(size > 0 && size <= file.Length && SpoolFile.Of(file[..(int)size]).IsWhole);
 
     /// <summary>Windows makes a file longer ahead of time, with zeros. The very end of a file may be zeros of its own.</summary>
     private static bool IsOfSize(ReadOnlySpan<byte> file, long size)

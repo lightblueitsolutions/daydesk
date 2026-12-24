@@ -126,6 +126,32 @@ public sealed class SpoolCopiesTests
         Assert.Equal(Named("Receipt 1", 500), Find("Receipt 1", 500));
     }
 
+    /// <summary>Behind the new names there may still be the page of an earlier job.</summary>
+    [Fact]
+    public void An_earlier_page_behind_the_new_names_is_never_given()
+    {
+        See(One, [.. Named("Letter 2", 700), .. Enumerable.Repeat((byte)9, 64_836)]);
+        Assert.Null(Find("Letter 2", 500));
+        Assert.Null(Find("Letter 2", 64_692));
+        Assert.Null(Find("Letter 2", 65_536));
+    }
+
+    [Fact]
+    public void What_comes_in_an_old_file_is_old_until_the_file_was_empty_or_gone()
+    {
+        byte[] rubbish = [.. Enumerable.Repeat((byte)3, 65_536)];
+        See(One, []);
+        See(Two, rubbish);
+        _copies.MarkOld();
+        See(One, rubbish);
+        See(One, Named("Letter", 500, 1));
+        See(Two, Named("Letter", 500, 2));
+        Assert.Null(Find("Letter", 500));
+        See(One, []);
+        See(One, Named("Letter", 500, 3));
+        Assert.Equal(Named("Letter", 500, 3), Find("Letter", 500));
+    }
+
     /// <summary>A job of Private time may only have an empty file when Private time ends.</summary>
     [Fact]
     public void What_had_only_begun_before_is_never_given()
