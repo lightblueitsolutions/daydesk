@@ -51,9 +51,13 @@ const crowd = (query: Query, a: Customer, many: number, place: "head" | "branch"
       many,
     ],
   );
-/** Minutes that end a number of minutes ago. */
-const lately = (marks: string, ago = 0, name = "someone") => {
-  const from = Date.now() - (marks.length + ago - 1) * 60_000;
+/**
+ * Minutes that end a number of minutes ago, by the clock of the test's transaction. It stands still from the start, and the
+ * database leaves out what lies ahead of it: a minute that began since then would be lost.
+ */
+const lately = async (query: Query, marks: string, ago = 0, name = "someone") => {
+  const now = (await query<{ now: Date }>("select now()"))[0]!.now.getTime();
+  const from = now - (marks.length + ago - 1) * 60_000;
   return minutes("00:00", marks, name).map((minute, n) => ({
     ...minute,
     at: new Date(Math.floor(from / 60_000) * 60_000 + n * 60_000).toISOString(),
@@ -240,7 +244,7 @@ describe("yesterday's summary", () => {
       await sumUp(query);
       expect(await kept()).toBe(`${".".repeat(60)}n${".".repeat(11)}n${".".repeat(71)}`);
       // Today still goes on, so nothing is kept of it.
-      await upload(query, "employee", { minutes: lately("kkk") });
+      await upload(query, "employee", { minutes: await lately(query, "kkk") });
       await query("update app.days_to_sum set due_at = now()");
       await sumUp(query);
       expect(
@@ -436,9 +440,15 @@ const board = (query: Query, by: Person, place: string | null = null, page = 1) 
 describe("working now", () => {
   it("counts who works, who is idle and who is away, in one panel per location", async () => {
     await withPcs(async (query, a) => {
+      // Around noon, so that the three minutes are of one day.
+      await query(
+        `update public.locations set time_zone = (select z.name from pg_timezone_names z
+           where z.name like 'Etc/GMT%' and extract(hour from now() at time zone z.name) = 12 limit 1) where entity_id = $1`,
+        [a.id],
+      );
       await leadsPc(query, a);
-      await upload(query, "employee", { minutes: lately("kkk") });
-      await upload(query, "stores", { minutes: lately("lll", 0, "counter") });
+      await upload(query, "employee", { minutes: await lately(query, "kkk") });
+      await upload(query, "stores", { minutes: await lately(query, "lll", 0, "counter") });
       await sumUp(query);
       const seen = await board(query, a.people.admin);
       expect(seen).toMatchObject({ people: 7, by_place: false, working: 1, idle: 1, started: true, choices: [] });
@@ -526,7 +536,7 @@ describe("working now", () => {
       const before = (
         await query<{ day: string }>("select ((now() at time zone $1)::date - 1)::text as day", [zone])
       )[0]!;
-      await upload(query, "employee", { minutes: lately("kkk") });
+      await upload(query, "employee", { minutes: await lately(query, "kkk") });
       await query("update app.days_to_sum set due_at = now()");
       await sumUp(query);
       expect(await day("employee")).toBe(before.day);
@@ -539,7 +549,7 @@ describe("working now", () => {
   it("says the same about each person as their own page does", async () => {
     await withPcs(async (query, a) => {
       await forSeveral(query, a);
-      await upload(query, "employee", { minutes: lately("kk.p") });
+      await upload(query, "employee", { minutes: await lately(query, "kk.p") });
       const states = await query<{ id: string; one: string; many: string }>(
         `select s.person_id as id, app.now_of(s.person_id) as one, s.state as many
          from app.states_of($1, array(select id from public.users where entity_id = $1)) s`,
@@ -678,7 +688,8 @@ describe("My Day", () => {
         minutes: minutes("10:00", `${"k".repeat(20)}${".".repeat(10)}`),
         apps: [piece("10:00", "10:20", "Tally")],
       });
-      await upload(query, "employee", { minutes: lately("kkk") });
+      // One minute, which is always of today.
+      await upload(query, "employee", { minutes: await lately(query, "k") });
       await sumUp(query);
       const seen = (await myDay(query, a.people.employee))!;
       expect(Object.keys(seen).sort()).toEqual(["date", "time_zone", "today", "week"]);
