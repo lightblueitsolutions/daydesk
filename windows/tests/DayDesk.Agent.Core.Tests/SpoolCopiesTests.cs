@@ -303,13 +303,92 @@ public sealed class SpoolCopiesTests
         Assert.True(_copies.Wants(One, large * 2));
     }
 
-    private void See(string path, byte[] file)
+    /// <summary>As on a busy PC: Windows says 64,692 bytes of a file of 1,916, or nothing, and never comes back to it.</summary>
+    [Theory]
+    [InlineData(64_692)]
+    [InlineData(836)]
+    [InlineData(0)]
+    public void A_file_that_began_with_the_job_is_its_own_whatever_size_Windows_says(long said)
+    {
+        var came = Now;
+        See(One, Named("Receipt 1", 1916), came.AddMilliseconds(3));
+        Assert.Equal(Named("Receipt 1", 1916), FindAt("Receipt 1", said, came));
+    }
+
+    [Fact]
+    public void Jobs_of_one_name_get_the_file_that_began_with_each()
+    {
+        var came = Now;
+        See(One, Named("Receipt", 1916, 1), came);
+        See(Two, Named("Receipt", 1916, 2), came.AddMilliseconds(300));
+        Assert.Equal(Named("Receipt", 1916, 2), FindAt("Receipt", 0, came.AddMilliseconds(300)));
+        Assert.Equal(Named("Receipt", 1916, 1), FindAt("Receipt", 0, came, came.AddMilliseconds(300)));
+    }
+
+    [Fact]
+    public void A_job_whose_file_was_missed_doesnt_get_the_next_one_of_its_name()
+    {
+        var came = Now;
+        See(Two, Named("Receipt", 1916), came.AddMilliseconds(300));
+        Assert.Null(FindAt("Receipt", 1916, came, came.AddMilliseconds(300)));
+        Assert.NotNull(FindAt("Receipt", 1916, came.AddMilliseconds(300)));
+    }
+
+    [Fact]
+    public void A_file_that_was_seen_after_the_jobs_were_asked_for_isnt_given_yet()
+    {
+        var (came, until) = (Now, _time.GetTimestamp());
+        _time.Advance(TimeSpan.FromMilliseconds(300));
+        See(Two, Named("Receipt", 1916), Now);
+        Assert.Null(_copies.Find(new SpoolWish(Guid.NewGuid(), "Receipt", 1916, TimeSpan.Zero), came, null, until));
+    }
+
+    [Fact]
+    public void Two_files_of_one_name_in_the_time_of_one_job_are_nobodys()
+    {
+        var came = Now;
+        See(One, Named("Receipt", 1916, 1), came);
+        See(Two, Named("Receipt", 1916, 2), came.AddMilliseconds(5));
+        Assert.Null(FindAt("Receipt", 1916, came));
+    }
+
+    /// <summary>It keeps the time at which it was made, so then counts when something came in it again.</summary>
+    [Fact]
+    public void A_file_that_Windows_uses_again_begins_with_each_job()
+    {
+        var made = Now;
+        See(One, Named("Receipt", 1916, 1), made);
+        See(One, []);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        var second = Now;
+        See(One, Named("Receipt", 1916, 2), made);
+        Assert.Equal(Named("Receipt", 1916, 1), FindAt("Receipt", 0, made, second));
+        Assert.Equal(Named("Receipt", 1916, 2), FindAt("Receipt", 0, second));
+    }
+
+    [Fact]
+    public void A_file_that_isnt_all_there_is_never_given_by_its_time_alone()
+    {
+        var came = Now;
+        See(One, Named("Receipt", 1916)[..1500], came);
+        Assert.Null(FindAt("Receipt", 0, came));
+        See(Two, [.. Named("Letter", 1916), .. new byte[65536 - 1916]], came);
+        Assert.Null(FindAt("Letter", 64_692, came));
+        Assert.Equal(Named("Letter", 1916), FindAt("Letter", 1916, came));
+    }
+
+    private DateTime Now => _time.GetUtcNow().UtcDateTime;
+
+    private void See(string path, byte[] file, DateTime? madeAt = null)
     {
         if (_copies.Wants(path, file.Length))
         {
-            _copies.Take(path, file);
+            _copies.Take(path, file, madeAt);
         }
     }
+
+    private byte[]? FindAt(string document, long size, DateTime sentAt, DateTime? nextAt = null) =>
+        _copies.Find(new SpoolWish(Guid.NewGuid(), document, size, TimeSpan.Zero), sentAt, nextAt);
 
     private byte[]? Find(string? document, long size, TimeSpan before = default) =>
         _copies.Find(new SpoolWish(Guid.NewGuid(), document, size, before));

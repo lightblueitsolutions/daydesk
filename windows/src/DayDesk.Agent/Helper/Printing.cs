@@ -254,7 +254,7 @@ internal sealed class Printing : IDisposable
     /// <summary>The copy is asked for now, not when its turn to be drawn comes: many pages may be waiting.</summary>
     private void Finished(Job job)
     {
-        job.File = job.IsWhole ? _copyOf(new SpoolWish(job.Id, job.Document, job.Bytes, Stopwatch.GetElapsedTime(job.Since))) : Task.FromResult<byte[]?>(null);
+        job.File = job.IsWhole ? _copyOf(new SpoolWish(job.Id, job.Document, job.Bytes, Stopwatch.GetElapsedTime(job.Since), job.Printer, job.Number)) : Task.FromResult<byte[]?>(null);
         _toDraw.Add(job);
     }
 
@@ -321,7 +321,7 @@ internal sealed class Printing : IDisposable
     {
         public Job(string printer, JobInfo info, string app)
         {
-            (Printer, App, Document) = (printer, app, info.Document);
+            (Printer, Number, App, Document) = (printer, info.Number, app, info.Document);
             See(info);
         }
 
@@ -330,6 +330,8 @@ internal sealed class Printing : IDisposable
         public long Since { get; } = Stopwatch.GetTimestamp();
 
         public string Printer { get; }
+
+        public int Number { get; }
 
         public string App { get; }
 

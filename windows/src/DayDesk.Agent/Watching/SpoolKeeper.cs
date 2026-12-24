@@ -50,6 +50,7 @@ internal sealed partial class SpoolKeeper : IDisposable
     private volatile Turn? _for;
     private Turn? _watchedFor;
     private int _asking;
+    private bool _isReady;
     private volatile bool _isOver;
 
     public SpoolKeeper(Func<bool>? isAlone = null)
@@ -126,6 +127,12 @@ internal sealed partial class SpoolKeeper : IDisposable
 
             try
             {
+                // First the files, then the jobs: Windows has told of a job before it has written all of its file.
+                if (WithCopies(turn, () => LookNow()) is not { } until)
+                {
+                    return null;
+                }
+
                 TakeJobs();
                 var own = OwnJob(turn.Account, wish);
                 if (own is null && !_isAlone())
@@ -133,31 +140,20 @@ internal sealed partial class SpoolKeeper : IDisposable
                     return null;
                 }
 
+                var (sentAt, nextAt) = (own?.Info.SentAt, own is null ? null : NextOfThatName(own));
+                var file = WithCopies(turn, () => _copies.Find(wish, sentAt, nextAt, until));
+
                 // The helper may have asked before Windows said the right size. With two jobs of one name it could be the other one's.
-                var file = CopyOf(turn, wish);
                 if (file is null && own is { Info.Bytes: > 0 and var size } && size != wish.Bytes && _jobs.Count(j => !j.IsGiven && j.Info.Document == wish.Document) == 1)
                 {
-                    file = CopyOf(turn, wish with { Bytes = size });
+                    file = WithCopies(turn, () => _copies.Find(wish with { Bytes = size }, sentAt, nextAt, until));
                 }
 
-                if (file is null)
+                if (file is not null && own is not null)
                 {
-                    return null;
+                    own.IsGiven = true;
                 }
 
-                if (own is null)
-                {
-                    return file;
-                }
-
-                // Files are seen before Windows says whose they are. Someone else's of the same name may have come just now.
-                TakeJobs();
-                if (OwnJob(turn.Account, wish) != own)
-                {
-                    return null;
-                }
-
-                own.IsGiven = true;
                 return file;
             }
             catch (Exception problem) when (problem is IOException or UnauthorizedAccessException or Win32Exception)
@@ -168,7 +164,8 @@ internal sealed partial class SpoolKeeper : IDisposable
         }
     }
 
-    private byte[]? CopyOf(Turn turn, SpoolWish wish)
+    /// <summary>Null when it is another turn by now.</summary>
+    private T? WithCopies<T>(Turn turn, Func<T> act)
     {
         // On a busy PC a thread of the usual kind can lose its turn for long, and it would have the lock all that time.
         var before = Thread.CurrentThread.Priority;
@@ -177,13 +174,7 @@ internal sealed partial class SpoolKeeper : IDisposable
         {
             lock (_gate)
             {
-                if (_watchedFor != turn || _for != turn)
-                {
-                    return null;
-                }
-
-                Look(isLast: true);
-                return _copies.Find(wish);
+                return _watchedFor == turn && _for == turn ? act() : default;
             }
         }
         finally
@@ -200,8 +191,12 @@ internal sealed partial class SpoolKeeper : IDisposable
     {
         var user = account.Name[(account.Name.LastIndexOf('\\') + 1)..];
         var possible = _jobs.Where(j => !j.IsGiven && j.Info.Document == wish.Document).ToList();
-        return possible.TrueForAll(j => j.Info.IsOf(user)) ? possible.FirstOrDefault() : null;
+        return !possible.TrueForAll(j => j.Info.IsOf(user)) ? null
+            : wish.Printer is null ? possible.FirstOrDefault() : possible.FindLast(j => j.Printer == wish.Printer && j.Info.Number == wish.Number);
     }
+
+    private DateTime? NextOfThatName(SeenJob job) =>
+        _jobs.Where(j => j != job && j.Info.Document == job.Info.Document && j.Info.SentAt >= job.Info.SentAt).Min(j => j.Info.SentAt);
 
     internal IReadOnlyList<string> Describe()
     {
@@ -209,7 +204,7 @@ internal sealed partial class SpoolKeeper : IDisposable
         {
             lock (_gate)
             {
-                return [.. _copies.Describe(), .. _jobs.Select(j => $"job {j.Info.Number} {j.Info.Document}{(j.IsGiven ? " given" : "")}")];
+                return [.. _copies.Describe(), .. _jobs.Select(j => $"job {j.Info.Number} {j.Info.Document}{(j.IsGiven ? " given" : "")} sent {j.Info.SentAt:ss.fff}")];
             }
         }
     }
@@ -262,6 +257,7 @@ internal sealed partial class SpoolKeeper : IDisposable
             }
 
             using var signal = new Signal(news);
+            GetReady();
             var folder = Folder();
             lock (_asks)
             {
@@ -326,6 +322,46 @@ internal sealed partial class SpoolKeeper : IDisposable
             }
 
             ClosePrinter(server);
+        }
+    }
+
+    /// <summary>
+    /// .NET makes ready what runs for the first time, which can take longer than a receipt is there. So all of it is done
+    /// once with a file of its own, that has a name and no page.
+    /// </summary>
+    private void GetReady()
+    {
+        if (_isReady)
+        {
+            return;
+        }
+
+        _isReady = true;
+        try
+        {
+            var folder = Directory.CreateTempSubdirectory("daydesk-");
+            try
+            {
+                var path = Path.Combine(folder.FullName, "FP00000.SPL");
+                var copies = new SpoolCopies(TimeProvider.System);
+                byte[] file = [0, 0, 1, 0, 20, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, (byte)'a', 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0];
+                foreach (var bytes in new[] { [], [.. file, .. new byte[65_536 - file.Length]], file })
+                {
+                    File.WriteAllBytes(path, bytes);
+                    Look(folder.FullName, copies, isLast: false);
+                    Look(folder.FullName, copies, isLast: true);
+                }
+
+                _ = copies.Find(new SpoolWish(Guid.Empty, "a", file.Length, TimeSpan.Zero), DateTime.UtcNow);
+            }
+            finally
+            {
+                folder.Delete(recursive: true);
+            }
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+        {
+            Problem = Name(problem);
         }
     }
 
@@ -468,10 +504,19 @@ internal sealed partial class SpoolKeeper : IDisposable
         }
     }
 
-    private void Look(bool isLast = false)
+    /// <summary>Gives back until when it has looked.</summary>
+    private long? LookNow()
     {
-        var paths = Directory.GetFiles(_folder!, "*.SPL");
-        _copies.OnlyThere(paths);
+        Look(isLast: true);
+        return Stopwatch.GetTimestamp();
+    }
+
+    private void Look(bool isLast = false) => Look(_folder!, _copies, isLast);
+
+    private static void Look(string folder, SpoolCopies copies, bool isLast)
+    {
+        var paths = Directory.GetFiles(folder, "*.SPL");
+        copies.OnlyThere(paths);
         foreach (var path in paths)
         {
             try
@@ -479,8 +524,9 @@ internal sealed partial class SpoolKeeper : IDisposable
                 // Whoever has it open, or wants to delete it, isn't in the way, and neither is this. It is closed at once.
                 using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 var length = RandomAccess.GetLength(file);
-                if (length <= LongestFile && _copies.Wants(path, length, isLast))
+                if (length <= LongestFile && copies.Wants(path, length, isLast))
                 {
+                    var madeAt = File.GetCreationTimeUtc(file);
                     var bytes = new byte[length];
                     var got = 0;
                     for (var more = 1; more > 0 && got < bytes.Length; got += more)
@@ -488,7 +534,7 @@ internal sealed partial class SpoolKeeper : IDisposable
                         more = RandomAccess.Read(file, bytes.AsSpan(got), got);
                     }
 
-                    _copies.Take(path, got == bytes.Length ? bytes : bytes[..got]);
+                    copies.Take(path, got == bytes.Length ? bytes : bytes[..got], madeAt);
                 }
             }
             catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)

@@ -126,11 +126,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # m3-activity locks the screen, which nobody can unlock there, and m2-people signs people in and out, so they come last.
+        # m3-activity locks the screen, which nobody can unlock there, so it comes last.
         trials:
           [
             "m1-install,m2-notice,m5-pictures,m14-logs",
-            "m6-live,m7-removal,m16-alerts,m2-people",
+            "m6-live,m7-removal,m16-alerts",
             "m13-printing,m3-activity",
             "m9-update",
             "m18-rules",

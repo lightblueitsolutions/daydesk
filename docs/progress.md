@@ -77,19 +77,14 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 | 24 December 2026 | 0.1.5 | Key presses: 804 in 7 minutes, in line with the text that was entered. An exact count of 1,000 is still to be done. |
 | 24 December 2026 | 0.1.5 | Live view: moving video on another computer, and it ended when the viewer closed it. |
 | 24 December 2026 | 0.1.5 | A rule that blocks a website: DayDesk's page showed within 40 seconds of saving the rule, with one alert. Switched off, the site opened again within about a minute. |
-| 24 December 2026 | 0.1.5 | A rule that warns: its window showed after the minute that the rule gives, with one alert. "This is for work" passed later, see 0.1.17. |
+| 24 December 2026 | 0.1.5 | A rule that warns: its window showed after the minute that the rule gives, with one alert. "This is for work" is still to be tried. |
 | 24 December 2026 | 0.1.5 | The question after a pause: asked when the person was back, and the answer is on the site under the right person. The minutes are idle from the start of the pause. |
 | 24 December 2026 | 0.1.5 | Private time of 13 minutes: no app, key, click, screenshot or failed sign-in was captured in it, a live view was refused, and it went on past the limit, with one alert. |
 | 24 December 2026 | 0.1.10 | Installed over 0.1.5: the same PC. In Private time, Close hides the window and Private time stays on; End private time ends it at once. |
 | 24 December 2026 | 0.1.10 | Failed sign-ins: three wrong PINs gave three records and one alert. Nearly five hours with Chrome in use gave none that was false. A wrong password is still to be tried. |
 | 24 December 2026 | 0.1.10 | A dispute sent from the window of an alert on the PC: it is on the site under the right person, and the alert says that it is disputed. |
-| 25 December 2026 | 0.1.17 | Done by the PC tests in `windows/kit`: exactly 1,000 key presses were 1,000 on the site, and none of it was taken for a machine. |
-| 25 December 2026 | 0.1.17 | 17 minutes without internet: every minute of work arrived a minute after it was back, the screenshots within five, nothing twice, and a blocked website stayed blocked meanwhile. |
-| 25 December 2026 | 0.1.17 | A word on the screen fired its rule, with a screenshot a second later. "This is for work" and its reason reached the alert. |
 
 ## Still to be tested on a real PC
-
-Each version is tried before its release on GitHub's machines, with Windows Server 2025 and with Windows 11, and the PC tests on Windows Server 2022, which looks and works like Windows 10. These are virtual machines, so what needs a real device, a real screen or a real day stays in this list.
 
 `windows/kit/DayDesk-PC-tests.cmd` does several of these on a Windows 10 PC by itself: the reminder in Private time, a word on the screen, a blocked site, a warning, the question after a pause, a print to PDF, 1,000 keys, 17 minutes without internet, and Quiet mode. It is tried on GitHub's machine whenever it changes. What only the website can tell is looked up there afterwards.
 
@@ -105,11 +100,13 @@ Each version is tried before its release on GitHub's machines, with Windows Serv
 - M2: a new Windows account on a Multi-user PC shows as "Not matched" on the site, with one alert.
 - M2: on an employee-owned PC the private account sends nothing at all.
 - M2: One PC shows the PC's real hardware, with the size of its screens in inches and the kind of its disks. GitHub's machine is a virtual one and has neither.
-- M2: switching between two people at the PC itself, with Windows' own lock screen. That each gets a notice of their own, and that only the one at the PC is recorded, is tried on GitHub's machine before each release.
+- M2: two people signed in to Windows at once, and switching between them, each with a notice of their own. GitHub's machine has only one signed-in account.
 - M2: the notice on a screen set to 125% or 150%, and on two screens.
 - M2: a PC that ran version 0.1.12 or later, was reset and is installed again shows the device ID that it had, and One PC names its earlier number and who had it. Hardware inventory shows Desktop or Laptop and the computer's UUID.
 - M3: a private browser window shows its app, and its site if Windows allows it, without a title.
 - M3: a figure on the site matches an hour that a person timed by hand, and arrives within 5 minutes.
+- M3: work done without internet arrives when it is back.
+- M4: 1,000 key presses typed on the PC show as 1,000 on the site, and nowhere is it kept which keys they were.
 - M3: an app from the Microsoft Store shows by its own name. GitHub's machine has none.
 - M4: clicks and minutes with the mouse match a count by hand, also with a touchpad and with a key held down.
 - M5: a new screenshot frequency, blur and off each reach the PC within a minute of saving, and hold for the right account on a Multi-user PC.
@@ -170,8 +167,8 @@ Each version is tried before its release on GitHub's machines, with Windows Serv
 - M16: in Background mode none of these windows appears, and the monitoring notice was still shown once.
 - M16: a PC that is pulled from the network in work hours raises "PC silent" after 15 minutes, and none when it is shut down after the shift.
 - M17: a site used for the rule's minutes gives a picture, a clip and an alert. A shorter visit gives none, and neither does the same site during Private time.
-- M17: the clip of a rule for a word on the screen shows the half minute before. The word itself is in no alert, email or notification.
-- M17: the warning shows over a full-screen window, and in Background mode no warning shows.
+- M17: a word on the screen fires its rule within 5 minutes, and its clip shows the half minute before. The word itself is in no alert, email or notification.
+- M17: the warning shows over a full-screen window, "This is for work" reaches the alert, and in Background mode no warning shows.
 - M17: "Lock the PC" locks Windows, and nothing that was open is lost.
 - M17: a rule for outside shift hours stays quiet during the shift, also after the PC's clock was changed.
 - M17: a rule that fires without internet does its part on the PC, and is on the site after the internet is back.

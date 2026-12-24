@@ -50,7 +50,7 @@ public sealed class SpoolFile
                 var head = file[(int)at..];
                 var (kind, size) = (BinaryPrimitives.ReadUInt32LittleEndian(head), BinaryPrimitives.ReadUInt32LittleEndian(head[4..]));
                 var start = at + RecordHead;
-                if (start + size > file.Length)
+                if (kind == 0 || start + size > file.Length)
                 {
                     break;
                 }
