@@ -1,3 +1,4 @@
+import type { Modules } from "@/modules/me/modules";
 import type { Words } from "@/modules/words/words";
 
 export const channels = ["push", "email", "sms"] as const;
@@ -418,6 +419,10 @@ export const ruleEvent = ({ key, name }: { key: string; name: string }): Message
   };
 };
 
+/** The daily summary and the scheduled reports are about Work where that is all there is. */
+export const typeFor = ({ type }: MessageEvent, has: Modules): EventType =>
+  type === "Monitoring" && !has.monitoring ? "Work" : type;
+
 /** How every email of DayDesk begins and ends. */
 export const letter = (paragraphs: string[]) => ["Hello {{user_name}},", ...paragraphs, "DayDesk"].join("\n\n");
 
@@ -431,10 +436,10 @@ export const secondStepWording: Wording = {
 };
 
 /** What the preview puts in place of the placeholders. */
-export const sampleValues = ({ task }: Words): Record<string, string> => ({
+export const sampleValues = ({ task }: Words, { monitoring }: Modules): Record<string, string> => ({
   user_name: "Meera",
   company_name: "Your company",
-  link: "https://monitor.daydesk.in/mon-home",
+  link: monitoring ? "https://monitor.daydesk.in/mon-home" : "https://work.daydesk.in/work-home",
   date: "21 Dec 2026",
   time: "15:02",
   employee_name: "Karthik Iyer",
@@ -454,7 +459,9 @@ export const sampleValues = ({ task }: Words): Record<string, string> => ({
   changed_by: "Arjun Menon",
   last_day: "30 Dec 2026",
   alerts_count: "3 alerts",
-  alert_list: "21 Dec 14:20 · Over break · Fathima Beevi · Lunch break 62 minutes (policy 45)",
+  alert_list: monitoring
+    ? "21 Dec 14:20 · Over break · Fathima Beevi · Lunch break 62 minutes (policy 45)"
+    : `21 Dec 14:20 · ${task.One} over estimate · Fathima Beevi · P001-TSK-004 Confirm shipping bill is over its estimate of 9h`,
   people_count: "28",
   worked_time: "164h 30m",
   late_starts: "2 late starts",
@@ -463,7 +470,7 @@ export const sampleValues = ({ task }: Words): Record<string, string> => ({
   request_number: "SR-01",
   summary: "Your DayDesk invoice INV-7 is 4 days overdue",
   invoice_number: "INV-7",
-  report_name: "Attendance",
+  report_name: monitoring ? "Attendance" : "Timesheets",
   display_name: "Karthik · DEX-0110",
   employee_id: "DEX-0110",
   manager_name: "Rahul Nair",
@@ -471,9 +478,9 @@ export const sampleValues = ({ task }: Words): Record<string, string> => ({
   area_name: "Sales",
 });
 
-/** The same for a rule. */
+/** The same for a rule, which only a company with Monitoring has. */
 export const ruleSamples = (words: Words, rule: string) => ({
-  ...sampleValues(words),
+  ...sampleValues(words, { monitoring: true, work: true }),
   rule_name: rule,
   what_happened: "used Category: Shopping for 2 min",
 });

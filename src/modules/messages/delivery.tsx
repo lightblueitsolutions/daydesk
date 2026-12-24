@@ -2,6 +2,7 @@
 
 import { useOptimistic } from "react";
 import { alertName } from "@/modules/alerts/alerts";
+import { useModules } from "@/modules/me/modules";
 import { useTerms } from "@/modules/words/context";
 import { SettingRow, Switch } from "@/ui/form";
 import { Badge, Neutral } from "@/ui/marks";
@@ -62,32 +63,40 @@ export function AlertDeliveries({ alerts, mayChange }: { alerts: AlertDelivery[]
 
 export function OtherNotifications({ workPush }: { workPush: boolean }) {
   const { task } = useTerms();
+  const has = useModules();
   const [on, show] = useOptimistic(workPush);
   const [saving, save] = useSaving();
   return (
     <Panel title="Other notifications">
+      {has.work && (
+        <SettingRow
+          title={`${task.One} assigned, @mention, due soon, timesheet to approve`}
+          detail="Email can be switched off per person; browser notifications if allowed"
+        >
+          <Switch
+            label={`Browser notifications for ${task.many}`}
+            checked={on}
+            disabled={saving}
+            onChange={(event) => {
+              const now = event.target.checked;
+              save(
+                () => switchWorkPush(now),
+                `Browser notifications ${now ? "on" : "off"}`,
+                () => show(now),
+              );
+            }}
+          />
+        </SettingRow>
+      )}
+      {has.monitoring && (
+        <SettingRow title="Manager daily summary" detail="Managers who switch it on">
+          <Badge kind="success">Available</Badge>
+        </SettingRow>
+      )}
       <SettingRow
-        title={`${task.One} assigned, @mention, due soon, timesheet to approve`}
-        detail="Email can be switched off per person; browser notifications if allowed"
+        title={has.monitoring ? "Seats waiting, seat request approved" : "Seat request approved"}
+        detail="Super Admin"
       >
-        <Switch
-          label={`Browser notifications for ${task.many}`}
-          checked={on}
-          disabled={saving}
-          onChange={(event) => {
-            const now = event.target.checked;
-            save(
-              () => switchWorkPush(now),
-              `Browser notifications ${now ? "on" : "off"}`,
-              () => show(now),
-            );
-          }}
-        />
-      </SettingRow>
-      <SettingRow title="Manager daily summary" detail="Managers who switch it on">
-        <Badge kind="success">Available</Badge>
-      </SettingRow>
-      <SettingRow title="Seats waiting, seat request approved" detail="Super Admin">
         <Badge kind="success">On</Badge>
       </SettingRow>
       <SettingRow title="Non-payment reminders and lock" detail="Super Admin; banner in the app">

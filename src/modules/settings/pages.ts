@@ -1,3 +1,4 @@
+import type { Modules } from "@/modules/me/modules";
 import type { Words } from "@/modules/words/words";
 import type { IconName } from "@/ui/icon";
 
@@ -6,9 +7,11 @@ type SettingsPage = {
   /** The same for every customer, like the menu. */
   label: string;
   icon: IconName;
-  about: (words: Words) => string;
+  about: (words: Words, has: Modules) => string;
   /** The right that opens the page. */
   right: string;
+  /** Another one that it takes. */
+  also?: string;
 };
 type SettingsGroup = { label: string; icon: IconName; about: string; pages: SettingsPage[] };
 
@@ -51,28 +54,31 @@ const groups: SettingsGroup[] = [
         href: "/set-roles",
         label: "Role Master",
         icon: "shield",
-        about: () => "Add and change roles: rights, mode, two-factor",
+        about: (_, has) => `Add and change roles: rights, ${has.monitoring ? "mode, " : ""}two-factor`,
         right: "roles.view",
       },
       {
         href: "/set-templates",
         label: "Template Master",
         icon: "mail",
-        about: ({ task, project }) => `Push, email and SMS wording; ${task.one} and ${project.one} templates`,
+        about: ({ task, project }, has) =>
+          `Push, email and SMS wording${has.work ? `; ${task.one} and ${project.one} templates` : ""}`,
         right: "masters.manage",
       },
       {
         href: "/set-terms",
         label: "Terminology Master",
         icon: "tag",
-        about: () => "Rename Location, Area, Team, Project and Task on screens", // words-ok: DayDesk's own words
+        // words-ok: DayDesk's own words
+        about: (_, { work }) => `Rename Location, Area${work ? ", Team, Project and Task" : " and Team"} on screens`,
         right: "masters.manage",
       },
       {
         href: "/set-teams",
         label: "Teams", // words-ok: menu label
         icon: "users",
-        about: ({ team }) => `Managers' ${team.many} and the shift each ${team.one} follows`,
+        about: ({ team }, has) =>
+          `Managers' ${team.many}${has.monitoring ? ` and the shift each ${team.one} follows` : ""}`,
         right: "masters.view",
       },
     ],
@@ -102,6 +108,7 @@ const groups: SettingsGroup[] = [
         icon: "sliders",
         about: ({ task }) => `Custom fields, neutral ${task.one} types, skills`,
         right: "masters.view",
+        also: "work.view",
       },
       {
         href: "/work-rates",
@@ -121,7 +128,12 @@ const groups: SettingsGroup[] = [
         href: "/set-company",
         label: "Company Defaults",
         icon: "settings",
-        about: ({ task }) => `Idle, rounding, manager reach, ${task.one} timers and check, capture switches`,
+        about: ({ task }, has) =>
+          has.monitoring && has.work
+            ? `Idle, rounding, manager reach, ${task.one} timers and check, capture switches`
+            : has.monitoring
+              ? "Idle, rounding, manager reach, capture switches"
+              : `Manager reach, ${task.one} timers`,
         right: "company.view",
       },
       {
@@ -158,6 +170,7 @@ const groups: SettingsGroup[] = [
         icon: "shield",
         about: () => "Let DayDesk support open media for 24 hours",
         right: "subscription.manage",
+        also: "monitoring.view",
       },
     ],
   },
@@ -217,5 +230,8 @@ export const settingsHome = "/set-home";
 /** The groups with the pages this person may open. An Employee has none. */
 export const settingsFor = (rights: string[]) =>
   groups
-    .map((group) => ({ ...group, pages: group.pages.filter((page) => rights.includes(page.right)) }))
+    .map((group) => ({
+      ...group,
+      pages: group.pages.filter(({ right, also }) => rights.includes(right) && (!also || rights.includes(also))),
+    }))
     .filter((group) => group.pages.length);

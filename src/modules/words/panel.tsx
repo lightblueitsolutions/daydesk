@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useFormStatus } from "react-dom";
+import { useModules } from "@/modules/me/modules";
 import { Button } from "@/ui/button";
 import { FormProblem, PageForm, SendButton, SettingRow } from "@/ui/form";
 import { Panel } from "@/ui/page";
@@ -20,6 +21,7 @@ const examples: Record<Renamable, string> = {
 /** One line for each word that a customer can rename: their word for one, and for several. */
 export function OwnWords({ words }: { words: OwnWord[] }) {
   const [resetting, reset] = useSaving();
+  const { work } = useModules();
   return (
     <Panel title="Words">
       <PageForm action={saveWords} first={{}}>
@@ -31,6 +33,14 @@ export function OwnWords({ words }: { words: OwnWord[] }) {
               // A plural that DayDesk made shows as a suggestion, so that it follows the word.
               const own = saved && saved.plural !== pluralOf(saved.singular) ? saved.plural : "";
               const many = typed?.[`${word}-many`] ?? own;
+              // The words of a module that the company doesn't have stay saved as they are.
+              if (!work && (word === "project" || word === "task"))
+                return (
+                  <Fragment key={word}>
+                    <input type="hidden" name={word} value={one} />
+                    <input type="hidden" name={`${word}-many`} value={many} />
+                  </Fragment>
+                );
               return <WordRow key={`${word} ${one} ${many}`} {...{ word, one, many }} wrong={fields} />;
             })}
             <FormProblem>{problem}</FormProblem>

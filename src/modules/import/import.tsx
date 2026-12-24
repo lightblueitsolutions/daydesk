@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { count } from "@/lib/formats";
 import { readCells } from "@/modules/profiles/file";
+import { useModules } from "@/modules/me/modules";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
@@ -24,12 +25,18 @@ import {
   type Problem,
 } from "./kinds";
 
-export const ImportHead = () => (
-  <PageHead
-    title="Import from spreadsheet"
-    description={`Users, PCs, ${useTerms().task.many} and app lists. Download the template, fill it, upload, check the row-by-row preview, then confirm.`}
-  />
-);
+export function ImportHead() {
+  const { task } = useTerms();
+  const { monitoring, work } = useModules();
+  const what = ["Users", monitoring && "PCs", work && task.many, monitoring && "app lists"].filter(Boolean);
+  const last = what.pop();
+  return (
+    <PageHead
+      title="Import from spreadsheet"
+      description={`${what.join(", ")} and ${last}. Download the template, fill it, upload, check the row-by-row preview, then confirm.`}
+    />
+  );
+}
 
 export type Step =
   | { at: "start"; problem?: string }
@@ -40,7 +47,7 @@ const rowsAtOnce = 50;
 
 /** `first` shows a later step at once. Only the made-up pages use it. */
 export function ImportSteps({ kinds, first = { at: "start" } }: { kinds: Kind[]; first?: Step }) {
-  const about = aboutKinds(useTerms());
+  const about = aboutKinds(useTerms(), useModules());
   const [kind, setKind] = useState(kinds[0]!);
   const [step, setStep] = useState<Step>(first);
   const [busy, start] = useTransition();
@@ -214,7 +221,7 @@ function PreviewOf(props: {
 
 /** Rows of the file with what is wrong with each, 50 at first. */
 function Rows({ rows, kind, problems }: { rows: ImportRow[]; kind: Kind; problems: Problem[] }) {
-  const about = aboutKinds(useTerms())[kind];
+  const about = aboutKinds(useTerms(), useModules())[kind];
   const [shown, setShown] = useState(rowsAtOnce);
   const why = new Map(problems.map((one) => [one.row, one.why]));
   const head = (key: string) => about.columns.find((column) => column.key === key)!.head;

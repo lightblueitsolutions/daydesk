@@ -23,13 +23,22 @@ export default async function ExportAllPage({ searchParams }: { searchParams: Pr
       <Size />
     </Suspense>
   );
-  const name = partName(page.short_name, page.ready?.made_on ?? page.today, 1);
+  const { monitoring, work } = me.modules;
   const year = page.today.slice(0, 4);
+  const folders = [
+    ...(monitoring ? [["Reports/", `Attendance ${year}.xlsx`, `Worked and idle time ${year}.xlsx`]] : []),
+    ...(work ? [["Work data/", `${words.task.Many}.xlsx`, "Timesheets.xlsx"]] : []),
+    ["Records/", "Audit trail.xlsx"],
+    ...(monitoring
+      ? [["Screenshots/", "2026-12-21/PC-008/…"], ["Recordings/", "REC-302.mp4"], ["Printed pages/"]]
+      : []),
+  ];
+  const name = partName(page.short_name, page.ready?.made_on ?? page.today, 1);
   return (
     <>
       <PageHead
         title="Export all data"
-        description="One zip with reports as Excel, plus Screenshots and Recordings folders. Very large exports split into numbered parts with the same layout."
+        description={`One zip with reports as Excel${monitoring ? ", plus Screenshots and Recordings folders" : ""}. Very large exports split into numbered parts with the same layout.`}
       />
       <div className="split">
         <div className="stack">
@@ -51,7 +60,12 @@ export default async function ExportAllPage({ searchParams }: { searchParams: Pr
               style={{ marginBottom: 12 }}
               facts={[
                 ["Estimated size", size, true],
-                ["Includes", "Reports (Excel), Screenshots/, Recordings/, Work data"],
+                [
+                  "Includes",
+                  monitoring && work
+                    ? "Reports (Excel), Screenshots/, Recordings/, Work data"
+                    : "Everything that DayDesk keeps for the company",
+                ],
               ]}
             />
             {page.running ? <ExportState page={{ ...page, ready: null }} /> : <StartExport main />}
@@ -64,20 +78,17 @@ export default async function ExportAllPage({ searchParams }: { searchParams: Pr
         </div>
         <Panel title="Folder layout">
           <pre className="mono small" style={{ margin: "0 -8px 0 0", lineHeight: "20px", overflowX: "auto" }}>
-            {`${name}
-├─ Reports/
-│  ├─ Attendance ${year}.xlsx
-│  └─ Worked and idle time ${year}.xlsx
-├─ Work data/
-│  ├─ ${words.task.Many}.xlsx
-│  └─ Timesheets.xlsx
-├─ Records/
-│  └─ Audit trail.xlsx
-├─ Screenshots/
-│  └─ 2026-12-21/PC-008/…
-├─ Recordings/
-│  └─ REC-302.mp4
-└─ Printed pages/`}
+            {[
+              name,
+              ...folders.map((folder, place) => {
+                const isLast = place === folders.length - 1;
+                const [first, ...files] = folder;
+                return [
+                  `${isLast ? "└─" : "├─"} ${first}`,
+                  ...files.map((file, at) => `${isLast ? " " : "│"}  ${at === files.length - 1 ? "└─" : "├─"} ${file}`),
+                ].join("\n");
+              }),
+            ].join("\n")}
           </pre>
         </Panel>
       </div>

@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { count } from "@/lib/formats";
+import { useModules } from "@/modules/me/modules";
 import { useTerms } from "@/modules/words/context";
 import { Button, ButtonLink } from "@/ui/button";
 import { Chips } from "@/ui/chips";
@@ -32,6 +33,7 @@ type Props = {
 /** Everyone in the company whom the reader sees, and the form for each of them. */
 export function Users({ users, seats, choices, reader }: Props) {
   const { team } = useTerms();
+  const has = useModules();
   const [shown, show] = useState<"active" | "deactivated">("active");
   const [asked, setAsked] = useState("");
   const [page, turn] = useState(1);
@@ -66,7 +68,7 @@ export function Users({ users, seats, choices, reader }: Props) {
     <>
       <PageHead
         title="User Master"
-        description={`${count(active.length, "active person", "active people")}${seats ? ` · ${seats.used} of ${seats.paid} Work seats used` : ""}. Every person has a product-wide 8-digit User ID that never changes and a username they can change.`}
+        description={`${count(active.length, "active person", "active people")}${seats && has.work ? ` · ${seats.used} of ${seats.paid} Work seats used` : ""}. Every person has a product-wide 8-digit User ID that never changes and a username they can change.`}
         actions={
           <>
             {bringIn}
@@ -117,12 +119,24 @@ export function Users({ users, seats, choices, reader }: Props) {
                 { head: "Role", cell: (user) => user.role },
                 { head: "Home", cell: (user) => `${user.location} › ${user.area}` },
                 { head: team.Many, cell: (user) => user.teams.join(", ") || "—" },
-                { head: "Mode", cell: (user) => <ModeTag user={user} /> },
-                { head: "Work login", cell: (user) => <Badge {...yesNo(user.has_work_login, "Yes", "No")} /> },
-                {
-                  head: "Check",
-                  cell: (user) => (user.is_monitored ? <Badge {...yesNo(user.task_check_on, "On", "Off")} /> : "—"),
-                },
+                ...(has.monitoring ? [{ head: "Mode", cell: (user: ListedPerson) => <ModeTag user={user} /> }] : []),
+                ...(has.work
+                  ? [
+                      {
+                        head: "Work login",
+                        cell: (user: ListedPerson) => <Badge {...yesNo(user.has_work_login, "Yes", "No")} />,
+                      },
+                    ]
+                  : []),
+                ...(has.monitoring && has.work
+                  ? [
+                      {
+                        head: "Check",
+                        cell: (user: ListedPerson) =>
+                          user.is_monitored ? <Badge {...yesNo(user.task_check_on, "On", "Off")} /> : "—",
+                      },
+                    ]
+                  : []),
                 {
                   head: "",
                   cell: (user) => (

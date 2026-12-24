@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition, type ReactNode } from "react";
 import { shortMomentOf } from "@/lib/dates";
+import { useModules } from "@/modules/me/modules";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { Chips } from "@/ui/chips";
@@ -23,6 +24,7 @@ import {
   messageEvents,
   messageNames,
   ruleEvent,
+  typeFor,
   type Channel,
   type EventType,
 } from "./events";
@@ -81,12 +83,14 @@ const filters: [Shown, string][] = [
 
 export function MessageList({ page }: { page: MessagesPage }) {
   const words = useTerms();
+  const has = useModules();
   const [shown, setShown] = useState<Shown>("all");
   const [sought, setSought] = useState("");
   const settings = new Map(page.events.map((event) => [event.key, event]));
   // A rule stands below the events, the newest first.
   const rules = page.events.flatMap(({ key, name }) => (name ? [ruleEvent({ key, name })] : []));
-  const rows = [...messageEvents(words), ...rules].filter(
+  const events = messageEvents(words).map((event) => ({ ...event, type: typeFor(event, has) }));
+  const rows = [...events, ...rules].filter(
     ({ type, name, key }) =>
       settings.has(key) &&
       (shown === "all" || type === shown) &&
@@ -95,7 +99,14 @@ export function MessageList({ page }: { page: MessagesPage }) {
   return (
     <div className="stack">
       <div className="row" style={{ gap: 12 }}>
-        <Chips label="Show" options={filters} chosen={shown} choose={setShown} />
+        <Chips
+          label="Show"
+          options={filters.filter(([type]) =>
+            type === "Work" ? has.work : (type !== "Rules" && type !== "Monitoring") || has.monitoring,
+          )}
+          chosen={shown}
+          choose={setShown}
+        />
         <span className="sp" />
         <input
           className="inp"
@@ -167,8 +178,9 @@ export function MessageList({ page }: { page: MessagesPage }) {
         />
       </Panel>
       <p className="note">
-        In-app notifications always go out and can&apos;t be switched off. A rule that notifies someone appears here by
-        itself as soon as it is saved, marked New until its wording is saved once.
+        In-app notifications always go out and can&apos;t be switched off.
+        {has.monitoring &&
+          " A rule that notifies someone appears here by itself as soon as it is saved, marked New until its wording is saved once."}
       </p>
     </div>
   );

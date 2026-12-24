@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useModules } from "@/modules/me/modules";
 import { DownloadButton } from "@/modules/reports/download";
 import { Button } from "@/ui/button";
 import { Chips } from "@/ui/chips";
@@ -13,6 +14,7 @@ import { kinds, onePage, type AuditKind, type EntryRow } from "./entry";
 
 /** One more entry than a page shows was asked for: it says whether there are older ones. */
 export function AuditTrail({ newest, mayDownload }: { newest: EntryRow[]; mayDownload: boolean }) {
+  const { monitoring, work } = useModules();
   const [kind, setKind] = useState<AuditKind>("all");
   const [entries, setEntries] = useState(newest);
   const [loading, load] = useTransition();
@@ -36,11 +38,16 @@ export function AuditTrail({ newest, mayDownload }: { newest: EntryRow[]; mayDow
     <>
       <PageHead
         title="Audit Trail"
-        description="Who did what and when. Every live view, media export, setting change, check switch, uninstall attempt and Product Admin access. Kept 5 years; cannot be shortened."
+        description={`Who did what and when. Every ${monitoring ? "live view, media export, " : ""}setting change${monitoring && work ? ", check switch" : ""}${monitoring ? ", uninstall attempt" : ""} and Product Admin access. Kept 5 years; cannot be shortened.`}
         actions={mayDownload && <DownloadButton name="audit" title="Audit trail" asked={{ kind }} />}
       />
       <div className="stack">
-        <Chips label="Which entries" options={kinds} chosen={kind} choose={(wanted) => get(wanted)} />
+        <Chips
+          label="Which entries"
+          options={kinds.filter(([kind]) => monitoring || !["live", "export", "blur"].includes(kind))}
+          chosen={kind}
+          choose={(wanted) => get(wanted)}
+        />
         <Panel title="Entries" flush>
           <Table
             rows={shown}

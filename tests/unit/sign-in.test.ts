@@ -102,6 +102,7 @@ describe("where a person goes after signing in", () => {
     const both = { starts_at: "monitor", work_menu: {} };
     const onlyMonitor = { starts_at: "monitor", work_menu: null };
     const onlyWork = { starts_at: "work", work_menu: {} };
+    const leadsWorkAlone = { starts_at: "dashboard", work_menu: {} };
     const neither = { starts_at: "profile", work_menu: null };
     it.each([
       // [what the database says], [address], [module used last], [where they land]
@@ -117,6 +118,8 @@ describe("where a person goes after signing in", () => {
       ["Work alone", onlyWork, monitor, "monitor", myWork],
       ["Work alone", onlyWork, work, undefined, myWork],
       ["Work alone", onlyWork, www, undefined, myWork],
+      ["Work alone, looking after others", leadsWorkAlone, monitor, "monitor", dashboard],
+      ["Work alone, looking after others", leadsWorkAlone, "127.0.0.1", undefined, "/work-home"],
       ["neither", neither, work, undefined, "/me-profile"],
       ["both", both, "127.0.0.1", "work", "/work-home"],
       ["Work alone", onlyWork, "work.localhost", undefined, "/work-my"],

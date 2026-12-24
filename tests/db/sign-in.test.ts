@@ -660,6 +660,8 @@ describe("what the pages know about the person", () => {
         my_day: true,
         may_have_ai: false,
         rights: ["work.view"],
+        modules: { monitoring: true, work: true },
+        oversees: false,
       });
       const owner = (await me(a.people.owner)) as { rights: string[] };
       expect(owner.rights).toContain("subscription.manage");
