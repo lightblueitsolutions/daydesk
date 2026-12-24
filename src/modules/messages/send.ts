@@ -102,3 +102,10 @@ export async function sendDirect({ event, to, values, standard }: Direct) {
   }
   await note();
 }
+
+/** Sends an email in DayDesk's own words that no company can change. It counts towards the day's limit, as the others do. */
+export async function sendNow(email: Email) {
+  await sendEmail(email);
+  if (isMadeUp(email.to.email)) return;
+  await run(asServer(), "email_sent", {}).catch((error) => void Sentry.captureException(error));
+}
