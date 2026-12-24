@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      matrix: { trials: ["m14-logs", "m18-rules", "orphan", "orphan-server"] }
+      matrix: { trials: ["m9-update"] }
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v7

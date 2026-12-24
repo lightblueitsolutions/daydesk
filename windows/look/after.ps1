@@ -8,6 +8,12 @@ public static class F { [DllImport("user32.dll")] public static extern IntPtr Ge
 Get-CimInstance Win32_Process | Where-Object { $_.Name -like '*DayDesk*' -or $_.CommandLine -like '*DayDesk*' } | Select-Object ProcessId, ParentProcessId, CreationDate, CommandLine | Format-List
 Get-ChildItem "$env:ProgramFiles\DayDesk*", "$env:ProgramData\DayDesk*" -Recurse -ErrorAction SilentlyContinue | Select-Object FullName, Length
 Get-Date
+foreach ($left in Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match ' helper ' -and $_.Name -like '*DayDesk*' }) {
+    dotnet tool install dotnet-stack --tool-path "$env:RUNNER_TEMP\tools" | Out-Null
+    "STACK of $($left.ProcessId)"
+    & "$env:RUNNER_TEMP\tools\dotnet-stack.exe" report -p $left.ProcessId 2>&1 | ForEach-Object { "STACK $_" }
+    Get-Process -Id $left.ProcessId | ForEach-Object { "STACK window '$($_.MainWindowTitle)' threads $($_.Threads.Count) cpu $($_.CPU)" }
+}
 '--- in front'
 [F]::Now()
 $map = Start-Process charmap.exe -PassThru; Start-Sleep 4
