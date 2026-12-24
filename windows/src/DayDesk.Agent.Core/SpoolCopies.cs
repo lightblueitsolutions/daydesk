@@ -121,10 +121,12 @@ public sealed class SpoolCopies(TimeProvider time)
                 return;
             }
 
-            // One that was given was whole, but Windows may still cut its file to its length. What else comes in it is another job.
-            if (!copy.IsDropped && (!copy.IsGiven || bytes.Length < copy.Bytes.Length) && IsSame(copy.Bytes, bytes))
+            // One that was given was whole, but Windows may still cut its file to its length. What else comes in it is another
+            // job, and so is all that comes after the cut.
+            if (!copy.IsDropped && (!copy.IsGiven || bytes.Length < copy.Bytes.Length) && !IsCutAndWhole(copy.Bytes) && IsSame(copy.Bytes, bytes))
             {
                 (copy.Bytes, copy.TimesSame) = (bytes, 0);
+                (copy.ChangedAt, copy.Changed) = (time.GetUtcNow().UtcDateTime, time.GetTimestamp());
                 Forget();
                 return;
             }
@@ -137,7 +139,7 @@ public sealed class SpoolCopies(TimeProvider time)
         var now = time.GetUtcNow().UtcDateTime;
         var isAgain = madeAt is null || (_made.TryGetValue(path, out var before) && before == madeAt);
         _made[path] = madeAt ?? default;
-        _copies.Add(new Copy(path, bytes, time.GetTimestamp()) { LastLength = bytes.Length, IsOld = isOld, SeenAt = now, BeganAt = isAgain ? now : madeAt!.Value });
+        _copies.Add(new Copy(path, bytes, time.GetTimestamp()) { LastLength = bytes.Length, IsOld = isOld, Changed = time.GetTimestamp(), ChangedAt = now, BeganAt = isAgain ? now : madeAt!.Value });
         Forget();
     }
 
@@ -176,36 +178,34 @@ public sealed class SpoolCopies(TimeProvider time)
     /// <summary>The copy of that job. Null when there is none, or when it could be another job's.</summary>
     /// <param name="sentAt">When Windows says that the job came. Its file was made at that moment.</param>
     /// <param name="nextAt">When the next one of the same name came.</param>
-    /// <param name="until">What began to be copied later isn't looked at: its job may not be known yet.</param>
+    /// <param name="until">What was copied later isn't looked at: its job may not be known yet.</param>
     public byte[]? Find(SpoolWish wish, DateTime? sentAt = null, DateTime? nextAt = null, long until = long.MaxValue)
     {
         Forget();
 
-        // One file of that name begins with this job, and has something in it before the next job of its name comes. Without a
+        // One file of that name begins with this job, and has all of it before the next job of its name comes. Without a
         // name it can take long until something is in it, because Windows first makes another kind of file of the job.
         bool IsNotEarlier(Copy copy) => sentAt is null || copy.BeganAt >= sentAt - SameMoment;
         bool IsInItsTime(Copy copy) => sentAt is null
-            || (IsNotEarlier(copy) && copy.BeganAt <= sentAt + SoonAfter && !(copy.BeganAt >= nextAt - SameMoment) && !(copy.SeenAt >= nextAt - SameMoment));
-        var ofThatName = _copies.Where(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document && c.Since <= until && IsInItsTime(c)).ToList();
+            || (IsNotEarlier(copy) && copy.BeganAt <= sentAt + SoonAfter && !(copy.BeganAt >= nextAt - SameMoment) && !(copy.ChangedAt >= nextAt - SameMoment));
+        var ofThatName = _copies.Where(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document && c.Changed <= until && IsInItsTime(c)).ToList();
         if (sentAt is not null)
         {
-            if (ofThatName.Select(c => c.Path).Distinct().Count() > 1)
+            if (ofThatName.Count > 1)
             {
                 return null;
             }
 
-            // The parts of a file that Windows has cut to its length say themselves whether it is all there. Before that, an
-            // earlier receipt of the same length could still stand behind the new name.
-            ofThatName.RemoveAll(c => c.Bytes.Length % AheadOfTime == 0);
-            if (ofThatName.LastOrDefault() is { IsOld: false, IsGiven: false, IsDropped: false } copy && SpoolFile.Of(copy.Bytes).IsWhole)
+            // The parts of a file that Windows has cut to its length say themselves whether it is all there.
+            if (ofThatName is [{ IsOld: false, IsGiven: false, IsDropped: false } copy] && IsCutAndWhole(copy.Bytes))
             {
                 copy.IsGiven = true;
                 return copy.Bytes;
             }
         }
 
-        var possible = _copies.Where(c => !c.IsOld && !c.IsGiven && !c.IsDropped && c.Since <= until && !MayHaveOnlyBegun(c.Bytes, wish.Bytes) && time.GetElapsedTime(c.Since) <= wish.Before + Late).ToList();
-        possible = possible.Where(c => (wish.Bytes > 0 && c.Bytes.Length == wish.Bytes) || IsOfSize(c.Bytes, wish.Bytes) || (DocumentOf(c.Bytes) is not null && c.Bytes.Length % AheadOfTime == 0 && wish.Bytes > 0 && wish.Bytes < c.Bytes.Length)).ToList();
+        var possible = _copies.Where(c => !c.IsOld && !c.IsGiven && !c.IsDropped && c.Changed <= until && !MayHaveOnlyBegun(c.Bytes, wish.Bytes) && time.GetElapsedTime(c.Since) <= wish.Before + Late).ToList();
+        possible = possible.Where(c => (wish.Bytes > 0 && c.Bytes.Length == wish.Bytes) || IsOfSize(c.Bytes, wish.Bytes)).ToList();
 
         // Two with the same name and size: the older one belongs to the job that is asked for first. Without a name
         // nobody can say which it is.
@@ -219,6 +219,17 @@ public sealed class SpoolCopies(TimeProvider time)
 
         found.IsGiven = true;
         return wish.Bytes < found.Bytes.Length ? found.Bytes[..(int)wish.Bytes] : found.Bytes;
+    }
+
+    /// <summary>
+    /// When the next job of the same name came. False when another one came at the same moment: then their files can't be told
+    /// apart by it.
+    /// </summary>
+    public static bool TryNext(DateTime sentAt, IEnumerable<DateTime?> others, out DateTime? nextAt)
+    {
+        var known = others.OfType<DateTime>().ToList();
+        nextAt = known.Where(o => o > sentAt).Select(o => (DateTime?)o).Min();
+        return !known.Exists(o => (o - sentAt).Duration() < SameMoment);
     }
 
     /// <summary>What there is, for the program's own tests.</summary>
@@ -246,11 +257,14 @@ public sealed class SpoolCopies(TimeProvider time)
     }
 
     /// <summary>
-    /// Windows writes the names before the pages, and what stands behind them until then is anything. So a file that it hasn't
-    /// cut yet counts only when its parts end at the size of the job.
+    /// Windows writes the names before the pages, and what stands behind them until it cuts the file is anything, also an
+    /// earlier receipt of the same length. Without names it is an XPS document, which says so, or as long as Windows says.
     /// </summary>
     private static bool MayHaveOnlyBegun(ReadOnlySpan<byte> file, long size) =>
-        file.Length % AheadOfTime == 0 && DocumentOf(file) is not null && !(size > 0 && size <= file.Length && SpoolFile.Of(file[..(int)size]).IsWhole);
+        file.Length % AheadOfTime == 0 && (DocumentOf(file) is not null || (size % AheadOfTime == 0 && !file.StartsWith("PK"u8)));
+
+    private static bool IsCutAndWhole(ReadOnlySpan<byte> file) =>
+        file.Length % AheadOfTime != 0 && DocumentOf(file) is not null && SpoolFile.Of(file).IsWhole;
 
     /// <summary>Windows makes a file longer ahead of time, with zeros. The very end of a file may be zeros of its own.</summary>
     private static bool IsOfSize(ReadOnlySpan<byte> file, long size)
@@ -307,15 +321,17 @@ public sealed class SpoolCopies(TimeProvider time)
     {
         public string Path => path;
 
-        public long Since => since;
+        public long Since { get; } = since;
 
         public byte[] Bytes { get; set; } = bytes;
 
         /// <summary>When its file was made, or was seen to have something in it again.</summary>
         public DateTime BeganAt { get; init; }
 
-        /// <summary>When something was seen in it.</summary>
-        public DateTime SeenAt { get; init; }
+        /// <summary>When what is in it was seen first, by the clock and by the time that runs.</summary>
+        public DateTime ChangedAt { get; set; }
+
+        public long Changed { get; set; }
 
         public long LastLength { get; set; }
 

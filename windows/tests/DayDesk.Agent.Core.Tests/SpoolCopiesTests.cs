@@ -101,6 +101,10 @@ public sealed class SpoolCopiesTests
         See(One, []);
         See(One, uncut);
         Assert.Equal(Named("Receipt", 500), Find("Receipt", 500));
+
+        // The second one isn't cut yet, and what stands behind its name could be the first one's page.
+        Assert.Null(Find("Receipt", 500));
+        See(One, Named("Receipt", 500));
         Assert.Equal(Named("Receipt", 500), Find("Receipt", 500));
         See(One, Named("Receipt", 500));
         Assert.Null(Find("Receipt", 500));
@@ -393,6 +397,59 @@ public sealed class SpoolCopiesTests
         Assert.Null(FindAt("Receipt", 1916, came, Now));
     }
 
+    /// <summary>The short time in which the file was empty between two jobs wasn't seen.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_comes_in_a_file_after_it_was_cut_is_the_next_job(bool isCut)
+    {
+        var came = Now;
+        See(One, isCut ? Named("Receipt", 1916, 1) : Uncut(Named("Receipt", 1916, 1)), came);
+        _time.Advance(TimeSpan.FromMilliseconds(60));
+        var next = Now;
+        See(One, Uncut(Named("Receipt", 1916, 2)), came);
+        See(One, Named("Receipt", 1916, 2), came);
+        var first = FindAt("Receipt", 1916, came, next);
+        Assert.True(first is null || first.SequenceEqual(Named("Receipt", 1916, 1)));
+        Assert.Equal(isCut ? Named("Receipt", 1916, 2) : null, FindAt("Receipt", 1916, next));
+    }
+
+    /// <summary>The file was used by the job before until just now, and of this one it isn't cut yet.</summary>
+    [Fact]
+    public void The_page_of_the_job_before_is_never_given_while_the_next_one_comes_in()
+    {
+        var made = Now;
+        See(One, Named("Other", 1916), made);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        See(One, [], made);
+        See(One, Named("Receipt", 1916, 1), made);
+        _time.Advance(TimeSpan.FromMilliseconds(10));
+        See(One, [], made);
+        See(One, Uncut(Named("Receipt", 1916, 2)), made);
+        Assert.Null(FindAt("Receipt", 1916, Now));
+    }
+
+    [Fact]
+    public void Something_without_a_name_is_given_only_when_it_says_what_it_is_or_ends_where_Windows_says()
+    {
+        See(One, [.. Enumerable.Repeat((byte)7, 65_536)]);
+        Assert.Null(Find("page", 65_536));
+    }
+
+    [Fact]
+    public void Jobs_that_came_at_the_same_moment_cant_be_told_apart()
+    {
+        var came = Now;
+        DateTime? next = came.AddMilliseconds(300);
+        Assert.True(SpoolCopies.TryNext(came, [null, next, came.AddSeconds(2), came.AddMilliseconds(-200)], out var found));
+        Assert.Equal(next, found);
+        Assert.True(SpoolCopies.TryNext(came, [], out found));
+        Assert.Null(found);
+        Assert.False(SpoolCopies.TryNext(came, [came], out _));
+        Assert.False(SpoolCopies.TryNext(came, [came.AddMilliseconds(-15)], out _));
+        Assert.False(SpoolCopies.TryNext(came, [came.AddMilliseconds(15)], out _));
+    }
+
     [Fact]
     public void A_file_that_began_long_after_the_job_is_another_ones_also_when_no_other_is_known()
     {
@@ -444,6 +501,9 @@ public sealed class SpoolCopiesTests
         " EMF"u8.CopyTo(page[48..]);
         return file;
     }
+
+    /// <summary>In the room that Windows made for it, with anything behind it.</summary>
+    private static byte[] Uncut(byte[] file) => [.. file, .. Enumerable.Repeat((byte)9, 65_536 - file.Length)];
 
     private static byte[] Xps(int length, byte fill = 5)
     {

@@ -141,7 +141,13 @@ internal sealed partial class SpoolKeeper : IDisposable
                 }
 
                 // A printer of another PC has the time of that PC's clock.
-                var (sentAt, nextAt) = own is null || own.Printer.StartsWith('\\') ? (null, null) : (own.Info.SentAt, NextOfThatName(own));
+                var sentAt = own is null || own.Printer.StartsWith('\\') ? null : own.Info.SentAt;
+                DateTime? nextAt = null;
+                if (sentAt is { } sent && !SpoolCopies.TryNext(sent, _jobs.Where(j => j != own && j.Info.Document == wish.Document).Select(j => j.Info.SentAt), out nextAt))
+                {
+                    return null;
+                }
+
                 var file = WithCopies(turn, () => _copies.Find(wish, sentAt, nextAt, until));
 
                 // The helper may have asked before Windows said the right size. With two jobs of one name it could be the other one's.
@@ -195,9 +201,6 @@ internal sealed partial class SpoolKeeper : IDisposable
         return !possible.TrueForAll(j => j.Info.IsOf(user)) ? null
             : wish.Printer is null ? possible.FirstOrDefault() : possible.FindLast(j => j.Printer == wish.Printer && j.Info.Number == wish.Number);
     }
-
-    private DateTime? NextOfThatName(SeenJob job) =>
-        _jobs.Where(j => j != job && j.Info.Document == job.Info.Document && j.Info.SentAt >= job.Info.SentAt).Min(j => j.Info.SentAt);
 
     internal IReadOnlyList<string> Describe()
     {
