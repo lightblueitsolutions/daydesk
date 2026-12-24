@@ -6,7 +6,7 @@ export type Defaults = {
   rounding: number;
   reporting_chain: "whole" | "direct";
   private_limit: number;
-  /** Whether task timers pause while the PC is idle. */
+  /** Whether task timers pause while the device is idle. */
   timer_pause: boolean;
   /** In hours. */
   timer_safety: number;

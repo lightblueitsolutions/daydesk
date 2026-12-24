@@ -74,7 +74,7 @@ export function Pages({ job, onClose }: { job: Print; onClose: () => void }) {
             )}
             {missing > 0 && (
               <p className="small muted" style={{ marginTop: 12 }}>
-                The PC hasn&apos;t sent {pagesWords(missing)} yet.
+                The device hasn&apos;t sent {pagesWords(missing)} yet.
               </p>
             )}
           </>

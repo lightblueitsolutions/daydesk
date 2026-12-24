@@ -1,16 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { as, createPool, type Query, type Row } from "./client";
-import { at, forSeveral, minutes, orgA, piece, signedIn, upload, withPcsOn, yesterday } from "./device-data";
+import { at, forSeveral, minutes, orgA, piece, signedIn, upload, withDevicesOn, yesterday } from "./device-data";
 import { asked, refused } from "./people-ask";
 import { keyOf, printOf, type Customer, type Person } from "./two-customers";
 
 const pool = createPool();
 afterAll(() => pool.end());
 
-/** The employee is at their own PC, in Interactive mode, and reports to the manager. There is no rule yet. */
-const atThePc = (work: (query: Query, a: Customer) => Promise<void>) =>
-  withPcsOn(pool, async (query, a) => {
+/** The employee is at their own device, in Interactive mode, and reports to the manager. There is no rule yet. */
+const atTheDevice = (work: (query: Query, a: Customer) => Promise<void>) =>
+  withDevicesOn(pool, async (query, a) => {
     for (const table of [
       "email_recipients",
       "rule_fires",
@@ -69,20 +69,20 @@ type Reply = {
   commands?: Row[];
   timer_running?: boolean;
 };
-const checkIn = (query: Query, pc = "employee", name: string | null = "someone", version: number | null = null) =>
+const checkIn = (query: Query, device = "employee", name: string | null = "someone", version: number | null = null) =>
   as(query, null, async () => {
     const [row] = await query<{ reply: Reply }>(
-      `select public.device_check_in(device_key => $1, settings_version => $3, program_version => '0.3.0', pc_clock => now(),
+      `select public.device_check_in(device_key => $1, settings_version => $3, program_version => '0.3.0', device_clock => now(),
          account => $2) as reply`,
-      [keyOf(orgA, pc), name && JSON.stringify({ name, fingerprint: printOf(name) }), version],
+      [keyOf(orgA, device), name && JSON.stringify({ name, fingerprint: printOf(name) }), version],
     );
     return row!.reply;
   });
-/** What the PC is told to watch for in the account of whoever is there. */
-const told = async (query: Query, pc = "employee") =>
-  ((await checkIn(query, pc)).settings!.otherAccounts.rules ?? []) as Row[];
-const commands = async (query: Query, pc?: string, name?: string) =>
-  ((await checkIn(query, pc, name)).commands ?? []).filter((command) => command.name === "rule");
+/** What the device is told to watch for in the account of whoever is there. */
+const told = async (query: Query, device = "employee") =>
+  ((await checkIn(query, device)).settings!.otherAccounts.rules ?? []) as Row[];
+const commands = async (query: Query, device?: string, name?: string) =>
+  ((await checkIn(query, device, name)).commands ?? []).filter((command) => command.name === "rule");
 
 const fire = (made: Saved, more: Row = {}) => ({
   id: randomUUID(),
@@ -91,22 +91,30 @@ const fire = (made: Saved, more: Row = {}) => ({
   at: new Date().toISOString(),
   ...more,
 });
-/** DayDesk was stopped so many times on that PC. */
-const stopped = (query: Query, pc: string, times = 1) =>
+/** DayDesk was stopped so many times on that device. */
+const stopped = (query: Query, device: string, times = 1) =>
   as(query, null, () =>
     query("select public.device_upload_batch($1, $2, $3)", [
-      keyOf(orgA, pc),
+      keyOf(orgA, device),
       randomUUID(),
       JSON.stringify(
         Array.from({ length: times }, () => ({ id: randomUUID(), kind: "tamper", at: new Date().toISOString() })),
       ),
     ]),
   );
-const send = (query: Query, logs: Record<string, unknown>, pc = "employee") => upload(query, pc, { logs });
-type Alert = { id: string; type: string; person_id: string; pc_id: string; count: number; detail: Row; state: string };
+const send = (query: Query, logs: Record<string, unknown>, device = "employee") => upload(query, device, { logs });
+type Alert = {
+  id: string;
+  type: string;
+  person_id: string;
+  device_id: string;
+  count: number;
+  detail: Row;
+  state: string;
+};
 const alerts = (query: Query, a: Customer) =>
   query<Alert>(
-    "select id, type, person_id, pc_id, count, detail, state from public.alerts where entity_id = $1 and type = 'rule' order by fired_at, cmin::text::bigint",
+    "select id, type, person_id, device_id, count, detail, state from public.alerts where entity_id = $1 and type = 'rule' order by fired_at, cmin::text::bigint",
     [a.id],
   );
 const queue = (query: Query) =>
@@ -131,9 +139,9 @@ const opensBrowser = (query: Query, person: Person) =>
     `browser-${person.id}`,
   ]);
 
-describe("what the PC is told to watch for", () => {
+describe("what the device is told to watch for", () => {
   it("hears of a new rule at its next check-in, and that it is over", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const before = (await checkIn(query)).settings!.version;
       expect((await checkIn(query, "employee", "someone", before)).settings).toBeNull();
       const made = await rule(query, a, {
@@ -172,16 +180,16 @@ describe("what the PC is told to watch for", () => {
     ["usb", { kinds: ["storage", "printing"] }, { kinds: ["storage", "printing"] }],
     ["signin", { tries: 3, minutes: 10 }, { tries: 3, minutes: 10 }],
     ["clip", { what: "Price list" }, { words: "Price list" }],
-  ])("the PC watches for %s %j", (type, trigger, sent) =>
-    atThePc(async (query, a) => {
+  ])("the device watches for %s %j", (type, trigger, sent) =>
+    atTheDevice(async (query, a) => {
       await query("update public.entities set clipboard_since = now() where id = $1", [a.id]);
       const made = await rule(query, a, { type, trigger });
       expect(await told(query)).toEqual([{ id: made.id, type, ...sent, do: { screenshot: true } }]);
     }),
   );
 
-  it("leaves to the site what the PC can't know, and the clipboard while its log is off", () =>
-    atThePc(async (query, a) => {
+  it("leaves to the site what the device can't know, and the clipboard while its log is off", () =>
+    atTheDevice(async (query, a) => {
       for (const [type, trigger] of [
         ["late", { minutes: 15 }],
         ["priv", { minutes: 60 }],
@@ -195,7 +203,7 @@ describe("what the PC is told to watch for", () => {
     }));
 
   it("covers whom the scope covers, and nobody it leaves out", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const covers = async (...scope: unknown[]) => {
         await query("update public.rules set deleted_at = now() where entity_id = $1", [a.id]);
         await rule(query, a, { scope });
@@ -222,7 +230,7 @@ describe("what the PC is told to watch for", () => {
     }));
 
   it("skips the warning in Background mode, and pictures where they are off", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await rule(query, a, { actions: { warn: true, shot1: true, rec: 2, lock: true } });
       await setMode(query, a.people.employee, "background");
       expect((await told(query))[0]!.do).toEqual({ screenshot: true, record: 2, lock: true });
@@ -235,7 +243,7 @@ describe("what the PC is told to watch for", () => {
     }));
 
   it("says when it holds: the days, the shift, the end, a timer and an app", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const holds = async (more: Row) => {
         await query("update public.rules set deleted_at = now() where entity_id = $1", [a.id]);
         await rule(query, a, { type: "idle", trigger: { minutes: 30 }, ...more });
@@ -276,13 +284,13 @@ describe("what the PC is told to watch for", () => {
       );
       expect(await told(query)).toEqual([]);
       // Settled on the site.
-      expect(await during({ pc_use: ["shared"] })).toEqual({ is: undefined });
-      expect(await during({ pc_use: ["personal"], ownership: ["company"] })).toEqual({ is: ["string", "idle"] });
+      expect(await during({ device_use: ["shared"] })).toEqual({ is: undefined });
+      expect(await during({ device_use: ["personal"], ownership: ["company"] })).toEqual({ is: ["string", "idle"] });
       expect(await during({ ownership: ["employee"] })).toEqual({ is: undefined });
     }));
 
   it("says whether a task timer runs, only when a rule asks", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await query("delete from public.timer_segments where entity_id = $1", [a.id]);
       await query("delete from public.timer_entries where entity_id = $1", [a.id]);
       await rule(query, a);
@@ -294,9 +302,9 @@ describe("what the PC is told to watch for", () => {
     }));
 });
 
-describe("a rule that fires on the PC", () => {
+describe("a rule that fires on the device", () => {
   it("raises one alert, names what happened, and is counted once", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a);
       const one = fire(made, { what: "amazon.in" });
       expect((await send(query, { ruleFires: [one] })).refused).toEqual([]);
@@ -304,7 +312,7 @@ describe("a rule that fires on the PC", () => {
       expect(await alerts(query, a)).toMatchObject([
         {
           person_id: a.people.employee.id,
-          pc_id: a.pcs.employee,
+          device_id: a.devices.employee,
           count: 1,
           detail: { rule: "Shopping sites", number: "RL-01", rule_type: "web", what: "amazon.in", minutes: 2 },
         },
@@ -317,7 +325,7 @@ describe("a rule that fires on the PC", () => {
     }));
 
   it("never keeps the word that was seen or copied", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await query("update public.entities set clipboard_since = now() - interval '1 hour' where id = $1", [a.id]);
       for (const type of ["word", "clip"]) {
         const made = await rule(query, a, { type, trigger: { what: "Price list" }, actions: { push_manager: true } });
@@ -329,7 +337,7 @@ describe("a rule that fires on the PC", () => {
     }));
 
   it("refuses what doesn't fit: another's rule, a private minute, someone it doesn't cover, one that is gone", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a);
       const forManager = await rule(query, a, { scope: [pick("person", a.people.manager.id)] });
       const late = await rule(query, a, { type: "late", trigger: { minutes: 15 } });
@@ -358,7 +366,7 @@ describe("a rule that fires on the PC", () => {
     }));
 
   it("is refused from before the rule was made or while it was off, and taken from before a new name", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const hours = (many: number) => new Date(Date.now() - many * 3_600_000).toISOString();
       const taken = async (made: Saved, at: string) =>
         !(await send(query, { ruleFires: [fire(made, { at })] })).refused.length;
@@ -373,7 +381,7 @@ describe("a rule that fires on the PC", () => {
     }));
 
   it("leaves the alert with what still counts, when a part of it was Private time", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a);
       const when = (time: string, what: string) => fire(made, { at: at(time).toISOString(), what });
       await send(query, { ruleFires: [when("15:00", "nykaa.com"), when("15:06", "amazon.in")] });
@@ -384,15 +392,15 @@ describe("a rule that fires on the PC", () => {
       ]);
     }));
 
-  it("counts only its own for the limit, so what the site judged never holds back a PC", () =>
-    atThePc(async (query, a) => {
+  it("counts only its own for the limit, so what the site judged never holds back a device", () =>
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a);
-      const many = (forPc: boolean) =>
+      const many = (forDevice: boolean) =>
         query(
-          `insert into public.rule_fires (entity_id, rule_id, pc_id, sent_id, person_id, location_id, area_id, fired_at, for_pc)
+          `insert into public.rule_fires (entity_id, rule_id, device_id, sent_id, person_id, location_id, area_id, fired_at, for_device)
            select entity_id, $2, id, gen_random_uuid(), person_id, location_id, area_id, now(), $3
-           from public.pcs, generate_series(1, 300) where id = $1`,
-          [a.pcs.employee, made.id, forPc],
+           from public.devices, generate_series(1, 300) where id = $1`,
+          [a.devices.employee, made.id, forDevice],
         );
       await many(true);
       expect((await send(query, { ruleFires: [fire(made)] })).refused).toEqual([]);
@@ -401,7 +409,7 @@ describe("a rule that fires on the PC", () => {
     }));
 
   it("goes away with what turned out to be Private time", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a);
       await send(query, {
         ruleFires: [fire(made, { at: at("11:05").toISOString() }), fire(made, { at: at("15:00").toISOString() })],
@@ -421,19 +429,19 @@ describe("a rule that fires on the PC", () => {
       expect(await query("select id from public.rule_fires where entity_id = $1", [a.id])).toHaveLength(1);
     }));
 
-  it("works on a Shared PC, where it is about nobody", () =>
-    atThePc(async (query, a) => {
+  it("works on a shared device, where it is about nobody", () =>
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a, { scope: [pick("area", a.areas.stores)], actions: { push_manager: true } });
       const one = fire(made, { account: printOf("counter"), what: "amazon.in" });
       expect((await send(query, { ruleFires: [one] }, "stores")).refused).toEqual([]);
-      expect(await alerts(query, a)).toMatchObject([{ person_id: null, pc_id: a.pcs.stores }]);
+      expect(await alerts(query, a)).toMatchObject([{ person_id: null, device_id: a.devices.stores }]);
       // Nobody has a manager here, so the Admins hear of it in the app.
       expect((await bell(query, a.people.admin)).map(({ event }) => event)).toEqual(["rule_fired"]);
       expect(await queue(query)).toEqual([]);
     }));
 
-  it("notes where the PC is, when the company has that on", () =>
-    atThePc(async (query, a) => {
+  it("notes where the device is, when the company has that on", () =>
+    atTheDevice(async (query, a) => {
       await query("delete from public.location_snapshots where entity_id = $1", [a.id]);
       const made = await rule(query, a, { actions: { loc: true } });
       const places = () => query("select person_id, place from public.location_snapshots where entity_id = $1", [a.id]);
@@ -448,7 +456,7 @@ describe("a rule that fires on the PC", () => {
     }));
 
   it("keeps that the person said it was for work", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a, { actions: { warn: true } });
       const one = fire(made, { what: "amazon.in" });
       const answer = { id: randomUUID(), account: printOf("someone"), fire: one.id, note: " Buying toner " };
@@ -476,7 +484,7 @@ describe("whom a rule tells", () => {
     ]);
 
   it("tells each of them once in each way, with a link and never a picture", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       for (const person of [a.people.manager, a.people.lead, a.people.employee]) await opensBrowser(query, person);
       const made = await rule(query, a, { actions: all(a) });
       await send(query, { ruleFires: [fire(made, { what: "amazon.in" })] });
@@ -496,7 +504,7 @@ describe("whom a rule tells", () => {
       expect(outside.facts).toMatchObject({
         own_event: "rule.RL-01",
         who: "employee Test",
-        pc: "PC-001",
+        device: "DEV-001",
         manager: "manager Test",
         location: "Head",
         area: "Stores",
@@ -513,7 +521,7 @@ describe("whom a rule tells", () => {
     }));
 
   it("never tells someone in Background mode about themselves, and the log says skipped", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await setMode(query, a.people.employee, "background");
       await opensBrowser(query, a.people.employee);
       const me = a.people.employee.id;
@@ -540,7 +548,7 @@ describe("whom a rule tells", () => {
     }));
 
   it("follows an address that became someone's, and drops the one of someone who left", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const me = a.people.employee.id;
       const made = await rule(query, a, {
         actions: { email_to: [{ email: "new.one@corp.example.org" }, { email: "gone@corp.example.org" }] },
@@ -567,7 +575,7 @@ describe("whom a rule tells", () => {
     }));
 
   it("shows it in the app too, to a manager who asked for an email only", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a, { actions: { email_manager: true } });
       await asked(query, a.people.admin, "public.channel_switch('email', false)");
       await send(query, { ruleFires: [fire(made)] });
@@ -575,7 +583,7 @@ describe("whom a rule tells", () => {
     }));
 
   it("tells the Admins in the app when there is no reporting manager", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await query("update public.users set reporting_manager_id = null where id = $1", [a.people.employee.id]);
       const made = await rule(query, a, { actions: { email_manager: true, push_manager: true, sms_manager: true } });
       await send(query, { ruleFires: [fire(made)] });
@@ -585,7 +593,7 @@ describe("whom a rule tells", () => {
     }));
 
   it("sends nothing on a channel that the company switched off, and follows who left", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a, { actions: { ...all(a), push_employee: undefined, sms_manager: true } });
       await asked(query, a.people.admin, "public.channel_switch('email', false)");
       await asked(query, a.people.admin, "public.channel_switch('push', false)");
@@ -602,7 +610,7 @@ describe("whom a rule tells", () => {
 
   type Taken = { event: string; message: string; email: string | null; wording: Row | null };
   it("hands the sender the rule's own words", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await opensBrowser(query, a.people.employee);
       const made = await rule(query, a, { actions: { email_manager: true, push_employee: true } });
       await asked(query, a.people.admin, "public.template_message_save('rule.RL-01', $1, '{}')", [
@@ -635,7 +643,7 @@ describe("a site that a rule blocks", () => {
   const site = (more: Row) => ({ trigger: { what: "movies.example", minutes: 0 }, ...more });
 
   it.each(["interactive", "background"])("doesn't open in %s mode, and the chosen people are told at once", (mode) =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await setMode(query, a.people.employee, mode);
       await opensBrowser(query, a.people.manager);
       const actions = { block: true, push_manager: true, email_to: [{ email: "ca@example.org" }] };
@@ -655,7 +663,7 @@ describe("a site that a rule blocks", () => {
   );
 
   it("opens with an alert at once where it is only watched", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a, site({ actions: { email_manager: true } }));
       expect((await told(query))[0]!.do).toEqual({});
       await send(query, { ruleFires: [fire(made, { what: "movies.example", block: "done" })] });
@@ -666,7 +674,7 @@ describe("a site that a rule blocks", () => {
     }));
 
   it("tells the reporting manager when it couldn't be blocked and the rule names nobody", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await opensBrowser(query, a.people.manager);
       const made = await rule(query, a, site({ actions: { block: true, push_employee: true } }));
       const tried = (block: string, what = "movies.example") =>
@@ -690,14 +698,14 @@ describe("a site that a rule blocks", () => {
     }));
 
   it("tells only the chosen people when the rule names them", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a, site({ actions: { block: true, email_to: [{ email: "ca@example.org" }] } }));
       await send(query, { ruleFires: [fire(made, { what: "movies.example", block: "failed" })] });
       expect(await ways(query)).toEqual([["email", "ca@example.org"]]);
     }));
 
   it("names the app when another browser or a VPN hides the site", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a, site({ actions: { block: true } }));
       await send(query, { ruleFires: [fire(made, { what: "Tor Browser", block: "unseen" })] });
       expect((await alerts(query, a)).map(({ detail }) => detail)).toMatchObject([
@@ -711,7 +719,7 @@ describe("a site that a rule blocks", () => {
     }));
 
   it("tells the Admins in the app when there is no reporting manager", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await query("update public.users set reporting_manager_id = null where id = $1", [a.people.employee.id]);
       const made = await rule(query, a, site({ actions: { block: true } }));
       await send(query, { ruleFires: [fire(made, { what: "movies.example", block: "failed" })] });
@@ -722,7 +730,7 @@ describe("a site that a rule blocks", () => {
   it.each(["has left", "is the person themselves, in Background mode"])(
     "tells the reporting manager when the only one whom the rule names %s",
     (why) =>
-      atThePc(async (query, a) => {
+      atTheDevice(async (query, a) => {
         const isGone = why === "has left";
         const { lead, employee, manager } = a.people;
         const named = isGone ? lead.id : employee.id;
@@ -738,7 +746,7 @@ describe("a site that a rule blocks", () => {
   );
 
   it("takes a firing that doesn't say how the block went for one that failed", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a, site({ actions: { block: true } }));
       await settled(query, a);
       await send(query, { ruleFires: [fire(made, { what: "movies.example" })] });
@@ -746,8 +754,8 @@ describe("a site that a rule blocks", () => {
       expect(await ways(query)).toEqual([["email", a.people.manager.id]]);
     }));
 
-  it("keeps what the PC said when the rule stopped blocking since", () =>
-    atThePc(async (query, a) => {
+  it("keeps what the device said when the rule stopped blocking since", () =>
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a, site({ actions: { push_manager: true } }));
       const sent = { at: new Date(Date.now() - 30 * 60_000).toISOString(), what: "movies.example" };
       await query("update public.rules set active_since = created_at where id = $1", [made.id]);
@@ -760,7 +768,7 @@ describe("a site that a rule blocks", () => {
     ["a site", "evil.example"],
     ["a long text", "x".repeat(61)],
   ])("repeats only the name of an app, never %s", (_, what) =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a, site({ actions: { block: true } }));
       await send(query, { ruleFires: [fire(made, { what, block: "unseen" })] });
       const [alert] = await alerts(query, a);
@@ -770,7 +778,7 @@ describe("a site that a rule blocks", () => {
   );
 
   it("knows of no hidden site when an app is blocked", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const actions = { block: true };
       const made = await rule(query, a, { trigger: { what: "Solitaire", minutes: 0 }, actions });
       await settled(query, a);
@@ -781,13 +789,13 @@ describe("a site that a rule blocks", () => {
     }));
 
   it("says when the day ends for a block that begins after some minutes", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await rule(query, a, { trigger: { what: "movies.example", minutes: 30 }, actions: { block: true } });
       expect(await told(query)).toMatchObject([{ minutes: 30, zone: "Asia/Kolkata" }]);
     }));
 
   it("has a message in Template Master, also when it names nobody", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await rule(query, a, site({ actions: { block: true } }));
       const { events } = await asked<{ events: Row[] }>(query, a.people.admin, "public.messages_page()");
       expect(events.find(({ key }) => key === "rule.RL-01")).toMatchObject({
@@ -796,7 +804,7 @@ describe("a site that a rule blocks", () => {
     }));
 
   it("works for one team", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const [team] = await query<{ id: string }>(
         "insert into public.teams (entity_id, name, manager_id) values ($1, 'Blocked team', $2) returning id",
         [a.id, a.people.manager.id],
@@ -813,7 +821,7 @@ describe("a site that a rule blocks", () => {
 });
 
 describe("pictures and clips that a rule asked for", () => {
-  const link = (query: Query, more: Row = {}, pc = "employee") =>
+  const link = (query: Query, more: Row = {}, device = "employee") =>
     as(query, null, async () => {
       const sent = {
         id: randomUUID(),
@@ -826,7 +834,7 @@ describe("pictures and clips that a rule asked for", () => {
       const [row] = await query<{ reply: Row }>(
         `select public.device_upload_link(device_key => $1, media_id => $2, kind => 'screenshot', taken_at => $3, account => $4,
            screen_no => 1, bytes => 1000, thumb_bytes => 100, is_blurred => false, reason => $5, fire => $6) as reply`,
-        [keyOf(orgA, pc), sent.id, sent.at, printOf(sent.account as string), sent.reason, sent.fire],
+        [keyOf(orgA, device), sent.id, sent.at, printOf(sent.account as string), sent.reason, sent.fire],
       );
       return { id: sent.id as string, ...row!.reply };
     });
@@ -845,7 +853,7 @@ describe("pictures and clips that a rule asked for", () => {
   const ago = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
 
   it("takes a screenshot only for a rule that fired and asks for one", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a, { actions: { shots: 5 } });
       const quiet = await rule(query, a, { actions: { lock: true } });
       await settled(query, a);
@@ -877,7 +885,7 @@ describe("pictures and clips that a rule asked for", () => {
     });
 
   it("takes one clip for each time that it fired", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await query("delete from public.recordings where entity_id = $1", [a.id]);
       const made = await rule(query, a, { type: "word", trigger: { what: "Failed" }, actions: { rec: 2 } });
       const quiet = await rule(query, a, { actions: { lock: true } });
@@ -895,7 +903,7 @@ describe("pictures and clips that a rule asked for", () => {
         done: false,
       });
       expect(await denied(query, () => clip(query, { fire: one.id }))).toBe("invalid");
-      // The PC has nothing to do for it any more.
+      // The device has nothing to do for it any more.
       expect(((await checkIn(query)).commands ?? []).filter(({ name }) => name === "record")).toEqual([]);
       await as(query, null, () =>
         query("select public.device_media_done($1, $2)", [keyOf(orgA, "employee"), first.id]),
@@ -931,7 +939,7 @@ describe("pictures and clips that come late", () => {
     });
 
   it("are taken for what the rule said when it fired, also after it was changed", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await query("delete from public.recordings where entity_id = $1", [a.id]);
       const made = await rule(query, a, { actions: { shot1: true, rec: 1 } });
       const at = new Date(Date.now() - 2 * 3_600_000).toISOString();
@@ -944,7 +952,7 @@ describe("pictures and clips that come late", () => {
     }));
 
   it("aren't taken of someone whose screenshots are off", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await query("delete from public.recordings where entity_id = $1", [a.id]);
       await query("delete from public.capture_settings where entity_id = $1", [a.id]);
       await query(
@@ -972,7 +980,7 @@ describe("a rule that the site judges", () => {
   };
 
   it("late start: once, after the rule's own grace, and not for before the rule was made", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await withShift(query, a);
       await rule(query, a, { type: "late", trigger: { minutes: 20 }, actions: { shot1: true, push_manager: true } });
       await upload(query, "employee", { minutes: minutes("09:51", "kkk") });
@@ -985,14 +993,14 @@ describe("a rule that the site judges", () => {
         {
           count: 1,
           person_id: a.people.employee.id,
-          pc_id: a.pcs.employee,
+          device_id: a.devices.employee,
           detail: { rule_type: "late", part: "late", minutes: 20 },
         },
       ]);
     }));
 
   it("early finish: when the shift is over", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await withShift(query, a);
       await rule(query, a, { type: "late", trigger: { minutes: 20 } });
       await settled(query, a);
@@ -1007,7 +1015,7 @@ describe("a rule that the site judges", () => {
     }));
 
   it("counts from before a new name, and not from before a new limit", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await withShift(query, a);
       const late = { type: "late", trigger: { minutes: 20 } };
       const made = await rule(query, a, late);
@@ -1024,7 +1032,7 @@ describe("a rule that the site judges", () => {
     }));
 
   it("goes by the day on which a night shift began", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const [{ day: weekday }] = (await query<{ day: number }>("select extract(isodow from $1::date)::int as day", [
         yesterday,
       ])) as [{ day: number }];
@@ -1037,7 +1045,7 @@ describe("a rule that the site judges", () => {
         });
         const [row] = await query<{ holds: boolean }>(
           `select app.rule_holds(r, $2, $3, $4::timestamptz + interval '1 day', $5) as holds from public.rules r where r.id = $1`,
-          [made.id, a.pcs.employee, a.people.employee.id, at("03:00"), yesterday],
+          [made.id, a.devices.employee, a.people.employee.id, at("03:00"), yesterday],
         );
         return row!.holds;
       };
@@ -1046,7 +1054,7 @@ describe("a rule that the site judges", () => {
     }));
 
   it("private time over the rule's own limit, once a day", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await rule(query, a, { type: "priv", trigger: { minutes: 3 } });
       await settled(query, a);
       await upload(query, "employee", { minutes: minutes("12:00", "ppp") });
@@ -1058,19 +1066,21 @@ describe("a rule that the site judges", () => {
       expect(await alerts(query, a)).toMatchObject([{ count: 1, detail: { rule_type: "priv", minutes: 3 } }]);
     }));
 
-  it("a PC that went silent, for as long as the rule says", () =>
-    atThePc(async (query, a) => {
+  it("a device that went silent, for as long as the rule says", () =>
+    atTheDevice(async (query, a) => {
       await withShift(query, a);
-      await query("update public.alert_rules set is_on = false where entity_id = $1 and type = 'pc_silent'", [a.id]);
+      await query("update public.alert_rules set is_on = false where entity_id = $1 and type = 'device_silent'", [
+        a.id,
+      ]);
       await rule(query, a, { type: "offline", trigger: { minutes: 25 }, actions: { push_manager: true } });
       await settled(query, a);
       await upload(query, "employee", { minutes: [...minutes("09:30", "k"), ...minutes("10:30", "k")] });
-      // The other PC stays on, so it isn't a power cut.
+      // The other device stays on, so it isn't a power cut.
       await upload(query, "stores", { minutes: minutes("10:00", "k".repeat(60), "counter") });
       await day(query, a);
-      await query("update public.pcs set last_seen_at = $2 where id = $1", [a.pcs.employee, at("10:31")]);
-      await query("update public.pcs set last_seen_at = $2 where id = $1", [a.pcs.stores, at("10:57")]);
-      const look = (time: string) => query("select app.raise_silent_pcs($1)", [at(time)]);
+      await query("update public.devices set last_seen_at = $2 where id = $1", [a.devices.employee, at("10:31")]);
+      await query("update public.devices set last_seen_at = $2 where id = $1", [a.devices.stores, at("10:57")]);
+      const look = (time: string) => query("select app.raise_silent_devices($1)", [at(time)]);
       await look("10:50");
       expect(await alerts(query, a)).toEqual([]);
       await look("10:57");
@@ -1078,7 +1088,7 @@ describe("a rule that the site judges", () => {
       expect(await alerts(query, a)).toMatchObject([
         {
           count: 1,
-          pc_id: a.pcs.employee,
+          device_id: a.devices.employee,
           person_id: a.people.employee.id,
           detail: { rule_type: "offline", minutes: 25 },
         },
@@ -1086,7 +1096,7 @@ describe("a rule that the site judges", () => {
     }));
 
   it("DayDesk stopped, blocked, or a removal that was tried", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await rule(query, a, { name: "Stopped", type: "tamper", trigger: { kinds: ["stopped"] } });
       await rule(query, a, { name: "Blocked", type: "tamper", trigger: { kinds: ["blocked"] } });
       await rule(query, a, { name: "Removal", type: "tamper", trigger: { kinds: ["removal"] } });
@@ -1116,8 +1126,8 @@ describe("a rule that the site judges", () => {
       ]);
     }));
 
-  it("asks the PC to act, for 10 minutes, while the same person is there", () =>
-    atThePc(async (query, a) => {
+  it("asks the device to act, for 10 minutes, while the same person is there", () =>
+    atTheDevice(async (query, a) => {
       await withShift(query, a);
       await rule(query, a, {
         type: "tamper",
@@ -1138,7 +1148,7 @@ describe("a rule that the site judges", () => {
     }));
 
   it("asks once for one alert, and no more once the rule is off", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a, { type: "tamper", trigger: { kinds: ["stopped"] }, actions: { lock: true } });
       await stopped(query, "employee", 3);
       expect(await commands(query)).toHaveLength(1);
@@ -1146,21 +1156,21 @@ describe("a rule that the site judges", () => {
       expect(await commands(query)).toEqual([]);
     }));
 
-  it("covers a Multi-user PC by its place while nobody known is signed in", () =>
-    atThePc(async (query, a) => {
+  it("covers a multi-user device by its place while nobody known is signed in", () =>
+    atTheDevice(async (query, a) => {
       await forSeveral(query, a);
       await rule(query, a, { scope: [pick("all", null)], type: "tamper", trigger: { kinds: ["stopped"] } });
       const scope = [pick("area", a.areas.stores)];
       const signin = await rule(query, a, { scope, type: "signin", trigger: { tries: 3, minutes: 10 } });
       await rule(query, a, { scope, type: "idle", trigger: { minutes: 30 } });
-      await signedIn(query, a, a.pcs.stores, null);
+      await signedIn(query, a, a.devices.stores, null);
       expect((await told(query, "stores")).map(({ id }) => id)).toEqual([signin.id]);
       await stopped(query, "stores");
-      expect(await alerts(query, a)).toMatchObject([{ person_id: null, pc_id: a.pcs.stores }]);
+      expect(await alerts(query, a)).toMatchObject([{ person_id: null, device_id: a.devices.stores }]);
     }));
 
   it("holds only while its conditions are true", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await withShift(query, a);
       const removal = (conditions: Row) =>
         rule(query, a, { type: "tamper", trigger: { kinds: ["removal"] }, valid_mode: "while", conditions });
@@ -1168,7 +1178,7 @@ describe("a rule that the site judges", () => {
         const { id } = await removal(conditions);
         const [row] = await query<{ holds: boolean }>(
           "select app.rule_holds(r, $2, $3, $4) as holds from public.rules r where r.id = $1",
-          [id, a.pcs.employee, a.people.employee.id, at(time)],
+          [id, a.devices.employee, a.people.employee.id, at(time)],
         );
         return row!.holds;
       };
@@ -1193,7 +1203,7 @@ describe("a rule that the site judges", () => {
     }));
 
   it("stays quiet where alerts are silenced for today", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       await withShift(query, a);
       await rule(query, a, { type: "late", trigger: { minutes: 20 }, actions: { shot1: true, push_manager: true } });
       await settled(query, a);
@@ -1210,27 +1220,27 @@ describe("a rule that the site judges", () => {
 
 describe("what people see of it", () => {
   it("is an alert like any other, and the person can say that it is wrong", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a);
       await send(query, { ruleFires: [fire(made, { what: "amazon.in" })] });
       const page = await asked<{ alerts: Row[] }>(query, a.people.admin, "public.alerts_page('new', 1)");
       expect(page.alerts).toMatchObject([{ type: "rule", detail: { rule: "Shopping sites", what: "amazon.in" } }]);
       const mine = await asked<{ alerts: Row[] }>(query, a.people.employee, "public.my_alerts(1)");
       expect(mine.alerts).toMatchObject([{ type: "rule", detail: { rule: "Shopping sites" } }]);
-      // The rule says itself whether the person is told on the PC.
+      // The rule says itself whether the person is told on the device.
       expect(((await checkIn(query)).commands ?? []).filter(({ name }) => name === "alert")).toEqual([]);
       expect(await refused(query, a.people.outsider, "public.alerts_page('new', 1)")).toBe("forbidden");
     }));
 
   it("shows each reader only whom they see, and nobody that a rule was about them", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a, { scope: [pick("all", null)] });
       const look = async (person: Person) => {
         const page = await asked<{ rules: Row[]; figures: Row }>(query, person, "public.rules_page()");
         const { last_fired_at, last_fired_for, people } = page.rules[0]!;
-        return { fired: !!last_fired_at, for: last_fired_for, people, waiting: page.figures.waiting_pcs };
+        return { fired: !!last_fired_at, for: last_fired_for, people, waiting: page.figures.waiting_devices };
       };
-      await query("update public.pcs set last_seen_at = now() - interval '1 hour' where entity_id = $1", [a.id]);
+      await query("update public.devices set last_seen_at = now() - interval '1 hour' where entity_id = $1", [a.id]);
       await send(query, { ruleFires: [fire(made)] });
       const all = await look(a.people.admin);
       expect(all).toMatchObject({ fired: true, for: "employee Test" });
@@ -1241,16 +1251,16 @@ describe("what people see of it", () => {
       // The manager, about themselves.
       await query("delete from public.rule_fires where entity_id = $1", [a.id]);
       await query(
-        `insert into public.rule_fires (entity_id, rule_id, pc_id, sent_id, person_id, location_id, area_id, fired_at)
-         select entity_id, $2, id, gen_random_uuid(), $3, location_id, area_id, now() from public.pcs where id = $1`,
-        [a.pcs.employee, made.id, a.people.manager.id],
+        `insert into public.rule_fires (entity_id, rule_id, device_id, sent_id, person_id, location_id, area_id, fired_at)
+         select entity_id, $2, id, gen_random_uuid(), $3, location_id, area_id, now() from public.devices where id = $1`,
+        [a.devices.employee, made.id, a.people.manager.id],
       );
       expect(await look(a.people.manager)).toMatchObject({ fired: false, for: null });
       expect(await look(a.people.admin)).toMatchObject({ fired: true, for: "manager Test" });
     }));
 
   it("counts what rules did yesterday", () =>
-    atThePc(async (query, a) => {
+    atTheDevice(async (query, a) => {
       const made = await rule(query, a, { actions: { shot1: true, push_manager: true } });
       await settled(query, a);
       const one = fire(made, { at: at("12:00").toISOString() });

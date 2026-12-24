@@ -55,36 +55,36 @@ type Told = {
     otherAccounts: Row & { screenshots?: Row | null };
   };
 };
-const checkIn = (query: Query, pc: string, account?: string) =>
+const checkIn = (query: Query, device: string, account?: string) =>
   as(query, null, async () => {
     const [row] = await query<{ reply: Told }>("select public.device_check_in($1, 0, '0.2.0', now(), $2) as reply", [
-      keyOf(orgA, pc),
+      keyOf(orgA, device),
       account ? JSON.stringify({ name: account, fingerprint: printOf(account) }) : null,
     ]);
     return row!.reply.settings!;
   });
-/** How the employee's own PC is told to take screenshots. */
-const shotsOf = async (query: Query, pc = "employee") => (await checkIn(query, pc)).otherAccounts.screenshots;
+/** How the employee's own device is told to take screenshots. */
+const shotsOf = async (query: Query, device = "employee") => (await checkIn(query, device)).otherAccounts.screenshots;
 
 const roleOf = async (query: Query, person: Person) =>
   (await query<{ role_id: string }>("select role_id from public.users where id = $1", [person.id]))[0]!.role_id;
 
-describe("the setting that holds on a PC", () => {
-  it("without any setting: every 5 minutes, and every 15 on a Shared PC", async () => {
+describe("the setting that holds on a device", () => {
+  it("without any setting: every 5 minutes, and every 15 on a shared device", async () => {
     await withCustomer(async (query) => {
       expect(await shotsOf(query)).toEqual({ everyMinutes: 5, blur: false });
       expect(await shotsOf(query, "stores")).toEqual({ everyMinutes: 15, blur: false });
     });
   });
 
-  it("goes by person, PC, role, Location, and last the company's for that kind of PC", async () => {
+  it("goes by person, device, role, Location, and last the company's for that kind of device", async () => {
     await withCustomer(async (query, a) => {
       const { owner, employee } = a.people;
       const steps: [string, string, number][] = [
         ["company", "personal", 240],
         ["location", a.locations.head, 60],
         ["role", await roleOf(query, employee), 30],
-        ["pc", a.pcs.employee, 20],
+        ["device", a.devices.employee, 20],
         ["person", employee.id, 1],
       ];
       for (const [level, target, minutes] of steps) {
@@ -99,13 +99,13 @@ describe("the setting that holds on a PC", () => {
     });
   });
 
-  it("another person, PC, role, Location or kind of PC changes nothing", async () => {
+  it("another person, device, role, Location or kind of device changes nothing", async () => {
     await withCustomer(async (query, a) => {
       const { owner, outsider, manager } = a.people;
       await save(query, owner, "company", "shared", { minutes: 1 });
       await save(query, owner, "location", a.locations.branch, { minutes: 1 });
       await save(query, owner, "role", await roleOf(query, manager), { minutes: 1 });
-      await save(query, owner, "pc", a.pcs.stores, { minutes: 1 });
+      await save(query, owner, "device", a.devices.stores, { minutes: 1 });
       await save(query, owner, "person", outsider.id, { minutes: 1 });
       expect(await shotsOf(query)).toEqual({ everyMinutes: 5, blur: false });
     });
@@ -123,22 +123,22 @@ describe("the setting that holds on a PC", () => {
     });
   });
 
-  it("on a Multi-user PC each account goes by its own person", async () => {
+  it("on a multi-user device each account goes by its own person", async () => {
     await withCustomer(async (query, a) => {
       const { owner, employee, lead } = a.people;
-      const pc = a.pcs.stores;
+      const device = a.devices.stores;
       await as(query, owner.signIn, () =>
-        query("select public.pc_assign($1, 'multi_user', 'company', null, $2, null)", [pc, a.areas.stores]),
+        query("select public.device_assign($1, 'multi_user', 'company', null, $2, null)", [device, a.areas.stores]),
       );
       for (const [name, person] of [
         ["TEST-02\\one", employee],
         ["TEST-02\\two", lead],
       ] as const)
         await query(
-          "insert into public.pc_accounts (entity_id, pc_id, name, fingerprint, person_id) values ($1, $2, $3, $4, $5)",
-          [a.id, pc, name, printOf(name), person.id],
+          "insert into public.device_accounts (entity_id, device_id, name, fingerprint, person_id) values ($1, $2, $3, $4, $5)",
+          [a.id, device, name, printOf(name), person.id],
         );
-      await save(query, owner, "pc", pc, { minutes: 45 });
+      await save(query, owner, "device", device, { minutes: 45 });
       await save(query, owner, "person", employee.id, { minutes: 2, blur: true });
       const { accounts } = await checkIn(query, "stores");
       expect(accounts.map(({ name, screenshots }) => [name, screenshots])).toEqual([
@@ -155,7 +155,7 @@ describe("the setting that holds on a PC", () => {
     });
   });
 
-  it("a change gives the PC a new version of its settings, so that it takes it", async () => {
+  it("a change gives the device a new version of its settings, so that it takes it", async () => {
     await withCustomer(async (query, a) => {
       const { version } = await checkIn(query, "employee");
       expect((await checkIn(query, "employee")).version).toBe(version);
@@ -216,16 +216,15 @@ describe("changing a setting", () => {
   it("nobody changes how they are monitored themselves", async () => {
     await withCustomer(async (query, a) => {
       const { admin, owner } = a.people;
-      await query("update public.pcs set person_id = $1 where id = $2", [admin.id, a.pcs.employee]);
+      await query("update public.devices set person_id = $1 where id = $2", [admin.id, a.devices.employee]);
       expect(await saveRefusal(query, admin, "person", admin.id, { off: true })).toBe("own_monitoring");
-      expect(await saveRefusal(query, admin, "pc", a.pcs.employee, { off: true })).toBe("own_monitoring");
+      expect(await saveRefusal(query, admin, "device", a.devices.employee, { off: true })).toBe("own_monitoring");
       expect(await saveRefusal(query, admin, "role", await roleOf(query, admin))).toBe("own_monitoring");
-      await query("insert into public.pc_accounts (entity_id, pc_id, name, person_id) values ($1, $2, 'mine', $3)", [
-        a.id,
-        a.pcs.stores,
-        admin.id,
-      ]);
-      expect(await saveRefusal(query, admin, "pc", a.pcs.stores, { off: true })).toBe("own_monitoring");
+      await query(
+        "insert into public.device_accounts (entity_id, device_id, name, person_id) values ($1, $2, 'mine', $3)",
+        [a.id, a.devices.stores, admin.id],
+      );
+      expect(await saveRefusal(query, admin, "device", a.devices.stores, { off: true })).toBe("own_monitoring");
       await save(query, owner, "person", admin.id);
       const own = (by: Person) =>
         list(query, by).then(({ settings }) => settings.filter((s) => s.own).map((s) => s.target));
@@ -235,47 +234,49 @@ describe("changing a setting", () => {
     });
   });
 
-  it("nor by way of a PC that they give themselves", async () => {
+  it("nor by way of a device that they give themselves", async () => {
     await withCustomer(async (query, a) => {
       const { admin, owner } = a.people;
-      const pc = a.pcs.employee;
+      const device = a.devices.employee;
       const assign = (use: string, person: string | null, area: string | null) =>
         as(query, admin.signIn, () =>
-          query("select public.pc_assign($1, $2, 'company', $3, $4, null)", [pc, use, person, area]),
+          query("select public.device_assign($1, $2, 'company', $3, $4, null)", [device, use, person, area]),
         );
-      await save(query, admin, "pc", pc, { off: true });
+      await save(query, admin, "device", device, { off: true });
       await assign("personal", admin.id, null);
       expect(await shotsOf(query)).toEqual({ everyMinutes: 5, blur: false });
 
       await assign("multi_user", null, a.areas.stores);
-      await save(query, admin, "pc", pc, { off: true });
-      const [account] = await query<{ id: string }>("select id from public.pc_accounts where pc_id = $1", [pc]);
-      const match = "select public.pc_account_match($1, $2)";
+      await save(query, admin, "device", device, { off: true });
+      const [account] = await query<{ id: string }>("select id from public.device_accounts where device_id = $1", [
+        device,
+      ]);
+      const match = "select public.device_account_match($1, $2)";
       const values = [account!.id, admin.id];
       expect(await as(query, admin.signIn, () => refusal(query, match, values))).toBe("own_monitoring");
       await as(query, owner.signIn, () => query(match, values));
     });
   });
 
-  it("a PC's setting ends when its person or its use changes, and the audit trail says so", async () => {
+  it("a device's setting ends when its person or its use changes, and the audit trail says so", async () => {
     await withCustomer(async (query, a) => {
       const { owner, employee, lead, manager } = a.people;
-      const pc = a.pcs.employee;
-      const left = () => query("select id from public.capture_settings where pc_id = $1", [pc]);
-      await save(query, owner, "pc", pc, { minutes: 1 });
+      const device = a.devices.employee;
+      const left = () => query("select id from public.capture_settings where device_id = $1", [device]);
+      await save(query, owner, "device", device, { minutes: 1 });
       await query("update public.users set status = 'deactivated' where id = $1", [employee.id]);
       expect(await left()).toEqual([]);
       const [row] = await query(
         "select detail, before_after -> 'before' as was from public.audit_log where action = 'Capture setting removed'",
       );
-      expect(row).toEqual({ detail: "PC-001", was: { every_minutes: 1, blur: false, off: false } });
+      expect(row).toEqual({ detail: "DEV-001", was: { every_minutes: 1, blur: false, off: false } });
 
       const give = (person: Person) =>
         as(query, owner.signIn, () =>
-          query("select public.pc_assign($1, 'personal', 'company', $2, null, null)", [pc, person.id]),
+          query("select public.device_assign($1, 'personal', 'company', $2, null, null)", [device, person.id]),
         );
       await give(lead);
-      await save(query, owner, "pc", pc, { minutes: 1 });
+      await save(query, owner, "device", device, { minutes: 1 });
       await give(lead);
       expect(await left()).toHaveLength(1);
       await give(manager);
@@ -306,18 +307,18 @@ describe("changing a setting", () => {
       expect(await saveRefusal(query, owner, "team", a.teams.desk)).toBe("invalid: level");
       expect(await saveRefusal(query, owner, "company", "tablet")).toBe("not_found");
       expect(await saveRefusal(query, owner, "person", "nobody")).toBe("not_found");
-      expect(await saveRefusal(query, owner, "pc", a.pcs.unassigned)).toBe("not_found");
+      expect(await saveRefusal(query, owner, "device", a.devices.unassigned)).toBe("not_found");
       expect(await removeRefusal(query, owner, "person", employee.id)).toBe("not_found");
       expect(await removeRefusal(query, owner, "company", "personal")).toBe("invalid: level");
     });
   });
 
-  it("not for another customer's people, PCs, Locations and roles", async () => {
+  it("not for another customer's people, devices, Locations and roles", async () => {
     await trial(pool, async (query) => {
       const { a, b } = await createTwoCustomers(query);
       for (const [level, target] of [
         ["person", b.people.employee.id],
-        ["pc", b.pcs.employee],
+        ["device", b.devices.employee],
         ["location", b.locations.head],
         ["role", await roleOf(query, b.people.employee)],
       ] as const)
@@ -327,20 +328,20 @@ describe("changing a setting", () => {
 });
 
 describe("the list of settings", () => {
-  it("shows each in the order in which it wins, and the three kinds of PC with their defaults", async () => {
+  it("shows each in the order in which it wins, and the three kinds of device with their defaults", async () => {
     await withCustomer(async (query, a) => {
       const { owner, employee } = a.people;
       const role = await roleOf(query, employee);
       await save(query, owner, "location", a.locations.head, { minutes: 60, blur: true });
       await save(query, owner, "role", role, { minutes: 30 });
-      await save(query, owner, "pc", a.pcs.stores, { minutes: 5 });
+      await save(query, owner, "device", a.devices.stores, { minutes: 5 });
       await save(query, owner, "person", employee.id, { off: true });
       await save(query, owner, "company", "shared", { minutes: 45 });
       const { settings } = await list(query, owner);
       expect(settings[0]!.more).toMatch(/^\d{8}$/); // Their number, for when two have the same name.
       expect(settings.map((s) => [s.level, s.name ?? s.target, s.minutes, s.blur, s.off])).toEqual([
         ["person", "employee Test", 10, false, true],
-        ["pc", "PC-002 · TEST-02", 5, false, false],
+        ["device", "DEV-002 · TEST-02", 5, false, false],
         ["role", "Employee", 30, false, false],
         ["location", "Head", 60, true, false],
         ["company", "personal", 5, false, false],
@@ -360,13 +361,13 @@ describe("the list of settings", () => {
       expect(named("person")).not.toContain(employee.id); // It has one already.
       expect(named("person")).not.toContain(admin.id);
       expect(named("role")).not.toContain(await roleOf(query, admin));
-      expect(named("pc").sort()).toEqual([a.pcs.employee, a.pcs.stores].sort()); // The new one isn't set up.
+      expect(named("device").sort()).toEqual([a.devices.employee, a.devices.stores].sort()); // The new one isn't set up.
       expect(named("location").sort()).toEqual(Object.values(a.locations).sort());
       expect((await list(query, manager)).choices).toBeNull();
     });
   });
 
-  it("shows a Manager only the people, PCs and Locations in their view", async () => {
+  it("shows a Manager only the people, devices and Locations in their view", async () => {
     await withCustomer(async (query, a) => {
       const { owner, manager, employee, outsider } = a.people;
       await save(query, owner, "person", employee.id);
@@ -392,12 +393,12 @@ describe("the list of settings", () => {
   });
 });
 
-describe("One PC", () => {
+describe("One device", () => {
   it("says which setting holds, and where it comes from", async () => {
     await withCustomer(async (query, a) => {
       const shots = (by = a.people.owner) =>
         as(query, by.signIn, async () => {
-          const [row] = await query<{ page: Row }>("select public.pc_page('PC-001', now()) as page");
+          const [row] = await query<{ page: Row }>("select public.device_page('DEV-001', now()) as page");
           return row!.page.screenshots;
         });
       expect(await shots()).toEqual({ level: "default", minutes: 5, blur: false, off: false });
@@ -405,8 +406,8 @@ describe("One PC", () => {
       expect(await shots()).toEqual({ level: "location", minutes: 15, blur: false, off: false });
       await query("update public.users set is_monitored = false where id = $1", [a.people.employee.id]);
       expect(await shots()).toBeNull();
-      // View Only may open the PC, but not the capture settings.
-      await query("update public.pcs set person_id = $1 where id = $2", [a.people.auditor.id, a.pcs.employee]);
+      // View Only may open the device, but not the capture settings.
+      await query("update public.devices set person_id = $1 where id = $2", [a.people.auditor.id, a.devices.employee]);
       expect(await shots(a.people.auditor)).toBeNull();
     });
   });

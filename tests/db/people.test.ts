@@ -730,7 +730,7 @@ describe("a person who leaves", () => {
   const leave = "public.user_deactivate($1)";
   const back = "public.user_reactivate($1)";
 
-  it("is signed out at once, frees their PC, and keeps their name, number and history", async () => {
+  it("is signed out at once, frees their device, and keeps their name, number and history", async () => {
     await start(async (query, a) => {
       const { admin, employee } = a.people;
       await asked(query, admin, "public.user_deactivate($1)", [employee.id]);
@@ -741,8 +741,12 @@ describe("a person who leaves", () => {
         await query("select 1 from public.sessions where user_id = $1 and ended_at is null", [employee.id]),
       ).toEqual([]);
       expect(await query("select 1 from public.remembered_computers where user_id = $1", [employee.id])).toEqual([]);
-      expect(await one(query, "select seat_state from public.pcs where id = $1", [a.pcs.employee])).toBe("unassigned");
-      expect(await query("select 1 from public.pc_assignments where person_id = $1", [employee.id])).not.toEqual([]);
+      expect(await one(query, "select seat_state from public.devices where id = $1", [a.devices.employee])).toBe(
+        "unassigned",
+      );
+      expect(await query("select 1 from public.device_assignments where person_id = $1", [employee.id])).not.toEqual(
+        [],
+      );
       const [audit] = await query(
         "select detail from public.audit_log where action = 'User deactivated' and entity_id = $1",
         [a.id],
@@ -797,20 +801,20 @@ describe("a person who leaves", () => {
 });
 
 describe("the scope picker", () => {
-  type Preview = { people: { id: string; name: string }[]; pcs: number };
+  type Preview = { people: { id: string; name: string }[]; devices: number };
   const preview = "public.scope_preview($1)";
 
-  it("counts the active people and PCs that a choice covers, before it is saved", async () => {
+  it("counts the active people and devices that a choice covers, before it is saved", async () => {
     await start(async (query, a) => {
       const count = async (items: Row[]) => {
-        const { people, pcs } = await asked<Preview>(query, a.people.admin, preview, [JSON.stringify(items)]);
-        return [people.map((row) => row.name).join(", "), pcs];
+        const { people, devices } = await asked<Preview>(query, a.people.admin, preview, [JSON.stringify(items)]);
+        return [people.map((row) => row.name).join(", "), devices];
       };
       const branch = { side: "include", kind: "location", target_id: a.locations.branch };
       const stores = { side: "include", kind: "area", target_id: a.areas.stores };
       expect(await count([])).toEqual(["", 0]);
       expect(await count([branch])).toEqual(["outsider Test", 0]);
-      // The employee's own PC, and the shared one that stands in Stores.
+      // The employee's own device, and the shared one that stands in Stores.
       expect(await count([stores])).toEqual(["admin Test, auditor Test, employee Test, owner Test", 2]);
       expect(await count([stores, { side: "exclude", kind: "team", target_id: a.teams.desk }])).toEqual([
         "admin Test, auditor Test, owner Test",

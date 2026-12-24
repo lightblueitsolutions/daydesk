@@ -463,7 +463,7 @@ const idOf = async (query: Query, person: Person) =>
   )[0]!.id;
 
 describe("a timesheet", () => {
-  it("is filled from the PC and the task timers for someone in Interactive mode", async () => {
+  it("is filled from the device and the task timers for someone in Interactive mode", async () => {
     await start(async (query, a) => {
       await used(query, a, "10:00", "Tally 60, Tally 30", inWeek(0));
       await query("select app.sum_day($1, $2, null, $3)", [a.id, a.people.employee.id, inWeek(0)]);
@@ -473,7 +473,7 @@ describe("a timesheet", () => {
       expect(mine).toMatchObject({ week, state: "draft", with_activity: true, may_change: true });
       expect(mine.approvers).toEqual(["lead Test"]);
       expect(mine.days.map(({ day }) => day)).toEqual([0, 1, 2, 3, 4, 5, 6].map(inWeek));
-      // What the PC saw counts, or the timers where they have more, such as a phone call.
+      // What the device saw counts, or the timers where they have more, such as a phone call.
       expect(mine.days.slice(0, 3)).toMatchObject([
         { activity_min: 90, task_min: 60, confirmed_min: 90, is_typed: false },
         { task_min: 45, confirmed_min: 45 },

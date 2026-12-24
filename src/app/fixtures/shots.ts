@@ -8,7 +8,7 @@ export const small =
 const shot = (time: string, app: string, title: string, more: Partial<Shot> = {}): Shot => ({
   id: time,
   at: `${demoDay.day}T${time}:00+05:30`,
-  pc: "PC-001",
+  device: "DEV-001",
   screen: 1,
   small,
   blurred: false,
@@ -30,7 +30,7 @@ const base: ShotsDay = {
   hour: 10,
   begins: 120,
   hours: Array.from({ length: 10 }, (_, n) => ({ hour: 9 + n, shots: 6 })),
-  screens: [{ pc: "PC-001", screen: 1 }],
+  screens: [{ device: "DEV-001", screen: 1 }],
   shots: [
     shot("10:06", "Microsoft Outlook", "Visitor log"),
     shot("10:16", "Microsoft Excel", "Courier register.xlsx"),
@@ -52,15 +52,15 @@ export const oddShots: ShotsDay = {
   setting: { ...base.setting!, level: "location", minutes: 10, location: "Mumbai Branch" },
   hours: [...base.hours, { hour: 22, shots: 1 }],
   screens: [
-    { pc: "PC-001", screen: 1 },
-    { pc: "PC-001", screen: 2 },
+    { device: "DEV-001", screen: 1 },
+    { device: "DEV-001", screen: 2 },
   ],
   shots: [
     shot("10:06", "Microsoft Outlook", "Visitor log", { blurred: true }),
     shot("10:07", "Microsoft Excel", "Courier register.xlsx", { screen: 2, blurred: true, idle: true }),
     shot("10:56", "Microsoft Outlook", "Visitor log", { small: null }),
   ],
-  locked: [{ from: `${demoDay.day}T10:20:00+05:30`, minutes: 30, pc: "PC-001" }],
+  locked: [{ from: `${demoDay.day}T10:20:00+05:30`, minutes: 30, device: "DEV-001" }],
 };
 
 export const shotsOff: ShotsDay = {

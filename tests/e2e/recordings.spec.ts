@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
-import { hash, newPc, send, tell } from "./made-up-pc";
+import { hash, newDevice, send, tell } from "./made-up-device";
 import { newCustomer, signIn, sql } from "./people";
 import { fileStore } from "./stand-ins";
 
@@ -29,27 +29,27 @@ const film = async (page: Page) =>
     }),
   );
 
-test("a clip that was asked for is made by the PC, listed and played", async ({ page }) => {
+test("a clip that was asked for is made by the device, listed and played", async ({ page }) => {
   const customer = await newCustomer("Film Traders");
   const owner = await customer.add("super_admin", { firstName: "Omana" });
   const person = await customer.add("employee", { firstName: "Asha" });
-  const pc = await newPc(customer, person);
+  const device = await newDevice(customer, person);
   await signIn(page, owner.username);
   await page.waitForURL(/mon-home/);
   await page.goto("/mon-recordings");
   await expect(page.getByText("No recordings yet. Rules or the Record button in live view create them.")).toBeVisible();
 
-  // The button itself comes with live view. This is what it leaves for the PC.
+  // The button itself comes with live view. This is what it leaves for the device.
   await sql(
-    `insert into public.recordings (entity_id, sequence, pc_id, person_id, location_id, area_id, screen_no, wanted_seconds,
+    `insert into public.recordings (entity_id, sequence, device_id, person_id, location_id, area_id, screen_no, wanted_seconds,
        reason, by_user)
-     select entity_id, 1, id, person_id, location_id, area_id, 1, 3, 'live_view', $2 from public.pcs where id = $1`,
-    [pc.id, owner.id],
+     select entity_id, 1, id, person_id, location_id, area_id, 1, 3, 'live_view', $2 from public.devices where id = $1`,
+    [device.id, owner.id],
   );
   await page.reload();
   const row = page.getByRole("row", { name: /REC-001/ });
-  await expect(row).toContainText("Waiting for the PC");
-  const { commands } = await tell(pc, "check-in", {
+  await expect(row).toContainText("Waiting for the device");
+  const { commands } = await tell(device, "check-in", {
     settingsVersion: null,
     programVersion: "0.2.0",
     pcClock: new Date().toISOString(),
@@ -60,7 +60,7 @@ test("a clip that was asked for is made by the PC, listed and played", async ({ 
   await page.reload();
   await expect(row).toContainText("Being saved");
   const { id } = commands[0];
-  const place = await tell(pc, "clip-link", {
+  const place = await tell(device, "clip-link", {
     id,
     at: new Date().toISOString(),
     account: hash("someone"),
@@ -70,7 +70,7 @@ test("a clip that was asked for is made by the PC, listed and played", async ({ 
   });
   expect(place.type).toBe("video/mp4");
   await send(place.clip, place.type, clip);
-  expect(await tell(pc, "media-done", { id })).toEqual({ saved: true });
+  expect(await tell(device, "media-done", { id })).toEqual({ saved: true });
 
   await page.reload();
   await expect(row).toContainText("0m 03s");

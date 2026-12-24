@@ -59,7 +59,7 @@ describe("exporting screenshots and recordings", () => {
 
       const theirs = await query("select user_number from public.users where id = $1", [of.b.people.employee.id]);
       expect(await no(query, of, owner, { who: String(theirs[0]!.user_number) })).toBe("not_found");
-      expect(await no(query, of, owner, { who: "PC-999" })).toBe("not_found");
+      expect(await no(query, of, owner, { who: "DEV-999" })).toBe("not_found");
     });
   });
 
@@ -109,7 +109,7 @@ describe("exporting screenshots and recordings", () => {
       const found = await files(query, job.id);
       expect(found.name).toBe("employee Test");
       expect(found.shots).toMatchObject([{ bytes: 1000, screen: 1, time: "11:20" }]);
-      expect(found.shots[0]!.name).toMatch(/^Screenshots\/.*\/PC-\d+\/11-20-00 screen 1$/);
+      expect(found.shots[0]!.name).toMatch(/^Screenshots\/.*\/DEV-\d+\/11-20-00 screen 1$/);
       expect(found.clips).toMatchObject([{ name: "Recordings/REC-901" }]);
       await asServer(query, () => call(query, "public.export_done($1, $2, 5)", [job.id, job.path]));
       expect(await query("select person_id, event, link from public.notifications")).toEqual([
@@ -139,8 +139,8 @@ describe("exporting screenshots and recordings", () => {
     await start(async (query, of) => {
       const { owner } = of.a.people;
       await query(
-        `insert into public.screenshots (entity_id, pc_id, person_id, location_id, area_id, taken_at, screen_no, file_path, thumb_path, bytes, reason)
-         select entity_id, pc_id, person_id, location_id, area_id, taken_at + n * interval '30 minutes', 1, file_path || n, thumb_path || n, 5, 'schedule'
+        `insert into public.screenshots (entity_id, device_id, person_id, location_id, area_id, taken_at, screen_no, file_path, thumb_path, bytes, reason)
+         select entity_id, device_id, person_id, location_id, area_id, taken_at + n * interval '30 minutes', 1, file_path || n, thumb_path || n, 5, 'schedule'
          from public.screenshots cross join generate_series(1, 4) n where entity_id = $1`,
         [of.a.id],
       );
@@ -153,8 +153,8 @@ describe("exporting screenshots and recordings", () => {
       expect(await count(11)).toBe(2);
       expect(await count(null)).toBe(5);
       await query(
-        `insert into public.private_time (entity_id, pc_id, sent_id, person_id, location_id, area_id, started_at, ended_at)
-         select entity_id, pc_id, gen_random_uuid(), person_id, location_id, area_id, min(taken_at) - interval '1 minute', min(taken_at) + interval '1 minute'
+        `insert into public.private_time (entity_id, device_id, sent_id, person_id, location_id, area_id, started_at, ended_at)
+         select entity_id, device_id, gen_random_uuid(), person_id, location_id, area_id, min(taken_at) - interval '1 minute', min(taken_at) + interval '1 minute'
          from public.screenshots where entity_id = $1 group by 1, 2, 4, 5, 6`,
         [of.a.id],
       );

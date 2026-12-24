@@ -28,7 +28,7 @@ import {
 export function ImportHead() {
   const { task } = useTerms();
   const { monitoring, work } = useModules();
-  const what = ["Users", monitoring && "PCs", work && task.many, monitoring && "app lists"].filter(Boolean);
+  const what = ["Users", monitoring && "Devices", work && task.many, monitoring && "app lists"].filter(Boolean);
   const last = what.pop();
   return (
     <PageHead

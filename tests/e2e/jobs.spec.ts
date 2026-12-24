@@ -15,7 +15,7 @@ test("the tick sends the emails that wait, each once", async ({ request }) => {
   const owner = await customer.add("super_admin", { firstName: "Omana" });
   await sql(
     `insert into app.outbox (channel, event, message, user_id, facts)
-     values ('email', 'seats_approved', 'seat.request_decided', $1, '{"number": "SR-01", "pc_seats": 3, "work_seats": 0}')`,
+     values ('email', 'seats_approved', 'seat.request_decided', $1, '{"number": "SR-01", "device_seats": 3, "work_seats": 0}')`,
     [owner.id],
   );
   const tick = () => request.get("/api/jobs", { headers: { authorization: `Bearer ${testCronSecret}` } });

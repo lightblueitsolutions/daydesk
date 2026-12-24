@@ -64,14 +64,18 @@ describe("where a person goes after signing in", () => {
   it("is never another website, however the address is dressed up", () => {
     for (const address of [
       "/me-profile/..//example.com",
-      "/pc-/..//example.com",
-      "/pc/..//example.com",
-      "/pc-\\..\\\\example.com",
-      "/pc-/%2e%2e//example.com",
-      "/pc-/.\t.//example.com",
+      "/device-/..//example.com",
+      "/device/..//example.com",
+      "/device-\\..\\\\example.com",
+      "/device-/%2e%2e//example.com",
+      "/device-/.\t.//example.com",
     ])
       expect(safeNext(address), address).toBe("/");
-    expect(safeNext("/pc-PC-001/../mon-pcs?a=1#b")).toBe("/mon-pcs?a=1#b");
+    expect(safeNext("/device-DEV-001/../mon-all-devices?a=1#b")).toBe("/mon-all-devices?a=1#b");
+    // Addresses from before PCs became devices.
+    expect(safeNext("/pc-PC-001?tab=1")).toBe("/device-DEV-001?tab=1");
+    expect(safeNext("/mon-pcs")).toBe("/mon-all-devices");
+    expect(safeNext("/pc-PC-001/../../example.com")).toBe("/");
   });
 
   it("is the address of the module, on the live addresses only", () => {
@@ -87,7 +91,7 @@ describe("where a person goes after signing in", () => {
     ["/task-P001-TSK-004", "work"],
     ["/Project-P001", "work"],
     ["/mon-now", "monitor"],
-    ["/pc-PC-001", "monitor"],
+    ["/device-DEV-001", "monitor"],
     ["/person-40128301", "monitor"],
     ["/me-profile", undefined],
     ["/set-users", undefined],

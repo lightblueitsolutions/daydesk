@@ -56,7 +56,7 @@ export async function sawStop(id: string): Promise<SaveResult> {
   return saved.ok ? { ok: true } : saved;
 }
 
-/** Whether timers on a project or a task pause while the PC is idle. */
+/** Whether timers on a project or a task pause while the device is idle. */
 export async function chooseIdlePause(
   kind: "project" | "task",
   record: { id: string; code: string },

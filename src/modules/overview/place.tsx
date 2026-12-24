@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { count } from "@/lib/formats";
-import { backToAllPcs, ownershipWords, stateOf, usedAs, type Pc, type When } from "@/modules/pcs/pc";
+import { backToAllDevices, ownershipWords, stateOf, usedAs, type Device, type When } from "@/modules/devices/device";
 import { useTerms } from "@/modules/words/context";
 import { ButtonLink } from "@/ui/button";
 import { Icon } from "@/ui/icon";
@@ -15,7 +15,7 @@ import { addressOf, boardPage, onAPage, type Place } from "./overview";
 /** Without a place while it is loading, or when it isn't one of the reader's. */
 export const PlaceHead = ({ place, title }: { place?: Place; title: string }) => (
   <PageHead
-    back={backToAllPcs}
+    back={backToAllDevices}
     over={place && [place.city, place.time_zone].filter(Boolean).join(" · ")}
     title={place?.name ?? title}
     description={place?.address}
@@ -41,7 +41,7 @@ export function NoAccess() {
   );
 }
 
-/** The areas of a location, or one of them, with their PCs. */
+/** The areas of a location, or one of them, with their devices. */
 export function PlacePage({ place, when, page, path }: { place: Place; when: When; page: number; path: string }) {
   const { area } = useTerms();
   return (
@@ -49,18 +49,18 @@ export function PlacePage({ place, when, page, path }: { place: Place; when: Whe
       <PlaceHead place={place} title={place.name} />
       <div className="stack">
         {place.found === 0 ? (
-          <EmptyState text="No PCs here yet." />
+          <EmptyState text="No devices here yet." />
         ) : (
           place.areas.map((one) => (
-            <Panel key={one.id} title={`${one.name} · ${count(one.count, "PC")}`}>
+            <Panel key={one.id} title={`${one.name} · ${count(one.count, "device")}`}>
               {one.count ? (
                 <div className="wall">
-                  {one.pcs.map((pc) => (
-                    <PcTile key={pc.number} pc={pc} when={when} />
+                  {one.devices.map((device) => (
+                    <DeviceTile key={device.number} device={device} when={when} />
                   ))}
                 </div>
               ) : (
-                <div className="empty">No PCs in this {area.one}.</div>
+                <div className="empty">No devices in this {area.one}.</div>
               )}
             </Panel>
           ))
@@ -80,30 +80,32 @@ export function PlacePage({ place, when, page, path }: { place: Place; when: Whe
   );
 }
 
-function PcTile({ pc, when }: { pc: Pc; when: When }) {
-  const [mark, words] = stateOf(pc, when);
+function DeviceTile({ device, when }: { device: Device; when: When }) {
+  const [mark, words] = stateOf(device, when);
   return (
-    <Link className="tile" href={`/pc-${pc.number}`} style={{ textDecoration: "none" }}>
+    <Link className="tile" href={`/device-${device.number}`} style={{ textDecoration: "none" }}>
       <div className="tf" style={{ borderBottom: "1px solid var(--line)" }}>
         <Icon name="screen" />
-        <b className="mono">{pc.number}</b>
+        <b className="mono">{device.number}</b>
         <span className="sp" />
         <Badge kind={mark}>{words}</Badge>
       </div>
       <div style={{ padding: "8px 10px" }} className="small">
         <div>
-          <b>{whose(pc)}</b>
+          <b>{whose(device)}</b>
         </div>
         <div className="muted">
-          {pc.use && pc.ownership ? `${usedAs[pc.use]} · ${ownershipWords[pc.ownership]}` : "Not set up yet"}
+          {device.use && device.ownership
+            ? `${usedAs[device.use]} · ${ownershipWords[device.ownership]}`
+            : "Not set up yet"}
         </div>
       </div>
     </Link>
   );
 }
 
-function whose(pc: Pc) {
-  if (pc.use === "shared") return "Shared PC";
-  if (pc.use === "multi_user") return count(pc.accountCount, "Windows account");
-  return pc.person ?? "Unassigned";
+function whose(device: Device) {
+  if (device.use === "shared") return "Shared device";
+  if (device.use === "multi_user") return count(device.accountCount, "Windows account");
+  return device.person ?? "Unassigned";
 }

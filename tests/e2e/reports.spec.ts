@@ -3,7 +3,7 @@ import { expect, test, type Page } from "./test";
 import readExcelFile from "read-excel-file/node";
 import { fetched, wordsOfPdf } from "./downloads";
 import { expectEasyToUse } from "./easy-to-use";
-import { at, hash, newPc, tell } from "./made-up-pc";
+import { at, hash, newDevice, tell } from "./made-up-device";
 import { as, office, press, toast } from "./office";
 import { box, newCustomer, openAsDemoPerson, sql } from "./people";
 import { testCronSecret } from "./stand-ins";
@@ -146,13 +146,13 @@ test("a report of more than 100,000 rows is made in the background and emailed",
   const customer = await newCustomer("Large Traders");
   const owner = await customer.add("super_admin", { firstName: "Omana" });
   const asha = await customer.add("employee", { firstName: "Asha" });
-  const pc = await newPc(customer, asha);
+  const device = await newDevice(customer, asha);
   await sql(
-    `insert into public.print_jobs (entity_id, pc_id, sent_id, person_id, location_id, area_id, printed_at, document, printer, pages,
+    `insert into public.print_jobs (entity_id, device_id, sent_id, person_id, location_id, area_id, printed_at, document, printer, pages,
        copies, is_colour, has_images)
      select p.entity_id, p.id, gen_random_uuid(), $2, p.location_id, p.area_id, $3::timestamptz + n * interval '0.1 second',
-       'Packing list ' || n, 'Office', 1, 1, false, false from public.pcs p, generate_series(1, 100001) n where p.id = $1`,
-    [pc.id, asha.id, at("10:00")],
+       'Packing list ' || n, 'Office', 1, 1, false, false from public.devices p, generate_series(1, 100001) n where p.id = $1`,
+    [device.id, asha.id, at("10:00")],
   );
   const page = await as(browser, owner, "/report-prints");
   await expect(main(page)).toContainText("This report is large. We'll email it to you.");
@@ -194,8 +194,8 @@ test("a report of more than 100,000 rows is made in the background and emailed",
 test("a target is set for a team, and only then its column shows in a report", async ({ browser }) => {
   const { customer, admin, manager, employee } = await office();
   await sql("update public.users set title = 'Export Executive' where id = $1", [employee.id]);
-  const pc = await newPc(customer, employee);
-  await tell(pc, "upload-batch", {
+  const device = await newDevice(customer, employee);
+  await tell(device, "upload-batch", {
     ...{ batchId: crypto.randomUUID(), events: [], apps: [] },
     minutes: Array.from({ length: 45 }, (_, n) => ({
       at: new Date(Date.parse(at("10:00")) + n * 60_000).toISOString(),

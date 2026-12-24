@@ -46,7 +46,7 @@ export function SubscriptionPage(props: { subscription: Subscription | null; now
       <SubscriptionHead subscription={subscription} />
       {subscription ? (
         <div className="stack">
-          {subscription.pcs_waiting > 0 && <Waiting pcs={subscription.pcs_waiting} />}
+          {subscription.devices_waiting > 0 && <Waiting devices={subscription.devices_waiting} />}
           <Figures figures={figuresOf(subscription, new Date(now))} />
           <Panel title="Seat requests" flush>
             <Table
@@ -60,7 +60,7 @@ export function SubscriptionPage(props: { subscription: Subscription | null; now
                   cell: (request) => <span className="mono">{shortMomentOf(request.at, timeZone, new Date(now))}</span>,
                 },
                 { head: "By", cell: (request) => request.by },
-                { head: "PC seats", cell: (request) => request.pc_seats, number: true },
+                { head: "Device seats", cell: (request) => request.device_seats, number: true },
                 { head: "Work seats", cell: (request) => request.work_seats, number: true },
                 {
                   head: "Status",
@@ -96,8 +96,8 @@ export function SubscriptionPage(props: { subscription: Subscription | null; now
   );
 }
 
-function Waiting({ pcs }: { pcs: number }) {
-  const [howMany, what] = waitingWords(pcs);
+function Waiting({ devices }: { devices: number }) {
+  const [howMany, what] = waitingWords(devices);
   return (
     <div className="ban">
       <Icon name="warning" />
@@ -109,16 +109,16 @@ function Waiting({ pcs }: { pcs: number }) {
 }
 
 function figuresOf(subscription: Subscription, now: Date): Figure[] {
-  const { plan, pc_seats, work_seats, paid_until, discount_percent } = subscription;
+  const { plan, device_seats, work_seats, paid_until, discount_percent } = subscription;
   const seats = (paid: number, each: number, one: string) =>
     paid ? `${price(each, subscription)} per ${one} · ${price(paid * each, subscription)} a month` : "Not in your plan";
   return [
     { label: "Plan", icon: "receipt", value: plans[plan][0], note: plans[plan][1] },
     {
-      label: "PC seats",
+      label: "Device seats",
       icon: "screen",
-      value: `${subscription.pcs_used}/${pc_seats}`,
-      note: seats(pc_seats, subscription.pc_price, "PC"),
+      value: `${subscription.devices_used}/${device_seats}`,
+      note: seats(device_seats, subscription.device_price, "device"),
     },
     {
       label: "Work seats",

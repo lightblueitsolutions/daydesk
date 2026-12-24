@@ -10,7 +10,7 @@ export type Customer = {
   teams: Record<"sales" | "desk", string>;
   managerScope: string;
   /** One belongs to the employee, one is shared and stands in Stores, one has just joined. */
-  pcs: Record<"employee" | "stores" | "unassigned", string>;
+  devices: Record<"employee" | "stores" | "unassigned", string>;
   /** Desk is P001, run by the lead's team; Sales is P002, run by the manager's. */
   projects: Record<"desk" | "sales", string>;
   boards: Record<"desk" | "sales", string>;
@@ -19,9 +19,9 @@ export type Customer = {
   client: string;
 };
 
-/** Made-up secrets for the tests, one for each customer and PC. */
+/** Made-up secrets for the tests, one for each customer and device. */
 export const codeOf = (orgId: string) => `code-of-${orgId}`;
-export const keyOf = (orgId: string, pc: string) => `key-of-${pc}-${orgId}`;
+export const keyOf = (orgId: string, device: string) => `key-of-${device}-${orgId}`;
 /** What the Windows program calls a Windows account. */
 export const printOf = (account: string) => createHash("sha256").update(account).digest("hex");
 
@@ -115,40 +115,39 @@ export async function createCustomer(query: Query, name: string, orgId: string):
 
   const subscription = await one(
     `insert into public.subscriptions
-       (entity_id, plan, pc_seats, work_seats, pc_price, work_price, price, currency, term_start, term_end)
+       (entity_id, plan, device_seats, work_seats, device_price, work_price, price, currency, term_start, term_end)
      values ($1, 'both', 10, 20, 500, 100, 'custom', 'INR', current_date - 40, current_date + 324) returning id`,
     [id],
   );
 
-  const pc = (called: string, seat: string, person: string | null, at: string | null, inside: string | null) =>
+  const device = (called: string, seat: string, person: string | null, at: string | null, inside: string | null) =>
     one(
-      `insert into public.pcs (entity_id, sequence, windows_name, windows_version, program_version, seat_state, pc_use,
+      `insert into public.devices (entity_id, sequence, windows_name, windows_version, program_version, seat_state, device_use,
          ownership, person_id, location_id, area_id)
-       values ($1, app.next_number($1, 'pc'), $2, '10.0.19045', '0.1.0', $3, $4, 'company', $5, $6, $7) returning id`,
+       values ($1, app.next_number($1, 'device'), $2, '10.0.19045', '0.1.0', $3, $4, 'company', $5, $6, $7) returning id`,
       [id, called, seat, seat === "ok" ? (person ? "personal" : "shared") : null, person, at, inside],
     );
-  const pcs = {
-    employee: await pc("TEST-01", "ok", people.employee.id, locations.head, areas.stores),
-    stores: await pc("TEST-02", "ok", null, locations.head, areas.stores),
-    unassigned: await pc("TEST-03", "unassigned", null, null, null),
+  const devices = {
+    employee: await device("TEST-01", "ok", people.employee.id, locations.head, areas.stores),
+    stores: await device("TEST-02", "ok", null, locations.head, areas.stores),
+    unassigned: await device("TEST-03", "unassigned", null, null, null),
   };
   await query(
     "insert into public.enrolment_codes (entity_id, code_hash, issued_by) values ($1, app.fingerprint($2), $3)",
     [id, codeOf(orgId), people.owner.id],
   );
-  for (const [name, made] of Object.entries(pcs)) {
-    await query("insert into public.device_keys (entity_id, pc_id, key_hash) values ($1, $2, app.fingerprint($3))", [
-      id,
-      made,
-      keyOf(orgId, name),
-    ]);
+  for (const [name, made] of Object.entries(devices)) {
     await query(
-      "insert into public.pc_events (entity_id, pc_id, id, kind, happened_at) values ($1, $2, gen_random_uuid(), 'tamper', now() - interval '1 day')",
+      "insert into public.device_keys (entity_id, device_id, key_hash) values ($1, $2, app.fingerprint($3))",
+      [id, made, keyOf(orgId, name)],
+    );
+    await query(
+      "insert into public.device_events (entity_id, device_id, id, kind, happened_at) values ($1, $2, gen_random_uuid(), 'tamper', now() - interval '1 day')",
       [id, made],
     );
     await query(
-      `insert into public.alerts (entity_id, pc_id, person_id, type, fired_at)
-       select entity_id, id, person_id, 'tamper', now() - interval '1 day' from public.pcs where id = $1`,
+      `insert into public.alerts (entity_id, device_id, person_id, type, fired_at)
+       select entity_id, id, person_id, 'tamper', now() - interval '1 day' from public.devices where id = $1`,
       [made],
     );
   }
@@ -167,9 +166,11 @@ export async function createCustomer(query: Query, name: string, orgId: string):
      values ($1, $2, 'TEST-1', 5500, 'INR', current_date - 33, current_date + 20, 'paid', current_date - 35, 'NEFT 1')`,
     [id, subscription],
   );
-  await query("insert into public.usage_events (entity_id, day, pcs_reporting) values ($1, current_date - 1, 2)", [id]);
+  await query("insert into public.usage_events (entity_id, day, devices_reporting) values ($1, current_date - 1, 2)", [
+    id,
+  ]);
   await query(
-    `insert into public.seat_requests (id, entity_id, sequence, requested_by, pc_seats, work_seats, state, decided_at)
+    `insert into public.seat_requests (id, entity_id, sequence, requested_by, device_seats, work_seats, state, decided_at)
      values (gen_random_uuid(), $1, 900, $2, 1, 0, 'declined', now())`,
     [id, people.owner.id],
   );
@@ -178,43 +179,43 @@ export async function createCustomer(query: Query, name: string, orgId: string):
      values ($1, $2, now() - interval '3 days', now() - interval '2 days')`,
     [id, people.owner.id],
   );
-  // What the employee's PC sent nine days ago, and what was worked out from it.
+  // What the employee's device sent nine days ago, and what was worked out from it.
   const [ofEmployee, inStores] = [
-    [id, pcs.employee, people.employee.id],
+    [id, devices.employee, people.employee.id],
     [locations.head, areas.stores],
   ];
-  await query("update public.pc_assignments set starts_at = now() - interval '30 days' where entity_id = $1", [id]);
+  await query("update public.device_assignments set starts_at = now() - interval '30 days' where entity_id = $1", [id]);
   await query(
-    `insert into public.pc_accounts (entity_id, pc_id, name, fingerprint) values ($1, $2, 'TEST-01\\employee', $3)`,
-    [id, pcs.employee, printOf("employee")],
+    `insert into public.device_accounts (entity_id, device_id, name, fingerprint) values ($1, $2, 'TEST-01\\employee', $3)`,
+    [id, devices.employee, printOf("employee")],
   );
-  await query("insert into public.pc_hardware (entity_id, pc_id, windows) values ($1, $2, '10.0.19045')", [
+  await query("insert into public.device_hardware (entity_id, device_id, windows) values ($1, $2, '10.0.19045')", [
     id,
-    pcs.employee,
+    devices.employee,
   ]);
   await query(
-    `insert into public.notice_confirmations (entity_id, pc_id, person_id, id, account_name, notice_version, confirmed_at)
+    `insert into public.notice_confirmations (entity_id, device_id, person_id, id, account_name, notice_version, confirmed_at)
      values ($1, $2, $3, gen_random_uuid(), 'employee', 1, now() - interval '9 days')`,
     ofEmployee,
   );
   await query(
-    `insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state)
+    `insert into public.activity_minutes (entity_id, device_id, person_id, location_id, area_id, minute_at, state)
      values ($1, $2, $3, $4, $5, date_trunc('minute', now()) - interval '9 days', 'locked')`,
     [...ofEmployee, ...inStores],
   );
   await query(
-    `insert into public.app_usage (entity_id, pc_id, person_id, location_id, area_id, id, started_at, ended_at, app_name)
+    `insert into public.app_usage (entity_id, device_id, person_id, location_id, area_id, id, started_at, ended_at, app_name)
      values ($1, $2, $3, $4, $5, gen_random_uuid(), now() - interval '9 days', now() - interval '215 hours', 'Notepad')`,
     [...ofEmployee, ...inStores],
   );
   await query(
-    `insert into public.screenshots (entity_id, pc_id, person_id, location_id, area_id, taken_at, screen_no, file_path,
+    `insert into public.screenshots (entity_id, device_id, person_id, location_id, area_id, taken_at, screen_no, file_path,
        thumb_path, bytes, reason)
      values ($1, $2, $3, $4, $5, now() - interval '9 days', 1, $6 || '/1.jpg', $6 || '/2.jpg', 1000, 'schedule')`,
     [...ofEmployee, ...inStores, orgId],
   );
   await query(
-    `insert into public.recordings (entity_id, pc_id, person_id, location_id, area_id, sequence, screen_no, asked_at,
+    `insert into public.recordings (entity_id, device_id, person_id, location_id, area_id, sequence, screen_no, asked_at,
        wanted_seconds, state, reason, started_at, seconds, file_path, bytes)
      values ($1, $2, $3, $4, $5, 901, 1, now() - interval '9 days', 120, 'saved', 'rule', now() - interval '9 days', 118,
        $6 || '/1.mp4', 1000)`,
@@ -222,7 +223,7 @@ export async function createCustomer(query: Query, name: string, orgId: string):
   );
   await query(
     `with job as (
-       insert into public.print_jobs (entity_id, pc_id, person_id, location_id, area_id, sent_id, printed_at, document, printer,
+       insert into public.print_jobs (entity_id, device_id, person_id, location_id, area_id, sent_id, printed_at, document, printer,
          pages, copies, is_colour, app_name, has_images)
        values ($1, $2, $3, $4, $5, gen_random_uuid(), now() - interval '9 days', 'Test page', 'Printer', 1, 1, false, 'Notepad', true)
        returning entity_id, id)
@@ -231,7 +232,7 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     [...ofEmployee, ...inStores, orgId],
   );
   for (const [table, moment, own, value] of [
-    ["usb_events", "happened_at", "device, is_plugged_in", "'Test', true"],
+    ["usb_events", "happened_at", "usb_device, is_plugged_in", "'Test', true"],
     ["scan_events", "happened_at", "scanner", "'Test'"],
     ["clipboard_events", "happened_at", "copied_text", "'Test'"],
     ["network_events", "started_at", "kind, name, ended_at", "'cable', 'Test', now() - interval '8 days'"],
@@ -239,29 +240,29 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     ["private_time", "started_at", "ended_at", "now() - interval '9 days'"],
   ])
     await query(
-      `insert into public.${table} (entity_id, pc_id, person_id, location_id, area_id, sent_id, ${moment}, ${own})
+      `insert into public.${table} (entity_id, device_id, person_id, location_id, area_id, sent_id, ${moment}, ${own})
        values ($1, $2, $3, $4, $5, gen_random_uuid(), now() - interval '9 days', ${value})`,
       [...ofEmployee, ...inStores],
     );
   await query(
-    `insert into public.idle_answers (entity_id, pc_id, person_id, location_id, area_id, sent_id, started_at, ended_at, answer)
+    `insert into public.idle_answers (entity_id, device_id, person_id, location_id, area_id, sent_id, started_at, ended_at, answer)
      values ($1, $2, $3, $4, $5, gen_random_uuid(), now() - interval '9 days', now() - interval '8 days 23 hours', 'meeting')`,
     [...ofEmployee, ...inStores],
   );
   await query(
-    `insert into public.location_snapshots (entity_id, pc_id, person_id, location_id, area_id, happened_at, place)
+    `insert into public.location_snapshots (entity_id, device_id, person_id, location_id, area_id, happened_at, place)
      values ($1, $2, $3, $4, $5, now() - interval '9 days', 'Test')`,
     [...ofEmployee, ...inStores],
   );
   await query(
-    `insert into public.live_view_sessions (entity_id, pc_id, person_id, location_id, area_id, viewer_id, kind, started_at,
+    `insert into public.live_view_sessions (entity_id, device_id, person_id, location_id, area_id, viewer_id, kind, started_at,
        ends_at, ended_at, end_reason)
      values ($1, $2, $3, $4, $5, $6, 'video', now() - interval '9 days', now() - interval '9 days', now() - interval '9 days',
        'viewer')`,
     [...ofEmployee, ...inStores, people.owner.id],
   );
   await query(
-    `insert into public.uninstall_requests (id, entity_id, sequence, pc_id, asked_at, typed_number, state, reason)
+    `insert into public.uninstall_requests (id, entity_id, sequence, device_id, asked_at, typed_number, state, reason)
      values (gen_random_uuid(), $1, 901, $2, now() - interval '9 days', '40128999', 'refused', 'unknown')`,
     ofEmployee.slice(0, 2),
   );
@@ -323,7 +324,7 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     [id, locations.head],
   );
   await query(
-    "insert into public.capture_settings (entity_id, level, pc_use, shot_minutes) values ($1, 'company', 'multi_user', 5)",
+    "insert into public.capture_settings (entity_id, level, device_use, shot_minutes) values ($1, 'company', 'multi_user', 5)",
     [id],
   );
   const client = await one(
@@ -510,14 +511,14 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     `audit@${orgId}.example.com`,
   ]);
   await query(
-    `insert into public.rule_fires (entity_id, rule_id, pc_id, sent_id, location_id, area_id, fired_at)
+    `insert into public.rule_fires (entity_id, rule_id, device_id, sent_id, location_id, area_id, fired_at)
      values ($1, $2, $3, gen_random_uuid(), $4, $5, now() - interval '40 days')`,
-    [id, rule, pcs.stores, locations.head, areas.stores],
+    [id, rule, devices.stores, locations.head, areas.stores],
   );
   await query(
-    `insert into public.anomaly_flags (entity_id, person_id, pc_id, kind, day, started_at, app)
+    `insert into public.anomaly_flags (entity_id, person_id, device_id, kind, day, started_at, app)
      values ($1, $2, $3, 'steady_input', current_date - 40, now() - interval '40 days', 'Dwell Clicker')`,
-    [id, people.employee.id, pcs.employee],
+    [id, people.employee.id, devices.employee],
   );
   await query("insert into public.allowed_input_apps (entity_id, name, allowed_by) values ($1, 'Dwell Clicker', $2)", [
     id,
@@ -551,7 +552,7 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     [id, people.employee.id],
   );
   await query("select app.write_audit($1, $2, 'Setting changed', 'entity', $1, null, null)", [id, people.owner.id]);
-  return { id, people, areas, locations, teams, managerScope, pcs, projects, boards, task, client };
+  return { id, people, areas, locations, teams, managerScope, devices, projects, boards, task, client };
 }
 
 export const createTwoCustomers = async (query: Query) => ({

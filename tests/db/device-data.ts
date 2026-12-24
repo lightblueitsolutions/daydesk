@@ -3,7 +3,7 @@ import type { Pool } from "pg";
 import { as, trial, type Query, type Row } from "./client";
 import { createCustomer, keyOf, printOf, type Customer, type Person } from "./two-customers";
 
-/** The made-up customer whose PCs send what is below. */
+/** The made-up customer whose devices send what is below. */
 export const orgA = "7302948156";
 
 // Everything happens yesterday, in India, where the made-up customer's locations are.
@@ -38,43 +38,52 @@ export const piece = (from: string, to: string, app: string, more: Row = {}) => 
 export type Sent = { minutes?: unknown[]; apps?: unknown[]; logs?: Record<string, unknown> };
 export const uploadCall = `select public.device_upload_batch(device_key => $1, batch_id => $2, events => '[]', minutes => $3,
   apps => $4, logs => $5) as reply`;
-export const uploadValues = (pc: string, sent: Sent) => [
-  keyOf(orgA, pc),
+export const uploadValues = (device: string, sent: Sent) => [
+  keyOf(orgA, device),
   randomUUID(),
   JSON.stringify(sent.minutes ?? []),
   JSON.stringify(sent.apps ?? []),
   JSON.stringify(sent.logs ?? {}),
 ];
-export const upload = (query: Query, pc: string, sent: Sent) =>
+export const upload = (query: Query, device: string, sent: Sent) =>
   as(query, null, async () => {
     const [row] = await query<{ reply: { refused: string[]; refused_minutes: string[] } }>(
       uploadCall,
-      uploadValues(pc, sent),
+      uploadValues(device, sent),
     );
     return row!.reply;
   });
-/** A Windows account that has signed in on a PC, matched to a person or not. */
-export const account = async (query: Query, a: Customer, pc: string, name: string, person?: Person, isWork = false) => {
+/** A Windows account that has signed in on a device, matched to a person or not. */
+export const account = async (
+  query: Query,
+  a: Customer,
+  device: string,
+  name: string,
+  person?: Person,
+  isWork = false,
+) => {
   const [made] = await query<{ id: string }>(
-    `insert into public.pc_accounts (entity_id, pc_id, name, fingerprint, person_id, is_work_account)
+    `insert into public.device_accounts (entity_id, device_id, name, fingerprint, person_id, is_work_account)
      values ($1, $2, $3, $4, $5, $6) returning id`,
-    [a.id, pc, name, printOf(name), person?.id ?? null, isWork],
+    [a.id, device, name, printOf(name), person?.id ?? null, isWork],
   );
-  await query("update public.pc_assignments set starts_at = now() - interval '30 days' where pc_id = $1", [pc]);
+  await query("update public.device_assignments set starts_at = now() - interval '30 days' where device_id = $1", [
+    device,
+  ]);
   return made!.id;
 };
 
-/** Customer A, with someone signed in on the employee's PC and on the Shared one, both online. */
-export const withPcsOn = (pool: Pool, work: (query: Query, a: Customer) => Promise<void>) =>
+/** Customer A, with someone signed in on the employee's device and on the Shared one, both online. */
+export const withDevicesOn = (pool: Pool, work: (query: Query, a: Customer) => Promise<void>) =>
   trial(pool, async (query) => {
     const a = await createCustomer(query, "Customer A", orgA);
-    for (const [pc, name] of [
-      [a.pcs.employee, "someone"],
-      [a.pcs.stores, "counter"],
+    for (const [device, name] of [
+      [a.devices.employee, "someone"],
+      [a.devices.stores, "counter"],
     ] as const)
-      await query("update public.pcs set signed_in_account_id = $2, last_seen_at = now() where id = $1", [
-        pc,
-        await account(query, a, pc, name),
+      await query("update public.devices set signed_in_account_id = $2, last_seen_at = now() where id = $1", [
+        device,
+        await account(query, a, device, name),
       ]);
     await work(query, a);
   });
@@ -98,19 +107,19 @@ export const inScope = async (query: Query, a: Customer, person: Person, area: s
   await query("update public.users set scope_set_id = $2 where id = $1", [person.id, scope!.id]);
 };
 
-/** The PC in Stores as a Multi-user one, as if it had always been that. */
+/** The device in Stores as a Multi-user one, as if it had always been that. */
 export const forSeveral = async (query: Query, a: Customer) => {
-  await query("update public.pcs set pc_use = 'multi_user' where id = $1", [a.pcs.stores]);
-  await query("delete from public.pc_assignments where pc_id = $1 and ends_at is not null", [a.pcs.stores]);
+  await query("update public.devices set device_use = 'multi_user' where id = $1", [a.devices.stores]);
+  await query("delete from public.device_assignments where device_id = $1 and ends_at is not null", [a.devices.stores]);
 };
 /** Someone signs in to Windows there: with an account that is known already, with a new one, or nobody. */
-export const signedIn = async (query: Query, a: Customer, pc: string, name: string | null, person?: Person) => {
-  const [known] = await query<{ id: string }>("select id from public.pc_accounts where pc_id = $1 and name = $2", [
-    pc,
-    name,
-  ]);
-  await query("update public.pcs set signed_in_account_id = $2 where id = $1", [
-    pc,
-    known?.id ?? (name && (await account(query, a, pc, name, person))),
+export const signedIn = async (query: Query, a: Customer, device: string, name: string | null, person?: Person) => {
+  const [known] = await query<{ id: string }>(
+    "select id from public.device_accounts where device_id = $1 and name = $2",
+    [device, name],
+  );
+  await query("update public.devices set signed_in_account_id = $2 where id = $1", [
+    device,
+    known?.id ?? (name && (await account(query, a, device, name, person))),
   ]);
 };

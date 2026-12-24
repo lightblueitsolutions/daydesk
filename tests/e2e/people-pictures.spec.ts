@@ -12,7 +12,7 @@ import { expectEasyToUse } from "./easy-to-use";
 const desktop = { width: 1280, height: 1500 };
 const phone = { width: 360, height: 740 };
 
-/** The prototype without the way out of its own demo, with every PC online, and with the marks of alerts at their times. */
+/** The prototype without the way out of its own demo, with every device online, and with the marks of alerts at their times. */
 async function openPrototypePage(browser: Browser, address: string, options: { theme: Theme; state?: string }) {
   const page = await openPrototype(browser, address, { ...options, viewport: desktop });
   await page.evaluate(() => {

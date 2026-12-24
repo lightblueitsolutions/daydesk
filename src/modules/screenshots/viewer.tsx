@@ -106,7 +106,7 @@ export function Viewer({ first, replay, timeZone, mayBlur, mayRead, onExport, on
     <Popup
       wide
       title={`Screenshot · ${clockIn(shot.at, timeZone)}`}
-      note={[shot.pc, shot.app].filter(Boolean).join(" · ")}
+      note={[shot.device, shot.app].filter(Boolean).join(" · ")}
       onClose={onClose}
     >
       <div className="bb">
@@ -126,7 +126,7 @@ export function Viewer({ first, replay, timeZone, mayBlur, mayRead, onExport, on
         />
         <div className="row" style={{ marginTop: 12 }}>
           <Tag>{`Screen ${shot.screen}`}</Tag>
-          <Tag>{shot.pc}</Tag>
+          <Tag>{shot.device}</Tag>
           {replay && (
             <span className="small muted" aria-live="off">
               {place + 1} of {shots.length}

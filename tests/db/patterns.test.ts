@@ -9,7 +9,7 @@ import {
   dayBefore,
   forSeveral,
   upload,
-  withPcsOn,
+  withDevicesOn,
   yesterday,
   type Minute,
 } from "./device-data";
@@ -21,7 +21,7 @@ afterAll(() => pool.end());
 
 /** The employee works from 9:30 to 18:30 and is in the manager's sight. Nothing was noticed yet. */
 const start = (work: (query: Query, a: Customer) => Promise<void>) =>
-  withPcsOn(pool, async (query, a) => {
+  withDevicesOn(pool, async (query, a) => {
     for (const table of [
       "alerts",
       "notifications",
@@ -44,7 +44,9 @@ const start = (work: (query: Query, a: Customer) => Promise<void>) =>
       a.people.employee.id,
       a.people.manager.id,
     ]);
-    await query("update public.pc_assignments set starts_at = now() - interval '60 days' where entity_id = $1", [a.id]);
+    await query("update public.device_assignments set starts_at = now() - interval '60 days' where entity_id = $1", [
+      a.id,
+    ]);
     await work(query, a);
   });
 
@@ -70,8 +72,8 @@ const typed = (from: string, lasts: number, words: number, clicks = 0, name = "s
     clicks,
     mouse: clicks > 0,
   }));
-const work = async (query: Query, pc: string, ...parts: Minute[][]) => {
-  await upload(query, pc, { minutes: parts.flat() });
+const work = async (query: Query, device: string, ...parts: Minute[][]) => {
+  await upload(query, device, { minutes: parts.flat() });
   await query("select app.job_summaries()");
 };
 
@@ -87,18 +89,18 @@ const steady = (from: string, to: string, more: Row = {}) => ({
   ...more,
 });
 
-type Flag = { kind: string; pc: string | null; detail: Row; day: string };
+type Flag = { kind: string; device: string | null; detail: Row; day: string };
 const flags = (query: Query, a: Customer) =>
   query<Flag>(
-    `select f.kind, p.number as pc, f.detail, f.day::text from public.anomaly_flags f left join public.pcs p on p.id = f.pc_id
+    `select f.kind, p.number as device, f.detail, f.day::text from public.anomaly_flags f left join public.devices p on p.id = f.device_id
      where f.entity_id = $1 order by f.day, f.kind, f.started_at`,
     [a.id],
   );
 const kinds = async (query: Query, a: Customer) => (await flags(query, a)).map(({ kind }) => kind);
 const alerts = (query: Query, a: Customer) =>
-  query<{ type: string; at: string; pc: string | null; detail: Row; delivery: string }>(
-    `select a.type, to_char(a.fired_at at time zone 'Asia/Kolkata', 'HH24:MI') as at, p.number as pc, a.detail, a.delivery
-     from public.alerts a left join public.pcs p on p.id = a.pc_id where a.entity_id = $1 and a.type in ('possible_other_user', 'rule')
+  query<{ type: string; at: string; device: string | null; detail: Row; delivery: string }>(
+    `select a.type, to_char(a.fired_at at time zone 'Asia/Kolkata', 'HH24:MI') as at, p.number as device, a.detail, a.delivery
+     from public.alerts a left join public.devices p on p.id = a.device_id where a.entity_id = $1 and a.type in ('possible_other_user', 'rule')
      order by a.type, a.fired_at`,
     [a.id],
   );
@@ -116,7 +118,7 @@ type Insights = {
     kind: string;
     who: string;
     number: string;
-    pc: string | null;
+    device: string | null;
     detail: Row;
     app?: string;
     days: number;
@@ -129,7 +131,7 @@ type Insights = {
 };
 const page = (query: Query, by: Person, number = 1) => asked<Insights>(query, by, "public.insights_page($1)", [number]);
 
-describe("someone else at the PC", () => {
+describe("someone else at the device", () => {
   it("is noticed when typing is over 1.75 times the usual for 30 minutes, and told to the manager and the admins", () =>
     start(async (query, a) => {
       await usual(query, a, 35);
@@ -143,7 +145,7 @@ describe("someone else at the PC", () => {
         {
           type: "possible_other_user",
           at: "11:35",
-          pc: flag!.pc,
+          device: flag!.device,
           delivery: "instant",
           detail: { typing: 71, usual_typing: 40 },
         },
@@ -197,7 +199,7 @@ describe("someone else at the PC", () => {
       expect(await flags(query, a)).toEqual([]);
     }));
 
-  it("is never noticed on a Shared PC", () =>
+  it("is never noticed on a shared device", () =>
     start(async (query, a) => {
       await usual(query, a, 35);
       await work(query, "stores", typed("10:00", 60, 90, 0, "counter"));
@@ -205,11 +207,13 @@ describe("someone else at the PC", () => {
       expect(await alerts(query, a)).toEqual([]);
     }));
 
-  it("is noticed on a Multi-user PC, on which others work too", () =>
+  it("is noticed on a multi-user device, on which others work too", () =>
     start(async (query, a) => {
       await forSeveral(query, a);
-      await query("update public.pc_assignments set pc_use = 'multi_user' where pc_id = $1", [a.pcs.stores]);
-      await account(query, a, a.pcs.stores, "emp", a.people.employee);
+      await query("update public.device_assignments set device_use = 'multi_user' where device_id = $1", [
+        a.devices.stores,
+      ]);
+      await account(query, a, a.devices.stores, "emp", a.people.employee);
       await usual(query, a, 35);
       await work(query, "stores", typed("10:00", 60, 90, 0, "emp"));
       expect(await kinds(query, a)).toEqual(["other_user"]);
@@ -285,10 +289,10 @@ describe("someone else at the PC", () => {
       expect(await asked(query, employee, "public.my_alerts(1)")).toEqual({ found: 0, alerts: [] });
       expect(await asked<{ mine: number }>(query, employee, "public.alert_counts()")).toMatchObject({ mine: 0 });
       expect(await refused(query, employee, "public.dispute_open($1, 'No')", [alert!.id])).toBe("not_found");
-      // The PC shows other alerts to the person in front of it.
+      // The device shows other alerts to the person in front of it.
       const [shown] = await query<{ found: Row[] }>(
-        "select app.alert_commands(p) as found from public.pcs p where p.id = $1",
-        [a.pcs.employee],
+        "select app.alert_commands(p) as found from public.devices p where p.id = $1",
+        [a.devices.employee],
       );
       expect(shown!.found).toEqual([]);
       expect(await query("select from public.alerts where shown_at is not null and entity_id = $1", [a.id])).toEqual(

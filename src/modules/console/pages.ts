@@ -3,6 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { refusedWith } from "@/lib/database/clients";
 import { newBackupCodes } from "@/lib/two-factor";
+import { inNamesOfNow } from "@/modules/audit/entry";
 import { authenticatorBox, box, form, type Answers } from "./boxes";
 import { html, type Part } from "./html";
 import { go, page, type Shown } from "./page";
@@ -168,14 +169,14 @@ export function otherPages(query: URLSearchParams, address: string, total: numbe
 export async function usagePage(visit: SignedIn) {
   type Row = {
     name: string;
-    pcs_used: number;
-    pc_seats: number;
+    devices_used: number;
+    device_seats: number;
     work_used: number;
     work_seats: number;
-    pcs_reporting: number;
+    devices_reporting: number;
     storage_bytes: number | null;
     live_view_minutes: number | null;
-    versions: { version: string; pcs: number }[];
+    versions: { version: string; devices: number }[];
   };
   const usage = await read<{ total: number; totals: Omit<Row, "name" | "versions">; rows: Row[] }>(
     visit,
@@ -183,18 +184,18 @@ export async function usagePage(visit: SignedIn) {
     { page: pageNumber(visit.query) },
   );
   const cells = (row: Omit<Row, "name" | "versions">) => [
-    `${row.pcs_used} of ${row.pc_seats}`,
+    `${row.devices_used} of ${row.device_seats}`,
     `${row.work_used} of ${row.work_seats}`,
-    row.pcs_reporting,
+    row.devices_reporting,
     size(row.storage_bytes),
     hours(row.live_view_minutes),
   ];
-  const columns = ["PC seats used", "Work seats used", "PCs reporting", "Storage", "Live view this month"];
+  const columns = ["Device seats used", "Work seats used", "Devices reporting", "Storage", "Live view this month"];
   return inside(visit, {
     title: "Usage",
     body: html`<p>
-        ${count(usage.total, "customer")} in all, without the demo company. Totals only. A PC is reporting when it was
-        heard from in the last day.
+        ${count(usage.total, "customer")} in all, without the demo company. Totals only. A device is reporting when it
+        was heard from in the last day.
       </p>
       ${table(
         "Usage",
@@ -203,7 +204,7 @@ export async function usagePage(visit: SignedIn) {
           ...usage.rows.map((row) => [
             row.name,
             ...cells(row),
-            row.versions.map(({ version, pcs }) => `${version} (${pcs})`).join(", ") || "None yet",
+            row.versions.map(({ version, devices }) => `${version} (${devices})`).join(", ") || "None yet",
           ]),
           ["All customers", ...cells(usage.totals), ""],
         ],
@@ -215,9 +216,13 @@ export async function usagePage(visit: SignedIn) {
 type Settings = Record<string, string | number | null>;
 const amountHint = "Leave it empty until it is decided.";
 const priceBoxes = [
-  ["pc_list_price", "List price for one PC a month", amountHint],
+  ["device_list_price", "List price for one device a month", amountHint],
   ["work_list_price", "List price for one Work user a month", amountHint],
-  ["pc_lowest_price", "Lowest custom price for one PC a month", "Below it, the console warns you. Empty: no warning."],
+  [
+    "device_lowest_price",
+    "Lowest custom price for one device a month",
+    "Below it, the console warns you. Empty: no warning.",
+  ],
   ["work_lowest_price", "Lowest custom price for one Work user a month", "The same for a Work user."],
   ["yearly_discount_percent", "Discount for 12 months or more, in percent", "For list prices only."],
 ] as const;
@@ -271,8 +276,9 @@ export const savePrices = (visit: SignedIn) =>
 
 type Change = { before: Record<string, unknown> | null; after: Record<string, unknown> | null };
 
-/** Only what is different, such as "pc seats: 10, now 12". */
-function differences({ before, after }: Change) {
+/** Only what is different, such as "device seats: 10, now 12". */
+function differences(change: Change) {
+  const [before, after] = [inNamesOfNow(change.before), inNamesOfNow(change.after)];
   const names = Object.keys({ ...before, ...after }).filter(
     (name) => JSON.stringify(before?.[name]) !== JSON.stringify(after?.[name]),
   );

@@ -48,7 +48,7 @@ async function nowhere(page: Page, links: Iterable<string>) {
 
 /** One of each kind of page that belongs to a record. A new kind doesn't pass the types until it is here. */
 const records: Record<Exclude<keyof typeof recordPages, "/rep-file-">, string> = {
-  "/pc-": "/pc-PC-001",
+  "/device-": "/device-DEV-001",
   "/loc-": "/loc-ID",
   "/area-": "/area-ID",
   "/person-": "/person-40128338",
@@ -60,9 +60,9 @@ const records: Record<Exclude<keyof typeof recordPages, "/rep-file-">, string> =
 };
 /** A fourth of all pages. */
 async function partOf(part: number) {
-  // The busiest place: where the made-up PCs of the prototype are.
+  // The busiest place: where the made-up devices of the prototype are.
   const [place] = await sql<{ loc: string; area: string }>(
-    "select location_id as loc, area_id as area from public.pcs where number = 'PC-001' and entity_id = (select entity_id from public.users where user_number = '40128338')",
+    "select location_id as loc, area_id as area from public.devices where number = 'DEV-001' and entity_id = (select entity_id from public.users where user_number = '40128338')",
   );
   return [...appPages, ...Object.values(records)]
     .filter((_, at) => at % PARTS === part)

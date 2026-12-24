@@ -5,15 +5,15 @@ import { asServer, run } from "@/lib/database/clients";
 import { sendDirect } from "@/modules/messages/send";
 import { fingerprint, newCode } from "@/modules/sign-in/server";
 
-export type SendTo = { email: string; first_name: string; pc: string; company: string };
+export type SendTo = { email: string; first_name: string; device: string; company: string };
 
 /** Emails a code for one request. When it can't leave, the request says so. */
-export async function emailCode(request: string, { email, first_name, pc, company }: SendTo, code: string) {
+export async function emailCode(request: string, { email, first_name, device, company }: SendTo, code: string) {
   try {
     await sendDirect({
       event: "uninstall.code",
       to: { email, name: first_name },
-      values: { pc_name: pc, company_name: company, code, code_expiry: "10 minutes" },
+      values: { device_name: device, company_name: company, code, code_expiry: "10 minutes" },
     });
   } catch (error) {
     await run(asServer(), "uninstall_code_unsent", { request });
@@ -21,7 +21,7 @@ export async function emailCode(request: string, { email, first_name, pc, compan
   }
 }
 
-/** Emails the approver a code, just after a PC asked. Answers whether it left. */
+/** Emails the approver a code, just after a device asked. Answers whether it left. */
 export async function sendCodeAfter(request: string) {
   const code = newCode();
   try {

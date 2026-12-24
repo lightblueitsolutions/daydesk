@@ -58,7 +58,7 @@ export function OneProject({ project, board, look, list, choices, makesTemplates
             {project.expected && <ExpectedOnProject project={project} />}
             {project.idle_pause && (
               <IdlePanel
-                title={`${terms.task.One} timer when PC is idle`}
+                title={`${terms.task.One} timer when device is idle`}
                 kind="project"
                 record={project}
                 chosen={project.idle_pause}

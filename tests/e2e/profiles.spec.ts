@@ -26,8 +26,8 @@ async function withAnHourOnYouTube() {
     team!.id,
     person.id,
   ]);
-  const [pc] = await sql<{ id: string }>(
-    `insert into public.pcs (entity_id, sequence, windows_name, windows_version, program_version, seat_state, location_id, area_id)
+  const [device] = await sql<{ id: string }>(
+    `insert into public.devices (entity_id, sequence, windows_name, windows_version, program_version, seat_state, location_id, area_id)
      select $1, 1, 'TEST-01', '10', '0.2.0', 'unassigned', home_location_id, area_id
      from public.users where id = $2 returning id`,
     [customer.id, person.id],
@@ -37,16 +37,16 @@ async function withAnHourOnYouTube() {
        select u.*, ((now() at time zone 'Asia/Kolkata')::date - 1 + time '10:00') at time zone 'Asia/Kolkata' as start
        from public.users u where u.id = $2),
      minutes as (
-       insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state, keys)
+       insert into public.activity_minutes (entity_id, device_id, person_id, location_id, area_id, minute_at, state, keys)
        select entity_id, $1, id, home_location_id, area_id, start + n * interval '1 minute', 'active', 40
        from hour, generate_series(0, 59) n),
      apps as (
-       insert into public.app_usage (entity_id, pc_id, id, person_id, location_id, area_id, started_at, ended_at, app_name, site_host)
+       insert into public.app_usage (entity_id, device_id, id, person_id, location_id, area_id, started_at, ended_at, app_name, site_host)
        select entity_id, $1, gen_random_uuid(), id, home_location_id, area_id, start, start + interval '1 hour', 'Google Chrome',
          'www.youtube.com' from hour)
      insert into app.days_to_sum (entity_id, person_id, day)
        select entity_id, id, (start at time zone 'Asia/Kolkata')::date from hour`,
-    [pc!.id, person.id],
+    [device!.id, person.id],
   );
   await sql("select public.jobs_run()");
   return { customer, admin, person, team: team! };

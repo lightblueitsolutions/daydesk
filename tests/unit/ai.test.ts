@@ -132,7 +132,7 @@ describe("the tools", () => {
     for (const { title, about } of Object.values(seen))
       expect(`${title} ${about}`).not.toMatch(/\b(task|project|timer)/i);
     for (const { title, about } of Object.values(done))
-      expect(`${title} ${about}`).not.toMatch(/\b(idle|PCs?|screenshot)\b/i);
+      expect(`${title} ${about}`).not.toMatch(/\b(idle|devices?|screenshot)\b/i);
   });
 
   it("take only what they know", () => {

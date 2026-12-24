@@ -11,7 +11,7 @@ type Plan = "monitoring" | "work";
 const reports: Record<Plan, string[]> = {
   monitoring: [
     ...["attendance", "worked", "productivity", "apps", "input", "alerts", "targets", "prints", "usb", "live"],
-    ...["private", "pcs"],
+    ...["private", "devices"],
   ],
   work: ["tasktime", "timesheets", "estimates", "budgets", "completion"],
 };
@@ -19,7 +19,7 @@ const reports: Record<Plan, string[]> = {
 const own: Record<Plan, string[]> = {
   monitoring: [
     ...["/me-day", "/me-alerts", "/set-retention", "/set-support", "/rep-scorecard", "/rule-new", "/tpl-alert.raised"],
-    ...["/pc-", "/loc-", "/area-", "/person-", ...reports.monitoring.map((name) => `/report-${name}`)],
+    ...["/device-", "/loc-", "/area-", "/person-", ...reports.monitoring.map((name) => `/report-${name}`)],
   ],
   work: ["/project-", "/task-", "/tpl-task.assigned", ...reports.work.map((name) => `/report-${name}`)],
 };
@@ -27,7 +27,7 @@ const own: Record<Plan, string[]> = {
 const both = ["/work-untagged", "/work-check", "/report-recon"];
 const starts: Record<Plan, string> = { monitoring: "/mon-", work: "/work-" };
 const other = { monitoring: "work", work: "monitoring" } as const;
-/** The owner of the made-up company is on no PC, so they have no day of their own. */
+/** The owner of the made-up company is on no device, so they have no day of their own. */
 const notForOwner = ["/me-day", "/me-alerts"];
 
 /** What is named on no page of a company without that module. */
@@ -42,7 +42,7 @@ const said = ["Without Monitoring"];
 async function companyWith(plan: Plan) {
   const company = await fullCompany("Zq");
   await sql(
-    `update public.subscriptions set plan = $2, pc_seats = case $2 when 'work' then 0 else pc_seats end,
+    `update public.subscriptions set plan = $2, device_seats = case $2 when 'work' then 0 else device_seats end,
        work_seats = case $2 when 'monitoring' then 0 else work_seats end where entity_id = $1`,
     [company.id, plan],
   );
@@ -52,7 +52,7 @@ async function companyWith(plan: Plan) {
 /** One of each kind of record. */
 async function recordsOf(company: string) {
   const [one] = await sql<Record<string, string>>(
-    `select (select number from public.pcs where entity_id = $1 limit 1) as pc,
+    `select (select number from public.devices where entity_id = $1 limit 1) as device,
        (select id from public.locations where entity_id = $1 limit 1) as loc, (select id from public.areas where entity_id = $1 limit 1) as area,
        (select user_number from public.users where entity_id = $1 limit 1) as person,
        (select code from public.projects where entity_id = $1 limit 1) as project,

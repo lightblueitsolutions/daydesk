@@ -289,7 +289,7 @@ describe("what is in it", () => {
   /** The made-up customer has one pattern, of an app that was allowed since. */
   const patterns = (query: Query, a: Customer) =>
     query(
-      `insert into public.anomaly_flags (entity_id, person_id, pc_id, kind, day, started_at, app)
+      `insert into public.anomaly_flags (entity_id, person_id, device_id, kind, day, started_at, app)
        select $1, person, null, 'new_app', day, day, 'Chess' from unnest($2::uuid[]) person, unnest($3::date[]) day`,
       [a.id, [a.people.employee.id, a.people.owner.id], [yesterday, dayBefore(2000)]],
     );
@@ -344,16 +344,16 @@ describe("what is in it", () => {
   it("has the files with the names of the documents, each once", async () => {
     await start(async (query, a) => {
       await query(
-        `insert into public.screenshots (entity_id, pc_id, person_id, location_id, area_id, taken_at, screen_no, file_path, thumb_path, bytes, reason)
-         select entity_id, case when n > 2 then $2 else pc_id end, person_id, location_id, area_id, taken_at + n * interval '1 minute', 1, file_path || n, thumb_path || n, 5, 'schedule'
+        `insert into public.screenshots (entity_id, device_id, person_id, location_id, area_id, taken_at, screen_no, file_path, thumb_path, bytes, reason)
+         select entity_id, case when n > 2 then $2 else device_id end, person_id, location_id, area_id, taken_at + n * interval '1 minute', 1, file_path || n, thumb_path || n, 5, 'schedule'
          from public.screenshots cross join generate_series(1, 4) n where entity_id = $1`,
-        // Of two PCs.
-        [a.id, a.pcs.stores],
+        // Of two devices.
+        [a.id, a.devices.stores],
       );
       const job = await begun(query, a);
       const all = await filesOf(query, job, "screenshots");
       expect(all).toHaveLength(5);
-      expect(all[0]!.name).toMatch(/^Screenshots\/\d{4}-\d\d-\d\d\/PC-\d{3,}\/\d\d-\d\d-\d\d screen 1$/);
+      expect(all[0]!.name).toMatch(/^Screenshots\/\d{4}-\d\d-\d\d\/DEV-\d{3,}\/\d\d-\d\d-\d\d screen 1$/);
       const found: string[] = [];
       for (let after: Row | null = null; ;) {
         const some = await filesOf(query, job, "screenshots", after, 2);
@@ -384,8 +384,8 @@ describe("what is in it", () => {
       await query("select app.make_slices(min(taken_at)::date, max(taken_at)::date) from public.screenshots");
       await query("delete from public.activity_minutes where entity_id = $1", [a.id]);
       await query(
-        `insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state)
-         select entity_id, pc_id, person_id, location_id, area_id, date_trunc('minute', taken_at), 'private'
+        `insert into public.activity_minutes (entity_id, device_id, person_id, location_id, area_id, minute_at, state)
+         select entity_id, device_id, person_id, location_id, area_id, date_trunc('minute', taken_at), 'private'
          from public.screenshots where entity_id = $1`,
         [a.id],
       );

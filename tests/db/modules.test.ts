@@ -16,7 +16,7 @@ const start = withTwoCustomers(pool);
 type Plan = "monitoring" | "work" | "both";
 const buy = (query: Query, { id }: Customer, plan: Plan) =>
   query(
-    `update public.subscriptions set plan = $2, pc_seats = case $2 when 'work' then 0 else 10 end,
+    `update public.subscriptions set plan = $2, device_seats = case $2 when 'work' then 0 else 10 end,
        work_seats = case $2 when 'monitoring' then 0 else 20 end where entity_id = $1`,
     [id, plan],
   );
@@ -24,7 +24,7 @@ type Me = { rights: string[]; modules: Row; my_day: boolean; oversees: boolean }
 const me = (query: Query, person: Person) => asked<Me>(query, person, "public.me()");
 
 const ofMonitoring =
-  /^(monitoring|screenshots|live|recordings|screen_text|media|alerts|pcs|program|uninstall|rules|profiles|capture|retention)\./;
+  /^(monitoring|screenshots|live|recordings|screen_text|media|alerts|devices|program|uninstall|rules|profiles|capture|retention)\./;
 const ofWork = /^(work|templates|timesheets|clients|budgets)\./;
 const ofBoth = /^checks\./;
 
@@ -66,7 +66,7 @@ describe("what a person may do", () => {
     await start(async (query, a) => {
       await query("update public.subscriptions set term_end = current_date + 10 where entity_id = $1", [a.id]);
       await query(
-        `insert into public.subscriptions (entity_id, plan, pc_seats, work_seats, pc_price, work_price, price, currency, term_start, term_end)
+        `insert into public.subscriptions (entity_id, plan, device_seats, work_seats, device_price, work_price, price, currency, term_start, term_end)
          values ($1, 'work', 0, 20, 500, 100, 'custom', 'INR', current_date + 10, current_date + 300)`,
         [a.id],
       );
@@ -138,7 +138,12 @@ describe("the tables themselves", () => {
         "check_limits",
         "clipboard_events",
         "daily_summaries",
+        "device_accounts",
+        "device_assignments",
+        "device_events",
+        "device_hardware",
         "device_keys",
+        "devices",
         "email_recipients",
         "enrolment_codes",
         "expected_apps",
@@ -150,11 +155,6 @@ describe("the tables themselves", () => {
         "lunch_windows",
         "network_events",
         "notice_confirmations",
-        "pc_accounts",
-        "pc_assignments",
-        "pc_events",
-        "pc_hardware",
-        "pcs",
         "print_jobs",
         "print_pages",
         "private_time",
@@ -246,7 +246,7 @@ describe("a company that drops a module", () => {
           (await query("select user_number from public.users where id = $1", [a.people.employee.id]))[0]!.user_number,
           yesterday,
         ];
-        const seen = () => asked(query, a.people.owner, "public.person_day($1, $2) - 'pcs'", day);
+        const seen = () => asked(query, a.people.owner, "public.person_day($1, $2) - 'devices'", day);
         const [was, task] = [await seen(), await asked(query, a.people.owner, "public.task_page('P001-TSK-001')")];
         await buy(query, a, plan);
         await everyJob();
@@ -258,12 +258,12 @@ describe("a company that drops a module", () => {
     },
   );
 
-  it("captures nothing without Monitoring, and tells nobody that PCs wait for a seat", async () => {
+  it("captures nothing without Monitoring, and tells nobody that devices wait for a seat", async () => {
     await start(async (query, a) => {
       await query("delete from public.notifications where entity_id = $1", [a.id]);
       await query("delete from public.alerts where entity_id = $1", [a.id]);
       const records = () =>
-        query("select app.may_record(p) as records from public.pcs p where p.id = $1", [a.pcs.employee]);
+        query("select app.may_record(p) as records from public.devices p where p.id = $1", [a.devices.employee]);
       expect(await records()).toEqual([{ records: true }]);
       await buy(query, a, "work");
       expect(await records()).toEqual([{ records: false }]);
@@ -274,7 +274,7 @@ describe("a company that drops a module", () => {
     });
   });
 
-  it("says nothing of idle time, or of PCs that wait, without Monitoring", async () => {
+  it("says nothing of idle time, or of devices that wait, without Monitoring", async () => {
     await start(async (query, a) => {
       const { owner } = a.people;
       const [task] = await query<{ code: string }>(
@@ -286,20 +286,20 @@ describe("a company that drops a module", () => {
       expect(await tellsIdle()).toBe(true);
       await buy(query, a, "work");
       expect(await tellsIdle()).toBe(false);
-      const waiting = "select from public.pcs where entity_id = $1 and seat_state = 'waiting'";
+      const waiting = "select from public.devices where entity_id = $1 and seat_state = 'waiting'";
       expect((await query(waiting, [a.id])).length).toBeGreaterThan(0);
-      expect(await asked(query, owner, "public.subscription()")).toMatchObject({ pcs_waiting: 0 });
+      expect(await asked(query, owner, "public.subscription()")).toMatchObject({ devices_waiting: 0 });
     });
   });
 
-  it("isn't held up by Private time that a PC never ended", async () => {
+  it("isn't held up by Private time that a device never ended", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
-      await query("update public.pcs set last_seen_at = now() where id = $1", [a.pcs.employee]);
+      await query("update public.devices set last_seen_at = now() where id = $1", [a.devices.employee]);
       await query(
-        `insert into public.private_time (entity_id, pc_id, sent_id, person_id, location_id, area_id, started_at)
+        `insert into public.private_time (entity_id, device_id, sent_id, person_id, location_id, area_id, started_at)
          values ($1, $2, $3, $4, $5, $6, now() - interval '5 minutes')`,
-        [a.id, a.pcs.employee, randomUUID(), employee.id, a.locations.head, a.areas.stores],
+        [a.id, a.devices.employee, randomUUID(), employee.id, a.locations.head, a.areas.stores],
       );
       expect(await asked(query, employee, "public.my_private_time()")).toHaveLength(1);
       expect(await refused(query, employee, "public.timer_start($1)", [a.task])).toBe("private_time");
@@ -331,9 +331,9 @@ describe("a company that drops a module", () => {
         [a.id, entry!.id],
       );
       await query(
-        `insert into public.private_time (entity_id, pc_id, sent_id, person_id, location_id, area_id, started_at)
+        `insert into public.private_time (entity_id, device_id, sent_id, person_id, location_id, area_id, started_at)
          values ($1, $2, $3, $4, $5, $6, now() - interval '2 hours')`,
-        [a.id, a.pcs.employee, randomUUID(), employee.id, a.locations.head, a.areas.stores],
+        [a.id, a.devices.employee, randomUUID(), employee.id, a.locations.head, a.areas.stores],
       );
       const settle = () =>
         query("select app.settle_timer(e, now()) from public.timer_entries e where e.id = $1", [entry!.id]);
@@ -357,12 +357,13 @@ describe("a company that drops a module", () => {
     await start(async (query, a) => {
       // As when a plan begins at midnight: the seats settle in the morning.
       await query("alter table public.subscriptions disable trigger user");
-      await query("update public.subscriptions set plan = 'work', pc_seats = 0, work_seats = 20 where entity_id = $1", [
-        a.id,
-      ]);
+      await query(
+        "update public.subscriptions set plan = 'work', device_seats = 0, work_seats = 20 where entity_id = $1",
+        [a.id],
+      );
       expect(
-        await query("select seat_state, app.may_record(p) as records from public.pcs p where p.id = $1", [
-          a.pcs.employee,
+        await query("select seat_state, app.may_record(p) as records from public.devices p where p.id = $1", [
+          a.devices.employee,
         ]),
       ).toEqual([{ seat_state: "ok", records: false }]);
     });
@@ -403,7 +404,7 @@ describe("reports", () => {
         "usb",
         "live",
         "private",
-        "pcs",
+        "devices",
       ]);
       const filters = JSON.stringify({ from: yesterday, to: yesterday });
       expect(await refused(query, owner, "public.report_run('tasktime', $1)", [filters])).toBe("forbidden");
@@ -621,14 +622,14 @@ describe("roles", () => {
 });
 
 describe("people", () => {
-  it("who is picked says nothing of PCs without Monitoring", async () => {
+  it("who is picked says nothing of devices without Monitoring", async () => {
     await start(async (query, a) => {
       const all = `public.scope_preview('[{"side": "include", "kind": "all"}]')`;
-      type Picked = { pcs: number | null; people: { mode: string | null }[] };
-      expect((await asked<Picked>(query, a.people.owner, all)).pcs).toBeGreaterThan(0);
+      type Picked = { devices: number | null; people: { mode: string | null }[] };
+      expect((await asked<Picked>(query, a.people.owner, all)).devices).toBeGreaterThan(0);
       await buy(query, a, "work");
-      const { pcs, people } = await asked<Picked>(query, a.people.owner, all);
-      expect([pcs, [...new Set(people.map(({ mode }) => mode))]]).toEqual([null, [null]]);
+      const { devices, people } = await asked<Picked>(query, a.people.owner, all);
+      expect([devices, [...new Set(people.map(({ mode }) => mode))]]).toEqual([null, [null]]);
     });
   });
 
@@ -906,7 +907,7 @@ describe("settings", () => {
     });
   });
 
-  it("the first-login checklist has no step about PCs without Monitoring", async () => {
+  it("the first-login checklist has no step about devices without Monitoring", async () => {
     await start(async (query, a) => {
       const steps = async () => Object.keys(await asked<Row>(query, a.people.owner, "public.checklist()")).sort();
       await buy(query, a, "work");
@@ -921,12 +922,12 @@ describe("settings", () => {
     await start(async (query, a) => {
       const { owner } = a.people;
 
-      type Place = { pcs: number };
-      type Found = Record<"people" | "pcs" | "tasks", { found: number } | null>;
+      type Place = { devices: number };
+      type Found = Record<"people" | "devices" | "tasks", { found: number } | null>;
       const look = async () => ({
         kinds: await asked<string[]>(query, owner, "public.import_choices()"),
-        pcs: (await asked<Place[]>(query, owner, "public.places_list()")).reduce(
-          (sum, { pcs }) => sum + Number(pcs),
+        devices: (await asked<Place[]>(query, owner, "public.places_list()")).reduce(
+          (sum, { devices }) => sum + Number(devices),
           0,
         ),
         found: await asked<Found>(query, owner, "public.search_all('t')"),
@@ -934,14 +935,14 @@ describe("settings", () => {
       await buy(query, a, "work");
       expect(await look()).toMatchObject({
         kinds: ["users", "tasks"],
-        pcs: 0,
-        found: { pcs: null, tasks: { found: 1 } },
+        devices: 0,
+        found: { devices: null, tasks: { found: 1 } },
       });
       await buy(query, a, "monitoring");
       expect(await look()).toMatchObject({
-        kinds: ["users", "pcs", "apps"],
-        pcs: 2,
-        found: { pcs: { found: 3 }, tasks: null },
+        kinds: ["users", "devices", "apps"],
+        devices: 2,
+        found: { devices: { found: 3 }, tasks: null },
       });
     });
   });

@@ -162,21 +162,21 @@ describe("users", () => {
   });
 });
 
-describe("PCs", () => {
-  it("sets up PCs that have joined, found by number or Windows name", async () => {
+describe("Devices", () => {
+  it("sets up devices that have joined, found by number or Windows name", async () => {
     await start(async (query, a, b) => {
       const { admin, employee } = a.people;
-      const pcs = await query<{ id: string; number: string; windows_name: string }>(
-        "select id, number, windows_name from public.pcs where entity_id = $1 order by sequence",
+      const devices = await query<{ id: string; number: string; windows_name: string }>(
+        "select id, number, windows_name from public.devices where entity_id = $1 order by sequence",
         [a.id],
       );
-      const one = pcs.find((pc) => pc.id === a.pcs.stores)!;
+      const one = devices.find((device) => device.id === a.devices.stores)!;
       const [other] = await query<{ windows_name: string }>(
-        "update public.pcs set windows_name = 'ONLY-THEIRS' where id = $1 returning windows_name",
-        [b.pcs.stores],
+        "update public.devices set windows_name = 'ONLY-THEIRS' where id = $1 returning windows_name",
+        [b.devices.stores],
       );
-      const seen = await preview(query, admin, "pcs", [
-        { name: one.number, use: "Personal", person: "employee test", ownership: "" },
+      const seen = await preview(query, admin, "devices", [
+        { name: one.number, use: "One person", person: "employee test", ownership: "" },
         { name: "NOT-HERE", use: "Shared", area: "Stores" },
         { name: one.number, use: "Kiosk" },
         { name: one.number, use: "Personal" },
@@ -193,32 +193,34 @@ describe("PCs", () => {
         "8 unknown: name",
       ]);
       await commit(query, admin, seen.id);
-      expect(await query("select pc_use, person_id, ownership from public.pcs where id = $1", [one.id])).toEqual([
-        { pc_use: "personal", person_id: employee.id, ownership: "company" },
-      ]);
+      expect(
+        await query("select device_use, person_id, ownership from public.devices where id = $1", [one.id]),
+      ).toEqual([{ device_use: "personal", person_id: employee.id, ownership: "company" }]);
     });
   });
 });
 
-describe("a PC of an employee's own", () => {
+describe("a device of an employee's own", () => {
   it("stays theirs, with its work accounts, when the cells about that are empty", async () => {
     await start(async (query, a) => {
       const { admin, employee } = a.people;
-      const [pc] = await query<{ number: string }>("select number from public.pcs where id = $1", [a.pcs.stores]);
-      const row = { name: pc!.number, use: "Personal", person: "employee test" };
+      const [device] = await query<{ number: string }>("select number from public.devices where id = $1", [
+        a.devices.stores,
+      ]);
+      const row = { name: device!.number, use: "Personal", person: "employee test" };
       const set = async (changes: Row) =>
-        commit(query, admin, (await preview(query, admin, "pcs", [{ ...row, ...changes }])).id);
+        commit(query, admin, (await preview(query, admin, "devices", [{ ...row, ...changes }])).id);
       await set({ ownership: "Employee", work_accounts: "asha.office" });
       expect(await set({})).toMatchObject({ good: 1 });
       expect(
         await query(
-          `select p.ownership, p.person_id, array(select a.name from public.pc_accounts a where a.pc_id = p.id and a.is_work_account) as accounts
-           from public.pcs p where p.id = $1`,
-          [a.pcs.stores],
+          `select p.ownership, p.person_id, array(select a.name from public.device_accounts a where a.device_id = p.id and a.is_work_account) as accounts
+           from public.devices p where p.id = $1`,
+          [a.devices.stores],
         ),
       ).toEqual([{ ownership: "employee", person_id: employee.id, accounts: ["asha.office"] }]);
       await set({ ownership: "Company" });
-      expect(await query("select ownership from public.pcs where id = $1", [a.pcs.stores])).toEqual([
+      expect(await query("select ownership from public.devices where id = $1", [a.devices.stores])).toEqual([
         { ownership: "company" },
       ]);
     });
@@ -312,7 +314,7 @@ describe("an import", () => {
   it("is for those who manage the company's lists, and only their own preview", async () => {
     await start(async (query, a, b) => {
       const { admin, owner, manager, employee } = a.people;
-      expect(await asked(query, admin, "public.import_choices()")).toEqual(["users", "pcs", "tasks", "apps"]);
+      expect(await asked(query, admin, "public.import_choices()")).toEqual(["users", "devices", "tasks", "apps"]);
       for (const person of [manager, employee]) {
         expect(await refused(query, person, "public.import_choices()")).toBe("forbidden");
         expect(await refused(query, person, "public.import_preview($1, 'users', '[{}]')", [randomUUID()])).toBe(

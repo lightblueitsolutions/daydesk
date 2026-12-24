@@ -19,7 +19,7 @@ export type Flag = {
   who: string;
   /** Their User ID, for the address of their day. */
   number: string;
-  pc: string | null;
+  device: string | null;
   /** The app that can be allowed, or that is unusual. */
   app: string | null;
   zone: string;
@@ -58,7 +58,7 @@ const texts: Record<FlagKind, (flag: Flag, today: string) => string> = {
 };
 export const flagText = (flag: Flag, today: string) =>
   texts[flag.kind](flag, today) + (flag.days > 1 ? ` · ${flag.days} of the last 7 days` : "");
-export const flagTitle = ({ who, pc }: Flag) => [who, pc].filter(Boolean).join(" · ");
+export const flagTitle = ({ who, device }: Flag) => [who, device].filter(Boolean).join(" · ");
 
 /** Over 60 is worth a review, over 40 is worth watching. */
 export const riskOf = (score: number): [Mark, string] =>

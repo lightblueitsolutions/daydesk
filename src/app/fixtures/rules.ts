@@ -24,7 +24,7 @@ const never = { last_fired_at: null, last_fired_for: null };
 /** The prototype's five rules. */
 export const demoRules: RulesPage = {
   may_change: true,
-  figures: { active: 4, not_active: 1, waiting: 1, waiting_pcs: ["PC-012"] },
+  figures: { active: 4, not_active: 1, waiting: 1, waiting_devices: ["DEV-012"] },
   yesterday: { fired: 14, shots: 9, clips: 2, notices: 3 },
   rules: [
     rule(1, {
@@ -54,7 +54,7 @@ export const demoRules: RulesPage = {
       last_fired_for: "Anjali Thomas",
     }),
     rule(3, {
-      name: "Lock PC after 22:00 at warehouse",
+      name: "Lock device after 22:00 at warehouse",
       type: "hours",
       trigger: { from: "22:00", to: "06:00" },
       scope: [item("location", "Warehouse"), item("area", "Warehouse › Dispatch", "exclude")],
@@ -92,15 +92,15 @@ export const demoRules: RulesPage = {
 };
 export const noRules: RulesPage = {
   ...demoRules,
-  figures: { active: 0, not_active: 0, waiting: 0, waiting_pcs: [] },
+  figures: { active: 0, not_active: 0, waiting: 0, waiting_devices: [] },
   yesterday: { fired: 0, shots: 0, clips: 0, notices: 0 },
   rules: [],
 };
-/** Long words, one that ended, one that a PC fired without a person, and more PCs than fit. */
+/** Long words, one that ended, one that a device fired without a person, and more devices than fit. */
 export const oddRules: RulesPage = {
   ...demoRules,
   may_change: false,
-  figures: { active: 1, not_active: 1, waiting: 12, waiting_pcs: ["PC-012", "PC-013", "PC-014"] },
+  figures: { active: 1, not_active: 1, waiting: 12, waiting_devices: ["DEV-012", "DEV-013", "DEV-014"] },
   rules: [
     {
       ...demoRules.rules[1]!,
@@ -142,7 +142,7 @@ export const fullRule = demoRule(0, {
     conditions: {
       off_shift: true,
       days: [6, 7],
-      pc_use: ["personal"],
+      device_use: ["personal"],
       ownership: ["company"],
       no_timer: true,
       app: "Excel",

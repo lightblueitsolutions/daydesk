@@ -533,7 +533,7 @@ describe("creating a customer", () => {
       const [customer] = await query(
         `select e.name, e.short_name, e.status, e.is_demo, e.support_email, e.monitoring_basis_confirmed_by,
            e.org_id ~ '^[1-9][0-9]{9}$' as numbered,
-           s.plan, s.pc_seats, s.work_seats, s.pc_price::float, s.work_price::float, s.price, s.currency,
+           s.plan, s.device_seats, s.work_seats, s.device_price::float, s.work_price::float, s.price, s.currency,
            s.term_start::text, s.term_end::text,
            (select count(*)::int from public.roles where entity_id = e.id) as roles,
            (select count(*)::int from public.locations where entity_id = e.id) as locations
@@ -549,9 +549,9 @@ describe("creating a customer", () => {
         monitoring_basis_confirmed_by: "Nila Rao",
         numbered: true,
         plan: "both",
-        pc_seats: 10,
+        device_seats: 10,
         work_seats: 5,
-        pc_price: 450,
+        device_price: 450,
         work_price: 90,
         price: "custom",
         currency: "INR",
@@ -620,15 +620,15 @@ describe("creating a customer", () => {
 
   it("uses the list prices, which the console sets, and warns about a custom price under the lowest one", async () => {
     await withAdmin(async (query, admin) => {
-      const list = { price: "list", pc_price: null, work_price: null };
+      const list = { price: "list", device_price: null, work_price: null };
       const values = [admin.session, randomUUID(), { ...newCustomer, ...list }, hash("link")];
       expect(await refused(query, "customer_create($1, $2, $3, $4)", values)).toBe("no_list_price");
-      expect(await create(query, admin, { pc_price: 1 }, undefined, "zero")).toMatchObject({ below_lowest: false });
+      expect(await create(query, admin, { device_price: 1 }, undefined, "zero")).toMatchObject({ below_lowest: false });
 
       const prices = {
-        pc_list_price: 600,
+        device_list_price: 600,
         work_list_price: 120,
-        pc_lowest_price: 400,
+        device_lowest_price: 400,
         work_lowest_price: 80,
         yearly_discount_percent: 10,
         support_name: "DayDesk support",
@@ -639,14 +639,14 @@ describe("creating a customer", () => {
       expect(listed.below_lowest).toBe(false);
       expect(
         await query(
-          "select pc_price::int, work_price::int, discount_percent::int from public.subscriptions where entity_id = $1",
+          "select device_price::int, work_price::int, discount_percent::int from public.subscriptions where entity_id = $1",
           [listed.id],
         ),
-      ).toEqual([{ pc_price: 600, work_price: 120, discount_percent: 10 }]);
+      ).toEqual([{ device_price: 600, work_price: 120, discount_percent: 10 }]);
       const cheap = await create(
         query,
         admin,
-        { pc_price: 399.5, name: "Cheap", email: "a@cheap.example" },
+        { device_price: 399.5, name: "Cheap", email: "a@cheap.example" },
         undefined,
         "2",
       );
@@ -656,10 +656,10 @@ describe("creating a customer", () => {
 
   it.each([
     ["name", { name: " " }],
-    ["pc_seats", { pc_seats: 0 }],
-    ["pc_seats", { plan: "work", pc_seats: 3 }],
-    ["work_seats", { plan: "work", pc_seats: 0, work_seats: 0 }],
-    ["pc_price", { pc_price: -1 }],
+    ["device_seats", { device_seats: 0 }],
+    ["device_seats", { plan: "work", device_seats: 3 }],
+    ["work_seats", { plan: "work", device_seats: 0, work_seats: 0 }],
+    ["device_price", { device_price: -1 }],
     ["months", { months: 0 }],
     ["email", { email: "nobody" }],
     ["phone", { phone: "98765" }],
@@ -692,7 +692,7 @@ describe("creating a customer", () => {
 describe("subscriptions and payments", () => {
   const subscribe = (query: Query, a: Customer, from: string, to: string) =>
     query(
-      `insert into public.subscriptions (entity_id, plan, pc_seats, work_seats, pc_price, work_price, price, currency, term_start, term_end)
+      `insert into public.subscriptions (entity_id, plan, device_seats, work_seats, device_price, work_price, price, currency, term_start, term_end)
        values ($1, 'both', 10, 5, 500, 100, 'custom', 'INR', $2, $3)`,
       [a.id, from, to],
     );
@@ -704,19 +704,27 @@ describe("subscriptions and payments", () => {
 
   it("changes the seats and price of the current term, and keeps what they were in both activity logs", async () => {
     await withBoth(async (query, admin, a) => {
-      const plan = { plan: "monitoring", pc_seats: 12, work_seats: 0, price: "custom", pc_price: 480, work_price: 0 };
+      const plan = {
+        plan: "monitoring",
+        device_seats: 12,
+        work_seats: 0,
+        price: "custom",
+        device_price: 480,
+        work_price: 0,
+      };
       await ask(query, "customer_update_plan($1, $2, $3, $4)", [admin.session, randomUUID(), a.id, plan]);
       expect(
-        await query("select plan, pc_seats, work_seats, pc_price::int from public.subscriptions where entity_id = $1", [
-          a.id,
-        ]),
-      ).toEqual([{ plan: "monitoring", pc_seats: 12, work_seats: 0, pc_price: 480 }]);
+        await query(
+          "select plan, device_seats, work_seats, device_price::int from public.subscriptions where entity_id = $1",
+          [a.id],
+        ),
+      ).toEqual([{ plan: "monitoring", device_seats: 12, work_seats: 0, device_price: 480 }]);
       for (const table of ["platform_audit", "audit_log"]) {
         const [row] = await query<{ before_after: { before: Row; after: Row } }>(
           `select before_after from public.${table} where entity_id = $1 and action = 'Plan changed'`,
           [a.id],
         );
-        expect(row!.before_after.after).toMatchObject({ plan: "monitoring", pc_seats: 12 });
+        expect(row!.before_after.after).toMatchObject({ plan: "monitoring", device_seats: 12 });
       }
     });
   });
@@ -729,19 +737,19 @@ describe("subscriptions and payments", () => {
       for (let i = 0; i < 2; i++) await ask(query, "customer_renew($1, $2, $3, $4)", [admin.session, request, a.id, 1]);
       expect(
         await query(
-          "select term_start::text, term_end::text, pc_seats from public.subscriptions where entity_id = $1 order by 1",
+          "select term_start::text, term_end::text, device_seats from public.subscriptions where entity_id = $1 order by 1",
           [a.id],
         ),
       ).toEqual([
-        { term_start: "2026-02-01", term_end: "2027-01-31", pc_seats: 10 },
-        { term_start: "2027-02-01", term_end: "2027-02-28", pc_seats: 10 },
+        { term_start: "2026-02-01", term_end: "2027-01-31", device_seats: 10 },
+        { term_start: "2027-02-01", term_end: "2027-02-28", device_seats: 10 },
       ]);
     });
   });
 
   const terms = (query: Query, a: Customer) =>
     query(
-      `select term_start::text, term_end::text, pc_seats, pc_price::int, discount_percent::int
+      `select term_start::text, term_end::text, device_seats, device_price::int, discount_percent::int
        from public.subscriptions where entity_id = $1 order by 1`,
       [a.id],
     );
@@ -751,16 +759,16 @@ describe("subscriptions and payments", () => {
     ask(query, "prices_save($1, $2)", [
       admin.session,
       {
-        pc_list_price: 600,
+        device_list_price: 600,
         work_list_price: 120,
-        pc_lowest_price: 400,
+        device_lowest_price: 400,
         work_lowest_price: 80,
         yearly_discount_percent: 10,
         support_name: "DayDesk support",
         support_email: "support@daydesk.in",
       },
     ]);
-  const listed = { plan: "both", pc_seats: 50, work_seats: 5, price: "list" };
+  const listed = { plan: "both", device_seats: 50, work_seats: 5, price: "list" };
 
   it("a changed plan also counts for a term that was renewed early", async () => {
     await withBoth(async (query, admin, a) => {
@@ -770,8 +778,8 @@ describe("subscriptions and payments", () => {
       await renew(query, admin, a, 1);
       await ask(query, "customer_update_plan($1, $2, $3, $4)", [admin.session, randomUUID(), a.id, listed]);
       expect(await terms(query, a)).toEqual([
-        { term_start: "2026-12-01", term_end: "2027-11-30", pc_seats: 50, pc_price: 600, discount_percent: 10 },
-        { term_start: "2027-12-01", term_end: "2027-12-31", pc_seats: 50, pc_price: 600, discount_percent: 0 },
+        { term_start: "2026-12-01", term_end: "2027-11-30", device_seats: 50, device_price: 600, discount_percent: 10 },
+        { term_start: "2027-12-01", term_end: "2027-12-31", device_seats: 50, device_price: 600, discount_percent: 0 },
       ]);
       expect(
         await query("select from public.audit_log where entity_id = $1 and action = 'Plan changed'", [a.id]),
@@ -927,10 +935,10 @@ describe("the console's pages", () => {
     await withBoth(async (query, admin, a) => {
       await query("delete from public.usage_events where entity_id = $1", [a.id]);
       await query(
-        "update public.pcs set last_seen_at = now() - interval '25 hours', program_version = '0.0.9' where id = $1",
-        [a.pcs.stores],
+        "update public.devices set last_seen_at = now() - interval '25 hours', program_version = '0.0.9' where id = $1",
+        [a.devices.stores],
       );
-      await query("update public.pcs set last_seen_at = now() where id = $1", [a.pcs.employee]);
+      await query("update public.devices set last_seen_at = now() where id = $1", [a.devices.employee]);
       await query(
         `insert into public.usage_events (entity_id, day, storage_bytes, live_view_minutes)
          select $1::uuid, first_day - 1, 4000, 1000 from (select date_trunc('month', app.today())::date as first_day) this
@@ -941,20 +949,20 @@ describe("the console's pages", () => {
       expect(usage.rows).toHaveLength(1);
       expect(usage.rows[0]).toEqual({
         name: "Customer A",
-        pcs_used: 2,
-        pc_seats: 10,
+        devices_used: 2,
+        device_seats: 10,
         work_used: 7,
         work_seats: 20,
-        pcs_reporting: 1,
+        devices_reporting: 1,
         storage_bytes: 5000,
         // This month only.
         live_view_minutes: 45,
         versions: [
-          { version: "0.0.9", pcs: 1 },
-          { version: "0.1.0", pcs: 1 },
+          { version: "0.0.9", devices: 1 },
+          { version: "0.1.0", devices: 1 },
         ],
       });
-      expect(usage.totals).toMatchObject({ customers: 1, work_used: 7, pcs_reporting: 1 });
+      expect(usage.totals).toMatchObject({ customers: 1, work_used: 7, devices_reporting: 1 });
       expect(JSON.stringify(usage)).not.toContain("Demo Exports");
     });
   });

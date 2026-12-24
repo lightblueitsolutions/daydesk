@@ -1,7 +1,7 @@
 import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 import { storeOrigin } from "./src/lib/file-store/address";
-import { recordPages } from "./src/modules/sign-in/addresses";
+import { recordPages, redirects } from "./src/modules/sign-in/addresses";
 
 const origin = (address: string | undefined) => (address ? new URL(address).origin : undefined);
 const database = origin(process.env.NEXT_PUBLIC_SUPABASE_URL);
@@ -53,6 +53,7 @@ const nextConfig: NextConfig = {
     REPOSITORY: [process.env.VERCEL_GIT_REPO_OWNER, process.env.VERCEL_GIT_REPO_SLUG].filter(Boolean).join("/"),
     NEXT_PUBLIC_APP_ENVIRONMENT: process.env.VERCEL_ENV ?? "local",
   },
+  redirects: async () => redirects,
   rewrites: async () =>
     Object.entries(recordPages).map(([address, folder]) => ({
       source: `${address}:key`,

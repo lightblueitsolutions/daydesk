@@ -98,7 +98,7 @@ export const peopleColumns = ({ location, area }: Words, isToday: boolean): AnyC
     { head: "Mode", cell: (row) => text(modeWords[row.mode] + (row.own_mode ? " · own" : "")) },
     { head: location.One, cell: (row) => text(row.location) },
     { head: area.One, cell: (row) => text(row.area) },
-    { head: "PCs", number: true, cell: ({ pcs }) => count(pcs) },
+    { head: "Devices", number: true, cell: ({ devices }) => count(devices) },
     {
       head: "Worked",
       number: true,

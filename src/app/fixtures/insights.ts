@@ -37,7 +37,7 @@ const flag = (
   day: number,
   clock: string,
   who: string,
-  pc: string | null,
+  device: string | null,
   more: Partial<Flag>,
 ): Flag => ({
   id: `${kind}-${who}`,
@@ -47,7 +47,7 @@ const flag = (
   at: `2026-12-${day}T${clock}:00+05:30`,
   who,
   number: scores.find(([, name]) => name === who)![0],
-  pc,
+  device,
   app: null,
   zone: "Asia/Kolkata",
   detail: {},
@@ -57,7 +57,7 @@ const flag = (
 export const demoInsights: Insights = {
   totals: { other_user: 1, steady_input: 1, other: 3 },
   flags: [
-    flag("other_user", 21, "21:01", "Nikhil Das", "PC-009", {
+    flag("other_user", 21, "21:01", "Nikhil Das", "DEV-009", {
       detail: {
         typing: 71,
         usual_typing: 34,
@@ -67,7 +67,7 @@ export const demoInsights: Insights = {
         usual_to: "18:30",
       },
     }),
-    flag("steady_input", 21, "14:05", "Biju George", "PC-022", {
+    flag("steady_input", 21, "14:05", "Biju George", "DEV-022", {
       app: "Notepad",
       detail: { gap: 30, minutes: 130, input: "moves", app: "Notepad" },
     }),
@@ -93,7 +93,7 @@ export const crowdedInsights: Insights = {
   totals: { other_user: 1, steady_input: 2, other: 63 },
   flags: [
     ...demoInsights.flags,
-    flag("steady_input", 20, "10:00", "Priya Deshpande", "PC-006", {
+    flag("steady_input", 20, "10:00", "Priya Deshpande", "DEV-006", {
       app: "Dwell Clicker for people who can't hold a mouse, Professional Edition",
       detail: {
         gap: 2.5,

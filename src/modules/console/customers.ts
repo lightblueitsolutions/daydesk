@@ -113,19 +113,19 @@ const dateProblem = "Enter a date.";
 const planProblems = {
   plan: "Choose a plan.",
   price: "Choose a price.",
-  pc_seats: seatProblem,
+  device_seats: seatProblem,
   work_seats: seatProblem,
-  pc_price: priceProblem,
+  device_price: priceProblem,
   work_price: priceProblem,
 };
 const noListPrice = "There is no list price yet. Set it on the Prices page, or choose a custom price.";
 
 type Term = {
   plan: Plan;
-  pc_seats: number;
+  device_seats: number;
   work_seats: number;
   price: "list" | "custom";
-  pc_price: number;
+  device_price: number;
   work_price: number;
   discount_percent: number;
   currency: string;
@@ -136,7 +136,13 @@ type Term = {
 const planBoxes = (answers: Answers, now?: Term) => [
   box({ name: "plan", label: "Plan", options: listed(planNames), value: now?.plan ?? "both" }, answers),
   box(
-    { name: "pc_seats", label: "PC seats", digits: true, value: now?.pc_seats, hint: "0 when the plan is Work." },
+    {
+      name: "device_seats",
+      label: "Device seats",
+      digits: true,
+      value: now?.device_seats,
+      hint: "0 when the plan is Work.",
+    },
     answers,
   ),
   box(
@@ -163,10 +169,10 @@ const planBoxes = (answers: Answers, now?: Term) => [
   ),
   box(
     {
-      name: "pc_price",
-      label: "Price for one PC a month",
+      name: "device_price",
+      label: "Price for one device a month",
       digits: true,
-      value: now?.pc_price,
+      value: now?.device_price,
       hint: "For a custom price only.",
       optional: true,
     },
@@ -216,7 +222,7 @@ export const newCustomerPage = (visit: SignedIn, answers: Answers = {}) =>
         ),
         html`<h2>Written confirmation</h2>
           <p>
-            The customer has confirmed in writing that it may monitor its own PCs for work, and that it tells its
+            The customer has confirmed in writing that it may monitor its own devices for work, and that it tells its
             people.
           </p>`,
         box({ name: "basis_confirmed_on", label: "Confirmed on", type: "date" }, answers),
@@ -419,10 +425,10 @@ export async function customerPage(visit: SignedIn, answers: Answers = {}) {
   });
 }
 
-/** Such as "12 PC seats at ₹450.00, 5 Work seats at ₹90.00". */
+/** Such as "12 device seats at ₹450.00, 5 Work seats at ₹90.00". */
 const seats = (term: Term) =>
   [
-    term.pc_seats > 0 && `${count(term.pc_seats, "PC seat")} at ${money(term.pc_price, term.currency)}`,
+    term.device_seats > 0 && `${count(term.device_seats, "device seat")} at ${money(term.device_price, term.currency)}`,
     term.work_seats > 0 && `${count(term.work_seats, "Work seat")} at ${money(term.work_price, term.currency)}`,
   ]
     .filter(Boolean)

@@ -1,13 +1,13 @@
 /**
  * A working call of each checked function that takes the ID or the number of a record, or an answer that can hold one.
- * `{tasks}` is the ID of a task of one company, `{tasks:code}` its number, `{new}` a fresh ID, `{key}` a PC's own key.
+ * `{tasks}` is the ID of a task of one company, `{tasks:code}` its number, `{new}` a fresh ID, `{key}` a device's own key.
  * tests/db/attack.test.ts first makes each call with what is the caller's own, which has to work, and then again and
  * again with what is another company's. A new function that takes a record needs a call here, or the test fails.
  */
 export type Attack = {
   call: string;
   /** Who makes the call when it has to work. A Super Admin, unless it is about the caller's own things. */
-  by?: "employee" | "lead" | "pc" | "assistant";
+  by?: "employee" | "lead" | "device" | "assistant";
   /** What has to be so in both companies before it works. $1 is the company. */
   first?: string[];
   /**
@@ -94,9 +94,9 @@ export const attacks: Attack[] = [
   ...scopes.map((scope) => ({ call: `rule_preview('web', '{"what": "youtube.com", "minutes": 2}', '${scope}')` })),
   ...scopes.map((scope) => ({ call: `scope_preview('${scope}', false)` })),
 
-  // What is captured on the PCs
+  // What is captured on the devices
   { call: "capture_save('person', '{users}', 10, false, false, true)" },
-  { call: "capture_save('pc', '{pcs}', 10, false, false, true)" },
+  { call: "capture_save('device', '{devices}', 10, false, false, true)" },
   { call: "capture_save('role', '{roles}', 10, false, false, true)" },
   { call: "capture_save('location', '{locations}', 10, false, false, true)" },
   {
@@ -120,15 +120,15 @@ export const attacks: Attack[] = [
     call: "media_export('{new}', '{users:user_number}', (now() at time zone 'Asia/Kolkata' - interval '9 days')::date, null, false, 'zip')",
   },
   {
-    call: "media_export('{new}', '{pcs:number}', (now() at time zone 'Asia/Kolkata' - interval '9 days')::date, null, false, 'zip')",
+    call: "media_export('{new}', '{devices:number}', (now() at time zone 'Asia/Kolkata' - interval '9 days')::date, null, false, 'zip')",
     says: "nothing",
   },
   { call: "recording_open('{recordings}')" },
   { call: "recording_export('{recordings}')" },
-  { call: "record_start('{pcs}', 1, 60)" },
+  { call: "record_start('{devices}', 1, 60)" },
   { call: "record_stop('{recordings}')" },
-  { call: "live_start('{{pcs}}', false)" },
-  { call: "live_start('{{pcs}}', true)" },
+  { call: "live_start('{{devices}}', false)" },
+  { call: "live_start('{{devices}}', true)" },
   { call: "live_wall('{locations}', 1)" },
   { call: "live_wall('{areas}', 1)" },
   { call: "live_offer('{live_view_sessions}', 'v=0 made up')" },
@@ -144,26 +144,26 @@ export const attacks: Attack[] = [
   { call: "place_page('{locations}', null, 1)" },
   { call: "place_page(null, '{areas}', 1)" },
 
-  // PCs
-  { call: "pc_page('{pcs:number}', now())" },
-  { call: "pc_logs('{pcs:number}')" },
-  { call: "pc_history('{pcs:number}')" },
-  { call: "network_log(1, 'all', null, null, '{pcs:number}')" },
-  { call: "pc_assign('{pcs}', 'personal', 'company', '{users}', null, null)" },
-  { call: "pc_assign('{pcs}', 'shared', 'company', null, '{areas}', null)" },
+  // Devices
+  { call: "device_page('{devices:number}', now())" },
+  { call: "device_logs('{devices:number}')" },
+  { call: "device_history('{devices:number}')" },
+  { call: "network_log(1, 'all', null, null, '{devices:number}')" },
+  { call: "device_assign('{devices}', 'personal', 'company', '{users}', null, null)" },
+  { call: "device_assign('{devices}', 'shared', 'company', null, '{areas}', null)" },
   {
-    call: "pc_assign('{pcs}', 'personal', 'employee', '{users}', null, array[(select name from public.pc_accounts where id = '{pc_accounts}')])",
+    call: "device_assign('{devices}', 'personal', 'employee', '{users}', null, array[(select name from public.device_accounts where id = '{device_accounts}')])",
   },
   {
-    call: "pc_account_match('{pc_accounts}', '{users}')",
+    call: "device_account_match('{device_accounts}', '{users}')",
     first: [
-      "update public.pcs set pc_use = 'multi_user', person_id = null where entity_id = $1 and pc_use = 'personal'",
+      "update public.devices set device_use = 'multi_user', person_id = null where entity_id = $1 and device_use = 'personal'",
     ],
   },
-  { call: "pc_key_cancel('{pcs}')" },
+  { call: "device_key_cancel('{devices}')" },
   {
-    call: "pc_is_same('{pcs}', false)",
-    first: ["update public.pcs p set maybe_machine_id = (app.new_machine(p.entity_id)).id where p.entity_id = $1"],
+    call: "device_is_same('{devices}', false)",
+    first: ["update public.devices p set maybe_machine_id = (app.new_machine(p.entity_id)).id where p.entity_id = $1"],
   },
   { call: "uninstall_approve('{uninstall_requests}', 'a code')", first: waiting },
   { call: "uninstall_new_code('{uninstall_requests}', repeat('a', 64))", first: waiting },
@@ -372,42 +372,42 @@ export const attacks: Attack[] = [
   })),
   { call: "rate_delete('{rates}')" },
 
-  // What a PC sends with its own key
+  // What a device sends with its own key
   {
-    by: "pc",
+    by: "device",
     call: "device_upload_link('{key}', '{new}', 'screenshot', now() - interval '1 minute', '{key:account}', 1, 1000, 100, false, 'schedule', null)",
   },
   {
-    by: "pc",
+    by: "device",
     call: "device_clip_link('{key}', '{asked_recordings}', now() - interval '1 minute', '{key:account}', 60, 1, 1000)",
   },
   {
-    by: "pc",
+    by: "device",
     call: "device_page_link('{key}', '{new}', '{print_jobs:sent_id}', 1, 1000)",
     first: ["delete from public.print_pages where entity_id = $1"],
   },
-  { by: "pc", call: "device_media_done('{key}', '{uploads}', 'Words')" },
-  { by: "pc", call: "device_live_answer('{key}', '{live_view_sessions}', '{key:account}', 1, 'v=0 made up')" },
+  { by: "device", call: "device_media_done('{key}', '{uploads}', 'Words')" },
+  { by: "device", call: "device_live_answer('{key}', '{live_view_sessions}', '{key:account}', 1, 'v=0 made up')" },
   {
-    by: "pc",
+    by: "device",
     call: "device_live_pictures('{key}', '{live_view_sessions}', '{key:account}', '[]', '[{\"screen\": 1, \"bytes\": 1000}]')",
   },
-  { by: "pc", call: "device_uninstall_request('{key}', '{new}', '{managers:user_number}')" },
-  { by: "pc", call: "device_uninstall_code('{key}', '{uninstall_requests}', 'a code')", first: waiting },
+  { by: "device", call: "device_uninstall_request('{key}', '{new}', '{managers:user_number}')" },
+  { by: "device", call: "device_uninstall_code('{key}', '{uninstall_requests}', 'a code')", first: waiting },
   {
-    by: "pc",
+    by: "device",
     call: "device_uninstall_done('{key}', '{uninstall_requests}')",
     first: [
       "update public.uninstall_requests set state = 'approved', reason = null, approved_at = now(), approver_id = (select user_id from public.backup_codes where entity_id = $1) where entity_id = $1",
     ],
   },
   {
-    by: "pc",
+    by: "device",
     call: 'device_check_in(\'{key}\', null, \'0.2.0\', now(), \'{"fingerprint": "{key:account}", "name": "employee"}\')',
   },
-  { by: "pc", call: "device_upload_batch('{key}', '{new}', '[]')" },
+  { by: "device", call: "device_upload_batch('{key}', '{new}', '[]')" },
   {
-    by: "pc",
+    by: "device",
     call: "device_update_link('{key}', '9.9.9')",
     first: [
       `with v as (insert into public.program_versions (version, file_hash)
@@ -424,7 +424,7 @@ export const namesNoRecord = [
   "alert_rule_save", // the kind of an alert, roles and limits
   "break_save",
   "defaults_save",
-  "device_enrol", // an ID that the PC made up for this one request
+  "device_enrol", // an ID that the device made up for this one request
   "session_start",
   "template_message_save", // the name of an event and its words
   "terms_save",
@@ -439,13 +439,13 @@ export const onlyWords = [
   "checklist_tick",
   "checks_page",
   "company_update",
-  "devices_log",
+  "peripherals_log",
   "exchange_rate_save",
   "kept_for",
   "log_switch_save",
   "my_work",
   "notification_save",
-  "pcs_page",
+  "devices_page",
   "people_day",
   "push_allow",
   "push_here",

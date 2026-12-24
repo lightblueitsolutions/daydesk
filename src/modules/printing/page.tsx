@@ -9,7 +9,7 @@ import { Pager } from "@/ui/pager";
 import { EmptyState } from "@/ui/states";
 import { Table } from "@/ui/table";
 import { Pages } from "./pages";
-import { imageWords, mostPrints, pcWords, printsOnAPage, printsPage, type Print, type Prints } from "./prints";
+import { imageWords, mostPrints, deviceWords, printsOnAPage, printsPage, type Print, type Prints } from "./prints";
 
 export const PrintJobsHead = () => (
   <PageHead
@@ -36,8 +36,8 @@ export function PrintJobs({ found, more, rows, page, today }: Prints & { page: n
           columns={[
             { head: "When", cell: (job) => <span className="mono">{whenWords(job, today)}</span> },
             {
-              head: "Person / PC",
-              cell: (job) => job.person ?? <span className="subtle">{pcWords(job)}</span>,
+              head: "Person / device",
+              cell: (job) => job.person ?? <span className="subtle">{deviceWords(job)}</span>,
             },
             { head: "Document", cell: ({ document }) => document ?? "—" },
             { head: "Printer", cell: ({ printer }) => <span className="mono">{printer}</span> },

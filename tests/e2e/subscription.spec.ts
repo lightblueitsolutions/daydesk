@@ -7,17 +7,17 @@ const toast = (page: Page) => page.locator(".toast.on");
 const banners = (page: Page) => page.getByRole("region", { name: "Message from DayDesk" }).filter({ visible: true });
 const main = (page: Page) => page.locator("main").filter({ visible: true });
 
-/** A customer that pays for 2 PCs and 5 Work logins, with 3 PCs, so one of them waits for a seat. */
+/** A customer that pays for 2 devices and 5 Work logins, with 3 devices, so one of them waits for a seat. */
 async function customerWithSeats() {
   const customer = await newCustomer();
   const owner = await customer.add("super_admin", { firstName: "Omana" });
   await sql(
-    `insert into public.subscriptions (entity_id, plan, pc_seats, work_seats, price, pc_price, work_price, currency,
+    `insert into public.subscriptions (entity_id, plan, device_seats, work_seats, price, device_price, work_price, currency,
        term_start, term_end) values ($1, 'both', 2, 5, 'custom', 450, 90, 'INR', '2026-12-01', '2027-11-30')`,
     [customer.id],
   );
   await sql(
-    `insert into public.pcs (entity_id, sequence, windows_name, windows_version, program_version, seat_state, pc_use,
+    `insert into public.devices (entity_id, sequence, windows_name, windows_version, program_version, seat_state, device_use,
        ownership, location_id, area_id)
      select $1, n, 'PC-NAME-' || n, '10.0', '0.1.0', case when n < 3 then 'ok' else 'waiting' end, 'shared', 'company',
        location_id, id from generate_series(1, 3) n, public.areas where entity_id = $1`,
@@ -41,36 +41,36 @@ test("the Super Admin sees what is paid for and asks for more seats", async ({ p
   await expect(page).toHaveTitle(/^Subscription/);
   const figure = (name: string) => page.locator(".kpi").filter({ hasText: name });
   await expect(figure("Plan")).toContainText(/Both\s*Monitoring \+ Work/);
-  await expect(figure("PC seats")).toContainText(/2\/2\s*₹450 per PC · ₹900 a month/);
+  await expect(figure("Device seats")).toContainText(/2\/2\s*₹450 per device · ₹900 a month/);
   await expect(figure("Work seats")).toContainText(/1\/5\s*₹90 per user · ₹450 a month/);
   await expect(figure("Monthly total")).toContainText(/₹1,350\s*excluding GST/);
-  await expect(page.getByText("1 PC is waiting for a seat.")).toBeVisible();
+  await expect(page.getByText("1 device is waiting for a seat.")).toBeVisible();
   await expectEasyToUse(page, "Subscription");
 
   await page.getByRole("button", { name: "Request seats" }).click();
   const dialog = page.getByRole("dialog", { name: "Request seats" });
-  const pcs = dialog.getByLabel("Extra PC seats (₹450 / month each)");
+  const devices = dialog.getByLabel("Extra device seats (₹450 / month each)");
   const work = dialog.getByLabel("Extra Work seats (₹90 / month each)");
-  await expect(pcs).toHaveValue("1");
+  await expect(devices).toHaveValue("1");
   await expect(work).toHaveValue("0");
-  await pcs.fill("0");
+  await devices.fill("0");
   const send = dialog.getByRole("button", { name: "Send request" });
   await send.click();
   await expect(dialog.getByText("Ask for at least one seat.")).toBeVisible();
-  await pcs.fill("2.5");
+  await devices.fill("2.5");
   await send.click();
   await expect(dialog.getByText("Enter a whole number from 0 to 10,000.")).toBeVisible();
-  await pcs.fill("3");
+  await devices.fill("3");
   await work.fill("2");
   await send.click();
-  await expect(toast(page)).toHaveText("Request sent · 3 PC and 2 Work seats");
+  await expect(toast(page)).toHaveText("Request sent · 3 device and 2 Work seats");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("row").filter({ hasText: "SR-01" })).toContainText(
     /Omana Test\s*3\s*2\s*Waiting for DayDesk/,
   );
   expect(
-    await sql("select pc_seats, work_seats, state from public.seat_requests where entity_id = $1", [customer.id]),
-  ).toEqual([{ pc_seats: 3, work_seats: 2, state: "waiting" }]);
+    await sql("select device_seats, work_seats, state from public.seat_requests where entity_id = $1", [customer.id]),
+  ).toEqual([{ device_seats: 3, work_seats: 2, state: "waiting" }]);
 
   await sql("update public.seat_requests set state = 'declined', decided_at = now() where entity_id = $1", [
     customer.id,
@@ -82,7 +82,7 @@ test("the Super Admin sees what is paid for and asks for more seats", async ({ p
 test("no more than 5 requests can wait at once, and the pop-up says so", async ({ page }) => {
   const customer = await customerWithSeats();
   await sql(
-    `insert into public.seat_requests (id, entity_id, sequence, requested_by, pc_seats, work_seats)
+    `insert into public.seat_requests (id, entity_id, sequence, requested_by, device_seats, work_seats)
      select gen_random_uuid(), $1, n, $2, 1, 0 from generate_series(1, 5) n`,
     [customer.id, customer.owner.id],
   );
@@ -94,7 +94,7 @@ test("no more than 5 requests can wait at once, and the pop-up says so", async (
   );
 });
 
-test("a plan without Work asks only for PC seats, and a company without a plan sees an empty page", async ({
+test("a plan without Work asks only for device seats, and a company without a plan sees an empty page", async ({
   page,
 }) => {
   const customer = await customerWithSeats();
@@ -105,34 +105,34 @@ test("a plan without Work asks only for PC seats, and a company without a plan s
   const dialog = page.getByRole("dialog", { name: "Request seats" });
   await expect(dialog.getByRole("textbox")).toHaveCount(1);
   await dialog.getByRole("button", { name: "Send request" }).click();
-  await expect(toast(page)).toHaveText("Request sent · 1 PC seat");
+  await expect(toast(page)).toHaveText("Request sent · 1 device seat");
   await sql("update public.subscriptions set status = 'cancelled' where entity_id = $1", [customer.id]);
   await page.reload();
   await expect(main(page).getByText("Nothing here yet.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Request seats" })).toHaveCount(0);
 });
 
-test("All PCs says how many seats are used, and only the Super Admin can ask for more", async ({ page }) => {
+test("All Devices says how many seats are used, and only the Super Admin can ask for more", async ({ page }) => {
   const customer = await customerWithSeats();
-  await customer.openAs(page, customer.owner, "/mon-pcs");
+  await customer.openAs(page, customer.owner, "/mon-all-devices");
   await expect(
     page.getByText(
-      "2 of 2 PC seats used · ₹450 per PC whatever its type, including a Multi-user PC used by several people",
+      "2 of 2 device seats used · ₹450 per device however it is used, including a multi-user device used by several people",
     ),
   ).toBeVisible();
   await expect(main(page).getByRole("button", { name: "Request seats" })).toBeVisible();
   await page.getByRole("button", { name: "Request more seats" }).click();
   await page.getByRole("button", { name: "Send request" }).click();
-  await expect(toast(page)).toHaveText("Request sent · 1 PC and 0 Work seats");
-  await page.goto("/pc-PC-003");
+  await expect(toast(page)).toHaveText("Request sent · 1 device and 0 Work seats");
+  await page.goto("/device-DEV-003");
   await expect(page.getByRole("button", { name: "Request more seats" })).toBeVisible();
 
   await page.context().clearCookies();
-  await customer.openAs(page, await customer.add("admin"), "/mon-pcs");
+  await customer.openAs(page, await customer.add("admin"), "/mon-all-devices");
   await expect(page.getByText("Ask your Super Admin to request more seats.")).toBeVisible();
   await expect(main(page)).not.toContainText("₹");
   await expect(page.getByRole("button", { name: /Request/ })).toHaveCount(0);
-  await page.goto("/pc-PC-003");
+  await page.goto("/device-DEV-003");
   await expect(page.getByText("Waiting for seat.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Request/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Subscription|Support Access/ })).toHaveCount(0);
@@ -193,7 +193,7 @@ test("a message from DayDesk stands on every page until it is closed, and a late
   );
   const late =
     "Your DayDesk invoice is 2 days overdue. Pay within 5 days to avoid a lock. Everything works until then.";
-  await customer.openAs(page, customer.owner, "/mon-pcs");
+  await customer.openAs(page, customer.owner, "/mon-all-devices");
   await expect(banners(page)).toHaveText([late, text]);
   await banners(page).filter({ hasText: text }).getByRole("button", { name: "Close banner" }).click();
   await expect(banners(page)).toHaveText([late]);

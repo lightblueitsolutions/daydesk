@@ -30,7 +30,7 @@ export default async function ExportAllPage({ searchParams }: { searchParams: Pr
     ...(work ? [["Work data/", `${words.task.Many}.xlsx`, "Timesheets.xlsx"]] : []),
     ["Records/", "Audit trail.xlsx"],
     ...(monitoring
-      ? [["Screenshots/", "2026-12-21/PC-008/…"], ["Recordings/", "REC-302.mp4"], ["Printed pages/"]]
+      ? [["Screenshots/", "2026-12-21/DEV-008/…"], ["Recordings/", "REC-302.mp4"], ["Printed pages/"]]
       : []),
   ];
   const name = partName(page.short_name, page.ready?.made_on ?? page.today, 1);

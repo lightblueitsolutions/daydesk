@@ -69,7 +69,7 @@ export function Player({ clip, today, onClose, children }: Props) {
     <Popup
       wide
       title={`Recording ${clip.number}`}
-      note={[clip.pc, whenWords(clip, today), lengthWords(length)].join(" · ")}
+      note={[clip.device, whenWords(clip, today), lengthWords(length)].join(" · ")}
       onClose={onClose}
     >
       <div className="bb">

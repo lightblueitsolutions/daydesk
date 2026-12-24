@@ -18,7 +18,7 @@ export const Axis = ({ labels }: { labels: string[] }) => (
   </div>
 );
 
-/** A day in pieces of 10 minutes. Each says its time, what it was and on which PC when the pointer rests on it. */
+/** A day in pieces of 10 minutes. Each says its time, what it was and on which device when the pointer rests on it. */
 export function DayBar(props: {
   slots: Slot[];
   begins: number;
@@ -34,7 +34,7 @@ export function DayBar(props: {
     const minute = (from + piece * 10) % 1440;
     const slot = slots.find((one) => one.minute === minute);
     const [look, words] = kinds[slot?.kind ?? "locked"];
-    return { minute, look, title: [`${clock(minute)} ${words}`, slot?.pc].filter(Boolean).join(" · ") };
+    return { minute, look, title: [`${clock(minute)} ${words}`, slot?.device].filter(Boolean).join(" · ") };
   });
   return (
     <div className={large ? "sbar lg" : "sbar"} role="img" aria-label={props.label}>
@@ -54,19 +54,24 @@ export function DayBar(props: {
   );
 }
 
-/** Which PC was used, for someone with more than one: the first is grey and the others are dark. */
-export function PcBar(props: { slots: Slot[]; begins: number; first: string; marks: DayMark[] }) {
+/** Which device was used, for someone with more than one: the first is grey and the others are dark. */
+export function DeviceBar(props: { slots: Slot[]; begins: number; first: string; marks: DayMark[] }) {
   const { slots, first } = props;
   const { from, to } = hoursShown(slots, props.marks, props.begins);
   const width = `${(1000 / (to - from)).toFixed(3)}%`;
   return (
-    <div className="sbar" role="img" aria-label="Which PC was used">
+    <div className="sbar" role="img" aria-label="Which device was used">
       {Array.from({ length: (to - from) / 10 }, (_, piece) => {
         const minute = (from + piece * 10) % 1440;
-        const pc = slots.find((one) => one.minute === minute)?.pc;
-        const look = !pc ? "gap" : pc === first ? "neu" : "alt";
+        const device = slots.find((one) => one.minute === minute)?.device;
+        const look = !device ? "gap" : device === first ? "neu" : "alt";
         return (
-          <span key={minute} className={look} style={{ width }} title={`${clock(minute)} ${pc ?? "Not captured"}`} />
+          <span
+            key={minute}
+            className={look}
+            style={{ width }}
+            title={`${clock(minute)} ${device ?? "Not captured"}`}
+          />
         );
       })}
     </div>

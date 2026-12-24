@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition, type ReactNode } from "react";
 import { clockIn, dateIn, dayLabel, known, productiveShare, type Figures as Day } from "@/modules/activity/day";
 import { DayBar, Legend } from "@/modules/activity/timeline";
-import { whenOf, momentWords } from "@/modules/pcs/pc";
+import { whenOf, momentWords } from "@/modules/devices/device";
 import { day as dateWords, count, duration, weekdayOf } from "@/lib/formats";
 import { DownloadButton } from "@/modules/reports/download";
 import { checksAddress } from "@/modules/work/checks";
@@ -81,7 +81,7 @@ export function SummaryPage({ summary, day, today, team, page, mayDownload, chil
         {summary.manages_no_team && (
           <div className="ban info">
             <Icon name="users" />
-            <span>You manage no {words.team.one}, so this shows the people and PCs in your viewing scope.</span>
+            <span>You manage no {words.team.one}, so this shows the people and devices in your viewing scope.</span>
           </div>
         )}
         {summary.teams.length > 0 && (
@@ -103,7 +103,7 @@ export function SummaryPage({ summary, day, today, team, page, mayDownload, chil
           <EmptyState text="No activity yesterday.">
             {silent > 0 && (
               <p className="small" style={{ margin: "0 0 12px" }}>
-                {`${count(silent, "person has", "people have")} a PC that sent nothing. It was off, or out of contact.`}
+                {`${count(silent, "person has", "people have")} a device that sent nothing. It was off, or out of contact.`}
               </p>
             )}
             <ButtonLink look="main" href={boardPage}>
@@ -196,7 +196,7 @@ export function SummaryPage({ summary, day, today, team, page, mayDownload, chil
               <div className="stack">
                 <Panel title="Late or missing" flush>
                   {summary.late_or_missing.map((one) => {
-                    // The line below the name says when it was the PC.
+                    // The line below the name says when it was the device.
                     const [kind, words] = statusWords[one.status === "late" ? "late" : "missing"]!;
                     return (
                       <Link key={one.number} className="li" href={personPage(one.number)}>
@@ -280,9 +280,9 @@ function reason(one: Summary["late_or_missing"][number], day: string) {
       one.shift_from && one.shift_to ? ` · shift ${at(one.shift_from)}–${at(one.shift_to)}` : ""
     }`;
   if (one.status !== "no_data") return "No activity recorded";
-  // Seen since then: the PC was off that day only.
-  if (!one.last_seen_at || dateIn(one.time_zone, new Date(one.last_seen_at)) > day) return "PC offline all day";
-  return `PC offline since ${momentWords(one.last_seen_at, whenOf(new Date().toISOString(), one.time_zone), true)}`;
+  // Seen since then: the device was off that day only.
+  if (!one.last_seen_at || dateIn(one.time_zone, new Date(one.last_seen_at)) > day) return "Device offline all day";
+  return `Device offline since ${momentWords(one.last_seen_at, whenOf(new Date().toISOString(), one.time_zone), true)}`;
 }
 
 function LegendButton() {

@@ -59,19 +59,19 @@ afterAll(async () => {
   await pool.end();
 });
 
-/** What the ordinary made-up company lacks: a PC that is on, a live view, a running timer, and things that may go. */
-async function getReady({ id, people, pcs, task }: Customer) {
+/** What the ordinary made-up company lacks: a device that is on, a live view, a running timer, and things that may go. */
+async function getReady({ id, people, devices, task }: Customer) {
   await query(
-    `update public.pcs set last_seen_at = now(), signed_in_account_id = (select a.id from public.pc_accounts a where a.pc_id = pcs.id)
+    `update public.devices set last_seen_at = now(), signed_in_account_id = (select a.id from public.device_accounts a where a.device_id = devices.id)
      where id = $1`,
-    [pcs.employee],
+    [devices.employee],
   );
   await query("update public.sessions set last_active_at = now() where entity_id = $1", [id]);
   await query(
-    `with live as (insert into public.live_view_sessions (entity_id, pc_id, person_id, location_id, area_id, viewer_id, kind)
-       select entity_id, id, person_id, location_id, area_id, $2, 'video' from public.pcs where id = $1 returning id)
+    `with live as (insert into public.live_view_sessions (entity_id, device_id, person_id, location_id, area_id, viewer_id, kind)
+       select entity_id, id, person_id, location_id, area_id, $2, 'video' from public.devices where id = $1 returning id)
      insert into app.live_links (session_id, is_video) select id, true from live`,
-    [pcs.employee, people.owner.id],
+    [devices.employee, people.owner.id],
   );
   await query(
     `with timer as (insert into public.timer_entries (entity_id, task_id, person_id, started_at, state)
@@ -81,18 +81,18 @@ async function getReady({ id, people, pcs, task }: Customer) {
   );
   // A clip that was asked for, and a picture on its way.
   await query(
-    `insert into public.recordings (entity_id, sequence, pc_id, person_id, location_id, area_id, screen_no, wanted_seconds, reason,
+    `insert into public.recordings (entity_id, sequence, device_id, person_id, location_id, area_id, screen_no, wanted_seconds, reason,
        by_user, asked_at, told_at, told_seconds)
      select entity_id, 902, id, person_id, location_id, area_id, 1, 60, 'live_view', $2, now() - interval '1 minute', now() - interval '1 minute', 60
-     from public.pcs where id = $1`,
-    [pcs.employee, people.owner.id],
+     from public.devices where id = $1`,
+    [devices.employee, people.owner.id],
   );
   await query(
-    `insert into app.uploads (pc_id, media_id, kind, file_path, thumb_path, row)
+    `insert into app.uploads (device_id, media_id, kind, file_path, thumb_path, row)
      select id, gen_random_uuid(), 'screenshot', 'a/' || id, 'b/' || id, jsonb_build_object('person_id', person_id, 'location_id', location_id,
        'area_id', area_id, 'taken_at', now(), 'screen_no', 1, 'bytes', 1000, 'reason', 'schedule', 'is_blurred', false)
-     from public.pcs where id = $1`,
-    [pcs.employee],
+     from public.devices where id = $1`,
+    [devices.employee],
   );
   await query("update public.users set title = 'Packer' where id = $1", [people.employee.id]);
   await query("insert into app.counters (entity_id, kind, last) values ($1, 'rule', 1)", [id]);
@@ -114,7 +114,7 @@ async function makeRecognisable(customer: string) {
   for (const change of [
     "public.projects set code = replace(code, 'P', 'P7') where entity_id = $1",
     "public.tasks set code = replace(code, 'P', 'P7') where entity_id = $1",
-    "public.pcs set sequence = sequence + 700 where entity_id = $1",
+    "public.devices set sequence = sequence + 700 where entity_id = $1",
     "public.rules set sequence = sequence + 700 where entity_id = $1",
   ])
     await query(`update ${change}`, [customer]);
@@ -128,7 +128,7 @@ async function makeRecognisable(customer: string) {
 
 /** One row of each table, chosen so that the ones named together belong together. */
 async function recordsOf(customer: Customer, orgId: string) {
-  const { people, pcs, projects, boards, areas, locations, teams, task, client } = customer;
+  const { people, devices, projects, boards, areas, locations, teams, task, client } = customer;
   const one = async (table: string, where = "true") => {
     const rows = await query(
       `select * from public.${table} t where t.entity_id = $1 and ${where} order by t.id limit 1`,
@@ -142,11 +142,11 @@ async function recordsOf(customer: Customer, orgId: string) {
   const records: Records = {
     key: { id: keyOf(orgId, "employee"), account: printOf("employee"), assistant: assistants.owner },
     logins: (await query("select * from public.user_logins where user_id = $1", [people.employee.id]))[0]!,
-    uploads: (await query("select media_id as id from app.uploads where pc_id = $1", [pcs.employee]))[0]!,
+    uploads: (await query("select media_id as id from app.uploads where device_id = $1", [devices.employee]))[0]!,
     asked_recordings: await one("recordings", "t.state = 'asked'"),
     users: await one("users", by(people.employee.id)),
     managers: await one("users", by(people.manager.id)),
-    pcs: await one("pcs", by(pcs.employee)),
+    devices: await one("devices", by(devices.employee)),
     alerts: await one("alerts", `t.person_id = '${people.employee.id}'`),
     projects: await one("projects", by(projects.desk)),
     boards: await one("boards", by(boards.desk)),
@@ -181,7 +181,7 @@ async function recordsOf(customer: Customer, orgId: string) {
     "custom_fields",
     "export_jobs",
     "import_jobs",
-    "pc_accounts",
+    "device_accounts",
     "print_jobs",
     "rates",
     "recurrences",
@@ -272,7 +272,7 @@ const named = (text: string) =>
   [...new Set([...text.matchAll(/\{(\w+)(?::\w+)?\}/g)].map((found) => found[1]!))].filter((name) => name in mine);
 
 type Said = { answer: string | null; error: string | null; touched: string[] | null };
-/** Makes calls as one person, or as a PC, which has no sign-in. */
+/** Makes calls as one person, or as a device, which has no sign-in. */
 async function tryAll(who: { signIn: string } | null, calls: string[]) {
   const claims = who
     ? { sub: who.signIn, session_id: who.signIn, amr: [{ method: "password" }], role: "authenticated" }
@@ -296,7 +296,7 @@ const inOneStep = async (attack: Attack, work: () => Promise<void>) => {
     await query("rollback to savepoint attack");
   }
 };
-const caller = ({ by }: Attack) => (by === "pc" || by === "assistant" ? null : own.people[by ?? "owner"]);
+const caller = ({ by }: Attack) => (by === "device" || by === "assistant" ? null : own.people[by ?? "owner"]);
 
 const uuids = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 /** What was said, without what the call itself had in it. */
@@ -380,7 +380,7 @@ describe("someone at one company, with the records of another", () => {
       // One stolen record at a time beside the caller's own, and then nothing but stolen ones.
       const sets = all.length > 1 ? [...all.map((name) => [name]), all] : [all];
       await inOneStep(attack, async () => {
-        for (const [role, person] of attack.by === "pc" ? ([["", null]] as const) : Object.entries(own.people)) {
+        for (const [role, person] of attack.by === "device" ? ([["", null]] as const) : Object.entries(own.people)) {
           const calls = sets.flatMap((stolen) =>
             [theirs, nobodys].map((from) =>
               fill(attack.call.replace("{key:assistant}", assistants[role]!), (name) =>
@@ -443,7 +443,7 @@ describe("someone at a company that has bought one module", () => {
   const callsOf = async () => {
     const known = new Set(attacks.map(nameOf));
     return [
-      ...attacks.filter(({ by }) => by !== "pc" && by !== "assistant"),
+      ...attacks.filter(({ by }) => by !== "device" && by !== "assistant"),
       ...(await everyFunction())
         .filter(({ name, visitors }) => !visitors && !known.has(name))
         .map(({ name, types }): Attack => ({ call: simpleCall(name, types) })),
@@ -451,7 +451,7 @@ describe("someone at a company that has bought one module", () => {
   };
   const onlyHas = (module: Module) =>
     query(
-      `update public.subscriptions set plan = $2, pc_seats = case $2 when 'work' then 0 else pc_seats end,
+      `update public.subscriptions set plan = $2, device_seats = case $2 when 'work' then 0 else device_seats end,
          work_seats = case $2 when 'monitoring' then 0 else work_seats end where entity_id = $1`,
       [own.id, module],
     );
@@ -460,7 +460,7 @@ describe("someone at a company that has bought one module", () => {
   const ofOther: Record<Module, [start: string, no: string][]> = {
     monitoring: [
       ["role_rights_save(", "not_held"],
-      ["seats_request(", "invalid: pc_seats"],
+      ["seats_request(", "invalid: device_seats"],
       ["report_make(", "forbidden"],
       ["report_downloaded('worked'", "forbidden"],
       ["report_run('worked'", "forbidden"],

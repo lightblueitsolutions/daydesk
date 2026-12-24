@@ -1,7 +1,7 @@
 import { deviceEntrance, text } from "@/modules/devices/entrance";
 import { fingerprint } from "@/modules/sign-in/server";
 
-/** The code that the approver told the person at the PC (docs/device-messages.md). */
+/** The code that the approver told the person at the device (docs/device-messages.md). */
 export const POST = deviceEntrance({
   runs: "device_uninstall_code",
   needsKey: true,

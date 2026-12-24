@@ -1,8 +1,8 @@
 import type { RelayServer } from "@/lib/relay";
 
-/** How long the browser looks for ways to the PC before it sends what it found. */
+/** How long the browser looks for ways to the device before it sends what it found. */
 const GATHER_FOR = 2500;
-/** How long the PC may take to answer. Without its wake-up call it hears of a view at its next check-in. */
+/** How long the device may take to answer. Without its wake-up call it hears of a view at its next check-in. */
 const ANSWER_WITHIN = 75_000;
 /** How long the video may take after that. */
 const CONNECT_WITHIN = 12_000;
@@ -42,7 +42,7 @@ export function openVideo(
     });
 
   return {
-    /** What the PC has to answer. With new servers it finds its way again. */
+    /** What the device has to answer. With new servers it finds its way again. */
     async offer(renewed?: RelayServer[]) {
       waitsFor = 0;
       if (renewed) connection.setConfiguration({ iceServers: renewed });
@@ -52,7 +52,7 @@ export function openVideo(
       await allFound;
       return connection.localDescription!.sdp;
     },
-    /** The number that the site gave the offer. The PC's answer carries it too. */
+    /** The number that the site gave the offer. The device's answer carries it too. */
     sent(number: number) {
       waitsFor = number;
       failAfter(ANSWER_WITHIN);

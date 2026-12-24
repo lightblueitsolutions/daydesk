@@ -11,7 +11,7 @@ const flag = (kind: Flag["kind"], detail: Flag["detail"], more: Partial<Flag> = 
   at: "2026-12-20T17:01:00Z",
   who: "Nikhil Das",
   number: "40128671",
-  pc: "PC-009",
+  device: "DEV-009",
   app: null,
   zone: "Asia/Kolkata",
   detail,
@@ -57,9 +57,9 @@ describe("a flag in words", () => {
     ],
   ])("%o", (one, words) => expect(flagText(one, "2026-12-22")).toBe(words));
 
-  it("names the PC, unless the flag is about a whole day", () => {
-    expect(flagTitle(flag("other_user", typing))).toBe("Nikhil Das · PC-009");
-    expect(flagTitle(flag("productivity", { points: 18 }, { pc: null }))).toBe("Nikhil Das");
+  it("names the device, unless the flag is about a whole day", () => {
+    expect(flagTitle(flag("other_user", typing))).toBe("Nikhil Das · DEV-009");
+    expect(flagTitle(flag("productivity", { points: 18 }, { device: null }))).toBe("Nikhil Das");
   });
 });
 

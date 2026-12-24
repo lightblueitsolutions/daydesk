@@ -176,7 +176,7 @@ describe("banners", () => {
         ]);
       for (const message of [
         "Monitoring is faster now",
-        "Your PCs are being watched",
+        "Your devices are being watched",
         "New: screenshots every minute",
         "Live view is better",
         "Screen recordings load faster",

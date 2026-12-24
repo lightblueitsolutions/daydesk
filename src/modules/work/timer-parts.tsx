@@ -97,9 +97,9 @@ function Bar({ now, timer }: { now: TimerNow; timer: Running }) {
     now.tells_idle &&
       state !== "private" &&
       (state === "idle"
-        ? "paused, because the PC is idle"
+        ? "paused, because the device is idle"
         : pauses
-          ? "pauses when the PC is idle"
+          ? "pauses when the device is idle"
           : "doesn't pause when idle"),
     `safety stop after ${now.safety_hours}h`,
   ];
@@ -191,7 +191,7 @@ export function StoppedNote() {
   );
 }
 
-/** Whether timers on a project or a task pause while the PC is idle. */
+/** Whether timers on a project or a task pause while the device is idle. */
 export function IdlePanel(props: {
   title: string;
   kind: "project" | "task";

@@ -5,7 +5,7 @@
 export type Names = "old" | "new";
 
 /** The names that this version of the site uses itself. */
-const own: Names = "old";
+const own: Names = "new";
 
 /** Where "device" means the computer, and not somebody's browser: new name, old name, values by their new names. */
 const calls: [string, string, string[]][] = [

@@ -68,7 +68,7 @@ export type Project = Named & {
   boards: Board[];
   /** Nothing for someone who may not read about idle time, like what the company chose. */
   idle_pause: IdleChoice | null;
-  /** Whether timers pause while the PC is idle when the project doesn't say. */
+  /** Whether timers pause while the device is idle when the project doesn't say. */
   company_pauses: boolean | null;
   /** The apps and websites that go with it. Nothing for someone who may not read what the check says. */
   expected: { names: string[]; may_edit: boolean } | null;
@@ -430,7 +430,7 @@ export function change({ field, was, now_is }: Change, { task }: Words, today: s
     due_on: ["due date", (value) => nearDay(value, today)],
     estimate_min: ["estimate", (value) => duration(Number(value))],
     recurring: ["repeats", repeatFromHistory],
-    idle_pause: ["timer when PC is idle", (value) => idleChoices[value as IdleChoice] ?? value],
+    idle_pause: ["timer when device is idle", (value) => idleChoices[value as IdleChoice] ?? value],
     is_billable: ["billable", (value) => (value === "true" ? "Yes" : "No")],
   };
   const [name, inWords] = read[field] ?? [field, (value: string) => value];

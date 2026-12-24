@@ -70,11 +70,11 @@ const log = (query: Query, a: Customer) =>
   );
 const assign = (query: Query, a: Customer, changes: Row = {}) =>
   addTask(query, a.people.lead, { assignee_id: a.people.employee.id, project_id: a.projects.desk, ...changes });
-const raise = (query: Query, a: Customer, type: string, person: Person | null, pc: string | null, more: Row = {}) =>
+const raise = (query: Query, a: Customer, type: string, person: Person | null, device: string | null, more: Row = {}) =>
   query(
-    `insert into public.alerts (entity_id, pc_id, person_id, type, fired_at, day, detail)
+    `insert into public.alerts (entity_id, device_id, person_id, type, fired_at, day, detail)
      values ($1, $2, $3, $4, coalesce($5::timestamptz, now()), $6, $7)`,
-    [a.id, pc, person?.id, type, more.at, more.day, more.detail],
+    [a.id, device, person?.id, type, more.at, more.day, more.detail],
   );
 const save = (event: string, wording: Row = {}, on: Row = {}) =>
   ["public.template_message_save($1, $2, $3)", [event, wording, on]] as [string, unknown[]];
@@ -132,8 +132,8 @@ describe("a message for a person", () => {
       ]);
       const raise = () =>
         query(
-          `insert into public.alerts (entity_id, pc_id, person_id, type, fired_at) values ($1, $2, $3, 'tamper', now())`,
-          [a.id, a.pcs.employee, a.people.employee.id],
+          `insert into public.alerts (entity_id, device_id, person_id, type, fired_at) values ($1, $2, $3, 'tamper', now())`,
+          [a.id, a.devices.employee, a.people.employee.id],
         );
       await query("delete from public.user_logins where user_id = $1", [a.people.admin.id]);
       await raise();
@@ -500,7 +500,7 @@ describe("the wording of a message", () => {
     await start(async (query, a) => {
       const tried = (event: string, words: Row) => refused(query, a.people.admin, ...save(event, words));
       const push = (title: string, body = "x") => ({ push: { title, body } });
-      expect(await tried("task.assigned", push("{{pc_name}}"))).toBe("unknown_placeholder: pc_name");
+      expect(await tried("task.assigned", push("{{device_name}}"))).toBe("unknown_placeholder: device_name");
       expect(await tried("task.assigned", push("ok", "{{ Nonsense! }}"))).toBe("unknown_placeholder: Nonsense!");
       expect(await tried("task.assigned", push(""))).toBe("invalid: push.title");
       expect(await tried("task.assigned", push("x", " "))).toBe("invalid: push.body");
@@ -523,7 +523,7 @@ describe("alerts", () => {
   it("go to the roles of their rule, at once when they are urgent", async () => {
     await start(async (query, a, b) => {
       await allow(query, a.people.admin);
-      await raise(query, a, "tamper", a.people.employee, a.pcs.employee);
+      await raise(query, a, "tamper", a.people.employee, a.devices.employee);
       for (const person of [a.people.owner, a.people.admin])
         expect(await bell(query, person)).toEqual(["alert_raised"]);
       expect(await channels(query, a.people.admin)).toEqual(["email", "push"]);
@@ -533,7 +533,7 @@ describe("alerts", () => {
       expect(await bell(query, a.people.employee)).toEqual(["my_alert"]);
       expect(await channels(query, a.people.employee)).toEqual([]);
       const [email] = await queue(query, a.people.admin);
-      expect(email).toMatchObject({ event: "alert_raised", facts: { type: "tamper", pc: "PC-001" } });
+      expect(email).toMatchObject({ event: "alert_raised", facts: { type: "tamper", device: "DEV-001" } });
     });
   });
 
@@ -595,7 +595,7 @@ describe("alerts", () => {
     await start(async (query, a) => {
       const { owner, admin, employee } = a.people;
       await without(query, admin, "monitoring.view");
-      await raise(query, a, "unmatched_account", employee, a.pcs.employee);
+      await raise(query, a, "unmatched_account", employee, a.devices.employee);
       expect(await bell(query, admin)).toEqual([]);
       // Somebody has to know.
       expect(await bell(query, owner)).toEqual(["alert_raised"]);
@@ -609,7 +609,7 @@ describe("alerts", () => {
   it("are kept when telling people fails", async () => {
     await start(async (query, a) => {
       await query("alter table public.notifications add constraint broken check (event <> 'alert_raised') not valid");
-      await raise(query, a, "tamper", a.people.employee, a.pcs.employee);
+      await raise(query, a, "tamper", a.people.employee, a.devices.employee);
       expect(await query("select from public.alerts where entity_id = $1 and fired_at = now()", [a.id])).toHaveLength(
         1,
       );
@@ -622,7 +622,7 @@ describe("alerts", () => {
         (await query("select from public.alerts where entity_id = $1 and type = 'tamper'", [one.id])).length;
       const before = await count(a);
       await asked(query, a.people.admin, "public.alert_rule_switch('tamper', false)");
-      for (const one of [a, b]) await raise(query, one, "tamper", one.people.employee, one.pcs.employee);
+      for (const one of [a, b]) await raise(query, one, "tamper", one.people.employee, one.devices.employee);
       expect(await count(a)).toBe(before);
       expect(await count(b)).toBe(before + 1);
       expect(await bell(query, a.people.admin)).toEqual([]);
@@ -634,7 +634,7 @@ describe("alerts", () => {
       expect(page.alerts.filter((one) => !one.is_on)).toMatchObject([{ type: "tamper", delivery: "instant" }]);
       expect(await refused(query, a.people.admin, "public.alert_rule_switch('seat_waiting', false)")).toBe("not_found");
       await asked(query, a.people.admin, "public.alert_rule_switch('tamper', true)");
-      await raise(query, a, "tamper", a.people.employee, a.pcs.employee);
+      await raise(query, a, "tamper", a.people.employee, a.devices.employee);
       expect(await count(a)).toBe(before + 1);
     });
   });
@@ -742,8 +742,8 @@ describe("the daily limit of the email service", () => {
     await start(async (query, a) => {
       expect(await query("select daily_emails from public.platform_settings")).toEqual([{ daily_emails: 100 }]);
       await query(
-        `insert into public.alerts (entity_id, pc_id, person_id, type, fired_at) values ($1, $2, null, 'tamper', now())`,
-        [a.id, a.pcs.stores],
+        `insert into public.alerts (entity_id, device_id, person_id, type, fired_at) values ($1, $2, null, 'tamper', now())`,
+        [a.id, a.devices.stores],
       );
       await query("insert into app.email_days (day, sent) values (app.today(), 80)");
       await query("select app.email_super_admins($1, 'invoice_reminder', '{}')", [a.id]);

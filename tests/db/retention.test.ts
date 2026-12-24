@@ -199,7 +199,7 @@ describe("the night", () => {
       ["app_usage", "started_at"],
       ["idle_answers", "started_at"],
       ["private_time", "started_at"],
-      ["pc_events", "happened_at"],
+      ["device_events", "happened_at"],
       ["alerts", "fired_at"],
       ["rule_fires", "fired_at"],
       ["daily_summaries", "day"],
@@ -246,17 +246,17 @@ describe("the night", () => {
       });
     });
 
-  it("knows every table of what is recorded on a PC", async () => {
+  it("knows every table of what is recorded on a device", async () => {
     await start(async (query) => {
       const without = await query<{ name: string }>(
-        `select c.relname as name from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname = 'pc_id'
+        `select c.relname as name from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname = 'device_id'
           where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relispartition
             and c.relname not in (select t.name from app.captured_tables() t) order by 1`,
       );
-      // About the PC itself, or a log that stays: who watched, who read the notice, who asked to remove the program.
+      // About the device itself, or a log that stays: who watched, who read the notice, who asked to remove the program.
       expect(without.map(({ name }) => name)).toEqual([
-        ...["capture_settings", "device_keys", "live_view_sessions", "notice_confirmations", "pc_accounts"],
-        ...["pc_assignments", "pc_hardware", "uninstall_requests"],
+        ...["capture_settings", "device_accounts", "device_assignments", "device_hardware", "device_keys"],
+        ...["live_view_sessions", "notice_confirmations", "uninstall_requests"],
       ]);
     });
   });
@@ -314,8 +314,8 @@ describe("the night", () => {
       await keep(query, a.people.owner, "screenshot", 12, true);
       await age(query, a, "screenshots", "taken_at", "14 months");
       await query(
-        `insert into public.screenshots (entity_id, pc_id, person_id, location_id, area_id, taken_at, screen_no, file_path, thumb_path, bytes, reason)
-         select entity_id, pc_id, person_id, location_id, area_id, taken_at + n * interval '1 minute', 1, file_path || n, thumb_path || n, 5, 'schedule'
+        `insert into public.screenshots (entity_id, device_id, person_id, location_id, area_id, taken_at, screen_no, file_path, thumb_path, bytes, reason)
+         select entity_id, device_id, person_id, location_id, area_id, taken_at + n * interval '1 minute', 1, file_path || n, thumb_path || n, 5, 'schedule'
          from public.screenshots cross join generate_series(1, 202) n where entity_id = $1`,
         [a.id],
       );
@@ -364,8 +364,8 @@ describe("the night", () => {
     await start(async (query, a) => {
       const during = async (moment: string, table: string) =>
         query(
-          `insert into public.private_time (entity_id, pc_id, sent_id, person_id, location_id, area_id, started_at, ended_at)
-           select entity_id, pc_id, gen_random_uuid(), person_id, location_id, area_id, ${moment} - interval '5 seconds', null
+          `insert into public.private_time (entity_id, device_id, sent_id, person_id, location_id, area_id, started_at, ended_at)
+           select entity_id, device_id, gen_random_uuid(), person_id, location_id, area_id, ${moment} - interval '5 seconds', null
            from public.${table} where entity_id = $1`,
           [a.id],
         );
@@ -396,8 +396,8 @@ describe("the night", () => {
   it("goes on in parts when there is a lot", async () => {
     await start(async (query, a) => {
       await query(
-        `insert into public.usb_events (entity_id, pc_id, sent_id, happened_at, is_plugged_in, device, location_id, area_id)
-         select entity_id, pc_id, gen_random_uuid(), now() - interval '4 years', is_plugged_in, device, location_id, area_id
+        `insert into public.usb_events (entity_id, device_id, sent_id, happened_at, is_plugged_in, usb_device, location_id, area_id)
+         select entity_id, device_id, gen_random_uuid(), now() - interval '4 years', is_plugged_in, usb_device, location_id, area_id
          from public.usb_events cross join generate_series(1, 12000) where entity_id = $1`,
         [a.id],
       );

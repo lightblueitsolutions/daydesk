@@ -252,10 +252,10 @@ test.describe("customers", () => {
   const fillCustomer = async (page: Page, name: string, email: string) => {
     await box(page, "Company name").fill(name);
     await box(page, "Short name").fill(name.split(" ")[0]!);
-    await box(page, "PC seats").fill("10");
+    await box(page, "Device seats").fill("10");
     await box(page, "Work seats").fill("5");
     await box(page, "Price").selectOption("custom");
-    await box(page, "Price for one PC a month").fill("450");
+    await box(page, "Price for one device a month").fill("450");
     await box(page, "Price for one Work user a month").fill("90");
     await box(page, "First name").fill("Nila");
     await box(page, "Last name").fill("Rao");
@@ -313,10 +313,10 @@ test.describe("customers", () => {
     await signedIn(context, await newProductAdmin());
     await page.goto(`${consoleSite}/customers/new`);
     await fillCustomer(page, "Kaveri Test", "kaveri@mail.test");
-    await box(page, "PC seats").fill("0");
+    await box(page, "Device seats").fill("0");
     await page.getByRole("button", { name: "Create customer" }).click();
-    await expect(page.locator("#pc_seats-problem")).toHaveText("Enter a whole number that fits the plan.");
-    await expect(box(page, "PC seats")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.locator("#device_seats-problem")).toHaveText("Enter a whole number that fits the plan.");
+    await expect(box(page, "Device seats")).toHaveAttribute("aria-invalid", "true");
   });
 
   test("a change needs an authenticator code from the last 5 minutes", async ({ page, context }) => {
@@ -347,7 +347,7 @@ test.describe("customers", () => {
     await signedIn(context, await newProductAdmin());
     const customer = await newCustomer(`Pay ${randomInt(1e8)}`);
     await sql(
-      `insert into public.subscriptions (entity_id, plan, pc_seats, work_seats, price, pc_price, work_price, currency,
+      `insert into public.subscriptions (entity_id, plan, device_seats, work_seats, price, device_price, work_price, currency,
          term_start, term_end) values ($1, 'both', 10, 5, 'custom', 450, 90, 'INR', '2026-12-01', '2027-11-30')`,
       [customer.id],
     );
@@ -376,10 +376,10 @@ test.describe("customers", () => {
 
     const plan = part(page, "Change the plan");
     await plan.locator("summary").click();
-    await plan.getByLabel("PC seats").fill("12");
+    await plan.getByLabel("Device seats").fill("12");
     await plan.getByRole("button", { name: "Save plan" }).click();
     await expect(page.getByRole("status")).toHaveText("Plan changed.");
-    await expect(page.locator("dd").nth(2)).toContainText("12 PC seats at ₹450, 5 Work seats at ₹90");
+    await expect(page.locator("dd").nth(2)).toContainText("12 device seats at ₹450, 5 Work seats at ₹90");
 
     const renew = part(page, "Renew");
     await renew.locator("summary").click();
@@ -433,12 +433,12 @@ test("without a list price the console says where to set it, and the prices can 
   const admin = await newProductAdmin();
   await signedIn(context, admin);
   const noPrices =
-    "update public.platform_settings set pc_list_price = null, work_list_price = null, pc_lowest_price = null, work_lowest_price = null, yearly_discount_percent = 0";
+    "update public.platform_settings set device_list_price = null, work_list_price = null, device_lowest_price = null, work_lowest_price = null, yearly_discount_percent = 0";
   await sql(noPrices);
   try {
     const customer = await newCustomer(`List ${randomInt(1e8)}`);
     await sql(
-      `insert into public.subscriptions (entity_id, plan, pc_seats, work_seats, price, pc_price, work_price, currency, term_start, term_end)
+      `insert into public.subscriptions (entity_id, plan, device_seats, work_seats, price, device_price, work_price, currency, term_start, term_end)
        values ($1, 'both', 10, 5, 'custom', 450, 90, 'INR', current_date - 10, current_date + 20)`,
       [customer.id],
     );
@@ -456,9 +456,9 @@ test("without a list price the console says where to set it, and the prices can 
 
     await page.goto(`${consoleSite}/prices`);
     const typed = {
-      "List price for one PC a month": "600",
+      "List price for one device a month": "600",
       "List price for one Work user a month": "120.5",
-      "Lowest custom price for one PC a month": "400",
+      "Lowest custom price for one device a month": "400",
       "Lowest custom price for one Work user a month": "",
       "Discount for 12 months or more, in percent": "5",
     };
@@ -471,10 +471,10 @@ test("without a list price the console says where to set it, and the prices can 
     await useListPrice();
     await expect(page.getByRole("status")).toHaveText("Plan changed.");
     expect(
-      await sql("select pc_price::float, work_price::float from public.subscriptions where entity_id = $1", [
+      await sql("select device_price::float, work_price::float from public.subscriptions where entity_id = $1", [
         customer.id,
       ]),
-    ).toEqual([{ pc_price: 600, work_price: 120.5 }]);
+    ).toEqual([{ device_price: 600, work_price: 120.5 }]);
   } finally {
     await sql(noPrices);
   }
@@ -491,9 +491,9 @@ test("usage, prices, activity and backup codes open, and show no person's name",
   await expectReadable(page, "usage");
 
   await page.goto(`${consoleSite}/prices`);
-  await box(page, "List price for one PC a month").fill("abc");
+  await box(page, "List price for one device a month").fill("abc");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.locator("#pc_list_price-problem")).toHaveText("Enter an amount such as 450 or 450.50.");
+  await expect(page.locator("#device_list_price-problem")).toHaveText("Enter an amount such as 450 or 450.50.");
   await expectReadable(page, "prices");
 
   await page.goto(`${consoleSite}/backup-codes`);

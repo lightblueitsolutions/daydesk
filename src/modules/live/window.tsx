@@ -1,26 +1,26 @@
 "use client";
 
 import { useCallback } from "react";
-import { stateOf, type When } from "@/modules/pcs/pc";
+import { stateOf, type When } from "@/modules/devices/device";
 import { Picture } from "@/modules/screenshots/picture";
 import { Button } from "@/ui/button";
 import { Segments } from "@/ui/chips";
 import { Popup } from "@/ui/dialog";
 import { Icon } from "@/ui/icon";
 import { StatusMark, Tag } from "@/ui/marks";
-import { askSeconds, nameOnTile, roundSeconds, secondsWords, timeWords, type LiveLook, type WallPc } from "./live";
+import { askSeconds, nameOnTile, roundSeconds, secondsWords, timeWords, type LiveLook, type WallDevice } from "./live";
 
 type Shown = LiveLook["pictures"][number];
 
 /** A fresh screenshot, with the moment it was taken. */
-function Still(props: { pc: WallPc; picture?: Shown; when: When; note?: string; failed?: boolean }) {
-  const { pc, picture, when, note } = props;
+function Still(props: { device: WallDevice; picture?: Shown; when: When; note?: string; failed?: boolean }) {
+  const { device, picture, when, note } = props;
   return (
     <>
       {picture ? (
-        <Picture whole bar={pc.number} link={picture.link} note={note} />
+        <Picture whole bar={device.number} link={picture.link} note={note} />
       ) : (
-        <Picture bar={pc.number} note={note ?? "Waiting for a screenshot…"} />
+        <Picture bar={device.number} note={note ?? "Waiting for a screenshot…"} />
       )}
       {props.failed && <span className="fall">Screenshot only — live video unavailable</span>}
       {picture && !note && <span className="ts fts">Screenshot {secondsWords(picture.at, when.timeZone)}</span>}
@@ -28,13 +28,13 @@ function Still(props: { pc: WallPc; picture?: Shown; when: When; note?: string; 
   );
 }
 
-function Under({ pc, when, place }: { pc: WallPc; when: When; place?: boolean }) {
-  const where = place && [pc.location, pc.area].filter(Boolean).join(" › ");
+function Under({ device, when, place }: { device: WallDevice; when: When; place?: boolean }) {
+  const where = place && [device.location, device.area].filter(Boolean).join(" › ");
   return (
     <span className="row under">
-      <StatusMark kind={stateOf(pc, when)[0]} />
-      <b>{nameOnTile(pc)}</b>
-      <span className="ts">{[pc.number, where].filter(Boolean).join(" · ")}</span>
+      <StatusMark kind={stateOf(device, when)[0]} />
+      <b>{nameOnTile(device)}</b>
+      <span className="ts">{[device.number, where].filter(Boolean).join(" · ")}</span>
     </span>
   );
 }
@@ -76,7 +76,7 @@ function Frame(props: {
         </div>
         {props.children}
         <p className="note" style={{ marginTop: 10 }}>
-          Nothing appears on the employee&apos;s PC in any mode. This session is in the audit trail.
+          Nothing appears on the employee&apos;s device in any mode. This session is in the audit trail.
         </p>
       </div>
       <div className="bf">
@@ -89,11 +89,11 @@ function Frame(props: {
 
 type Common = { when: When; left: number; onKeep: () => void; onClose: () => void };
 
-/** The window with up to 4 PCs as screenshots. */
+/** The window with up to 4 devices as screenshots. */
 export function FourWindow(
   props: Common & {
-    pcs: { pc: WallPc; picture?: Shown; note?: string }[];
-    onOpen: (pc: WallPc) => void;
+    devices: { device: WallDevice; picture?: Shown; note?: string }[];
+    onOpen: (device: WallDevice) => void;
   },
 ) {
   return (
@@ -101,7 +101,7 @@ export function FourWindow(
       {...props}
       still
       title="Watch 4 at once"
-      note="A fresh screenshot of each PC every 2 to 3 seconds. Click one for live video."
+      note="A fresh screenshot of each device every 2 to 3 seconds. Click one for live video."
       buttons={
         <Button look="main" onClick={props.onClose}>
           Close
@@ -109,16 +109,16 @@ export function FourWindow(
       }
     >
       <div className="stage4">
-        {props.pcs.map(({ pc, picture, note }) => (
+        {props.devices.map(({ device, picture, note }) => (
           <button
-            key={pc.id}
+            key={device.id}
             type="button"
             className="stage"
-            title={`Open live video of ${pc.number}`}
-            onClick={() => props.onOpen(pc)}
+            title={`Open live video of ${device.number}`}
+            onClick={() => props.onOpen(device)}
           >
-            <Still pc={pc} picture={picture} when={props.when} note={note} />
-            <Under pc={pc} when={props.when} />
+            <Still device={device} picture={picture} when={props.when} note={note} />
+            <Under device={device} when={props.when} />
           </button>
         ))}
       </div>
@@ -137,7 +137,7 @@ function Playing({ stream, muted, label }: { stream: MediaStream; muted: boolean
 }
 
 type OneProps = Common & {
-  pc: WallPc;
+  device: WallDevice;
   screens: number;
   /** 0 is every screen. */
   screen: number;
@@ -153,8 +153,8 @@ type OneProps = Common & {
   recording: { on: boolean; waits: boolean; change: () => void };
 };
 
-/** The window with one PC. */
-export function OneWindow({ pc, when, screen, pictures, ...props }: OneProps) {
+/** The window with one device. */
+export function OneWindow({ device, when, screen, pictures, ...props }: OneProps) {
   const screens = Array.from({ length: props.screens }, (_, n) => n + 1);
   const pictureOf = (one: number) => pictures.find((picture) => picture.screen === one);
   return (
@@ -162,7 +162,7 @@ export function OneWindow({ pc, when, screen, pictures, ...props }: OneProps) {
       {...props}
       still={screen === 0}
       title="Live view"
-      note={`${pc.number} · ${pc.windowsName}`}
+      note={`${device.number} · ${device.windowsName}`}
       tools={
         <>
           {props.onBack && (
@@ -208,7 +208,7 @@ export function OneWindow({ pc, when, screen, pictures, ...props }: OneProps) {
         <div className="stage4">
           {screens.map((one) => (
             <div className="stage" key={one}>
-              <Still pc={pc} picture={pictureOf(one)} when={when} />
+              <Still device={device} picture={pictureOf(one)} when={when} />
               <div className="small under">Screen {one} · latest screenshot</div>
             </div>
           ))}
@@ -216,13 +216,13 @@ export function OneWindow({ pc, when, screen, pictures, ...props }: OneProps) {
       ) : (
         <div className="stage">
           {props.failed ? (
-            <Still failed pc={pc} picture={pictureOf(screen)} when={when} />
+            <Still failed device={device} picture={pictureOf(screen)} when={when} />
           ) : props.stream ? (
-            <Playing stream={props.stream} muted={props.muted} label={`Live video of ${pc.number}`} />
+            <Playing stream={props.stream} muted={props.muted} label={`Live video of ${device.number}`} />
           ) : (
-            <Picture bar={pc.number} note="Connecting to the PC…" />
+            <Picture bar={device.number} note="Connecting to the device…" />
           )}
-          <Under pc={pc} when={when} place />
+          <Under device={device} when={when} place />
         </div>
       )}
     </Frame>

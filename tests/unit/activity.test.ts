@@ -90,19 +90,19 @@ describe("the day", () => {
 
 const workingDay = { from: 7 * 60, to: 23 * 60 };
 it("the bar runs from 07:00 to 23:00, and over the whole day for someone who worked outside that", () => {
-  const at = (minute: number): Slot => ({ minute, kind: "neutral", pc: "PC-001" });
+  const at = (minute: number): Slot => ({ minute, kind: "neutral", device: "DEV-001" });
   expect(hoursShown([])).toMatchObject(workingDay);
   expect(hoursShown([at(7 * 60), at(22 * 60 + 50)])).toMatchObject(workingDay);
   expect(hoursShown([at(6 * 60 + 50)])).toMatchObject({ from: 0, to: 1440 });
   expect(hoursShown([at(23 * 60)])).toMatchObject({ from: 0, to: 1440 });
   expect(hoursShown([at(9 * 60)], [{ minute: 380, words: "Tampering" }])).toMatchObject({ from: 0, to: 1440 });
   expect(hoursShown([at(9 * 60)], [{ minute: 560, words: "Tampering" }])).toMatchObject(workingDay);
-  // A PC that was only left on overnight.
+  // A device that was only left on overnight.
   for (const kind of ["locked", "idle"] as const) expect(hoursShown([{ ...at(0), kind }])).toMatchObject(workingDay);
 });
 
 it("the bar begins where the person's day does, so work after midnight stands at its end", () => {
-  const at = (minute: number): Slot => ({ minute, kind: "neutral", pc: "PC-001" });
+  const at = (minute: number): Slot => ({ minute, kind: "neutral", device: "DEV-001" });
   const late = [at(10 * 60), at(20)];
   expect(hoursShown(late, [], 120)).toEqual({
     from: 120,

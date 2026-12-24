@@ -39,7 +39,7 @@ export const reportModules: Record<ReportName, (keyof Modules)[]> = {
   usb: ["monitoring"],
   live: ["monitoring"],
   private: ["monitoring"],
-  pcs: ["monitoring"],
+  devices: ["monitoring"],
 };
 
 /** The tools for the modules that the company has bought. */
@@ -132,7 +132,7 @@ export function toolsFor(words: Words, has: Modules = { monitoring: true, work: 
     {
       name: "list_alerts",
       of: "monitoring",
-      about: "Alerts about the people and PCs that the person can see.",
+      about: "Alerts about the people and devices that the person can see.",
       takes: { tab: z.enum(alertTabs.map(([tab]) => tab) as [string, ...string[]]).optional(), page },
     },
     {
@@ -195,7 +195,7 @@ export function whyNot(refused: string, detail?: string) {
     forbidden: "This person's role doesn't allow this.",
     not_yours: "This person can see it, but may not change it.",
     not_running: "No timer is running.",
-    private_time: "Private time is on. No time can be logged until the person ends it on their PC.",
+    private_time: "Private time is on. No time can be logged until the person ends it on their computer.",
     invalid: box
       ? `"${box}" can't be used like this. Check it and try again.`
       : "Something in it can't be read. Check it.",

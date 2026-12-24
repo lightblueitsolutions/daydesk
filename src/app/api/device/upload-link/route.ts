@@ -3,7 +3,7 @@ import { deviceEntrance } from "@/modules/devices/entrance";
 
 const type = "image/webp";
 
-/** Asks where to put one screenshot (docs/device-messages.md). The PC then sends the picture straight to the file store. */
+/** Asks where to put one screenshot (docs/device-messages.md). The device then sends the picture straight to the file store. */
 export const POST = deviceEntrance({
   runs: "device_upload_link",
   needsKey: true,

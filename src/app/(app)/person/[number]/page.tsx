@@ -5,7 +5,7 @@ import { getPersonDay } from "@/modules/activity/data";
 import { backToPeople, chosenDay, dateIn, latestDay, userNumber } from "@/modules/activity/day";
 import { PersonDay } from "@/modules/activity/person";
 import { getMe } from "@/modules/me/data";
-import { whenOf } from "@/modules/pcs/pc";
+import { whenOf } from "@/modules/devices/device";
 import { firstPage } from "@/modules/sign-in/addresses";
 import { NotFound } from "@/ui/not-found";
 import { PageHead } from "@/ui/page";
@@ -13,7 +13,7 @@ import { LoadingState } from "@/ui/states";
 
 type Props = { params: Promise<{ number: string }>; searchParams: Promise<{ day?: string | string[] }> };
 
-// A name in the title would also stand in the browser's history, on a PC that others may use.
+// A name in the title would also stand in the browser's history, on a device that others may use.
 export const metadata: Metadata = { title: "Person" };
 export const instant = false;
 

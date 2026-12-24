@@ -64,7 +64,7 @@ test("one that is being made or that failed says so in the place of Play", async
   await openScene(page, "recordings-odd", "light", desktop);
   await expectEasyToUse(page, "Recordings, odd");
   await expect(page.getByRole("row", { name: /REC-306/ })).toContainText("Recording now");
-  await expect(page.getByRole("row", { name: /REC-305/ })).toContainText("Recording failed: PC went offline.");
+  await expect(page.getByRole("row", { name: /REC-305/ })).toContainText("Recording failed: device went offline.");
   await expect(page.getByRole("row", { name: /REC-304/ })).toContainText("Recording failed.");
   await expect(page.getByRole("button", { name: "Play" })).toHaveCount(3);
   await expect(page.getByText("1 to 50 of 54")).toBeVisible();

@@ -1,13 +1,13 @@
-import type { Pc } from "@/modules/pcs/pc";
+import type { Device } from "@/modules/devices/device";
 
-/** The levels in the order in which they win. A person's own setting comes before the PC's. */
-export type Level = "person" | "pc" | "role" | "location" | "company";
-export type Use = NonNullable<Pc["use"]>;
+/** The levels in the order in which they win. A person's own setting comes before the device's. */
+export type Level = "person" | "device" | "role" | "location" | "company";
+export type Use = NonNullable<Device["use"]>;
 
 type Shots = { minutes: number; blur: boolean; off: boolean };
 export type CaptureSetting = Shots & {
   level: Level;
-  /** An id, or the kind of PC for the company's own. */
+  /** An id, or the kind of device for the company's own. */
   target: string;
   /** Empty for the company's own. */
   name: string | null;
@@ -36,15 +36,15 @@ export const frequencies = [1, 2, 5, 10, 15, 20, 30, 45, 60, 90, 120, 150, 180, 
 export const every = (minutes: number) =>
   minutes < 60 ? `${minutes} min` : minutes === 60 ? "1 hour" : `${minutes / 60} hours`;
 
-/** The setting that holds on one PC, and where it comes from. */
-export type PcShots = Shots & { level: Level | "default" };
+/** The setting that holds on one device, and where it comes from. */
+export type DeviceShots = Shots & { level: Level | "default" };
 
-export function shotsWords({ level, minutes, blur, off }: PcShots, use: Pc["use"], location: string | null) {
+export function shotsWords({ level, minutes, blur, off }: DeviceShots, use: Device["use"], location: string | null) {
   // Each person's own setting or role's can come first there.
   if (use === "multi_user") return "Per account";
   const from = {
     person: "person",
-    pc: "this PC",
+    device: "this device",
     role: "role",
     location: location ?? "—",
     company: use === "shared" ? "company default, Shared" : "company default",

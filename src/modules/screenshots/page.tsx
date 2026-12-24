@@ -91,11 +91,11 @@ export function Shots({ day, today, mayBlur, mayRead, mayExport, mayRecordings, 
       showHour(next);
       router.push(shotsAddress(of.who, day, next), { scroll: false });
     });
-  const nameOf = (one: { pc: string; screen: number }) => `${one.pc} · Screen ${one.screen}`;
+  const nameOf = (one: { device: string; screen: number }) => `${one.device} · Screen ${one.screen}`;
   // Another day can have other screens.
   const chosen = of.screens.some((one) => nameOf(one) === screen) ? screen : "all";
   const shots = of.shots.filter((shot) => chosen === "all" || nameOf(shot) === chosen);
-  const locked = of.locked.filter(({ pc }) => chosen === "all" || chosen.startsWith(`${pc} · `));
+  const locked = of.locked.filter(({ device }) => chosen === "all" || chosen.startsWith(`${device} · `));
   const tiles: (Shot | Locked)[] = [...shots, ...locked].sort((a, b) => (timeOf(a) < timeOf(b) ? -1 : 1));
   const setBy = settingWords(of.setting, location.one);
 
@@ -238,8 +238,8 @@ export function Shots({ day, today, mayBlur, mayRead, mayExport, mayRecordings, 
                       </button>
                     ) : (
                       <Picture
-                        key={`${tile.pc} ${tile.from}`}
-                        bar={tile.pc}
+                        key={`${tile.device} ${tile.from}`}
+                        bar={tile.device}
                         note="No screenshot: screen locked"
                         time={clockIn(tile.from, of.time_zone)}
                       />
@@ -250,7 +250,7 @@ export function Shots({ day, today, mayBlur, mayRead, mayExport, mayRecordings, 
                 <div className="empty">
                   {of.off
                     ? "Screenshots are off for this person."
-                    : "No screenshot: screen locked, PC asleep, break or Private time."}
+                    : "No screenshot: screen locked, device asleep, break or Private time."}
                 </div>
               )}
             </Panel>

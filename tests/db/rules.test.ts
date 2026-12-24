@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { asServer, createPool, trial, type Query, type Row } from "./client";
-import { withPcsOn } from "./device-data";
+import { withDevicesOn } from "./device-data";
 import { asked, refused } from "./people-ask";
 import { createTwoCustomers, type Customer, type Person } from "./two-customers";
 
@@ -57,7 +57,7 @@ describe("saving a rule", () => {
         conditions: {
           shift: true,
           days: [1, 2],
-          pc_use: ["personal"],
+          device_use: ["personal"],
           ownership: ["company"],
           no_timer: true,
           app: "Excel",
@@ -78,7 +78,7 @@ describe("saving a rule", () => {
           conditions: {
             shift: true,
             days: [1, 2],
-            pc_use: ["personal"],
+            device_use: ["personal"],
             ownership: ["company"],
             no_timer: true,
             app: "Excel",
@@ -333,11 +333,11 @@ describe("who gets a rule's email", () => {
 });
 
 describe("whom a rule covers", () => {
-  type Preview = Row & { people: number; pcs: number; would_have_fired: number | null };
+  type Preview = Row & { people: number; devices: number; would_have_fired: number | null };
   const preview = (query: Query, person: Person, items: unknown[], type = "word", trigger: Row = { what: "x" }) =>
     asked<Preview>(query, person, "public.rule_preview($1, $2, $3)", [type, trigger, JSON.stringify(items)]);
 
-  it("counts monitored people, their PCs, and what stands in the way", () =>
+  it("counts monitored people, their devices, and what stands in the way", () =>
     start(async (query, a) => {
       await query("update public.users set is_monitored = false where id = $1", [a.people.outsider.id]);
       await query("update public.users set mode_override = 'interactive' where id = $1", [a.people.employee.id]);
@@ -345,12 +345,12 @@ describe("whom a rule covers", () => {
         a.people.employee.id,
         a.people.manager.id,
       ]);
-      expect(await preview(query, a.people.admin, everyone)).toMatchObject({ people: 6, pcs: 2 });
+      expect(await preview(query, a.people.admin, everyone)).toMatchObject({ people: 6, devices: 2 });
       expect(await preview(query, a.people.admin, only(a.people.employee))).toEqual({
         people: 1,
-        pcs: 1,
+        devices: 1,
         background: 0,
-        offline: ["PC-001"],
+        offline: ["DEV-001"],
         offline_count: 1,
         employee_owned: 0,
         no_manager: 0,
@@ -368,16 +368,18 @@ describe("whom a rule covers", () => {
       ).toBe("forbidden");
     }));
 
-  it("says how many PCs will hear of it later", () =>
-    withPcsOn(pool, async (query, a) => {
+  it("says how many devices will hear of it later", () =>
+    withDevicesOn(pool, async (query, a) => {
       await query("delete from public.rule_fires where entity_id = $1", [a.id]);
       await query("delete from public.rules where entity_id = $1", [a.id]);
       expect((await save(query, a.people.admin)).offline).toBe(0);
-      await query("update public.pcs set last_seen_at = now() - interval '3 minutes' where id = $1", [a.pcs.employee]);
+      await query("update public.devices set last_seen_at = now() - interval '3 minutes' where id = $1", [
+        a.devices.employee,
+      ]);
       const { id, offline } = await save(query, a.people.admin);
       expect(offline).toBe(1);
       const figures = async () => (await asked<Row>(query, a.people.admin, "public.rules_page()")).figures;
-      expect(await figures()).toMatchObject({ active: 2, waiting: 1, waiting_pcs: ["PC-001"] });
+      expect(await figures()).toMatchObject({ active: 2, waiting: 1, waiting_devices: ["DEV-001"] });
       await asked(query, a.people.admin, "public.rule_toggle($1, false)", [id]);
       expect(await figures()).toMatchObject({ active: 1, not_active: 1 });
     }));

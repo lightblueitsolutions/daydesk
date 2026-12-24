@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { getMyAlerts } from "@/modules/alerts/data";
 import { MyAlerts, MyAlertsHead } from "@/modules/alerts/mine";
 import { getMe } from "@/modules/me/data";
-import { whenOf, type When } from "@/modules/pcs/pc";
+import { whenOf, type When } from "@/modules/devices/device";
 import { firstPage } from "@/modules/sign-in/addresses";
 import { pageOf } from "@/ui/pager";
 import { LoadingState } from "@/ui/states";

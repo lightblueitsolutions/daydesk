@@ -12,7 +12,7 @@ export type TimerNow = {
     project: string | null;
     state: "running" | "paused" | "idle" | "private";
     seconds: number;
-    /** Whether it pauses while the PC is idle. Nothing for someone who may not read about that. */
+    /** Whether it pauses while the device is idle. Nothing for someone who may not read about that. */
     pauses: boolean | null;
   } | null;
   /** The last one that the safety stop ended, until the person has seen that. */

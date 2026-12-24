@@ -89,8 +89,10 @@ test.each([
   ["something new", {}, "Can't be imported"],
 ])("%s with %o says %s", (why, row, words) => expect(problemWords(why, { row: 2, ...row }, about.users)).toBe(words));
 
-it("names the boxes of a PC and a task as their columns", () => {
-  expect(problemWords("unknown: name", { row: 2, name: "PC-9" }, about.pcs)).toBe('Unknown PC name "PC-9"');
+it("names the boxes of a device and a task as their columns", () => {
+  expect(problemWords("unknown: name", { row: 2, name: "PC-9" }, about.devices)).toBe('Unknown device name "PC-9"');
+  expect(problemWords("invalid: use", { row: 2, use: "mine" }, about.devices)).toBe("Bad use");
+  expect(problemWords("invalid: use", { row: 2 }, about.devices)).toBe("No use");
   expect(problemWords("invalid: due_on", { row: 2, due: "soon" }, about.tasks)).toBe("Bad due");
   expect(problemWords("invalid: assignee_id", { row: 2, assignee: "asha" }, about.tasks)).toBe(
     '"asha" needs a Work login to get tasks',

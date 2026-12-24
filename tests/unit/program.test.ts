@@ -95,7 +95,7 @@ describe("the Windows program in the file store", () => {
     expect(programs()).toEqual(["/files/programs/0.1.3.exe", "/files/programs/0.1.4.exe"]);
   });
 
-  it("keeps the one that PCs may still be getting as an update, for as long as they may", async () => {
+  it("keeps the one that devices may still be getting as an update, for as long as they may", async () => {
     const comes = async (version: string, minute: number) => {
       release(version);
       await storeNewestProgram(inUse, at(minute));
@@ -180,7 +180,7 @@ describe("the Windows program in the file store", () => {
     expect(asked).toEqual([]);
   });
 
-  it("is saved under the name that lets a PC join", () => {
+  it("is saved under the name that lets a device join", () => {
     const link = new URL(installerLink("0.1.2", "abc"));
     expect(link.pathname).toBe("/files/programs/0.1.2.exe");
     expect(link.searchParams.get("response-content-disposition")).toContain("DayDeskSetup-abc.exe");

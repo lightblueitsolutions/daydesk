@@ -105,7 +105,7 @@ describe("cutting an export into parts", () => {
 
 describe("the reports of an export", () => {
   const days = { from: "2024-11-10", to: "2026-12-22" };
-  const files = async (name: "worked" | "pcs", counts: Record<string, number>, after?: unknown) => {
+  const files = async (name: "worked" | "devices", counts: Record<string, number>, after?: unknown) => {
     const asked: string[] = [];
     const step = reportFiles(name, "Worked and idle time", days, {
       count: async (from, to) => {
@@ -155,7 +155,7 @@ describe("the reports of an export", () => {
   });
 
   it("about today only come once", async () => {
-    expect((await files("pcs", { 2024: 3, 2025: 3, 2026: 3 })).made).toEqual({
+    expect((await files("devices", { 2024: 3, 2025: 3, 2026: 3 })).made).toEqual({
       "Reports/Worked and idle time.xlsx": "2026-01-01 2026-12-22",
     });
   });
@@ -203,8 +203,8 @@ describe("the lists of an export", () => {
 
 describe("the files of an export", () => {
   const rows: FileRow[] = [
-    { path: "c/1.webp", name: "Screenshots/2026-12-21/PC-001/09-00-00 screen 1", bytes: 3, text: "Invoice", key: 1 },
-    { path: "c/2.webp", name: "Screenshots/2026-12-21/PC-001/09-05-00 screen 1", bytes: 3, text: null, key: 2 },
+    { path: "c/1.webp", name: "Screenshots/2026-12-21/DEV-001/09-00-00 screen 1", bytes: 3, text: "Invoice", key: 1 },
+    { path: "c/2.webp", name: "Screenshots/2026-12-21/DEV-001/09-05-00 screen 1", bytes: 3, text: null, key: 2 },
     { path: "c/3.mp4", name: "Recordings/REC-1", bytes: 50_000_000, key: 3 },
     { path: "c/4", name: "Work data/Files/T-1/", file: "../a:b.pdf", nth: 0, bytes: 3, key: 4 },
     { path: "c/5", name: "Work data/Files/T-1/", file: "a.pdf", nth: 1, bytes: 3, key: 5 },
@@ -222,9 +222,9 @@ describe("the files of an export", () => {
     const made: Record<string, string> = {};
     for await (const one of filesOf("x", from, []).entries(undefined)) made[one.name] = await read(one.parts);
     expect(made).toEqual({
-      "Screenshots/2026-12-21/PC-001/09-00-00 screen 1.webp": "c/1.webp",
-      "Screenshots/2026-12-21/PC-001/09-00-00 screen 1.txt": "Invoice",
-      "Screenshots/2026-12-21/PC-001/09-05-00 screen 1.webp": "c/2.webp",
+      "Screenshots/2026-12-21/DEV-001/09-00-00 screen 1.webp": "c/1.webp",
+      "Screenshots/2026-12-21/DEV-001/09-00-00 screen 1.txt": "Invoice",
+      "Screenshots/2026-12-21/DEV-001/09-05-00 screen 1.webp": "c/2.webp",
       "Recordings/REC-1.mp4": "c/3.mp4",
       "Work data/Files/T-1/.._a_b.pdf": "c/4",
       "Work data/Files/T-1/a (2).pdf": "c/5",
@@ -244,7 +244,7 @@ describe("the files of an export", () => {
     const missing: string[] = [];
     const step = filesOf("x", source(["c/2.webp", "c/3.mp4"]), missing);
     expect(await all(step.entries(undefined))).toHaveLength(4);
-    expect(missing).toEqual(["Screenshots/2026-12-21/PC-001/09-05-00 screen 1.webp", "Recordings/REC-1.mp4"]);
+    expect(missing).toEqual(["Screenshots/2026-12-21/DEV-001/09-05-00 screen 1.webp", "Recordings/REC-1.mp4"]);
   });
 
   it("stop the part when the store doesn't answer", async () => {

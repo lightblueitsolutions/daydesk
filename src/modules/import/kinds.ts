@@ -6,7 +6,7 @@ import type { Words } from "@/modules/words/words";
 export const importPage = "/set-import";
 
 /** What can come from a spreadsheet, by the names that the database has for them. */
-export const kinds = ["users", "pcs", "tasks", "apps"] as const;
+export const kinds = ["users", "devices", "tasks", "apps"] as const;
 export type Kind = (typeof kinds)[number];
 export const kindNamed = (asked: unknown) => kinds.find((kind) => kind === asked);
 
@@ -17,6 +17,8 @@ type ImportColumn = {
   /** Its name in the database. */
   key: string;
   head: string;
+  /** What a problem calls it, where the head of the column doesn't read well. */
+  called?: string;
   /** Other heads that mean the same. */
   also?: string[];
   needed?: boolean;
@@ -119,40 +121,44 @@ export function aboutKinds(
         },
       ],
     },
-    pcs: {
-      ...{ title: "PCs", one: "PC", many: "PCs", shown: ["name", "person"] },
-      about: `PC name, use, ownership, ${area.one}, person`,
+    devices: {
+      ...{ title: "Devices", one: "device", many: "devices", shown: ["name", "person"] },
+      about: `Device name, used by, ownership, ${area.one}, person`,
       columns: [
         {
           key: "name",
-          head: "PC name",
-          also: ["pc", "windows name", "pc number", "name"],
+          head: "Device name",
+          also: ["device", "pc", "pc name", "pc number", "windows name", "device number", "name"],
           needed: true,
-          about: "Its name in Windows, or its number, such as PC-001. The PC must have joined DayDesk already.",
+          about: "Its name in Windows, or its number, such as DEV-001. The device must have joined DayDesk already.",
           example: "ACCOUNTS-01",
         },
         {
           key: "use",
-          head: "Use",
-          also: ["pc type", "type"],
+          head: "Used by",
+          called: "use",
+          also: ["use", "pc use", "pc type", "type"],
           needed: true,
-          about: "Personal, Multi-user or Shared.",
-          example: "Personal",
+          about: "One person, Several people or Shared.",
+          example: "One person",
         },
         {
           key: "ownership",
           head: "Ownership",
           also: ["owner"],
-          about: "Company or Employee. Empty: as it is now, or Company for a PC that isn't set up yet.",
+          about: "Company or Employee. Empty: as it is now, or Company for a device that isn't set up yet.",
           example: "Company",
         },
         place[0]!,
-        { ...place[1]!, about: `Needed for a Multi-user or Shared PC. A Personal PC stands where its person does.` },
+        {
+          ...place[1]!,
+          about: `Needed for a multi-user or shared device. A one-person device stands where its person does.`,
+        },
         {
           key: "person",
           head: "Person",
           also: ["user"],
-          about: "Their name or username. Needed for a Personal PC.",
+          about: "Their name or username. Needed for a one-person device.",
           example: "asha.rao",
         },
         {
@@ -160,7 +166,7 @@ export function aboutKinds(
           head: "Work accounts",
           also: ["work account"],
           about:
-            "Only for an employee's own PC: the Windows accounts that are for work, with a comma between them. Empty: as they are now.",
+            "Only for an employee's own device: the Windows accounts that are for work, with a comma between them. Empty: as they are now.",
           example: "asha.office",
         },
       ],
@@ -287,7 +293,7 @@ export function dateFrom(typed: string) {
 export type Problem = { row: number; why: string };
 export type Preview = { id: string; found: number; good: number; problems: Problem[] };
 
-const boxKeys: Record<string, string> = { due_on: "due", pc_use: "use", role_id: "role", assignee_id: "assignee" };
+const boxKeys: Record<string, string> = { due_on: "due", device_use: "use", role_id: "role", assignee_id: "assignee" };
 
 /** In words, for the row it is about: 'Unknown location "Kollam"'. */
 export function problemWords(why: string, row: ImportRow, { columns, many }: AboutKind) {
@@ -297,7 +303,8 @@ export function problemWords(why: string, row: ImportRow, { columns, many }: Abo
   const column = columns.find(({ key }) => key === (boxKeys[box ?? ""] ?? box));
   if (!column) return "Can't be imported";
   const said = String(row[column.key] ?? "");
-  const name = /^[A-Z]{2}/.test(column.head) ? column.head : column.head[0]!.toLowerCase() + column.head.slice(1);
+  const { head } = column;
+  const name = column.called ?? (/^[A-Z]{2}/.test(head) ? head : head[0]!.toLowerCase() + head.slice(1));
   if (!said) return `No ${name}`;
   if (reason === "duplicate")
     return column.key === "username" ? "Duplicate username (product-wide)" : `${column.head} is already used`;

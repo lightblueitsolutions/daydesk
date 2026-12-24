@@ -2,7 +2,7 @@ import "server-only";
 
 import { asPerson, run } from "@/lib/database/clients";
 
-export type Area = { id: string; name: string; pcs: number; people: number };
+export type Area = { id: string; name: string; devices: number; people: number };
 export type Place = {
   id: string;
   name: string;
@@ -13,7 +13,7 @@ export type Place = {
   phone: string | null;
   time_zone: string;
   /** What the person who asks can see there. */
-  pcs: number;
+  devices: number;
   people: number;
   areas: Area[];
 };

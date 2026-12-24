@@ -171,7 +171,7 @@ export function EditUser(props: {
     const mode = typed.has("mode") ? typed.get("mode") || roleMode : (person.mode ?? person.role_mode);
     const changed = mode !== (person.mode ?? person.role_mode);
     return result.ok && changed && person.is_monitored
-      ? { ok: true, done: "Saved · mode change reaches the PC within 1 minute" }
+      ? { ok: true, done: "Saved · mode change reaches the device within 1 minute" }
       : result;
   };
 
@@ -397,7 +397,7 @@ export function EditUser(props: {
             <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
               <li>The seat frees at once and sign-in stops.</li>
               <li>Their data stays for the retention period.</li>
-              {has.monitoring && <li>Their Personal PC moves to Unassigned.</li>}
+              {has.monitoring && <li>Their one-person device moves to Unassigned.</li>}
               {has.work && person.has_work_login && <li>{`A running ${task.one} timer stops now.`}</li>}
             </ul>
           </FormPopup>

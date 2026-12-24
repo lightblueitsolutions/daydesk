@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
+import { prototypeInDevices } from "./device-words";
 
 export type Theme = "light" | "dark";
 type Box = { x: number; y: number; width: number; height: number };
@@ -46,6 +47,12 @@ export async function openPrototype(
     route.fulfill({ contentType: "text/css", body: prototypeFonts }),
   );
   await page.route(/fonts\.gstatic\.com/, (route) => route.abort());
+  await page.route(/\/prototype\/src\/\w+\.js$/, (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: prototypeInDevices(readFileSync(fileURLToPath(route.request().url()), "utf8")),
+    }),
+  );
   await page.clock.setFixedTime(prototypeNow);
   await page.addInitScript((chosen) => localStorage.setItem("daydesk-proto-v1", JSON.stringify(chosen)), {
     user: options.person ?? "40128301",

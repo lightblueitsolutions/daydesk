@@ -1,34 +1,36 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { as, call, createPool, refusal, trial, type Query } from "./client";
-import { allow, at, inScope, minutes, orgA, piece, upload, withPcsOn } from "./device-data";
+import { allow, at, inScope, minutes, orgA, piece, upload, withDevicesOn } from "./device-data";
 import { asked, refused, withTwoCustomers } from "./people-ask";
 import { createCustomer, keyOf, printOf, type Customer, type Person } from "./two-customers";
 
 const pool = createPool();
 afterAll(() => pool.end());
 /** The Admin of the made-up customer may search. */
-const withPcs = (work: (query: Query, a: Customer) => Promise<void>) =>
-  withPcsOn(pool, async (query, a) => {
+const withDevices = (work: (query: Query, a: Customer) => Promise<void>) =>
+  withDevicesOn(pool, async (query, a) => {
     await allow(query, a.people.admin, "screen_text.view");
     await work(query, a);
   });
 
 type Shot = { text?: string | null; at?: Date; blurred?: boolean; screen?: number };
-/** A picture that is taken, read, sent and saved. Without `text` the PC couldn't read it. */
-const take = async (query: Query, pc: "employee" | "stores", { text, screen = 1, ...shot }: Shot = {}) => {
+/** A picture that is taken, read, sent and saved. Without `text` the device couldn't read it. */
+const take = async (query: Query, device: "employee" | "stores", { text, screen = 1, ...shot }: Shot = {}) => {
   const id = randomUUID();
   await as(query, null, () =>
     call(query, "public.device_upload_link($1, $2, 'screenshot', $3, $4, $5, 1000, 100, $6, 'schedule')", [
-      keyOf(orgA, pc),
+      keyOf(orgA, device),
       id,
       shot.at ?? at("10:05:20"),
-      printOf(pc === "stores" ? "counter" : "someone"),
+      printOf(device === "stores" ? "counter" : "someone"),
       screen,
       shot.blurred ?? false,
     ]),
   );
-  await as(query, null, () => call(query, "public.device_media_done($1, $2, $3)", [keyOf(orgA, pc), id, text ?? null]));
+  await as(query, null, () =>
+    call(query, "public.device_media_done($1, $2, $3)", [keyOf(orgA, device), id, text ?? null]),
+  );
   const [saved] = await query<{ id: string }>("select id from app.uploads where media_id = $1", [id]);
   return saved!.id;
 };
@@ -37,7 +39,7 @@ type Hit = {
   id: string;
   at: string;
   time_zone: string;
-  pc: string;
+  device: string;
   person: string | null;
   text: string;
   cut: boolean;
@@ -54,7 +56,7 @@ const bill = "ICEGATE\nShipping bill SB-77120\nSubmission failed, retry";
 
 describe("searching screen text", () => {
   it("finds the screenshots on which the words stand, the newest first, with what stands around them", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await upload(query, "employee", { apps: [piece("10:00", "10:30", "Google Chrome", { title: "Bills" })] });
       const first = await take(query, "employee", { text: bill });
       await take(query, "employee", { text: "Packing list PL-0912", at: at("10:10") });
@@ -65,7 +67,7 @@ describe("searching screen text", () => {
         kind: "screenshot",
         at: expect.any(String),
         time_zone: "Asia/Kolkata",
-        pc: "PC-001",
+        device: "DEV-001",
         person: "employee Test",
         text: bill,
         cut: false,
@@ -77,7 +79,7 @@ describe("searching screen text", () => {
   });
 
   it("takes numbers, codes, capitals, the beginning of a last word and signs as people type them", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const id = await take(query, "employee", { text: bill });
       const hits = async (words: string) => (await search(query, a.people.admin, words)).found;
       for (const words of ["SB-77120", "sb 771", "77120", "bill: SB", "  Shipping   Bi", "icegate"])
@@ -92,7 +94,7 @@ describe("searching screen text", () => {
   });
 
   it("finds an amount in a long ledger, a long word by its beginning, and Hindi words apart from each other", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const ledger = Array.from({ length: 400 }, (_, n) => `total ${n + 10},000.00`).join("\n");
       await take(query, "employee", { text: `${ledger}\nTotal amount 91,250.00` });
       await take(query, "employee", { text: `${"z".repeat(5000)} काल`, screen: 2 });
@@ -104,7 +106,7 @@ describe("searching screen text", () => {
   });
 
   it("shows the words around a place far down in a long text", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await take(query, "employee", { text: `${"top line ".repeat(300)}needle ${"bottom line ".repeat(300)}` });
       const [hit] = (await search(query, a.people.admin, "needle")).hits;
       expect(hit!.cut).toBe(true);
@@ -114,17 +116,17 @@ describe("searching screen text", () => {
   });
 
   it("finds a clip too, with its number", async () => {
-    await withPcs(async (query, a) => {
-      // As the PC says it, for a clip that waits for its file.
+    await withDevices(async (query, a) => {
+      // As the device says it, for a clip that waits for its file.
       const [clip] = await query<{ id: string }>(
         `update public.recordings set state = 'asked', file_path = null, started_at = null, seconds = null, bytes = null
          where entity_id = $1 returning id`,
         [a.id],
       );
       await query(
-        `insert into app.uploads (pc_id, media_id, kind, file_path, row)
+        `insert into app.uploads (device_id, media_id, kind, file_path, row)
          values ($1, $2, 'recording', 'clip', jsonb_build_object('started_at', $3::timestamptz, 'seconds', 118, 'screen_no', 1, 'bytes', 1000))`,
-        [a.pcs.employee, clip!.id, at("10:00")],
+        [a.devices.employee, clip!.id, at("10:00")],
       );
       await as(query, null, () =>
         call(query, "public.device_media_done($1, $2, 'Upload to ICEGATE failed')", [
@@ -140,13 +142,13 @@ describe("searching screen text", () => {
   });
 
   it("comes 50 at a time and stops at the newest 500", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await query(
-        `insert into public.screenshots (entity_id, pc_id, person_id, location_id, area_id, taken_at, screen_no, file_path,
+        `insert into public.screenshots (entity_id, device_id, person_id, location_id, area_id, taken_at, screen_no, file_path,
            thumb_path, bytes, reason, screen_text)
          select $1, $2, $3, $4, $5, $6::timestamptz - n * interval '20 minutes', 1, 'a', 'b', 1000, 'schedule', 'the usual screen ' || n
          from generate_series(1, 510) n`,
-        [a.id, a.pcs.employee, a.people.employee.id, a.locations.head, a.areas.stores, at("09:00")],
+        [a.id, a.devices.employee, a.people.employee.id, a.locations.head, a.areas.stores, at("09:00")],
       );
       const first = await search(query, a.people.admin, "usual");
       expect([first.found, first.more, first.hits.length]).toEqual([500, true, 50]);
@@ -158,19 +160,19 @@ describe("searching screen text", () => {
 });
 
 describe("a screenshot without text", () => {
-  it("says nothing when the PC couldn't read it, and is empty when there was no text on it", async () => {
-    await withPcs(async (query, a) => {
+  it("says nothing when the device couldn't read it, and is empty when there was no text on it", async () => {
+    await withDevices(async (query, a) => {
       const [unread, bare] = [await take(query, "employee"), await take(query, "employee", { text: "", screen: 2 })];
       expect((await textOf(query, a.people.admin, unread))!.text).toBeNull();
       expect((await textOf(query, a.people.admin, bare))!.text).toBe("");
     });
   });
 
-  it("has none when it is blurred, on the PC or later", async () => {
-    await withPcs(async (query, a) => {
-      const onPc = await take(query, "employee", { text: "secret one", blurred: true });
+  it("has none when it is blurred, on the device or later", async () => {
+    await withDevices(async (query, a) => {
+      const onDevice = await take(query, "employee", { text: "secret one", blurred: true });
       const later = await take(query, "employee", { text: "secret two", screen: 2 });
-      expect((await textOf(query, a.people.admin, onPc))!.text).toBeNull();
+      expect((await textOf(query, a.people.admin, onDevice))!.text).toBeNull();
       expect((await search(query, a.people.admin, "secret")).found).toBe(1);
       await query("update public.screenshots set is_blurred = true, blur_reason = 'A password' where id = $1", [later]);
       expect((await textOf(query, a.people.admin, later))!.text).toBeNull();
@@ -179,7 +181,7 @@ describe("a screenshot without text", () => {
   });
 
   it("goes with its picture when the minute turns out to be Private time", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const id = await take(query, "employee", { text: "my own letter" });
       await upload(query, "employee", { minutes: minutes("10:05", "p") });
       expect(await textOf(query, a.people.admin, id)).toBeNull();
@@ -188,7 +190,7 @@ describe("a screenshot without text", () => {
   });
 
   it("a clip that fails afterwards loses its text", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await query("update public.recordings set screen_text = 'words' where entity_id = $1", [a.id]);
       await query(
         `update public.recordings set state = 'failed', file_path = null, started_at = null, seconds = null, bytes = null
@@ -204,7 +206,7 @@ describe("a screenshot without text", () => {
 
 describe("who may read screen text", () => {
   it("only people with the right to it, and the right to the pictures doesn't open it", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const id = await take(query, "employee", { text: bill });
       await allow(query, a.people.lead, "screenshots.view", "recordings.view");
       for (const what of ["public.screen_text_search('bill')", `public.screen_text_of('screenshot', '${id}')`]) {
@@ -223,8 +225,8 @@ describe("who may read screen text", () => {
     });
   });
 
-  it("a manager finds only what is of the people below them, and of a Shared PC in their scope", async () => {
-    await withPcs(async (query, a) => {
+  it("a manager finds only what is of the people below them, and of a shared device in their scope", async () => {
+    await withDevices(async (query, a) => {
       await allow(query, a.people.lead, "screen_text.view");
       const [theirs, ofNobody] = [
         await take(query, "employee", { text: bill }),
@@ -262,12 +264,12 @@ describe("a search among 30,000 screenshots", () => {
       await query(
         `with parts as materialized (select array_agg(part) as part from (
            select string_agg(md5(k::text), ' ') as part from generate_series(1, 9000) k group by k % 100) p)
-         insert into public.screenshots (entity_id, pc_id, person_id, location_id, area_id, taken_at, screen_no, file_path,
+         insert into public.screenshots (entity_id, device_id, person_id, location_id, area_id, taken_at, screen_no, file_path,
            thumb_path, bytes, reason, screen_text)
          select $1, $2, case when n % 10000 = 0 then $4::uuid else $3::uuid end, $5, $6, now() - n * interval '10 seconds', 1, 'a',
            'b', 1000, 'schedule', 'File Edit View ' || part[1 + n % 100] || case when n in (25000, 29000) then ' a needle here' else '' end
          from parts, generate_series(1, 30000) n`,
-        [a.id, a.pcs.employee, a.people.owner.id, a.people.employee.id, a.locations.head, a.areas.stores],
+        [a.id, a.devices.employee, a.people.owner.id, a.people.employee.id, a.locations.head, a.areas.stores],
       );
       await query("set local session_replication_role = origin");
       // As the database does by itself within minutes.

@@ -23,15 +23,17 @@ afterAll(() => pool.end());
 const withCustomer = (work: (query: Query, a: Customer) => Promise<void>) =>
   trial(pool, async (query) => work(query, await createCustomer(query, "Customer A", orgA)));
 
-const theirPcs = (query: Query, person: Person) =>
-  as(query, person.signIn, async () => (await query<{ id: string }>("select id from public.pcs")).map((row) => row.id));
+const theirDevices = (query: Query, person: Person) =>
+  as(query, person.signIn, async () =>
+    (await query<{ id: string }>("select id from public.devices")).map((row) => row.id),
+  );
 
-/** The marks of a PC's minutes on a day, in order: "i" is idle, "a" is active. */
-const kept = async (query: Query, pc: string, day = yesterday) =>
+/** The marks of a device's minutes on a day, in order: "i" is idle, "a" is active. */
+const kept = async (query: Query, device: string, day = yesterday) =>
   (
     await query<{ state: string }>(
-      "select state from public.activity_minutes where pc_id = $1 and minute_at >= $2 and minute_at < $3 order by minute_at",
-      [pc, at("00:00", day), new Date(at("00:00", day).getTime() + 86_400_000)],
+      "select state from public.activity_minutes where device_id = $1 and minute_at >= $2 and minute_at < $3 order by minute_at",
+      [device, at("00:00", day), new Date(at("00:00", day).getTime() + 86_400_000)],
     )
   )
     .map((row) => row.state[0])
@@ -39,13 +41,13 @@ const kept = async (query: Query, pc: string, day = yesterday) =>
 
 const runJobs = (query: Query) =>
   asServer(query, async () => (await query<{ failing: Row[] }>("select public.jobs_run() as failing"))[0]!.failing);
-/** Works out the days that the uploads touched and gives one person's or PC's figures. */
+/** Works out the days that the uploads touched and gives one person's or device's figures. */
 const summary = async (query: Query, whose: string, day = yesterday) => {
   await query("select app.job_summaries()");
-  const [row] = await query("select * from public.daily_summaries where coalesce(person_id, pc_id) = $1 and day = $2", [
-    whose,
-    day,
-  ]);
+  const [row] = await query(
+    "select * from public.daily_summaries where coalesce(person_id, device_id) = $1 and day = $2",
+    [whose, day],
+  );
   return row;
 };
 
@@ -53,7 +55,7 @@ describe("idle time", () => {
   it("5 minutes without input are idle from the start of the gap; 4 are not", async () => {
     await withCustomer(async (query, a) => {
       await upload(query, "employee", { minutes: minutes("10:00", "kk....km.....m") });
-      expect(await kept(query, a.pcs.employee)).toBe("aaaaaaaaiiiiia");
+      expect(await kept(query, a.devices.employee)).toBe("aaaaaaaaiiiiia");
       expect(await summary(query, a.people.employee.id)).toMatchObject({ worked_min: 9, idle_min: 5 });
     });
   });
@@ -62,12 +64,12 @@ describe("idle time", () => {
     await withCustomer(async (query, a) => {
       const gap = minutes("10:00", "k.....k");
       await upload(query, "employee", { minutes: gap.slice(0, 4) });
-      expect(await kept(query, a.pcs.employee)).toBe("aaaa");
+      expect(await kept(query, a.devices.employee)).toBe("aaaa");
       await upload(query, "employee", { minutes: gap.slice(4) });
-      expect(await kept(query, a.pcs.employee)).toBe("aiiiiia");
+      expect(await kept(query, a.devices.employee)).toBe("aiiiiia");
       await upload(query, "stores", { minutes: gap.slice(4) });
       await upload(query, "stores", { minutes: gap.slice(0, 4) });
-      expect(await kept(query, a.pcs.stores)).toBe("aiiiiia");
+      expect(await kept(query, a.devices.stores)).toBe("aiiiiia");
     });
   });
 
@@ -75,7 +77,7 @@ describe("idle time", () => {
     await withCustomer(async (query, a) => {
       await upload(query, "employee", { minutes: minutes("10:00", "k...l...p...") });
       await upload(query, "employee", { minutes: minutes("10:13", "...k") });
-      expect(await kept(query, a.pcs.employee)).toBe("aaaalaaapaaaaaaa");
+      expect(await kept(query, a.devices.employee)).toBe("aaaalaaapaaaaaaa");
     });
   });
 
@@ -83,7 +85,7 @@ describe("idle time", () => {
     await withCustomer(async (query, a) => {
       await query("update public.entities set idle_after_minutes = 2 where id = $1", [a.id]);
       await upload(query, "employee", { minutes: minutes("10:00", "k..k.k") });
-      expect(await kept(query, a.pcs.employee)).toBe("aiiaaa");
+      expect(await kept(query, a.devices.employee)).toBe("aiiaaa");
     });
   });
 });
@@ -96,7 +98,7 @@ describe("a minute", () => {
         refused: [],
         refused_minutes: [],
       });
-      expect(await kept(query, a.pcs.employee)).toBe("aa");
+      expect(await kept(query, a.devices.employee)).toBe("aa");
     });
   });
 
@@ -127,7 +129,7 @@ describe("a minute", () => {
       ];
       const reply = await upload(query, "employee", { minutes: [good, ...wrong] });
       expect(reply.refused_minutes.sort()).toEqual(wrong.map((minute) => minute.at).sort());
-      expect(await kept(query, a.pcs.employee)).toBe("a");
+      expect(await kept(query, a.devices.employee)).toBe("a");
     });
   });
 
@@ -141,19 +143,19 @@ describe("a minute", () => {
 });
 
 describe("who gets the credit", () => {
-  it("the person who had the PC at that moment, also when the data arrives after it changed hands", async () => {
+  it("the person who had the device at that moment, also when the data arrives after it changed hands", async () => {
     await withCustomer(async (query, a) => {
-      await query("update public.pcs set person_id = $2, area_id = $3 where id = $1", [
-        a.pcs.employee,
+      await query("update public.devices set person_id = $2, area_id = $3 where id = $1", [
+        a.devices.employee,
         a.people.lead.id,
         a.areas.sales,
       ]);
-      await query("update public.pc_assignments set ends_at = $2 where pc_id = $1 and ends_at is not null", [
-        a.pcs.employee,
+      await query("update public.device_assignments set ends_at = $2 where device_id = $1 and ends_at is not null", [
+        a.devices.employee,
         at("12:00"),
       ]);
-      await query("update public.pc_assignments set starts_at = $2 where pc_id = $1 and ends_at is null", [
-        a.pcs.employee,
+      await query("update public.device_assignments set starts_at = $2 where device_id = $1 and ends_at is null", [
+        a.devices.employee,
         at("12:00"),
       ]);
       await upload(query, "employee", { minutes: minutes("11:58", "kkkkk") });
@@ -162,22 +164,24 @@ describe("who gets the credit", () => {
     });
   });
 
-  it("on a Shared PC the PC itself; on a Multi-user PC the account's person, or the PC while it is unmatched", async () => {
+  it("on a shared device the device itself; on a multi-user device the account's person, or the device while it is unmatched", async () => {
     await withCustomer(async (query, a) => {
       await upload(query, "stores", { minutes: minutes("09:00", "kk") });
-      expect(await summary(query, a.pcs.stores)).toMatchObject({ person_id: null, worked_min: 2 });
-      await query("update public.pcs set pc_use = 'multi_user' where id = $1", [a.pcs.stores]);
-      await query("delete from public.pc_assignments where pc_id = $1 and ends_at is not null", [a.pcs.stores]);
-      await account(query, a, a.pcs.stores, "one", a.people.employee);
+      expect(await summary(query, a.devices.stores)).toMatchObject({ person_id: null, worked_min: 2 });
+      await query("update public.devices set device_use = 'multi_user' where id = $1", [a.devices.stores]);
+      await query("delete from public.device_assignments where device_id = $1 and ends_at is not null", [
+        a.devices.stores,
+      ]);
+      await account(query, a, a.devices.stores, "one", a.people.employee);
       await upload(query, "stores", {
         minutes: [...minutes("10:00", "kkk", "one"), ...minutes("10:05", "k", "stranger")],
       });
       expect(await summary(query, a.people.employee.id)).toMatchObject({ worked_min: 3 });
-      expect(await summary(query, a.pcs.stores)).toMatchObject({ worked_min: 3 });
+      expect(await summary(query, a.devices.stores)).toMatchObject({ worked_min: 3 });
     });
   });
 
-  it("nobody for a person who isn't monitored, a private account on an employee's own PC, or a PC not set up", async () => {
+  it("nobody for a person who isn't monitored, a private account on an employee's own device, or a device not set up", async () => {
     await withCustomer(async (query, a) => {
       const sent = { minutes: minutes("10:00", "k"), apps: [piece("10:00", "10:01", "Notepad")] };
       const refusedAll = { refused: [sent.apps[0]!.id], refused_minutes: [sent.minutes[0]!.at] };
@@ -185,9 +189,11 @@ describe("who gets the credit", () => {
       await query("update public.users set is_monitored = false where id = $1", [a.people.employee.id]);
       expect(await upload(query, "employee", sent)).toEqual(refusedAll);
       await query("update public.users set is_monitored = true where id = $1", [a.people.employee.id]);
-      await query("update public.pcs set ownership = 'employee' where id = $1", [a.pcs.employee]);
-      await query("delete from public.pc_assignments where pc_id = $1 and ends_at is not null", [a.pcs.employee]);
-      await account(query, a, a.pcs.employee, "work", undefined, true);
+      await query("update public.devices set ownership = 'employee' where id = $1", [a.devices.employee]);
+      await query("delete from public.device_assignments where device_id = $1 and ends_at is not null", [
+        a.devices.employee,
+      ]);
+      await account(query, a, a.devices.employee, "work", undefined, true);
       expect(await upload(query, "employee", sent)).toEqual(refusedAll);
       expect(await upload(query, "employee", { minutes: minutes("10:00", "k", "work") })).toEqual({
         refused: [],
@@ -199,11 +205,13 @@ describe("who gets the credit", () => {
 });
 
 describe("a day's figures", () => {
-  it("someone on two PCs at once counts once, on the PC with more input", async () => {
+  it("someone on two devices at once counts once, on the device with more input", async () => {
     await withCustomer(async (query, a) => {
-      await query("update public.pcs set pc_use = 'multi_user' where id = $1", [a.pcs.stores]);
-      await query("delete from public.pc_assignments where pc_id = $1 and ends_at is not null", [a.pcs.stores]);
-      await account(query, a, a.pcs.stores, "one", a.people.employee);
+      await query("update public.devices set device_use = 'multi_user' where id = $1", [a.devices.stores]);
+      await query("delete from public.device_assignments where device_id = $1 and ends_at is not null", [
+        a.devices.stores,
+      ]);
+      await account(query, a, a.devices.stores, "one", a.people.employee);
       await upload(query, "employee", {
         minutes: minutes("10:00", "k.k"),
         apps: [piece("10:00", "10:03", "Tally")],
@@ -273,11 +281,11 @@ describe("a day's figures", () => {
 });
 
 describe("apps and websites", () => {
-  const usage = (query: Query, pc: string) =>
+  const usage = (query: Query, device: string) =>
     query(
       `select app_name, window_title, site_host, site_address, is_private_window from public.app_usage
-       where pc_id = $1 and started_at > now() - interval '3 days' order by started_at`,
-      [pc],
+       where device_id = $1 and started_at > now() - interval '3 days' order by started_at`,
+      [device],
     );
 
   it("a private window keeps its app and its website, never its title", async () => {
@@ -293,7 +301,7 @@ describe("apps and websites", () => {
         ],
       });
       const chrome = { app_name: "Google Chrome", window_title: null, is_private_window: true };
-      expect(await usage(query, a.pcs.employee)).toEqual([
+      expect(await usage(query, a.devices.employee)).toEqual([
         { ...chrome, site_host: "news.example", site_address: "https://news.example/today" },
         { ...chrome, site_host: null, site_address: null },
       ]);
@@ -312,7 +320,7 @@ describe("apps and websites", () => {
   ])("the address %j is kept as the site %j", async (address, site, stored) => {
     await withCustomer(async (query, a) => {
       await upload(query, "employee", { apps: [piece("10:00", "10:05", "Edge", { address })] });
-      expect(await usage(query, a.pcs.employee)).toMatchObject([{ site_host: site, site_address: stored }]);
+      expect(await usage(query, a.devices.employee)).toMatchObject([{ site_host: site, site_address: stored }]);
     });
   });
 
@@ -328,7 +336,7 @@ describe("apps and websites", () => {
       const reply = await upload(query, "employee", { apps: [good, ...wrong] });
       expect(reply.refused.sort()).toEqual(wrong.map((one) => one.id).sort());
       await upload(query, "employee", { apps: [good] });
-      expect(await usage(query, a.pcs.employee)).toHaveLength(1);
+      expect(await usage(query, a.devices.employee)).toHaveLength(1);
     });
   });
 });
@@ -384,7 +392,7 @@ describe("productive, neutral or unproductive", () => {
       ]);
       await list(query, a, "productive", [["app", "Photoshop"]], a.teams.sales);
       expect(await judge()).toBe("productive");
-      expect(await verdict(query, a, null, "Photoshop", null)).toBe("unproductive"); // A Shared PC has no team.
+      expect(await verdict(query, a, null, "Photoshop", null)).toBe("unproductive"); // A shared device has no team.
       await list(query, a, "productive", [["app", "Paint"]]);
       await list(query, a, "unproductive", [["app", "Paint"]], a.teams.desk);
       expect(await verdict(query, a, a.people.employee, "Paint", null)).toBe("unproductive");
@@ -424,9 +432,12 @@ describe("a day that changed later", () => {
     });
   });
 
-  it("a day off isn't called offline any more once the PC is in contact again", async () => {
+  it("a day off isn't called offline any more once the device is in contact again", async () => {
     await withCustomer(async (query, a) => {
-      await query("update public.pcs set last_seen_at = $2 where id = $1", [a.pcs.employee, at("18:00", dayBefore(2))]);
+      await query("update public.devices set last_seen_at = $2 where id = $1", [
+        a.devices.employee,
+        at("18:00", dayBefore(2)),
+      ]);
       await query("select app.job_day_close()");
       expect(await summary(query, a.people.employee.id, closedDay)).toMatchObject({ state: "no_data" });
       await as(query, null, () =>
@@ -438,37 +449,39 @@ describe("a day that changed later", () => {
 });
 
 describe("a day with nothing", () => {
-  const offline = (query: Query, pc: string) =>
-    query("update public.pcs set last_seen_at = $2 where id = $1", [pc, at("08:00", dayBefore(3))]);
+  const offline = (query: Query, device: string) =>
+    query("update public.devices set last_seen_at = $2 where id = $1", [device, at("08:00", dayBefore(3))]);
 
-  it("says there is no data when the PC was offline, and nothing at all when the PC reported since", async () => {
+  it("says there is no data when the device was offline, and nothing at all when the device reported since", async () => {
     await withCustomer(async (query, a) => {
-      await offline(query, a.pcs.employee);
-      await query("update public.pcs set last_seen_at = now() where id = $1", [a.pcs.stores]);
+      await offline(query, a.devices.employee);
+      await query("update public.devices set last_seen_at = now() where id = $1", [a.devices.stores]);
       await query("select app.job_day_close()");
       expect(await summary(query, a.people.employee.id, closedDay)).toMatchObject({ state: "no_data", worked_min: 0 });
-      expect(await summary(query, a.pcs.stores, closedDay)).toBeUndefined();
-      expect(await summary(query, a.people.outsider.id, closedDay)).toBeUndefined(); // Has no PC.
+      expect(await summary(query, a.devices.stores, closedDay)).toBeUndefined();
+      expect(await summary(query, a.people.outsider.id, closedDay)).toBeUndefined(); // Has no device.
       await upload(query, "employee", { minutes: minutes("10:00", "k", "someone", closedDay) });
       expect(await summary(query, a.people.employee.id, closedDay)).toMatchObject({ state: "complete", worked_min: 1 });
     });
   });
 
-  it("on a Multi-user PC it is said of its people, never of the PC", async () => {
+  it("on a multi-user device it is said of its people, never of the device", async () => {
     await withCustomer(async (query, a) => {
-      await offline(query, a.pcs.stores);
-      await query("update public.pcs set pc_use = 'multi_user' where id = $1", [a.pcs.stores]);
-      await query("delete from public.pc_assignments where pc_id = $1 and pc_use = 'shared'", [a.pcs.stores]);
-      await account(query, a, a.pcs.stores, "outsider", a.people.outsider);
+      await offline(query, a.devices.stores);
+      await query("update public.devices set device_use = 'multi_user' where id = $1", [a.devices.stores]);
+      await query("delete from public.device_assignments where device_id = $1 and device_use = 'shared'", [
+        a.devices.stores,
+      ]);
+      await account(query, a, a.devices.stores, "outsider", a.people.outsider);
       await query("select app.job_day_close()");
       expect(await summary(query, a.people.outsider.id, closedDay)).toMatchObject({ state: "no_data" });
-      expect(await summary(query, a.pcs.stores, closedDay)).toBeUndefined();
+      expect(await summary(query, a.devices.stores, closedDay)).toBeUndefined();
     });
   });
 
   it("each location's day is closed once", async () => {
     await withCustomer(async (query, a) => {
-      await offline(query, a.pcs.employee);
+      await offline(query, a.devices.employee);
       const waiting = () => query("select from app.days_to_sum where entity_id = $1", [a.id]);
       await query("select app.job_day_close()");
       expect(await waiting()).toHaveLength(2);
@@ -484,7 +497,7 @@ describe("a day with nothing", () => {
 });
 
 describe("who sees the activity", () => {
-  it("those with the right, for the people and PCs they see, and an Employee nothing", async () => {
+  it("those with the right, for the people and devices they see, and an Employee nothing", async () => {
     await withCustomer(async (query, a) => {
       await upload(query, "employee", { minutes: minutes("10:00", "k"), apps: [piece("10:00", "10:01", "Tally")] });
       await upload(query, "stores", { minutes: minutes("10:00", "k"), apps: [piece("10:00", "10:01", "Tally")] });
@@ -492,26 +505,28 @@ describe("who sees the activity", () => {
       const seen = (person: Person, table: string) =>
         as(query, person.signIn, async () =>
           (
-            await query<{ whose: string }>(`select distinct coalesce(person_id, pc_id) as whose from public.${table}`)
+            await query<{ whose: string }>(
+              `select distinct coalesce(person_id, device_id) as whose from public.${table}`,
+            )
           ).map((row) => row.whose),
         );
       for (const table of ["activity_minutes", "app_usage", "daily_summaries"]) {
-        expect((await seen(a.people.admin, table)).sort()).toEqual([a.people.employee.id, a.pcs.stores].sort());
+        expect((await seen(a.people.admin, table)).sort()).toEqual([a.people.employee.id, a.devices.stores].sort());
         expect(await seen(a.people.manager, table)).toEqual([a.people.employee.id]);
         for (const nobody of [a.people.employee, a.people.auditor]) expect(await seen(nobody, table)).toEqual([]);
       }
     });
   });
 
-  it("what belongs to nobody follows the Area where it happened, not what became of the PC", async () => {
+  it("what belongs to nobody follows the Area where it happened, not what became of the device", async () => {
     await withCustomer(async (query, a) => {
       await upload(query, "stores", {
         minutes: minutes("10:00", "k"),
         apps: [piece("10:00", "10:01", "Tally", { title: "Before" })],
       });
       await query("select app.job_summaries()");
-      await query("update public.pcs set pc_use = 'personal', person_id = $2 where id = $1", [
-        a.pcs.stores,
+      await query("update public.devices set device_use = 'personal', person_id = $2 where id = $1", [
+        a.devices.stores,
         a.people.lead.id,
       ]);
       const seen = async () => {
@@ -520,13 +535,13 @@ describe("who sees the activity", () => {
           counts.push(
             (
               await as(query, a.people.manager.signIn, () =>
-                query(`select from public.${table} where pc_id = $1`, [a.pcs.stores]),
+                query(`select from public.${table} where device_id = $1`, [a.devices.stores]),
               )
             ).length,
           );
         return counts;
       };
-      expect(await theirPcs(query, a.people.manager)).toContain(a.pcs.stores);
+      expect(await theirDevices(query, a.people.manager)).toContain(a.devices.stores);
       expect(await seen()).toEqual([0, 0, 0]);
       await query(
         "insert into public.scope_items (entity_id, scope_set_id, side, kind, target_id) values ($1, $2, 'include', 'area', $3)",
@@ -560,16 +575,16 @@ describe("a table full of other people's minutes", () => {
         return { scanned: Number(row!.scanned), fetched: Number(row!.fetched) };
       };
       await query("analyze public.activity_minutes, public.app_usage");
-      const [lead] = await query<{ customer: string; person: string; pc: string }>(
+      const [lead] = await query<{ customer: string; person: string; device: string }>(
         `select s.entity_id as customer, s.person_id as person,
-           (select p.pc_id from public.daily_summaries p join public.entities e on e.id = p.entity_id and e.is_demo
-            where p.pc_id is not null and p.state = 'complete' limit 1) as pc
+           (select p.device_id from public.daily_summaries p join public.entities e on e.id = p.entity_id and e.is_demo
+            where p.device_id is not null and p.state = 'complete' limit 1) as device
          from public.daily_summaries s join public.entities e on e.id = s.entity_id and e.is_demo
          where s.day = '2026-12-21' and s.state = 'complete' and s.person_id is not null limit 1`,
       );
       const before = await read();
       await query("select app.sum_day($1, $2, null, '2026-12-21')", [lead!.customer, lead!.person]);
-      await query("select app.sum_day($1, null, $2, '2026-12-21')", [lead!.customer, lead!.pc]);
+      await query("select app.sum_day($1, null, $2, '2026-12-21')", [lead!.customer, lead!.device]);
       const after = await read();
       expect(after.scanned - before.scanned).toBe(0);
       expect(after.fetched - before.fetched).toBeGreaterThan(100);
@@ -612,13 +627,13 @@ describe("one upload", () => {
     });
   });
 
-  it("one PC can keep 10,000 pieces a day, so a copied key can't keep the summaries busy", async () => {
+  it("one device can keep 10,000 pieces a day, so a copied key can't keep the summaries busy", async () => {
     await withCustomer(async (query, a) => {
       await query(
-        `insert into public.app_usage (entity_id, pc_id, person_id, location_id, area_id, id, started_at, ended_at, app_name)
+        `insert into public.app_usage (entity_id, device_id, person_id, location_id, area_id, id, started_at, ended_at, app_name)
          select $1, $2, $3, $4, $5, gen_random_uuid(), $6::timestamptz + n * interval '1 second',
            $6::timestamptz + n * interval '1 second' + interval '1 hour', 'Tally' from generate_series(1, 9999) n`,
-        [a.id, a.pcs.employee, a.people.employee.id, a.locations.head, a.areas.stores, at("10:00")],
+        [a.id, a.devices.employee, a.people.employee.id, a.locations.head, a.areas.stores, at("10:00")],
       );
       await upload(query, "employee", { minutes: minutes("10:00", "k".repeat(240)) });
       const [last, over] = [piece("14:00", "14:01", "Tally"), piece("14:01", "14:02", "Tally")];
@@ -680,7 +695,7 @@ describe("the background jobs", () => {
         "select pg_get_functiondef('app.zone_of(uuid, uuid)'::regprocedure) as words",
       );
       await query(
-        `create or replace function app.zone_of(person uuid, pc uuid) returns text language plpgsql stable as $$
+        `create or replace function app.zone_of(person uuid, device uuid) returns text language plpgsql stable as $$
          begin if person = '${a.people.employee.id}' then raise exception 'broken'; end if; return 'Asia/Kolkata'; end $$`,
       );
       const waiting = () =>
@@ -689,7 +704,9 @@ describe("the background jobs", () => {
         ]);
       expect(await runJobs(query)).toEqual([]);
       expect(await waiting()).toEqual([{ tries: 1, later: true }]);
-      expect(await query("select from public.daily_summaries where pc_id = $1", [a.pcs.stores])).toHaveLength(1);
+      expect(await query("select from public.daily_summaries where device_id = $1", [a.devices.stores])).toHaveLength(
+        1,
+      );
       await query("update app.days_to_sum set due_at = now()");
       expect(await runJobs(query)).toEqual([]);
       await query("update app.days_to_sum set due_at = now()");
@@ -705,7 +722,7 @@ describe("the background jobs", () => {
     await withCustomer(async (query) => {
       await upload(query, "employee", { minutes: minutes("10:00", "k") });
       await query(
-        `create or replace function app.sum_day(customer uuid, person uuid, pc uuid, day date) returns void
+        `create or replace function app.sum_day(customer uuid, person uuid, device uuid, day date) returns void
          language plpgsql as $$ begin perform pg_sleep(5); end $$`,
       );
       await query("set local statement_timeout = '500ms'");
@@ -716,21 +733,21 @@ describe("the background jobs", () => {
 
   it("never wait for an upload, nor an upload for them", async () => {
     await trial(pool, async (jobs) => {
-      const [demo] = await jobs<{ customer: string; pc: string; person: string }>(
-        `select p.entity_id as customer, p.id as pc, u.id as person from public.pcs p
+      const [demo] = await jobs<{ customer: string; device: string; person: string }>(
+        `select p.entity_id as customer, p.id as device, u.id as person from public.devices p
          join public.entities e on e.id = p.entity_id and e.is_demo
-         join public.users u on u.entity_id = e.id and u.user_number = '40128338' where p.number = 'PC-023'`,
+         join public.users u on u.entity_id = e.id and u.user_number = '40128338' where p.number = 'DEV-023'`,
       );
-      await jobs("insert into app.days_to_sum (entity_id, pc_id, day) values ($1, $2, '2026-12-21')", [
+      await jobs("insert into app.days_to_sum (entity_id, device_id, day) values ($1, $2, '2026-12-21')", [
         demo!.customer,
-        demo!.pc,
+        demo!.device,
       ]);
       await jobs("select app.job_summaries()"); // It now holds what it has read and written, until it ends.
       await trial(pool, async (program) => {
         await program("set local lock_timeout = '500ms'");
         await program(
-          "insert into public.device_keys (entity_id, pc_id, key_hash) values ($1, $2, app.fingerprint('side-by-side'))",
-          [demo!.customer, demo!.pc],
+          "insert into public.device_keys (entity_id, device_id, key_hash) values ($1, $2, app.fingerprint('side-by-side'))",
+          [demo!.customer, demo!.device],
         );
         const sent = await as(program, null, () =>
           program<{ reply: Row }>(uploadCall, [
@@ -743,7 +760,7 @@ describe("the background jobs", () => {
         );
         expect(sent[0]!.reply).toEqual({ refused: [], refused_minutes: [] });
         await jobs("set local lock_timeout = '500ms'");
-        await jobs("select app.sum_day($1, null, $2, '2026-12-18')", [demo!.customer, demo!.pc]);
+        await jobs("select app.sum_day($1, null, $2, '2026-12-18')", [demo!.customer, demo!.device]);
       });
     });
   });

@@ -17,9 +17,9 @@ test("an Admin gives a person their own setting, changes it and takes it away", 
   const person = await customer.add("employee", { firstName: "Karthik" });
   await openAs(page, admin.username);
   await expect(page.getByRole("row")).toHaveCount(4);
-  await expect(row(page, "Shared PCs").getByRole("cell")).toHaveText([
+  await expect(row(page, "Shared devices").getByRole("cell")).toHaveText([
     "4 · Company default",
-    "Shared PCs",
+    "Shared devices",
     "15 min",
     "—",
     "Edit",
@@ -32,14 +32,14 @@ test("an Admin gives a person their own setting, changes it and takes it away", 
   await box(add, "Level").selectOption("Role");
   await expect(box(add, "Who or what").getByRole("option", { name: "Karthik Test" })).toHaveCount(0);
   await expect(box(add, "Who or what").getByRole("option", { name: "Employee" })).toHaveCount(1);
-  await box(add, "Level").selectOption("Person or PC");
+  await box(add, "Level").selectOption("Person or device");
   await box(add, "Who or what").selectOption("Karthik Test");
   await box(add, "Screenshot frequency").selectOption("1.5 hours");
   await add.getByLabel("Blur screenshots").check();
   await add.getByRole("button", { name: "Save" }).click();
-  await expect(toast(page)).toHaveText("Saved · reaches PCs within 1 minute");
+  await expect(toast(page)).toHaveText("Saved · reaches devices within 1 minute");
   await expect(row(page, "Karthik Test").getByRole("cell")).toHaveText([
-    "1 · Person or PC",
+    "1 · Person or device",
     "Karthik Test",
     "1.5 hours",
     "Blur on",
@@ -59,7 +59,7 @@ test("an Admin gives a person their own setting, changes it and takes it away", 
 
   await row(page, "Karthik Test").getByRole("button", { name: "Remove" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
-  await expect(toast(page)).toHaveText("Removed · reaches PCs within 1 minute");
+  await expect(toast(page)).toHaveText("Removed · reaches devices within 1 minute");
   await expect(row(page, "Karthik Test")).toHaveCount(0);
 });
 
@@ -80,13 +80,13 @@ test("an Admin can't change their own setting, and a Manager only reads", async 
   await expect(page.locator("main").getByRole("button")).toHaveCount(0);
 });
 
-test("One PC says how often screenshots are taken, and why", async ({ page }) => {
-  await openAsDemoPerson(page, "arjun.m", "/pc-PC-023");
+test("One device says how often screenshots are taken, and why", async ({ page }) => {
+  await openAsDemoPerson(page, "arjun.m", "/device-DEV-023");
   const facts = page.locator(".kv").first();
-  await expect(facts).toContainText("5 min (this PC)");
-  await page.goto("/pc-PC-004");
+  await expect(facts).toContainText("5 min (this device)");
+  await page.goto("/device-DEV-004");
   await expect(facts).toContainText("Off (person)");
-  await page.goto("/pc-PC-015");
+  await page.goto("/device-DEV-015");
   await expect(facts).toContainText("15 min (Warehouse)");
 });
 
@@ -108,7 +108,7 @@ test("an Admin switches the company's three on, and others only read them", asyn
   }
 
   await openAs(page, manager.username);
-  for (const name of ["Clipboard logging", "Location snapshots", "PC speaker sound in live view"])
+  for (const name of ["Clipboard logging", "Location snapshots", "Sound of the computer in live view"])
     await expect(page.locator(".setrow", { hasText: name }).locator(".badge")).toHaveText("On");
   await expect(page.getByRole("switch")).toHaveCount(0);
 });

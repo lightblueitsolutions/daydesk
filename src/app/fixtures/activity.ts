@@ -56,7 +56,7 @@ export const demoPeople: People = {
     own_mode,
     location,
     area,
-    pcs: 1,
+    devices: 1,
     day: figures(day),
     now,
   })),
@@ -97,8 +97,8 @@ const kinds: Record<string, Slot["kind"]> = {
 };
 
 export function demoPersonDay(number: string): PersonDay {
-  const { from, slots, hours, apps, pc, week, teams } = listed.days.find((day) => day.number === number)!;
-  const [pcNumber, windowsName, lastSeen] = pc as [string, string, string];
+  const { from, slots, hours, apps, device, week, teams } = listed.days.find((day) => day.number === number)!;
+  const [deviceNumber, windowsName, lastSeen] = device as [string, string, string];
   return {
     ...demoPeople.people.find((person) => person.number === number)!,
     teams,
@@ -107,7 +107,7 @@ export function demoPersonDay(number: string): PersonDay {
     from_at: `${demoDay.day}T02:00:00+05:30`,
     to_at: new Date(Date.parse(`${demoDay.day}T02:00:00+05:30`) + 86_400_000).toISOString(),
     private_limit: 60,
-    slots: [...slots].map((mark, place) => ({ minute: from + place * 10, kind: kinds[mark]!, pc: pcNumber })),
+    slots: [...slots].map((mark, place) => ({ minute: from + place * 10, kind: kinds[mark]!, device: deviceNumber })),
     hours: hours.map(([hour, keys, clicks]) => ({ hour: hour!, keys: keys!, clicks: clicks! })),
     apps: (apps as [string, boolean, PersonDay["apps"][number]["verdict"], string, number][]).map(
       ([name, site, verdict, detail, minutes]) => ({ name, site, verdict, detail, seconds: minutes * 60 }),
@@ -122,11 +122,11 @@ export function demoPersonDay(number: string): PersonDay {
           ]
         : [],
     answers: [],
-    pcs: [
+    devices: [
       {
-        number: pcNumber,
+        number: deviceNumber,
         windows_name: windowsName,
-        pc_use: "personal",
+        device_use: "personal",
         ownership: "company",
         seat_state: "ok",
         last_seen_at: lastSeen,

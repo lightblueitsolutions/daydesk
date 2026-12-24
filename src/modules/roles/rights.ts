@@ -26,7 +26,7 @@ export const rightRows: RightRow[] = [
     steps: steps(["V", "checks.view"], ["V E", "checks.decide"]),
   },
   { name: "Check on/off per person", steps: yes("checks.switch") },
-  { name: "PC list (view / edit)", steps: steps(["V", "pcs.view"], ["V E", "pcs.manage"]) },
+  { name: "Device list (view / edit)", steps: steps(["V", "devices.view"], ["V E", "devices.manage"]) },
   { name: "Download the program", steps: yes("program.download") },
   {
     name: "Rules and profiles (view / edit)",

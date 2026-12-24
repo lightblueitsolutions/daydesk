@@ -1,7 +1,7 @@
 "use client";
 
 import { useOptimistic, useState } from "react";
-import { usedAs } from "@/modules/pcs/pc";
+import { kindOfUse } from "@/modules/devices/device";
 import { useTerms } from "@/modules/words/context";
 import type { Words } from "@/modules/words/words";
 import { Button } from "@/ui/button";
@@ -26,8 +26,8 @@ import {
 } from "./capture";
 
 const levelWords = ({ location }: Words): Record<Level, string> => ({
-  person: "1 · Person or PC",
-  pc: "1 · Person or PC",
+  person: "1 · Person or device",
+  device: "1 · Person or device",
   role: "2 · Role",
   location: `3 · ${location.One}`,
   company: "4 · Company default",
@@ -41,12 +41,13 @@ export function CaptureSettingsPage({ settings, choices, switches }: CaptureSett
   const [open, setOpen] = useState<Open>();
   const close = () => setOpen(undefined);
   const levels = levelWords(terms);
-  const nameOf = (setting: CaptureSetting) => nameAmong(setting, settings) ?? `${usedAs[setting.target as Use]} PCs`;
+  const nameOf = (setting: CaptureSetting) =>
+    nameAmong(setting, settings) ?? `${kindOfUse[setting.target as Use]} devices`;
   return (
     <>
       <PageHead
         title="Capture Settings"
-        description={`Order used: person or PC → role → ${location.one} → company default for that PC type. Never by ${team.one}, because people move between ${team.many}.`}
+        description={`Order used: person or device → role → ${location.one} → company default for how the device is used. Never by ${team.one}, because people move between ${team.many}.`}
         actions={
           choices && (
             <Button look="main" icon="plus" onClick={() => setOpen({ kind: "new" })}>
@@ -59,7 +60,7 @@ export function CaptureSettingsPage({ settings, choices, switches }: CaptureSett
         <div className="ban info">
           <Icon name="layers" />
           <span className="sp">
-            {`Example: a person's own setting comes before the one of the PC, their role, their ${location.one} and the company default.`}
+            {`Example: a person's own setting comes before the one of the device, their role, their ${location.one} and the company default.`}
           </span>
         </div>
         <Panel title="Settings in order of priority" flush>
@@ -108,14 +109,14 @@ export function CaptureSettingsPage({ settings, choices, switches }: CaptureSett
             words={{
               clipboard: [
                 switchNames.clipboard,
-                "Time, person, PC and copied text up to 1,000 characters. Off by default.",
+                "Time, person, device and copied text up to 1,000 characters. Off by default.",
               ],
               location: [
                 switchNames.location,
                 "From the network, first activity to midnight, every 4 hours. Off by default.",
               ],
               live_sound: [
-                "PC speaker sound in live view",
+                "Sound of the computer in live view",
                 "Live view only, starts muted. Never in recordings, never the microphone.",
               ],
             }}
@@ -143,7 +144,7 @@ export function CaptureSettingsPage({ settings, choices, switches }: CaptureSett
           title={`Remove the setting of ${nameOf(open.setting)}?`}
           save={() => removeCapture(open.setting.level, open.setting.target)}
           saveLabel="Remove"
-          done="Removed · reaches PCs within 1 minute"
+          done="Removed · reaches devices within 1 minute"
           danger
           onClose={close}
         >
@@ -195,16 +196,16 @@ function CompanySwitch({ which, isOn }: { which: keyof Switches; isOn: boolean }
   );
 }
 
-const saved = "Saved · reaches PCs within 1 minute";
+const saved = "Saved · reaches devices within 1 minute";
 
 function NewSetting({ choices, onClose }: { choices: CaptureChoice[]; onClose: () => void }) {
   const { location } = useTerms();
   const [group, setGroup] = useState("person");
-  const inGroup = choices.filter(({ level }) => (level === "pc" ? "person" : level) === group);
-  // People first, then PCs.
+  const inGroup = choices.filter(({ level }) => (level === "device" ? "person" : level) === group);
+  // People first, then devices.
   const options = [
-    ...inGroup.filter(({ level }) => level !== "pc"),
-    ...inGroup.filter(({ level }) => level === "pc"),
+    ...inGroup.filter(({ level }) => level !== "device"),
+    ...inGroup.filter(({ level }) => level === "device"),
   ].map((choice) => ({ value: `${choice.level}:${choice.target}`, label: nameAmong(choice, inGroup)! }));
   return (
     <FormPopup
@@ -223,7 +224,7 @@ function NewSetting({ choices, onClose }: { choices: CaptureChoice[]; onClose: (
         name="group"
         label="Level"
         options={[
-          { value: "person", label: "Person or PC" },
+          { value: "person", label: "Person or device" },
           { value: "role", label: "Role" },
           { value: "location", label: location.One },
         ]}

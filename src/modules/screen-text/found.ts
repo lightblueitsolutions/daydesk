@@ -4,8 +4,8 @@ export type Hit = {
   id: string;
   at: string;
   time_zone: string;
-  pc: string;
-  /** Nothing on a Shared PC. */
+  device: string;
+  /** Nothing on a shared device. */
   person: string | null;
   /** Up to 200 characters around the words. */
   text: string;
@@ -17,7 +17,7 @@ export type Hit = {
 };
 /** `back_to` is how far back it looked when the search took too long to look at everything. */
 export type Found = { found: number; more: boolean; back_to: string | null; hits: Hit[] };
-/** All the text of one of them. `text` is nothing when the PC couldn't read it. */
+/** All the text of one of them. `text` is nothing when the device couldn't read it. */
 export type ScreenText = { text: string | null; app?: string | null; screen?: number };
 
 export const screenTextPage = "/mon-ocr";

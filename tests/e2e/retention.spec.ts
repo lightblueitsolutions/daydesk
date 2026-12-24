@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./test";
 import { signedLink } from "@/lib/file-store/sign";
 import { expectEasyToUse } from "./easy-to-use";
-import { newPc, take } from "./made-up-pc";
+import { newDevice, take } from "./made-up-device";
 import { as, press, toast } from "./office";
 import { box, newCustomer, openAsDemoPerson, sql } from "./people";
 import { fileStore, testCronSecret } from "./stand-ins";
@@ -27,9 +27,9 @@ test("a shorter period says what it deletes, and the night deletes the file and 
   test.setTimeout(90_000);
   const customer = await newCustomer("Archive Traders");
   const owner = await customer.add("super_admin", { firstName: "Omana" });
-  const pc = await newPc(customer, owner);
-  await take(pc, "10:00");
-  await take(pc, "11:00");
+  const device = await newDevice(customer, owner);
+  await take(device, "10:00");
+  await take(device, "11:00");
   const shots = () =>
     sql<{ id: string; file_path: string; thumb_path: string }>(
       "select id, file_path, thumb_path from public.screenshots where entity_id = $1 order by taken_at",

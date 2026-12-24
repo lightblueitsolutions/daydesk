@@ -84,8 +84,8 @@ export function Checks({ look, found, timeZone }: { look: Look; found: ChecksPag
     return (
       <EmptyState
         text={
-          !found.has_pcs
-            ? "Check not available: no PC assigned."
+          !found.has_devices
+            ? "Check not available: no device assigned."
             : !found.is_on
               ? "The check is switched off for the company."
               : noList || "No flags. Everything matched the expected lists."
@@ -114,7 +114,7 @@ export function Checks({ look, found, timeZone }: { look: Look; found: ChecksPag
             label: "Check off for",
             mark: "offline",
             value: found.off_for,
-            note: "people (switched off or no PC)",
+            note: "people (switched off or no device)",
           },
         ]}
       />
@@ -141,8 +141,8 @@ export function Checks({ look, found, timeZone }: { look: Look; found: ChecksPag
       {noList && <p className="note">{noList}</p>}
       <p className="note">
         {/* words-ok: "off-task" is what the check calls it */}
-        Private time inside a timer shows as Private, not off-task. On employee-owned PCs only the work account counts.
-        Results stay with Work data after the activity behind them reaches its retention limit.
+        Private time inside a timer shows as Private, not off-task. On employee-owned devices only the work account
+        counts. Results stay with Work data after the activity behind them reaches its retention limit.
       </p>
     </div>
   );

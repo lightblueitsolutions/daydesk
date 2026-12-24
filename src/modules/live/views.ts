@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { showToast } from "@/ui/toast";
 import { endLive, keepWatching, lookLive, startLive, type Answered } from "./actions";
-import { endedWords, roundSeconds, type LiveLook, type Look, type Started, type View, type WallPc } from "./live";
+import { endedWords, roundSeconds, type LiveLook, type Look, type Started, type View, type WallDevice } from "./live";
 
 const LOOK_EVERY = 2500;
 export const lost = { ok: false, problem: "Couldn't reach DayDesk. Try again." } as const;
@@ -11,7 +11,7 @@ export const lost = { ok: false, problem: "Couldn't reach DayDesk. Try again." }
 export const reach = <T>(work: Promise<Answered<T>>): Promise<Answered<T>> => work.catch(() => lost);
 
 type Options = {
-  pcs: WallPc[];
+  devices: WallDevice[];
   wall: boolean;
   onStarted?: (started: Started) => void;
   onLook?: (look: LiveLook) => void;
@@ -22,7 +22,7 @@ type Options = {
 };
 
 /** Starts views when their window opens, asks what is new every few seconds, and ends them when it closes. */
-export function useViews({ pcs, wall, onStarted, onLook, onOver, onGone }: Options) {
+export function useViews({ devices, wall, onStarted, onLook, onOver, onGone }: Options) {
   const [views, setViews] = useState<View[]>([]);
   const [looks, setLooks] = useState<Look[]>([]);
   const [endsAt, setEndsAt] = useState<number>();
@@ -30,7 +30,7 @@ export function useViews({ pcs, wall, onStarted, onLook, onOver, onGone }: Optio
   const stage = useRef<"new" | "open" | "closed">("new");
   const running = useRef<View[]>([]);
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const nameOf = (view: View) => pcs.find(({ id }) => id === view.pcId)!.number;
+  const nameOf = (view: View) => devices.find(({ id }) => id === view.deviceId)!.number;
 
   /** Ends them. It can be called more than once. */
   function leave() {
@@ -48,7 +48,7 @@ export function useViews({ pcs, wall, onStarted, onLook, onOver, onGone }: Optio
   const begin = useEffectEvent(async () => {
     const started = await reach(
       startLive(
-        pcs.map(({ id }) => id),
+        devices.map(({ id }) => id),
         wall,
       ),
     );

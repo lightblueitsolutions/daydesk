@@ -47,7 +47,7 @@ type Props = Found & {
   /** The reader's. */
   timeZone: string;
   /** What else the reader may open. */
-  opens: { pcs: boolean; screenshots: boolean; recordings: boolean };
+  opens: { devices: boolean; screenshots: boolean; recordings: boolean };
 };
 
 /** Where the words stand, the newest first. */
@@ -76,14 +76,14 @@ export function Results({ found, more, back_to, hits, words, page, today, timeZo
             { head: "When", cell: (hit) => <span className="mono">{whenWords(hit, today)}</span> },
             { head: "Person", cell: ({ person }) => person ?? "—" },
             {
-              head: "PC",
-              cell: ({ pc }) =>
-                opens.pcs ? (
-                  <Link className="mono" href={`/pc-${pc}`}>
-                    {pc}
+              head: "Device",
+              cell: ({ device }) =>
+                opens.devices ? (
+                  <Link className="mono" href={`/device-${device}`}>
+                    {device}
                   </Link>
                 ) : (
-                  <span className="mono">{pc}</span>
+                  <span className="mono">{device}</span>
                 ),
             },
             { head: "Text found", wrap: true, cell: (hit) => <Marked text={inOneLine(hit)} words={words} /> },

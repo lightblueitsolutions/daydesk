@@ -29,7 +29,7 @@ const sameNumbers = (page: Page, prototype: Page) =>
           fact.textContent = `${place}`;
         });
         for (const warning of document.querySelectorAll("#rsum .ban")) warning.remove();
-        document.querySelector(".sc-res b")!.textContent = "Applies to 14 people on 14 PCs";
+        document.querySelector(".sc-res b")!.textContent = "Applies to 14 people on 14 devices";
         const mark = document.querySelector(".sc-res .mk")!;
         mark.className = "mk success";
       }),
@@ -97,10 +97,10 @@ for (const theme of ["light", "dark"] as const)
 
 test("on a phone nothing is cut off, and every state has its words", async ({ page }) => {
   for (const [scene, words] of [
-    ["rules-empty", "No rules yet. Rules warn, block, capture or notify when something happens on a PC."],
+    ["rules-empty", "No rules yet. Rules warn, block, capture or notify when something happens on a device."],
     ["rules-loading", "Loading…"],
     ["rules-error", "Try again"],
-    ["rules-odd", "PC-012, PC-013, PC-014 and 9 more are offline"],
+    ["rules-odd", "DEV-012, DEV-013, DEV-014 and 9 more are offline"],
     ["rule-full", "Clipboard logging is off for the company"],
     ["rule-new", "Pick a type first."],
     ["rule-read", "You can view this rule. Only roles with edit rights on Rules can change it."],

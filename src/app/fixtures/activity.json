@@ -359,7 +359,7 @@
         ["youtube.com", true, "unproductive", "https://youtube.com/…", 15],
         ["cricscore.example", true, "unproductive", "https://cricscore.example/…", 10]
       ],
-      "pc": ["PC-008", "DEX-HO-SAL-03", "2026-12-22T11:39:00+05:30"],
+      "device": ["DEV-008", "DEX-HO-SAL-03", "2026-12-22T11:39:00+05:30"],
       "week": [
         ["2026-12-15", 430, 220],
         ["2026-12-16", 520, 220],
@@ -377,7 +377,7 @@
       "slots": "",
       "hours": [],
       "apps": [],
-      "pc": ["PC-012", "DEX-MU-SAL-02", "2026-12-19T18:52:00+05:30"],
+      "device": ["DEV-012", "DEX-MU-SAL-02", "2026-12-19T18:52:00+05:30"],
       "week": [
         ["2026-12-15", 510, 340],
         ["2026-12-16", 460, 310],

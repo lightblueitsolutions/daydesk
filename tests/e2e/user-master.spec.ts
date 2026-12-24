@@ -16,7 +16,7 @@ const view = (page: Page, name: string) => row(page, name).getByRole("button", {
 async function customerWithSeats(count = 5) {
   const customer = await newCustomer();
   await sql(
-    `insert into public.subscriptions (entity_id, plan, pc_seats, work_seats, price, pc_price, work_price, currency,
+    `insert into public.subscriptions (entity_id, plan, device_seats, work_seats, price, device_price, work_price, currency,
        term_start, term_end) values ($1, 'both', 2, $2, 'custom', 450, 90, 'INR', '2026-12-01', '2027-11-30')`,
     [customer.id, count],
   );
@@ -159,7 +159,7 @@ test.describe("One person", () => {
     await field(page, "Private time allowed (Interactive only)").uncheck();
 
     const scope = dialog(page).locator(".scope");
-    await expect(scope).toContainText("Applies to 0 people on 0 PCs");
+    await expect(scope).toContainText("Applies to 0 people on 0 devices");
     await scope.getByRole("button", { name: "Add" }).first().click();
     await scope.getByRole("button", { name: "Locations", exact: true }).click();
     await scope.getByRole("button", { name: "Add to Include" }).click();
@@ -168,7 +168,7 @@ test.describe("One person", () => {
     await expect(scope).toContainText("1 picked");
     await scope.getByRole("button", { name: "Add to Include" }).click();
     await expect(scope).toContainText("Location: Head Office");
-    await expect(scope).toContainText("Applies to 3 people on 0 PCs");
+    await expect(scope).toContainText("Applies to 3 people on 0 devices");
 
     await scope.getByRole("button", { name: "Add" }).last().click();
     await expect(scope.getByRole("button", { name: "Whole company" })).toHaveCount(0);
@@ -179,13 +179,13 @@ test.describe("One person", () => {
     await expect(dialog(page)).toBeVisible();
     await scope.getByRole("checkbox", { name: /Meera Test/ }).check();
     await scope.getByRole("button", { name: "Add to Exclude" }).click();
-    await expect(scope).toContainText("Applies to 2 people on 0 PCs");
+    await expect(scope).toContainText("Applies to 2 people on 0 devices");
     await scope.getByRole("button", { name: "See list" }).click();
     await expect(scope.locator(".sc-list")).toContainText("Rahul Test");
     await expect(scope.locator(".sc-list")).not.toContainText("Meera Test");
 
     await press(page, "Save");
-    await expect(toast(page)).toHaveText("Saved · mode change reaches the PC within 1 minute");
+    await expect(toast(page)).toHaveText("Saved · mode change reaches the device within 1 minute");
     await expect(row(page, "Rahul Test")).toContainText("Background · own");
     await edit(page, "Rahul Test");
     await expect(field(page, "Mobile number")).toHaveValue("+91 98450 00000");
@@ -360,7 +360,7 @@ test.describe("Leaving", () => {
     await press(page, "Deactivate");
     await expect(dialog(page).last()).toContainText("The seat frees at once and sign-in stops.");
     await expect(dialog(page).last()).toContainText("Their data stays for the retention period.");
-    await expect(dialog(page).last()).toContainText("Their Personal PC moves to Unassigned.");
+    await expect(dialog(page).last()).toContainText("Their one-person device moves to Unassigned.");
     await press(page, "Deactivate");
     await expect(toast(page)).toHaveText("Meera Test deactivated · seat freed");
     await expect(dialog(page)).toHaveCount(0);
@@ -488,7 +488,7 @@ test.describe("Audit Trail", () => {
   test("shows who did what, filters it, and downloads it", async ({ page }) => {
     const { customer, person } = await openAs(page, "admin", undefined, "/set-audit");
     await expect(page.getByText("No audit entries yet.")).toBeVisible();
-    await sql("select app.write_audit($1, $2, 'Live view', 'pc', null, null, null, 'Watched PC-016 for 3m 12s')", [
+    await sql("select app.write_audit($1, $2, 'Live view', 'device', null, null, null, 'Watched DEV-016 for 3m 12s')", [
       customer.id,
       person.id,
     ]);
@@ -507,7 +507,7 @@ test.describe("Audit Trail", () => {
     await expect(page.getByRole("button", { name: "Show older" })).toHaveCount(0);
     await page.getByRole("button", { name: "Live view", exact: true }).click();
     await expect(rows).toHaveCount(1);
-    await expect(rows).toContainText("Watched PC-016 for 3m 12s");
+    await expect(rows).toContainText("Watched DEV-016 for 3m 12s");
     await page.getByRole("button", { name: "Blur", exact: true }).click();
     await expect(page.getByText("No audit entries yet.")).toBeVisible();
 
@@ -517,14 +517,14 @@ test.describe("Audit Trail", () => {
     const [entries] = await readExcelFile(excel.file);
     expect(entries!.data[0]).toEqual(["When", "Who", "What", "Detail"]);
     expect(entries!.data.slice(1)).toEqual([
-      [expect.any(Date), "Omana Test", "Live view", "Watched PC-016 for 3m 12s"],
+      [expect.any(Date), "Omana Test", "Live view", "Watched DEV-016 for 3m 12s"],
     ]);
     // A real date for Excel, in the company's time.
     const nowInIndia = Date.now() + 5.5 * 3_600_000;
     expect(Math.abs((entries!.data[1]![0] as Date).getTime() - nowInIndia)).toBeLessThan(5 * 60_000);
     const pdf = await fetched(page, "Download", "pdf");
     expect(pdf.name).toMatch(/\.pdf$/);
-    expect(await wordsOfPdf(pdf.file)).toEqual(expect.arrayContaining(["Audit trail", "Watched PC-016 for 3m 12s"]));
+    expect(await wordsOfPdf(pdf.file)).toEqual(expect.arrayContaining(["Audit trail", "Watched DEV-016 for 3m 12s"]));
     await page.reload();
     await expect(rows.first()).toContainText("Audit trail downloaded");
   });
