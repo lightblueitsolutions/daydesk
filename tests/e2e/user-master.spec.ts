@@ -1,7 +1,19 @@
 import { expect, test, type Page } from "./test";
 import readExcelFile from "read-excel-file/node";
 import { fetched, wordsOfPdf } from "./downloads";
-import { box, codeIn, emailsTo, newCustomer, newestEmailTo, password, signIn, sql, startOf } from "./people";
+import {
+  box,
+  codeIn,
+  emailsTo,
+  newCustomer,
+  newestEmailTo,
+  password,
+  refusedPassword,
+  refusedWords,
+  signIn,
+  sql,
+  startOf,
+} from "./people";
 
 type Customer = Awaited<ReturnType<typeof newCustomer>>;
 const dialog = (page: Page) => page.getByRole("dialog");
@@ -113,7 +125,8 @@ test.describe("Add a user", () => {
   });
 
   test("can set the password at once, and make them change it", async ({ page }) => {
-    await openAs(page, "admin");
+    const { customer } = await openAs(page, "admin");
+    const taken = await customer.add("employee");
     const username = fresh();
     await page.getByRole("button", { name: "Add a user" }).click();
     await field(page, "Full name").fill("Lakshmi Rao");
@@ -128,7 +141,30 @@ test.describe("Add a user", () => {
     await field(page, "Password again").fill("other");
     await press(page, "Save");
     await expect(dialog(page).getByText("The two passwords are different.")).toBeVisible();
-    await field(page, "Password again").fill(password);
+    // Nobody is added while the sign-in service refuses the password.
+    await field(page, "Password").fill(refusedPassword);
+    await field(page, "Password again").fill(refusedPassword);
+    await press(page, "Save");
+    await expect(dialog(page).getByText(refusedWords, { exact: true })).toBeVisible();
+    expect(await loginOf(username)).toBeUndefined();
+    const own = `Made-up-${username}`;
+    await field(page, "Password").fill(own);
+    await field(page, "Password again").fill(own);
+    await field(page, "Username (product-wide)").fill(taken.username);
+    await press(page, "Save");
+    await expect(dialog(page).getByText("This username is already used in DayDesk.")).toBeVisible();
+    // No sign-in is left behind for the person who wasn't added.
+    const leftBehind = () =>
+      sql(
+        `with untied as materialized (
+           select id, encrypted_password from auth.users u
+           where created_at > now() - interval '1 minute'
+             and not exists (select from public.user_logins where auth_user_id = u.id))
+         select id from untied where extensions.crypt($1, encrypted_password) = encrypted_password`,
+        [own],
+      );
+    await expect.poll(leftBehind).toEqual([]);
+    await field(page, "Username (product-wide)").fill(username);
     await expect(field(page, "Must change password at first sign-in")).not.toBeChecked();
     await field(page, "Must change password at first sign-in").check();
     await press(page, "Save");
@@ -139,7 +175,7 @@ test.describe("Add a user", () => {
       force_password_reset: true,
     });
     await page.context().clearCookies();
-    await signIn(page, username);
+    await signIn(page, username, own);
     await page.waitForURL(/\/change-password/);
   });
 });

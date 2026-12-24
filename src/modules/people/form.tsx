@@ -114,7 +114,7 @@ export function AddUser(props: { users: ListedPerson[]; choices: FormChoices; re
               name="password"
               label="Password"
               autoComplete="new-password"
-              hint="8 or more, with a letter and a digit"
+              hint="8 or more, with A-Z, a-z and 0-9"
             />
             <PasswordField name="again" label="Password again" autoComplete="new-password" />
           </div>

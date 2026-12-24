@@ -8,6 +8,13 @@ import { codeAt, encryptSecret, newSecret } from "../../src/lib/two-factor";
 import { emailAddress, testAuthenticatorKey } from "./stand-ins";
 
 export const password = "Made-up-1";
+/**
+ * Good enough as the site counts, but the sign-in service counts each picture once and
+ * refuses it. Its list of leaked passwords can't be reached in a test, and arrives as the same refusal.
+ */
+export const refusedPassword = "aA1\u{1f600}\u{1f600}\u{1f600}";
+export const refusedWords =
+  "This password is too easy to guess. Choose a longer one, with capital letters, small letters and digits.";
 
 export const pool = createPool();
 export const sql = async <T extends Row = Row>(words: string, values: unknown[] = []) =>

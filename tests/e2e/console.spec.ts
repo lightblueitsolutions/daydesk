@@ -213,16 +213,19 @@ test("a new Product Admin sets themselves up with their link and the Product ID"
   const email = `new.${randomInt(1e8)}@mail.test`;
   await sql("select app.invite_product_admin($1)", [fingerprint(code)]);
   await page.goto(`${consoleSite}/set-up/${code}`);
-  const fill = async (id: string) => {
+  const fill = async (id: string, wanted = "Long-made-up-1") => {
     await box(page, "Product ID").fill(id);
     await box(page, "Name").fill("Binu Thomas");
     await box(page, "Email").fill(email);
-    await box(page, "Password").fill("Long-made-up-1");
-    await box(page, "Password again").fill("Long-made-up-1");
+    await box(page, "Password").fill(wanted);
+    await box(page, "Password again").fill(wanted);
     await page.getByRole("button", { name: "Continue" }).click();
   };
   await fill("wrong");
   await expect(alert(page)).toHaveText(incorrect);
+  await fill(await productId(), "small-made-up-1");
+  await expect(page.getByText("Use a capital letter, a small letter and a digit.")).toBeVisible();
+  await expect(box(page, "Email")).toHaveValue(email);
   await fill(await productId());
   await expect(page.getByRole("img", { name: "QR code for the authenticator app" })).toBeVisible();
   const secret = (await page.locator("code").innerText()).replaceAll(" ", "");

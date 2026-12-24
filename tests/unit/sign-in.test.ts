@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readdirSync } from "node:fs";
 import { deviceFrom } from "@/modules/sign-in/device";
 import { appPages, isAppPage, recordPages, safeNext, siteAddress, siteOf, startsAt } from "@/modules/sign-in/addresses";
-import { passwordProblem, tooManyTries, usernameProblem, wrongDetails } from "@/modules/sign-in/words";
+import { AuthApiError, AuthWeakPasswordError } from "@supabase/supabase-js";
+import { passwordProblem, refusedPassword, tooManyTries, usernameProblem, wrongDetails } from "@/modules/sign-in/words";
 import { emailIsSetUp, sendEmail } from "@/lib/email";
 
 describe("the words after a wrong sign-in", () => {
@@ -21,15 +22,38 @@ describe("the words after a wrong sign-in", () => {
 describe("a new password", () => {
   it.each([
     ["Abcdefg1", undefined],
-    ["a1".repeat(36), undefined],
+    ["aA1".repeat(24), undefined],
     ["Abcdef1", "Use at least 8 characters."],
-    ["a1".repeat(36) + "x", "Use at most 72 characters."],
+    ["aA1".repeat(24) + "x", "Use at most 72 characters."],
     // The sign-in service counts bytes, and a Malayalam letter takes three.
-    ["a1" + "\u0d15".repeat(24), "This password is too long. Letters outside A to Z take more room."],
-    ["abcdefgh", "Use at least one letter and one digit."],
-    ["12345678", "Use at least one letter and one digit."],
+    ["aA1" + "\u0d15".repeat(24), "This password is too long. Letters outside A to Z take more room."],
+    ["abcdefg1", "Use a capital letter, a small letter and a digit."],
+    ["ABCDEFG1", "Use a capital letter, a small letter and a digit."],
+    ["Abcdefgh", "Use a capital letter, a small letter and a digit."],
+    ["12345678", "Use a capital letter, a small letter and a digit."],
     ["", "Enter a password."],
   ])("%s", (password, problem) => expect(passwordProblem(password)).toBe(problem));
+});
+
+describe("a password that the sign-in service refuses", () => {
+  const refused = (...reasons: string[]) =>
+    refusedPassword(new AuthWeakPasswordError("weak", 422, reasons as AuthWeakPasswordError["reasons"]));
+  const leaked = "This password has appeared in a known leak. Choose another one.";
+  const tooSimple =
+    "This password is too easy to guess. Choose a longer one, with capital letters, small letters and digits.";
+  it("because it stands on a list of leaked ones gets words of its own", () => {
+    expect(refused("pwned")).toBe(leaked);
+    expect(refused("length", "pwned")).toBe(leaked);
+  });
+  it("because it is too simple is told what it needs", () => {
+    expect(refused("length")).toBe(tooSimple);
+    expect(refused("characters")).toBe(tooSimple);
+    expect(refused()).toBe(tooSimple);
+  });
+  it("differs from everything else that can go wrong", () => {
+    for (const error of [new AuthApiError("same", 422, "same_password"), new Error("weak_password"), undefined, null])
+      expect(refusedPassword(error)).toBeUndefined();
+  });
 });
 
 describe("a username", () => {
