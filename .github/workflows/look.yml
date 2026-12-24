@@ -35,9 +35,9 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v7
         with: { name: built, path: "${{ runner.temp }}" }
-      - name: The machine
+      - name: First questions of Windows
         shell: powershell
-        run: windows/look/machine.ps1
+        run: windows/trials/first-day.ps1 -OutFolder "$env:RUNNER_TEMP\trial\first-day"
       - name: Trials
         shell: powershell
         run: |
