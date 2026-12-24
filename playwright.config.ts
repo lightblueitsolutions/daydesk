@@ -35,6 +35,7 @@ const site = (port: number, env: Record<string, string>) => ({
 
 export default defineConfig({
   testDir: "tests/e2e",
+  globalSetup: "./tests/e2e/set-up.ts",
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
   workers: process.env.CI ? 2 : 3,
