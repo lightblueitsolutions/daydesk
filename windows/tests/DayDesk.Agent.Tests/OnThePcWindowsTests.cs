@@ -119,6 +119,130 @@ public sealed partial class OnThePcWindowsTests
     [Theory]
     [InlineData("light", 1f)]
     [InlineData("dark", 1.25f)]
+    public void The_reminder_of_Private_time_takes_no_keyboard_and_no_click_that_was_meant_for_something_else(string name, float scale)
+    {
+        OnScreenThread(() =>
+        {
+            var pressed = new List<bool>();
+            var isGone = false;
+            using var other = InFront();
+            using var window = new PrivateTimeWindow(
+                new PrivateOrder(IsOn: true, 15, 60), pressed.Add, name == "light" ? Look.Light : Look.Dark, scale, endedForMs: 1500, remindsForMs: 60_000);
+            window.FormClosed += (_, _) => isGone = true;
+            window.Show();
+            Application.DoEvents();
+            Assert.Equal(other.Handle, GetForegroundWindow());
+            Assert.Equal([PrivateWords.IsOn + " " + PrivateWords.Nothing, PrivateWords.Stays, "Used today 15m of 60m", PrivateWords.Close, PrivateWords.End], Shown(window));
+            Assert.All(Everything(window), c => Assert.True(!c.Visible || c.Parent!.ClientRectangle.Contains(c.Bounds), c.Text));
+            Save(window, $"private-reminder-{name}.png");
+
+            // When another window closes, Windows may give the keyboard to this one. Enter must not begin capture then.
+            Assert.Equal(PrivateWords.Close, ((Button)window.AcceptButton!).Text);
+
+            // It came under the mouse of someone who was just clicking there.
+            Press(window, PrivateWords.End);
+            Press(window, PrivateWords.Close);
+            Assert.Empty(pressed);
+            Assert.False(isGone);
+
+            Thread.Sleep(1100);
+            Press(window, PrivateWords.End);
+            Assert.Equal([false], pressed);
+            window.Render(new PrivateOrder(IsOn: false, 15, 60));
+            Assert.Equal([PrivateWords.HasEnded, "Used today 15m of 60m", PrivateWords.Close], Shown(window));
+            Assert.Equal(other.Handle, GetForegroundWindow());
+            WaitOnScreen(() => isGone);
+        });
+    }
+
+    [Fact]
+    public void The_reminder_goes_by_itself_but_not_from_under_the_mouse()
+    {
+        OnScreenThread(() =>
+        {
+            var isGone = false;
+            using var window = new PrivateTimeWindow(new PrivateOrder(IsOn: true, 15, 60), _ => { }, remindsForMs: 500);
+            window.FormClosed += (_, _) => isGone = true;
+            window.Show();
+            Cursor.Position = new Point(window.Left + (window.Width / 2), window.Top + (window.Height / 2));
+            Pass(1500);
+            Assert.False(isGone);
+
+            // The service says the same again with every check-in, and that doesn't keep it.
+            Cursor.Position = Point.Empty;
+            for (var until = Environment.TickCount64 + 5000; Environment.TickCount64 < until && !isGone; Pass(100))
+            {
+                window.Render(new PrivateOrder(IsOn: true, 15, 60));
+            }
+
+            Assert.True(isGone);
+        });
+    }
+
+    [Fact]
+    public void While_Private_time_is_on_its_reminder_comes_again_and_again_and_then_never()
+    {
+        OnScreenThread(() =>
+        {
+            Cursor.Position = Point.Empty;
+            var wanted = new List<bool>();
+            using var tray = new Tray(wanted.Add, () => { }, remindEveryMs: 1500, remindsForMs: 400);
+            var off = new HelperOrders(Capture: true, Notice: null, Tray: true, Private: new PrivateOrder(false, 0, 60), Links: Links);
+            var on = off with { Capture = false, Private = new PrivateOrder(true, 1, 60) };
+            tray.Follow(off);
+            Pass(2000);
+            Assert.Null(Open());
+
+            // The service speaks every second or so. That must not begin the wait anew.
+            foreach (var _ in Enumerable.Range(0, 3))
+            {
+                WaitOnScreen(() =>
+                {
+                    tray.Follow(on);
+                    return Open() is not null;
+                });
+                WaitOnScreen(() => Open() is null);
+            }
+
+            // Whoever opened the window sees it already. It stays, and the wait begins when they close it.
+            tray.OpenPrivate();
+            var own = Open()!;
+            Pass(2500);
+            Assert.Same(own, Open());
+            Press(own, PrivateWords.Close);
+            Pass(700);
+            Assert.Null(Open());
+            WaitOnScreen(() => Open() is not null);
+
+            // Opened from the menu while the reminder is there: the window that stays comes in its place.
+            tray.OpenPrivate();
+            own = Open()!;
+            Pass(1200);
+            Assert.Same(own, Open());
+            own.Close();
+
+            // In Background mode nothing shows by itself. The sign is still there to end it.
+            WaitOnScreen(() => Open() is not null);
+            tray.Follow(on with { Tray = false });
+            Pass(2500);
+            Assert.Null(Open());
+
+            tray.Follow(on);
+            WaitOnScreen(() => Open() is not null);
+            tray.Follow(off);
+            Assert.Contains(PrivateWords.HasEnded, Shown(Open()!));
+            Open()!.Close();
+            Pass(2500);
+            Assert.Null(Open());
+            Assert.Empty(wanted);
+
+            static PrivateTimeWindow? Open() => Application.OpenForms.OfType<PrivateTimeWindow>().SingleOrDefault();
+        });
+    }
+
+    [Theory]
+    [InlineData("light", 1f)]
+    [InlineData("dark", 1.25f)]
     public void The_menu_of_the_sign_in_the_taskbar_opens_what_it_says(string name, float scale)
     {
         OnScreenThread(() =>
@@ -315,6 +439,32 @@ public sealed partial class OnThePcWindowsTests
         window.Controls.OfType<Button>().Single(b => b.Visible && b.Text == button).PerformClick();
         Application.DoEvents();
     }
+
+    /// <summary>A window that someone is just working in.</summary>
+    private static Form InFront()
+    {
+        var form = new Form { Text = "Work", TopMost = true, StartPosition = FormStartPosition.Manual, Location = Point.Empty };
+        form.Show();
+        form.Activate();
+        Application.DoEvents();
+        Assert.Equal(form.Handle, GetForegroundWindow());
+        return form;
+    }
+
+    /// <summary>Time goes by, and the windows of this thread live on.</summary>
+    private static void Pass(int ms)
+    {
+        for (var until = Environment.TickCount64 + ms; Environment.TickCount64 < until; Thread.Sleep(20))
+        {
+            Application.DoEvents();
+        }
+    }
+
+    private static void WaitOnScreen(Func<bool> isIt) => Wait(() =>
+    {
+        Application.DoEvents();
+        return isIt();
+    });
 
     private static void Wait(Func<bool> isIt)
     {

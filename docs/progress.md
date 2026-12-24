@@ -147,6 +147,7 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 - M14: location snapshots name the right town for an office line and for a phone's hotspot.
 - M14: the monitoring notice names printing, scans, USB, copied text, the network, about where the PC is and failed sign-ins, before any of it is recorded.
 - M14: Private time pauses copied text, USB, scans, the network and location too. It stays on after a lock and after a restart, until the person ends it. Its window closes by its Close button, and by itself after End private time.
+- M14: once its window is closed, a reminder comes every 5 minutes while Private time is on, above the taskbar. Whoever is typing goes on typing. It goes by itself after 20 seconds, its button ends Private time, and after that it never comes.
 - M14: the DayDesk sign, its menu and the Private time window look right on Windows 10, on one screen and on two, and at 125% and 150%.
 - M14: after the program is removed, Windows writes down the same sign-ins as before it was installed.
 - M14: on an employee's own PC no USB, scan, network or sign-in is sent, and the clipboard only from the work account.
