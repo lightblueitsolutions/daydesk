@@ -22,8 +22,10 @@ public static class L {
       while(!over) { if (how!="nothing") { var there=Jobs(p); foreach (var j in there) { uint o; if(!last.TryGetValue(j.Key,out o)||o!=j.Value){ last[j.Key]=j.Value; lock(log) log.Add(j.Key+":"+j.Value.ToString("X")+"@"+w.ElapsedMilliseconds); }
           bool spooling=(j.Value&8)!=0;
           if (!known.ContainsKey(j.Key)) { known[j.Key]=IntPtr.Zero;
-            if (how=="hold"||how=="read"||how=="touch"||how=="late") { IntPtr h; var d=new Def{A=0x20020}; if (OpenJob(printer+",Job "+j.Key,out h,ref d)) { if (how=="touch") ClosePrinter(h); else known[j.Key]=h; } else lock(log) log.Add("no open "+Marshal.GetLastWin32Error()); } }
+            if (how=="hold"||how.StartsWith("read")||how=="touch"||how=="late") { IntPtr h; var d=new Def{A=0x20020}; if (OpenJob(printer+",Job "+j.Key,out h,ref d)) { if (how=="touch") ClosePrinter(h); else known[j.Key]=h; } else lock(log) log.Add("no open "+Marshal.GetLastWin32Error()); } }
           if (known[j.Key]!=IntPtr.Zero && !done.Contains(j.Key) && !spooling) {
+            if (how.StartsWith("readwait")) { done.Add(j.Key); Thread.Sleep(int.Parse(how.Substring(8))); var got=Read(known[j.Key]); ClosePrinter(known[j.Key]); lock(log) log.Add(j.Key+" read "+got+"@"+w.ElapsedMilliseconds); }
+            if (how.StartsWith("readkeep")) { done.Add(j.Key); var got=Read(known[j.Key]); lock(log) log.Add(j.Key+" read "+got+"@"+w.ElapsedMilliseconds); Thread.Sleep(int.Parse(how.Substring(8))); ClosePrinter(known[j.Key]); }
             if (how=="read") { done.Add(j.Key); var got=Read(known[j.Key]); ClosePrinter(known[j.Key]); lock(log) log.Add(j.Key+" read "+got+"@"+w.ElapsedMilliseconds); }
             if (how=="late" && (j.Value&0x1184)!=0) { done.Add(j.Key); var got=Read(known[j.Key]); ClosePrinter(known[j.Key]); lock(log) log.Add(j.Key+" late "+got+"@"+w.ElapsedMilliseconds); } }
           if (how=="file" && !done.Contains(j.Key) && !spooling) { done.Add(j.Key); foreach (var n in new[]{j.Key.ToString("00000"),"FP"+j.Key.ToString("00000")}) { var f=Path.Combine(Environment.SystemDirectory,"spool\\PRINTERS\\"+n+".SPL"); try { using (var s=new FileStream(f,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)) { var m=new MemoryStream(); s.CopyTo(m); lock(log) log.Add(j.Key+" file "+m.Length+"@"+w.ElapsedMilliseconds); } } catch (Exception x) { lock(log) log.Add(n+" "+x.GetType().Name); } } }
@@ -35,13 +37,16 @@ public static class L {
     foreach (var f in names) { Print(printer, Path.GetFileName(f), f); Thread.Sleep(1200); }
     Thread.Sleep(9000); var before=names.Select(f=>File.Exists(f)?new FileInfo(f).Length:-1).ToList(); over=true; th.Join(); Thread.Sleep(6000);
     var sizes=names.Select(f=>File.Exists(f)?new FileInfo(f).Length:-1).ToList();
-    return how+" | before the end "+string.Join(",",before)+" | "+string.Join(",",sizes)+" | "+string.Join(" ",log.Take(40)); } }
+    return how+" | before the end "+string.Join(",",before)+" | "+string.Join(",",sizes)+" | "+string.Join(" ",log.Take(14)); } }
 '@
 $folder = (New-Item "$env:TEMP\look" -ItemType Directory -Force).FullName
 Add-PrinterDriver -Name 'Generic / Text Only'
 Add-Printer -Name 'Old kind' -DriverName 'Generic / Text Only' -PortName 'FILE:'
+Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Print\Printers' | Format-List DefaultSpoolDirectory
+"=== spool folder"
+Get-ChildItem "$env:windir\System32\spool\PRINTERS" -Force | ForEach-Object { "$($_.Name) $($_.Length)" }
 foreach ($printer in 'Microsoft Print to PDF', 'Old kind') {
     $f = (New-Item "$folder\$($printer.Length)" -ItemType Directory -Force).FullName
     "=== $printer"
-    foreach ($how in 'nothing', 'list', 'touch', 'hold', 'read', 'late', 'file') { [L]::Run($printer, $how, 5, $f) }
+    foreach ($how in 'nothing', 'readwait30', 'readwait60', 'readwait100', 'readwait200', 'readkeep100', 'readkeep1000') { [L]::Run($printer, $how, 5, $f) }
 }
