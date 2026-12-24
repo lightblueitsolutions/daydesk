@@ -87,14 +87,18 @@ Add-Type 'using System; using System.Runtime.InteropServices; public static clas
 $all = [System.Windows.Automation.Condition]::TrueCondition
 if ($How -match 'dpi') { [V]::SetProcessDPIAware() | Out-Null }
 if ($How -match 'small') { [V]::ShowWindow([V]::GetConsoleWindow(), 6) | Out-Null }
+if ($How -match 'reg') { try { Add-Type -AssemblyName UIAutomationClientsideProviders; [System.Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly(([AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq 'UIAutomationClientsideProviders' }).GetName()) } catch { "$_" } }
+if ($How -match 'load') { Add-Type -AssemblyName UIAutomationClientsideProviders }
+if ($How -match 'pattern') { try { $b = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Descendants', (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Start'))); $b.GetSupportedPatterns() | Out-Null; $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern) | Out-Null } catch { "$_" } }
 if ($How -match 'root') { $n = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Welcome back'); [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $n) | Out-Null }
 if ($How -match 'class') { $n = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Shell_TrayWnd'); $e = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $n) }
 else { $e = [System.Windows.Automation.AutomationElement]::FromHandle([V]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, 'Shell_TrayWnd', $null)) }
 $found = @($e.FindAll('Descendants', $all))
 "$How $($found.Count) chevron=$(@($found | Where-Object { $_.Current.Name -eq 'Notification Chevron' }).Count) thread=$([Threading.Thread]::CurrentThread.ApartmentState) proxies=$(@([AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.FullName -match 'Clientside' }).Count)"
 '@
-    $facts.probe = @(foreach ($how in 'plain', 'root', 'class', 'dpi', 'dpi root', 'small', 'dpi class', 'dpi small root class') { "$(powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\v.ps1" $how)" })
-    $facts.probeNew = @(foreach ($how in 'plain', 'class', 'dpi') { Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"& '$env:TEMP\v.ps1' '$how' > '$env:TEMP\v.txt'`"" -Wait; "$(Get-Content "$env:TEMP\v.txt")" })
+    $facts.probe = @(foreach ($how in 'plain', 'reg', 'load', 'pattern', 'dpi reg') { "$(powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\v.ps1" $how)" })
+    $facts.probeNew = @(foreach ($how in 'plain', 'reg') { Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"& '$env:TEMP\v.ps1' '$how' > '$env:TEMP\v.txt'`"" -Wait; "$(Get-Content "$env:TEMP\v.txt")" })
+    $facts.here = @([AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.FullName -match 'Automation(Client|Types|Prov)' } | ForEach-Object FullName)
     if ($facts.probe) { throw 'probe' }
 
     # Stop, while Private time is on.
