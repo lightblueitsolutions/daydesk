@@ -113,6 +113,14 @@ public sealed class PrintJobTests : IDisposable
         Assert.All(told, t => Assert.Equal((Quick, 1, 1, "Notepad"), (t.Printer, t.Pages, t.Copies, t.App)));
     }
 
+    /// <summary>Two receipts can come in one second, and the time of each says which file is its own.</summary>
+    [Fact]
+    public void The_time_of_a_job_is_exact_to_the_millisecond()
+    {
+        var time = new PrintQueue.SystemTime { Year = 2026, Month = 12, Day = 25, Hour = 9, Minute = 30, Second = 10, Millisecond = 512 };
+        Assert.Equal(new DateTime(2026, 12, 25, 9, 30, 10, 512, DateTimeKind.Utc), time.AsTime());
+    }
+
     /// <summary>Many programs give all their jobs the same name. Each page here has one more line than the one before it.</summary>
     [Fact]
     public async Task Jobs_of_one_name_never_get_each_others_page()

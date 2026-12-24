@@ -43,6 +43,9 @@ public sealed class SpoolCopies(TimeProvider time)
     /// <summary>Windows makes a job's file when it writes down when the job came. Its clock doesn't move at each look.</summary>
     private static readonly TimeSpan SameMoment = TimeSpan.FromMilliseconds(20);
 
+    /// <summary>What begins later than this after a job is another one's, also when that one isn't known yet.</summary>
+    private static readonly TimeSpan SoonAfter = TimeSpan.FromSeconds(3);
+
     private readonly List<Copy> _copies = [];
 
     /// <summary>When each file was made. A file that Windows uses again keeps that time, so it counts for its first job only.</summary>
@@ -131,9 +134,10 @@ public sealed class SpoolCopies(TimeProvider time)
             isOld |= copy.IsOld;
         }
 
+        var now = time.GetUtcNow().UtcDateTime;
         var isAgain = madeAt is null || (_made.TryGetValue(path, out var before) && before == madeAt);
         _made[path] = madeAt ?? default;
-        _copies.Add(new Copy(path, bytes, time.GetTimestamp()) { LastLength = bytes.Length, IsOld = isOld, BeganAt = isAgain ? time.GetUtcNow().UtcDateTime : madeAt!.Value });
+        _copies.Add(new Copy(path, bytes, time.GetTimestamp()) { LastLength = bytes.Length, IsOld = isOld, SeenAt = now, BeganAt = isAgain ? now : madeAt!.Value });
         Forget();
     }
 
@@ -177,8 +181,11 @@ public sealed class SpoolCopies(TimeProvider time)
     {
         Forget();
 
-        // One file of that name begins between this job and the next one of its name.
-        bool IsInItsTime(Copy copy) => sentAt is null || (copy.BeganAt >= sentAt - SameMoment && !(copy.BeganAt >= nextAt - SameMoment));
+        // One file of that name begins with this job, and has something in it before the next job of its name comes. Without a
+        // name it can take long until something is in it, because Windows first makes another kind of file of the job.
+        bool IsNotEarlier(Copy copy) => sentAt is null || copy.BeganAt >= sentAt - SameMoment;
+        bool IsInItsTime(Copy copy) => sentAt is null
+            || (IsNotEarlier(copy) && copy.BeganAt <= sentAt + SoonAfter && !(copy.BeganAt >= nextAt - SameMoment) && !(copy.SeenAt >= nextAt - SameMoment));
         var ofThatName = _copies.Where(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document && c.Since <= until && IsInItsTime(c)).ToList();
         if (sentAt is not null)
         {
@@ -187,8 +194,10 @@ public sealed class SpoolCopies(TimeProvider time)
                 return null;
             }
 
-            // The parts of a file that Windows has cut to its length say themselves whether it is all there.
-            if (ofThatName.LastOrDefault() is { IsOld: false, IsGiven: false, IsDropped: false } copy && copy.Bytes.Length % AheadOfTime != 0 && SpoolFile.Of(copy.Bytes).IsWhole)
+            // The parts of a file that Windows has cut to its length say themselves whether it is all there. Before that, an
+            // earlier receipt of the same length could still stand behind the new name.
+            ofThatName.RemoveAll(c => c.Bytes.Length % AheadOfTime == 0);
+            if (ofThatName.LastOrDefault() is { IsOld: false, IsGiven: false, IsDropped: false } copy && SpoolFile.Of(copy.Bytes).IsWhole)
             {
                 copy.IsGiven = true;
                 return copy.Bytes;
@@ -200,7 +209,7 @@ public sealed class SpoolCopies(TimeProvider time)
 
         // Two with the same name and size: the older one belongs to the job that is asked for first. Without a name
         // nobody can say which it is.
-        var unnamed = possible.Where(c => DocumentOf(c.Bytes) is null).ToList();
+        var unnamed = possible.Where(c => DocumentOf(c.Bytes) is null && IsNotEarlier(c)).ToList();
         var named = possible.Where(ofThatName.Contains).ToList();
         var found = named.Find(c => c.Bytes.Length == wish.Bytes) ?? named.FirstOrDefault() ?? (unnamed.Count == 1 ? unnamed[0] : null);
         if (found is null)
@@ -304,6 +313,9 @@ public sealed class SpoolCopies(TimeProvider time)
 
         /// <summary>When its file was made, or was seen to have something in it again.</summary>
         public DateTime BeganAt { get; init; }
+
+        /// <summary>When something was seen in it.</summary>
+        public DateTime SeenAt { get; init; }
 
         public long LastLength { get; set; }
 

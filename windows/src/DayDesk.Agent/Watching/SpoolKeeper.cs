@@ -135,12 +135,13 @@ internal sealed partial class SpoolKeeper : IDisposable
 
                 TakeJobs();
                 var own = OwnJob(turn.Account, wish);
-                if (own is null && !_isAlone())
+                if (own is null && (!_isAlone() || _jobs.Exists(j => j.Info.Document == wish.Document)))
                 {
                     return null;
                 }
 
-                var (sentAt, nextAt) = (own?.Info.SentAt, own is null ? null : NextOfThatName(own));
+                // A printer of another PC has the time of that PC's clock.
+                var (sentAt, nextAt) = own is null || own.Printer.StartsWith('\\') ? (null, null) : (own.Info.SentAt, NextOfThatName(own));
                 var file = WithCopies(turn, () => _copies.Find(wish, sentAt, nextAt, until));
 
                 // The helper may have asked before Windows said the right size. With two jobs of one name it could be the other one's.

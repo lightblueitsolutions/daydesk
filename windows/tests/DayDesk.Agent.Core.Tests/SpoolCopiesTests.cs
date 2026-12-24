@@ -320,7 +320,8 @@ public sealed class SpoolCopiesTests
     {
         var came = Now;
         See(One, Named("Receipt", 1916, 1), came);
-        See(Two, Named("Receipt", 1916, 2), came.AddMilliseconds(300));
+        _time.Advance(TimeSpan.FromMilliseconds(300));
+        See(Two, Named("Receipt", 1916, 2), Now);
         Assert.Equal(Named("Receipt", 1916, 2), FindAt("Receipt", 0, came.AddMilliseconds(300)));
         Assert.Equal(Named("Receipt", 1916, 1), FindAt("Receipt", 0, came, came.AddMilliseconds(300)));
     }
@@ -374,7 +375,39 @@ public sealed class SpoolCopiesTests
         Assert.Null(FindAt("Receipt", 0, came));
         See(Two, [.. Named("Letter", 1916), .. new byte[65536 - 1916]], came);
         Assert.Null(FindAt("Letter", 64_692, came));
-        Assert.Equal(Named("Letter", 1916), FindAt("Letter", 1916, came));
+
+        // An earlier page of the same length may still stand behind the name, until Windows cuts the file.
+        Assert.Null(FindAt("Letter", 1916, came));
+        See(Two, Named("Letter", 1916), came);
+        Assert.Equal(Named("Letter", 1916), FindAt("Letter", 64_692, came));
+    }
+
+    /// <summary>Of the first job only the empty file was seen, and Windows used it again for the next one.</summary>
+    [Fact]
+    public void A_file_that_is_used_again_before_anything_was_seen_in_it_isnt_the_first_jobs()
+    {
+        var came = Now;
+        See(One, [], came);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        See(One, Named("Receipt", 1916), came);
+        Assert.Null(FindAt("Receipt", 1916, came, Now));
+    }
+
+    [Fact]
+    public void A_file_that_began_long_after_the_job_is_another_ones_also_when_no_other_is_known()
+    {
+        var came = Now;
+        _time.Advance(TimeSpan.FromSeconds(5));
+        See(One, Named("Receipt", 1916), Now);
+        Assert.Null(FindAt("Receipt", 1916, came));
+    }
+
+    [Fact]
+    public void A_file_without_a_name_from_before_the_job_is_never_given()
+    {
+        See(One, Xps(3000), Now);
+        Assert.Null(_copies.Find(new SpoolWish(Guid.NewGuid(), "page.pdf", 3000, TimeSpan.Zero), Now.AddSeconds(1)));
+        Assert.NotNull(_copies.Find(new SpoolWish(Guid.NewGuid(), "page.pdf", 3000, TimeSpan.Zero), Now));
     }
 
     private DateTime Now => _time.GetUtcNow().UtcDateTime;
