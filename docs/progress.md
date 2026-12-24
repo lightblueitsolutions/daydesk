@@ -51,7 +51,6 @@ Outside services or keys that are missing. Each is built and tested against a st
 | Missing | Stand-in | Needed for |
 |---|---|---|
 | Email to an Outlook address | The keys exist since 24 December, and real emails leave the live site: one reached a Gmail inbox, and the console's code arrived. The automatic tests keep sending to a stand-in | Before the first customer: invitations, codes and messages to Outlook |
-| Zoho's review of the email account | Until then Zoho takes 100 emails a day, and DayDesk holds back alerts, digests and reports once 80 have left | Before the first customer: the real limit in `daily_emails` (runbook.md, Email) |
 | `NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY`, `CLOUDFLARE_TURNSTILE_SECRET_KEY` | The tests have a stand-in for Cloudflare, which answers as its published test keys do. Until both keys are on Vercel the sign-in has no check for robots | M0.4, M8 |
 | A real Product Admin | A made-up one, in the tests only. The owner sets up their own from a private link | M8: using the console |
 | `SEND_EMAIL_HOOK_SECRET` | Not needed: DayDesk sends every code itself | None |

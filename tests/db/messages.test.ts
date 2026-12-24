@@ -740,12 +740,12 @@ describe("messages of the day", () => {
 describe("the daily limit of the email service", () => {
   it("holds alerts and digests until tomorrow at 80%, and a sign-in code still goes", async () => {
     await start(async (query, a) => {
-      expect(await query("select daily_emails from public.platform_settings")).toEqual([{ daily_emails: 100 }]);
+      expect(await query("select daily_emails from public.platform_settings")).toEqual([{ daily_emails: 1000 }]);
       await query(
         `insert into public.alerts (entity_id, pc_id, person_id, type, fired_at) values ($1, $2, null, 'tamper', now())`,
         [a.id, a.pcs.stores],
       );
-      await query("insert into app.email_days (day, sent) values (app.today(), 80)");
+      await query("insert into app.email_days (day, sent) values (app.today(), 800)");
       await query("select app.email_super_admins($1, 'invoice_reminder', '{}')", [a.id]);
       await query("select app.email_super_admins($1, 'seats_approved', '{}')", [a.id]);
       expect((await take(query)).map(({ message }) => message)).toEqual(["subscription.payment"]);
@@ -759,13 +759,13 @@ describe("the daily limit of the email service", () => {
       const address = "employee.7302948156@example.com";
       expect(await ask(query, "message_direct('signin.code', $1)", [address])).toMatchObject({ is_on: true });
       await ask(query, "message_note('signin.code', $1, null)", [address]);
-      expect(await query("select sent from app.email_days where day = app.today()")).toEqual([{ sent: 81 }]);
+      expect(await query("select sent from app.email_days where day = app.today()")).toEqual([{ sent: 801 }]);
       expect((await log(query, a)).filter(({ channel }) => channel === "email")).toEqual([
         { event: "signin.code", channel: "email", result: "sent", reason: null },
       ]);
 
       await query("update app.outbox set next_at = now() where event = 'alert_raised'");
-      await query("update app.email_days set sent = 79");
+      await query("update app.email_days set sent = 799");
       expect((await take(query)).map(({ event }) => event)).toEqual(["alert_raised"]);
       expect(
         await query("select count(*)::int as held from app.outbox where tries = 0 and event = 'alert_raised'"),
