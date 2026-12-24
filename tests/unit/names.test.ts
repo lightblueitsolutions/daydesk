@@ -13,6 +13,10 @@ test("a function is called by the name and with the values that the database kno
     "session_start",
     { device: "Mac", browser: "Safari" },
   ]);
+  expect(askedAs("device_history", { device_number: "DEV-001" }, "old")).toEqual([
+    "pc_history",
+    { pc_number: "PC-001" },
+  ]);
   expect(askedAs("record_start", { device: "DEV-001", seconds: 30 }, "old")).toEqual([
     "record_start",
     { pc: "PC-001", seconds: 30 },
@@ -53,6 +57,11 @@ test("a device number changes where it stands alone, and stays in a sentence and
     rows: [["DEV-031", "DEV-1000", "PC-1"]],
   });
   expect(askedAs("shots_day", { who: "DEV-031" }, "old")[1]).toEqual({ who: "PC-031" });
+});
+
+test("the device ID of 16 digits has had its name from the start", () => {
+  const page = { deviceNumber: "4820193756102284" };
+  for (const names of ["old", "new"] as const) expect(answeredAs("device_page", page, names)).toEqual(page);
 });
 
 test("answers come back in the site's own names, and there and back is the same", () => {

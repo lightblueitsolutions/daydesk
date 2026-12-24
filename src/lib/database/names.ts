@@ -11,6 +11,9 @@ const own: Names = "old";
 const calls: [string, string, string[]][] = [
   ["device_page", "pc_page", ["device_number"]],
   ["device_logs", "pc_logs", ["device_number"]],
+  ["device_history", "pc_history", ["device_number"]],
+  ["device_is_same", "pc_is_same", ["device_id"]],
+  ["network_log", "network_log", ["device_number"]],
   ["device_assign", "pc_assign", ["device_id", "device_use"]],
   ["device_key_cancel", "pc_key_cancel", ["device_id"]],
   ["device_account_match", "pc_account_match", []],
@@ -65,7 +68,8 @@ function renamed(value: unknown, to: Names, key = ""): unknown {
   // A USB stick was a "device" until now.
   const isStick = to === "new" ? "device" in value && "event" in value : "usb_device" in value;
   const keyNow = (was: string) => {
-    if (was === "device_key") return was;
+    // The key of a device and its 16 digits were called so from the start.
+    if (was === "device_key" || was === "deviceNumber") return was;
     if (isStick && was === (to === "new" ? "device" : "usb_device")) return to === "new" ? "usb_device" : "device";
     return to === "new" ? newWord(was) : oldWord(was);
   };
