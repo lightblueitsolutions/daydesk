@@ -1,6 +1,6 @@
 import "server-only";
 
-import { sendEmail } from "@/lib/email";
+import { sendNow } from "@/modules/messages/send";
 import { tooManyTries } from "@/modules/sign-in/words";
 import { authenticatorBox, box, form, type Answers } from "./boxes";
 import { signInCodeEmail, type Told } from "./emails";
@@ -103,7 +103,7 @@ async function sendCode(token: string) {
   if (!to) return over();
   if (!to.email) return go("/sign-in/email-code?say=wait");
   try {
-    await sendEmail(signInCodeEmail({ email: to.email, name: to.name! }, code));
+    await sendNow(signInCodeEmail({ email: to.email, name: to.name! }, code));
     return go("/sign-in/email-code");
   } catch (error) {
     report(error);

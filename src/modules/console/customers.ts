@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { hostIn } from "@/lib/database/visitor";
-import { sendEmail } from "@/lib/email";
+import { sendNow } from "@/modules/messages/send";
 import { siteAddress } from "@/modules/sign-in/addresses";
 import { box, form, type Answers } from "./boxes";
 import { invitationEmail } from "./emails";
@@ -232,7 +232,7 @@ type Invited = { email: string; first_name: string; company: string };
 async function sendInvitation(visit: SignedIn, { email, first_name, company }: Invited, link: string) {
   try {
     const site = siteAddress("monitor", hostIn(visit.request.headers));
-    await sendEmail(invitationEmail({ email, name: first_name }, company, `${site}/invite/${link}`));
+    await sendNow(invitationEmail({ email, name: first_name }, company, `${site}/invite/${link}`));
     return true;
   } catch (error) {
     report(error);
