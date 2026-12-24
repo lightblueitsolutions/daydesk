@@ -183,6 +183,8 @@ describe("Devices", () => {
         { name: one.number, use: "Shared", area: "" },
         { name: one.number, use: "Shared", area: "Stores", ownership: "Employee" },
         { name: other!.windows_name, use: "Shared", area: "Stores" },
+        // The number of before 25 December 2026 finds it too.
+        { name: one.number.replace("DEV-", "PC-"), use: "Kiosk" },
       ]);
       expect(whys(seen)).toEqual([
         "3 unknown: name",
@@ -191,6 +193,7 @@ describe("Devices", () => {
         "6 invalid: area",
         "7 invalid: work_accounts",
         "8 unknown: name",
+        "9 invalid: use",
       ]);
       await commit(query, admin, seen.id);
       expect(

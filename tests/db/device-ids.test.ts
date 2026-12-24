@@ -437,6 +437,20 @@ describe("the device ID of a device", () => {
   });
 });
 
+it("the search finds a device by its number of before 25 December 2026, whole or in part", async () => {
+  await withDevices(async (query, a) => {
+    for (const words of ["PC-002", "pc-002", "PC-00", "DEV-002", "dev-00"]) {
+      const { devices } = await asked<{ devices: { listed: Row[] } }>(query, a.people.admin, "public.search_all($1)", [
+        words,
+      ]);
+      expect(
+        devices.listed.map(({ number }) => number),
+        words,
+      ).toContain("DEV-002");
+    }
+  });
+});
+
 it("nothing of its parts is kept when an Admin says that an employee's own device was the company's before", async () => {
   await withDevices(async (query, a) => {
     const { admin, employee } = a.people;

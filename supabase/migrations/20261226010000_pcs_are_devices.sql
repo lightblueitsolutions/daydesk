@@ -8229,7 +8229,7 @@ begin
         from public.devices p
         where p.entity_id = me.entity_id and p.id = any (devices) and asked <> ''
           and (strpos(lower(concat_ws(' ', p.number, p.windows_name)), asked) > 0
-            or strpos(lower(p.number), regexp_replace(asked, '^device-', 'dev-')) > 0
+            or strpos(lower(p.number), regexp_replace(asked, '^pc-', 'dev-')) > 0
             -- A device ID, or its last digits, with or without its spaces.
             or (digits ~ '^[0-9]{6,16}$' and right((select d.number from app.machines d where d.entity_id = p.entity_id and d.id = p.machine_id), length(digits)) = digits))) f) end,
     'tasks', case when worker then (
