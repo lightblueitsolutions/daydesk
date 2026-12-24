@@ -208,6 +208,13 @@ public sealed class LogDesk
         lock (_gate)
         {
             _usbDevices = now;
+            if (now is not null && _looksUnsaid > 0 && MayNoteNow && !_memory.IsUnsaid)
+            {
+                // Two looks make a device sure, so the second one still finds what came in the last seconds of Private time.
+                _looksUnsaid--;
+                _memory.UsbDevices = null;
+            }
+
             Follow();
         }
     }
@@ -342,6 +349,9 @@ public sealed class LogDesk
         }
     }
 
+    /// <summary>So many more looks at what is plugged in only say what was there before.</summary>
+    private int _looksUnsaid;
+
     private bool MayNoteNow => _mayNote && _front is { } person && !IsPrivateNow(person);
 
     private bool IsPrivateNow(WindowsAccount account) => _memory.Private.ContainsKey(account.Fingerprint);
@@ -415,6 +425,7 @@ public sealed class LogDesk
         {
             // What came or went meanwhile is known from now on, and never told.
             (_memory.Usb, _memory.UsbDevices, _memory.IsUnsaid) = (null, null, false);
+            _looksUnsaid = 2;
             _isUnsaved = true;
         }
 

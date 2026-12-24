@@ -93,6 +93,13 @@ internal sealed partial class HelperProcess : IDisposable
     /// <summary>Gives it the copy of a print job that it asked for. Null when there is none.</summary>
     public void Give(Guid job, byte[]? file)
     {
+        const int mostWaiting = 200;
+        if (_toTell.Reader.Count > mostWaiting)
+        {
+            // It asks and never listens.
+            return;
+        }
+
         var place = 0L;
         try
         {

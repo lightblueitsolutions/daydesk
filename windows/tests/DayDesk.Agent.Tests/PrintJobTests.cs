@@ -15,7 +15,7 @@ namespace DayDesk.Agent.Tests;
 public sealed class PrintJobTests : IDisposable
 {
     private const string Quick = "DayDesk quick printer";
-    private static readonly WindowsAccount Somebody = WindowsAccount.Of("Somebody", "S-1-5-21-1-2-3-1001");
+    private static readonly WindowsAccount Me = WindowsAccount.Of($"{Environment.MachineName}\\{Environment.UserName}", "S-1-5-21-1-2-3-1001");
 
     public PrintJobTests() => PowerShell(
         "Add-PrinterDriver -Name 'Generic / Text Only'",
@@ -47,7 +47,7 @@ public sealed class PrintJobTests : IDisposable
         PictureLibrary.LoadFrom(library);
         var told = new ConcurrentQueue<PrintNews>();
         var problems = new ConcurrentQueue<string>();
-        using var spool = new SpoolKeeper();
+        using var spool = new SpoolKeeper(isAlone: () => false);
         using var printing = new Printing(() => "Notepad", report =>
         {
             if (report.Print is { } print)
@@ -61,17 +61,17 @@ public sealed class PrintJobTests : IDisposable
             }
 
             return Task.CompletedTask;
-        }, wish =>
+        }, async wish =>
         {
-            var file = spool.Find(Somebody, wish);
+            var file = await spool.FindAsync(Me, wish);
             if (file is null)
             {
                 problems.Enqueue($"no copy of {wish.Document}, {wish.Bytes} bytes, {wish.Before.TotalMilliseconds:0} ms");
             }
 
-            return Task.FromResult(file);
+            return file;
         });
-        (printing.IsOn, spool.For) = (true, Somebody);
+        (printing.IsOn, spool.For) = (true, Me);
         await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         const int all = 40;
@@ -101,6 +101,27 @@ public sealed class PrintJobTests : IDisposable
         Assert.All(told, t => Assert.Equal((Quick, 1, 1, "Notepad"), (t.Printer, t.Pages, t.Copies, t.App)));
     }
 
+    /// <summary>The spool is shared by all who use the PC, and a helper runs with the rights of its person.</summary>
+    [Fact]
+    public async Task A_page_that_somebody_else_printed_is_never_given()
+    {
+        var somebody = WindowsAccount.Of($"{Environment.MachineName}\\Somebody", "S-1-5-21-1-2-3-1002");
+        using var spool = new SpoolKeeper(isAlone: () => false) { For = somebody };
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        Print("Letter 1");
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        var copy = Assert.Single(spool.Describe(), c => c.Contains("Letter 1", StringComparison.Ordinal));
+        var size = long.Parse(copy.Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Null(await spool.FindAsync(somebody, new SpoolWish(Guid.NewGuid(), "Letter 1", size, TimeSpan.FromSeconds(5))));
+        Assert.Null(await spool.FindAsync(Me, new SpoolWish(Guid.NewGuid(), "Letter 1", size, TimeSpan.FromSeconds(5))));
+
+        // The same with the right person, so that the test can fail.
+        spool.For = Me;
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        Print("Letter 1");
+        Assert.NotNull(await spool.FindAsync(Me, new SpoolWish(Guid.NewGuid(), "Letter 1", size, TimeSpan.Zero)));
+    }
+
     /// <summary>DayDesk only reads along. What a person prints has to come out whole, whether it watches or not.</summary>
     [Theory]
     [InlineData(false)]
@@ -124,13 +145,13 @@ public sealed class PrintJobTests : IDisposable
             }
 
             return Task.CompletedTask;
-        }, wish =>
+        }, async wish =>
         {
-            var file = spool.Find(Somebody, wish);
+            var file = await spool.FindAsync(Me, wish);
             asked.Enqueue($"{wish.Document} {wish.Bytes}: {file?.Length ?? -1}");
-            return Task.FromResult(file);
+            return file;
         });
-        (printing.IsOn, spool.For) = (isWatched, isWatched ? Somebody : null);
+        (printing.IsOn, spool.For) = (isWatched, isWatched ? Me : null);
         await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         var files = Enumerable.Range(1, 12).Select(n => Path.Combine(folder, $"page {n}.pdf")).ToList();
         foreach (var file in files)

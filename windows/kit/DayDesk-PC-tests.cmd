@@ -44,19 +44,25 @@ function Test-Runs([int] $Id) { $null -ne (Get-Process -Id $Id -ErrorAction Sile
 
 # ---- The way to the internet. Only what Windows uses now is changed, and nothing that it keeps: a restart brings it back too.
 
+# After a restart Windows has its routes again, and what was kept before it is old.
+function Test-RoutesKept { (Test-Path $routesFile) -and (Get-Item $routesFile).LastWriteTime -ge (Get-CimInstance Win32_OperatingSystem).LastBootUpTime }
+function Get-Addresses([int] $Interface) { (@(Get-NetIPAddress -InterfaceIndex $Interface -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object { $_.IPAddress }) | Sort-Object) -join ' ' }
+function Test-WayOut([string] $Prefix) { $null -ne (Get-NetRoute -PolicyStore ActiveStore -DestinationPrefix $Prefix -ErrorAction SilentlyContinue) }
+# Says whether there is a way to the internet again. If not, the file stays, and so does the word that it is off.
 function Restore-Routes {
-    if (-not (Test-Path $routesFile)) { return }
-    # After a restart Windows has its routes again, and what was kept before it is old.
-    $isOld = (Get-Item $routesFile).LastWriteTime -lt (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
-    foreach ($route in @(if (-not $isOld) { Import-Clixml $routesFile })) {
-        if ($route.DestinationPrefix -notin '0.0.0.0/0', '::/0') { continue }
-        $there = Get-NetRoute -PolicyStore ActiveStore -DestinationPrefix $route.DestinationPrefix -InterfaceIndex $route.InterfaceIndex -NextHop $route.NextHop -ErrorAction SilentlyContinue
-        if (-not $there) {
-            New-NetRoute -PolicyStore ActiveStore -DestinationPrefix $route.DestinationPrefix -InterfaceIndex $route.InterfaceIndex -NextHop $route.NextHop -RouteMetric $route.RouteMetric -ErrorAction SilentlyContinue | Out-Null
-        }
+    if (-not (Test-RoutesKept)) { Remove-Item $routesFile -ErrorAction SilentlyContinue; return $true }
+    $kept = @(Import-Clixml $routesFile | Where-Object { $_.DestinationPrefix -in '0.0.0.0/0', '::/0' })
+    foreach ($route in $kept) {
+        # In another network by now: its own way out comes with the renewal below, and the old one would lead nowhere.
+        if ($route.Addresses -ne (Get-Addresses $route.InterfaceIndex)) { continue }
+        $way = @{ PolicyStore = 'ActiveStore'; DestinationPrefix = $route.DestinationPrefix; InterfaceIndex = $route.InterfaceIndex; NextHop = $route.NextHop }
+        if (-not (Get-NetRoute @way -ErrorAction SilentlyContinue)) { New-NetRoute @way -RouteMetric $route.RouteMetric -ErrorAction SilentlyContinue | Out-Null }
     }
-    if (-not (Get-NetRoute -PolicyStore ActiveStore -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue)) { ipconfig.exe /renew | Out-Null }
+    $wanted = if ($kept.DestinationPrefix -contains '0.0.0.0/0') { '0.0.0.0/0' } else { '::/0' }
+    if ($kept -and -not (Test-WayOut $wanted)) { ipconfig.exe /renew | Out-Null }
+    if ($kept -and -not (Test-WayOut $wanted)) { return $false }
     Remove-Item $routesFile -ErrorAction SilentlyContinue
+    return $true
 }
 function Remove-Routes {
     Get-NetRoute -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Where-Object { $_.DestinationPrefix -in '0.0.0.0/0', '::/0' } |
@@ -71,7 +77,7 @@ if ($Role -eq 'Net') {
     $Host.UI.RawUI.WindowTitle = 'PC tests for DayDesk: internet off and on'
     Write-Host 'This window switches the internet off for the test without internet, and on again. It closes by itself.'
     New-Item -ItemType Directory -Force $netFolder | Out-Null
-    Restore-Routes
+    Restore-Routes | Out-Null
     Copy-Item "$Folder\kit.ps1" "$netFolder\kit.ps1" -Force
     Start-Process $shell -ArgumentList (Get-Call 'NetCare' $PID $netFolder) -WindowStyle Minimized
     Say-Net 'on'
@@ -85,7 +91,7 @@ if ($Role -eq 'Net') {
             if (-not [int]::TryParse($asked, [ref] $seconds) -or $seconds -lt 5) { continue }
             $until = (Get-Date).AddSeconds([Math]::Min(1200, $seconds))
             @(Get-NetRoute -PolicyStore ActiveStore | Where-Object { $_.DestinationPrefix -in '0.0.0.0/0', '::/0' } |
-                Select-Object DestinationPrefix, InterfaceIndex, NextHop, RouteMetric) | Export-Clixml $routesFile
+                Select-Object DestinationPrefix, InterfaceIndex, NextHop, RouteMetric, @{ Name = 'Addresses'; Expression = { Get-Addresses $_.InterfaceIndex } }) | Export-Clixml $routesFile
             try {
                 Remove-Routes
                 Say-Net 'off'
@@ -96,22 +102,22 @@ if ($Role -eq 'Net') {
                 }
             }
             finally {
-                Restore-Routes
+                $isBack = Restore-Routes
                 Remove-Item $netAsk -ErrorAction SilentlyContinue
-                Say-Net 'on'
+                if ($isBack) { Say-Net 'on' }
             }
         }
     }
-    finally { Restore-Routes }
+    finally { Restore-Routes | Out-Null }
     exit
 }
 if ($Role -eq 'NetCare') {
     # In case someone closes the window above while the internet is off.
     $Host.UI.RawUI.WindowTitle = 'PC tests for DayDesk: looks after the internet'
     while (Test-Runs $Main) { Start-Sleep -Milliseconds 500 }
-    Restore-Routes
+    foreach ($try in 1..5) { $isBack = Restore-Routes; if ($isBack) { break }; Start-Sleep -Seconds 3 }
     # The tests are deleted with their folder when they are over, and until then they read here that it is back.
-    if (Test-Path $netState) { Say-Net 'on' }
+    if ($isBack -and (Test-Path $netState)) { Say-Net 'on' }
     Remove-Item $netFolder -Recurse -Force -ErrorAction SilentlyContinue
     exit
 }
@@ -376,10 +382,10 @@ function Clear-Up {
     $ended = try { Stop-Private } catch { $false }
     if (-not $ended) { 'PRIVATE TIME IS STILL ON. End it from the DayDesk sign near the clock.' }
     foreach ($do in { Close-Chrome }, { Close-Pads }) { try { & $do } catch { } }
-    if ((Test-Path $routesFile) -or (Get-NetState) -eq 'off') {
+    if ((Test-RoutesKept) -or (Get-NetState) -eq 'off') {
         $watch = [Diagnostics.Stopwatch]::StartNew()
-        while (((Test-Path $routesFile) -or (Get-NetState) -eq 'off') -and $watch.Elapsed.TotalSeconds -lt 40) { Start-Sleep -Milliseconds 300 }
-        if ((Test-Path $routesFile) -or (Get-NetState) -eq 'off') { 'THE INTERNET IS STILL OFF. Restart the PC: then it is back.' }
+        while (((Test-RoutesKept) -or (Get-NetState) -eq 'off') -and $watch.Elapsed.TotalSeconds -lt 40) { Start-Sleep -Milliseconds 300 }
+        if ((Test-RoutesKept) -or (Get-NetState) -eq 'off') { 'THE INTERNET IS STILL OFF. Restart the PC: then it is back.' }
     }
 }
 function Get-NetState { if (Test-Path $netState) { [string](Get-Content $netState -TotalCount 1 -ErrorAction SilentlyContinue) } }

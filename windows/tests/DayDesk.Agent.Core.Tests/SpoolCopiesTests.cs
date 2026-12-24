@@ -21,8 +21,9 @@ public sealed class SpoolCopiesTests
     {
         See(One, Named("Receipt 1", 500));
         See(Two, Named("Receipt 2", 500));
-        Assert.Equal(Named("Receipt 2", 500), Find("Receipt 2", 0));
-        Assert.Equal(Named("Receipt 1", 500), Find("Receipt 1", 0));
+        Assert.Null(Find("Receipt 1", 400));
+        Assert.Equal(Named("Receipt 2", 500), Find("Receipt 2", 500));
+        Assert.Equal(Named("Receipt 1", 500), Find("Receipt 1", 500));
     }
 
     [Fact]
@@ -128,8 +129,57 @@ public sealed class SpoolCopiesTests
         _copies.MarkOld();
         See(One, Named("Receipt", 500));
         Assert.Null(Find("Receipt", 500));
-        See(One, Named("Receipt", 600, 2));
-        Assert.Equal(Named("Receipt", 600, 2), Find("Receipt", 600));
+
+        // Nor when it grows on.
+        See(One, Named("Receipt", 600));
+        Assert.Null(Find("Receipt", 600));
+        See(One, []);
+        See(One, Named("Receipt", 700, 2));
+        Assert.Equal(Named("Receipt", 700, 2), Find("Receipt", 700));
+    }
+
+    [Fact]
+    public void Of_a_file_that_somebody_waits_for_all_is_read()
+    {
+        See(One, Xps(8_500_000));
+        Assert.False(_copies.Wants(One, 10_000_000));
+        Assert.True(_copies.Wants(One, 10_000_001, isLast: true));
+    }
+
+    [Fact]
+    public void Too_many_long_files_are_read_once_and_the_oldest_goes_without_becoming_new()
+    {
+        const int large = 90_000_000;
+        var reads = 0;
+        for (var look = 0; look < 10; look++)
+        {
+            foreach (var path in new[] { One, Two })
+            {
+                if (_copies.Wants(path, large))
+                {
+                    reads++;
+                    _copies.Take(path, Xps(large, path == One ? (byte)5 : (byte)6));
+                }
+            }
+        }
+
+        Assert.Equal(2, reads);
+        Assert.Equal(6, Find("page.pdf", large)![^1]);
+        Assert.Null(Find("page.pdf", large));
+        See(One, []);
+        See(One, Xps(3000));
+        Assert.Equal(Xps(3000), Find("page.pdf", 3000));
+    }
+
+    [Fact]
+    public void Files_that_were_deleted_are_forgotten_once_they_were_given()
+    {
+        See(One, Named("Receipt 1", 500));
+        See(Two, Named("Receipt 2", 500));
+        Assert.NotNull(Find("Receipt 1", 500));
+        _copies.OnlyThere([]);
+        Assert.Single(_copies.Describe());
+        Assert.NotNull(Find("Receipt 2", 500));
     }
 
     [Fact]

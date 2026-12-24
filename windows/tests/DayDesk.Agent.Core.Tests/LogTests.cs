@@ -139,6 +139,11 @@ public sealed class LogTests : IDisposable
         _desk.UsbDevices(both);
         _desk.SetPrivate(Asha, false);
         _desk.Usb(Stick);
+
+        // The program is sure of a device after two looks, so one that came just before the end shows up after it.
+        _desk.UsbDevices(keyboard);
+        _desk.UsbDevices(both);
+        Live(61);
         _desk.UsbDevices(both);
         Assert.Equal(3, Kept().Usb!.Count);
 

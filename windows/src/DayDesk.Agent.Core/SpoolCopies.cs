@@ -37,7 +37,8 @@ public sealed class SpoolCopies(TimeProvider time)
     private readonly List<Copy> _copies = [];
 
     /// <summary>Whether to read this file now, by its length.</summary>
-    public bool Wants(string path, long length)
+    /// <param name="isLast">Someone waits for it: what is there now is wanted, also when it could grow.</param>
+    public bool Wants(string path, long length, bool isLast = false)
     {
         if (length <= 0)
         {
@@ -51,7 +52,19 @@ public sealed class SpoolCopies(TimeProvider time)
         }
 
         var isSettled = copy.LastLength == length;
+        var isShorter = length < copy.LastLength;
         copy.LastLength = length;
+        if (copy.IsDropped)
+        {
+            // There was no room for it. A shorter one is the next job.
+            return isShorter;
+        }
+
+        if (isLast && length != copy.Bytes.Length)
+        {
+            return true;
+        }
+
         if (length <= Small)
         {
             // One that waits for its printer for hours isn't read hundreds of times a second.
@@ -84,9 +97,10 @@ public sealed class SpoolCopies(TimeProvider time)
             }
 
             // One that was given was whole. What comes after it in the same file is another job.
-            if (!copy.IsOld && !copy.IsGiven && IsSame(copy.Bytes, bytes))
+            if (!copy.IsGiven && !copy.IsDropped && IsSame(copy.Bytes, bytes))
             {
                 (copy.Bytes, copy.TimesSame) = (bytes, 0);
+                Forget();
                 return;
             }
 
@@ -106,28 +120,37 @@ public sealed class SpoolCopies(TimeProvider time)
         }
     }
 
+    /// <summary>Files that aren't there any more. Their copies stay for the jobs that ask later.</summary>
+    public void OnlyThere(IReadOnlyCollection<string> paths)
+    {
+        foreach (var copy in _copies.Where(c => !c.IsOver && !paths.Contains(c.Path)))
+        {
+            copy.IsOver = true;
+        }
+
+        Forget();
+    }
+
     public void Clear() => _copies.Clear();
 
     /// <summary>The copy of that job. Null when there is none, or when it could be another job's.</summary>
     public byte[]? Find(SpoolWish wish)
     {
         Forget();
-        var possible = _copies.Where(c => !c.IsOld && !c.IsGiven && time.GetElapsedTime(c.Since) <= wish.Before + Late).ToList();
-        var named = possible.Where(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document).ToList();
-        if (named.Count == 0)
+        var possible = _copies.Where(c => !c.IsOld && !c.IsGiven && !c.IsDropped && time.GetElapsedTime(c.Since) <= wish.Before + Late).ToList();
+        possible = possible.Where(c => IsOfSize(c.Bytes, wish.Bytes)).ToList();
+
+        // Two with the same name and size: the older one belongs to the job that is asked for first. Without a name
+        // nobody can say which it is.
+        var unnamed = possible.Where(c => DocumentOf(c.Bytes) is null).ToList();
+        var found = possible.Find(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document) ?? (unnamed.Count == 1 ? unnamed[0] : null);
+        if (found is null)
         {
-            // Without a name its size has to be right, and only one may have that size.
-            named = possible.Where(c => DocumentOf(c.Bytes) is null && IsOfSize(c.Bytes, wish.Bytes)).ToList();
-            if (named.Count != 1)
-            {
-                return null;
-            }
+            return null;
         }
 
-        // Two with the same name: the older one belongs to the job that is asked for first.
-        var found = named.Find(c => c.Bytes.Length == wish.Bytes) ?? named[0];
         found.IsGiven = true;
-        return wish.Bytes > 0 && wish.Bytes < found.Bytes.Length && IsOfSize(found.Bytes, wish.Bytes) ? found.Bytes[..(int)wish.Bytes] : found.Bytes;
+        return wish.Bytes < found.Bytes.Length ? found.Bytes[..(int)wish.Bytes] : found.Bytes;
     }
 
     /// <summary>What there is, for the program's own tests.</summary>
@@ -159,7 +182,7 @@ public sealed class SpoolCopies(TimeProvider time)
     {
         const int ownZeros = 64;
         var end = file.LastIndexOfAnyExcept((byte)0) + 1;
-        return end <= size && size <= file.Length && size - end <= ownZeros;
+        return size > 0 && end <= size && size <= file.Length && size - end <= ownZeros;
     }
 
     /// <summary>The same job, further on. A file is made longer ahead of time, and cut to its length at the end.</summary>
@@ -182,15 +205,13 @@ public sealed class SpoolCopies(TimeProvider time)
 
     private void Forget()
     {
-        _copies.RemoveAll(c => (c.IsOver && c.IsOld) || (time.GetElapsedTime(c.Since) > KeptFor && c.IsOver));
-        while (_copies.Count > 1 && _copies.Sum(c => (long)c.Bytes.Length) > MostInAll)
-        {
-            _copies.RemoveAt(0);
-        }
+        _copies.RemoveAll(c => c.IsOver && (c.IsOld || c.IsGiven || c.IsDropped || time.GetElapsedTime(c.Since) > KeptFor));
 
-        foreach (var given in _copies.Where(c => c.IsGiven && c.IsOver).ToList())
+        // One that is still there keeps its place in the list: it would be taken for a new one otherwise.
+        for (var inAll = _copies.Sum(c => (long)c.Bytes.Length); inAll > MostInAll && _copies.Find(c => !c.IsDropped) is { } oldest;)
         {
-            _copies.Remove(given);
+            inAll -= oldest.Bytes.Length;
+            (oldest.Bytes, oldest.IsDropped) = ([], true);
         }
     }
 
@@ -211,5 +232,8 @@ public sealed class SpoolCopies(TimeProvider time)
         public bool IsOver { get; set; }
 
         public bool IsGiven { get; set; }
+
+        /// <summary>Its bytes were let go, because there were too many in all.</summary>
+        public bool IsDropped { get; set; }
     }
 }

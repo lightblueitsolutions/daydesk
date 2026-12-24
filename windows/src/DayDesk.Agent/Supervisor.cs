@@ -297,7 +297,7 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
         if (report.Spool is { } wish)
         {
             var may = loop.MayNotePrinting(helper.Account) && !logs.IsPrivate(helper.Account);
-            helper.Process?.Give(wish.Job, may ? spool.Find(helper.Account, wish) : null);
+            _ = AnswerAsync(helper.Process, wish, may ? spool.FindAsync(helper.Account, wish) : Task.FromResult<byte[]?>(null));
         }
 
         // Only pages of a job that was taken, which may be from before Private time.
@@ -366,6 +366,18 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
         {
             helper.Displays = displays;
             LookAgain();
+        }
+    }
+
+    private static async Task AnswerAsync(HelperProcess? helper, SpoolWish wish, Task<byte[]?> copy)
+    {
+        try
+        {
+            helper?.Give(wish.Job, await copy.ConfigureAwait(false));
+        }
+        catch (Exception problem)
+        {
+            Log.Write($"A print job's copy was lost: {problem.GetType().Name} {problem.HResult:X8}");
         }
     }
 

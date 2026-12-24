@@ -5,7 +5,7 @@ namespace DayDesk.Agent.Core;
 
 /// <summary>
 /// By which the site knows a PC again when DayDesk or Windows was installed anew. Each part is a code made from a
-/// number that the maker gave to this one PC. The numbers themselves never leave it, and nothing of this is kept here.
+/// number that the maker gave to this one PC. Of the numbers themselves only the UUID leaves it, see Readable. Nothing of this is kept here.
 /// </summary>
 public sealed record PcIdentity(string? System = null, string? Board = null, string? Serial = null, string? Network = null)
 {
