@@ -50,9 +50,9 @@ These keys need more than this, so ask Claude first:
 
 ## Email
 
-1. The three settings are in section 8 of 04-architecture.md. DayDesk takes them as they were copied: the token with or without `Zoho-enczapikey` in front, and the address in full or only the server's name.
-2. When an email doesn't leave, Sentry shows the number that Zoho answered and Zoho's own code, such as `SM_151` for the daily limit. Zoho lists its codes on its [error page](https://www.zoho.com/zeptomail/help/api/error-codes.html).
-3. **After Zoho has reviewed the account,** tell Claude the daily limit that the agent shows. DayDesk counts on 100 a day until then, holds alerts and reports back at 80, and keeps the rest for codes. Claude raises the number with a database change.
+1. The three settings are in section 8 of 04-architecture.md. DayDesk takes the token with or without `Zoho-enczapikey` in front, the address (https) in full or only the server's name, and the sender as `Name <address>` or the address alone. A setting that can't be right counts as missing, and then "Email isn't set up yet" stands in Sentry.
+2. When an email doesn't leave, Sentry shows the number that Zoho answered and Zoho's own code, such as `SMI_115` for the daily limit. Zoho lists its codes on its [error page](https://www.zoho.com/zeptomail/help/api/error-codes.html).
+3. **After Zoho has reviewed the account,** tell Claude the daily limit that the agent shows. DayDesk counts on 100 a day until then, holds alerts and reports back once 80 have left, and keeps the rest for codes. Claude raises the number with a database change.
 
 ## Set up a Product Admin
 
