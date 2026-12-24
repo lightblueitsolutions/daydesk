@@ -127,6 +127,8 @@ Reports, Account and Settings are the **same pages** from both modules. Only the
 | Employee | Own work only. Interactive, or Background if set | Work, My Work |
 | View Only | Looks, never changes. No screens or live view. Background | Monitor, Yesterday's summary |
 
+People who have both modules land there from Monitor's address, and on the Work dashboard from work.daydesk.in (S75).
+
 **Super Admin, first day:** invitation email → username and password → two-factor → set-up checklist → locations and areas → teams → users (typed or imported) → productivity profile → download the program → PCs appear as Unassigned → give each PC a person.
 
 **Super Admin, a normal day (works from anywhere):** Yesterday's summary → anyone late or missing → open a person's day → screenshots or live view if needed → alerts → subscription only when seats run out.

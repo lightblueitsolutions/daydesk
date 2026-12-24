@@ -16,7 +16,15 @@ import { countSchedules } from "@/modules/reports/data";
 import { getPlacesMenu } from "@/modules/overview/data";
 import { summaryPage } from "@/modules/overview/overview";
 import { signOut } from "@/modules/sign-in/actions";
-import { arrivedCookie, firstPage, siteAddress, stepPage, steps } from "@/modules/sign-in/addresses";
+import {
+  arrivedCookie,
+  firstPage,
+  lastSiteCookie,
+  siteAddress,
+  siteAt,
+  stepPage,
+  steps,
+} from "@/modules/sign-in/addresses";
 import { getWorkMenu } from "@/modules/work/data";
 import { WordsProvider } from "@/modules/words/context";
 import { getMyCompany, getWords } from "@/modules/company/mine";
@@ -97,7 +105,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         home={firstPage}
         company={me.company}
         modules={modules}
-        module={mayMonitor && !host.startsWith("work.") ? "mon" : "work"}
+        module={mayMonitor && siteAt(host, jar.get(lastSiteCookie)?.value) === "monitor" ? "mon" : "work"}
         timeZone={me.time_zone}
         person={{
           name: me.name,

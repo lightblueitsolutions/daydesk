@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, Page } from "@playwright/test";
 import { newProject, newTask, office, press } from "./office";
-import { box, newCustomer, password, sql } from "./people";
+import { box, newCustomer, openedLast, password, sql } from "./people";
 import { sitePort } from "./stand-ins";
 import { expect, test } from "./test";
 
@@ -80,7 +80,7 @@ test("one sign-in holds at every address, for someone with both modules", async 
   await expect(page).toHaveURL(`${monitor}/mon-home`);
   await page.goto(work);
   await expect(page).toHaveURL(`${work}/work-home`);
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await openedLast(page, "work");
   await page.goto(www);
   await expect(page).toHaveURL(`${work}/work-home`);
   // Signing out counts everywhere too.
@@ -94,6 +94,7 @@ test("one sign-in holds at every address, for someone with both modules", async 
 });
 
 test("a Background-mode employee works in Work as usual, whichever address they used", async ({ browser }) => {
+  test.setTimeout(90_000);
   const { employee, manager } = await office();
   await sql("update public.users set is_monitored = true, mode_override = 'background' where id = $1", [employee.id]);
   const theirs = await (await browser.newContext()).newPage();

@@ -249,7 +249,7 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
         label: "Settings",
         links: [
           {
-            href: home,
+            href: modules.find((one) => one.key === module)?.href ?? home,
             label: `Back to ${modules.find((one) => one.key === module)?.label ?? "DayDesk"}`,
             icon: "chevron-left",
           },
@@ -521,9 +521,10 @@ export function AppFrame({
   // Monitor and Work share one address everywhere but on the live site, so the page itself says which one it is.
   const inModule = place.menu === "work" || place.menu === "mon" ? place.menu : frame.module;
   useEffect(() => {
-    // Someone with both comes back to this one from plain daydesk.in.
-    if (place.menu === "work" || place.menu === "mon") rememberSite(place.menu === "work" ? "work" : "monitor");
-  }, [place.menu]);
+    // Someone with both comes back to this one from plain daydesk.in. Reports and the like belong to neither.
+    if (!closed && (here.menu === "work" || here.menu === "mon"))
+      rememberSite(here.menu === "work" ? "work" : "monitor");
+  }, [closed, here.menu]);
   useEffect(() => {
     if (!arrived) return;
     showToast(arrived);

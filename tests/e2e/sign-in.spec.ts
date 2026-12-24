@@ -6,6 +6,7 @@ import {
   invitationFor,
   newCustomer,
   newestEmailTo,
+  openedLast,
   openDemoPerson,
   password,
   signIn,
@@ -222,8 +223,13 @@ test.describe("both sites", () => {
     const areas = page.getByRole("navigation", { name: "Areas" });
     await areas.getByRole("link", { name: "Work" }).click();
     await expect(page).toHaveURL("/work-home");
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await openedLast(page, "work");
     // A page of neither changes nothing, and signing out doesn't forget it.
+    await page.locator(".tree").getByRole("link", { name: "Standard reports" }).click();
+    await expect(page).toHaveURL("/rep-list");
+    await page.goto("/set-home");
+    const back = page.locator(".tree").getByRole("link", { name: "Back to Work" });
+    await expect(back).toHaveAttribute("href", "/work-home");
     await page.goto("/me-profile");
     await page.locator(".rail").getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL("/sign-in");
@@ -231,7 +237,7 @@ test.describe("both sites", () => {
     await expect(page).toHaveURL("/work-home");
     await areas.getByRole("link", { name: "Monitor" }).click();
     await expect(page).toHaveURL("/mon-home");
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await openedLast(page, "monitor");
     await page.goto("/");
     await expect(page).toHaveURL("/mon-home");
   });

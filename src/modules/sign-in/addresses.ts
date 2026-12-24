@@ -121,7 +121,7 @@ export const landing = (next: string | null | undefined) => {
 export const siteAddress = (site: Site, host: string) =>
   /(^|\.)daydesk\.in$/.test(host) ? `https://${site}.daydesk.in` : "";
 
-/** The module that a page belongs to. My profile, Settings and Reports belong to neither. */
+/** The module whose address a page has. My profile, Reports and most of Settings have none of their own. */
 export const siteOf = (page: string): Site | undefined =>
   /^\/(work|task|project)-/i.test(page) ? "work" : /^\/(mon|pc|loc|area|person)-/i.test(page) ? "monitor" : undefined;
 
@@ -141,9 +141,11 @@ export async function startsAt(
   host: string,
   last: string | undefined,
 ) {
-  const [starts, work] = await Promise.all([ask("starts_at"), siteAt(host, last) === "work" && ask("work_menu")]);
+  const starts = await ask("starts_at");
   if (starts === "monitor")
-    return work ? `${siteAddress("work", host)}/work-home` : `${siteAddress("monitor", host)}/mon-home`;
+    return siteAt(host, last) === "work" && (await ask("work_menu"))
+      ? `${siteAddress("work", host)}/work-home`
+      : `${siteAddress("monitor", host)}/mon-home`;
   return starts === "work" ? `${siteAddress("work", host)}/work-my` : "/me-profile";
 }
 
