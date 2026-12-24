@@ -4,7 +4,7 @@ import { answeredAs, askedAs, forgetNames, inItsNames } from "../../src/lib/data
 test("a function is called by the name and with the values that the database knows", () => {
   expect(askedAs("pc_page", { pc_number: "PC-001", since: null }, "new")).toEqual([
     "device_page",
-    { device_number: "PC-001", since: null },
+    { device_number: "DEV-001", since: null },
   ]);
   expect(askedAs("devices_log", { show: "usb" }, "new")).toEqual(["peripherals_log", { show: "usb" }]);
   expect(askedAs("peripherals_log", { show: "usb" }, "old")).toEqual(["devices_log", { show: "usb" }]);
@@ -13,7 +13,7 @@ test("a function is called by the name and with the values that the database kno
     "session_start",
     { device: "Mac", browser: "Safari" },
   ]);
-  expect(askedAs("record_start", { device: "PC-001", seconds: 30 }, "old")).toEqual([
+  expect(askedAs("record_start", { device: "DEV-001", seconds: 30 }, "old")).toEqual([
     "record_start",
     { pc: "PC-001", seconds: 30 },
   ]);
@@ -37,9 +37,22 @@ test("stored codes change where a code stands, and never what a person typed", (
   expect(askedAs("rule_save", asked, "old")[1]).toEqual({ rule: null, typed });
   expect(askedAs("capture_save", { level: "pc", target: "PC-001" }, "new")[1]).toEqual({
     level: "device",
-    target: "PC-001",
+    target: "DEV-001",
   });
   expect(askedAs("report_run", { report: "pcs", filters: {} }, "new")[1]).toEqual({ report: "devices", filters: {} });
+});
+
+test("a device number changes where it stands alone, and stays in a sentence and in a name", () => {
+  const said = { pc: "PC-031", what: "Watched PC-031", name: "DEMO-PC-01" };
+  expect(answeredAs("pc_page", said, "new")).toEqual({
+    device: "DEV-031",
+    what: "Watched PC-031",
+    name: "DEMO-PC-01",
+  });
+  expect(answeredAs("report_run", { rows: [["PC-031", "PC-1000", "PC-1"]] }, "new")).toEqual({
+    rows: [["DEV-031", "DEV-1000", "PC-1"]],
+  });
+  expect(askedAs("shots_day", { who: "DEV-031" }, "old")[1]).toEqual({ who: "PC-031" });
 });
 
 test("answers come back in the site's own names, and there and back is the same", () => {
@@ -51,9 +64,9 @@ test("answers come back in the site's own names, and there and back is the same"
     title: "{{pc_name}} waits for a seat on a pc",
   };
   const now = {
-    devices: [{ number: "PC-001", device_use: "personal", settings: { wholePcSignals: true } }],
-    rows: [{ device: "PC-002", usb_device: "SanDisk", event: "plugged_in" }],
-    alerts: [{ type: "device_silent", device: "PC-003" }],
+    devices: [{ number: "DEV-001", device_use: "personal", settings: { wholePcSignals: true } }],
+    rows: [{ device: "DEV-002", usb_device: "SanDisk", event: "plugged_in" }],
+    alerts: [{ type: "device_silent", device: "DEV-003" }],
     people: [{ now: "no_device" }],
     title: "{{device_name}} waits for a seat on a pc",
   };
@@ -102,7 +115,7 @@ test("an alert for the screen of a PC gets its words, and everything else for th
   const data = {
     settings: { wholePcSignals: true, device: 1 },
     commands: [
-      { name: "alert", type: "device_silent", device: "PC-001" },
+      { name: "alert", type: "device_silent", device: "DEV-001" },
       { name: "block", device: "SanDisk" },
     ],
   };

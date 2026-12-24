@@ -38,10 +38,14 @@ const code = {
   new: /^(devices?(_[a-z]+)*|no_device)$/,
 };
 
+/** The number of a device, alone in a value: PC-031 becomes DEV-031. In a sentence it stays as it was written. */
+const number = /^(PC|DEV)-\d{3,9}$/;
+
 const right = /^(pcs|devices)\.(view|manage)$/;
 
 /** Only codes and the gaps in a message change. What a person typed stays as it is. */
 function words(text: string, key: string, to: Names) {
+  if (number.test(text)) return text.replace(/^[A-Z]+/, to === "new" ? "DEV" : "PC");
   if (right.test(text)) return to === "new" ? newWord(text) : oldWord(text);
   if (coded.test(key))
     return code[to === "new" ? "old" : "new"].test(text) ? (to === "new" ? newWord : oldWord)(text) : text;
