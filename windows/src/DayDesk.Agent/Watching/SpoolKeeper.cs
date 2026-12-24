@@ -18,8 +18,6 @@ namespace DayDesk.Agent.Watching;
 /// <param name="isAlone">Whether nobody else can be printing on this PC. The tests say it themselves.</param>
 internal sealed partial class SpoolKeeper : IDisposable
 {
-    /// <summary>A longer one is told without its pages: this PC may have 4 GB of memory in all.</summary>
-    private const int LongestFile = 150_000_000;
     private const int OftenMs = 2;
     private const int SeldomMs = 100;
     private const int LookAnywayMs = 60_000;
@@ -46,7 +44,7 @@ internal sealed partial class SpoolKeeper : IDisposable
     private readonly AutoResetEvent _changed = new(false);
     private readonly AutoResetEvent _printing = new(false);
     private long _heardAt;
-    private string? _folder;
+    private SpoolFolder? _folder;
     private volatile Turn? _for;
     private Turn? _watchedFor;
     private int _asking;
@@ -141,19 +139,19 @@ internal sealed partial class SpoolKeeper : IDisposable
                 }
 
                 // A printer of another PC has the time of that PC's clock.
-                var sentAt = own is null || own.Printer.StartsWith('\\') ? null : own.Info.SentAt;
-                DateTime? nextAt = null;
-                if (sentAt is { } sent && !SpoolCopies.TryNext(sent, _jobs.Where(j => j != own && j.Info.Document == wish.Document).Select(j => j.Info.SentAt), out nextAt))
+                JobTime? when = null;
+                if (own is { Info.SentAt: { } sentAt } && !own.Printer.StartsWith('\\')
+                    && (when = JobTime.Of(sentAt, _jobs.Where(j => j != own && j.Info.Document == wish.Document).Select(j => j.Info.SentAt))) is null)
                 {
                     return null;
                 }
 
-                var file = WithCopies(turn, () => _copies.Find(wish, sentAt, nextAt, until));
+                var file = WithCopies(turn, () => _copies.Find(wish, when, until));
 
                 // The helper may have asked before Windows said the right size. With two jobs of one name it could be the other one's.
                 if (file is null && own is { Info.Bytes: > 0 and var size } && size != wish.Bytes && _jobs.Count(j => !j.IsGiven && j.Info.Document == wish.Document) == 1)
                 {
-                    file = WithCopies(turn, () => _copies.Find(wish with { Bytes = size }, sentAt, nextAt, until));
+                    file = WithCopies(turn, () => _copies.Find(wish with { Bytes = size }, when, until));
                 }
 
                 if (file is not null && own is not null)
@@ -270,8 +268,8 @@ internal sealed partial class SpoolKeeper : IDisposable
 
             lock (_gate)
             {
-                _folder = folder;
-                Look();
+                _folder = new SpoolFolder(folder, _copies);
+                _folder.Look();
                 _copies.MarkOld();
                 _watchedFor = turn;
             }
@@ -306,6 +304,7 @@ internal sealed partial class SpoolKeeper : IDisposable
             lock (_gate)
             {
                 _watchedFor = null;
+                _folder?.Dispose();
                 _copies.Clear();
             }
 
@@ -348,15 +347,16 @@ internal sealed partial class SpoolKeeper : IDisposable
             {
                 var path = Path.Combine(folder.FullName, "FP00000.SPL");
                 var copies = new SpoolCopies(TimeProvider.System);
+                using var files = new SpoolFolder(folder.FullName, copies);
                 byte[] file = [0, 0, 1, 0, 20, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, (byte)'a', 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0];
                 foreach (var bytes in new[] { [], [.. file, .. new byte[65_536 - file.Length]], file })
                 {
                     File.WriteAllBytes(path, bytes);
-                    Look(folder.FullName, copies, isLast: false);
-                    Look(folder.FullName, copies, isLast: true);
+                    files.Look();
+                    files.Look(isLast: true);
                 }
 
-                _ = copies.Find(new SpoolWish(Guid.Empty, "a", file.Length, TimeSpan.Zero), DateTime.UtcNow);
+                _ = copies.Find(new SpoolWish(Guid.Empty, "a", file.Length, TimeSpan.Zero), new JobTime(DateTime.UtcNow));
             }
             finally
             {
@@ -422,7 +422,7 @@ internal sealed partial class SpoolKeeper : IDisposable
             string? folder;
             lock (_gate)
             {
-                folder = _watchedFor is null ? null : _folder;
+                folder = _watchedFor is null ? null : _folder?.Path;
             }
 
             if (folder is null)
@@ -474,6 +474,13 @@ internal sealed partial class SpoolKeeper : IDisposable
                 {
                     _ = isBusy ? TimeBeginPeriod(1) : TimeEndPeriod(1);
                     isQuick = isBusy;
+                    if (!isBusy)
+                    {
+                        lock (_gate)
+                        {
+                            _folder?.Dispose();
+                        }
+                    }
                 }
 
                 if (WaitHandle.WaitAny([signal, _printing], ago < OftenFor ? OftenMs : isBusy ? SeldomMs : Timeout.Infinite) == 0)
@@ -487,14 +494,14 @@ internal sealed partial class SpoolKeeper : IDisposable
 
                 lock (_gate)
                 {
-                    if (_watchedFor is null || _folder != folder)
+                    if (_watchedFor is null || _folder?.Path != folder)
                     {
                         return;
                     }
 
                     if (_for == _watchedFor)
                     {
-                        Look();
+                        _folder.Look();
                     }
                 }
             }
@@ -511,41 +518,8 @@ internal sealed partial class SpoolKeeper : IDisposable
     /// <summary>Gives back until when it has looked.</summary>
     private long? LookNow()
     {
-        Look(isLast: true);
+        _folder!.Look(isLast: true);
         return Stopwatch.GetTimestamp();
-    }
-
-    private void Look(bool isLast = false) => Look(_folder!, _copies, isLast);
-
-    private static void Look(string folder, SpoolCopies copies, bool isLast)
-    {
-        var paths = Directory.GetFiles(folder, "*.SPL");
-        copies.OnlyThere(paths);
-        foreach (var path in paths)
-        {
-            try
-            {
-                // Whoever has it open, or wants to delete it, isn't in the way, and neither is this. It is closed at once.
-                using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                var length = RandomAccess.GetLength(file);
-                if (length <= LongestFile && copies.Wants(path, length, isLast))
-                {
-                    var madeAt = File.GetCreationTimeUtc(file);
-                    var bytes = new byte[length];
-                    var got = 0;
-                    for (var more = 1; more > 0 && got < bytes.Length; got += more)
-                    {
-                        more = RandomAccess.Read(file, bytes.AsSpan(got), got);
-                    }
-
-                    copies.Take(path, got == bytes.Length ? bytes : bytes[..got], madeAt);
-                }
-            }
-            catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
-            {
-                // It went away just now, or nobody may read it.
-            }
-        }
     }
 
     /// <summary>What Windows has to say of the jobs since the last time. It keeps that until it is asked.</summary>

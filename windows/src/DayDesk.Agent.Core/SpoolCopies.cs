@@ -40,12 +40,6 @@ public sealed class SpoolCopies(TimeProvider time)
     /// <summary>A helper hears of a job a little after its file was made.</summary>
     private static readonly TimeSpan Late = TimeSpan.FromSeconds(3);
 
-    /// <summary>Windows makes a job's file when it writes down when the job came. Its clock doesn't move at each look.</summary>
-    private static readonly TimeSpan SameMoment = TimeSpan.FromMilliseconds(20);
-
-    /// <summary>What begins later than this after a job is another one's, also when that one isn't known yet.</summary>
-    private static readonly TimeSpan SoonAfter = TimeSpan.FromSeconds(3);
-
     private readonly List<Copy> _copies = [];
 
     /// <summary>When each file was made. A file that Windows uses again keeps that time, so it counts for its first job only.</summary>
@@ -54,6 +48,9 @@ public sealed class SpoolCopies(TimeProvider time)
     /// <summary>Files in which nothing stands yet, and those of them that were so when what was there became old.</summary>
     private readonly HashSet<string> _empty = [];
     private readonly HashSet<string> _emptyBefore = [];
+
+    /// <summary>Whether Windows has cut a file to its length, so that all of it is there.</summary>
+    public static bool IsCut(long length) => length % AheadOfTime != 0;
 
     /// <summary>Whether to read this file now, by its length.</summary>
     /// <param name="isLast">Someone waits for it: what is there now is wanted, also when it could grow.</param>
@@ -139,7 +136,7 @@ public sealed class SpoolCopies(TimeProvider time)
         var now = time.GetUtcNow().UtcDateTime;
         var isAgain = madeAt is null || (_made.TryGetValue(path, out var before) && before == madeAt);
         _made[path] = madeAt ?? default;
-        _copies.Add(new Copy(path, bytes, time.GetTimestamp()) { LastLength = bytes.Length, IsOld = isOld, Changed = time.GetTimestamp(), ChangedAt = now, BeganAt = isAgain ? now : madeAt!.Value });
+        _copies.Add(new Copy(path, bytes, time.GetTimestamp()) { LastLength = bytes.Length, IsOld = isOld, Changed = time.GetTimestamp(), ChangedAt = now, IsAgain = isAgain, BeganAt = isAgain ? now : madeAt!.Value });
         Forget();
     }
 
@@ -176,20 +173,13 @@ public sealed class SpoolCopies(TimeProvider time)
     }
 
     /// <summary>The copy of that job. Null when there is none, or when it could be another job's.</summary>
-    /// <param name="sentAt">When Windows says that the job came. Its file was made at that moment.</param>
-    /// <param name="nextAt">When the next one of the same name came.</param>
+    /// <param name="when">When the job came, if Windows says it and its clock is this PC's.</param>
     /// <param name="until">What was copied later isn't looked at: its job may not be known yet.</param>
-    public byte[]? Find(SpoolWish wish, DateTime? sentAt = null, DateTime? nextAt = null, long until = long.MaxValue)
+    public byte[]? Find(SpoolWish wish, JobTime? when = null, long until = long.MaxValue)
     {
         Forget();
-
-        // One file of that name begins with this job, and has all of it before the next job of its name comes. Without a
-        // name it can take long until something is in it, because Windows first makes another kind of file of the job.
-        bool IsNotEarlier(Copy copy) => sentAt is null || copy.BeganAt >= sentAt - SameMoment;
-        bool IsInItsTime(Copy copy) => sentAt is null
-            || (IsNotEarlier(copy) && copy.BeganAt <= sentAt + SoonAfter && !(copy.BeganAt >= nextAt - SameMoment) && !(copy.ChangedAt >= nextAt - SameMoment));
-        var ofThatName = _copies.Where(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document && c.Changed <= until && IsInItsTime(c)).ToList();
-        if (sentAt is not null)
+        var ofThatName = _copies.Where(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document && c.Changed <= until && when?.Has(c.BeganAt, c.IsAgain, c.ChangedAt) != false).ToList();
+        if (when is not null)
         {
             if (ofThatName.Count > 1)
             {
@@ -209,7 +199,7 @@ public sealed class SpoolCopies(TimeProvider time)
 
         // Two with the same name and size: the older one belongs to the job that is asked for first. Without a name
         // nobody can say which it is.
-        var unnamed = possible.Where(c => DocumentOf(c.Bytes) is null && IsNotEarlier(c)).ToList();
+        var unnamed = possible.Where(c => DocumentOf(c.Bytes) is null && when?.IsBefore(c.BeganAt) != true).ToList();
         var named = possible.Where(ofThatName.Contains).ToList();
         var found = named.Find(c => c.Bytes.Length == wish.Bytes) ?? named.FirstOrDefault() ?? (unnamed.Count == 1 ? unnamed[0] : null);
         if (found is null)
@@ -219,17 +209,6 @@ public sealed class SpoolCopies(TimeProvider time)
 
         found.IsGiven = true;
         return wish.Bytes < found.Bytes.Length ? found.Bytes[..(int)wish.Bytes] : found.Bytes;
-    }
-
-    /// <summary>
-    /// When the next job of the same name came. False when another one came at the same moment: then their files can't be told
-    /// apart by it.
-    /// </summary>
-    public static bool TryNext(DateTime sentAt, IEnumerable<DateTime?> others, out DateTime? nextAt)
-    {
-        var known = others.OfType<DateTime>().ToList();
-        nextAt = known.Where(o => o > sentAt).Select(o => (DateTime?)o).Min();
-        return !known.Exists(o => (o - sentAt).Duration() < SameMoment);
     }
 
     /// <summary>What there is, for the program's own tests.</summary>
@@ -261,10 +240,10 @@ public sealed class SpoolCopies(TimeProvider time)
     /// earlier receipt of the same length. Without names it is an XPS document, which says so, or as long as Windows says.
     /// </summary>
     private static bool MayHaveOnlyBegun(ReadOnlySpan<byte> file, long size) =>
-        file.Length % AheadOfTime == 0 && (DocumentOf(file) is not null || (size % AheadOfTime == 0 && !file.StartsWith("PK"u8)));
+        !IsCut(file.Length) && (DocumentOf(file) is not null || (size % AheadOfTime == 0 && !file.StartsWith("PK"u8)));
 
     private static bool IsCutAndWhole(ReadOnlySpan<byte> file) =>
-        file.Length % AheadOfTime != 0 && DocumentOf(file) is not null && SpoolFile.Of(file).IsWhole;
+        IsCut(file.Length) && DocumentOf(file) is not null && SpoolFile.Of(file).IsWhole;
 
     /// <summary>Windows makes a file longer ahead of time, with zeros. The very end of a file may be zeros of its own.</summary>
     private static bool IsOfSize(ReadOnlySpan<byte> file, long size)
@@ -327,6 +306,9 @@ public sealed class SpoolCopies(TimeProvider time)
 
         /// <summary>When its file was made, or was seen to have something in it again.</summary>
         public DateTime BeganAt { get; init; }
+
+        /// <summary>Whether Windows used a file again that it had.</summary>
+        public bool IsAgain { get; init; }
 
         /// <summary>When what is in it was seen first, by the clock and by the time that runs.</summary>
         public DateTime ChangedAt { get; set; }

@@ -345,7 +345,7 @@ public sealed class SpoolCopiesTests
         var (came, until) = (Now, _time.GetTimestamp());
         _time.Advance(TimeSpan.FromMilliseconds(300));
         See(Two, Named("Receipt", 1916), Now);
-        Assert.Null(_copies.Find(new SpoolWish(Guid.NewGuid(), "Receipt", 1916, TimeSpan.Zero), came, null, until));
+        Assert.Null(_copies.Find(new SpoolWish(Guid.NewGuid(), "Receipt", 1916, TimeSpan.Zero), new JobTime(came), until));
     }
 
     [Fact]
@@ -411,7 +411,8 @@ public sealed class SpoolCopiesTests
         See(One, Named("Receipt", 1916, 2), came);
         var first = FindAt("Receipt", 1916, came, next);
         Assert.True(first is null || first.SequenceEqual(Named("Receipt", 1916, 1)));
-        Assert.Equal(isCut ? Named("Receipt", 1916, 2) : null, FindAt("Receipt", 1916, next));
+        var second = _copies.Find(new SpoolWish(Guid.NewGuid(), "Receipt", 1916, TimeSpan.Zero), new JobTime(next, came));
+        Assert.Equal(isCut ? Named("Receipt", 1916, 2) : null, second);
     }
 
     /// <summary>The file was used by the job before until just now, and of this one it isn't cut yet.</summary>
@@ -441,13 +442,27 @@ public sealed class SpoolCopiesTests
     {
         var came = Now;
         DateTime? next = came.AddMilliseconds(300);
-        Assert.True(SpoolCopies.TryNext(came, [null, next, came.AddSeconds(2), came.AddMilliseconds(-200)], out var found));
-        Assert.Equal(next, found);
-        Assert.True(SpoolCopies.TryNext(came, [], out found));
-        Assert.Null(found);
-        Assert.False(SpoolCopies.TryNext(came, [came], out _));
-        Assert.False(SpoolCopies.TryNext(came, [came.AddMilliseconds(-15)], out _));
-        Assert.False(SpoolCopies.TryNext(came, [came.AddMilliseconds(15)], out _));
+        Assert.Equal(new JobTime(came, came.AddMilliseconds(-200), next), JobTime.Of(came, [null, next, came.AddSeconds(2), came.AddMilliseconds(-200), came.AddSeconds(-1)]));
+        Assert.Equal(new JobTime(came), JobTime.Of(came, []));
+        Assert.Null(JobTime.Of(came, [came]));
+        Assert.Null(JobTime.Of(came, [came.AddMilliseconds(-45)]));
+        Assert.Null(JobTime.Of(came, [came.AddMilliseconds(45)]));
+    }
+
+    /// <summary>Windows makes the file a little before it writes down when the job came, on a busy PC up to 18 ms as measured.</summary>
+    [Fact]
+    public void A_job_has_the_file_that_was_made_just_before_it()
+    {
+        var came = Now;
+        See(One, Named("Receipt", 1916, 1), came.AddMilliseconds(-60));
+        _time.Advance(TimeSpan.FromMilliseconds(100));
+        See(Two, Named("Receipt", 1916, 2), Now.AddMilliseconds(-40));
+        var (first, second) = (new JobTime(came, null, Now), new JobTime(Now, came));
+
+        // The next one's file was there before the next one came, and is still not the first one's.
+        Assert.Equal(Named("Receipt", 1916, 2), _copies.Find(new SpoolWish(Guid.NewGuid(), "Receipt", 0, TimeSpan.Zero), second));
+        Assert.Equal(Named("Receipt", 1916, 1), _copies.Find(new SpoolWish(Guid.NewGuid(), "Receipt", 0, TimeSpan.Zero), first));
+        Assert.Null(_copies.Find(new SpoolWish(Guid.NewGuid(), "Receipt", 0, TimeSpan.Zero), first));
     }
 
     [Fact]
@@ -463,8 +478,8 @@ public sealed class SpoolCopiesTests
     public void A_file_without_a_name_from_before_the_job_is_never_given()
     {
         See(One, Xps(3000), Now);
-        Assert.Null(_copies.Find(new SpoolWish(Guid.NewGuid(), "page.pdf", 3000, TimeSpan.Zero), Now.AddSeconds(1)));
-        Assert.NotNull(_copies.Find(new SpoolWish(Guid.NewGuid(), "page.pdf", 3000, TimeSpan.Zero), Now));
+        Assert.Null(_copies.Find(new SpoolWish(Guid.NewGuid(), "page.pdf", 3000, TimeSpan.Zero), new JobTime(Now.AddSeconds(1))));
+        Assert.NotNull(_copies.Find(new SpoolWish(Guid.NewGuid(), "page.pdf", 3000, TimeSpan.Zero), new JobTime(Now)));
     }
 
     private DateTime Now => _time.GetUtcNow().UtcDateTime;
@@ -478,7 +493,7 @@ public sealed class SpoolCopiesTests
     }
 
     private byte[]? FindAt(string document, long size, DateTime sentAt, DateTime? nextAt = null) =>
-        _copies.Find(new SpoolWish(Guid.NewGuid(), document, size, TimeSpan.Zero), sentAt, nextAt);
+        _copies.Find(new SpoolWish(Guid.NewGuid(), document, size, TimeSpan.Zero), new JobTime(sentAt, NextAt: nextAt));
 
     private byte[]? Find(string? document, long size, TimeSpan before = default) =>
         _copies.Find(new SpoolWish(Guid.NewGuid(), document, size, before));

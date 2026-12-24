@@ -1,0 +1,37 @@
+namespace DayDesk.Agent.Core;
+
+/// <summary>
+/// When a print job came, and the ones of the same name before and after it. Windows makes a job's file 7 to 18 milliseconds
+/// before it writes down when the job came, as measured with 600 receipts on a busy PC. So the file says which job it is.
+/// </summary>
+public sealed record JobTime(DateTime SentAt, DateTime? PreviousAt = null, DateTime? NextAt = null)
+{
+    private static readonly TimeSpan MadeAheadAtMost = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>Windows' clock doesn't move at each look.</summary>
+    private static readonly TimeSpan SameMoment = TimeSpan.FromMilliseconds(20);
+
+    /// <summary>Two that come within this time can't be told apart by it.</summary>
+    private static readonly TimeSpan TooClose = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>In a file that Windows uses again something is seen only once it is written.</summary>
+    private static readonly TimeSpan WrittenLater = TimeSpan.FromSeconds(3);
+
+    /// <param name="others">When the other jobs of the same name came.</param>
+    /// <returns>Null when another one came at the same moment.</returns>
+    public static JobTime? Of(DateTime sentAt, IEnumerable<DateTime?> others)
+    {
+        var known = others.OfType<DateTime>().ToList();
+        return known.Exists(o => (o - sentAt).Duration() < TooClose) ? null
+            : new JobTime(sentAt, known.Where(o => o < sentAt).Select(o => (DateTime?)o).Max(), known.Where(o => o > sentAt).Select(o => (DateTime?)o).Min());
+    }
+
+    /// <summary>Whether something is from before this job.</summary>
+    public bool IsBefore(DateTime beganAt) => beganAt < SentAt - MadeAheadAtMost;
+
+    /// <summary>Whether a file of this job's name is its own: it began with it, and all of it was there before the next one came.</summary>
+    /// <param name="beganAt">When the file was made, or when something was seen again in a file that is used again.</param>
+    /// <param name="changedAt">When what is in it was seen first.</param>
+    public bool Has(DateTime beganAt, bool isUsedAgain, DateTime changedAt) =>
+        !IsBefore(beganAt) && !(beganAt <= PreviousAt) && beganAt <= SentAt + (isUsedAgain ? WrittenLater : SameMoment) && !(changedAt >= NextAt - SameMoment);
+}
