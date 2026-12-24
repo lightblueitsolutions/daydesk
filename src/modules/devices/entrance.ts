@@ -94,9 +94,9 @@ export function deviceEntrance(entrance: {
       const problem = (await result.json().catch(() => ({}))) as { code?: string; message?: string };
       return { problem, status: result.status };
     };
-    const { answer: result } = await inItsNames(entrance.runs, values, ask, ({ problem }) => problem?.code, true);
+    const { answer: result, own } = await inItsNames(entrance.runs, values, ask, ({ problem }) => problem?.code, true);
     const { problem } = result;
-    if (!problem) return answer(200, await entrance.reply(result.result, message));
+    if (!problem) return answer(200, await entrance.reply(own(result.result) as Values, message));
 
     const refused = problem.code === "P0001" ? REFUSALS[problem.message ?? ""] : undefined;
     if (refused) return answer(refused);

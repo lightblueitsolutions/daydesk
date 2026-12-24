@@ -20,12 +20,16 @@ test("a function is called by the name and with the values that the database kno
 });
 
 test("stored codes change where a code stands, and never what a person typed", () => {
-  const typed = { name: "pc", conditions: { days: [1], pc_use: ["shared"] }, permissions: ["pcs.view", "people.view"] };
+  const typed = {
+    name: "no_pc",
+    conditions: { days: [1], pc_use: ["shared"] },
+    permissions: ["pcs.view", "people.view"],
+  };
   const [, asked] = askedAs("rule_save", { rule: null, typed }, "new");
   expect(asked).toEqual({
     rule: null,
     typed: {
-      name: "pc",
+      name: "no_pc",
       conditions: { days: [1], device_use: ["shared"] },
       permissions: ["devices.view", "people.view"],
     },
@@ -44,14 +48,14 @@ test("answers come back in the site's own names, and there and back is the same"
     rows: [{ pc: "PC-002", device: "SanDisk", event: "plugged_in" }],
     alerts: [{ type: "pc_silent", pc: "PC-003" }],
     people: [{ now: "no_pc" }],
-    text: "{{pc_name}} waits for a seat on a pc",
+    title: "{{pc_name}} waits for a seat on a pc",
   };
   const now = {
     devices: [{ number: "PC-001", device_use: "personal", settings: { wholePcSignals: true } }],
     rows: [{ device: "PC-002", usb_device: "SanDisk", event: "plugged_in" }],
     alerts: [{ type: "device_silent", device: "PC-003" }],
     people: [{ now: "no_device" }],
-    text: "{{device_name}} waits for a seat on a pc",
+    title: "{{device_name}} waits for a seat on a pc",
   };
   expect(answeredAs("pc_page", old, "new")).toEqual(now);
   expect(answeredAs("device_page", now, "old")).toEqual(old);
@@ -65,10 +69,10 @@ test("what an installed program sends keeps its names inside", () => {
   expect(askedAs("device_enrol", { pc_name: "OFFICE-1" }, "new", true)[1]).toEqual({ device_name: "OFFICE-1" });
 });
 
+const says = (code: string) => vi.fn(async () => Response.json({ code }));
+
 beforeEach(forgetNames);
 afterEach(() => vi.unstubAllGlobals());
-
-const says = (code: string) => vi.fn(async () => Response.json({ code }));
 
 test("while the database changes its names the question is asked again, and nothing is asked twice that was understood", async () => {
   vi.useFakeTimers();
@@ -91,6 +95,37 @@ test("while the database changes its names the question is asked again, and noth
   await inItsNames("pc_page", {}, ask, () => undefined);
   expect(look).toHaveBeenCalledTimes(2);
   vi.useRealTimers();
+});
+
+test("an alert for the screen of a PC gets its words, and everything else for the program stays", async () => {
+  vi.stubGlobal("fetch", says("PGRST202"));
+  const data = {
+    settings: { wholePcSignals: true, device: 1 },
+    commands: [
+      { name: "alert", type: "device_silent", device: "PC-001" },
+      { name: "block", device: "SanDisk" },
+    ],
+  };
+  const { own } = await inItsNames(
+    "device_check_in",
+    {},
+    async () => ({}),
+    () => undefined,
+    true,
+  );
+  expect(own(data)).toEqual({
+    ...data,
+    commands: [{ name: "alert", type: "pc_silent", pc: "PC-001" }, data.commands[1]],
+  });
+});
+
+test("an answer that says nothing about the names isn't taken for one, and everyone shares one look", async () => {
+  const look = vi.fn().mockImplementationOnce(says("57014")).mockImplementation(says("42883"));
+  vi.stubGlobal("fetch", look);
+  const ask = vi.fn(async () => ({}));
+  await Promise.all([1, 2, 3].map(() => inItsNames("pc_page", {}, ask, () => undefined)));
+  expect(ask.mock.calls).toEqual([1, 2, 3].map(() => ["device_page", {}]));
+  expect(look).toHaveBeenCalledTimes(2);
 });
 
 test("without an answer about the names the site goes on with its own", async () => {

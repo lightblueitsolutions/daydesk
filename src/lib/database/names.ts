@@ -28,20 +28,26 @@ const calls: [string, string, string[]][] = [
 const untouched = ["sessions_list", "audit_list", "audit_download", "console_activity"];
 
 /** Under these keys a stored code can stand, such as the level of a setting or the name of a report. */
-const coded = /^(level|levels|kind|kinds|type|types|report|reports|list|about|target_kind)$/;
+const coded = /^(levels?|kinds?|types?|reports?|list|about|target_kind|placeholders|now|state)$/;
 
 const newWord = (word: string) => word.replace(/(?<![A-Za-z])pc(s?)(?![a-z])/g, "device$1");
 const oldWord = (word: string) => word.replace(/(?<![A-Za-z])device(s?)(?![a-z])/g, "pc$1");
 
-const rights = { old: /^pcs\.(view|manage)$/, new: /^devices\.(view|manage)$/ };
-const alone = { old: /^(pc_silent|pc_name|pc_use|no_pc)$/, new: /^(device_silent|device_name|device_use|no_device)$/ };
-const code = { old: /^pcs?(_[a-z]+)*$/, new: /^devices?(_[a-z]+)*$/ };
+const code = {
+  old: /^(pcs?(_[a-z]+)*|no_pc)$/,
+  new: /^(devices?(_[a-z]+)*|no_device)$/,
+};
 
+const right = /^(pcs|devices)\.(view|manage)$/;
+
+/** Only codes and the gaps in a message change. What a person typed stays as it is. */
 function words(text: string, key: string, to: Names) {
-  const from = to === "new" ? "old" : "new";
-  const change = to === "new" ? newWord : oldWord;
-  if (rights[from].test(text) || alone[from].test(text) || (coded.test(key) && code[from].test(text)))
-    return change(text);
+  if (right.test(text)) return to === "new" ? newWord(text) : oldWord(text);
+  if (coded.test(key))
+    return code[to === "new" ? "old" : "new"].test(text) ? (to === "new" ? newWord : oldWord)(text) : text;
+  // How far an export came.
+  if (key === "step" && /^report (pcs|devices)$/.test(text)) return to === "new" ? "report devices" : "report pcs";
+  if (key !== "title" && key !== "body") return text;
   return to === "new"
     ? text.replaceAll("{{pc_name}}", "{{device_name}}")
     : text.replaceAll("{{device_name}}", "{{pc_name}}");
@@ -84,6 +90,18 @@ export function askedAs(
 export const answeredAs = (name: string, answer: unknown, to: Names) =>
   untouched.includes(name) ? answer : renamed(answer, to, name === "import_choices" ? "kinds" : "");
 
+/**
+ * The answer to an installed program. It passes through as it is, but for an alert: its words on the screen are written here.
+ */
+const withAlerts = (answer: unknown, to: Names) => {
+  const { commands } = (answer ?? {}) as { commands?: { name: string }[] };
+  if (!Array.isArray(commands)) return answer;
+  return {
+    ...(answer as object),
+    commands: commands.map((one) => (one.name === "alert" ? renamed(one, to) : one)),
+  };
+};
+
 /** A refusal names the value that was wrong, as `pc_use` or as `invalid: pc_use`. */
 const refusedAs = (said: string, to: Names) =>
   said.replace(/(?<=^|^[a-z_]+: )[a-z_]+$/, (value) => words(value, "kind", to));
@@ -93,29 +111,39 @@ export const unknownName = (code: string | undefined) =>
   ["PGRST202", "PGRST204", "PGRST205", "42883", "42P01", "42703"].includes(code ?? "");
 
 let known: { names: Names; until: number } | undefined;
+let looking: Promise<Names> | undefined;
 
 export const forgetNames = () => void (known = undefined);
 
-/** Which names the database has now. The new ones stay; the old ones are asked for again after a second. */
-export async function databaseNames(): Promise<Names> {
-  if (known && performance.now() < known.until) return known.names;
-  try {
-    // Nobody may run this without a sign-in. The refusal says whether it is there.
+/** Nobody may run this function without a sign-in. The refusal says whether it is there under its old name. */
+async function look(): Promise<Names> {
+  for (let turn = 1; turn <= 3; turn++) {
     const answer = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/pc_choices`, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "" },
       body: "{}",
       cache: "no-store",
       signal: AbortSignal.timeout(3000),
-    });
-    const { code } = (await answer.json().catch(() => ({}))) as { code?: string };
-    if (!code || code.startsWith("PGRST00")) return known?.names ?? own;
-    const names = code === "PGRST202" ? "new" : "old";
-    known = { names, until: names === "new" ? Infinity : performance.now() + 1000 };
-    return names;
-  } catch {
-    return known?.names ?? own;
+    })
+      .then(async (said) => ((await said.json()) as { code?: string }).code)
+      .catch(() => undefined);
+    // It is refused, so it is there. It isn't found, neither in the list of the API nor in the database itself.
+    const names = answer === "42501" ? "old" : answer === "PGRST202" || answer === "42883" ? "new" : undefined;
+    if (names) {
+      known = { names, until: names === "new" ? Infinity : performance.now() + 1000 };
+      return names;
+    }
+    // Any other answer says nothing about the names.
+    if (turn < 3) await new Promise((resolve) => setTimeout(resolve, 200));
   }
+  return known?.names ?? own;
+}
+
+/** Which names the database has now. The new ones stay; the old ones are looked at again after a second. */
+export async function databaseNames(): Promise<Names> {
+  if (known && performance.now() < known.until) return known.names;
+  looking ??= look().finally(() => (looking = undefined));
+  return looking;
 }
 
 /**
@@ -135,7 +163,7 @@ export async function inItsNames<Answer>(
     if (!unknownName(problem(answer)) || turn === 10)
       return {
         answer,
-        own: (data) => (names === own || sent ? data : answeredAs(name, data, own)),
+        own: (data) => (names === own ? data : sent ? withAlerts(data, own) : answeredAs(name, data, own)),
         refusal: (said) => (names === own ? said : refusedAs(said, own)),
       };
     forgetNames();
