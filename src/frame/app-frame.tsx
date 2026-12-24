@@ -548,7 +548,7 @@ export function AppFrame({
         settings={settingsFor(rights).length ? settingsHome : undefined}
         search={
           monitors
-            ? { hint: ["Search people", "Devices", ...(work ? [words.task.many] : [])].join(", ") }
+            ? { hint: ["Search people", "devices", ...(work ? [words.task.many] : [])].join(", ") }
             : work
               ? { hint: `Search ${words.task.many}` }
               : undefined
