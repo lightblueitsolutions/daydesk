@@ -368,6 +368,35 @@ describe("whom a rule covers", () => {
       ).toBe("forbidden");
     }));
 
+  it("counts how often each kind of rule would have fired yesterday", () =>
+    start(async (query, a) => {
+      await query(
+        `insert into public.daily_summaries (entity_id, person_id, day, state, first_at, last_at, day_from, day_to, shift_from, shift_to, time_zone, private_min)
+         select e.id, $2, d.day, 'complete', d.day + time '09:40' at time zone 'UTC', d.day + time '17:00' at time zone 'UTC',
+           d.day::timestamp at time zone 'UTC', (d.day + 1)::timestamp at time zone 'UTC',
+           d.day + time '09:00' at time zone 'UTC', d.day + time '18:00' at time zone 'UTC', e.time_zone, 50
+         from public.entities e, lateral (select (now() at time zone e.time_zone)::date - 1 as day) d where e.id = $1`,
+        [a.id, a.people.employee.id],
+      );
+      const kinds: [string, Row, number][] = [
+        ["late", { minutes: 15 }, 2],
+        ["late", { minutes: 45 }, 1],
+        ["priv", { minutes: 45 }, 1],
+        ["priv", { minutes: 60 }, 0],
+        ["web", { what: "youtube.com", minutes: 2 }, 0],
+        ["idle", { minutes: 30 }, 0],
+        ["hours", { from: "22:00", to: "05:00" }, 0],
+        ["usb", { kinds: ["storage"] }, 0],
+        ["signin", { tries: 3, minutes: 10 }, 0],
+        ["clip", { what: "secret" }, 0],
+      ];
+      for (const [type, trigger, times] of kinds)
+        expect([type, (await preview(query, a.people.admin, everyone, type, trigger)).would_have_fired]).toEqual([
+          type,
+          times,
+        ]);
+    }));
+
   it("says how many devices will hear of it later", () =>
     withDevicesOn(pool, async (query, a) => {
       await query("delete from public.rule_fires where entity_id = $1", [a.id]);

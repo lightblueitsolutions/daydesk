@@ -5020,9 +5020,9 @@ AS $function$
 #variable_conflict use_variable
 declare
   zone constant text := (select e.time_zone from public.entities e where e.id = customer);
-  day constant date := (now() at time zone zone)::date - 1;
-  since constant timestamptz := day::timestamp at time zone zone;
-  until constant timestamptz := (day + 1)::timestamp at time zone zone;
+  yesterday constant date := (now() at time zone zone)::date - 1;
+  since constant timestamptz := yesterday::timestamp at time zone zone;
+  until constant timestamptz := (yesterday + 1)::timestamp at time zone zone;
   minutes constant int := (trigger ->> 'minutes')::int;
 begin
   case type
@@ -5044,7 +5044,7 @@ begin
     when 'late' then
       return (select count(*) filter (where d.first_at > d.shift_from + minutes * interval '1 minute')
           + count(*) filter (where d.last_at < d.shift_to - minutes * interval '1 minute')
-        from public.daily_summaries d where d.entity_id = customer and d.person_id = any (people) and d.day = would_have_fired.day);
+        from public.daily_summaries d where d.entity_id = customer and d.person_id = any (people) and d.day = yesterday);
     when 'hours' then
       return (select count(distinct (m.device_id, m.person_id)) from public.activity_minutes m
         where m.entity_id = customer and m.device_id = any (devices) and m.minute_at >= since and m.minute_at < until and m.state = 'active'
@@ -5063,7 +5063,7 @@ begin
         where t.together = (trigger ->> 'tries')::int);
     when 'priv' then
       return (select count(*) from public.daily_summaries d where d.entity_id = customer and d.person_id = any (people)
-        and d.day = would_have_fired.day and d.private_min > minutes);
+        and d.day = yesterday and d.private_min > minutes);
     when 'clip' then
       return (select count(*) from public.clipboard_events e where e.entity_id = customer and e.device_id = any (devices) and e.happened_at >= since
         and e.happened_at < until and strpos(lower(e.copied_text), lower(trigger ->> 'what')) > 0);
