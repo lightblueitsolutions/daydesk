@@ -494,13 +494,22 @@ it("a profile is given to 2,000 people, and removed again, well inside the time 
       [a.id, ids],
     );
     const profile = await create(query, admin, "Everyone");
-    const inside = async (sql: string, values: unknown[]) => {
-      await query("set local statement_timeout = '2s'");
-      await asked(query, admin, sql, values);
+    const inside = async <T>(sql: string, values: unknown[], limit = "2s") => {
+      await query(`set local statement_timeout = '${limit}'`);
+      const answer = await asked<T>(query, admin, sql, values);
       await query("set local statement_timeout = 0");
+      return answer;
     };
     await inside("public.profile_people_save($1, $2, '{}')", [profile, ids]);
-    expect((await page(query, admin, profile))!.people).toHaveLength(2000);
+    // The database picks its way by what it counted last, so each way must do. Reading takes a tenth of a second; it took
+    // seconds, and once minutes, while the people that someone sees were worked out again for each of the 2,000.
+    for (const counted of [false, true]) {
+      if (counted) await query("analyze public.users, public.productivity_profile_people");
+      const list = await inside<Listed>("public.profile_page($1, 1)", [profile], "1s");
+      expect(list.people).toHaveLength(2000);
+      const choice = await inside<Row[]>("public.profile_people($1)", [profile], "1s");
+      expect(choice.length).toBeGreaterThanOrEqual(2000);
+    }
     await inside("public.profile_end($1)", [profile]);
     expect(await query("select from public.productivity_profile_people where entity_id = $1", [a.id])).toHaveLength(0);
   });

@@ -73,7 +73,7 @@ begin
   end if;
   return array(
     select distinct m.profile_id from public.productivity_profile_people m
-    where m.entity_id = (select app.my_entity_id()) and m.user_id = any (app.my_person_ids()));
+    where m.entity_id = (select app.my_entity_id()) and m.user_id = any ((select app.my_person_ids())::uuid[]));
 end $$;
 grant execute on function app.my_profile_ids() to authenticated;
 
@@ -456,7 +456,7 @@ begin
     join public.areas a on a.id = u.area_id
     left join public.productivity_profile_people m on m.entity_id = u.entity_id and m.user_id = u.id
     left join public.productivity_profiles p on p.id = m.profile_id
-    where u.entity_id = me.entity_id and u.id = any (app.my_person_ids()) and u.status <> 'deactivated' and (u.is_monitored or p.id = profile));
+    where u.entity_id = me.entity_id and u.id = any ((select app.my_person_ids())::uuid[]) and u.status <> 'deactivated' and (u.is_monitored or p.id = profile));
 end $$;
 
 -- Gives this profile to some people and takes it from others. Someone with another one changes over. Whoever isn't named
@@ -570,7 +570,7 @@ begin
             'location', l.name, 'area', a.name) order by lower(app.full_name(u)), u.user_number), '[]')
         from public.productivity_profile_people m join public.users u on u.id = m.user_id
         join public.locations l on l.id = u.home_location_id join public.areas a on a.id = u.area_id
-        where m.entity_id = me.entity_id and m.profile_id = team and u.status <> 'deactivated' and u.id = any (app.my_person_ids())) end,
+        where m.entity_id = me.entity_id and m.profile_id = team and u.status <> 'deactivated' and m.user_id = any ((select app.my_person_ids())::uuid[])) end,
       'may_change', may_change,
       'updated_at', (select n.updated_at from newest n),
       'by', (select trim(u.first_name || ' ' || u.last_name) from newest n join public.users u on u.id = n.updated_by),
