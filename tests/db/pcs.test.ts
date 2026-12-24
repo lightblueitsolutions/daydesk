@@ -575,6 +575,9 @@ describe("a big customer", () => {
          select $1, 100 + n, 'BIG', '10.0', '0.1.0', 'ok', 'shared', 'company', $2, $3 from generate_series(1, 2000) n`,
         [a.id, a.locations.head, a.areas.sales],
       );
+      // The live database counts its rows by itself, but not inside a trial. Without the counts it reads the areas again
+      // for each PC, up to all 303 of them, as their random numbers fall.
+      await query("analyze public.users, public.areas, public.locations, public.pcs");
       await query("set local statement_timeout = '1s'");
       for (const person of [a.people.admin, a.people.manager]) {
         const [seen] = await as(query, person.signIn, () =>
