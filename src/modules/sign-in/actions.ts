@@ -20,7 +20,15 @@ import {
   words,
   type Person,
 } from "./server";
-import { notSurePerson, passwordProblem, tooManyTries, usernameProblem, wrongCode, wrongDetails } from "./words";
+import {
+  notSurePerson,
+  passwordProblem,
+  refusedPassword,
+  tooManyTries,
+  usernameProblem,
+  wrongCode,
+  wrongDetails,
+} from "./words";
 
 export type CodeAnswer = FormAnswer & { sent?: boolean };
 
@@ -86,9 +94,26 @@ export async function signOut() {
 export async function resetPassword(_last: CodeAnswer, typed: FormData): Promise<CodeAnswer> {
   return withCode("reset", typed, async (_address, id) => {
     const { error } = await asServer().auth.admin.updateUserById(id, { password: secret(typed, "password") });
+    const refused = refusedPassword(error);
+    if (refused) return codeAgain(typed, refused);
     if (error) throw error;
     redirect(signInPage({ say: "password-changed" }));
   });
+}
+
+/** The code is used up by now. The same one is kept again, so that only the password has to be chosen again.
+ * That counts as sending one, so after a few refusals the person waits as after too many codes. */
+async function codeAgain(typed: FormData, refused: string): Promise<CodeAnswer> {
+  const name = words(typed, "name");
+  const code = words(typed, "code");
+  const kept = await run(asServer(), "code_request", {
+    identifier: name,
+    code_purpose: "reset",
+    new_code_hash: fingerprint(code.replaceAll(" ", "")),
+    from_ip: null,
+  });
+  const password = kept ? refused : `${refused} Your code is used up. Ask for a new one in 5 minutes.`;
+  return { sent: true, fields: { password }, typed: { name, code } };
 }
 
 /** Sign in another way: with an emailed code. */
@@ -106,7 +131,7 @@ export async function signInWithCode(_last: CodeAnswer, typed: FormData): Promis
 async function withCode(
   purpose: CodePurpose,
   typed: FormData,
-  work: (address: string, id: string) => Promise<never>,
+  work: (address: string, id: string) => Promise<CodeAnswer>,
 ): Promise<CodeAnswer> {
   const name = words(typed, "name");
   if (!name) return { fields: { name: "Enter your username or email." } };
@@ -169,6 +194,8 @@ export async function changePassword(_last: FormAnswer, typed: FormData): Promis
     if (!session.must_change_password) redirect(firstPage);
     const { data, error } = await person.auth.updateUser({ password });
     if (error?.code === "same_password") return { fields: { password: "Choose a password you aren't using now." } };
+    const refused = refusedPassword(error);
+    if (refused) return { fields: { password: refused } };
     // The sign-in service wants a sign-in from the last day before it takes a new password.
     if (error?.code === "reauthentication_needed") {
       await endSession(person);
@@ -202,6 +229,8 @@ export async function acceptInvitation(_last: FormAnswer, typed: FormData): Prom
     if (!(await passwordIsRight(person, address, password))) redirect("/sign-in");
     return await enter(person, typed);
   } catch (error) {
+    const refused = refusedPassword(error);
+    if (refused) return { fields: { password: refused }, typed: { username } };
     if (refusedWith(error, "expired")) redirect("/invite-expired");
     if (refusedWith(error, "duplicate"))
       return { fields: { username: "That username is taken. Try another." }, typed: { username } };

@@ -49,7 +49,9 @@ export function openCaptcha(box: HTMLElement, siteKey: string) {
 
   const refused = (why: unknown) => {
     hopeless = true;
-    Sentry.captureException(new Error(`Cloudflare refuses the sign-in page's check: ${why}`));
+    // Vercel opens each release at an address of its own, which is left off Cloudflare's list on purpose.
+    if (!location.hostname.endsWith(".vercel.app"))
+      Sentry.captureException(new Error(`Cloudflare refuses the sign-in page's check: ${why}`));
   };
 
   async function start() {

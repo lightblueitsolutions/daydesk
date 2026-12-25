@@ -23,7 +23,17 @@ export function passwordProblem(password: string) {
   // The sign-in service counts bytes.
   if (new TextEncoder().encode(password).length > 72)
     return "This password is too long. Letters outside A to Z take more room.";
-  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) return "Use at least one letter and one digit.";
+  if (![/[A-Z]/, /[a-z]/, /\d/].every((needed) => needed.test(password)))
+    return "Use a capital letter, a small letter and a digit.";
+}
+
+/** The words when the sign-in service itself refuses a new password, or nothing when something else went wrong. */
+export function refusedPassword(error: unknown) {
+  const { code, reasons } = (error ?? {}) as { code?: unknown; reasons?: unknown };
+  if (code !== "weak_password") return;
+  return Array.isArray(reasons) && reasons.includes("pwned")
+    ? "This password has appeared in a known leak. Choose another one."
+    : "This password is too easy to guess. Choose a longer one, with capital letters, small letters and digits.";
 }
 
 export function usernameProblem(typed: string) {
