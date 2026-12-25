@@ -47,13 +47,14 @@ function Get-Routes { @(Get-NetRoute -PolicyStore ActiveStore | Where-Object { $
 function Test-Site { try { $c = New-Object Net.Sockets.TcpClient; $c.BeginConnect('example.com', 443, $null, $null).AsyncWaitHandle.WaitOne(5000) -and $c.Connected } catch { $false } finally { $c.Close() } }
 # Behind Windows' small arrow a sign has no name until that is open. Only for when the tests aren't at work.
 function Get-Sign {
-    foreach ($try in 1, 2) {
+    # The words that Windows 11 shows under the mouse can take a click for the arrow.
+    foreach ($try in 1..$(if ($isEleven) { 5 } else { 2 })) {
         $names = foreach ($kind in $bars) {
             $bar = Get-Top $kind
             if ($bar -and -not $bar.Current.IsOffscreen) { Get-WindowTexts $bar | Where-Object { $_ -match $signName } }
         }
         if ($names) { return "$(@($names)[0])".Trim() }
-        if ($isEleven) { if ($arrow = Find-Named (Get-Top 'Shell_TrayWnd') 'Show Hidden Icons') { Click-On $arrow; Start-Sleep -Seconds 1 }; continue }
+        if ($isEleven) { if ($arrow = Find-Named (Get-Top 'Shell_TrayWnd') 'Show Hidden Icons') { Click-On $arrow }; Start-Sleep -Seconds 1; continue }
         $of = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Shell_TrayWnd')
         Press-Button ([System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $of)) 'Notification Chevron'
         Start-Sleep -Seconds 1
