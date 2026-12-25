@@ -4,11 +4,11 @@ import { redirect } from "next/navigation";
 import { asPerson, asServer, DatabaseRefusal, run, sessionEnded } from "@/lib/database/clients";
 import { getMyCompany, getWords } from "@/modules/company/mine";
 import { getMe } from "@/modules/me/data";
-import { change } from "@/modules/settings/server";
+import { change, openSettings, type Changed } from "@/modules/settings/server";
 import { sendDirect, sendNow } from "@/modules/messages/send";
 import { newAddressEmail, oldAddressEmail } from "@/modules/sign-in/emails";
 import { failed, fingerprint, later, makeSignIn, newCode, secret, wayBack, words } from "@/modules/sign-in/server";
-import { passwordProblem, usernameProblem } from "@/modules/sign-in/words";
+import { passwordProblem, refusedPassword, usernameProblem } from "@/modules/sign-in/words";
 import type { SaveResult } from "@/ui/form";
 import type { PersonDetails } from "./data";
 import { newLink, sendInvitation, type Invited } from "./invitation";
@@ -95,6 +95,34 @@ function mistakesIn(typed: FormData, needsLogin: "work" | "sign-in" | undefined)
   return found.length ? { ok: false as const, fields: Object.fromEntries(found) } : undefined;
 }
 
+type Added = { user_number: string; first_name: string; email: string | null; company: string };
+
+/** The sign-in service sees the password first: while it refuses that, nobody is added. */
+async function addWithPassword(
+  password: string,
+  link: string,
+  must_change: boolean,
+  add: () => Promise<Changed<Added>>,
+): Promise<Changed<Added> & { signsIn?: boolean }> {
+  // The database asks this again. It comes first here, so that nobody else can have sign-ins made.
+  if (!(await openSettings(page)).may("masters.manage")) return add();
+  let added: Changed<Added> | undefined;
+  try {
+    await makeSignIn(password, async (new_auth_user_id) => {
+      added = await add();
+      if (!added.ok) throw new Error("not added");
+      await run(asServer(), "user_first_password", { link_hash: fingerprint(link), new_auth_user_id, must_change });
+    });
+    return { ...added!, signsIn: true };
+  } catch (error) {
+    const refused = refusedPassword(error);
+    if (refused) return { ok: false, fields: { password: refused } };
+    if (added && !added.ok) return added;
+    const { problem } = failed(error, "Couldn't save. Try again.");
+    return added ?? { ok: false, problem };
+  }
+}
+
 export async function addUser(typed: FormData): Promise<SaveResult> {
   const ownPassword = typed.has("password_now");
   const password = secret(typed, "password");
@@ -113,12 +141,11 @@ export async function addUser(typed: FormData): Promise<SaveResult> {
 
   const link = newLink();
   const { password_now: _now, must_change: _must, ...person } = readForm(typed) as Record<string, unknown>;
-  const added = await change<{ user_number: string; first_name: string; email: string | null; company: string }>(
-    page,
-    "user_create",
-    { typed: person, link_hash: fingerprint(link) },
-    await refusals(),
-  );
+  const known = await refusals();
+  const add = () => change<Added>(page, "user_create", { typed: person, link_hash: fingerprint(link) }, known);
+  const added = ownPassword
+    ? await addWithPassword(password, link, typed.has("must_change"), add)
+    : { ...(await add()), signsIn: false };
   if (!added.ok) return added;
   const { user_number, email, ...rest } = added.answer;
   const say = (more?: string): SaveResult => ({
@@ -127,24 +154,12 @@ export async function addUser(typed: FormData): Promise<SaveResult> {
   });
   const { first_name } = rest;
   if (!email) return say();
-  if (ownPassword) {
-    try {
-      await makeSignIn(password, (id) =>
-        run(asServer(), "user_first_password", {
-          link_hash: fingerprint(link),
-          new_auth_user_id: id,
-          must_change: typed.has("must_change"),
-        }),
-      );
-      return say("they can sign in now");
-    } catch (error) {
-      failed(error, "");
-      return {
-        ok: true,
-        unfinished: `${first_name} is added, but the password couldn't be set, so it won't work. Open ${first_name} here and press "Send a new invitation".`,
-      };
-    }
-  }
+  if (added.signsIn) return say("they can sign in now");
+  if (ownPassword)
+    return {
+      ok: true,
+      unfinished: `${first_name} is added, but the password couldn't be set, so it won't work. Open ${first_name} here and press "Send a new invitation".`,
+    };
   try {
     await sendInvitation({ ...rest, email }, link);
     return say("invitation emailed");

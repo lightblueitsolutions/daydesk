@@ -18,7 +18,7 @@ import type { Invitation } from "./data";
 import { UsernameField } from "./username-field";
 
 const stack = "cb stack";
-const passwordRule = "At least 8 characters";
+const passwordRule = "8 or more, with A-Z, a-z and 0-9";
 
 const NameField = () => (
   <TextField

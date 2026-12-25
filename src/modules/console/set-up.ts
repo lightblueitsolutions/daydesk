@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { asServer, refusedWith } from "@/lib/database/clients";
 import { appLink, decryptSecret, encryptSecret, newBackupCodes, newSecret, qrCode, stepOfCode } from "@/lib/two-factor";
-import { passwordProblem, tooManyTries } from "@/modules/sign-in/words";
+import { passwordProblem, refusedPassword, tooManyTries } from "@/modules/sign-in/words";
 import { box, form, type Answers } from "./boxes";
 import { html } from "./html";
 import { go, page } from "./page";
@@ -51,7 +51,7 @@ const detailsPage = (visit: Visit, answers: Answers = {}) =>
             name: "password",
             label: "Password",
             type: "password",
-            hint: "At least 12 characters, with a letter and a digit.",
+            hint: "At least 12 characters, with a capital letter, a small letter and a digit.",
             autocomplete: "new-password",
           },
           answers,
@@ -160,6 +160,8 @@ async function saveDetails(visit: Visit) {
   const made = start.auth_user_id
     ? await admin.updateUserById(start.auth_user_id, { password })
     : await admin.createUser({ email: `${randomUUID()}@sign-in.daydesk.in`, password, email_confirm: true });
+  const refused = refusedPassword(made.error);
+  if (refused) return refuse({ problems: { password: refused } });
   if (made.error) throw made.error;
   const browser = newToken();
   try {
