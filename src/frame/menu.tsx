@@ -1,195 +1,145 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Suspense, use, useState, type MouseEvent, type ReactNode } from "react";
+import { Suspense, use, useLayoutEffect, useRef, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import { Icon, type IconName } from "@/ui/icon";
 import { Logo } from "@/ui/logo";
-import { ThemeChoice } from "./theme";
-import type { FrameProps, MenuGroup, MenuLink } from "./types";
+import { changeTheme } from "./theme";
+import type { FrameProps, Menu as MenuContents, MenuLink } from "./types";
 
-type Props = Pick<FrameProps, "home" | "menu" | "modules" | "module" | "settings"> & {
+type Props = Pick<FrameProps, "home" | "modules" | "settings" | "fullName" | "person"> & {
+  menu: MenuContents;
   /** The menu link of the page that is open. */
   current?: string;
-  /** On a phone: the menu is over the page now. */
-  slidIn: boolean;
   /** What stands above the pages on a phone. */
   tools: ReactNode;
+  iconsOnly: boolean;
+  onIconsOnly: (iconsOnly: boolean) => void;
   leaving: boolean;
   leave: () => void;
 };
 
-/** A bar with the groups, and beside it the pages of the open group (03-screens.md section 3.1). */
-export function Menu({ menu, home, modules, module, settings, current, slidIn, tools, leaving, leave }: Props) {
-  const { groups, me, meFirst } = menu;
-  const path = usePathname();
-  const [chosen, setChosen] = useState<{ on: string; slidIn: boolean; key: string }>();
-  // The page that opens says which group is open, and so does the page a phone's menu is opened on.
-  if (chosen && (chosen.on !== path || chosen.slidIn !== slidIn)) setChosen(undefined);
-  const everyGroup = [...groups, me];
-  const holdsPage = (group: MenuGroup) => group.links.some(({ href }) => href === current);
-  // The page with all settings lists the groups themselves.
-  const open =
-    everyGroup.find(({ key }) => key === chosen?.key) ??
-    everyGroup.find(holdsPage) ??
-    (menu.settings ? undefined : everyGroup[0]!);
+/** At the end of an address: the menu is open on a phone. */
+export const menuOpenMark = "#menu";
 
-  /** With a mouse a group opens with its first page. On a phone the menu stays, so that the right page can be chosen. */
-  const show = (group: MenuGroup) => (event: MouseEvent) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey) return;
-    setChosen({ on: path, slidIn, key: group.key });
-    if (!matchMedia("(max-width: 900px)").matches) return;
-    event.preventDefault();
-    event.stopPropagation();
-  };
-  const button = (group: MenuGroup) => (
-    <BarLink
-      key={group.key}
-      href={firstOf(group)}
-      icon={group.icon}
-      label={group.label}
-      open={group === open}
-      here={holdsPage(group)}
-      onClick={show(group)}
-    >
-      <Waiting links={group.links} />
-    </BarLink>
-  );
-  const { back, all } = menu.settings ?? {};
+/** A bar with the areas, and beside it every page of the open one (03-screens.md sections 3.1 and 3.2). */
+export function Menu({ menu, home, modules, settings, current, tools, leaving, leave, ...props }: Props) {
+  const { area, groups, me } = menu;
+  const [title, note] = {
+    mon: ["Monitor", "monitor.daydesk.in"],
+    work: ["Work", "work.daydesk.in"],
+    settings: ["Settings", props.fullName],
+    me: ["Me", props.person.name],
+  }[area];
+  const list = useRef<HTMLDivElement>(null);
+  // The list can be longer than the window. The page that is open stays in sight.
+  useLayoutEffect(() => {
+    const box = list.current!;
+    const here = box.querySelector<HTMLElement>("[aria-current]");
+    if (!here) return;
+    const end = here.offsetTop + here.offsetHeight;
+    if (here.offsetTop < box.scrollTop) box.scrollTop = here.offsetTop;
+    else if (end > box.scrollTop + box.clientHeight) box.scrollTop = end - box.clientHeight;
+  }, [area, current, props.iconsOnly]);
+  const swap = props.iconsOnly ? "Show names" : "Show icons only";
+  // With icons only, the name comes beside the icon at once, and the browser's own hint would come a second time.
+  const hint = (name: string) => (props.iconsOnly ? undefined : name);
   return (
     <>
-      <nav className="m-bar" aria-label="Groups">
+      <nav {...names} className="m-bar" aria-label="Areas" /* words-ok: the parts of DayDesk, not of a company */>
         <Link className="brand" href={home} aria-label="DayDesk home">
           <Logo />
         </Link>
-        {back && (
-          <>
-            <BarLink href={back.href} icon="chevron-left" label={back.label} about={`Back to ${back.label}`} />
-            <hr />
-          </>
-        )}
-        {all && (
-          <BarLink
-            href={all.href}
-            icon={all.icon}
-            label="All"
-            about={all.label}
-            open={!open}
-            here={current === all.href}
-            onClick={() => setChosen(undefined)}
-          />
-        )}
-        {meFirst && (
-          <>
-            {button(me)}
-            {groups.length > 0 && <hr />}
-          </>
-        )}
-        {groups.map(button)}
+        {modules.map(({ key, href, icon, label }) => (
+          <Area key={key} href={href} icon={icon} label={label} open={key === area} onClick={stayOnPhone} />
+        ))}
         <span className="end" />
-        {((!all && settings) || !meFirst) && <hr />}
-        {!all && settings && <BarLink href={settings} icon="settings" label="Settings" />}
-        {!meFirst && button(me)}
+        <hr />
+        {settings && <Area href={settings} icon="settings" label="Settings" open={area === "settings"} />}
+        <Area href={me[0]!.href} icon="user" label="Me" open={area === "me"} onClick={stayOnPhone}>
+          <Tally of={me.map(({ count }) => count)} />
+        </Area>
+        <button type="button" className="m-part" title={hint("Light or dark")} onClick={changeTheme}>
+          <Icon name="moon" size={19} className="in-light" />
+          <Icon name="sun" size={19} className="in-dark" />
+          <span className="sr m-name">Switch light or dark</span>
+        </button>
+        <button type="button" className="m-part" title={hint("Sign out")} disabled={leaving} onClick={leave}>
+          <Icon name="sign-out" size={19} />
+          <span className="sr m-name">Sign out</span>
+        </button>
       </nav>
-      <aside className="m-pages" aria-label={`${menu.title} pages`}>
-        <div className="menu-tools">{tools}</div>
-        {!all && modules.length > 1 && (
-          // words-ok: the parts of DayDesk, not of a company
-          <nav className="m-modules" aria-label="Areas">
-            {modules.map(({ key, href, icon, label }) => (
-              <Link
-                key={key}
-                href={href}
-                className={key === module ? "on" : undefined}
-                aria-current={key === module ? "true" : undefined}
-              >
-                <Icon name={icon} size={15} />
-                {label}
-              </Link>
-            ))}
-          </nav>
-        )}
-        <b className="m-head" aria-live="polite">
-          {!open ? menu.title : all && open !== me ? `${menu.title} · ${open.label}` : open.label}
-        </b>
-        <nav className="m-list" aria-label={open?.label ?? menu.title}>
-          {open ? (
-            open.links.map((link) => <Page key={link.href} link={link} here={link.href === current} />)
-          ) : (
-            <>
-              <Page link={all!} here={all!.href === current} />
-              {groups.map((group) => (
-                <Page
-                  key={group.key}
-                  link={{ ...group, about: group.about ?? "", href: firstOf(group) }}
-                  onClick={show(group)}
-                />
-              ))}
-            </>
-          )}
-        </nav>
-        <div className="m-foot">
-          <ThemeChoice />
-          <button type="button" disabled={leaving} onClick={leave}>
-            <Icon name="sign-out" size={15} />
-            Sign out
+      <aside className="m-pages" aria-label={`${title} pages`}>
+        <div className="m-head" {...names}>
+          <b>{title}</b>
+          <small>{note}</small>
+          <button type="button" title={hint(swap)} onClick={() => props.onIconsOnly(!props.iconsOnly)}>
+            <Icon name="panel" size={16} />
+            <span className="sr m-name">{swap}</span>
           </button>
         </div>
+        <div className="menu-tools">{tools}</div>
+        <nav className="m-list" aria-label={title} key={area} ref={list} {...names}>
+          {groups.map(({ label, links }) => (
+            <div key={label ?? ""} role={label && "group"} aria-label={label}>
+              {label && <span className="m-title">{label}</span>}
+              {links.map((link) => (
+                <Page key={link.href} link={link} here={link.href === current} />
+              ))}
+            </div>
+          ))}
+        </nav>
       </aside>
     </>
   );
 }
 
-/** Where a group leads: to its first page that the person's role opens. */
-const firstOf = ({ links }: MenuGroup) => (links.find(({ icon }) => icon !== "lock") ?? links[0]!).href;
+/** On a phone the menu closes when a page is chosen. An area only brings its list, so the menu stays. */
+function stayOnPhone(event: MouseEvent<HTMLAnchorElement>) {
+  if (!matchMedia("(max-width: 900px)").matches) return;
+  event.stopPropagation();
+  // Monitor and Work have an address each. The page at the other one is told to begin with its menu open (frame.tsx).
+  const link = event.currentTarget;
+  if (link.origin !== location.origin) link.hash = menuOpenMark;
+}
 
-function BarLink(props: {
+/** With icons only, the name of a link hangs beside it (menu.css). This says at which height, also while the list moves. */
+function placeNames({ currentTarget: list }: SyntheticEvent<HTMLElement>) {
+  for (const link of list.querySelectorAll<HTMLElement>(":is(a, button):is(:hover, :focus-visible)")) {
+    const { top, height } = link.getBoundingClientRect();
+    link.style.setProperty("--middle", `${top + height / 2}px`);
+  }
+}
+const names = { onMouseOver: placeNames, onFocus: placeNames, onScroll: placeNames };
+
+function Area(props: {
   href: string;
   icon: IconName;
   label: string;
-  /** What it is called where the word alone doesn't say enough. */
-  about?: string;
-  open?: boolean;
-  /** The page that is open is in this group. */
-  here?: boolean;
-  onClick?: (event: MouseEvent) => void;
+  open: boolean;
+  onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
   children?: ReactNode;
 }) {
   return (
     <Link
       href={props.href}
-      className={props.open ? "m-group on" : "m-group"}
-      aria-label={props.about}
-      aria-current={props.here ? "true" : undefined}
-      title={props.about ?? props.label}
+      className={props.open ? "m-part on" : "m-part"}
+      aria-current={props.open ? "true" : undefined}
       onClick={props.onClick}
     >
       <Icon name={props.icon} size={19} />
-      <span>{props.label}</span>
+      <span className="m-name">{props.label}</span>
       {props.children}
     </Link>
   );
 }
 
-function Page({ link, here, onClick }: { link: MenuLink; here?: boolean; onClick?: (event: MouseEvent) => void }) {
-  return (
-    <Link
-      href={link.href}
-      className={here ? "m-page on" : "m-page"}
-      aria-current={here ? "page" : undefined}
-      onClick={onClick}
-    >
-      <Icon name={link.icon} size={16} />
-      <b>{link.label}</b>
-      <Tally of={[link.count]} total={link.total} />
-      <small>{link.about}</small>
-    </Link>
-  );
-}
-
-/** What waits in a whole group. */
-const Waiting = ({ links }: { links: MenuLink[] }) => (
-  <Tally of={links.flatMap(({ count, total }) => (total ? [] : [count]))} />
+const Page = ({ link, here }: { link: MenuLink; here: boolean }) => (
+  <Link href={link.href} className={here ? "m-page on" : "m-page"} aria-current={here ? "page" : undefined}>
+    <Icon name={link.icon} size={14} />
+    <span className="m-name">{link.label}</span>
+    <Tally of={[link.count]} total={link.total} />
+  </Link>
 );
 
 type Counts = { of: MenuLink["count"][]; total?: boolean };

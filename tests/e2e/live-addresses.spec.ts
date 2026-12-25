@@ -10,7 +10,7 @@ import { newProject, newTask, office, press } from "./office";
 import { box, newCustomer, openedLast, password, sql } from "./people";
 import { sitePort } from "./stand-ins";
 import { expect, test } from "./test";
-import { menuLink } from "./menu";
+import { menuArea, menuLink } from "./menu";
 
 // Only the live addresses lead from one to another and share a sign-in. This browser asks for all of them here, by way
 // of a proxy of the test's own, so nothing reaches the real ones.
@@ -94,6 +94,26 @@ test("one sign-in holds at every address, for someone with both modules", async 
   await expect(page).toHaveURL(`${work}/work-tasks`);
 });
 
+test("on a phone the menu stays open on the way from one address to the other, once", async ({ browser }) => {
+  const manager = await (await newCustomer()).add("manager");
+  const page = await open(browser);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInAt(page, monitor, manager);
+  const title = page.locator(".m-head b");
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await expect(title).toHaveText("Monitor");
+  await menuArea(page, "Work").click();
+  await expect(page).toHaveURL(`${work}/work-home`);
+  await expect(title).toHaveText("Work");
+  await expect(title).toBeVisible();
+  await menuLink(page, "Projects").click();
+  await expect(page).toHaveURL(`${work}/work-projects`);
+  await expect(title).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
+  await expect(title).toBeHidden();
+});
+
 test("a Background-mode employee works in Work as usual, whichever address they used", async ({ browser }) => {
   test.setTimeout(90_000);
   const { employee, manager } = await office();
@@ -114,7 +134,7 @@ test("a Background-mode employee works in Work as usual, whichever address they 
     await expect(page.locator(".toast.on")).toHaveText("Signed in as Kiran Test");
     // With one module there is nothing to choose.
     await expect(menuLink(page, "My Work")).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Areas" })).toHaveCount(0);
+    await expect(page.locator(".m-bar a .m-name")).toHaveText(["Work", "Me"]);
     await expect(page.getByRole("link", { name: /Monitor/ })).toHaveCount(0);
     const line = page.locator("main tr").filter({ visible: true, hasText: "Book two containers" });
     await line.getByRole("button", { name: /^(Start|Resume)$/ }).click();

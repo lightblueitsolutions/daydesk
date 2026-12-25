@@ -5,9 +5,10 @@ import { settingsGroups } from "@/modules/settings/pages";
 import type { appPages } from "@/modules/sign-in/addresses";
 import type { Words } from "@/modules/words/words";
 import { projectCode, taskCode } from "@/modules/work/work";
+import type { MenuArea } from "./types";
 
 /** "module" stands for the module that the person came from. */
-type Place = { trail: string[]; title: string; menu: "mon" | "work" | "settings" | "module"; link?: string };
+type Place = { trail: string[]; title: string; menu: MenuArea | "module"; link?: string };
 
 /** A page of Settings, below the words of its group in the menu. */
 const settingsPlaces: Record<string, Place> = Object.fromEntries(
@@ -22,12 +23,12 @@ const below = (href: string, title: string): Place => {
 };
 
 const placesFor = ({ location, project, task }: Words): Partial<Record<(typeof appPages)[number], Place>> => ({
-  "/me-profile": { trail: [], title: "My profile", menu: "module" },
-  "/me-ai": { trail: [], title: "AI Assistant", menu: "module" },
-  "/me-support": { trail: [], title: "Support", menu: "module" },
-  "/me-day": { trail: [], title: "My Day", menu: "module" },
+  "/me-profile": { trail: [], title: "My profile", menu: "me" },
+  "/me-ai": { trail: [], title: "AI Assistant", menu: "me" },
+  "/me-support": { trail: [], title: "Support", menu: "me" },
+  "/me-day": { trail: [], title: "My Day", menu: "me" },
+  "/me-alerts": { trail: [], title: "My alerts and disputes", menu: "me" },
   // The same pages from both modules.
-  "/me-alerts": { trail: [], title: "My alerts and disputes", menu: "module" },
   "/search": { trail: [], title: "Search", menu: "module", link: undefined },
   "/rep-list": { trail: [], title: "Standard reports", menu: "module" },
   "/rep-schedules": { trail: [], title: "Scheduled emails", menu: "module" },

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type APIRequestContext } from "./test";
 import { newCustomer, signIn, sql } from "./people";
 import { fileStore, testCronSecret } from "./stand-ins";
-import { menuGroup, menuLink } from "./menu";
+import { menuLink } from "./menu";
 
 /** A device as the Windows program behaves, through the site's own addresses. */
 async function joinDevice(request: APIRequestContext, customer: string, pcName: string, tellsOwner?: true) {
@@ -78,7 +78,7 @@ test("a device that joins shows as Unassigned and online, then its wrong clock a
   const owner = await customer.add("super_admin");
   await signIn(page, owner.username);
   await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
-  await menuGroup(page, "Devices").click();
+  await menuLink(page, "All Devices").click();
   await expect(page.getByText("No devices yet. Download the program and install it on a device.")).toBeVisible();
 
   const device = await joinDevice(request, customer.id, "NEW-PC-07");
@@ -90,7 +90,6 @@ test("a device that joins shows as Unassigned and online, then its wrong clock a
   await expect(row).toContainText("Unassigned");
   await expect(row).toContainText("Online");
   await expect(menuLink(page, "All Devices").locator(".m-count")).toHaveText("1");
-  await expect(menuGroup(page, "Devices").locator(".m-count")).toHaveText("1");
 
   await device.checkIn(12);
   await device.stopped(3);

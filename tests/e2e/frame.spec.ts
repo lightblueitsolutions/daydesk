@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
-import { menuGroup, menuLink } from "./menu";
+import { menuArea, menuLink } from "./menu";
 import { tooSmall } from "./phone";
 
 const phone = { width: 360, height: 740 };
@@ -52,20 +52,104 @@ test("every menu link can be reached and opened with a keyboard alone", async ({
     }
   }
   const all = await page.locator(".side a").evaluateAll((links) => links.map((link) => link.getAttribute("href")!));
-  // The logo, eight buttons in the bar, two modules, and the four pages of the open group.
-  expect(all).toHaveLength(15);
+  // The logo, four areas in the bar, and the 22 pages of Monitor.
+  expect(all).toHaveLength(27);
   expect([...reached].sort()).toEqual([...new Set(all)].sort());
 });
 
-test("the page the person is on is marked in the menu", async ({ page }) => {
+test("the page the person is on is marked in the menu, and stays in sight", async ({ page }) => {
+  const areas = page.locator('.m-bar [aria-current="true"]');
+  const here = page.locator('.m-list [aria-current="page"]');
   await visit(page, "/fixtures/teams");
-  await expect(page.locator('.m-list [aria-current="page"] b')).toHaveText("Teams");
-  await expect(page.locator('.m-bar [aria-current="true"]')).toHaveText("People");
-  await expect(page.locator(".m-head")).toHaveText("Settings · People");
+  await expect(areas).toHaveText("Settings");
+  await expect(here).toHaveText("Teams");
+  await expect(page.locator(".m-head > :not(button)")).toHaveText(["Settings", "Demo Exports Private Limited"]);
   await visit(page, "/fixtures/tasks");
-  await expect(page.locator('.m-list [aria-current="page"] b')).toHaveText("All tasks");
-  await expect(page.locator('.m-bar [aria-current="true"]')).toHaveText("Projects");
-  await expect(page.locator('.m-modules [aria-current="true"]')).toHaveText("Work");
+  await expect(areas).toHaveText("Work");
+  await expect(here).toHaveText("All tasks");
+  await expect(page.locator(".m-head > :not(button)")).toHaveText(["Work", "work.daydesk.in"]);
+  // In a low window the list is longer than the menu.
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await visit(page, "/fixtures/sign-ins");
+  await expect(here).toHaveText("Failed sign-ins");
+  await expect(here).toBeInViewport({ ratio: 1 });
+  await expect(menuLink(page, "Yesterday's summary")).not.toBeInViewport();
+});
+
+test("the menu shrinks to icons and opens again, and the device remembers it", async ({ page }) => {
+  await visit(page, "/fixtures/work");
+  const room = () => page.locator("main").evaluate((main) => main.getBoundingClientRect().left);
+  const name = menuLink(page, "Timesheets").locator(".m-name");
+  /** What the eye finds there: the name hangs over the page, or it is cut away. */
+  const seen = () => name.evaluate((element) => getComputedStyle(element).clipPath === "none");
+  expect(await room()).toBe(296);
+  await expect(page.locator(".m-title").first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Show icons only" }).click();
+  expect(await room()).toBe(96);
+  await expect(page.locator(".m-title").first()).toBeHidden();
+  expect(await seen()).toBe(false);
+  // Every page is still there by its name, and what waits is still counted.
+  await expect(page.getByRole("link", { name: "Timesheets" })).toBeVisible();
+  await expect(menuLink(page, "Timesheets").locator(".m-count")).toHaveText("12");
+  await expectEasyToUse(page, "The menu with icons only");
+
+  // The name comes under the mouse and for the keyboard, beside its own icon, and is not cut off by the menu.
+  const beside = () =>
+    expect(async () => {
+      const [icon, words] = [await menuLink(page, "Timesheets").boundingBox(), await name.boundingBox()];
+      expect(Math.abs(icon!.y + icon!.height / 2 - (words!.y + words!.height / 2))).toBeLessThan(2);
+      const middle = [words!.x + words!.width / 2, words!.y + words!.height / 2] as const;
+      await name.evaluate((element) => (element.style.pointerEvents = "auto"));
+      const top = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.textContent, middle);
+      expect(top).toBe("Timesheets");
+      expect(await seen()).toBe(true);
+    }).toPass({ timeout: 3000 });
+  await menuLink(page, "Timesheets").hover();
+  await beside();
+  await page.mouse.move(700, 400);
+  expect(await seen()).toBe(false);
+  await menuLink(page, "Recurring and checklists").focus();
+  await page.keyboard.press("Tab");
+  expect(await seen()).toBe(true);
+  // The buttons have a name beside them too, and nothing in the narrow columns is cut off or moves sideways.
+  for (const button of ["Show names", "Switch light or dark", "Sign out"]) {
+    const one = page.locator(".side").getByRole("button", { name: button });
+    await one.hover();
+    const [icon, words] = [await one.boundingBox(), await one.locator(".m-name").boundingBox()];
+    expect(words!.x).toBeGreaterThanOrEqual(icon!.x + icon!.width);
+    expect(words!.width).toBeGreaterThan(60);
+    expect(Math.abs(icon!.y + icon!.height / 2 - (words!.y + words!.height / 2))).toBeLessThan(2);
+  }
+  await menuLink(page, "Timesheets")
+    .locator(".m-count")
+    .evaluate((count) => (count.textContent = "1234"));
+  const inside = await page.locator(".m-list").evaluate((list) => {
+    const count4 = [...list.querySelectorAll(".m-count")].find((one) => one.textContent === "1234")!;
+    const [box, count] = [list, count4].map((one) => one.getBoundingClientRect());
+    return list.scrollWidth <= list.clientWidth && count!.left >= box!.left && count!.right <= box!.right;
+  });
+  expect(inside).toBe(true);
+
+  // Also in a low window, when the list is scrolled under the keyboard or the mouse.
+  await page.setViewportSize({ width: 1280, height: 330 });
+  const scroll = (top: number) => page.locator(".m-list").evaluate((list, to) => (list.scrollTop = to), top);
+  await scroll(60);
+  await beside();
+  await menuLink(page, "Timesheets").hover();
+  await scroll(65);
+  await beside();
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // It comes back like that, from the first moment on: nothing jumps.
+  const html = await (await page.request.get("/fixtures/teams")).text();
+  expect(html).toContain('class="shell icons"');
+  await visit(page, "/fixtures/teams");
+  expect(await room()).toBe(96);
+  await page.getByRole("button", { name: "Show names" }).click();
+  expect(await room()).toBe(296);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Show icons only" })).toBeVisible();
 });
 
 test("light or dark view follows the device, then the person's choice, and is remembered", async ({ page }) => {
@@ -73,21 +157,22 @@ test("light or dark view follows the device, then the person's choice, and is re
   await page.emulateMedia({ colorScheme: "dark" });
   await visit(page, "/fixtures/not-found");
   expect(await view()).toBe("dark");
-  await page.getByRole("button", { name: "Light view" }).click();
+  const change = page.getByRole("button", { name: "Switch light or dark" });
+  await change.click();
   expect(await view()).toBe("light");
   await expect(toast(page)).toHaveText("Light view");
-  await expect(page.getByRole("button", { name: "Dark view" })).toBeVisible();
   await page.goto("/no-such-page");
   expect(await view()).toBe("light");
 });
 
-test("a group says what waits in it, and leads to its first page", async ({ page }) => {
+test("an area leads to its first page, and an outlined number only counts", async ({ page }) => {
   await visit(page, "/fixtures/work");
-  await expect(menuGroup(page, "Time").locator(".m-count")).toHaveText("18");
+  await expect(menuLink(page, "Timesheets").locator(".m-count")).toHaveClass("m-count");
   // Nine projects are nine projects: nothing waits.
-  await expect(menuGroup(page, "Projects").locator(".m-count")).toHaveCount(0);
-  await menuGroup(page, "Projects").click();
-  await expect(page).toHaveURL("/sign-in?next=%2Fwork-projects");
+  await expect(menuLink(page, "Projects").locator(".m-count")).toHaveClass("m-count total");
+  await expect(menuArea(page, "Work")).toHaveAttribute("href", "/work-home");
+  await menuArea(page, "Me").click();
+  await expect(page).toHaveURL("/sign-in?next=%2Fme-profile");
 });
 
 test("Ctrl K goes to search, and Enter opens the results", async ({ page }) => {
@@ -438,27 +523,16 @@ test.describe("on a phone", () => {
     await expect(link).toBeHidden();
   });
 
-  test("a tap on a group shows its pages, and the menu stays until one is chosen", async ({ page }) => {
+  test("the menu is whole there, also for someone who shrank it on this device", async ({ page, context }) => {
+    await context.addCookies([{ name: "left-menu", value: "icons", url: test.info().project.use.baseURL! }]);
     await visit(page, "/fixtures/not-found");
-    const title = page.locator(".m-head");
     await page.getByRole("button", { name: "Open menu" }).click();
-    await expect(title).toHaveText("Overview");
-    await menuGroup(page, "Logs").click();
-    await expect(title).toHaveText("Logs");
-    await expect(page).toHaveURL("/fixtures/not-found");
-    await menuGroup(page, "Me").click();
-    await expect(title).toHaveText("Me");
-    await menuGroup(page, "Devices").click();
+    await expect(page.locator(".m-title").first()).toBeVisible();
+    const name = menuLink(page, "Working now").locator(".m-name");
+    expect(await name.evaluate((element) => getComputedStyle(element).clipPath)).toBe("none");
+    await expect(page.getByRole("button", { name: "Show names" })).toBeHidden();
     await menuLink(page, "Uninstall requests").click();
     await expect(page).toHaveURL("/sign-in?next=%2Fmon-uninstall");
-
-    await visit(page, "/fixtures/teams");
-    await page.getByRole("button", { name: "Open menu" }).click();
-    await expect(title).toHaveText("Settings · People");
-    await menuGroup(page, "Data").click();
-    await expect(title).toHaveText("Settings · Data");
-    await menuLink(page, "Audit Trail").click();
-    await expect(page).toHaveURL("/sign-in?next=%2Fset-audit");
   });
 
   test("the menu works with a keyboard", async ({ page }) => {

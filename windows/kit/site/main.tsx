@@ -133,8 +133,6 @@ const facts: MenuFacts = {
     { key: "mon", label: "Monitor", icon: "screen", href: "/mon-home" },
     { key: "work", label: "Work", icon: "board", href: "/work-home" },
   ],
-  module: "mon",
-  has: { monitoring: true, work: true },
   rights: rightRows.flatMap(({ steps }) => steps.flatMap(({ rights }) => rights)),
   alerts: { new: 3, mine: 0 },
 };
@@ -161,8 +159,8 @@ function Site() {
     <Frame
       home="/mon-home"
       company={now.company}
+      fullName={now.company}
       modules={facts.modules}
-      module={facts.module}
       menu={appMenu(location.pathname.startsWith("/set-") ? "settings" : "mon", facts, productWords)}
       place={{ trail: ["Monitoring"], title: "Page", link: location.pathname }}
       timeZone="Asia/Kolkata"

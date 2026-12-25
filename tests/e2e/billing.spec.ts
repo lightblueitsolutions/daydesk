@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
 import { as, newProject, newTask, office, press, toast } from "./office";
-import { menuGroup, menuLink } from "./menu";
+import { menuLink } from "./menu";
 import { box, expectColumns, sql } from "./people";
 import { timed } from "./worked";
 
@@ -73,9 +73,8 @@ test("a client is added, changed, archived, brought back and deleted", async ({ 
 
   // A Manager sees the budgets, and not who the clients are.
   await theirs.keyboard.press("Escape");
-  await menuGroup(theirs, "Clients").click();
+  await menuLink(theirs, "Budgets").click();
   await expect(theirs).toHaveURL("/work-budgets");
-  await expect(menuLink(theirs, "Budgets")).toBeVisible();
   await expect(menuLink(theirs, "Clients")).toHaveCount(0);
   await theirs.goto("/work-clients");
   await expect(theirs.getByRole("heading", { name: "Page not found" })).toBeVisible();

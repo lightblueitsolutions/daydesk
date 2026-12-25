@@ -32,7 +32,7 @@ Changelog: v1.3 (23 Dec 2026): public edition. Wording about Background mode fol
 3. One accent, copper: #B04F27 in light view, #E2804F in dark view. Used only for the main button, the active menu mark, the selected tab's top line, the first figure's top line, count pills, links, the focus ring and live marks.
 4. Square corners, lines instead of shadows, small uppercase labels.
 5. Status always has a shape **and** a colour **and** a word: solid dot, half dot, diamond, ring.
-6. Light and dark views both work on every screen. "Dark view" or "Light view" at the bottom of the menu switches, and the choice is remembered on that device.
+6. Light and dark views both work on every screen. The moon or sun at the bottom of the menu switches, and the choice is remembered on that device.
 7. One main (copper) button per screen or pop-up. A delete button is never the main button.
 8. Dates are written 21 Dec 2026, times 15:02 (24-hour), lengths of time 7h 50m, money ₹20,250. All follow the time zone of the location they belong to.
 9. No button does nothing. No "coming soon" screens.
@@ -41,19 +41,19 @@ Changelog: v1.3 (23 Dec 2026): public edition. Wording about Background mode fol
 
 ## 3. The frame around every screen
 
-### 3.1 Left menu, the bar (84 px, dark)
+### 3.1 Left menu, the bar (64 px, dark)
 
-The owner chose this menu on 25 December 2026, out of five. `prototype/src/menu.js` and `menu.css` draw it.
+The owner chose this menu on 26 December 2026, out of five. `prototype/src/menu.js` and `menu.css` draw it.
 
-1. One button for each group of pages: an icon and its name. A group shows only if the person's role can open a page in it.
-2. An orange number is what waits for the person in the whole group.
-3. A click opens the group's first page. On a phone a tap only shows the group's pages, so that the right one can be chosen.
-4. At the bottom: **Settings** (hidden for employees) and **Me**. For someone who can't open Monitor, Me stands at the top.
-5. In Settings the bar holds the way back to Monitor or Work, All, the groups of section 13 and Me.
+1. **Monitor** and **Work** at the top: only what the company has bought and the person's role opens. A click opens the first page there.
+2. At the bottom: **Settings** (hidden for employees), **Me** with an orange number for the person's own alerts, the switch between light and dark view, and Sign out.
+3. The area that the page belongs to is marked. On a phone Monitor, Work and Me also open their first page, but the menu stays, so that the right page can be chosen.
 
-### 3.2 Left menu, the pages (236 px, dark)
+### 3.2 Left menu, the list (232 px, dark)
 
-At the top a switch between the two modules, **Monitor** and **Work**. It isn't there for someone who has only one of them, nor in Settings. Below it, the pages of the open group. Each has a line that explains it. An orange number waits for the person; an outlined one only counts. At the bottom: Dark view or Light view, and Sign out.
+At the top the name of the area, and below it the address, the company's name or the person's name. Then every page of that area, in groups with a name. Nothing folds, and a group shows only if the person's role can open a page in it. In Settings the list begins with All settings. An orange number waits for the person; an outlined one only counts.
+
+**Icons only.** The button beside the area's name shrinks the bar and the list to 48 px each, with nothing but icons and numbers. The name of an icon comes beside it under the mouse and for the keyboard. The same button brings the names back. The device remembers the choice. A phone always shows the whole menu, because it slides over the page there.
 
 A page of one record lights its list: One location lights By location, One project lights Projects.
 
@@ -78,7 +78,7 @@ A page of one record lights its list: One location lights By location, One proje
 |---|---|
 | Me | My Day, My alerts and disputes (count of new), My profile, AI Assistant, Support |
 
-Reports, Me and Settings are the **same pages** from both modules. Only the menu around them stays in the module the person came from.
+Reports, Me and Settings are the **same pages** from both modules. Reports keeps the list of the module the person came from; Me and Settings have a list of their own.
 
 ### 3.3 Top bar (48 px, dark), left to right
 
@@ -825,7 +825,7 @@ Users, devices, tasks and app lists. Download a template, upload it, check the r
 
 #### S47 · Settings
 
-The gear in the top bar. A search box and one card per group, listing only pages this role can open. While in Settings the left menu shows these groups, with the way back to Monitor or Work on top.
+The gear in the top bar. A search box and one card per group, listing only pages this role can open. While in Settings the left menu lists these groups with all their pages.
 
 - **Address:** `set-home`. **Who:** Everyone except Employee. **Stories:** —.
 

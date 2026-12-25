@@ -15,7 +15,7 @@ import {
   sql,
 } from "./people";
 import { previewPort } from "./stand-ins";
-import { menuGroup, menuLink } from "./menu";
+import { menuLink } from "./menu";
 
 const neutral = "If this account can reset its password, a code has been sent.";
 
@@ -181,7 +181,7 @@ test.describe("both sites", () => {
     const areas = page.getByRole("navigation", { name: "Areas" });
     await signIn(page, (await customer.add("employee")).username);
     await expect(menuLink(page, "My Work")).toBeVisible();
-    await expect(areas).toHaveCount(0);
+    await expect(areas.locator(".m-name")).toHaveText(["Work", "Me"]);
     await expect(page.getByRole("link", { name: /Monitor/ })).toHaveCount(0);
     await page.context().clearCookies();
     await signIn(page, (await customer.add("manager")).username);
@@ -241,12 +241,12 @@ test.describe("both sites", () => {
     await expect(page).toHaveURL("/work-home");
     await openedLast(page, "work");
     // A page of neither changes nothing, and signing out doesn't forget it.
-    await menuGroup(page, "Reports").click();
+    await menuLink(page, "Standard reports").click();
     await expect(page).toHaveURL("/rep-list");
-    await page.goto("/set-home");
-    const back = page.getByRole("link", { name: "Back to Work" });
-    await expect(back).toHaveAttribute("href", "/work-home");
     await page.goto("/me-profile");
+    await expect(page.locator(".m-head b")).toHaveText("Me");
+    await page.goto("/rep-list");
+    await expect(page.locator(".m-head b")).toHaveText("Work");
     await page.locator(".side").getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL("/sign-in");
     await signIn(page, person.username);

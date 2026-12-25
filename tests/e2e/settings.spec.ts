@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "./test";
 import { box, flip, newCustomer, signIn, sql, startOf } from "./people";
-import { menuGroup, menuLink } from "./menu";
+import { menuArea, menuLink } from "./menu";
 
 const dialog = (page: Page) => page.getByRole("dialog");
 const press = (page: Page, name: string) => page.locator("main").getByRole("button", { name, exact: true }).click();
@@ -36,34 +36,33 @@ const rightsOf = async (customer: Customer, name: string) =>
   ).map((row) => row.permission);
 
 test.describe("Settings", () => {
-  test("on a phone the list of groups shows a group's pages, and is there again when the menu opens anew", async ({
-    page,
-  }) => {
+  test("on a phone an area brings its list and the menu stays, until a page is chosen", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await openAs(page, "admin", "/set-home");
-    const title = page.locator(".m-head");
+    await openAs(page, "manager", "/set-home");
+    const title = page.locator(".m-head b");
     const open = () => page.getByRole("button", { name: "Open menu" }).click();
     await open();
     await expect(title).toHaveText("Settings");
-    await menuLink(page, "Company").click();
-    await expect(title).toHaveText("Settings · Company");
-    await expect(menuLink(page, "Location Master")).toBeVisible();
-    await page.keyboard.press("Escape");
+    await menuArea(page, "Monitor").click();
+    await expect(page).toHaveURL("/mon-home");
+    await expect(title).toHaveText("Monitor");
+    await expect(title).toBeVisible();
+    await menuArea(page, "Me").click();
+    await expect(title).toHaveText("Me");
+    await expect(menuLink(page, "Support")).toBeVisible();
+    await menuLink(page, "Support").click();
+    await expect(page).toHaveURL("/me-support");
     await expect(title).toBeHidden();
+    // The page with all settings is a list itself.
     await open();
-    await expect(title).toHaveText("Settings");
-    await menuGroup(page, "Data").click();
-    await expect(title).toHaveText("Settings · Data");
-    await page.getByRole("link", { name: "All settings", exact: true }).click();
-    await expect(title).toBeHidden();
-    await open();
-    await expect(title).toHaveText("Settings");
+    await menuArea(page, "Settings").click();
     await expect(page).toHaveURL("/set-home");
+    await expect(title).toBeHidden();
   });
 
   test("shows each role only what it can open, and finds a setting", async ({ page }) => {
     const { customer } = await openAs(page, "admin", "/me-profile");
-    await menuGroup(page, "Settings").click();
+    await menuArea(page, "Settings").click();
     await expect(page).toHaveURL("/set-home");
     const cards = page.locator("main .setitem");
     await expect(cards.locator("b")).toHaveText([
@@ -76,9 +75,12 @@ test.describe("Settings", () => {
     ]);
     await expect(menuLink(page, "All settings")).toHaveAttribute("aria-current", "page");
     const groups = ["Company", "People", "Monitoring", "Work", "Messages", "Data"];
-    await expect(page.locator(".m-list b")).toHaveText(["All settings", ...groups]);
-    await expect(page.locator(".m-bar a.m-group > span:first-of-type")).toHaveText(["Monitor", "All", ...groups, "Me"]);
-    await menuLink(page, "People").click();
+    await expect(page.locator(".m-title")).toHaveText(groups);
+    await expect(page.locator(".m-list .m-name")).toHaveText([
+      "All settings",
+      ...(await cards.locator("b").allTextContents()),
+    ]);
+    await menuLink(page, "User Master").click();
     await expect(page).toHaveURL("/set-users");
     await expect(menuLink(page, "Role Master")).toBeVisible();
     await page.getByRole("link", { name: "All settings", exact: true }).click();
