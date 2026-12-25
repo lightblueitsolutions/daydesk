@@ -176,7 +176,9 @@ function Test-Left([string] $Sign = 'DayDesk') {
         if (($there = ("$(Get-Sign)".Trim())) -ne $Sign) { "sign: $there" }
         if (Test-Path "$folder\private-time.txt") { 'private-time.txt' }
         if ((Get-Item $atSignIn).Property -match 'DayDesk') { 'what runs at the next sign-in' }
-        # Windows 11 opens these minutes after the sign-in, also those that came meanwhile. Then it wasn't the tests.
+        # Windows 11 opens these minutes after the sign-in, also those that came meanwhile. Then it wasn't the tests. It takes
+        # each one off its list first and opens it after that, one after another, so the file can come later.
+        if ((Get-Item $atSignIn).Property -notcontains 'Somebody else') { $facts['Windows opened it after'] = "$(Wait-For { Test-Path $openedByWindows } 90)" }
         if (Test-Path $openedByWindows) { Remove-Item $openedByWindows; Set-ItemProperty $atSignIn -Name 'Somebody else' -Value $somebodyElse }
         if ((Get-Item $atSignIn).Property -notcontains 'Somebody else') { "what another program had for the next sign-in is gone" }
         if (Test-Path "$netFolder\routes.xml") { 'routes.xml' }
