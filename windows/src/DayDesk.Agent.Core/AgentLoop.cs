@@ -411,6 +411,7 @@ public sealed class AgentLoop(
         store.NoticesConfirmed.Clear();
         store.AccountsNamed.Clear();
         store.WaitingNotices.Clear();
+        store.WaitingEvents.Clear();
         store.BatchInFlight = null;
         store.Removal = null;
         store.OfflineTries.Clear();

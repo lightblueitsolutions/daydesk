@@ -82,9 +82,7 @@ internal static partial class Program
             case "install" when Installer.IsInstalledCopy:
                 return "DayDesk Device Manager is already installed. This computer is monitored for your employer.";
             case "install":
-                Installer.Install(Option(args, "--code") ?? Installer.CodeFromFileName(Environment.ProcessPath), Option(args, "--server"));
-                return "DayDesk Device Manager is installed. This computer is monitored for your employer. "
-                    + "You can see the program in Windows Settings, under Apps.";
+                return Installer.Install(Option(args, "--code") ?? Installer.CodeFromFileName(Environment.ProcessPath), Option(args, "--server"));
             default:
                 throw new ArgumentException("Unknown action.");
         }
