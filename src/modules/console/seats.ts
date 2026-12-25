@@ -12,8 +12,11 @@ type Row = {
   customer_id: string;
   customer: string;
   device_seats: number;
+  /** Not told in the minutes before the database knows seats for shared devices. */
+  shared_seats?: number;
   work_seats: number;
   paid_device_seats: number | null;
+  paid_shared_seats?: number | null;
   paid_work_seats: number | null;
   state: "waiting" | "approved" | "declined";
   asked_at: string;
@@ -42,15 +45,27 @@ export async function seatRequestsPage(visit: SignedIn, answers: Answers = {}) {
           ? html`<p>No seat requests.</p>`
           : table(
               "Seat requests",
-              ["Request", "Customer", "When", "Device seats", "Work seats", "Status", "Decide"],
+              [
+                "Request",
+                "Customer",
+                "When",
+                "Monitored device seats",
+                "Shared device seats",
+                "Work seats",
+                "Status",
+                "Decide",
+              ],
               rows.map((row) => {
                 const waits = row.state === "waiting";
+                const seats = (asked = 0, paid: number | null = 0) =>
+                  `${asked}${waits ? `, has ${paid ?? 0} now` : ""}`;
                 return [
                   row.number,
                   html`<a href="/customers/${row.customer_id}">${row.customer}</a>`,
                   moment(row.asked_at),
-                  `${row.device_seats}${waits ? `, has ${row.paid_device_seats ?? 0} now` : ""}`,
-                  `${row.work_seats}${waits ? `, has ${row.paid_work_seats ?? 0} now` : ""}`,
+                  seats(row.device_seats, row.paid_device_seats),
+                  seats(row.shared_seats, row.paid_shared_seats),
+                  seats(row.work_seats, row.paid_work_seats),
                   states[row.state],
                   waits && [
                     folded(visit, answers, address, { does: "approve", on: row.id, words: "Approve" }),

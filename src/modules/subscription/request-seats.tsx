@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/ui/button";
 import { FormPopup, TextField } from "@/ui/form";
 import { requestSeats } from "./actions";
-import { askedWords, price, type Subscription } from "./plan";
+import { askedWords, firstAsk, price, type Subscription } from "./plan";
 
 /** Asks DayDesk for more seats, from the head of a page or from the banner about a device that waits. */
 export function RequestSeats({ subscription, inBanner }: { subscription: Subscription; inBanner?: boolean }) {
@@ -12,6 +12,8 @@ export function RequestSeats({ subscription, inBanner }: { subscription: Subscri
   const [request, setRequest] = useState<string>();
   const open = () => setRequest(crypto.randomUUID());
   const seats = { inputMode: "numeric", maxLength: 6 } as const;
+  const first = firstAsk(subscription);
+  const monitors = subscription.plan !== "work";
   return (
     <>
       {inBanner ? (
@@ -35,20 +37,30 @@ export function RequestSeats({ subscription, inBanner }: { subscription: Subscri
             DayDesk approves and invoices outside the product (bank transfer). Seats rise as soon as it is approved.
           </p>
           <div className="grid g2">
-            {subscription.device_seats > 0 && (
-              <TextField
-                {...seats}
-                name="devices"
-                label={`Extra device seats (${price(subscription.device_price, subscription)} / month each)`}
-                defaultValue={String(Math.max(subscription.devices_waiting, 1))}
-              />
+            {monitors && (
+              <>
+                <TextField
+                  {...seats}
+                  name="devices"
+                  label={`Extra monitored device seats (${price(subscription.device_price, subscription)} / month each)`}
+                  hint="Used by one person or several people."
+                  defaultValue={String(first.devices)}
+                />
+                <TextField
+                  {...seats}
+                  name="shared"
+                  label={`Extra shared device seats (${price(subscription.shared_price, subscription)} / month each)`}
+                  hint="Only for devices set up as Shared."
+                  defaultValue={String(first.shared)}
+                />
+              </>
             )}
             {subscription.work_seats > 0 && (
               <TextField
                 {...seats}
                 name="work"
                 label={`Extra Work seats (${price(subscription.work_price, subscription)} / month each)`}
-                defaultValue={subscription.device_seats > 0 ? "0" : "1"}
+                defaultValue={monitors ? "0" : "1"}
               />
             )}
           </div>

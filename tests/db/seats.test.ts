@@ -28,7 +28,7 @@ const setUp = async (query: Query, a: Customer, name: string) => {
      values ($1, app.next_number($1, 'device'), $2, '10.0.19045', '0.1.0', 'shared', 'company', $3, $4) returning id`,
     [a.id, name, a.locations.head, a.areas.stores],
   );
-  await query("update public.devices p set seat_state = app.seat_for(p) where id = $1", [device!.id]);
+  await query("update public.devices p set seat_state = app.seat_for(p, p.device_use) where id = $1", [device!.id]);
   return device!.id;
 };
 const seatOf = async (query: Query, device: string) =>
@@ -214,10 +214,13 @@ describe("asking for seats", () => {
       const [log] = await query(
         "select action, detail from public.audit_log where action = 'Seats requested' order by created_at limit 1",
       );
-      expect(log).toEqual({ action: "Seats requested", detail: "SR-01: 3 device seats, 0 Work seats" });
+      expect(log).toEqual({
+        action: "Seats requested",
+        detail: "SR-01: 3 monitored device seats, 0 shared device seats, 0 Work seats",
+      });
       expect((await emails(query, "seats_requested")).map((row) => [row.admin_id, row.facts])).toEqual([
-        [admin.id, { number: "SR-01", company: "Customer A", device_seats: 3, work_seats: 0 }],
-        [admin.id, { number: "SR-02", company: "Customer A", device_seats: 0, work_seats: 2 }],
+        [admin.id, { number: "SR-01", company: "Customer A", device_seats: 3, shared_seats: 0, work_seats: 0 }],
+        [admin.id, { number: "SR-02", company: "Customer A", device_seats: 0, shared_seats: 0, work_seats: 2 }],
       ]);
     });
   });

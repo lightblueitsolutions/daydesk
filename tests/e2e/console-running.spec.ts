@@ -25,8 +25,8 @@ test("seat requests are approved and declined", async ({ page, context }) => {
   await signedIn(context, admin, 5);
   const customer = await payingCustomer("Seats");
   await sql(
-    `insert into public.seat_requests (id, entity_id, sequence, requested_by, device_seats, work_seats)
-     values (gen_random_uuid(), $1, 1, $2, 3, 0), (gen_random_uuid(), $1, 2, $2, 0, 4)`,
+    `insert into public.seat_requests (id, entity_id, sequence, requested_by, device_seats, shared_seats, work_seats)
+     values (gen_random_uuid(), $1, 1, $2, 3, 1, 0), (gen_random_uuid(), $1, 2, $2, 0, 0, 4)`,
     [customer.id, customer.owner.id],
   );
   await page.goto(`${consoleSite}/`);
@@ -36,7 +36,8 @@ test("seat requests are approved and declined", async ({ page, context }) => {
     "Request",
     "Customer",
     "When",
-    "Device seats",
+    "Monitored device seats",
+    "Shared device seats",
     "Work seats",
     "Status",
     "Decide",
@@ -44,7 +45,7 @@ test("seat requests are approved and declined", async ({ page, context }) => {
   await expectReadable(page, "seat requests");
   expect(await page.content()).not.toContain("Bindu");
   const row = (number: string) => page.getByRole("row").filter({ hasText: customer.name }).filter({ hasText: number });
-  await expect(row("SR-01")).toContainText("3, has 2 now");
+  await expect(row("SR-01")).toContainText(/3, has 2 now\s*1, has 0 now/);
   const decide = async (number: string, words: string, code?: string) => {
     const choice = row(number).locator("details").filter({ hasText: words });
     await choice.locator("summary").click();
@@ -78,8 +79,10 @@ test("seat requests are approved and declined", async ({ page, context }) => {
   await decide("SR-02", "Decline");
   await expect(said(page)).toHaveText("Declined. The customer's Super Admin gets an email.");
   expect(
-    await sql("select device_seats, work_seats from public.subscriptions where entity_id = $1", [customer.id]),
-  ).toEqual([{ device_seats: 5, work_seats: 5 }]);
+    await sql("select device_seats, shared_seats, work_seats from public.subscriptions where entity_id = $1", [
+      customer.id,
+    ]),
+  ).toEqual([{ device_seats: 5, shared_seats: 1, work_seats: 5 }]);
 });
 
 test("a banner is published for chosen customers, and ended", async ({ page, context }) => {

@@ -326,6 +326,48 @@ describe("the device ID of a device", () => {
     });
   });
 
+  it("comes back and waits when only the other kind of seat is left, so that no third device stops", async () => {
+    await withDevices(async (query, a) => {
+      const { admin } = a.people;
+      await joinedAgo(query, a.devices.employee, "3 days");
+      await tellOf(query, "employee", "box 1");
+      await seen(query, a.devices.employee, "2 days");
+      const twin = await install(query, "TWIN", identity("box 1"));
+      const third = await install(query, "THIRD");
+      await asked(query, admin, "public.device_assign($1, 'personal', 'company', $2, null, null)", [
+        third.id,
+        a.people.lead.id,
+      ]);
+      await asked(query, admin, "public.device_assign($1, 'shared', 'company', null, $2, null)", [
+        twin.id,
+        a.areas.stores,
+      ]);
+      const count = (kind: string) =>
+        `(select count(*) from public.devices p where p.entity_id = s.entity_id and p.seat_state = 'ok' and p.device_use ${kind})`;
+      // Exactly as many of each kind as are in use now.
+      const pay = (more: number) =>
+        query(
+          `update public.subscriptions s set device_seats = ${count("<> 'shared'")} + $2, shared_seats = ${count("= 'shared'")}
+           where s.entity_id = $1`,
+          [a.id, more],
+        );
+      await pay(0);
+      const states = async () =>
+        (
+          await query<{ seat_state: string }>(
+            "select seat_state from public.devices where id = any ($1) order by array_position($1, id)",
+            [[a.devices.employee, twin.id, third.id]],
+          )
+        ).map(({ seat_state }) => seat_state);
+      expect(await states()).toEqual(["unassigned", "ok", "ok"]);
+      await checkIn(query, keyOf(orgA, "employee"));
+      expect(await states()).toEqual(["waiting", "ok", "ok"]);
+      expect(await pageOf(query, admin, "DEV-001")).toMatchObject({ person: "employee Test", use: "personal" });
+      await pay(1);
+      expect(await states()).toEqual(["ok", "ok", "ok"]);
+    });
+  });
+
   it("stays when only one part is read, or read differently", async () => {
     await withDevices(async (query, a) => {
       await tellOf(query, "stores", "box 2");

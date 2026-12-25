@@ -10,6 +10,7 @@ import {
   lastSeen,
   noticeInAccount,
   noticeOf,
+  noSeatWords,
   shortName,
   tellApart,
   startOfDay,
@@ -291,4 +292,44 @@ test("two people with the same name get their User ID beside it", () => {
     "Ravi Test",
     "Asha Test · 40000003",
   ]);
+});
+
+describe("what an Admin is told before a use for which no seat is free", () => {
+  const [none, monitored] = ["No device seat is free.", "No monitored device seat is free."].map(
+    (words) => `${words} This device will wait for one and record nothing until then.`,
+  );
+  const full = { monitored: false, any: false };
+  const sharedOnly = { monitored: false, any: true };
+  const both = { monitored: true, any: true };
+  // The company may have more shared devices than seats for them, so a shared one can sit on a monitored seat.
+  const monitoredOnly = { monitored: true, any: false };
+
+  it("a device without a seat needs one of the right kind", () => {
+    for (const seat of ["waiting", "unassigned"] as const) {
+      const told = (use: string, free: typeof full) => noSeatWords({ seat, use: null }, use, free);
+      expect(["personal", "multi_user", "shared"].map((use) => told(use, full))).toEqual([monitored, monitored, none]);
+      expect(["personal", "multi_user", "shared"].map((use) => told(use, sharedOnly))).toEqual([
+        monitored,
+        monitored,
+        undefined,
+      ]);
+      expect(told("personal", both)).toBeUndefined();
+      expect(told("personal", monitoredOnly)).toBe(monitored);
+    }
+  });
+
+  it("a device with a seat can only lose it when it is shared no more", () => {
+    expect(noSeatWords({ seat: "ok", use: "personal" }, "shared", full)).toBeUndefined();
+    expect(noSeatWords({ seat: "ok", use: "personal" }, "multi_user", full)).toBeUndefined();
+    expect(noSeatWords({ seat: "ok", use: "shared" }, "shared", full)).toBeUndefined();
+    expect(noSeatWords({ seat: "ok", use: "shared" }, "personal", sharedOnly)).toBe(monitored);
+    // It takes the seat that it has with it.
+    expect(noSeatWords({ seat: "ok", use: "shared" }, "personal", monitoredOnly)).toBeUndefined();
+  });
+
+  it("says nothing of a device that waits already and stays what it is, or while the database can't tell", () => {
+    expect(noSeatWords({ seat: "waiting", use: "shared" }, "shared", full)).toBeUndefined();
+    expect(noSeatWords({ seat: "waiting", use: "personal" }, "personal")).toBeUndefined();
+    expect(noSeatWords({ seat: "unassigned", use: null }, "personal")).toBeUndefined();
+  });
 });

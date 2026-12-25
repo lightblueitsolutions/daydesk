@@ -135,7 +135,7 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `export_part_open` | Where one part of that export is, for 24 hours, and only for the Super Admin of that company. The page gives a link of a few minutes for it |
 | `media_export` | Has an hour or a day of someone's screenshots made into a file. Needs the right to export them, the right to see screenshots, with recordings also that right, and the person in the caller's scope. 3 may wait at once. In the audit trail with the person, the day and the hours |
 | `recording_export` | Where one clip is, to save it. The same checks as playing it, and the right to export. In the audit trail |
-| `subscription`, `seats_request` | The plan, prices, seats and seat requests of the caller's own company, and asking for more. Super Admin only. At most 5 requests wait at once, and a repeated one counts once |
+| `subscription`, `seats_request` | The plan, prices, seats and seat requests of the caller's own company, and asking for more. Super Admin only. At most 5 requests wait at once, and a repeated one counts once. Whoever may set devices up learns from `device_choices` only whether a seat is free, never how many or what they cost |
 | `support_access_open`, `support_access_close` | Super Admin only. Lets DayDesk's support open the company's screenshots and recordings for 24 hours at most, or ends it at once. Both are written to the audit trail |
 | `notices` | The banners meant for the caller's own company, and for its Super Admin a late invoice |
 | `lock_notice` | Only when the caller's company is locked: the company's name, and for a Super Admin also the unpaid invoice, whom to write to and the day recording stops. Nothing else of a locked company opens |

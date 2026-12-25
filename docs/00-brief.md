@@ -48,7 +48,7 @@ One version is built with every approved feature. These are out:
 
 | Plan | Charged per |
 |---|---|
-| Monitoring | monitored device (same price for Background and Interactive mode) |
+| Monitoring | device: one price for a monitored device (used by one person or several people, whoever owns it) and one for a shared device. Each is the same for Background and Interactive mode |
 | Work | user with a Work login |
 | Both | the two together |
 
