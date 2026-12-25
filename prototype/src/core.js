@@ -311,7 +311,7 @@ Object.assign(window, { tmr, elapsed, startTimer, pauseTimer, stopTimer });
 const R = window.R = {};   // id → { area, title, f, ok?, empty?, error?, crumb? }
 const AREAS = window.AREAS = {};
 const route = (id, o) => R[id] = o;
-const PREFIX = ['person-', 'pc-', 'loc-', 'area-', 'task-', 'project-', 'report-', 'customer-', 'team-', 'rule-', 'tpl-'];
+const PREFIX = ['person-', 'pc-', 'loc-', 'area-', 'task-', 'project-', 'report-', 'customer-', 'team-', 'rule-', 'tpl-', 'profile-'];
 const parse = () => {
   let h = decodeURIComponent(location.hash.slice(1));
   if (!h) return { id: home(), arg: null };

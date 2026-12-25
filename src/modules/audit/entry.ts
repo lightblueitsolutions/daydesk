@@ -34,6 +34,7 @@ export const isKind = (asked: string | null): asked is AuditKind => kinds.some((
 
 /** How each fact is called on the screens. Anything else is shown under its own name. */
 const factNames = ({ area, team, task }: Words): Record<string, string> => ({
+  applies_to: "Applies to",
   area: area.One,
   default_mode: "Default mode",
   device_price: "Price for a monitored device",
@@ -92,7 +93,11 @@ function valueOf(key: string, value: unknown, isRight: boolean, words: Words): s
     return value ? "yes" : "no";
   }
   if (Array.isArray(value) && value.every((one) => typeof one === "string"))
-    return value.map((one) => (key === "scope" ? scopePart(one, words) : one)).join(", ");
+    return value.map((one) => (key === "scope" || key === "applies_to" ? scopePart(one, words) : one)).join(", ");
+  if (key === "entries" && typeof value === "object")
+    return Object.entries(value)
+      .map(([name, verdict]) => `${name} ${verdict ?? "not on the list"}`)
+      .join(", ");
   if (typeof value === "object") return JSON.stringify(value);
   if ((key === "use" || key === "device_use") && Object.hasOwn(usedAs, String(value)))
     return usedAs[value as keyof typeof usedAs];

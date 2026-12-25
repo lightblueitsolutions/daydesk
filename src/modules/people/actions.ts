@@ -44,6 +44,11 @@ async function refusals() {
     "invalid: area": field("area_id", `This ${area.one} isn't there any more. Pick another.`), // words-ok: the database's word
     "invalid: teams": { problem: `One of the ${team.many} isn't there any more. Reload the page.` }, // words-ok: the database's word
     "invalid: profile": field("profile_id", "This profile isn't there any more. Pick another."),
+    "limit: profile": field("profile_id", "This profile has 500 picks already, and that is the most. Pick another."),
+    still_counting: field(
+      "profile_id",
+      "Earlier reports are being counted again for this profile. Try again in a while.",
+    ),
     "invalid: scope": field("scope", "Something picked here isn't there any more. Remove it and save again."),
     "invalid: place": { problem: `Their ${area.one} isn't there any more, so they can't come back to it.` },
     "duplicate: username": field("username", "This username is already used in DayDesk."),

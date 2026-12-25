@@ -44,6 +44,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   cacheComponents: true,
   partialPrefetching: true,
+  // A sheet of 5,000 rows for productivity profiles. The usual megabyte is too little for it.
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
   // Its own files, which it reads while it runs, would be missing from a bundle.
   serverExternalPackages: ["pdfkit"],
   // The letters of a PDF. They stand in the PC program's folder, so that the repository has them once.

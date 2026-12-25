@@ -282,6 +282,11 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     "insert into public.productivity_profiles (entity_id, name) values ($1, 'Night desk') returning id",
     [id],
   );
+  await query(
+    `insert into public.scope_items (entity_id, scope_set_id, side, kind, target_id)
+     select entity_id, scope_set_id, 'include', 'person', $2 from public.productivity_profiles where id = $1`,
+    [profile, people.auditor.id],
+  );
   await query("insert into public.productivity_profile_people (entity_id, profile_id, user_id) values ($1, $2, $3)", [
     id,
     profile,

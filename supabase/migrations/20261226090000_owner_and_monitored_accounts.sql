@@ -288,10 +288,8 @@ begin
 end $function$;
 
 create or replace function app.check_timer(entry timer_entries)
- RETURNS void
- LANGUAGE plpgsql
- SET search_path TO ''
-AS $function$
+returns void
+language plpgsql set search_path = '' as $$
 declare
   person constant public.users := (select u from public.users u where u.id = entry.person_id);
   task constant public.tasks := (select t from public.tasks t where t.id = entry.task_id);
@@ -303,6 +301,8 @@ declare
   on_times tstzmultirange;
   with_private tstzmultirange;
   found_now jsonb;
+  on_day date;
+  basis app.basis;
 begin
   -- Without an expected list there is nothing to compare with.
   if not app.is_checked(person) or names = '{}' or isempty(hours) then
@@ -315,6 +315,10 @@ begin
     into on_times, with_private from public.timer_segments s
     where s.entity_id = entry.entity_id and s.timer_entry_id = entry.id and s.kind in ('work', 'private');
 
+  on_day := app.day_of(entry.person_id, null, entry.started_at);
+  basis := app.basis_of(entry.entity_id, entry.person_id, null, on_day, app.teams_of(entry.entity_id, entry.person_id), person.area_id,
+    array(select distinct m.device_id from app.minutes_of(entry.entity_id, entry.person_id, null,
+      tstzrange(date_trunc('minute', lower(hours)), upper(hours))) m));
   with whole as (
     select tstzrange(date_trunc('minute', lower(hours)), upper(hours)) as hours
   ),
@@ -326,28 +330,30 @@ begin
     from whole w, app.minutes_of(entry.entity_id, entry.person_id, null, w.hours) m
   ),
   used as (
-    select a.kind, a.name, sum(a.seconds * m.share) as seconds, bool_or(coalesce(w.only_selected, false)) as is_work_account
+    select a.kind, a.name, array_position(basis.devices, m.device_id)::smallint as k, sum(a.seconds * m.share) as seconds, bool_or(coalesce(w.only_selected, false)) as is_work_account
     from whole, app.apps_of(entry.entity_id, entry.person_id, null, whole.hours) a
     join minutes m on m.minute_at = a.minute_at and m.share > 0
     left join lateral (
       select s.only_selected from public.device_assignments s
       where s.entity_id = entry.entity_id and s.device_id = m.device_id and s.account_id is null and s.starts_at <= a.minute_at
       order by s.starts_at desc limit 1) w on true
-    group by a.kind, a.name
+    group by a.kind, a.name, m.device_id
   ),
   judged as (
     select u.*, case when app.is_expected(names, u.kind, u.name) then 'expected'
       when j.verdict = 'unproductive' then 'not_allowed'
       -- Neutral is also the word for what is on no list at all.
-      when j.verdict = 'neutral' and not app.is_listed(entry.entity_id, entry.person_id, u.kind, u.name) then 'not_allowed'
+      when j.verdict = 'neutral' and coalesce(j.entry_kind = 'rest', true) then 'not_allowed'
       else 'allowed_not_expected' end as tier
     from used u
-    join app.judge_names(entry.entity_id, app.teams_of(entry.entity_id, entry.person_id),
-      (select array_agg(k.kind order by k.kind, k.name) from used k), (select array_agg(k.name order by k.kind, k.name) from used k)) j
-      on j.kind = u.kind and j.name = u.name
+    join app.judge(entry.entity_id, on_day, basis.lists, basis.levels, basis.on_device, (select array_agg(o.k order by o.kind, o.name, o.k) from used o),
+      (select array_agg(o.kind order by o.kind, o.name, o.k) from used o), (select array_agg(o.name order by o.kind, o.name, o.k) from used o), basis.exact) j
+      on j.k = u.k and j.kind = u.kind and j.name = u.name
   ),
   results as (
-    select j.name, j.tier, max(j.seconds) as seconds, bool_or(j.is_work_account) as is_work_account from judged j
+    select j.name, j.tier, max(j.seconds) as seconds, bool_or(j.is_work_account) as is_work_account from (
+      select u.kind, u.name, u.tier, sum(u.seconds) as seconds, bool_or(u.is_work_account) as is_work_account
+      from judged u group by u.kind, u.name, u.tier) j
     where j.seconds > 60 * case j.tier when 'not_allowed' then limits.short_minutes else limits.long_minutes end
     group by j.name, j.tier
     union all
@@ -362,7 +368,7 @@ begin
       and not exists (select from jsonb_to_recordset(found_now) f (name text, tier text)
         where f.name = c.app_or_site and f.tier = c.tier);
   insert into public.task_checks (entity_id, timer_entry_id, task_id, person_id, day, app_or_site, minutes, tier, state, is_work_account)
-    select entry.entity_id, entry.id, entry.task_id, entry.person_id, app.day_of(entry.person_id, null, entry.started_at), f.name,
+    select entry.entity_id, entry.id, entry.task_id, entry.person_id, on_day, f.name,
       f.minutes, f.tier, case when f.tier in ('expected', 'private') then 'fine' else 'open' end, f.is_work_account
     from jsonb_to_recordset(found_now) f (name text, tier text, minutes int, is_work_account boolean)
     where not exists (select from public.task_checks c
@@ -372,7 +378,7 @@ begin
       set minutes = case when begins = entry.started_at then excluded.minutes else greatest(task_checks.minutes, excluded.minutes) end,
         is_work_account = excluded.is_work_account
       where task_checks.state in ('open', 'fine');
-end $function$;
+end $$;
 
 create or replace function app.credit(device uuid, print text, at timestamp with time zone)
  RETURNS TABLE(person_id uuid, location_id uuid, area_id uuid)

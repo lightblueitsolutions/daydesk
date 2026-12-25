@@ -167,6 +167,25 @@ import { demoDeliveries } from "../messages";
 import { demoRule, demoRules, fullRule, newDemoRule, noRules, oddRules } from "../rules";
 import { OneMessage } from "@/modules/messages/one";
 import type { EventSettings } from "@/modules/messages/wording";
+import {
+  companyProfile,
+  demoOthers,
+  demoProfile,
+  demoProfileChoices,
+  demoProfiles,
+  demoTools,
+  newDemoProfile,
+  noProfiles,
+  noTools,
+  oddProfile,
+  oddProfiles,
+  oddTools,
+  readProfile,
+  readProfiles,
+} from "../profiles";
+import { ProfileEditor } from "@/modules/profiles/editor";
+import type { ProfilePage, ProfilesPage } from "@/modules/profiles/list";
+import { Profiles, ProfilesHead, type Tools } from "@/modules/profiles/list-page";
 import { RuleEditor } from "@/modules/rules/editor";
 import { Rules, RulesHead } from "@/modules/rules/list";
 import type { RulePage, RulesPage } from "@/modules/rules/rules";
@@ -664,6 +683,32 @@ const oneRule = (page: RulePage): Scene => ({
   menu: "settings",
   place: { trail: ["Settings", "Monitoring", "Rules"], title: "Rule", link: "/mon-rules" },
   page: <RuleEditor page={page} choices={{ places: [], teams: [], people: [] }} />,
+});
+const profileList = (page: ProfilesPage | ReactNode, tools?: Tools): Scene => ({
+  module: "mon",
+  menu: "settings",
+  place: { trail: rulesTrail, title: "Productivity Profiles", link: "/mon-profiles" },
+  page: isData<ProfilesPage>(page, "profiles") ? (
+    <Profiles page={page} tools={tools} timeZone="Asia/Kolkata" />
+  ) : (
+    <>
+      <ProfilesHead />
+      {page}
+    </>
+  ),
+});
+const oneProfile = (page: ProfilePage): Scene => ({
+  module: "mon",
+  menu: "settings",
+  place: { trail: [...rulesTrail, "Productivity Profiles"], title: "Profile", link: "/mon-profiles" },
+  page: (
+    <ProfileEditor
+      page={page}
+      choices={demoProfileChoices}
+      others={demoOthers.filter(({ id }) => id !== page.profile?.id)}
+      timeZone="Asia/Kolkata"
+    />
+  ),
 });
 const ruleMessage = (settings: EventSettings): Scene => ({
   module: "mon",
@@ -1434,6 +1479,17 @@ const scenes: Record<string, Scene> = {
   "clients-error": clientsOf(undefined, <FailedState />),
   "clients-odd": clientsOf(oddClients),
   "delivery-log": deliveryLog(demoDeliveries),
+  profiles: profileList(demoProfiles, demoTools),
+  "profiles-loading": profileList(<LoadingState />),
+  "profiles-empty": profileList(noProfiles, noTools),
+  "profiles-error": profileList(<FailedState />),
+  "profiles-odd": profileList(oddProfiles, oddTools),
+  "profiles-read": profileList(readProfiles),
+  "profile-new": oneProfile(newDemoProfile),
+  "profile-one": oneProfile(demoProfile),
+  "profile-company": oneProfile(companyProfile),
+  "profile-read": oneProfile(readProfile),
+  "profile-odd": oneProfile(oddProfile),
   rules: ruleList(demoRules),
   "rules-loading": ruleList(<LoadingState />),
   "rules-empty": ruleList(noRules),

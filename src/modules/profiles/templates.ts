@@ -202,6 +202,3 @@ export const templates: Template[] = [
     },
   }),
 ];
-
-export const templateRows = ({ entries }: Template) =>
-  entries.map(({ kind, name, verdict }) => ({ kind, name, group: verdict }));

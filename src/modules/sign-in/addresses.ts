@@ -85,6 +85,7 @@ export const recordPages = {
   "/rep-file-": "/rep-file/",
   "/tpl-": "/tpl/",
   "/rule-": "/rule/",
+  "/profile-": "/profile/",
 } as const;
 
 /** Addresses that DayDesk had before. Links in bookmarks, emails and the bell still lead to the same page. */

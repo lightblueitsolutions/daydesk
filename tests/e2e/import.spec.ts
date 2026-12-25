@@ -105,7 +105,7 @@ test("an app list goes on the company's list, and people without the right find 
   await press(page, "Import 2 good rows");
   await expect(main(page)).toContainText("Imported 2 rows.");
   await press(page, "Import more");
-  await page.goto("/mon-profiles");
+  await page.goto("/profile-company");
   await expect(lines(page).filter({ hasText: "Abacus" })).toHaveCount(1);
 
   const none = await as(browser, await customer.add("manager", { firstName: "Mira" }), "/set-import");

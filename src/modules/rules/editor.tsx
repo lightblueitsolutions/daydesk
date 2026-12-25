@@ -8,12 +8,12 @@ import { EmailBox } from "@/modules/email-box/email-box";
 import { ScopePicker, type ScopeChoices } from "@/modules/scope/picker";
 import { itemsToSend } from "@/modules/scope/scope";
 import { useTerms } from "@/modules/words/context";
+import { Block, CantSave, Warning } from "@/ui/blocks";
 import { Button, ButtonLink } from "@/ui/button";
 import { Segments } from "@/ui/chips";
 import { Popup } from "@/ui/dialog";
 import type { SaveResult } from "@/ui/form";
 import { Icon } from "@/ui/icon";
-import { StatusMark } from "@/ui/marks";
 import { Facts, PageHead } from "@/ui/page";
 import { showToast } from "@/ui/toast";
 import { deleteRule, previewRule, saveRule } from "./actions";
@@ -270,38 +270,8 @@ export function RuleEditor({ page, choices }: { page: RulePage; choices: ScopeCh
           </div>
         </Popup>
       )}
-      {problems && (
-        <Popup title="Can't save yet" onClose={() => setProblems(undefined)}>
-          <div className="bb">
-            <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
-              {problems.map((problem) => (
-                <li key={problem}>{problem}</li>
-              ))}
-            </ul>
-          </div>
-          <div className="bf">
-            <Button look="main" onClick={() => setProblems(undefined)}>
-              OK
-            </Button>
-          </div>
-        </Popup>
-      )}
+      {problems && <CantSave problems={problems} onClose={() => setProblems(undefined)} />}
     </>
-  );
-}
-
-function Block(props: { number: number; title: string; about?: string; children: ReactNode }) {
-  return (
-    <section className="card rblock">
-      <div className="ch">
-        <h2 className="card-title">
-          <span className="rnum">{props.number}</span>
-          {props.title}
-        </h2>
-        {props.about && <span className="small muted">{props.about}</span>}
-      </div>
-      <div className="cb">{props.children}</div>
-    </section>
   );
 }
 
@@ -524,13 +494,6 @@ function TriggerForm(props: {
       );
   }
 }
-
-const Warning = ({ children }: { children: ReactNode }) => (
-  <div className="ban" style={{ marginTop: 8 }}>
-    <StatusMark kind="warning" />
-    <span className="small">{children}</span>
-  </div>
-);
 
 function Validity({ rule, change }: { rule: RuleWords; change: Change }) {
   const words = useTerms();

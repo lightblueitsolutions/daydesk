@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { createPool, type Query, type Row } from "./client";
 import { addTask, asked, refused, withTwoCustomers } from "./people-ask";
+import { listOfTeam } from "./profile-calls";
 import type { Customer, Person } from "./two-customers";
 import { after, at, timed, used, yesterday } from "./worked";
 
@@ -17,15 +18,16 @@ const start: ReturnType<typeof withTwoCustomers> = (work) =>
 /** The lists of a customer: Tally is productive already. */
 async function lists(query: Query, a: Customer, items: [verdict: string, kind: string, name: string, team?: string][]) {
   for (const [verdict, kind, name, team] of items) {
+    const list = team ? await listOfTeam(query, a, team) : null;
     await query(
-      "insert into public.productivity_groups (entity_id, team_id, verdict) values ($1, $2, $3) on conflict do nothing",
-      [a.id, team ?? null, verdict],
+      "insert into public.productivity_groups (entity_id, profile_id, verdict) values ($1, $2, $3) on conflict do nothing",
+      [a.id, list, verdict],
     );
     await query(
       `insert into public.productivity_items (entity_id, group_id, kind, name)
        select $1, id, $4, $5 from public.productivity_groups
-       where entity_id = $1 and team_id is not distinct from $2::uuid and verdict = $3`,
-      [a.id, team ?? null, verdict, kind, name],
+       where entity_id = $1 and list_id is not distinct from $2::uuid and verdict = $3`,
+      [a.id, list, verdict, kind, name],
     );
   }
 }
