@@ -74,9 +74,10 @@ public static class NoticeWords
         "Codes made from the serial numbers of the computer and of its network card, so that the same computer is recognised if DayDesk is installed on it again",
     ];
 
-    public const string LiveView =
-        "Your screen may also be viewed live, at times with the sound of the speakers. Nothing on the computer shows this while "
-        + "it happens. The microphone and the camera are never used.";
+    /// <summary>The speakers can play something from a private account, so where there are any nobody hears them.</summary>
+    public static string LiveView(NoticeOrder notice) =>
+        $"Your screen may also be viewed live, {(notice.IsOwnPc || notice.HasPrivateAccounts ? "without sound" : "at times with the sound of the speakers")}. "
+        + "Nothing on the computer shows this while it happens. The microphone and the camera are never used.";
 
     public static string Responsible(NoticeOrder notice) =>
         $"{notice.Company} does this to look after its work and its devices. It decides what is recorded, who may see it "

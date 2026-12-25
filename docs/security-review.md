@@ -212,7 +212,7 @@ DayDesk's own people sign in at `product.admin.console.daydesk.in`, apart from c
 
 ## What a device sends
 
-The program names a Windows account, never a person. The database works out who gets the credit from the history of that device at that moment (`app.credit`), and refuses what must not be kept: a device that isn't set up, a private account, or a person who isn't monitored. On a device where only selected accounts are monitored (`devices.only_selected`: always an employee's own, and a company's when an Admin says so) a private account's name is never stored, and earlier ones are deleted when the device becomes employee-owned. That a notice was confirmed there stays on record, without the name.
+The program names a Windows account, never a person. The database works out who gets the credit from the history of that device at that moment (`app.credit`), and refuses what must not be kept: a device that isn't set up, a private account, or a person who isn't monitored. On a device where only selected accounts are monitored (`devices.only_selected`: always an employee's own, and a company's when an Admin says so) a private account's name is never stored, and earlier ones are deleted at that change, which also ends a live view that is open. That a notice was confirmed there stays on record, without the name.
 
 What a device is told (`devices.settings`) names its Windows accounts, so signed-in people can't read that column. What belongs to nobody, such as a shared device's minutes, shows to those who see the Area where it happened, whatever became of the device since.
 

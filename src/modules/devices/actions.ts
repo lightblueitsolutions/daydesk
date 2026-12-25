@@ -7,7 +7,7 @@ import type { Me } from "@/modules/me/data";
 import { change } from "@/modules/settings/server";
 import { failed, wayBack, words } from "@/modules/sign-in/server";
 import type { SaveResult } from "@/ui/form";
-import { longestDescription, mayDownload } from "./device";
+import { longestDescription, mayDownload, monitoredToSave } from "./device";
 import { longestNumber } from "./number";
 
 type Saved = { warning: "not_monitored" | null };
@@ -18,6 +18,9 @@ const noArea = { fields: { area: "Choose one from the list." } };
 const refusals = {
   "invalid: person": noPerson,
   "invalid: area": noArea, // words-ok: the database's own name
+  "invalid: monitored_accounts": {
+    problem: "Someone changed which accounts are monitored meanwhile. Reload the page and look at it again.",
+  },
   "invalid: work_accounts": {
     fields: {
       accounts: "Check the names. When two accounts have the same short name, type the full one, such as HOME\\asha.",
@@ -29,7 +32,8 @@ export async function saveDeviceSetUp(device: { id: string; number: string }, ty
   const [use, ownership] = [words(typed, "use"), words(typed, "ownership")];
   const person = use === "personal" ? words(typed, "person") : "";
   const area = use === "personal" ? "" : words(typed, "area");
-  const selected = words(typed, "monitored") === "selected";
+  const monitored = monitoredToSave(words(typed, "monitored"), words(typed, "was"));
+  const selected = monitored === "selected";
   const ticked = [...typed.keys()]
     .filter((name) => name.startsWith("account-"))
     .map((name) => name.slice("account-".length));
@@ -48,7 +52,7 @@ export async function saveDeviceSetUp(device: { id: string; number: string }, ty
     person_id: person || null,
     area_id: area || null,
     work_accounts: selected ? accounts : null,
-    monitored_accounts: selected ? "selected" : "all",
+    monitored_accounts: monitored,
     known_accounts: selected ? ticked : null,
   };
   const saved = await change<Saved>(`/device-${device.number}`, "device_assign", values, refusals);

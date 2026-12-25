@@ -159,7 +159,7 @@ Company-owned, or Employee-owned (BYOD: bring your own device; same in India). T
 | Monitored accounts | What is captured | Where it can be chosen |
 |---|---|---|
 | **All accounts** | Every Windows account on the device, also one that is made later. The device page shows which Windows user is signed in, as information only. On a multi-user device an unknown account shows as "Not matched" and can raise an alert | Company-owned only. Always so on a shared device of the company |
-| **Selected accounts only** | Only the chosen work accounts, one or more, and only while one of them is in use. Other accounts are private: they are never captured, listed or named, and no alert tells of them; the device shows "Not in work account" like offline. What belongs to the whole computer (USB, printing, network, location, failed sign-ins, live sound) is switched off, also while a work account is in use | Company-owned with One person or Several people. Always so on an Employee-owned device |
+| **Selected accounts only** | Only the chosen work accounts, one or more, and only while one of them is in use. Other accounts are private: they are never captured, listed or named, and no alert tells of them (that DayDesk itself was stopped is always reported, without the account); the device shows "Not in work account" like offline. What belongs to the whole computer (USB, printing, network, location, failed sign-ins, live sound) is switched off, also while a work account is in use | Company-owned with One person or Several people. Always so on an Employee-owned device |
 
 Examples of the combinations:
 1. One person + Company-owned: a laptop the company gives one employee. With "Selected accounts only" they may use it privately too, in an account of its own.

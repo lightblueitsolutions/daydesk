@@ -308,12 +308,12 @@ public sealed class MonitoredPcTests
 
         Assert.StartsWith($"This computer belongs to {Company}", NoticeWords.Opening(notice), StringComparison.Ordinal);
         Assert.Contains("monitors", NoticeWords.Opening(notice), StringComparison.Ordinal);
-        Assert.Contains("viewed live", NoticeWords.LiveView, StringComparison.Ordinal);
+        Assert.Contains("viewed live", NoticeWords.LiveView(notice), StringComparison.Ordinal);
         Assert.Contains("responsible for this data", NoticeWords.Responsible(notice), StringComparison.Ordinal);
         Assert.Contains("DayDesk Device Manager", NoticeWords.Listed, StringComparison.Ordinal);
         Assert.Contains("your own", NoticeWords.Opening(own), StringComparison.Ordinal);
         Assert.Contains("Your other accounts are not monitored", NoticeWords.Opening(own), StringComparison.Ordinal);
-        var everything = string.Join(' ', [.. NoticeWords.Recorded(notice), NoticeWords.LiveView]);
+        var everything = string.Join(' ', [.. NoticeWords.Recorded(notice), NoticeWords.LiveView(notice)]);
         foreach (var part in new[] { "apps", "websites", "keys", "never which", "click", "Screenshots", "recording", "speakers", "microphone",
             "text on them", "copy", "print", "scan", "USB", "sign-ins", "network", "where it is",
             "too regular", "unlike your usual" })
@@ -330,6 +330,7 @@ public sealed class MonitoredPcTests
         Assert.StartsWith($"This computer belongs to {Company}", NoticeWords.Opening(some), StringComparison.Ordinal);
         Assert.Contains("only in the Windows accounts that were chosen for work", NoticeWords.Opening(some), StringComparison.Ordinal);
         Assert.Contains("The other accounts are private", NoticeWords.Opening(some), StringComparison.Ordinal);
+        Assert.All(new[] { own, some }, one => Assert.Contains("without sound", NoticeWords.LiveView(one), StringComparison.Ordinal));
         Assert.DoesNotContain("your own", NoticeWords.Opening(some), StringComparison.Ordinal);
 
         // The company knows what its own computer is made of. Of the rest, only what is done in the account.

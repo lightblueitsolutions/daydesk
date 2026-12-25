@@ -178,6 +178,13 @@ export function monitoredChoices(ownership: string, use: string): Monitored[] {
   return use === "shared" ? ["all"] : ["all", "selected"];
 }
 
+/**
+ * What a set-up says of it, or null to leave it as it is. The page can be older than what someone else chose since, so only
+ * one that showed private accounts can open them.
+ */
+export const monitoredToSave = (chosen: string, was: string): Monitored | null =>
+  chosen === "selected" || (chosen === "all" && was === "selected") ? chosen : null;
+
 /** Every account that isn't selected is private: nothing of it is recorded, listed or named. */
 export const onlySelected = (device: Pick<Device, "ownership" | "onlySelected">) =>
   device.onlySelected ?? device.ownership === "employee";
@@ -211,7 +218,7 @@ export function setUpNotes(
       "Its hardware details are deleted, except the Windows version.",
     selected &&
       !wasSelected &&
-      "USB devices, printing, network, failed sign-ins and its position won't be recorded on this device any more, because they belong to the whole computer.",
+      "USB devices, printing, scans, network, failed sign-ins, its position and the sound of live view aren't recorded on this device, because they belong to the whole computer.",
     !selected &&
       wasSelected &&
       "Every account is monitored from then on, also those that were private until now. Each one sees the notice first.",

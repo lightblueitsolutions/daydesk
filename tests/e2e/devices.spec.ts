@@ -480,7 +480,7 @@ test("a company's laptop with private accounts: only the ticked account is monit
   await expect(setUp.getByLabel("Monitored accounts").locator("option")).toHaveText(["All accounts"]);
   await setUp.getByLabel("Used by").selectOption("One person");
   await setUp.getByLabel("Monitored accounts").selectOption("Selected accounts only");
-  await expect(setUp.getByText("USB devices, printing, network, failed sign-ins")).toBeVisible();
+  await expect(setUp.getByText("USB devices, printing, scans, network")).toBeVisible();
   await setUp.getByLabel("neha", { exact: true }).check();
   await setUp.getByRole("button", { name: "Save" }).click();
   await expect(page.locator(".toast.on")).toHaveText("Saved · capture on other accounts stopped at once");

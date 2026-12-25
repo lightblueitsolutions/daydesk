@@ -10,6 +10,7 @@ import {
   lastSeen,
   monitoredChoices,
   monitoredFact,
+  monitoredToSave,
   noticeInAccount,
   noticeOf,
   noSeatWords,
@@ -348,6 +349,14 @@ describe("whose device it is, who uses it, and which accounts are monitored", ()
     expect(monitoredChoices("company", "shared")).toEqual(["all"]);
   });
 
+  it("changes nothing about private accounts unless the page that was open knew of them", () => {
+    expect(monitoredToSave("selected", "all")).toBe("selected");
+    expect(monitoredToSave("all", "selected")).toBe("all");
+    // Someone else may have made accounts private since, or the page is from before there were any.
+    for (const was of ["all", ""]) expect(monitoredToSave("all", was)).toBeNull();
+    expect(monitoredToSave("", "")).toBeNull();
+  });
+
   it("says on the page which accounts are monitored", () => {
     const [one, two] = [account({ name: "HOME\\asha.work", work: true }), account({ name: "night", work: true })];
     expect(monitoredFact(page({ use: null, ownership: null }))).toEqual({ all: false, names: [] });
@@ -372,7 +381,7 @@ describe("whose device it is, who uses it, and which accounts are monitored", ()
       setUpNotes(was, { use: "personal", ownership: "company", monitored: "all", ...change });
     const deleted = "An account without a tick is deleted here, with its name. What was recorded in it before stays.";
     const whole =
-      "USB devices, printing, network, failed sign-ins and its position won't be recorded on this device any more, because they belong to the whole computer.";
+      "USB devices, printing, scans, network, failed sign-ins, its position and the sound of live view aren't recorded on this device, because they belong to the whole computer.";
 
     it("nothing when nothing changes", () => {
       expect(told({})).toEqual([]);

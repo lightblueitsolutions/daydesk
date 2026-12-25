@@ -45,9 +45,23 @@ language sql immutable set search_path = '' as $$
   select coalesce(app.version_parts(device.program_version) >= '{0,1,35}', false);
 $$;
 
+create function app.waits_for_update(device public.devices) returns boolean
+language sql immutable set search_path = '' as $$
+  select device.private_accounts and not app.tells_owner(device);
+$$;
+
+-- Each kind of set-up has a notice of its own, so one that was read before the last change of kind says nothing about this one.
+create function app.notices_since(device public.devices) returns timestamptz
+language sql stable set search_path = '' as $$
+  select coalesce(max(a.ends_at), '-infinity') from public.device_assignments a
+    where a.entity_id = device.entity_id and a.device_id = device.id and a.account_id is null and a.ends_at is not null
+      and (a.ownership, a.only_selected) is distinct from (device.ownership, device.only_selected);
+$$;
+
 drop function public.device_assign(uuid, text, text, uuid, uuid, text[]);
 
--- `monitored_accounts` is all or selected. A page from before today doesn't send it, and then nothing changes about it.
+-- `monitored_accounts` is all or selected. Whoever doesn't know what it is now doesn't send it, and then private accounts
+-- stay private.
 -- `known_accounts` are those that an Admin ticked, and `work_accounts` are names that were typed.
 create function public.device_assign(device_id uuid, device_use text, ownership text, person_id uuid, area_id uuid,
   work_accounts text[], monitored_accounts text default null, known_accounts uuid[] default null)
@@ -68,7 +82,7 @@ begin
   if ownership is null or ownership not in ('company', 'employee') then
     raise exception 'invalid' using detail = 'ownership';
   end if;
-  only_these := coalesce(monitored_accounts = 'selected', ownership = 'employee' or (device.private_accounts and device_use <> 'shared'));
+  only_these := coalesce(monitored_accounts = 'selected', ownership = 'employee' or device.only_selected);
   if monitored_accounts not in ('all', 'selected') or (ownership = 'employee' and not only_these)
     -- A shared device of the company's own is for work alone.
     or (ownership = 'company' and device_use = 'shared' and only_these)
@@ -122,6 +136,12 @@ begin
     -- That a notice was read stays on record, without the name of a private account.
     update public.notice_confirmations c set account_name = 'Private account' where c.device_id = device.id and c.account_id is null
       and not exists (select from unnest(names) n where app.is_account(c.account_name, n));
+    if was ->> 'monitored_accounts' is distinct from 'selected' then
+      -- What was going on by the earlier set-up ends: who watches it, and a rule that waits to hear where the device is.
+      perform app.end_live(s.id, 'person') from public.live_view_sessions s
+        where s.entity_id = device.entity_id and s.device_id = device.id and s.ended_at is null;
+      update public.rule_fires f set place_wanted = false where f.entity_id = device.entity_id and f.device_id = device.id and f.place_wanted;
+    end if;
     -- Nor does a failed sign-in keep one.
     update public.failed_signins f set account_name = null where f.entity_id = device.entity_id and f.device_id = device.id
       and not exists (select from unnest(names) n where app.is_account(f.account_name, n));
@@ -157,7 +177,7 @@ create or replace function app.may_record(device devices)
  STABLE
  SET search_path TO ''
 AS $function$
-  select device.seat_state = 'ok' and (app.tells_owner(device) or not device.private_accounts) and app.has_bought(device.entity_id, 'monitoring') and not exists (
+  select device.seat_state = 'ok' and not app.waits_for_update(device) and app.has_bought(device.entity_id, 'monitoring') and not exists (
     select from public.entities e where e.id = device.entity_id and e.locked_at <= now() - interval '15 days');
 $function$;
 
@@ -395,7 +415,8 @@ AS $function$
     -- Minutes arrive every 5 minutes, so what the last one says holds for 15. It says nothing about someone the reader
     -- doesn't see, or who had the device before.
     'doing', case when p.seat_state <> 'ok' then null
-      when p.only_selected and p.signed_in_account_id is null then 'not_in_account'
+      -- One that waits for its program names no account at all, so that says nothing.
+      when p.only_selected and p.signed_in_account_id is null and not app.waits_for_update(p) then 'not_in_account'
       when (select case when (m.person_id is null or m.person_id = any (people))
           and (p.person_id is null or m.person_id = p.person_id) then m.state end
         from public.activity_minutes m where m.entity_id = p.entity_id and m.device_id = p.id
@@ -772,7 +793,7 @@ AS $function$
     select a.person_id as id, count(distinct p.id) as devices,
       count(distinct p.id) filter (where p.last_seen_at > now() - interval '2 minutes') as online,
       count(distinct p.id) filter (where p.last_seen_at > now() - interval '2 minutes'
-        and (not p.only_selected or p.signed_in_account_id is not null)) as in_account
+        and (not p.only_selected or p.signed_in_account_id is not null or app.waits_for_update(p))) as in_account
     from public.device_assignments a join public.devices p on p.id = a.device_id
     where a.entity_id = customer and a.person_id = any (people) and a.ends_at is null group by a.person_id
   ),
@@ -841,6 +862,9 @@ begin
     -- An empty cell changes nothing: an employee's own device stays theirs, and private accounts stay private.
     owned_by := coalesce(nullif(owned_by, ''), device.ownership, 'company');
     accounts := array(select trim(n) from regexp_split_to_table(coalesce(c ->> 'work_accounts', ''), '[;,]') n where trim(n) <> '');
+    -- A shared device of the company has all of them monitored. A file says so neither by naming some, nor without a word of it.
+    perform app.need(owned_by = 'employee' or device_use <> 'shared' or cardinality(accounts) = 0, 'work_accounts');
+    perform app.need(owned_by = 'employee' or device_use <> 'shared' or not coalesce(device.only_selected, false), 'use');
     -- Who names accounts means only those. All of them again is said on the device's own page.
     only_these := owned_by = 'employee' or (device_use <> 'shared' and (cardinality(accounts) > 0 or device.only_selected));
     if cardinality(accounts) = 0 and only_these then
@@ -948,13 +972,15 @@ begin
     'stopsToday', (select count(*) from public.device_events e where e.entity_id = device.entity_id and e.device_id = device.id
       and e.kind = 'tamper' and e.happened_at >= today),
     'noticeAt', (select max(n.confirmed_at) from public.notice_confirmations n where n.entity_id = device.entity_id
-      and n.device_id = device.id and n.person_id = device.person_id and n.notice_version >= app.notice_of(device)),
+      and n.device_id = device.id and n.person_id = device.person_id and n.notice_version >= app.notice_of(device)
+      and n.confirmed_at >= app.notices_since(device)),
     'accounts', (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'name', a.name, 'work', a.is_work_account,
           'personId', u.id, 'person', trim(u.first_name || ' ' || coalesce(u.last_name, '')), 'mode', app.mode_of(u.id),
           'ownMode', u.mode_override is not null, 'monitored', u.is_monitored, 'inUse', a.id is not distinct from device.signed_in_account_id,
           -- Confirmed by whoever has the account now, or by its user before it was matched.
           'noticeAt', (select max(n.confirmed_at) from public.notice_confirmations n
             where n.entity_id = device.entity_id and n.account_id = a.id and n.notice_version >= app.notice_of(device)
+              and n.confirmed_at >= app.notices_since(device)
               and (n.person_id is null or a.person_id is null or n.person_id = a.person_id)))
         order by a.created_at, app.account_name(a.name), a.id), '[]')
       from public.device_accounts a left join public.users u on u.id = a.person_id
@@ -999,7 +1025,7 @@ begin
         when 'waiting' then p.seat_state = 'waiting'
         when 'unassigned' then p.seat_state = 'unassigned'
         when 'offline' then p.seat_state <> 'waiting' and (coalesce(p.last_seen_at < now() - interval '2 minutes', true)
-          or (p.seat_state = 'ok' and p.only_selected and p.signed_in_account_id is null))
+          or (p.seat_state = 'ok' and p.only_selected and p.signed_in_account_id is null and not app.waits_for_update(p)))
         else p.device_use = show end
     ),
     shown as (

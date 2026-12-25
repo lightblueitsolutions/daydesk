@@ -244,7 +244,11 @@ describe("a program that doesn't know of private accounts on a company's device"
     await withLaptop(async (query, a) => {
       for (const old of ["0.1.17", "0.1.34"]) {
         expect(await checkIn(query, "employee", work, old)).toMatchObject({ record: false });
-        expect(await page(query, a.people.admin, "DEV-001")).toMatchObject({ tellsOwner: false });
+        // The selected account is in use, so it doesn't say that a private one is.
+        expect(await page(query, a.people.admin, "DEV-001")).toMatchObject({ tellsOwner: false, doing: null });
+        expect(await query("select state from app.states_of($1, $2)", [a.id, [a.people.employee.id]])).not.toEqual([
+          { state: "not_in_account" },
+        ]);
       }
       expect(await checkIn(query, "employee", work)).toMatchObject({ record: true });
       expect(await page(query, a.people.admin, "DEV-001")).toMatchObject({ tellsOwner: true });
@@ -378,6 +382,46 @@ describe("which accounts are monitored", () => {
     });
   });
 
+  it("what was going on ends with the change: a live view, a place that a rule waits for, and the notice that was read", async () => {
+    await withCustomer(async (query, a) => {
+      const { owner, admin, employee } = a.people;
+      const device = a.devices.employee;
+      await sinceLong(query, device);
+      await checkIn(query, "employee", work);
+      await as(query, null, () =>
+        query("select public.device_upload_batch(device_key => $1, batch_id => $2, events => '[]', notices => $3)", [
+          keyOf(orgA, "employee"),
+          randomUUID(),
+          JSON.stringify([
+            { id: randomUUID(), account: printOf(work), version: 2, at: new Date(Date.now() - 60_000).toISOString() },
+          ]),
+        ]),
+      );
+      const read = async () => {
+        const { noticeAt, accounts } = await page(query, admin, "DEV-001");
+        return [noticeAt, (accounts as Row[]).find(({ name }) => name === work)!.noticeAt].map(Boolean);
+      };
+      expect(await read()).toEqual([true, true]);
+      await as(query, owner.signIn, () => query("select public.live_start($1)", [[device]]));
+      await query(
+        `insert into public.rule_fires (entity_id, rule_id, device_id, sent_id, person_id, location_id, area_id, fired_at, place_wanted)
+         select p.entity_id, r.id, p.id, gen_random_uuid(), p.person_id, p.location_id, p.area_id, now(), true
+         from public.devices p join public.rules r on r.entity_id = p.entity_id where p.id = $1`,
+        [device],
+      );
+      await assign(query, admin, device, { person: employee.id, typed: ["asha.work"] });
+      expect(
+        await query(
+          "select end_reason from public.live_view_sessions where device_id = $1 and end_reason is distinct from 'viewer'",
+          [device],
+        ),
+      ).toEqual([{ end_reason: "person" }]);
+      expect(await query("select from public.rule_fires where device_id = $1 and place_wanted", [device])).toEqual([]);
+      // The program shows the other notice now, and records nothing until someone reads that.
+      expect(await read()).toEqual([false, false]);
+    });
+  });
+
   it("what happened before the change is judged as it was then, and what comes after as it is now", async () => {
     await withCustomer(async (query, a) => {
       await checkIn(query, "employee", family);
@@ -440,7 +484,18 @@ describe("which accounts are monitored", () => {
       expect(await old("company")).toBeUndefined();
       expect(await deviceOf(query, a.devices.employee)).toMatchObject({ only_selected: true });
       expect(await accountsOf(query, a.devices.employee)).toMatchObject([{ name: work }]);
-      await assign(query, a.people.admin, a.devices.employee, { person: a.people.employee.id, monitored: "all" });
+      // Nor does it open them when the device becomes the company's, or a shared one.
+      expect(await old("employee")).toBe("invalid: work_accounts");
+      const set = { person: a.people.employee.id };
+      await assign(query, a.people.admin, a.devices.employee, { ...set, owner: "employee", typed: ["asha.work"] });
+      expect(
+        await assignRefusal(query, a.people.admin, a.devices.employee, {
+          ...{ use: "shared", area: a.areas.stores, monitored: null },
+        }),
+      ).toBe("invalid: monitored_accounts");
+      expect(await old("company")).toBeUndefined();
+      expect(await deviceOf(query, a.devices.employee)).toMatchObject({ ownership: "company", only_selected: true });
+      await assign(query, a.people.admin, a.devices.employee, { ...set, monitored: "all" });
       expect(await old("company")).toBeUndefined();
       expect(await deviceOf(query, a.devices.employee)).toMatchObject({ only_selected: false });
     });
@@ -512,6 +567,20 @@ describe("the import", () => {
       expect(await now()).toMatchObject({ only_selected: false });
       await apply({ work_accounts: "asha.work" });
       expect(await now()).toMatchObject({ ownership: "company", only_selected: true, accounts: [work] });
+      // As a shared device of the company it would have all of them monitored, so a file can't say that.
+      const shared = { row: 2, name: "DEV-001", use: "Shared", location: "Head Office", area: "Stores" };
+      for (const [cells, problem] of [
+        [{ work_accounts: "asha.work" }, "work_accounts"],
+        [{}, "use"],
+      ] as const) {
+        const preview = await asked(query, admin, "public.import_preview($1, 'devices', $2::jsonb)", [
+          randomUUID(),
+          JSON.stringify([{ ...shared, ...cells }]),
+        ]);
+        expect(JSON.stringify(preview)).toContain(problem);
+        expect(preview).toMatchObject({ good: 0 });
+      }
+      expect(await now()).toMatchObject({ only_selected: true, accounts: [work] });
     });
   });
 });
