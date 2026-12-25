@@ -17,14 +17,17 @@ $second = 'trialsecond'
 # A folder that both can write in.
 $both = "$env:PUBLIC\trial"
 $winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
-$signsInBefore = (Get-ItemProperty $winlogon).AutoAdminLogon
+$signsInBefore = Get-ItemProperty $winlogon
+# Windows for a desk lets one person at a time in, and Windows Server more.
+$isForOne = (Get-CimInstance Win32_OperatingSystem).ProductType -eq 1
 
 function Get-Fingerprint([string] $Sid) { -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($Sid)) | ForEach-Object { $_.ToString('x2') }) }
 function Get-SessionOf([string] $Person) {
     Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | Where-Object { (Invoke-CimMethod $_ -MethodName GetOwner).User -eq $Person } | Select-Object -First 1 -ExpandProperty SessionId
 }
 function Get-HelperOf([string] $Person) { Get-Helper | Where-Object { (Invoke-CimMethod $_ -MethodName GetOwner).User -eq $Person } }
-# Signs the second person in, with Windows' own Remote Desktop to this same machine. The password lives as long as the trial.
+# Signs the second person in. On Windows for a desk the first one leaves the screen, and the machine lets the second one in
+# by itself. On Windows Server it is Windows' own Remote Desktop to this same machine. The password lives as long as the trial.
 function New-Second {
     $word = [Guid]::NewGuid().ToString('N').Substring(0, 10) + 'aA1!'
     New-LocalUser $second -Password (ConvertTo-SecureString $word -AsPlainText -Force) | Out-Null
@@ -32,6 +35,18 @@ function New-Second {
     # No first-day questions, and no page of news.
     $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
     New-Item $policy -Force | Set-ItemProperty -Name DisablePrivacyExperience -Value 1
+    if ($isForOne) {
+        foreach ($entry in @{ DefaultUserName = $second; DefaultDomainName = $env:COMPUTERNAME; DefaultPassword = $word; AutoAdminLogon = '1'; ForceAutoLogon = '1' }.GetEnumerator()) {
+            Set-ItemProperty $winlogon $entry.Key $entry.Value
+        }
+        tsdiscon.exe console
+        $came = Wait-For { Get-SessionOf $second } 120
+        Set-ItemProperty $winlogon AutoAdminLogon '0'
+        Remove-ItemProperty $winlogon DefaultPassword, ForceAutoLogon
+        if ($null -eq $came) { throw 'The second person could not sign in.' }
+        Start-Sleep -Seconds 10
+        return
+    }
     Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 0
     Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' UserAuthentication 0
     Start-Service TermService
@@ -198,9 +213,14 @@ finally {
     try { if (Get-SessionOf $env:USERNAME) { Switch-To $env:USERNAME } } catch { $facts.notBack = "$_" }
     if ($session = Get-SessionOf $second) { logoff.exe $session }
     if ($far) { Stop-Process -Id $far.Id -ErrorAction SilentlyContinue }
-    if ($signsInBefore) { Set-ItemProperty $winlogon AutoAdminLogon $signsInBefore }
-    cmdkey /delete:TERMSRV/127.0.0.2 | Out-Null
-    Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 1
+    foreach ($entry in 'DefaultUserName', 'DefaultDomainName', 'DefaultPassword', 'AutoAdminLogon', 'ForceAutoLogon') {
+        if ($null -ne $signsInBefore.$entry) { Set-ItemProperty $winlogon $entry $signsInBefore.$entry }
+        else { Remove-ItemProperty $winlogon $entry -ErrorAction SilentlyContinue }
+    }
+    if (-not $isForOne) {
+        cmdkey /delete:TERMSRV/127.0.0.2 | Out-Null
+        Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 1
+    }
     Remove-LocalUser $second -ErrorAction SilentlyContinue
     Copy-Item "$both\*.png" $OutFolder -ErrorAction SilentlyContinue
     Remove-Item $both -Recurse -Force -ErrorAction SilentlyContinue
