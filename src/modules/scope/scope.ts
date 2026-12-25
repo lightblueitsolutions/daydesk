@@ -1,7 +1,7 @@
 import type { Words } from "@/modules/words/words";
 
 export type Side = "include" | "exclude";
-export type Kind = "all" | "location" | "area" | "same_area" | "team" | "person";
+export type Kind = "all" | "location" | "area" | "same_area" | "team" | "device" | "person";
 
 /** One thing that was picked. */
 export type ScopeItem = {
@@ -25,7 +25,11 @@ export type ScopePreview = {
 /** The words on the small label of something that was picked. */
 export function itemWords({ kind, label, places }: ScopeItem, { location, area, team }: Words) {
   if (kind === "all") return "Whole company";
-  const word = { location, area, same_area: area, team, person: { One: "", one: "person" } }[kind];
+  const word = {
+    ...{ location, area, same_area: area, team },
+    device: { One: "Device", one: "device" },
+    person: { One: "", one: "person" },
+  }[kind];
   if (label === null) return `One ${word.one} you can't see`;
   if (kind === "same_area") return `${label} in ${places?.join(", ")}`;
   return kind === "person" ? label : `${word.One}: ${label}`;

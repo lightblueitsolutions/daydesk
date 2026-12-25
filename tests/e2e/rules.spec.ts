@@ -69,6 +69,11 @@ test("a rule is made, reaches the device, fires with a picture and a clip, and t
   await expect(page).toHaveURL("/mon-rules");
   await expect(row(page, "Shopping in work time")).toContainText("Never");
   await expectEasyToUse(page, "Rules");
+  // The next new rule begins empty.
+  await page.getByRole("link", { name: "New rule" }).first().click();
+  await expect(box(page, "Rule name")).toHaveValue("");
+  await page.getByRole("link", { name: "Cancel" }).click();
+  await expect(page).toHaveURL("/mon-rules");
 
   const reply = await checkIn(device, before);
   const [told] = reply.settings!.otherAccounts.rules!;

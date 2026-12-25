@@ -70,6 +70,7 @@ export function detailsOf(id: string): PersonDetails {
     team_ids: ["sales"],
     profile_id: null,
     profiles: null,
+    more_profiles: null,
     mode: now.mode[one.name] ?? null,
     private_time_allowed: true,
     is_me: one.is_super_admin,

@@ -50,6 +50,26 @@ test("what is only added or only removed shows without an arrow", () => {
   expect(detailOf(entry({ after: { something_new: { a: 1 } } }), productWords)).toBe('Something new: {"a":1}');
 });
 
+test("a profile's entries and whom it is for are told in words", () => {
+  expect(
+    detailOf(
+      entry({
+        detail: "Billing",
+        before: { entries: { "youtube.com": null, Tally: "neutral" }, applies_to: null },
+        after: {
+          entries: { "youtube.com": "unproductive", Tally: "productive" },
+          applies_to: ["include team Sales", "include device DEV-004", "exclude person Asha Rao"],
+          counts_from: "2026-12-01",
+        },
+      }),
+      productWords,
+    ),
+  ).toBe(
+    "Billing · Entries: youtube.com not on the list, Tally neutral → youtube.com unproductive, Tally productive · " +
+      "Applies to: none → team Sales, DEV-004, except Asha Rao · Counts from: 2026-12-01",
+  );
+});
+
 test("what was written before PCs became devices is told in the words of now", () => {
   expect(
     detailOf(

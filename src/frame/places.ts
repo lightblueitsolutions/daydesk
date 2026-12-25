@@ -91,6 +91,7 @@ export function placeOf(path: string, words: Words): Place {
   const report = reportNamed(/^\/report[-/](.+)$/i.exec(path)?.[1] ?? "");
   if (report) return { trail: ["Reports"], title: aboutReports(words)[report][0], menu: "module", link: reportsPage };
   if (/^\/rule[-/]/i.test(path)) return below("/mon-rules", "Rule");
+  if (/^\/profile[-/]/i.test(path)) return below("/mon-profiles", "Profile");
   if (/^\/tpl[-/]/.test(path)) return below("/set-templates", "Template");
   const project = projectCode(/^\/project[-/](.+)$/i.exec(path)?.[1] ?? "");
   if (project) return { trail: [words.project.Many], title: project, menu: "work", link: "/work-projects" };

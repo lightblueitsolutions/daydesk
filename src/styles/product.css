@@ -652,3 +652,8 @@ button.stage {
 .topban .small {
   display: block;
 }
+
+/* A long name that someone gave, as the title of its page, never makes a phone's page wider. */
+.page-head .title {
+  overflow-wrap: anywhere;
+}

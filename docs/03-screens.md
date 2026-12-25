@@ -16,7 +16,7 @@ Changelog: v1.3 (23 Dec 2026): public edition. Wording about Background mode fol
 
 ## 1. How to use this document
 
-1. This document says what is on every screen a customer's people see: 81 screens, the windows on the employee's device, and the extra sign-in screens the standard needs.
+1. This document says what is on every screen a customer's people see: 82 screens, the windows on the employee's device, and the extra sign-in screens the standard needs.
 2. **Looks:** the frozen prototype wins. Copy it; don't redraw it (04-architecture.md section 23).
 3. **Behaviour:** this document wins over the PRD only where section 18 lists a change. Everything else follows 01-prd.md section 7.
 4. **Not in the list below:** the Product Admin Console. It is a separate, plain site with its own sign-in (standard §24, 04-architecture.md section 7). Stories A1, A7, A8 and B8 live there. It isn't linked from any customer screen.
@@ -272,6 +272,7 @@ Rules for every new text or screen:
 | S79 | Page not found | `notfound` | Before sign-in and system pages | Everyone | — |
 | S80 | By location | `mon-places` | Monitor: devices and logs | Everyone except Employee | D4 |
 | S81 | Support | `me-support` | Me (same pages from both modules) | Everyone | — |
+| S82 | One productivity profile | `profile-<ID>` | Settings: Monitoring | Everyone except Employee | D11 |
 
 "Everyone" always means "everyone the role table allows, and only for the people and devices in their scope". Story codes are from 01-prd.md section 6.
 
@@ -887,7 +888,7 @@ Every person, active or deactivated.
 - **Table "People":** Person, User ID, Username, Employee ID, Role, Home, Teams, Mode, Work login, Check.
 - **Pop-up "Add a user":** Full name (text); Username (product-wide) (text); Email (text); Mobile number (text); Employee ID (optional) (text); Designation (text); Role (one of: every role in Role Master); Reporting manager (pick from the list); Home area (pick from the list). Buttons: Save.
 - Add a user: the fields below, plus the two password switches in section 15.
-- Edit a user adds: preferred name (shown in the top bar as "name · employee ID"), teams, monitoring mode (From role, Interactive, Background), Monitored, Has a Work login, Task-vs-activity check, Private time allowed, Productivity profile (none, or one of the profiles of S59; only for who may change those), and the viewing scope picker (section 9.1).
+- Edit a user adds: preferred name (shown in the top bar as "name · employee ID"), teams, monitoring mode (From role, Interactive, Background), Monitored, Has a Work login, Task-vs-activity check, Private time allowed, Productivity profile (none of their own, or one of the profiles of S59, which then goes before every other; only for who may change those), and the viewing scope picker (section 9.1).
 - Deactivate explains what happens: seat frees, sign-in stops, data stays, one-person device becomes Unassigned, running timer stops. The only Super Admin can't be deactivated: "You can't deactivate the only Super Admin. Hand over first."
 - Errors sit under the field: "This username is already used in DayDesk.", "This email is already used. Use another email."
 - **Empty:** "No users yet." **Error:** "Couldn't load this page." with a "Try again" button.
@@ -943,24 +944,33 @@ Manager, members, locations and shifts of each team. Never used for mode or capt
 
 #### S59 · Productivity Profiles
 
-Company list, then one tab per team with its own list, then one tab per profile for chosen people. App in no group = neutral. Click the group to change it; reports recalculate at once.
+Every profile of the company: what is in it, whom it is for, and how many people and devices that is. The company list comes first and is for everyone. What no list names is neutral.
 
-For each app or website the first of these that names it decides: the person's own profile, their team's list, the company list. In two teams with different lists, the more allowing one wins.
+**Which profile decides**, app by app, is the closest one that says something: the person's own, then the device's, the team's, the area's, the location's, one for the whole company, and last the company list. Of two equally close ones a name goes before "everything else", and then the more allowing one wins. Inside one profile the exact name goes first, then a name that means the same app (WhatsApp and WhatsApp.Root), for a website the closest address and then the kind of website, then the longest part of a name, and last "everything else". On a shared device nobody is signed in, so its own profile, its area's or its location's decides, never a team's.
 
 - **Address:** `mon-profiles`. **Who:** Everyone except Employee. Admins and Super Admins change it. **Stories:** D11.
-- **Top right:** Import, New profile, New team list. The last one goes once every team has its list, and says what to do while there is no team.
-- **Tabs:** Company list, one tab per team with its own list, one tab per profile.
-- **Above the table:** Use a template, Add app or website.
-- **Table "Company list":** App or website, Kind, Group, and Remove for what was put on it. What was used but stands on no list comes last.
-- **Tab "a team list" or "a profile", table:** App or website, Kind, Group, Differs from company, and Remove for what this list says itself. What a profile doesn't name shows "Not set here" in Group, because each person's own team decides it.
-- **Tab "a profile", panel "People":** the names of those who have it. Buttons: Choose people, Rename, Remove profile.
-- **Pop-up "Add app or website":** App or website, one on each line (text); Group (one of: Productive, Neutral, Unproductive). Buttons: Add.
-- **Pop-up "Use a template":** Template (one of: Everyday office, Accounts and tax, Sales and customer service, Design and marketing, Pharmacy and clinic counter, Software and IT), with what is in it. It adds what isn't on the list and leaves what is. Buttons: Add to the list.
-- **Pop-up "New profile":** Name (text); Start from (empty, a template, or a copy of a list). Buttons: Create.
-- **Pop-up "Choose people":** search, and everyone who is monitored to tick. A person has one profile at most. It counts from today, and days that are over keep the lists they had. Buttons: Save.
-- **Pop-up "Remove profile":** its people follow their team lists and the company list again from today. Buttons: Remove.
-- **Pop-up "Import a productivity list":** Spreadsheet (.xlsx or .csv) (file): Columns: app or website, group (productive, neutral, unproductive). Buttons: Import.
-- **Empty:** "No profile yet." While a list says nothing itself, a line above it says what counts instead. **When that situation happens:** "Import failed on row 14: unknown group." **Error:** "Couldn't load this page." with a "Try again" button.
+- **Top right:** Download a sheet, Upload a sheet, New profile.
+- **Figures:** Profiles; Apps and websites marked; Used, but on no list; Shared devices without a profile.
+- **Table "Profiles":** Profile, Applies to, What is in it, Covers, Updated. A row opens the profile (S82).
+- **Panel "Which profile decides?":** Person or device, App or website, Show. The answer names the profile and the entry, and a table says for each list that counts there why it counts and what it says. Only for who may change profiles.
+- **Table "Used, but on no list":** App or website, Used for, By, Group, for the last 30 days. Above it: Mark them on (which list), Counts (from when), Search. Choosing a group saves at once. Only for who may change profiles.
+- **Pop-up "Download a sheet":** Start with (an empty sheet, or one of the templates). The Excel file explains its columns and lists the names that can stand under "Applies to".
+- **Pop-up "Upload a sheet":** Spreadsheet (.xlsx or .csv) (file); From when it counts. One sheet fills any number of profiles and makes those that are new. A row without a profile goes on the company list. It says what was saved, and for each row that couldn't be read why: "Row 4: the group is "Good". Write Productive, Neutral or Unproductive." It never takes anything off a list.
+- **Empty:** the company list alone, with "Nothing yet". **Error:** "Couldn't load this page." with a "Try again" button.
+
+#### S82 · One productivity profile
+
+Set up like a rule (S71): numbered blocks, and beside them one sentence that says what the profile does. Nothing changes before it is saved.
+
+- **Address:** `profile-<ID>`, `profile-new`, `profile-company` for the company list. **Who:** Everyone except Employee reads; Admins and Super Admins change. **Stories:** D11.
+- **Block 1 "Name and start":** Profile name (text); Start from (empty, or a template: Everyday office, Accounts and tax, Sales and customer service, Design and marketing, Pharmacy and clinic counter, Software and IT). The company list has no name.
+- **Block 2 "What is in it":** Add (App or website, Kind of website, Name contains), the names, one on each line, and Group (Productive, Neutral, Unproductive). Nobody has to have opened an app before: an entry counts from its first use. Buttons: Add a template, Copy from another list, Add from a sheet. The table below has App or website, Kind, Group and Remove, with a search and a filter by group. "Everything that is not on this list": ask the next list, or a group.
+- **Block 3 "Who it applies to":** the picker of section 9.1, with devices as well: whole company, locations, areas, the same area in several, teams, devices, people, and exceptions. The company list is for everyone and has no such block.
+- **Block 4 "From when it counts":** From today on (the usual choice); This month's reports too; Last month's too; All reports. Days before that keep what was decided about them, also when people or devices move later.
+- **Beside them "This profile says":** the sentence, how many are in each group, what isn't saved yet, who changed it last, and warnings: nothing is in it, it applies to nobody, or reports that people have seen can change. Buttons: Cancel, Remove, Save.
+- **Pop-up "Remove …?":** its people and devices follow the other lists again. From when it counts. Buttons: Remove.
+- **When that situation happens:** "An earlier change is still being worked into the reports. That takes a few minutes. Save again after that."
+- **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S60 · Task and project templates
 
@@ -1602,7 +1612,7 @@ None blocks the build.
 | Item | Result |
 |---|---|
 | Every role's journeys listed | MET (section 5) |
-| Every screen listed | MET (81 screens, 13 extra from the standard, device windows) |
+| Every screen listed | MET (82 screens, 13 extra from the standard, device windows) |
 | All 98 version 1 stories placed | MET (section 7; B5 and C13 in section 12; J9 in section 11; A1, A7, A8 and B8 in the console) |
 | Four states per screen | MET (sections 4 and 7) |
 | Design frozen | MET in the prototype, version `1797927072-f0de`, approved by the owner on 22 Dec 2026 |

@@ -13,7 +13,7 @@ describe("the build plan", () => {
   it("places all 98 stories once and every screen", () => {
     const result = checkPlan(docs);
     expect(result.stories).toHaveLength(98);
-    expect(result.screens).toHaveLength(81 + 13);
+    expect(result.screens).toHaveLength(82 + 13);
     expect(result.problems).toEqual([]);
   });
 

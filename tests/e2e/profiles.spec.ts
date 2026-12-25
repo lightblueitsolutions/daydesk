@@ -1,9 +1,12 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "./test";
 import { box, flip, newCustomer, openAsDemoPerson, signIn, sql } from "./people";
 
 const row = (page: Page, name: string) => page.getByRole("row", { name: new RegExp(`^${name}`) });
 const toast = (page: Page) => page.locator(".toast.on");
-const main = (page: Page) => page.locator("main");
+const main = (page: Page) => page.locator("main").filter({ visible: true });
+/** What the open profile says, beside its blocks. A page that was left stays behind it, unseen. */
+const summary = (page: Page) => page.locator("#rsum").filter({ visible: true });
 
 async function openAs(page: Page, username: string, address: string) {
   await page.context().clearCookies();
@@ -12,14 +15,27 @@ async function openAs(page: Page, username: string, address: string) {
   await page.goto(address);
 }
 
-/** Puts names on the open list, by hand. */
+/** Puts names into the open profile, by hand. Nothing is saved yet. */
 async function add(page: Page, names: string, group: string) {
-  const popup = page.getByRole("dialog");
-  await page.getByRole("button", { name: "Add app or website" }).click();
-  await box(popup, "App or website, one on each line").fill(names);
-  await box(popup, "Group").selectOption(group);
-  await popup.getByRole("button", { name: "Add" }).click();
+  await box(page, "App or website, one on each line").fill(names);
+  await box(page, "Group").selectOption(group);
+  await page.getByRole("button", { name: "Add", exact: true }).first().click();
 }
+
+/** Picks one thing that the open profile is for. */
+async function pick(page: Page, tab: string, name: RegExp) {
+  const scope = page.locator("main .scope").filter({ visible: true });
+  await scope.getByRole("button", { name: "Add" }).first().click();
+  await scope.getByRole("button", { name: tab, exact: true }).click();
+  await scope.getByRole("checkbox", { name }).check();
+  await scope.getByRole("button", { name: "Add to Include" }).click();
+}
+
+const save = async (page: Page, words = "Saved · counts from today on") => {
+  await page.getByRole("button", { name: /^(Save|Create profile)$/ }).click();
+  await expect(toast(page)).toHaveText(words);
+  await expect(page).toHaveURL("/mon-profiles");
+};
 
 /** A customer whose one employee, in the team Creative, spent an hour of yesterday on YouTube. */
 async function withAnHourOnYouTube() {
@@ -61,110 +77,230 @@ async function withAnHourOnYouTube() {
   return { customer, admin, person, team: team! };
 }
 
-test("a group that is changed shows in the reports at once, and a team's own list wins", async ({ page }) => {
+const shareOf = async (person: string) => {
+  const [day] = await sql(
+    "select productive_min as p, unproductive_min as u from public.daily_summaries where person_id = $1",
+    [person],
+  );
+  return day;
+};
+
+test("a change counts from today on, or in earlier reports too when that is chosen, and the closest profile wins", async ({
+  page,
+}) => {
   const { admin, person } = await withAnHourOnYouTube();
   await openAs(page, admin.username, "/mon-profiles");
-  const share = async () => {
-    const [day] = await sql(
-      "select productive_min as p, unproductive_min as u from public.daily_summaries where person_id = $1",
-      [person.id],
-    );
-    return day;
-  };
-  // The company's own list differs from nothing.
-  await expect(row(page, "youtube.com").getByRole("cell").nth(3)).toHaveText("");
-  await expect(page.getByRole("columnheader", { name: "Differs from company" })).toHaveCount(0);
+  await expect(row(page, "Company list")).toContainText("Nothing yet");
+
+  // Nobody has to have opened it, and yesterday stays as it was.
+  await page.getByRole("link", { name: /Company list/ }).click();
+  await add(page, "https://www.youtube.com/feed\n\nMarg ERP", "Unproductive");
+  await expect(row(page, "youtube.com")).toContainText("Website");
+  await expect(row(page, "youtube.com")).toContainText("not saved yet");
+  await expect(summary(page)).toContainText("For everyone and every device");
+  await save(page);
+  await expect(row(page, "Company list")).toContainText("2 unproductive");
+  expect(await shareOf(person.id)).toEqual({ p: 0, u: 0 });
+
+  // A profile of the team, in all reports.
+  await page.getByRole("link", { name: "New profile" }).click();
+  await box(page, "Profile name").fill("Film team");
+  await page.getByRole("button", { name: /^Design and marketing/ }).click();
   await expect(box(page, "Group for youtube.com")).toHaveValue("neutral");
-  await box(page, "Group for youtube.com").selectOption("Unproductive");
-  await expect(toast(page)).toHaveText("youtube.com → Unproductive · shown data recalculated");
-  expect(await share()).toEqual({ p: 0, u: 60 });
-
-  await page.getByRole("button", { name: "New team list" }).click();
-  await box(page.getByRole("dialog"), "Team").selectOption("Creative");
-  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
-  await expect(page.getByRole("tab", { name: "Creative team list" })).toHaveAttribute("aria-selected", "true");
-  await expect(box(page, "Group for youtube.com")).toHaveValue("unproductive");
-  await expect(main(page)).toContainText("by Divya Test");
   await box(page, "Group for youtube.com").selectOption("Productive");
-  await expect(row(page, "youtube.com")).toContainText("Team list");
-  expect(await share()).toEqual({ p: 60, u: 0 });
+  await pick(page, "Teams", /Creative/);
+  await expect(page.locator(".sc-res").filter({ visible: true })).toContainText("Applies to 1 person");
+  await page.getByRole("button", { name: "All reports" }).click();
+  await expect(summary(page)).toContainText("Reports that people have already seen can change.");
+  await save(page, "Saved · reports are up to date");
+  expect(await shareOf(person.id)).toEqual({ p: 60, u: 0 });
+  await expect(row(page, "Film team")).toContainText("Team: Creative");
+  await expect(row(page, "Film team")).toContainText("1 person");
+  // The next new profile begins empty, and what someone cancels is gone.
+  await page.getByRole("link", { name: "New profile" }).click();
+  await expect(box(page, "Profile name")).toHaveValue("");
+  await box(page, "Profile name").fill("Never mind");
+  await expect(summary(page)).toContainText("For nobody yet: nothing yet");
+  await page.getByRole("link", { name: "Cancel" }).click();
+  await page.getByRole("link", { name: "New profile" }).click();
+  await expect(box(page, "Profile name")).toHaveValue("");
+  await page.getByRole("link", { name: "Cancel" }).click();
 
-  await page.getByRole("tab", { name: "Company list" }).click();
-  await expect(box(page, "Group for youtube.com")).toHaveValue("unproductive");
-  // Every team has a list now.
-  await expect(page.getByRole("button", { name: "New team list" })).toHaveCount(0);
+  // The page says who decides, and why.
+  await box(page, "Person or device").fill("Karthik");
+  await box(page, "App or website").fill("https://youtube.com/watch");
+  await page.getByRole("button", { name: "Show" }).click();
+  await expect(main(page).getByRole("status")).toContainText('Film team decides, because of "youtube.com".');
+  await expect(row(page, "Company list Decides|Company list the company")).toHaveCount(1);
+
+  // Without the profile the company's list counts again, and only from today unless one says otherwise.
+  await page.getByRole("link", { name: /Film team/ }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(toast(page)).toHaveText("Profile removed");
+  await expect(page).toHaveURL("/mon-profiles");
+  await expect(row(page, "Film team")).toHaveCount(0); // Also not in the answer from before.
+  expect(await shareOf(person.id)).toEqual({ p: 60, u: 0 });
 });
 
-test("an import names a row that failed, and takes the rest", async ({ page }) => {
-  const { admin } = await withAnHourOnYouTube();
-  await openAs(page, admin.username, "/mon-profiles");
-  await page.getByRole("button", { name: "Import" }).click();
-  const popup = page.getByRole("dialog", { name: "Import a productivity list" });
-  const file = popup.getByLabel("Spreadsheet (.xlsx or .csv)");
-  await popup.getByRole("button", { name: "Import" }).click();
-  await expect(popup).toContainText("Choose a spreadsheet.");
-
-  await file.setInputFiles("tests/files/productivity-list.xlsx");
-  await popup.getByRole("button", { name: "Import" }).click();
-  await expect(popup.getByRole("alert")).toContainText(
-    "Import failed on row 5: unknown group. Everything else is imported: 2 rows · shown data recalculated.",
+test("a shared device has a profile, and what was used but is on no list is marked with one click", async ({
+  page,
+}) => {
+  const { admin, customer } = await withAnHourOnYouTube();
+  await sql(
+    `insert into public.subscriptions (entity_id, plan, device_seats, work_seats, price, device_price, work_price, currency,
+       term_start, term_end) values ($1, 'both', 2, 5, 'custom', 450, 90, 'INR', '2026-12-01', '2027-11-30')`,
+    [customer.id],
   );
-  await popup.getByRole("button", { name: "Close" }).last().click();
-  await expect(box(page, "Group for Tally Prime")).toHaveValue("productive");
-  await expect(box(page, "Group for youtube.com")).toHaveValue("unproductive");
+  await sql(
+    "update public.devices set device_use = 'shared', ownership = 'company', seat_state = 'ok' where entity_id = $1",
+    [customer.id],
+  );
+  await openAs(page, admin.username, "/mon-profiles");
+  await expect(page.locator(".kpi").filter({ hasText: "Shared devices without a profile" })).toContainText("1");
+  await expect(row(page, "youtube.com")).toContainText("1h 00m");
+  await box(page, "Group for youtube.com").selectOption("Neutral");
+  await expect(toast(page)).toHaveText("youtube.com → Neutral");
+  await expect(main(page)).toContainText("Everything that was used in the last 30 days is on a list");
 
-  await page.getByRole("button", { name: "Import" }).click();
+  await page.getByRole("link", { name: "New profile" }).click();
+  await page.getByRole("button", { name: "Create profile" }).click();
+  const popup = page.getByRole("dialog");
+  await expect(popup).toContainText("Give the profile a name (block 1).");
+  await popup.getByRole("button", { name: "OK" }).click();
+  await box(page, "Profile name").fill("Billing counter");
+  await add(page, "youtube.com", "Unproductive");
+  await add(page, "Marg ERP", "Productive");
+  await page.getByRole("button", { name: "Remove Marg ERP" }).click();
+  await expect(row(page, "Marg ERP")).toHaveCount(0);
+  await box(page, "Everything that is not on this list").selectOption("Unproductive");
+  await pick(page, "Devices", /DEV-001/);
+  await expect(page.locator(".sc-res").filter({ visible: true })).toContainText("and 1 device");
+  await expect(summary(page)).toContainText("Device: DEV-001");
+  await save(page);
+  await expect(row(page, "Billing counter")).toContainText("1 unproductive, everything else unproductive");
+  await expect(page.locator(".kpi").filter({ hasText: "Shared devices without a profile" })).toContainText("0");
+  const says = async (app: string) => {
+    await box(page, "Person or device").fill("DEV-001");
+    await box(page, "App or website").fill(app);
+    await page.getByRole("button", { name: "Show" }).click();
+    return main(page).getByRole("status").filter({ hasText: "decides" });
+  };
+  await expect(await says("Solitaire")).toContainText('Billing counter decides, because of "everything else".');
+});
+
+test("one sheet fills several profiles, and names the rows that can't be read", async ({ page }) => {
+  const { admin, customer } = await withAnHourOnYouTube();
+  // This company has a word of its own for a team.
+  await sql("insert into public.terminology (entity_id, word, singular, plural) values ($1, 'team', 'Crew', 'Crews')", [
+    customer.id,
+  ]);
+  await openAs(page, admin.username, "/mon-profiles");
+  const popup = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Download a sheet" }).click();
+  await box(popup, "Start with").selectOption("Pharmacy and clinic counter");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    popup.getByRole("link", { name: "Download" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.xlsx$/);
+  await expect(popup).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Upload a sheet" }).click();
+  const file = popup.getByLabel("Spreadsheet (.xlsx or .csv)");
+  await popup.getByRole("button", { name: "Upload" }).click();
+  await expect(popup).toContainText("Choose a spreadsheet.");
+  // The sheet goes straight back in as it is.
+  await file.setInputFiles({
+    name: "Sheet.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: await readFile(await download.path()),
+  });
+  await popup.getByRole("button", { name: "Upload" }).click();
+  await expect(popup.getByRole("status")).toContainText("apps and websites");
+  await popup.getByRole("button", { name: "Close" }).last().click();
+
+  await page.getByRole("button", { name: "Upload a sheet" }).click();
   await file.setInputFiles({
     name: "list.csv",
     mimeType: "text/csv",
-    buffer: Buffer.from("App or website,Group\nwww.youtube.com,Neutral\n"),
+    buffer: Buffer.from(
+      [
+        "Profile,Applies to,Kind,App or website,Group",
+        "Billing,Crew: Creative,,Marg ERP,Productive",
+        "Billing,,Name contains,game,Unproductive",
+        "Billing,,,youtube.com,Bad",
+        "Billing,crew: Nobody,,facebook.com,Neutral",
+        "Company list,,,tally.example,Productive",
+        ",,,notes.example,Neutral",
+        "Nobody's,,,Paint,Neutral",
+      ].join("\n"),
+    ),
   });
-  await popup.getByRole("button", { name: "Import" }).click();
-  await expect(toast(page)).toHaveText("Imported 1 row · shown data recalculated");
-  await expect(box(page, "Group for youtube.com")).toHaveValue("neutral");
-});
+  await popup.getByRole("button", { name: "Upload" }).click();
+  await expect(popup.getByRole("status")).toContainText("Billing (new): 3 apps and websites");
+  await expect(popup.getByRole("status")).toContainText("Company list: 1 app or website");
+  await expect(popup.getByRole("status")).toContainText("Nobody's (new): 1 app or website. It applies to nobody yet");
+  const notSaved = popup.getByRole("alert").filter({ hasText: "Not saved from these rows" });
+  await expect(notSaved).toContainText('Row 4: the group is "Bad". Write Productive, Neutral or');
+  await expect(notSaved).toContainText('Row 7: no profile is filled in for "notes.example".');
+  // In the company's own word for a team. What is in the row is saved all the same.
+  const whom = popup.getByRole("alert").filter({ hasText: "What is in it was saved" });
+  await expect(whom).toContainText('Row 5: nothing here is called "Crew: Nobody".');
+  await popup.getByRole("button", { name: "Close" }).last().click();
+  await expect(row(page, "Billing")).toContainText("Crew: Creative");
 
-test("a list is filled by hand and from a template, and a name comes off again", async ({ page }) => {
-  const customer = await newCustomer();
-  const admin = await customer.add("admin", { firstName: "Divya" });
-  await openAs(page, admin.username, "/mon-profiles");
-  await expect(main(page)).toContainText("Nothing is marked yet, so every app and website counts as neutral.");
-  const popup = page.getByRole("dialog");
-  await add(page, " ", "Neutral");
-  await expect(popup).toContainText("Enter an app or a website.");
-  await popup.getByRole("button", { name: "Cancel" }).click();
-  await popup.getByRole("button", { name: "Leave without saving" }).click();
-
-  await add(page, "Marg ERP", "Productive");
-  await expect(toast(page)).toHaveText("Marg ERP → Productive · shown data recalculated");
-  await expect(row(page, "Marg ERP")).toContainText("App");
-  await expect(main(page)).not.toContainText("Nothing is marked yet");
-  await add(page, "https://www.youtube.com/feed\n\nfacebook.com", "Neutral");
-  await expect(toast(page)).toHaveText("2 apps and websites → Neutral · shown data recalculated");
-  await expect(row(page, "youtube.com")).toContainText("Website");
-
-  // The template leaves what was chosen by hand.
-  await page.getByRole("button", { name: "Use a template" }).click();
+  // A list of a profile takes a sheet, a template and another list too. What is there stays.
+  await page.getByRole("link", { name: /Billing/ }).click();
+  await page.getByRole("button", { name: "Add from a sheet" }).click();
+  await file.setInputFiles("tests/files/productivity-list.xlsx");
+  await popup.getByRole("button", { name: "Add" }).click();
+  await expect(popup.getByRole("alert")).toContainText('Not read: row 5: has the group "great"');
+  await popup.getByRole("button", { name: "Close" }).last().click();
+  await expect(main(page)).toContainText("Tally Prime");
+  await page.getByRole("button", { name: "Add a template" }).click();
   await box(popup, "Template").selectOption("Pharmacy and clinic counter");
   await expect(popup.getByRole("group", { name: "What is in it" })).toContainText("1mg.com");
-  await popup.getByRole("button", { name: "Add to the list" }).click();
-  await expect(toast(page)).toContainText("3 stayed as they were · shown data recalculated");
-  await expect(box(page, "Group for Microsoft Excel")).toHaveValue("productive");
+  await popup.getByRole("button", { name: "Add" }).click();
+  await expect(toast(page)).toContainText("not saved yet");
+  await page.getByRole("button", { name: "Copy from another list" }).click();
+  await popup.getByRole("button", { name: "Add" }).click();
+  await expect(popup).toHaveCount(0);
+  await box(page, "Search in this list").fill("marg");
   await expect(box(page, "Group for Marg ERP")).toHaveValue("productive");
-
-  await page.getByRole("button", { name: "Remove Marg ERP" }).click();
-  await expect(toast(page)).toHaveText("Marg ERP removed · now neutral · shown data recalculated");
-  await expect(row(page, "Marg ERP")).toHaveCount(0);
-
-  // Without a team there is no list to make for one, and the page says what to do.
-  await page.getByRole("button", { name: "New team list" }).click();
-  await expect(popup).toContainText("There are no teams yet.");
-  await expect(popup.getByRole("link", { name: "Open teams" })).toHaveAttribute("href", "/set-teams");
+  await save(page);
 });
 
-test("a profile is made for chosen people, and User Master gives it too", async ({ page }) => {
-  const { admin, person, team } = await withAnHourOnYouTube();
-  await openAs(page, admin.username, "/mon-profiles");
+test("two Admins at the same time: each saves only what they changed, and an editor opens with what is saved by then", async ({
+  page,
+}) => {
+  const { admin, customer } = await withAnHourOnYouTube();
+  await openAs(page, admin.username, "/profile-new");
+  await box(page, "Profile name").fill("Front desk");
+  await add(page, "Paint", "Neutral");
+  await save(page);
+  /** What someone else does meanwhile. */
+  const renamed = (name: string) =>
+    sql("update public.productivity_profiles set name = $2 where entity_id = $1", [customer.id, name]);
+  await page.getByRole("link", { name: /Front desk/ }).click();
+  await expect(box(page, "Profile name")).toHaveValue("Front desk");
+  await add(page, "Notepad", "Neutral");
+  await renamed("Reception");
+  await save(page);
+  await expect(row(page, "Reception")).toContainText("2 neutral");
+  // Opened once more after another change, it shows that change, and not the draft that was left.
+  await page.getByRole("link", { name: /Reception/ }).click();
+  await box(page, "Profile name").fill("Never mind");
+  await page.getByRole("link", { name: "Cancel" }).click();
+  await renamed("Welcome desk");
+  // By either name: the list may have heard of it already.
+  await page.getByRole("link", { name: /Reception|Welcome desk/ }).click();
+  await expect(box(page, "Profile name")).toHaveValue("Welcome desk");
+});
+
+test("User Master gives a person a profile of their own, and an old address still opens a list", async ({ page }) => {
+  const { admin, person, team, customer } = await withAnHourOnYouTube();
+  await openAs(page, admin.username, "/profile-new");
   const popup = page.getByRole("dialog");
   const counts = async () => {
     const [says] = await sql(
@@ -173,97 +309,56 @@ test("a profile is made for chosen people, and User Master gives it too", async 
     );
     return says!.is;
   };
-  await page.getByRole("button", { name: "New profile" }).click();
-  await popup.getByRole("button", { name: "Create" }).click();
-  await expect(popup).toContainText("Enter a name of 2 to 60 letters.");
-  await box(popup, "Name").fill("Video editors");
-  await box(popup, "Start from").selectOption("Template: Design and marketing");
-  await popup.getByRole("button", { name: "Create" }).click();
-  await expect(page.getByRole("tab", { name: "Video editors profile" })).toHaveAttribute("aria-selected", "true");
-  await expect(main(page)).toContainText("Nobody has this profile yet.");
+  await box(page, "Profile name").fill("Video editors");
   await add(page, "Avid Editor", "Productive");
-  await expect(row(page, "Avid Editor")).toContainText("Profile");
+  await pick(page, "People", /^Divya/);
+  await save(page);
   expect(await counts()).toBe("neutral");
-
-  // What the profile doesn't name depends on each person's team, so the page doesn't say a group for it.
-  await add(page, "Avid Player", "Neutral");
-  await page.getByRole("button", { name: "Remove Avid Player" }).click();
-  await expect(toast(page)).toHaveText("Avid Player removed · shown data recalculated");
-  await page.getByRole("tab", { name: "Company list" }).click();
-  await add(page, "Zebra Sheets", "Unproductive");
-  await expect(row(page, "Zebra Sheets")).toBeVisible();
-  await page.getByRole("tab", { name: "Video editors profile" }).click();
-  await expect(box(page, "Group for Zebra Sheets").locator("option:checked")).toHaveText("Not set here");
-  await box(page, "Group for Zebra Sheets").selectOption("Unproductive");
-  await expect(toast(page)).toHaveText("Zebra Sheets → Unproductive · shown data recalculated");
-  await expect(page.getByRole("button", { name: "Remove Zebra Sheets" })).toBeVisible();
-
-  // Whoever moves on while the people are on their way finds no pop-up on another list, or later.
-  let arrive = () => {};
-  const onTheWay = new Promise<void>((done) => (arrive = done));
-  await page.route("**/mon-profiles*", async (route) => {
-    if (route.request().method() === "POST") await onTheWay;
-    await route.continue();
-  });
-  await page.getByRole("button", { name: "Choose people" }).click();
-  await page.getByRole("tab", { name: "Company list" }).click();
-  arrive();
-  await expect(main(page)).toContainText("Company list · Whole company");
-  await page.unroute("**/mon-profiles*");
-  await page.getByRole("tab", { name: "Video editors profile" }).click();
-  await expect(main(page)).toContainText("Nobody has this profile yet.");
-  await expect(popup).toHaveCount(0);
-
-  await page.getByRole("button", { name: "Choose people" }).click();
-  await popup.getByRole("checkbox", { name: /^Divya/ }).check();
-  await box(popup, "Search name or User ID").fill("karth");
-  await popup.getByRole("checkbox", { name: /^Karthik/ }).check();
-  await expect(popup).toContainText("2 picked");
-  await popup.getByRole("button", { name: "Save" }).click();
-  await expect(toast(page)).toHaveText("Saved · counts from today");
-  await expect(main(page)).toContainText("Divya Test, Karthik Test");
-  expect(await counts()).toBe("productive");
 
   await page.goto("/set-users");
-  const edit = async () => {
+  const give = async (option: string) => {
     await page.getByRole("row").filter({ hasText: "Karthik Test" }).getByRole("button", { name: "Edit" }).click();
-    return box(popup, "Productivity profile");
+    await box(popup, "Productivity profile").selectOption({ label: option });
+    await popup.getByRole("button", { name: "Save" }).click();
+    await expect(toast(page)).toHaveText("Saved");
+    await expect(popup).toHaveCount(0);
   };
-  await expect(await edit()).toContainText("Video editors");
-  await expect(box(popup, "Productivity profile").locator("option:checked")).toHaveText("Video editors");
-  await box(popup, "Productivity profile").selectOption({ label: "None (team and company lists)" });
-  await popup.getByRole("button", { name: "Save" }).click();
-  await expect(toast(page)).toHaveText("Saved");
+  await give("Video editors");
+  expect(await counts()).toBe("productive");
+  await page.goto("/mon-profiles");
+  await expect(row(page, "Video editors")).toContainText("Divya Test, Karthik Test");
+  await page.goto("/set-users");
+  await give("None of their own");
   expect(await counts()).toBe("neutral");
 
-  await page.goto("/mon-profiles");
-  await page.getByRole("tab", { name: "Video editors profile" }).click();
-  await expect(main(page)).toContainText("People · 1");
-  await page.getByRole("button", { name: "Rename" }).click();
-  await box(popup, "Name").fill("Film team");
-  await popup.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("tab", { name: "Film team profile" })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("button", { name: "Remove profile" }).click();
-  await expect(popup).toContainText("1 person follows their team lists and the company list again from today.");
-  await popup.getByRole("button", { name: "Remove", exact: true }).click();
-  await expect(page.getByRole("tab", { name: "Company list" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("tab")).toHaveCount(1);
-
-  // An address that someone kept from before still opens the team's list.
-  await sql(
-    "insert into public.productivity_groups (entity_id, team_id, verdict) select entity_id, id, 'neutral' from public.teams where id = $1",
-    [team.id],
-  );
+  // A team's list from before 25 December 2026 is a profile with the ID of the team.
+  await sql("insert into public.productivity_profiles (id, entity_id, name) values ($1, $2, 'Creative')", [
+    team.id,
+    customer.id,
+  ]);
   await page.goto(`/mon-profiles?team=${team.id}`);
-  await expect(page.getByRole("tab", { name: "Creative team list" })).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(`/profile-${team.id}`);
+  await expect(page.getByRole("heading", { name: "Creative", level: 1 })).toBeVisible();
 });
 
-test("a Manager reads the lists and changes nothing, and an Employee has no such page", async ({ page }) => {
+test("a Manager reads the profiles and changes nothing, and an Employee has no such page", async ({ page }) => {
   await openAsDemoPerson(page, "rahul.v", "/mon-profiles");
-  await expect(row(page, "youtube.com")).toContainText("Unproductive");
-  await expect(page.getByRole("tab")).toHaveText(["Company list", "Creative team list"]);
+  await expect(row(page, "Company list")).toContainText("productive");
+  await expect(row(page, "Creative")).toContainText("Team: Creative");
   await expect(main(page).getByRole("button")).toHaveCount(0);
   await expect(main(page).getByRole("combobox")).toHaveCount(0);
+  await page.getByRole("link", { name: /Creative/ }).click();
+  await expect(row(page, "youtube.com")).toContainText("Productive");
+  await expect(page.getByRole("button", { name: /Save|Remove/ })).toHaveCount(0);
+  // Reading a long list needs the search and the pages, also for someone who can't change it.
+  await box(page, "Search in this list").fill("youtu");
+  await expect(row(page, "youtube.com")).toBeVisible();
+  await expect(main(page).getByRole("table").getByRole("row")).toHaveCount(2);
+  await main(page).getByRole("button", { name: /^All / }).click();
+  await expect(box(page, "Everything that is not on this list")).toBeDisabled();
+  await expect(box(page, "Profile name")).toBeDisabled();
+  await page.goto("/profile-new");
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await page.goto("/set-company");
   await expect(page).toHaveURL(/\/set-home$/);
 });

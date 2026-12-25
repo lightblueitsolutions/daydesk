@@ -260,9 +260,16 @@ describe("one person's day", () => {
         ],
       });
       expect((await dayOf(query, a.people.admin, a.people.employee))!.apps).toEqual([
-        { name: "Microsoft Excel", site: false, verdict: "neutral", detail: "Stock.xlsx", seconds: 1020 },
-        { name: "docs.example", site: true, verdict: "neutral", detail: "https://docs.example/a", seconds: 540 },
-        { name: "Notepad", site: false, verdict: "neutral", detail: null, seconds: 20 },
+        { name: "Microsoft Excel", site: false, verdict: "neutral", detail: "Stock.xlsx", seconds: 1020, by: null },
+        {
+          name: "docs.example",
+          site: true,
+          verdict: "neutral",
+          detail: "https://docs.example/a",
+          seconds: 540,
+          by: null,
+        },
+        { name: "Notepad", site: false, verdict: "neutral", detail: null, seconds: 20, by: null },
       ]);
     });
   });

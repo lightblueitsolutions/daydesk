@@ -6,6 +6,7 @@ import { RuleEditor } from "@/modules/rules/editor";
 import { rulesPage } from "@/modules/rules/rules";
 import { openSettings } from "@/modules/settings/server";
 import { getTeams } from "@/modules/teams/data";
+import { Fresh } from "@/ui/fresh";
 import { NotFound } from "@/ui/not-found";
 
 export const metadata: Metadata = { title: "Rule" };
@@ -21,5 +22,9 @@ export default async function RulePage({ params }: PageProps<"/rule/[id]">) {
   // Only someone who may change it needs something to pick from.
   const [places, teams, users] = mayChange ? await Promise.all([getPlaces(), getTeams(), getUsers()]) : [[], [], []];
   const people = users.filter(({ status }) => status !== "deactivated");
-  return <RuleEditor key={page.rule?.id} page={page} choices={{ places, teams, people }} />;
+  return (
+    <Fresh>
+      <RuleEditor key={page.rule?.id} page={page} choices={{ places, teams, people }} />
+    </Fresh>
+  );
 }

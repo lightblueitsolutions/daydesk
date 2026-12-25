@@ -1,172 +1,163 @@
 "use server";
 
-import { redirect } from "next/navigation";
-import { asPerson, DatabaseRefusal, run, sessionEnded } from "@/lib/database/clients";
-import { count } from "@/lib/formats";
+import { asPerson, run } from "@/lib/database/clients";
 import { change } from "@/modules/settings/server";
-import { failed, wayBack } from "@/modules/sign-in/server";
+import { itemsToSend, type ScopeItem, type ScopePreview } from "@/modules/scope/scope";
 import type { SaveResult } from "@/ui/form";
 import {
-  mostRows,
-  problemWords,
+  appsAndSites,
+  listName,
+  profilesPage,
   recalculated,
+  sinces,
   verdictWords,
-  type Candidate,
+  type Decided,
   type Entry,
-  type Imported,
+  type EntryChange,
+  type Problem,
+  type ProfilePage,
   type SheetRow,
-  type Verdict,
+  type Since,
+  type Uploaded,
 } from "./list";
-import { templateRows, templates } from "./templates";
 
-// `list` is a team's or a profile's, and null for the company's own.
-const page = "/mon-profiles";
+const waiting = {
+  still_counting: {
+    problem:
+      "An earlier change is still being worked into the reports. That takes a few minutes. Save again after that.",
+  },
+  too_many_tries: { problem: "Too many changes at once. Try again in a few minutes." },
+};
 const refusals = {
-  limit_reached: { problem: "This list is full. 10,000 apps and websites is the most." },
-  too_many_tries: { problem: "Too many changes at once. Try again in a minute." },
+  ...waiting,
+  limit_reached: {
+    problem:
+      "That is more than fits: 200 profiles, 10,000 apps and websites on each, and 500 picks under who it applies to.",
+  },
+  "invalid: name": { problem: "Give the profile a name of 2 to 60 letters." },
+  "duplicate: name": { problem: "There is a profile with this name already." },
+  "invalid: scope": { problem: "Something that was picked is gone. Look at who it applies to." },
+  "invalid: changes": { problem: "5,000 changes is the most at a time." },
 };
-const tooLong = "Use at most 120 letters for a name.";
-const nameRefusals = {
-  ...refusals,
-  limit_reached: { problem: "There are 100 profiles already, which is the most. Remove one first." },
-  "invalid: name": { fields: { name: "Enter a name of 2 to 60 letters." } },
-  "duplicate: name": { fields: { name: "There is a profile with this name already." } },
-};
-const appsAndSites = (amount: number) => count(amount, "app or website", "apps and websites");
 
-/** Changes the group of one app or website, and every day that people see with it. */
-export async function saveGroup(
-  list: string | null,
-  { kind, name, verdict }: Pick<Entry, "name" | "verdict"> & { kind: Entry["kind"] | null },
+/** `counts_from` only comes from our own buttons, but anyone can send anything. */
+const sinceOf = (asked: unknown): Since => sinces.find((since) => since === asked) ?? "today";
+type Saved = { id: string | null; saved: number; recounted: boolean };
+
+/** Saves a profile, or the company's list. Only what changed is sent. */
+export async function saveProfile(
+  which: string,
+  typed: { name?: string; scope?: ScopeItem[]; changes: EntryChange[] },
+  since: Since,
 ): Promise<SaveResult> {
-  const result = await change<boolean>(
-    page,
-    "profile_save",
-    { team: list, kind, name, verdict },
+  const saved = await change<Saved>(
+    profilesPage,
+    "profile_put",
+    {
+      which,
+      typed: {
+        ...(typed.name !== undefined && { name: typed.name }),
+        ...(typed.scope && { scope: itemsToSend(typed.scope) }),
+        changes: typed.changes,
+      },
+      since: sinceOf(since),
+    },
     {
       ...refusals,
-      "invalid: name": { fields: { names: tooLong } },
+      ...(typed.changes.length > 0 && {
+        "invalid: name": {
+          problem:
+            "The profile needs a name of 2 to 60 letters, and each app or website at most 120. A name to look for needs 3 letters.",
+        },
+      }),
     },
   );
-  return result.ok ? { ok: true, done: `${name} → ${verdictWords[verdict]} · ${recalculated(result.answer)}` } : result;
-}
-
-/** Puts apps and websites on a list by hand, one on each line. Which of the two each is, the database works out. */
-export async function addNames(list: string | null, typed: FormData): Promise<SaveResult> {
-  const bad = (names: string): SaveResult => ({ ok: false, fields: { names } });
-  const verdict = String(typed.get("verdict")) as Verdict;
-  const names = String(typed.get("names"))
-    .split("\n")
-    .map((name) => name.trim());
-  const rows = names.flatMap((name, at) => (name ? [{ row: at + 1, name: name.slice(0, 300), group: verdict }] : []));
-  if (!rows.length) return bad("Enter an app or a website.");
-  if (rows.length > mostRows) return bad("5,000 is the most at a time.");
-  if (rows.length === 1) return saveGroup(list, { kind: null, name: rows[0]!.name, verdict });
-  const result = await change<Imported>(page, "profile_import", { team: list, rows }, refusals);
-  if (!result.ok) return result;
-  const { saved, problems, recounted } = result.answer;
-  const unread = problems.length && `${tooLong} Too long: line ${problems.map(({ row }) => row).join(", ")}.`;
-  if (!saved) return bad(unread || "Enter an app or a website.");
-  const words = `${appsAndSites(saved)} → ${verdictWords[verdict]} · ${recalculated(recounted)}`;
-  return unread ? { ok: true, unfinished: `${unread} Everything else is added: ${words}.` } : { ok: true, done: words };
-}
-
-/** Takes an app or website off a list. */
-export async function removeName(list: string | null, { kind, name }: Entry): Promise<SaveResult> {
-  const result = await change<{ verdict: Verdict | null; recounted: boolean }>(
-    page,
-    "profile_remove",
-    { team: list, kind, name },
-    refusals,
-  );
-  if (!result.ok) return result;
-  const { verdict, recounted } = result.answer;
-  // Whoever has a profile follows their own team there, so no one word fits all of them.
-  const now = verdict && `now ${verdictWords[verdict].toLowerCase()}`;
-  return { ok: true, done: [`${name} removed`, now, recalculated(recounted)].filter(Boolean).join(" · ") };
-}
-
-/** Adds what a template has and the list doesn't. */
-export async function fillFromTemplate(list: string | null, typed: FormData): Promise<SaveResult> {
-  const template = templates.find(({ id }) => id === typed.get("template"));
-  if (!template) return { ok: false, fields: { template: "Choose a template." } };
-  const result = await change<Imported>(
-    page,
-    "profile_import",
-    { team: list, rows: templateRows(template), only_new: true },
-    refusals,
-  );
-  if (!result.ok) return result;
-  const { saved, kept, recounted } = result.answer;
-  if (!saved) return { ok: true, done: "Everything in this template is on the list already" };
+  if (!saved.ok) return saved;
   return {
     ok: true,
-    done: [`${appsAndSites(saved)} added`, kept && `${kept} stayed as they were`, recalculated(recounted)]
-      .filter(Boolean)
-      .join(" · "),
+    done: `Saved · ${since === "today" ? "counts from today on" : recalculated(saved.answer.recounted)}`,
   };
 }
 
-export async function startList(team: string): Promise<SaveResult> {
-  return change(page, "profile_start", { team }, refusals);
-}
-
-/** Makes a profile: empty, from a template, or as a copy of a list. */
-export async function createProfile(typed: FormData): Promise<SaveResult & { id?: string }> {
-  const [from, of] = String(typed.get("from")).split(" ");
-  const template = from === "template" && templates.find(({ id }) => id === of);
-  const result = await change<string>(
-    page,
-    "profile_create",
-    {
-      called: String(typed.get("name")),
-      copy_of: from === "list" ? of : null,
-      rows: template ? templateRows(template) : [],
-    },
-    nameRefusals,
+export async function removeProfile(profile: string, since: Since): Promise<SaveResult> {
+  const gone = await change<{ recounted: boolean }>(
+    profilesPage,
+    "profile_end",
+    { profile, since: sinceOf(since) },
+    waiting,
   );
-  return result.ok ? { ok: true, id: result.answer } : result;
+  if (!gone.ok) return gone;
+  return { ok: true, done: `Profile removed${since === "today" ? "" : ` · ${recalculated(gone.answer.recounted)}`}` };
 }
 
-export const renameProfile = async (profile: string, typed: FormData): Promise<SaveResult> =>
-  change(page, "profile_rename", { profile, called: String(typed.get("name")) }, nameRefusals);
+/** Marks one app or website that was used and is on no list. */
+export async function markName(
+  which: string,
+  entry: Pick<Entry, "kind" | "name" | "verdict">,
+  since: Since,
+): Promise<SaveResult> {
+  const saved = await saveProfile(which, { changes: [entry] }, since);
+  return saved.ok ? { ...saved, done: `${entry.name} → ${verdictWords[entry.verdict]}` } : saved;
+}
 
-export const removeProfile = async (profile: string): Promise<SaveResult> =>
-  change(page, "profile_end", { profile }, refusals);
+/** Takes in a whole sheet: any number of profiles at once. Rows that can't be read are named, and the rest is saved. */
+export async function uploadSheet(
+  rows: SheetRow[],
+  since: Since,
+): Promise<{ ok: true; saved: string[]; problems: Problem[] } | Extract<SaveResult, { ok: false }>> {
+  const result = await change<Uploaded>(
+    profilesPage,
+    "profiles_upload",
+    { rows, since: sinceOf(since) },
+    { ...refusals, "invalid: rows": { problem: "This sheet can't be read. Download a new one and fill it in." } },
+  );
+  if (!result.ok) return result;
+  const { profiles, problems, recounted } = result.answer;
+  return {
+    ok: true,
+    saved: [
+      ...profiles.map(
+        ({ name, is_new, saved, is_for_nobody }) =>
+          `${listName(name)}${is_new ? " (new)" : ""}: ${appsAndSites(saved)}${is_for_nobody ? ". It applies to nobody yet" : ""}`,
+      ),
+      ...(profiles.length && since !== "today" ? [`Your ${recalculated(recounted)}.`] : []),
+    ],
+    problems,
+  };
+}
 
-/** Everyone whom a profile can be given to. */
-export async function peopleFor(profile: string): Promise<{ people: Candidate[] } | { problem: string }> {
+/** Whom a profile would be for. Nothing is saved. */
+export async function previewCovers(items: ScopeItem[]): Promise<ScopePreview | undefined> {
   try {
-    return { people: await run<Candidate[]>(await asPerson(), "profile_people", { profile }) };
-  } catch (error) {
-    if (sessionEnded(error)) redirect(await wayBack(page));
-    if (error instanceof DatabaseRefusal && error.code === "not_found")
-      return { problem: "Someone else has removed this profile. Reload the page." };
-    return { problem: failed(error, "Couldn't open the people. Try again.").problem! };
+    return await run<ScopePreview>(await asPerson(), "profile_preview", { items: itemsToSend(items) });
+  } catch {
+    // Saving checks again, so a failure here only means that there is no number to show.
+    return undefined;
   }
 }
 
-/** Only those who change are named, so that nobody undoes what someone else did meanwhile. */
-export async function savePeople(profile: string, given: string[], taken: string[]): Promise<SaveResult> {
-  return change(
-    page,
-    "profile_people_save",
-    { profile, given, taken },
-    {
-      ...refusals,
-      "invalid: people": { problem: "Someone you ticked has left. Close this and open it again." },
-    },
-  );
+/** What stands on another list, to copy it. */
+export async function readEntries(which: string): Promise<Entry[] | undefined> {
+  try {
+    const page = await run<ProfilePage | null>(await asPerson(), "profile_read", { which });
+    return page?.profile?.entries.map(({ kind, name, verdict }) => ({ kind, name, verdict }));
+  } catch {
+    return undefined;
+  }
 }
 
-/** Takes in the rows of a spreadsheet. Those that can't be read are named, and the rest is saved. */
-export async function importList(list: string | null, rows: SheetRow[]): Promise<SaveResult> {
-  const result = await change<Imported>(page, "profile_import", { team: list, rows }, refusals);
-  if (!result.ok) return result;
-  const { saved, problems, recounted } = result.answer;
-  if (!saved) return { ok: false, fields: { file: problemWords(problems) } };
-  const words = `${count(saved, "row")} · ${recalculated(recounted)}`;
-  return problems.length
-    ? { ok: true, unfinished: `${problemWords(problems)} Everything else is imported: ${words}.` }
-    : { ok: true, done: `Imported ${words}` };
+/** Which list decides about an app for someone or for a device, and why. */
+export async function whoDecides(
+  who: { person?: string; device?: string },
+  typed: string,
+): Promise<Decided | undefined> {
+  try {
+    return await run<Decided>(await asPerson(), "profile_decides", {
+      person: who.person ?? null,
+      device: who.device ?? null,
+      typed,
+    });
+  } catch {
+    return undefined;
+  }
 }

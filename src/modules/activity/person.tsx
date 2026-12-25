@@ -241,7 +241,7 @@ export function PersonDay(props: {
           >
             <Table
               rows={person.apps}
-              rowKey={(app) => `${app.site} ${app.name}`}
+              rowKey={(app) => `${app.site} ${app.verdict} ${app.name}`}
               empty="No activity for this day."
               columns={[
                 {
@@ -254,10 +254,17 @@ export function PersonDay(props: {
                 },
                 {
                   head: "Group",
-                  cell: ({ verdict }) => {
+                  // Only the name of a list may need a second line.
+                  wrap: person.apps.some(({ by }) => by),
+                  cell: ({ verdict, by }) => {
                     const look = looks[verdict];
                     const words = verdictWords[verdict];
-                    return look ? <Badge kind={look}>{words}</Badge> : <Neutral>{words}</Neutral>;
+                    return (
+                      <>
+                        {look ? <Badge kind={look}>{words}</Badge> : <Neutral>{words}</Neutral>}
+                        {by && <div className="small muted">{by.list ?? "Company list"}</div>}
+                      </>
+                    );
                   },
                 },
                 {
