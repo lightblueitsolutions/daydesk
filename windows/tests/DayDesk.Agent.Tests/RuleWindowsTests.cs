@@ -48,6 +48,23 @@ public sealed class RuleWindowsTests
     }
 
     [Fact]
+    public void A_box_has_the_keyboard_also_when_its_window_comes_to_the_front_later()
+    {
+        OnScreenThread(() =>
+        {
+            using var window = new Form();
+            using var first = new Button();
+            using var box = new ConsoleBox(Look.Light, "Reason", longest: 200, isProse: true);
+            window.Controls.Add(first);
+            window.Controls.Add(box);
+            box.TakeKeyboard();
+            window.Show();
+            Application.DoEvents();
+            Assert.Same(Everything(window).OfType<TextBox>().Single(), window.ActiveControl);
+        });
+    }
+
+    [Fact]
     public void Closing_a_warning_or_its_question_gives_no_answer()
     {
         OnScreenThread(() =>

@@ -36,6 +36,8 @@ try {
     New-Item -ItemType Directory -Force $web | Out-Null
     Set-Content (Join-Path $web 'shop.html') '<title>Shoe shop</title><h1>A made-up shop</h1>'
     Set-Content (Join-Path $web 'prices.html') '<title>Orders</title><h1>Export price list 4417</h1>'
+    # With a title of its own: Chrome still has Orders open when this one comes, and its minute counts from when it is there.
+    Set-Content (Join-Path $web 'stock.html') '<title>Stock</title><h1>A made-up stock list</h1>'
     $pages = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--bind', '127.0.0.1', '--directory', "`"$web`"" -PassThru -WindowStyle Hidden
     # The shop is at 127.0.0.1. What stands for DayDesk is at localhost, and is never blocked.
     Set-Answer -Version 1 -Record $true -Interactive -Screenshots @{ everyMinutes = 60; blur = $false } -Rules @(
@@ -105,7 +107,10 @@ try {
         $at = [System.Windows.Automation.AutomationElement]::FocusedElement
         $at -and $at.Current.ProcessId -eq $reason.Current.ProcessId -and $at.Current.ControlType -in [System.Windows.Automation.ControlType]::Edit, [System.Windows.Automation.ControlType]::Document
     } 15
-    if ($null -eq $ready) { throw 'The box for the reason never had the cursor.' }
+    if ($null -eq $ready) {
+        $at = [System.Windows.Automation.AutomationElement]::FocusedElement
+        throw "The box for the reason never had the cursor. In front: '$(Get-Title)' of $((Get-Process -Id ([Seen]::InFront()) -ErrorAction SilentlyContinue).ProcessName). The cursor: '$($at.Current.Name)', $($at.Current.ControlType.ProgrammaticName), process $($at.Current.ProcessId), and DayDesk's is $($reason.Current.ProcessId)."
+    }
     [System.Windows.Forms.SendKeys]::SendWait('For the buyer')
     Start-Sleep -Milliseconds 500
     Save-Screen 'warning-reason.png'
@@ -176,15 +181,15 @@ static class UnsavedLetter {
         $facts.quietTitle -notmatch 'Shoe|blocked' -and -not (Get-Window 'DayDesk') -and -not (Get-Window $heads)
     Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force
     foreach ($time in 1, 2) {
-        Start-Process $chrome -ArgumentList ($common + "--user-data-dir=$env:TEMP\one" + "http://${slow}:8099/prices.html")
+        Start-Process $chrome -ArgumentList ($common + "--user-data-dir=$env:TEMP\one" + "http://${slow}:8099/stock.html")
         # Chrome is open already, and its window may stay behind another one. The minute counts from when it is in front.
         $facts["seen-$time"] = Wait-For {
-            if ((Get-Title) -like 'Orders*' -or ($time -eq 2 -and (Get-Title) -like '*Google Chrome')) { return $true }
+            if ((Get-Title) -like 'Stock*' -or ($time -eq 2 -and (Get-Title) -like '*Google Chrome')) { return $true }
             (New-Object -ComObject WScript.Shell).AppActivate((Get-Process chrome | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).Id) | Out-Null
             return $false
         } 40
         if ($time -eq 1) {
-            $facts['later-1'] = Wait-For { (Get-Title) -notlike 'Orders*' } 100
+            $facts['later-1'] = Wait-For { (Get-Title) -notlike 'Stock*' } 100
             # The site hears of one try a minute for each rule (docs/device-messages.md), so the next one comes after it.
             Start-Sleep -Seconds 65
         }
@@ -196,7 +201,7 @@ static class UnsavedLetter {
     }
     Wait-For { @(Get-Fires 'later').Count -ge 2 } 150 | Out-Null
     $facts.later = @(Get-Fires 'later' | ForEach-Object block)
-    $checks['a site closes when its minute is over, and stays closed'] = ($facts.later -join ' ') -eq 'done again' -and $facts['later-1'] -gt 40 -and $facts.secondVisit -and $facts.secondVisit -notlike 'Orders*'
+    $checks['a site closes when its minute is over, and stays closed'] = ($facts.later -join ' ') -eq 'done again' -and $facts['later-1'] -gt 40 -and $facts.secondVisit -and $facts.secondVisit -notlike 'Stock*'
 
     # Without the site there is a page of the program's own.
     Set-Answer -Version 5 -Record $true -Interactive -Screenshots @{ everyMinutes = 60; blur = $false } -Rules @(
@@ -223,8 +228,10 @@ static class UnsavedLetter {
     $checks['the picture of a rule names what it is for'] = @(Get-Messages 'upload-link' | Where-Object { $_.body.reason -eq 'rule' -and $_.body.fire -eq @(Get-Fires 'app')[0].id }).Count -eq 1
     $clips = @(Get-Messages 'clip-link')
     $facts.clips = @($clips | ForEach-Object body)
-    # A minute, and the half minute before the words were read.
-    $checks['so does its clip, which opens with the half minute before'] = $clips.Count -eq 1 -and $clips[0].body.fire -eq @(Get-Fires 'word')[0].id -and $clips[0].body.screen -eq 1 -and $clips[0].body.seconds -ge 80
+    # A minute, and the half minute before the words were read. On a slow machine their page can be out of sight for a minute
+    # and come back, and that is another fire with a clip of its own.
+    $checks['so does its clip, which opens with the half minute before'] = $clips.Count -ge 1 -and $clips.Count -le @(Get-Fires 'word').Count -and @($clips.body.fire | Sort-Object -Unique).Count -eq $clips.Count -and
+        -not @($clips.body.fire | Where-Object { $_ -notin @(Get-Fires 'word').id }) -and $clips[0].body.fire -eq @(Get-Fires 'word')[0].id -and $clips[0].body.screen -eq 1 -and $clips[0].body.seconds -ge 80
     $checks['the words themselves are nowhere, nor is the reason in the log'] = -not ($facts.fires | ConvertTo-Json | Select-String -Pattern 'recipe|price') -and
         -not (Select-String -Path "$dataFolder\program.log" -Pattern 'recipe|price|buyer')
 
