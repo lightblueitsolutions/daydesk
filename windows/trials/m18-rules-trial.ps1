@@ -36,6 +36,8 @@ try {
     New-Item -ItemType Directory -Force $web | Out-Null
     Set-Content (Join-Path $web 'shop.html') '<title>Shoe shop</title><h1>A made-up shop</h1>'
     Set-Content (Join-Path $web 'prices.html') '<title>Orders</title><h1>Export price list 4417</h1>'
+    # With a title of its own: Chrome still has Orders open when this one comes, and its minute counts from when it is there.
+    Set-Content (Join-Path $web 'stock.html') '<title>Stock</title><h1>A made-up stock list</h1>'
     $pages = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--bind', '127.0.0.1', '--directory', "`"$web`"" -PassThru -WindowStyle Hidden
     # The shop is at 127.0.0.1. What stands for DayDesk is at localhost, and is never blocked.
     Set-Answer -Version 1 -Record $true -Interactive -Screenshots @{ everyMinutes = 60; blur = $false } -Rules @(
@@ -179,15 +181,15 @@ static class UnsavedLetter {
         $facts.quietTitle -notmatch 'Shoe|blocked' -and -not (Get-Window 'DayDesk') -and -not (Get-Window $heads)
     Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force
     foreach ($time in 1, 2) {
-        Start-Process $chrome -ArgumentList ($common + "--user-data-dir=$env:TEMP\one" + "http://${slow}:8099/prices.html")
+        Start-Process $chrome -ArgumentList ($common + "--user-data-dir=$env:TEMP\one" + "http://${slow}:8099/stock.html")
         # Chrome is open already, and its window may stay behind another one. The minute counts from when it is in front.
         $facts["seen-$time"] = Wait-For {
-            if ((Get-Title) -like 'Orders*' -or ($time -eq 2 -and (Get-Title) -like '*Google Chrome')) { return $true }
+            if ((Get-Title) -like 'Stock*' -or ($time -eq 2 -and (Get-Title) -like '*Google Chrome')) { return $true }
             (New-Object -ComObject WScript.Shell).AppActivate((Get-Process chrome | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).Id) | Out-Null
             return $false
         } 40
         if ($time -eq 1) {
-            $facts['later-1'] = Wait-For { (Get-Title) -notlike 'Orders*' } 100
+            $facts['later-1'] = Wait-For { (Get-Title) -notlike 'Stock*' } 100
             # The site hears of one try a minute for each rule (docs/device-messages.md), so the next one comes after it.
             Start-Sleep -Seconds 65
         }
@@ -199,7 +201,7 @@ static class UnsavedLetter {
     }
     Wait-For { @(Get-Fires 'later').Count -ge 2 } 150 | Out-Null
     $facts.later = @(Get-Fires 'later' | ForEach-Object block)
-    $checks['a site closes when its minute is over, and stays closed'] = ($facts.later -join ' ') -eq 'done again' -and $facts['later-1'] -gt 40 -and $facts.secondVisit -and $facts.secondVisit -notlike 'Orders*'
+    $checks['a site closes when its minute is over, and stays closed'] = ($facts.later -join ' ') -eq 'done again' -and $facts['later-1'] -gt 40 -and $facts.secondVisit -and $facts.secondVisit -notlike 'Stock*'
 
     # Without the site there is a page of the program's own.
     Set-Answer -Version 5 -Record $true -Interactive -Screenshots @{ everyMinutes = 60; blur = $false } -Rules @(
