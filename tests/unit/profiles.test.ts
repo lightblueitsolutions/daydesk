@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { csvCells, listRows, readList } from "@/modules/profiles/file";
-import { listAddress, problemWords } from "@/modules/profiles/list";
+import { listAddress, problemWords, verdicts } from "@/modules/profiles/list";
+import { templateRows, templates } from "@/modules/profiles/templates";
 
 const csv = (text: string, name = "list.csv") => new File([text], name);
 
@@ -83,7 +84,38 @@ it("an import names the rows that failed, five at most", () => {
 it("a list has an address of its own", () => {
   expect([listAddress(), listAddress("t1"), listAddress("t1", 2)]).toEqual([
     "/mon-profiles",
-    "/mon-profiles?team=t1",
-    "/mon-profiles?team=t1&page=2",
+    "/mon-profiles?list=t1",
+    "/mon-profiles?list=t1&page=2",
   ]);
+});
+
+describe("the templates", () => {
+  it.each(templates.map((template) => [template.name, template] as const))(
+    "%s can be put on a list whole",
+    (_, one) => {
+      const names = one.entries.map(({ kind, name }) => `${kind} ${name.toLowerCase()}`);
+      expect(new Set(names).size).toBe(names.length);
+      for (const { kind, name } of one.entries)
+        // A website stands without "www." and without a page; an app never looks like one.
+        if (kind === "site") expect(name).toMatch(/^(?!www\.)[a-z\d-]+(\.[a-z\d-]+)+$/);
+        else expect(name.length).toBeLessThanOrEqual(120);
+      for (const verdict of verdicts) expect(one.entries.some((entry) => entry.verdict === verdict)).toBe(true);
+      expect(templateRows(one)[0]).toEqual({ kind: "app", name: "Microsoft Excel", group: "productive" });
+    },
+  );
+
+  it("differ where the work does", () => {
+    const says = (id: string, name: string) =>
+      templates.find((one) => one.id === id)!.entries.find((entry) => entry.name === name)?.verdict;
+    expect(["office", "accounts", "design"].map((id) => says(id, "youtube.com"))).toEqual([
+      "unproductive",
+      "unproductive",
+      "neutral",
+    ]);
+    expect(["office", "design", "sales"].map((id) => says(id, "linkedin.com"))).toEqual([
+      "neutral",
+      "productive",
+      "productive",
+    ]);
+  });
 });

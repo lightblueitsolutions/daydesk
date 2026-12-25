@@ -29,6 +29,7 @@ export default async function UsersPage() {
         mayChange,
         isSuperAdmin: me.super_admin,
         maySwitchCheck: me.may("checks.switch"),
+        mayChooseProfile: me.may("profiles.manage"),
         maySetPassword: Boolean(serverKey()),
         timeZone: me.time_zone,
       }}
