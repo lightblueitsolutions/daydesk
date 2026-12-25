@@ -21,6 +21,7 @@ it("closes every table to everyone in a locked customer, the Super Admin too, an
     for (const [does, values] of [
       ["public.device_key_cancel($1)", [a.devices.employee]],
       ["public.device_is_same($1, false)", [a.devices.employee]],
+      ["public.device_describe($1, 'DEV-001', 'Front desk', null)", [a.devices.employee]],
       ["public.enrolment_code_renew()", []],
       ["public.username_change('someone.new')", []],
     ] as const) {

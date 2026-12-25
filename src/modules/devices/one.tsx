@@ -19,6 +19,7 @@ import {
   clockMinutesOff,
   daysOffline,
   deviceWords,
+  formWords,
   hardwareWords,
   isOnline,
   lastSeen,
@@ -30,6 +31,8 @@ import {
   shortName,
   stateOf,
   storeWords,
+  systemWords,
+  typeWords,
   usedAs,
   kindOfUse,
   type Choices,
@@ -38,7 +41,7 @@ import {
   type When,
 } from "./device";
 import { History } from "./history";
-import { CancelKeyButton, MatchButton, SameDeviceButton, SetUpButton, SetUpNowButton } from "./set-up";
+import { CancelKeyButton, DetailsButton, MatchButton, SameDeviceButton, SetUpButton, SetUpNowButton } from "./set-up";
 
 type Props = {
   device: DevicePage;
@@ -183,7 +186,7 @@ export function OneDevice({ device, when, choices, requestSeats, logs, history }
               ]}
             />
           </Panel>
-          <Panel title="Hardware inventory">
+          <Panel title="Hardware inventory" actions={choices && !device.removedAt && <DetailsButton device={device} />}>
             <HardwareFacts device={device} when={when} />
           </Panel>
         </div>
@@ -301,10 +304,28 @@ function HardwareFacts({ device, when }: { device: DevicePage; when: When }) {
     ),
     true,
   ];
+  const told = device.ownership === "employee" ? null : hardware?.form;
+  const form = device.formSet ?? told;
+  const kind: Fact[] = [
+    ["Device type", typeWords[device.type]],
+    ...(device.type === "computer" && (form || device.ownership !== "employee")
+      ? [
+          [
+            "Desktop or laptop",
+            <>
+              {form ? formWords[form] : "Unknown"}
+              {device.formSet && <span className="subtle"> (set by an Admin)</span>}
+            </>,
+          ] as Fact,
+        ]
+      : []),
+  ];
+  const described: Fact = ["Description", device.description ?? "—"];
+  const system = (version = systemWords[device.system]): Fact => ["Operating system", version];
   if (!words)
     return (
       <>
-        <Facts facts={[ourId]} />
+        <Facts facts={[ourId, described, ...kind, system()]} />
         <p className="small muted" style={{ marginTop: 8 }}>
           Hardware details not received yet.
         </p>
@@ -313,22 +334,26 @@ function HardwareFacts({ device, when }: { device: DevicePage; when: When }) {
   if (device.ownership === "employee")
     return (
       <>
-        <Facts facts={[ourId, ["Device name", device.windowsName, true], ["Windows", words.Windows]]} />
+        <Facts facts={[ourId, described, ["Device name", device.windowsName, true], ...kind, system(words.Windows)]} />
         <p className="note" style={{ marginTop: 8 }}>
           Nothing else is collected on an employee-owned device.
         </p>
       </>
     );
+  const { "Desktop or laptop": _, Windows, ...parts } = words;
   return (
     <Facts
       facts={[
         ourId,
         ["Computer's UUID", hardware.uuid ?? "Not available", Boolean(hardware.uuid)],
-        ...Object.entries(words).map(([name, value]): Fact => [
+        described,
+        ...kind,
+        ...Object.entries(parts).map(([name, value]): Fact => [
           name,
           value,
           name === "RAM" || name === "Disks" || name === "Displays",
         ]),
+        system(Windows),
         ...(hardware.changedAt ? [["Changed", momentWords(hardware.changedAt, when, true), true] as Fact] : []),
       ]}
     />

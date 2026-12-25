@@ -11,7 +11,7 @@ $log = Join-Path $OutFolder 'server.jsonl'
 $answers = Join-Path $OutFolder 'answers.json'
 $files = Join-Path $OutFolder 'files'
 $company = 'Trial Company Private Limited'
-$title = 'This PC is monitored'
+$title = 'This computer is monitored'
 $often = @{ everyMinutes = 15; blur = $false }
 $printer = 'Trial printer'
 $account = [Security.Principal.WindowsIdentity]::GetCurrent()

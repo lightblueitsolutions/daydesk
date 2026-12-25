@@ -72,6 +72,10 @@ const demoDevices = listed
   .map(([number, windowsName, use, ownership, person, location, area]): Device => ({
     id: number,
     number,
+    type: "computer",
+    system: "windows",
+    formSet: null,
+    description: null,
     windowsName,
     programVersion: "1.4.2",
     seat: "ok",

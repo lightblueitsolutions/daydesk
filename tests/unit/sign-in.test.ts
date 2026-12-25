@@ -97,7 +97,7 @@ describe("where a person goes after signing in", () => {
       expect(safeNext(address), address).toBe("/");
     expect(safeNext("/device-DEV-001/../mon-all-devices?a=1#b")).toBe("/mon-all-devices?a=1#b");
     // Addresses from before PCs became devices.
-    expect(safeNext("/pc-PC-001?tab=1")).toBe("/device-DEV-001?tab=1");
+    expect(safeNext("/pc-PC-001?tab=1")).toBe("/device-PC-001?tab=1");
     expect(safeNext("/mon-pcs")).toBe("/mon-all-devices");
     expect(safeNext("/pc-PC-001/../../example.com")).toBe("/");
   });

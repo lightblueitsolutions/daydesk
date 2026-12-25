@@ -791,9 +791,9 @@ it("each page is there within half a second for 10,000 people, for an Admin and 
       [a.id, a.teams.desk],
     );
     await query(
-      `insert into public.devices (entity_id, sequence, windows_name, windows_version, program_version, seat_state, device_use,
+      `insert into public.devices (entity_id, sequence, number, windows_name, windows_version, program_version, seat_state, device_use,
          ownership, person_id, location_id, area_id, last_seen_at)
-       select entity_id, 100 + row_number() over (order by id), 'NEW', '10.0', '0.1.0', 'ok', 'personal', 'company', id,
+       select entity_id, 100 + row_number() over (order by id), 'DEV-' || 10000 + row_number() over (order by id), 'NEW', '10.0', '0.1.0', 'ok', 'personal', 'company', id,
          home_location_id, area_id, now() from public.users where entity_id = $1 and first_name = 'New'`,
       [a.id],
     );

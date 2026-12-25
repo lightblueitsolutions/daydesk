@@ -57,7 +57,7 @@ internal static class Installer
         var kept = FileStore.Open(Folders.Data);
         if (!MayMove(kept.KeyRefused ? null : kept.DeviceKey, kept.Server ?? Folders.DefaultServer, server))
         {
-            throw new InvalidOperationException("This PC already belongs to a company, so the address of DayDesk can't be changed.");
+            throw new InvalidOperationException("This computer already belongs to a company, so the address of DayDesk can't be changed.");
         }
 
         StopService(StopReason.Update);

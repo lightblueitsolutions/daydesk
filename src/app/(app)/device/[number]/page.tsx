@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getMe } from "@/modules/me/data";
 import { getDeviceLogs } from "@/modules/device-logs/data";
@@ -54,6 +55,8 @@ async function One(props: { number: string; timeZone: string; maySetUp: boolean;
     props.maySetUp ? getChoices() : null,
   ]);
   if (!found || !logs || !history) return <NotFound home={backToAllDevices.href} />;
+  // Found by a number that it had before.
+  if (found.device.number !== props.number) redirect(`/device-${found.device.number}`);
   const subscription = props.mayAsk && found.device.seat === "waiting" && (await getSubscription());
   return (
     <OneDevice

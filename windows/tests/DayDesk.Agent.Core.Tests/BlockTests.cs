@@ -243,7 +243,7 @@ public sealed class BlockTests
         var own = Uri.UnescapeDataString(BlockedPage.For(Shop, "shop.example", null));
         Assert.StartsWith("data:text/html", own, StringComparison.Ordinal);
         Assert.Contains("This site is blocked by your company.", own, StringComparison.Ordinal);
-        Assert.Contains("DayDesk runs on this PC for your company, and didn't open <b>shop.example</b>.", own, StringComparison.Ordinal);
+        Assert.Contains("DayDesk runs on this computer for your company, and didn't open <b>shop.example</b>.", own, StringComparison.Ordinal);
         Assert.Contains("If you need it for your work, ask your manager.", own, StringComparison.Ordinal);
         Assert.DoesNotContain("<script", BlockedPage.For(Shop, "<script>", null), StringComparison.Ordinal);
         Assert.Equal("about:blank", BlockedPage.For(Shop with { IsShown = false }, "shop.example", Server));

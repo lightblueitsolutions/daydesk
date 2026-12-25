@@ -406,11 +406,12 @@ test.each<[ReportName, Record<string, unknown>, Record<string, string>, Partial<
       Version: "1.2.0",
       "Last seen": "—",
       Windows: "Windows 11 Pro",
-      Type: "All-in-one",
+      "Desktop or laptop": "All-in-one",
       "Make, model": "Make Model",
       CPU: "Chip",
       RAM: "8 GB",
       Disks: "512 GB SSD",
+      Description: "—",
     },
   ],
 ])("%s says what happened in the words of the other pages", (name, row, words, more) => {

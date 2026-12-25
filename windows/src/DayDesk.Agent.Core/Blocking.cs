@@ -284,7 +284,7 @@ public static class RuleWords
 
     public const string SiteBlocked = "This site is blocked by your company.";
     public const string AppBlocked = "This app is blocked by your company.";
-    public const string DidNotOpen = "DayDesk runs on this PC for your company, and didn't open ";
+    public const string DidNotOpen = "DayDesk runs on this computer for your company, and didn't open ";
     public const string AskManager = "If you need it for your work, ask your manager.";
     public const string Ok = "OK";
 
@@ -294,5 +294,5 @@ public static class RuleWords
 
     public static string NotAllowed(string? what) => NotAllowedHere(what) + UnderTheRules;
 
-    public static string AskedToClose(string app) => $"DayDesk runs on this PC for your company, and asked {app} to close.";
+    public static string AskedToClose(string app) => $"DayDesk runs on this computer for your company, and asked {app} to close.";
 }

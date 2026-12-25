@@ -165,6 +165,45 @@ describe("seats", () => {
     });
   });
 
+  it("a device that joins and an earlier one that is on again don't stop each other", async () => {
+    await together(async (returning, joining, waits) => {
+      const key = randomUUID();
+      // It ended, and another device has had its number since. Kept, as both have to see it, and taken back below.
+      const [{ id }] = (
+        await pool.query(
+          `with device as (
+             insert into public.devices (entity_id, sequence, number, number_is, windows_name, windows_version, program_version,
+               enrol_request_id, removed_at)
+             values (${demo}, 9001, 'DEV-003-OLD', 'lost', 'BACK', 'Windows 11', '0.1.17', gen_random_uuid(), now()) returning *),
+           before as (insert into app.former_device_numbers (entity_id, device_id, number) select entity_id, id, 'DEV-003' from device)
+           insert into public.device_keys (entity_id, device_id, key_hash) select entity_id, id, app.fingerprint($1) from device
+           returning device_id as id`,
+          [key],
+        )
+      ).rows as [Row];
+      try {
+        await joining(`select app.hold_numbers(${demo})`);
+        const [next] = await joining(`select app.next_device_number(${demo}) as number`);
+        const back = returning("select (app.device_of_key($1)).number", [key]);
+        // It waits before it takes the seats, so the one that joins gets them.
+        await waits();
+        await joining("set local lock_timeout = '1s'");
+        await joining(`select app.hold_seats(${demo})`);
+        await joining(
+          `insert into public.devices (entity_id, sequence, number, windows_name, windows_version, program_version, enrol_request_id)
+           values (${demo}, 9002, $1, 'JOINING', 'Windows 11', '0.1.17', gen_random_uuid())`,
+          [next!.number],
+        );
+        await joining("rollback");
+        expect((await back)[0]!.number).toBe(next!.number);
+      } finally {
+        await returning("rollback");
+        await pool.query("delete from public.device_keys where device_id = $1", [id]);
+        await pool.query("delete from public.devices where id = $1", [id]);
+      }
+    });
+  });
+
   it("fewer seats and someone who leaves don't stop each other", async () => {
     await together(async (leaving, fewer, waits) => {
       await paySeats(fewer, "device_seats");

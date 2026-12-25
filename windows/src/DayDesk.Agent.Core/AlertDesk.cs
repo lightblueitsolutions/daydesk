@@ -60,7 +60,7 @@ public static class AlertWords
     public const string Sending = "Sending…";
     public const string IsSent = "Dispute sent to your manager";
     public const string IsRefused = "This alert was disputed already. See My alerts on the site.";
-    public const string Waits = "Your dispute is kept on this PC. It goes to your manager as soon as DayDesk is online.";
+    public const string Waits = "Your dispute is kept on this computer. It goes to your manager as soon as DayDesk is online.";
     public const string Ok = "OK";
 
     public const string WelcomeBack = "Welcome back";

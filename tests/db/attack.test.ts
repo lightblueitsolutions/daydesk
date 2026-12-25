@@ -114,7 +114,7 @@ async function makeRecognisable(customer: string) {
   for (const change of [
     "public.projects set code = replace(code, 'P', 'P7') where entity_id = $1",
     "public.tasks set code = replace(code, 'P', 'P7') where entity_id = $1",
-    "public.devices set sequence = sequence + 700 where entity_id = $1",
+    "public.devices set sequence = sequence + 700, number = 'DEV-7' || right(number, 2) where entity_id = $1",
     "public.rules set sequence = sequence + 700 where entity_id = $1",
   ])
     await query(`update ${change}`, [customer]);

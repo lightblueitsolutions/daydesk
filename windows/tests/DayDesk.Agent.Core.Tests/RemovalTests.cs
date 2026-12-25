@@ -103,7 +103,7 @@ public sealed class RemovalTests
 
         var news = await Type(talk, GoodApprover);
         Assert.Equal(RemovalStep.TooMany, news.Step);
-        Assert.Equal("Too many tries from this PC. Try again in an hour. Every attempt has been reported to the company.", RemovalWords.For(news));
+        Assert.Equal("Too many tries from this computer. Try again in an hour. Every attempt has been reported to the company.", RemovalWords.For(news));
     }
 
     [Fact]

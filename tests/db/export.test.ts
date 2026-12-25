@@ -303,6 +303,22 @@ describe("what is in it", () => {
     });
   });
 
+  it("keeps the folders of each device apart when their numbers change meanwhile", async () => {
+    await start(async (query, a) => {
+      const job = await begun(query, a);
+      const names = async () => (await filesOf(query, job, "screenshots")).map(({ name }) => name);
+      const before = await names();
+      expect(before.length).toBeGreaterThan(0);
+      for (const [device, number] of [
+        [a.devices.employee, "MOVING"],
+        [a.devices.stores, "DEV-001"],
+        [a.devices.employee, "DEV-002"],
+      ])
+        await asked(query, a.people.owner, "public.device_describe($1, $2, null, null)", [device, number]);
+      expect(await names()).toEqual(before);
+    });
+  });
+
   it("has every list of the company, and nothing of another one", async () => {
     await start(async (query, a) => {
       await patterns(query, a);

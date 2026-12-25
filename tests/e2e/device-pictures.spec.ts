@@ -91,7 +91,22 @@ async function openPrototypePage(browser: Browser, address: string, options: { t
     if (uuid) listed!.insertAdjacentHTML("afterbegin", `<dt>Computer's UUID</dt><dd class="mono">${uuid}</dd>`);
     if (listed) listed.insertAdjacentHTML("afterbegin", ourId);
     fact("Screenshots", "Joined", "02 Nov 2026, 10:12", true);
-    if (form) fact("Make, model", "Type", form);
+    const kind = (more = "") => `<dt>Device type</dt><dd>Computer</dd>${more}`;
+    const described = "<dt>Description</dt><dd>—</dd>";
+    const system = facts.get("Windows");
+    if (system) system.textContent = "Operating system";
+    if (form)
+      facts
+        .get("Make, model")!
+        .insertAdjacentHTML("beforebegin", described + kind(`<dt>Desktop or laptop</dt><dd>${form}</dd>`));
+    else if (listed && system) {
+      listed.querySelector("dd")!.insertAdjacentHTML("afterend", described);
+      system.insertAdjacentHTML("beforebegin", kind());
+    }
+    const details = document.createElement("button");
+    details.className = "btn sm";
+    details.innerHTML = "<span>Edit details</span>";
+    if (edit) hardware?.querySelector(".ch")?.append(details);
     for (const name of location.hash === "#pc-DEV-028" ? ["Screenshots"] : []) {
       facts.get(name)?.nextElementSibling?.remove();
       facts.get(name)?.remove();
