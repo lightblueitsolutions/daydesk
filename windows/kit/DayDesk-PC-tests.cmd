@@ -658,7 +658,7 @@ function Open-Page([string] $Path, [string] $Until) {
     Start-Browser $browser $siteFolder "$Site$Path$mark" $siteWindow
     $script:page = $null
     $came = Wait-For { $script:page = Get-Page $Path; $page -and (Test-Demo $page) -and (Find-All $page $Until) } 60
-    if (-not $came) { throw "The website's page $Path did not open. $(if ($page -and -not (Test-Demo $page)) { 'It is not that of Demo Exports.' })" }
+    if (-not $came) { Save-Browser "not there: $Until. Page: $(if ($page) { Get-Texts $page })"; throw "The website's page $Path did not open, or `"$Until`" is not on it. $(if ($page -and -not (Test-Demo $page)) { 'It is not that of Demo Exports.' })" }
     Save-Browser "opened $Path$mark"
     Close-OldPages
     Bring-Front (Get-BrowserWindow $siteFolder).MainWindowHandle 700 14
@@ -684,6 +684,8 @@ function Find-Person {
     $heads = Find-All $page 'Who' | ForEach-Object { Get-Row $_ $wide } | Where-Object { $_ } | Select-Object -First 1
     if (-not $rows -or -not $heads) { throw 'This PC was not found on the website.' }
     $at = [array]::IndexOf(@(Get-Cells $heads | ForEach-Object { "$($_.Current.Name) $(Get-Texts $_)" -match '\bWho\b' }), $true)
+    if ($at -lt 0) { throw 'The list of devices on the website has no "Who".' }
+    Save-Browser "heads: $(@(Get-Cells $heads | ForEach-Object { "$($_.Current.Name)/$(Get-Texts $_)" }) -join '; ') cells: $(@($rows | ForEach-Object { Get-Cells $_ } | ForEach-Object { "$($_.Current.Name)/$(Get-Texts $_)" }) -join '; ') at $at"
     # A PC that joined again stands there twice, with the same person.
     $who = @($rows | ForEach-Object { $cell = (Get-Cells $_)[$at]; if ($cell.Current.Name) { $cell.Current.Name } else { (Get-Texts $cell) -replace ' \| .*$' } } | Sort-Object -Unique)
     if ($who.Count -ne 1 -or $who[0] -in '', 'Unassigned', 'Credited to the device', ([string][char]0x2014) -or $who[0] -match '^\d+ accounts?$') { throw "The website has nobody at this PC, or more than one: $($who -join ', ')." }

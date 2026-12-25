@@ -5,7 +5,7 @@ param(
     [Parameter(Mandatory)] [string] $Setup,
     [Parameter(Mandatory)] [string] $StandIn,
     [Parameter(Mandatory)] [string] $OutFolder,
-    [Parameter(Mandatory)] [ValidateSet('stopped', 'whole', 'rest', 'other')] [string] $Part
+    [Parameter(Mandatory)] [ValidateSet('stopped', 'whole', 'rest', 'other', 'site')] [string] $Part
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\..\trials\shared.ps1"
@@ -330,6 +330,17 @@ try {
         $checks['all 9 prints arrived, each with one page and its picture'] = @($facts.prints | Where-Object { $_.pages -eq 1 -and $_.pageImages } | Group-Object document).Count -eq 9 -and $facts.prints.Count -eq 9
         $checks['and all by the one printer that may be used'] = @($facts.prints | Where-Object printer -ne 'Trial Paper').Count -eq 0
         $checks['no paper was printed'] = @(Get-CimInstance Win32_PrintJob).Count -eq 0
+    }
+    elseif ($Part -eq 'site') {
+        # The website's part alone, with the shortest step that needs it.
+        Start-Kit 'Quiet mode'
+        $facts.finishedAfter = Wait-For { Test-Finished } 900
+        Save-Screen 'finished.png'
+        Save-Notes
+        $facts.said = @(Get-Said)
+        $checks['Quiet mode passed'] = "$($facts.said)" -match 'Quiet mode - passed'
+        $checks['the website is put back'] = Test-Website
+        $checks['and it closes'] = Close-Kit
     }
     elseif ($Part -eq 'other') {
         # Someone signs in to a real company by mistake. Nothing of it may be touched.
