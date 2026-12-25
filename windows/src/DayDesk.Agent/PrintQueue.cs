@@ -273,7 +273,7 @@ internal static partial class PrintQueue
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct SystemTime
+    internal struct SystemTime
     {
         public ushort Year;
         public ushort Month;
@@ -285,8 +285,8 @@ internal static partial class PrintQueue
         public ushort Millisecond;
 
         public readonly DateTime AsTime() =>
-            Year is > 2000 and < 9999 && Month is > 0 and <= 12 && Day is > 0 and <= 31 && Hour < 24 && Minute < 60 && Second < 60
-                ? new DateTime(Year, Month, 1, Hour, Minute, Second, DateTimeKind.Utc).AddDays(Day - 1) : DateTime.MaxValue;
+            Year is > 2000 and < 9999 && Month is > 0 and <= 12 && Day is > 0 and <= 31 && Hour < 24 && Minute < 60 && Second < 60 && Millisecond < 1000
+                ? new DateTime(Year, Month, 1, Hour, Minute, Second, Millisecond, DateTimeKind.Utc).AddDays(Day - 1) : DateTime.MaxValue;
     }
 
     /// <summary>What to tell with the news, PRINTER_NOTIFY_OPTIONS.</summary>
