@@ -388,7 +388,7 @@ try {
         # a note that says the tests were on an earlier day, as after a restart.
         $next = (Get-ItemProperty $atSignIn).'DayDesk PC tests, after the restart'
         $facts.next = $next
-        $note = Get-Content "$folder\after.json" -Raw
+        $note = [IO.File]::ReadAllText("$folder\after.json")
         $facts.restart = $note
         $checks['Windows would have restarted, and it could be called off'] = ($note | ConvertFrom-Json).answer -eq 0 -and ($note | ConvertFrom-Json).calledOff
         Start-Process cmd.exe -ArgumentList "/c `"$next`"" -Wait

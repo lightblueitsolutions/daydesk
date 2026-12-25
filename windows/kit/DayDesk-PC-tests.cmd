@@ -1015,7 +1015,7 @@ function Save-Picture([string] $Name) {
 $minutes = [ordered]@{
     'Reminder in Private time' = 12; 'Word on the screen' = 2; 'Blocked website' = 1; 'Blocked website in Edge' = 1; 'Warning' = 2
     'Question after a pause' = 5; 'Print' = 2; 'Key count' = 4; 'No internet' = 17; 'No reminder after the end' = 1
-    'Program ended' = 3; 'Quiet mode' = 9; 'Steady mouse' = 33; 'Long work' = 360; 'Lock and restart' = 8
+    'Program ended' = 4; 'Quiet mode' = 9; 'Steady mouse' = 33; 'Long work' = 360; 'Lock and restart' = 8
 }
 $passed = @{}
 $thisPc = "Windows $([Environment]::OSVersion.Version) on $env:COMPUTERNAME"
@@ -1407,8 +1407,10 @@ try {
         "None came in the $([int]((Get-Date) - $endedAt).TotalMinutes) minutes after the end."
     }
 
-    Step 'Program ended' 'DayDesk is ended once, as in Task Manager, and must come back by itself. 3 minutes.' {
+    Step 'Program ended' 'DayDesk is ended once, as in Task Manager, and must come back by itself. 4 minutes.' {
         if (-not $mayCut) { throw 'Not done, because Windows was not asked, or nobody pressed Yes.' }
+        # A minute is kept when it is over. The one that still runs would be lost, and with it the last work without internet.
+        Rest (70 - (Get-Date).Second)
         $before = (Get-Program).ProcessId
         $cutAt = Get-Date
         Set-Content $netAsk 'program'
