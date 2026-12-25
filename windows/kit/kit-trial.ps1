@@ -5,7 +5,7 @@ param(
     [Parameter(Mandatory)] [string] $Setup,
     [Parameter(Mandatory)] [string] $StandIn,
     [Parameter(Mandatory)] [string] $OutFolder,
-    [Parameter(Mandatory)] [ValidateSet('stopped', 'whole', 'rest', 'other', 'site')] [string] $Part
+    [Parameter(Mandatory)] [ValidateSet('stopped', 'whole', 'rest', 'other')] [string] $Part
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\..\trials\shared.ps1"
@@ -96,8 +96,11 @@ function Start-Kit([string] $Only, [string[]] $Last, [string] $Press = 'Start') 
     $script:open = Start-Process cmd.exe -ArgumentList $words -PassThru
     if ($null -eq (Wait-For { Get-Window 'PC tests for DayDesk' } 60)) { Save-Screen 'no-kit.png'; throw 'The small window of the tests did not come.' }
     Save-Screen "start-$Only.png"
-    $boxes = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
-    $script:saidBefore = "$((Get-Window 'PC tests for DayDesk').FindAll('Descendants', $boxes) | ForEach-Object { $_.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value })"
+    $written = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::IsTextPatternAvailableProperty, $true)
+    Wait-For {
+        $script:saidBefore = "$((Get-Window 'PC tests for DayDesk').FindAll('Descendants', $written) | ForEach-Object { $_.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(-1) })"
+        $saidBefore -match 'Before you press Start'
+    } 20 | Out-Null
     Press-Button (Get-Window 'PC tests for DayDesk') $Press
     # Without one of these steps nobody has to sign in.
     if ($Press -eq 'Start' -and -not $Last -and $Only -notmatch 'Reminder') { Sign-In }
@@ -268,6 +271,10 @@ try {
         Start-Kit 'Quiet mode'
         $facts.quietAfter = Wait-For { (Get-Website).mode.'Anjali Thomas' -eq 'background' } 300
         $next = (Get-ItemProperty $atSignIn).'DayDesk PC tests, put back'
+        # Windows 11 opens that minutes after the sign-in now and then, when the tests are at work already.
+        Remove-ItemProperty $atSignIn -Name 'DayDesk PC tests, put back'
+        Start-Process cmd.exe -ArgumentList "/c `"$next`"" -Wait
+        $checks['what Windows opens late at a sign-in leaves the tests alone'] = (Get-ItemProperty $atSignIn).'DayDesk PC tests, put back' -eq $next -and @(Get-SiteBrowser).Count -gt 0 -and $null -ne (Get-Part 'Main') -and (Get-Website).mode.'Anjali Thomas' -eq 'background'
         Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match ' -Role Main |kit\.ps1" -Folder "[^"]*"\s+-Trial' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
         Get-SiteBrowser | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
         Start-Sleep -Seconds 2
@@ -330,17 +337,6 @@ try {
         $checks['all 9 prints arrived, each with one page and its picture'] = @($facts.prints | Where-Object { $_.pages -eq 1 -and $_.pageImages } | Group-Object document).Count -eq 9 -and $facts.prints.Count -eq 9
         $checks['and all by the one printer that may be used'] = @($facts.prints | Where-Object printer -ne 'Trial Paper').Count -eq 0
         $checks['no paper was printed'] = @(Get-CimInstance Win32_PrintJob).Count -eq 0
-    }
-    elseif ($Part -eq 'site') {
-        # The website's part alone, with the shortest step that needs it.
-        Start-Kit 'Quiet mode'
-        $facts.finishedAfter = Wait-For { Test-Finished } 900
-        Save-Screen 'finished.png'
-        Save-Notes
-        $facts.said = @(Get-Said)
-        $checks['Quiet mode passed'] = "$($facts.said)" -match 'Quiet mode - passed'
-        $checks['the website is put back'] = Test-Website
-        $checks['and it closes'] = Close-Kit
     }
     elseif ($Part -eq 'other') {
         # Someone signs in to a real company by mistake. Nothing of it may be touched.

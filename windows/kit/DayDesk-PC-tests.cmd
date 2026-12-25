@@ -430,6 +430,13 @@ function Find-All($In, [string] $Name) {
     $named = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $Name, [System.Windows.Automation.PropertyConditionFlags]::IgnoreCase)
     @($In.FindAll('Descendants', $named))
 }
+# Also a word that stands in a table's cell beside another one: Windows' usual list has only the whole cell.
+function Find-Deep($In, [string] $Name) {
+    $every = New-Object System.Windows.Automation.CacheRequest
+    $every.TreeFilter = [System.Windows.Automation.Automation]::RawViewCondition
+    $on = $every.Activate()
+    try { Find-All $In $Name } finally { $on.Dispose() }
+}
 # The one that can do this, such as the box and not the words beside it.
 function Find-Able($In, [string] $Name, $Pattern) {
     foreach ($one in Find-All $In $Name) { $able = $null; if ($one.TryGetCurrentPattern($Pattern, [ref] $able)) { return $one } }
@@ -657,7 +664,7 @@ function Open-Page([string] $Path, [string] $Until) {
     Save-Browser "opening $Path$mark"
     Start-Browser $browser $siteFolder "$Site$Path$mark" $siteWindow
     $script:page = $null
-    $came = Wait-For { $script:page = Get-Page $Path; $page -and (Test-Demo $page) -and (Find-All $page $Until) } 60
+    $came = Wait-For { $script:page = Get-Page $Path; $page -and (Test-Demo $page) -and (Find-Deep $page $Until) } 60
     if (-not $came) { Save-Browser "not there: $Until. Page: $(if ($page) { Get-Texts $page })"; throw "The website's page $Path did not open, or `"$Until`" is not on it. $(if ($page -and -not (Test-Demo $page)) { 'It is not that of Demo Exports.' })" }
     Save-Browser "opened $Path$mark"
     Close-OldPages
@@ -680,12 +687,11 @@ function Get-Cells($Row) { @($Row.FindAll('Children', [System.Windows.Automation
 function Find-Person {
     $page = Open-Page '/mon-all-devices' $env:COMPUTERNAME
     $wide = { param($row) (Get-Cells $row).Count -ge 8 }
-    $rows = @(Find-All $page $env:COMPUTERNAME | ForEach-Object { Get-Row $_ $wide } | Where-Object { $_ })
+    $rows = @(Find-Deep $page $env:COMPUTERNAME | ForEach-Object { Get-Row $_ $wide } | Where-Object { $_ })
     $heads = Find-All $page 'Who' | ForEach-Object { Get-Row $_ $wide } | Where-Object { $_ } | Select-Object -First 1
     if (-not $rows -or -not $heads) { throw 'This PC was not found on the website.' }
     $at = [array]::IndexOf(@(Get-Cells $heads | ForEach-Object { "$($_.Current.Name) $(Get-Texts $_)" -match '\bWho\b' }), $true)
     if ($at -lt 0) { throw 'The list of devices on the website has no "Who".' }
-    Save-Browser "heads: $(@(Get-Cells $heads | ForEach-Object { "$($_.Current.Name)/$(Get-Texts $_)" }) -join '; ') cells: $(@($rows | ForEach-Object { Get-Cells $_ } | ForEach-Object { "$($_.Current.Name)/$(Get-Texts $_)" }) -join '; ') at $at"
     # A PC that joined again stands there twice, with the same person.
     $who = @($rows | ForEach-Object { $cell = (Get-Cells $_)[$at]; if ($cell.Current.Name) { $cell.Current.Name } else { (Get-Texts $cell) -replace ' \| .*$' } } | Sort-Object -Unique)
     if ($who.Count -ne 1 -or $who[0] -in '', 'Unassigned', 'Credited to the device', ([string][char]0x2014) -or $who[0] -match '^\d+ accounts?$') { throw "The website has nobody at this PC, or more than one: $($who -join ', ')." }
@@ -693,7 +699,7 @@ function Find-Person {
 }
 function Open-Person([string] $Name) {
     $page = Open-Page '/set-users' $Name
-    $rows = @(Find-All $page $Name | ForEach-Object { Get-Row $_ { param($row) $null -ne (Find-Named $row 'Edit') } } | Where-Object { $_ })
+    $rows = @(Find-Deep $page $Name | ForEach-Object { Get-Row $_ { param($row) $null -ne (Find-Named $row 'Edit') } } | Where-Object { $_ })
     if ($rows.Count -lt 1) { throw "There is no `"Edit`" for $Name." }
     # The name can stand twice in one row, but never in two rows.
     if (@($rows | ForEach-Object { $_.GetRuntimeId() -join '.' } | Sort-Object -Unique).Count -ne 1) { throw "Several people are called $Name." }
@@ -850,6 +856,21 @@ function Clear-Up {
     if ($ended) { Remove-ItemProperty $atSignIn -Name $atSignInName -ErrorAction SilentlyContinue }
 }
 function Get-NetState { if (Test-Path $netState) { [string](Get-Content $netState -TotalCount 1 -ErrorAction SilentlyContinue) } }
+function Test-Open {
+    $one = New-Object Threading.Mutex($false, 'Local\DayDesk-PC-tests')
+    $free = try { $one.WaitOne(0) } catch { $true }
+    if ($free) { $one.ReleaseMutex() }
+    $one.Dispose()
+    return -not $free
+}
+if ($Role -eq 'Tidy' -and -not $Main -and (Test-Open)) {
+    # Windows 11 opens what stands there for the next sign-in minutes late, and then these tests can be at work already.
+    # They are left alone, and it stands there once more, but not at once: Windows would open it again and again.
+    [Pc]::ShowWindow([Pc]::GetConsoleWindow(), 7) | Out-Null
+    Start-Sleep -Seconds 60
+    if ((Test-Open) -and -not (Test-Path $cleanFile)) { Set-AtSignIn $atSignInName 'tidy.cmd' 'Tidy' }
+    exit
+}
 if ($Role -eq 'Tidy') {
     $left = @(Clear-Up)
     if ($Main) {

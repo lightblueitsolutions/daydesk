@@ -22,9 +22,9 @@ on:
 permissions:
   contents: read
 
+# A whole round takes an hour, and what it finds is worth having after the next push too. Only what goes up for download waits.
 concurrency:
-  group: pc-tests-${{ github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: pc-tests-${{ github.event_name == 'push' && 'download' || github.run_id }}
 
 jobs:
   build:
@@ -58,8 +58,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [site]
+        part: [stopped, whole, rest, other]
         on: [windows-2022, windows-11-arm]
+        # Which printer may be used is the same question on both.
+        exclude: [{ part: rest, on: windows-11-arm }]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v7
