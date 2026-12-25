@@ -20,6 +20,10 @@ public static class Hands {
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
     public static int InFront() { int process; GetWindowThreadProcessId(GetForegroundWindow(), out process); return process; }
+    [StructLayout(LayoutKind.Sequential)] struct Point { public int X, Y; }
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point at);
+    // Whose window is there, on top of all others.
+    public static int At(int x, int y) { int process; GetWindowThreadProcessId(WindowFromPoint(new Point { X = x, Y = y }), out process); return process; }
     static void Send(Input one) { SendInput(1, new[] { one }, Marshal.SizeOf(typeof(Input))); }
     static void Press(ushort key, bool up) { Send(new Input { Kind = 1, B = new Body { K = new Key { Code = key, Flags = up ? 2u : 0u } } }); }
     // Each letter in turn. "held" says how often Windows repeats it before it goes up.
@@ -42,6 +46,13 @@ function Wait-For([scriptblock] $Test, [int] $Seconds) {
     }
     return $null
 }
+# Clicks beside everything, at the right edge of the screen. The Start menu closes by that: Windows 11 opens it at the first sign-in.
+function Close-Start {
+    $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    [Hands]::SetCursorPos($screen.Right - 12, $screen.Height / 2) | Out-Null
+    [Hands]::Click(1)
+    Start-Sleep -Seconds 1
+}
 # Opens a program and clicks into it, as a person does. Windows lets no program take the front by itself.
 function Open-Program([string] $File) {
     (New-Object -ComObject Shell.Application).MinimizeAll()
@@ -53,7 +64,10 @@ function Open-Program([string] $File) {
         if (-not $one) { return $false }
         if ([Hands]::InFront() -eq $one.Id) { return $true }
         $place = [System.Windows.Automation.AutomationElement]::FromHandle($one.MainWindowHandle).Current.BoundingRectangle
-        [Hands]::SetCursorPos($place.Left + $place.Width / 2, $place.Top + $place.Height / 2) | Out-Null
+        $x, $y = [int]($place.Left + $place.Width / 2), [int]($place.Top + $place.Height / 2)
+        # What lies over it would get the click: once that was the sign of another program in the Start menu.
+        if ([Hands]::At($x, $y) -ne $one.Id) { Close-Start; return $false }
+        [Hands]::SetCursorPos($x, $y) | Out-Null
         [Hands]::Click(1)
         Start-Sleep -Seconds 1
         return $false

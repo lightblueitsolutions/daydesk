@@ -118,7 +118,7 @@ try {
     Switch-To $second
     $facts.sessions = @(query.exe session)
     $facts.secondsToNotice = As-Second { Wait-For { Get-Window $title } 90 } 120
-    As-Second { Save-Screen 'notice-of-the-second.png' } | Out-Null
+    As-Second { Close-Start; Save-Screen 'notice-of-the-second.png' } | Out-Null
     $checks['the second person gets a notice of their own'] = $null -ne $facts.secondsToNotice -and @(Get-Uploads 'notices').Count -eq 1
     $checks['each has a helper with their own rights'] = @(Get-HelperOf $second).Count -eq 1 -and @(Get-HelperOf $env:USERNAME).Count -eq 1
     As-Second { Start-Process charmap.exe; Start-Sleep -Seconds 8; Get-Process charmap | Stop-Process } | Out-Null
