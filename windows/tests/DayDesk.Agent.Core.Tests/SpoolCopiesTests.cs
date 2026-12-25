@@ -516,7 +516,53 @@ public sealed class SpoolCopiesTests
         _time.Advance(TimeSpan.FromMilliseconds(20));
         See(One, Uncut(Named("Receipt", 1916)), made);
         See(One, Named("Receipt", 1916), made);
-        Assert.Equal(Named("Receipt", 1916), FindAt("Receipt", 64_692, came));
+
+        // Only for whoever knows each job of the PC: it could be that of one that isn't listed.
+        Assert.Null(FindAt("Receipt", 64_692, came));
+        Assert.Equal(Named("Receipt", 1916), FindLate("Receipt", came));
+    }
+
+    /// <summary>It was seen late, and the moment counts at which it was looked at, not that at which it was read.</summary>
+    [Fact]
+    public void What_was_looked_at_before_the_job_came_is_another_ones_also_when_reading_it_took_long()
+    {
+        var made = Now;
+        _time.Advance(TimeSpan.FromSeconds(2));
+        Assert.True(_copies.Wants(One, 1916, madeAt: made));
+        _time.Advance(TimeSpan.FromMilliseconds(100));
+        var came = Now;
+        _time.Advance(TimeSpan.FromMilliseconds(100));
+        _copies.Take(One, Named("Receipt", 1916), made);
+        Assert.Null(FindLate("Receipt", came));
+    }
+
+    /// <summary>Its job can still be told of, when Windows has its next turn.</summary>
+    [Fact]
+    public void An_empty_file_that_was_made_just_before_the_turn_stays_doubtful_for_some_seconds()
+    {
+        var (made, old) = (Now, Now.AddMinutes(-1));
+        _copies.Wants(One, 0, madeAt: made);
+        _copies.Wants(Two, 0, madeAt: old);
+        _copies.MarkOld();
+        _time.Advance(TimeSpan.FromMilliseconds(300));
+        Assert.False(_copies.NoJobIsLeft());
+        See(Two, Named("Receipt 2", 1916), old);
+        Assert.NotNull(Find("Receipt 2", 1916));
+        _time.Advance(TimeSpan.FromSeconds(3));
+        See(One, Named("Receipt 1", 1916), made);
+        Assert.Null(Find("Receipt 1", 1916));
+    }
+
+    [Fact]
+    public void After_some_seconds_nothing_is_doubtful_any_more()
+    {
+        var made = Now;
+        _copies.Wants(One, 0, madeAt: made);
+        _copies.MarkOld();
+        _time.Advance(TimeSpan.FromSeconds(7));
+        Assert.True(_copies.NoJobIsLeft());
+        See(One, Named("Receipt", 1916), made);
+        Assert.NotNull(Find("Receipt", 1916));
     }
 
     [Fact]
@@ -528,16 +574,16 @@ public sealed class SpoolCopiesTests
         _time.Advance(TimeSpan.FromSeconds(1));
         var came = Now;
         See(One, Named("Receipt", 1916), made);
-        Assert.Null(FindAt("Receipt", 1916, came));
+        Assert.Null(FindLate("Receipt", came));
     }
 
     [Fact]
     public void A_file_that_was_made_long_before_the_job_is_another_ones()
     {
         var made = Now;
-        _time.Advance(TimeSpan.FromSeconds(16));
+        _time.Advance(TimeSpan.FromSeconds(7));
         See(One, Named("Receipt", 1916), made);
-        Assert.Null(FindAt("Receipt", 1916, Now));
+        Assert.Null(FindLate("Receipt", Now));
     }
 
     /// <summary>Of the first one no file was seen, and the next one's was there before the first one came.</summary>
@@ -551,8 +597,8 @@ public sealed class SpoolCopiesTests
         var second = Now;
         _time.Advance(TimeSpan.FromMilliseconds(20));
         See(One, Named("Receipt", 1916), made);
-        Assert.Null(FindAt("Receipt", 1916, first, second));
-        Assert.Null(_copies.Find(new SpoolWish(Guid.NewGuid(), "Receipt", 1916, TimeSpan.Zero), new JobTime(second, first)));
+        Assert.Null(FindLate("Receipt", first, next: second));
+        Assert.Null(FindLate("Receipt", second, previous: first));
     }
 
     /// <summary>In a file that is used again a page can be seen late, when the next job of its name has come.</summary>
@@ -610,6 +656,9 @@ public sealed class SpoolCopiesTests
 
     private byte[]? FindAt(string document, long size, DateTime sentAt, DateTime? nextAt = null) =>
         _copies.Find(new SpoolWish(Guid.NewGuid(), document, size, TimeSpan.Zero), new JobTime(sentAt, NextAt: nextAt));
+
+    private byte[]? FindLate(string document, DateTime sentAt, DateTime? previous = null, DateTime? next = null) =>
+        _copies.Find(new SpoolWish(Guid.NewGuid(), document, 1916, TimeSpan.Zero), new JobTime(sentAt, previous, next, MayHaveLostTurn: true));
 
     private byte[]? Find(string? document, long size, TimeSpan before = default) =>
         _copies.Find(new SpoolWish(Guid.NewGuid(), document, size, before));

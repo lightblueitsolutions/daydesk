@@ -25,6 +25,7 @@ internal sealed partial class SpoolKeeper : IDisposable
     /// <summary>A job's file is there up to 37 ms before Windows lists the job, as measured.</summary>
     private const int ListedAfterMs = 300;
     private static readonly TimeSpan SurelyListed = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan ToldOfAll = TimeSpan.FromSeconds(1);
     private const int NewsMs = 100;
     private static readonly TimeSpan OftenFor = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan QuietFor = TimeSpan.FromSeconds(3);
@@ -156,6 +157,13 @@ internal sealed partial class SpoolKeeper : IDisposable
                 if (file is null && own is { Info.Bytes: > 0 and var size } && size != wish.Bytes && _jobs.Count(j => !j.IsGiven && j.Info.Document == wish.Document) == 1)
                 {
                     file = WithCopies(turn, () => _copies.Find(wish with { Bytes = size }, when, until));
+                }
+
+                // On a PC that is busy all over, Windows may have made the file seconds before it says that the job came. It could be
+                // another job's then, so each job has to be known, also those that came just before the file was seen.
+                if (file is null && when is not null && !_jobs.Exists(j => j.Info.Document == wish.Document && j.Printer.StartsWith('\\')) && IsEachJobListed())
+                {
+                    file = WithCopies(turn, () => _copies.Find(wish, when with { MayHaveLostTurn = true }, until - (long)(ToldOfAll.TotalSeconds * Stopwatch.Frequency)));
                 }
 
                 if (file is not null && own is not null)
@@ -343,10 +351,7 @@ internal sealed partial class SpoolKeeper : IDisposable
     /// </summary>
     private bool IsNoJobLeft()
     {
-        // The jobs of a printer in the network aren't all listed here, and a person's own ones of that kind not at all. Neither
-        // are those of the printers that somebody brings along from another PC.
-        if (PrintQueue.Names() is not { } names || names.Count != _printers.Count || names.Any(n => n.StartsWith('\\'))
-            || HasAnyoneNetworkPrinters() || Sessions.IsAnyoneElsewhere() || !_printers.Values.All(p => p.Jobs() is { Count: 0 }))
+        if (!IsEachJobListed() || !_printers.Values.All(p => p.Jobs() is { Count: 0 }))
         {
             return false;
         }
@@ -358,6 +363,14 @@ internal sealed partial class SpoolKeeper : IDisposable
             return _copies.NoJobIsLeft();
         }
     }
+
+    /// <summary>
+    /// The jobs of a printer in the network aren't all listed here, and a person's own ones of that kind not at all. Neither
+    /// are those of the printers that somebody brings along from another PC.
+    /// </summary>
+    private bool IsEachJobListed() =>
+        PrintQueue.Names() is { } names && names.Count == _printers.Count && !names.Any(n => n.StartsWith('\\'))
+        && !HasAnyoneNetworkPrinters() && !Sessions.IsAnyoneElsewhere();
 
     private static bool HasAnyoneNetworkPrinters() => Registry.Users.GetSubKeyNames().Any(who =>
     {

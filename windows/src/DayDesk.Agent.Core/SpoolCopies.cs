@@ -50,6 +50,10 @@ public sealed class SpoolCopies(TimeProvider time)
     private readonly HashSet<string> _emptyBefore = [];
     private readonly HashSet<string> _unread = [];
 
+    /// <summary>When the files that are there were made, and when it was last asked whether to read one.</summary>
+    private readonly Dictionary<string, DateTime> _madeAt = [];
+    private DateTime _askedAt;
+
     /// <summary>Files that Windows keeps empty for the next jobs. They were made long before those.</summary>
     private readonly HashSet<string> _kept = [];
 
@@ -58,9 +62,16 @@ public sealed class SpoolCopies(TimeProvider time)
 
     /// <summary>Whether to read this file now, by its length.</summary>
     /// <param name="isLast">Someone waits for it: what is there now is wanted, also when it could grow.</param>
-    public bool Wants(string path, long length, bool isLast = false)
+    /// <param name="madeAt">When Windows made the file.</param>
+    public bool Wants(string path, long length, bool isLast = false, DateTime? madeAt = null)
     {
         _unread.Remove(path);
+        _askedAt = time.GetUtcNow().UtcDateTime;
+        if (madeAt is not null)
+        {
+            _madeAt[path] = madeAt.Value;
+        }
+
         if (length <= 0)
         {
             _empty.Add(path);
@@ -141,7 +152,7 @@ public sealed class SpoolCopies(TimeProvider time)
         var now = time.GetUtcNow().UtcDateTime;
         var isAgain = _kept.Remove(path) || madeAt is null || (_made.TryGetValue(path, out var before) && before == madeAt);
         _made[path] = madeAt ?? default;
-        _copies.Add(new Copy(path, bytes, time.GetTimestamp()) { LastLength = bytes.Length, IsOld = isOld, Changed = time.GetTimestamp(), SeenAt = now, ChangedAt = now, IsAgain = isAgain, BeganAt = isAgain ? now : madeAt!.Value });
+        _copies.Add(new Copy(path, bytes, time.GetTimestamp()) { LastLength = bytes.Length, IsOld = isOld, Changed = time.GetTimestamp(), SeenAt = _askedAt, ChangedAt = now, IsAgain = isAgain, BeganAt = isAgain ? now : madeAt!.Value });
         Forget();
     }
 
@@ -154,12 +165,15 @@ public sealed class SpoolCopies(TimeProvider time)
 
     /// <summary>
     /// No job of before is left in Windows. It keeps some empty files for the next jobs, so what comes in those now is new.
+    /// One that was made just now can be of a job that Windows will tell of only when it has its next turn.
     /// </summary>
     /// <returns>Whether there is no doubt about any file now. One that couldn't be read is asked about again.</returns>
     public bool NoJobIsLeft()
     {
-        _kept.UnionWith(_emptyBefore.Except(_unread));
-        _emptyBefore.IntersectWith(_unread);
+        var recently = time.GetUtcNow().UtcDateTime - JobTime.LostTurnAtMost;
+        var doubtful = _emptyBefore.Where(p => _unread.Contains(p) || (_madeAt.TryGetValue(p, out var at) && at > recently)).ToHashSet();
+        _kept.UnionWith(_emptyBefore.Except(doubtful));
+        _emptyBefore.IntersectWith(doubtful);
         return _emptyBefore.Count == 0;
     }
 
@@ -186,6 +200,11 @@ public sealed class SpoolCopies(TimeProvider time)
         _emptyBefore.IntersectWith(paths);
         _unread.IntersectWith(paths);
         _kept.IntersectWith(paths);
+        foreach (var gone in _madeAt.Keys.Except(paths).ToList())
+        {
+            _madeAt.Remove(gone);
+        }
+
         Forget();
     }
 
@@ -197,6 +216,7 @@ public sealed class SpoolCopies(TimeProvider time)
         _unread.Clear();
         _kept.Clear();
         _made.Clear();
+        _madeAt.Clear();
     }
 
     /// <summary>The copy of that job. Null when there is none, or when it could be another job's.</summary>
@@ -337,7 +357,7 @@ public sealed class SpoolCopies(TimeProvider time)
         /// <summary>Whether Windows used a file again that it had.</summary>
         public bool IsAgain { get; init; }
 
-        /// <summary>When something was seen in it first.</summary>
+        /// <summary>When it was first looked at with something in it, before that was read.</summary>
         public DateTime SeenAt { get; init; }
 
         /// <summary>When what is in it now was seen first, by the clock and by the time that runs.</summary>
