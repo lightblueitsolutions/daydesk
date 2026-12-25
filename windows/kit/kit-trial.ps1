@@ -131,7 +131,8 @@ function Test-Website {
     -not $now.mode.'Anjali Thomas' -and $now.idle -eq 5 -and -not $now.rules.'Test Block' -and -not $now.rules.'Test Warning' -and -not $now.rules.'Test word' -and $now.rules.'Somebody''s own rule'
 }
 function Get-Said { if (Test-Path $onDesktop) { [IO.File]::ReadAllLines($onDesktop) } }
-function Save-Signs { if (Test-Path "$folder\signs.txt") { $facts.signsSeen = [IO.File]::ReadAllLines("$folder\signs.txt") } }
+# What the tests noted of the taskbar and of the browser.
+function Save-Notes { foreach ($name in 'signs', 'browser') { if (Test-Path "$folder\$name.txt") { $facts["$name seen"] = [IO.File]::ReadAllLines("$folder\$name.txt") } } }
 function Test-Finished { Test-Path "$folder\clean.txt" }
 function Close-Kit {
     $window = Get-Window 'PC tests for DayDesk'
@@ -172,7 +173,7 @@ try {
         $facts.privateAfter = Wait-For { Test-Path "$folder\private.txt" } 90
         Start-Sleep -Seconds 5
         Save-Screen 'private.png'
-        Save-Signs
+        Save-Notes
         foreach ($title in 'PC tests for DayDesk', 'private - DayDesk test') { $checks["Windows may end while this is open: $title"] = [Hand]::LetsWindowsEnd($title) }
         Press-Button (Get-Window 'PC tests for DayDesk') 'Stop'
         $facts.stoppedAfter = Wait-For { Test-Finished } 60
@@ -246,6 +247,7 @@ try {
             }
             if ($closed -ne 'Open') { Wait-For { Test-Finished } 400 | Out-Null } else { Wait-For { -not (Get-Part '\w+') } 90 | Out-Null }
             $facts["said by $closed"] = @(Get-Said)
+            Save-Notes
             if ($closed -like 'Net*') { $checks["it isn't called tested when $closed is closed"] = "$($facts["said by $closed"])" -match 'No internet - NOT passed' }
             if ($closed -eq 'Net and NetCare') {
                 $checks['it says when the internet is still off'] = "$($facts["said by $closed"])" -match 'Restart the PC' -and "$($facts["said by $closed"])" -notmatch 'is put back'
@@ -324,7 +326,7 @@ try {
         Start-Kit 'Quiet mode'
         $facts.finishedAfter = Wait-For { Test-Finished } 400
         Save-Screen 'other.png'
-        Save-Signs
+        Save-Notes
         $facts.said = @(Get-Said)
         $checks['another company is not touched'] = (& $saved) -eq $before -and "$($facts.said)" -match 'not Demo Exports, so nothing was touched'
         $checks['and Quiet mode is not called tested'] = "$($facts.said)" -match 'Quiet mode - NOT passed\. Not done'
@@ -348,7 +350,7 @@ try {
         $facts.finishedAfter = Wait-For { Test-Finished } 2400
         Start-Sleep -Seconds 2
         Save-Screen 'finished.png'
-        Save-Signs
+        Save-Notes
         $steps = @(Get-Content "$folder\steps.json" -Raw | ConvertFrom-Json | ForEach-Object { $_ })
         $facts.steps = @($steps | ForEach-Object { "$($_.from) $($_.to) $($_.step): $($_.result). $($_.said)" })
         $checks['every step was done'] = $steps.Count -eq 14
@@ -407,6 +409,7 @@ try {
 catch {
     $checks["stopped early: $_ $($_.ScriptStackTrace)"] = $false
     Save-Screen 'stopped.png'
+    Save-Notes
     $facts.saidAtTheEnd = @(Get-Said)
 }
 finally {

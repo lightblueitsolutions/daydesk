@@ -587,8 +587,10 @@ function Bring-Front([IntPtr] $Window, [int] $X, [int] $Y) {
 $opening = 0
 $mark = ''
 function Get-Page([string] $Path) {
-    $window = Get-BrowserWindow $siteFolder
-    if (-not $window) { throw 'The window with the website was closed.' }
+    # While it opens another page Windows can have no answer for a moment.
+    $window = $null
+    foreach ($look in 1..12) { if ($window = Get-BrowserWindow $siteFolder) { break }; Test-Stop; Start-Sleep -Milliseconds 500 }
+    if (-not $window) { Save-Browser "gone, asked for $Path"; throw 'The window with the website was closed.' }
     $kind = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Document)
     # A page that goes away at this moment answers with an error. Whoever waits for it looks again.
     try {
@@ -600,17 +602,29 @@ function Get-Page([string] $Path) {
     }
     catch { }
 }
+# For finding out on GitHub's machine what the browser did.
+function Save-Browser([string] $What) {
+    if (-not $Trial) { return }
+    $told = Get-Browsers $siteFolder | Where-Object { $_.CommandLine -notlike '*--type=*' } | ForEach-Object { "$($_.ProcessId) window $((Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).MainWindowHandle)" }
+    Add-Content (Join-Path $Folder 'browser.txt') "$((Get-Date).ToString('HH:mm:ss')) ${What}: $($told -join ', ')"
+}
 # The pages from before. If that fails they only stay open.
 function Close-OldPages {
     try {
         $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
-        foreach ($close in Find-All ([System.Windows.Automation.AutomationElement]::FromHandle((Get-BrowserWindow $siteFolder).MainWindowHandle)) 'Close') {
-            $tab = $walker.GetParent($close)
-            if ($tab.Current.ControlType -ne [System.Windows.Automation.ControlType]::TabItem) { continue }
-            if (-not $tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { $close.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 300 }
-        }
+        $tabs = @(foreach ($close in Find-All ([System.Windows.Automation.AutomationElement]::FromHandle((Get-BrowserWindow $siteFolder).MainWindowHandle)) 'Close') {
+                $tab = $walker.GetParent($close)
+                if ($tab.Current.ControlType -eq [System.Windows.Automation.ControlType]::TabItem) {
+                    [pscustomobject]@{ Close = $close; Shown = $tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected }
+                }
+            })
+        Save-Browser "$($tabs.Count) pages, shown: $($tabs.Shown -join ' ')"
+        # Never the one that is shown, or all of them.
+        if (@($tabs | Where-Object Shown).Count -ne 1) { return }
+        foreach ($tab in $tabs | Where-Object { -not $_.Shown }) { $tab.Close.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 300 }
+        Save-Browser 'closed the others'
     }
-    catch { }
+    catch { Save-Browser "pages not closed: $_" }
 }
 function Get-Shown($Thing) { $Thing.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
 # The made-up company, and no other: nobody's real settings are ever touched.
