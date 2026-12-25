@@ -191,6 +191,7 @@ It can't stand in for a real USB stick, a cable that is pulled out, paper from a
 - M18: a site that can't be blocked opens, and its alert says so. A browser that doesn't tell its site, and a VPN, give an alert with the name of the app.
 - M18: a blocked app with unsaved work asks its own question first. DayDesk's own site and Windows' own parts open whatever the rule says.
 - M18: a rule for one team blocks for its members only, also on a multi-user device.
+- M18: with version 0.2 and a rule that holds people to their productivity profile: an app that isn't on it closes with "Not on your profile", "Ask for it" arrives under Requests, and once it is allowed the app opens within a minute. On a shared device the window speaks of the computer.
 - M19: the monitoring notice has the line about input that is too regular and about typing, clicks and hours unlike the usual ones, on a company's device and on an employee's own, before anything of it is sent.
 - M19: a mouse jiggler that moves the mouse at the same gap for 30 minutes gives a flag with its gap, and with its name if it is one that DayDesk knows.
 - M19: a real person who works with the mouse alone for 30 minutes gives no flag, and neither does a film or a call.
