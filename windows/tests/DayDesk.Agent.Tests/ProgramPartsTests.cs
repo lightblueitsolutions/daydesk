@@ -99,7 +99,7 @@ public sealed class ProgramPartsTests : IDisposable
         Assert.Equal(IssuedKey, opened.DeviceKey);
     }
 
-    /// <summary>Nothing of the company is left on the PC then: no key, no settings, no confirmed notice.</summary>
+    /// <summary>The next company gets nothing of the one before: no key, no settings, no confirmed notice.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -125,7 +125,7 @@ public sealed class ProgramPartsTests : IDisposable
         var store = FileStore.Open(_folder);
         Assert.Equal(InstallEnd.NoCompany, Installer.TakeCode(store, null));
         store.EnrolmentCode = "WAITS-FOR-INTERNET";
-        Assert.Equal(InstallEnd.Joins, Installer.TakeCode(store, null));
+        Assert.Equal(InstallEnd.Waits, Installer.TakeCode(store, null));
         Assert.Equal("WAITS-FOR-INTERNET", store.EnrolmentCode);
     }
 

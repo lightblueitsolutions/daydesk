@@ -54,13 +54,7 @@ internal static class Installer
             return InstallWords.Joins;
         }
 
-        // Whoever could send the program elsewhere could answer in the site's place, and end the monitoring unseen.
-        var kept = FileStore.Open(Folders.Data);
-        if (!MayMove(kept.KeyRefused ? null : kept.DeviceKey, kept.Server ?? Folders.DefaultServer, server))
-        {
-            throw new InvalidOperationException("This computer already belongs to a company, so the address of DayDesk can't be changed.");
-        }
-
+        RefuseToMove(FileStore.Open(Folders.Data), server);
         StopService(StopReason.Update);
         InstallEnd end;
         string? company;
@@ -78,7 +72,9 @@ internal static class Installer
         return end switch
         {
             InstallEnd.Stays => InstallWords.StaysWith(company, Version),
+            InstallEnd.Leaves => InstallWords.Leaves,
             InstallEnd.Joins => InstallWords.Joins,
+            InstallEnd.Waits => InstallWords.Waits,
             _ => throw new InvalidOperationException(InstallWords.NoCompany),
         };
     }
@@ -307,6 +303,15 @@ internal static class Installer
         }
     }
 
+    /// <summary>Whoever could send the program elsewhere could answer in the site's place, and end the monitoring unseen.</summary>
+    private static void RefuseToMove(FileStore store, string? server)
+    {
+        if (!MayMove(store.KeyRefused ? null : store.DeviceKey, store.Server ?? Folders.DefaultServer, server))
+        {
+            throw new InvalidOperationException("This computer already belongs to a company, so the address of DayDesk can't be changed.");
+        }
+    }
+
     /// <summary>A PC of a company stays with the site that it joined.</summary>
     internal static bool MayMove(string? key, string from, string? to) => key is null || to is null || new Uri(from) == new Uri(to);
 
@@ -472,11 +477,14 @@ internal static class Installer
     /// <summary>Answers with what became of the PC's company, and that company's name where it is known.</summary>
     private static (InstallEnd End, string? Company) CopyProgramAndSettings(string? code, string? server)
     {
+        // Once more: a file that was missing or damaged is written again by the program when it stops.
+        var store = FileStore.Open(Folders.Data);
+        RefuseToMove(store, server);
+
         Directory.CreateDirectory(Folders.Program);
         PictureLibrary.LayBeside(Folders.Program);
         ReplaceProgram(Environment.ProcessPath!, InstalledProgram);
 
-        var store = FileStore.Open(Folders.Data);
         store.Server = server ?? store.Server ?? Folders.DefaultServer;
         var end = TakeCode(store, code);
         if (end == InstallEnd.Joins && code is not null)

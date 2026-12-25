@@ -13,6 +13,9 @@ $dataFolder = "$env:ProgramData\DayDesk"
 $log = Join-Path $OutFolder 'server.jsonl'
 $results = [ordered]@{}
 $server = $null
+$other = $null
+$others = Join-Path $OutFolder 'DayDeskSetup-OTHER-COMPANY.exe'
+$answers = Join-Path $OutFolder 'answers.json'
 $started = $false
 $eventSource = "HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\Application\$service"
 
@@ -43,7 +46,7 @@ function Remove-UninstallHelper {
 Add-Type -Namespace Win -Name Box -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string type, string title);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string type, string title);
-[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int most);
+[DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageW")] public static extern IntPtr Read(IntPtr window, uint message, IntPtr most, System.Text.StringBuilder text);
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr first, IntPtr second);
 '@
 function Get-Message {
@@ -54,7 +57,7 @@ function Get-Message {
         $part = [Win.Box]::FindWindowEx($box, $part, 'Static', [NullString]::Value)
         if ($part -eq [IntPtr]::Zero) { return $null }
         $text = New-Object Text.StringBuilder 2000
-        [Win.Box]::GetWindowText($part, $text, 2000) | Out-Null
+        [Win.Box]::Read($part, 0x0D, [IntPtr] 2000, $text) | Out-Null
         if ($text.Length) { return "$text" }
     }
 }
@@ -69,7 +72,8 @@ try {
     Remove-Item $log -ErrorAction SilentlyContinue
     $results.defenderOn = (Get-MpComputerStatus).RealTimeProtectionEnabled
     $trialStart = Get-Date
-    $server = Start-Process $StandIn -ArgumentList '5080', "`"$log`"", '12' -PassThru -WindowStyle Hidden
+    '{ "settings": { "version": 2, "record": false, "company": "Demo Exports" } }' | Out-File $answers -Encoding ascii
+    $server = Start-Process $StandIn -ArgumentList '5080', "`"$log`"", '12', "`"$answers`"" -PassThru -WindowStyle Hidden
     if ($null -eq (Wait-For { Test-StandIn } 20)) { throw 'The stand-in server did not start. Nothing was installed.' }
     $started = $true
 
@@ -115,18 +119,25 @@ try {
     $results.tamperAfterInstallOver = Get-Seen '"kind":"tamper"'
 
     # The installer of another company, opened by hand: this PC stays where it is, and whoever opened it reads so.
-    $others = Join-Path $OutFolder 'DayDeskSetup-OTHER-COMPANY.exe'
     Copy-Item $Setup $others
     $checkInsBefore = Get-Seen 'check-in'
     $other = Start-Process $others -ArgumentList '--server', 'http://localhost:5080' -PassThru
     Wait-For { $script:said = Get-Message; $said } 60 | Out-Null
     $results.otherInstallerSaid = $said
     [Win.Box]::PostMessage([Win.Box]::FindWindow('#32770', 'DayDesk Device Manager'), 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-    $results.otherInstallerEnded = $other.WaitForExit(30000)
+    $results.otherInstallerEnded = $other.WaitForExit(30000) -and $other.ExitCode -eq 0
     $results.staysAfterOtherInstaller = $null -ne (Wait-For { (Get-Seen 'check-in') -gt $checkInsBefore } 30)
     Start-Sleep -Seconds 3
     $results.joinedOnceAfterOtherInstaller = @(Get-Content $log | Where-Object { $_ -match '/enrol' }).Count -eq 1
-    Remove-Item $others -ErrorAction SilentlyContinue
+    $results.tamperAfterOtherInstaller = Get-Seen '"kind":"tamper"'
+
+    # An administrator takes the saved files away and names another server. The running program still knows its key.
+    Get-ChildItem $dataFolder -Filter 'state.dat*' | Remove-Item -Force
+    $checkInsBefore = Get-Seen 'check-in'
+    $moved = Start-Process $Setup -ArgumentList '--quiet', '--code', 'OTHER-COMPANY', '--server', 'http://localhost:5081' -PassThru -Wait
+    $results.moveExitCode = $moved.ExitCode
+    $results.staysAfterMove = $null -ne (Wait-For { (Get-Seen 'check-in') -gt $checkInsBefore } 30)
+    $results.joinedOnceAfterMove = @(Get-Content $log | Where-Object { $_ -match '/enrol' }).Count -eq 1
 
     $results.defenderDetections = @(Get-MpThreatDetection | Where-Object { $_.InitialDetectionTime -gt $trialStart } |
         ForEach-Object { "$($_.ThreatID): $($_.Resources -join ', ')" })
@@ -137,6 +148,8 @@ catch {
 finally {
     # A problem while removing must still end in a written result.
     $ErrorActionPreference = 'Continue'
+    if ($other -and -not $other.HasExited) { $other.Kill(); $other.WaitForExit(10000) | Out-Null }
+    Remove-Item $others -ErrorAction SilentlyContinue
     if (-not $started) { }
     elseif (Test-Path $listKey) {
         # Without an approval nobody can, not even an administrator.
@@ -174,8 +187,9 @@ finally {
         if (@($results.minutesEventsAreBehindPc | Where-Object { $_ -ne 12 }).Count -or -not $results.minutesEventsAreBehindPc) { 'server time on events' }
         if (-not $results.keepsRunningWhenOpened) { 'keeps running when opened' }
         if ($results.installOverExitCode -ne 0 -or -not $results.runsAfterInstallOver -or -not $results.joinedOnce -or $results.tamperAfterInstallOver -ne 2) { 'install over an existing version' }
-        if (-not $results.staysAfterOtherInstaller -or -not $results.joinedOnceAfterOtherInstaller) { 'stays with its company when another company''s installer is opened' }
-        if ("$($results.otherInstallerSaid)" -notlike '*still belongs to*' -or -not $results.otherInstallerEnded) { 'says that the PC stays with its company' }
+        if (-not $results.staysAfterOtherInstaller -or -not $results.joinedOnceAfterOtherInstaller -or $results.tamperAfterOtherInstaller -ne 2) { 'stays with its company when another company''s installer is opened' }
+        if ("$($results.otherInstallerSaid)" -notlike '*still belongs to Demo Exports,*' -or -not $results.otherInstallerEnded) { 'says that the PC stays with its company' }
+        if ($results.moveExitCode -ne 1 -or -not $results.staysAfterMove -or -not $results.joinedOnceAfterMove) { 'stays with its server, also when the saved files are gone' }
         if (-not $results.refusesWithoutApproval) { 'no removal without an approval' }
         if ($results.leftBehind.Count) { 'clean removal' }
     )
