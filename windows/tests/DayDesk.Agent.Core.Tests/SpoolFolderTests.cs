@@ -50,6 +50,21 @@ public sealed class SpoolFolderTests : IDisposable
         Assert.Null(Find());
     }
 
+    /// <summary>Its job can be one of before that Windows hasn't told of yet.</summary>
+    [Fact]
+    public void An_empty_file_is_doubtful_until_some_seconds_after_it_was_made()
+    {
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        var copies = new SpoolCopies(time);
+        using var files = new SpoolFolder(_folder, copies, (_, _) => true);
+        Write("FP00001.SPL", []);
+        files.Look();
+        copies.MarkOld();
+        Assert.False(copies.NoJobIsLeft());
+        time.Advance(TimeSpan.FromSeconds(8));
+        Assert.True(copies.NoJobIsLeft());
+    }
+
     /// <summary>Windows empties some files instead of deleting them, and uses them again.</summary>
     [Fact]
     public void A_file_that_was_emptied_keeps_what_was_seen_in_it()

@@ -184,8 +184,15 @@ public sealed class PrintJobTests : IDisposable
         await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Print("Letter", text: "Mine at work");
         await Until(() => given.Count == 1);
-        var right = given.First().Page;
+        var right = TextOf(given.First().Page);
         Assert.NotEmpty(right);
+
+        // The other text looks different, so that the test can fail.
+        Print("Letter", text: "Mine only!!!");
+        await Until(() => given.Count == 2);
+        Assert.NotEmpty(TextOf(given.Last().Page));
+        Assert.NotEqual(right, TextOf(given.Last().Page));
+        given.Clear();
         for (var round = 0; round < rounds; round++)
         {
             (printing.IsOn, spool.For) = (false, null);
@@ -198,10 +205,10 @@ public sealed class PrintJobTests : IDisposable
             await Task.Delay(1500, TestContext.Current.CancellationToken);
         }
 
-        await Until(() => given.Count > rounds);
+        await Until(() => given.Count >= rounds);
         var pages = given.Select(g => g.Page).Where(p => p.Length > 0).ToList();
-        Assert.True(pages.TrueForAll(p => p.AsSpan().SequenceEqual(right)), string.Join(", ", given.Select(g => $"{g.Page.Length} {Difference(right, g.Page)}")));
-        Assert.True(pages.Count > rounds / 2, $"{pages.Count} of {given.Count}");
+        Assert.All(pages, p => Assert.Equal(right, TextOf(p)));
+        Assert.True(pages.Count >= rounds / 2, $"{pages.Count} of {given.Count}");
     }
 
     /// <summary>A job that began in Private time and is still being written afterwards, in a file that is empty until then.</summary>
@@ -215,7 +222,7 @@ public sealed class PrintJobTests : IDisposable
         await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Print("Letter", text: "Mine at work");
         await Until(() => given.Count == 1);
-        var right = given.First();
+        var right = TextOf(given.First());
         Assert.NotEmpty(right);
 
         (printing.IsOn, spool.For) = (false, null);
@@ -231,10 +238,10 @@ public sealed class PrintJobTests : IDisposable
         await slow;
         await Task.Delay(2000, TestContext.Current.CancellationToken);
         Print("Letter", text: "Mine at work");
-        await Until(() => given.Count(p => p.AsSpan().SequenceEqual(right)) == 2);
+        await Until(() => given.Count(p => TextOf(p) == right) == 2);
         await Task.Delay(2000, TestContext.Current.CancellationToken);
-        var pages = given.Where(p => p.Length > 0).Select(p => p.AsSpan().SequenceEqual(right)).ToList();
-        Assert.True(pages is [true, true], $"{string.Join(", ", given.Select(p => $"{p.Length} {Difference(right, p)}"))} {spool.Problem} Copies left: {string.Join("; ", spool.Describe())}");
+        var pages = given.Where(p => p.Length > 0).Select(p => TextOf(p) == right).ToList();
+        Assert.True(pages is [true, true], $"{string.Join(", ", pages)} {spool.Problem} Copies left: {string.Join("; ", spool.Describe())}");
     }
 
     /// <summary>Prints to PDF, after which Windows keeps the file of that job for the next one.</summary>
@@ -254,8 +261,28 @@ public sealed class PrintJobTests : IDisposable
         return string.Join(", ", kept);
     }
 
-    private static string Difference(byte[] one, byte[] other) =>
-        string.Join(" ", Enumerable.Range(0, Math.Min(one.Length, other.Length)).Where(i => one[i] != other[i]).Take(12).Select(i => $"{i}:{one[i]:X2}/{other[i]:X2}"));
+    /// <summary>
+    /// The parts of a page that write text, EMR_EXTTEXTOUTW. The rest can't be compared: in what it says of the font, Windows
+    /// Server 2022 leaves some bytes of other things that change each time.
+    /// </summary>
+    private static string TextOf(byte[] page)
+    {
+        const int writesText = 84;
+        var found = "";
+        for (var at = 0; at + 8 <= page.Length;)
+        {
+            var (kind, size) = (BitConverter.ToInt32(page, at), BitConverter.ToInt32(page, at + 4));
+            if (size < 8 || at + size > page.Length)
+            {
+                break;
+            }
+
+            found += kind == writesText ? Convert.ToHexString(page, at, size) : "";
+            at += size;
+        }
+
+        return found;
+    }
 
     private static async Task Until(Func<bool> isSo)
     {

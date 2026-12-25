@@ -27,6 +27,9 @@ public sealed class WindowsPartsTests
             var confirmed = 0;
             using var window = new NoticeWindow(
                 new NoticeOrder(1, Company, ownPc), () => confirmed++, name == "light" ? Look.Light : Look.Dark, scale, tallest: 760, readFirst: TimeSpan.Zero);
+            const int moreStyles = -20;
+            const nint onTop = 0x8;
+            Assert.Equal(onTop, GetWindowLong(window.Handle, moreStyles) & onTop);
             window.Show();
             Application.DoEvents();
             Save(window, $"notice-{name}-{scale.ToString(CultureInfo.InvariantCulture)}.png");
@@ -214,8 +217,8 @@ public sealed class WindowsPartsTests
     [Fact]
     public void A_program_is_called_by_the_name_that_people_know()
     {
-        Assert.Equal("Notepad", Front.NameOf(Path.Combine(Environment.SystemDirectory, "notepad.exe")));
-        Assert.Equal("nowhere", Front.NameOf(@"C:\none\nowhere.exe"));
+        Assert.Equal("Notepad", Front.NameOf(Path.Combine(Environment.SystemDirectory, "notepad.exe"), 0));
+        Assert.Equal("nowhere", Front.NameOf(@"C:\none\nowhere.exe", 0));
     }
 
     [Fact]
@@ -262,7 +265,7 @@ public sealed class WindowsPartsTests
         Assert.Throws<FileNotFoundException>(() => Installer.ReplaceProgram(Path.Combine(folder, "gone.exe"), program));
         Assert.Equal("the new one", File.ReadAllText(program));
         Assert.Equal(2, Directory.GetFiles(folder).Length);
-        Directory.Delete(folder, recursive: true);
+        Installer.WithRetries(() => Directory.Delete(folder, recursive: true));
     }
 
     [Fact]
@@ -303,7 +306,7 @@ public sealed class WindowsPartsTests
         good.Undo();
         Assert.Equal("three", File.ReadAllText(place));
         Assert.False(File.Exists(kept));
-        Directory.Delete(folder, recursive: true);
+        Installer.WithRetries(() => Directory.Delete(folder, recursive: true));
     }
 
     [Theory]
@@ -376,6 +379,9 @@ public sealed class WindowsPartsTests
         var message = Message.Create(window.Controls.OfType<Button>().First().Handle, kind, (nint)key, 0);
         window.Controls.OfType<Button>().First().PreProcessMessage(ref message);
     }
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern nint GetWindowLong(nint window, int what);
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern nint SendMessage(nint window, int message, nint first, nint second);

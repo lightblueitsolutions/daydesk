@@ -103,7 +103,7 @@ public sealed class SpoolFolder(string folder, SpoolCopies copies, Func<SafeFile
     private long Read(string path, SafeFileHandle file, DateTime madeAt, bool isLast)
     {
         var length = RandomAccess.GetLength(file);
-        if (length <= LongestFile && copies.Wants(path, length, isLast))
+        if (length <= LongestFile && copies.Wants(path, length, isLast, madeAt))
         {
             var bytes = new byte[length];
             var got = 0;

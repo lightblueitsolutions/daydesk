@@ -12,6 +12,7 @@ internal sealed partial class Front
     /// <summary>Compare is asked twice a second. A browser that has just begun shows its box only after a while.</summary>
     private const int EnoughLooks = 90;
     private const int MostWindows = 200;
+    private static readonly TimeSpan JustBefore = TimeSpan.FromSeconds(3);
 
     private readonly Browsers _browsers = new();
     private readonly ConcurrentDictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
@@ -20,9 +21,15 @@ internal sealed partial class Front
     private readonly Dictionary<nint, int> _withoutBox = [];
     private HashSet<string> _registered = [];
     private long? _registeredAt;
+    private volatile Seen? _lastSeen;
+    private volatile string? _newNotepad;
 
-    /// <summary>Only the program's name. It takes no time, so it can be asked at the very moment that something happens.</summary>
-    public string? AppNow() => ProgramInFront(out _) is { } program ? _names.GetOrAdd(program, NameOf) : null;
+    /// <summary>
+    /// Only the program's name. It takes no time, so it can be asked at the very moment that something happens. While one
+    /// window closes and the next one comes, nothing is in front: then it is the one that was there just before.
+    /// </summary>
+    public string? AppNow() => ProgramInFront(out _, out var process, out var isBetween) is { } program ? KnownAs(program, process)
+        : isBetween && _lastSeen is { } last && Stopwatch.GetElapsedTime(last.At) < JustBefore ? last.App : null;
 
     /// <summary>
     /// What runs in this Windows account: each program as people know it, and by its file. Only what is known to move or
@@ -38,7 +45,7 @@ internal sealed partial class Front
             {
                 if (one.SessionId == session && ProgramOf(one.Id) is { } program)
                 {
-                    yield return _names.GetOrAdd(program, NameOf);
+                    yield return KnownAs(program, one.Id);
                     yield return Path.GetFileNameWithoutExtension(program);
                 }
             }
@@ -48,7 +55,7 @@ internal sealed partial class Front
     /// <summary>Null when nothing is in front, for example on Windows' own secure screen.</summary>
     public FrontWindow? Now()
     {
-        if (ProgramInFront(out var window) is not { } program)
+        if (ProgramInFront(out var window, out var process, out _) is not { } program)
         {
             return null;
         }
@@ -59,9 +66,10 @@ internal sealed partial class Front
             return null;
         }
 
-        var name = _names.GetOrAdd(program, NameOf);
+        var name = KnownAs(program, process);
+        _lastSeen = new Seen(name, Stopwatch.GetTimestamp());
         var windowClass = ClassOf(window);
-        var title = windowClass is "Progman" or "WorkerW" or "Shell_TrayWnd" ? null : TitleOf(window);
+        var title = windowClass is "Progman" or "WorkerW" or "Shell_TrayWnd" ? null : WindowTitle.Of(program, TitleOf(window));
         if (Browsers.KindOf(file, windowClass) is not { } kind)
         {
             return new FrontWindow(name, title);
@@ -75,7 +83,7 @@ internal sealed partial class Front
     /// <summary>The window in front, to compare it with what is blocked. For one caller at a time.</summary>
     public InFront? Compare()
     {
-        if (ProgramInFront(out var window) is not { } program)
+        if (ProgramInFront(out var window, out var process, out _) is not { } program)
         {
             return null;
         }
@@ -83,11 +91,11 @@ internal sealed partial class Front
         const uint mainWindow = 3;
         var file = Path.GetFileNameWithoutExtension(program);
         var windowClass = ClassOf(window);
-        var (main, process) = (GetAncestor(window, mainWindow), ProcessOf(window));
+        var main = GetAncestor(window, mainWindow);
 
         // The question of an add-in can stand before the window of another program, which isn't meant.
         main = main != 0 && ProcessOf(main) == process ? main : window;
-        var here = new InFront(main, process, file, _names.GetOrAdd(program, NameOf), null, BrowserSight.None, CanClose: IsWindowEnabled(main));
+        var here = new InFront(main, process, file, KnownAs(program, process), null, BrowserSight.None, CanClose: IsWindowEnabled(main));
         if (Browsers.KindOf(file, windowClass) is not { } kind)
         {
             // Firefox and its kin open with a small window that has no bars yet.
@@ -138,51 +146,92 @@ internal sealed partial class Front
         }
     }
 
-    private static string? ProgramInFront(out nint window)
+    /// <param name="isBetween">Whether nothing is in front yet, because one window has closed and the next one is still coming.</param>
+    private static string? ProgramInFront(out nint window, out int process, out bool isBetween)
     {
         window = GetForegroundWindow();
-        if (window == 0 || ProgramOf(window) is not { } program)
+        _ = GetWindowThreadProcessId(window, out process);
+        isBetween = window == 0;
+        if (isBetween || ProgramOf(process) is not { } program)
         {
             return null;
         }
 
-        // Apps from the Store stand in a frame that belongs to Windows.
-        return IsFrame(window)
-            ? InsideOf(window) is var inside and not 0 ? ProgramOf(inside) ?? program : program : program;
+        if (!IsFrame(program))
+        {
+            return program;
+        }
+
+        // Apps from the Store stand in a frame that belongs to Windows. For a moment it is there without its app.
+        var inside = InsideOf(window);
+        isBetween = inside == 0;
+        if (isBetween)
+        {
+            return null;
+        }
+
+        _ = GetWindowThreadProcessId(inside, out process);
+        return ProgramOf(process) ?? program;
     }
 
     /// <summary>The program in front as Windows counts them, or 0. Of an app from the Store it is the app, not its frame.</summary>
     internal static int ProcessInFront()
     {
-        return ProgramInFront(out var window) is null ? 0 : ProcessOf(window);
+        return ProgramInFront(out _, out var process, out _) is null ? 0 : process;
     }
 
     private static int ProcessOf(nint window)
     {
-        var inside = IsFrame(window) ? InsideOf(window) : 0;
+        var inside = IsFrame(ProgramOf(window)) ? InsideOf(window) : 0;
         _ = GetWindowThreadProcessId(inside != 0 ? inside : window, out var process);
         return process;
     }
 
-    private static bool IsFrame(nint window) =>
-        Path.GetFileNameWithoutExtension(ProgramOf(window) ?? string.Empty).Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase);
+    private static bool IsFrame(string? program) =>
+        Path.GetFileNameWithoutExtension(program ?? string.Empty).Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>What is kept of the name of something that was printed.</summary>
+    public string? PrintedAs(string? document) => WindowTitle.OfPrinted(_newNotepad, document);
+
+    private string KnownAs(string program, int process)
+    {
+        if (_names.TryGetValue(program, out var known))
+        {
+            return known;
+        }
+
+        var name = NameOf(program, process, out var isSure);
+        if (WindowTitle.IsNewNotepad(program))
+        {
+            _newNotepad = name;
+        }
+
+        return isSure ? _names.GetOrAdd(program, name) : name;
+    }
 
     /// <summary>As people know it: "Microsoft Excel", not "EXCEL.EXE".</summary>
-    internal static string NameOf(string program)
+    internal static string NameOf(string program, int process) => NameOf(program, process, out _);
+
+    private static string NameOf(string program, int process, out bool isSure)
+    {
+        var (description, product) = AboutOf(program);
+        isSure = true;
+        var inStore = ProgramName.IsKnown(description) ? null : StoreApp.NameOf(process, out isSure);
+        return ProgramName.Of(description, inStore, product, Path.GetFileName(program));
+    }
+
+    private static (string? Description, string? Product) AboutOf(string program)
     {
         try
         {
-            if (FileVersionInfo.GetVersionInfo(program).FileDescription?.Trim() is { Length: > 0 } name)
-            {
-                return name;
-            }
+            var about = FileVersionInfo.GetVersionInfo(program);
+            return (about.FileDescription, about.ProductName);
         }
         catch (FileNotFoundException)
         {
-            // Some programs of the Store can't be looked at. Their file's name is what is left.
+            // Some programs of the Store can't be looked at.
+            return default;
         }
-
-        return Path.GetFileNameWithoutExtension(program);
     }
 
     internal static unsafe string TitleOf(nint window)
@@ -240,6 +289,8 @@ internal sealed partial class Front
             CloseHandle(handle);
         }
     }
+
+    private sealed record Seen(string App, long At);
 
     [LibraryImport("user32.dll")]
     internal static partial nint GetForegroundWindow();

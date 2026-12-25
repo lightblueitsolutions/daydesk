@@ -14,33 +14,25 @@ $title = 'This PC is monitored'
 $pages = $null
 $pictures = 0
 
+# What Windows itself says of the lock: 0 in its list of sessions is locked, and a locked screen is a desktop of its own.
 Add-Type @'
-using System; using System.Runtime.InteropServices; using System.Threading;
-public static class Hands {
-    [StructLayout(LayoutKind.Sequential)] struct Input { public int Kind; public Body B; }
-    [StructLayout(LayoutKind.Explicit)] struct Body { [FieldOffset(0)] public Mouse M; [FieldOffset(0)] public Key K; }
-    [StructLayout(LayoutKind.Sequential)] struct Mouse { public int X, Y; public uint Data, Flags, Time; public IntPtr Extra; }
-    [StructLayout(LayoutKind.Sequential)] struct Key { public ushort Code, Place; public uint Flags, Time; public IntPtr Extra; }
-    [DllImport("user32.dll")] static extern uint SendInput(uint count, Input[] what, int size);
-    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
-    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
-    [DllImport("user32.dll")] public static extern bool LockWorkStation();
-    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
-    public static int InFront() { int process; GetWindowThreadProcessId(GetForegroundWindow(), out process); return process; }
-    static void Send(Input one) { SendInput(1, new[] { one }, Marshal.SizeOf(typeof(Input))); }
-    static void Press(ushort key, bool up) { Send(new Input { Kind = 1, B = new Body { K = new Key { Code = key, Flags = up ? 2u : 0u } } }); }
-    // Each letter in turn. "held" says how often Windows repeats it before it goes up.
-    public static void Type(int presses, int held) {
-        for (int i = 0; i < presses; i++) { ushort key = (ushort)(0x41 + i % 26); for (int r = 0; r <= held; r++) Press(key, false); Press(key, true); Thread.Sleep(5); }
+using System; using System.Runtime.InteropServices; using System.Text;
+public static class Lock {
+    [DllImport("wtsapi32.dll")] static extern bool WTSQuerySessionInformationW(IntPtr server, int session, int kind, out IntPtr info, out int size);
+    [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr memory);
+    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+    [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformationW(IntPtr thing, int what, StringBuilder text, int size, out int needed);
+    public static string Now() {
+        IntPtr info; int size; string flag = "no answer";
+        if (WTSQuerySessionInformationW(IntPtr.Zero, -1, 25, out info, out size)) { flag = Marshal.ReadInt32(info, 16).ToString(); WTSFreeMemory(info); }
+        var desktop = OpenInputDesktop(0, false, 1); var name = new StringBuilder(100); int needed;
+        if (desktop == IntPtr.Zero) name.Append("refused"); else { GetUserObjectInformationW(desktop, 2, name, 200, out needed); CloseDesktop(desktop); }
+        return "session " + flag + ", desktop " + name;
     }
-    public static void Shift() { Press(0x10, false); Press(0x10, true); }
-    public static void Click(int times) {
-        for (int i = 0; i < times; i++) { Send(new Input { B = new Body { M = new Mouse { Flags = 2 } } }); Send(new Input { B = new Body { M = new Mouse { Flags = 4 } } }); Thread.Sleep(20); }
-    }
-    public static void Move() { Send(new Input { B = new Body { M = new Mouse { X = 3, Y = 3, Flags = 1 } } }); }
 }
 '@
+function Get-LockFacts { "$([Lock]::Now()), in front: $((Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).ProcessName), LogonUI: $(@(Get-Process LogonUI -ErrorAction SilentlyContinue).Count), LockApp: $(@(Get-Process LockApp -ErrorAction SilentlyContinue).Count)" }
 function Get-Total([string] $Part) { [int](Get-Uploads 'minutes' | Measure-Object $Part -Sum).Sum }
 function Get-App([string] $App, [bool] $Private) { @(Get-Uploads 'apps' | Where-Object { $_.app -eq $App -and $_.privateWindow -eq $Private }) }
 
@@ -53,7 +45,7 @@ try {
     Set-Content (Join-Path $web 'bill.html') '<title>Shipping bill 77120</title><h1>A made-up page</h1>'
     # A private visit goes to a page with a title of its own, so that title must not turn up anywhere.
     Set-Content (Join-Path $web 'quiet.html') '<title>Kept to myself</title><h1>Another made-up page</h1>'
-    $pages = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--directory', "`"$web`"" -PassThru -WindowStyle Hidden
+    $pages = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--bind', '127.0.0.1', '--directory', "`"$web`"" -PassThru -WindowStyle Hidden
     Start-Process $Setup -ArgumentList '--quiet', '--code', 'DEMO-ENROL-CODE', '--server', 'http://localhost:5080' -Wait
     Wait-For { Get-Window $title } 60 | Out-Null
 
@@ -67,7 +59,7 @@ try {
     Wait-For { @(Get-Uploads 'notices').Count -gt 0 } 20 | Out-Null
     Start-Sleep -Seconds 3
 
-    $notepad = Get-Process notepad | Select-Object -First 1
+    $notepad = Get-Process notepad | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
     [Hands]::SetForegroundWindow($notepad.MainWindowHandle) | Out-Null
     $place = (Get-Window $notepad.MainWindowTitle).Current.BoundingRectangle
     [Hands]::SetCursorPos($place.Left + $place.Width / 2, $place.Top + $place.Height / 2) | Out-Null
@@ -77,6 +69,7 @@ try {
     [Hands]::Shift()
     [Hands]::Click(25)
     Start-Sleep -Seconds 3
+    $facts.titleOfNotepad = [string] (Get-Process -Id $notepad.Id).MainWindowTitle
 
     $url = 'http://localhost:8099/bill.html?bill=77120'
     $quiet = 'http://localhost:8099/quiet.html'
@@ -91,14 +84,39 @@ try {
         @($edge, ($common + "--user-data-dir=$env:TEMP\two" + '--inprivate' + $quiet)), @($edge, ($common + "--user-data-dir=$env:TEMP\two" + $url)),
         @($firefox, @('-profile', $fresh, '-private-window', $quiet)), @($firefox, @('-profile', $fresh, $url)))) {
         Start-Process $visit[0] -ArgumentList $visit[1]
-        # A browser that starts for the first time takes its time. The visit counts from when its window is there.
+        # A browser that starts for the first time takes its time, Firefox once almost a minute. The visit counts from when its window is there.
         $file = [IO.Path]::GetFileNameWithoutExtension($visit[0])
-        Wait-For { (Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).ProcessName -eq $file } 40 | Out-Null
+        Wait-For { (Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).ProcessName -eq $file } 120 | Out-Null
         # And its page. Firefox once needed 21 seconds before it had one.
-        Wait-For { (Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).MainWindowTitle -match 'Shipping bill|Kept to myself' } 40 | Out-Null
-        Start-Sleep -Seconds 12
+        Wait-For { (Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).MainWindowTitle -match 'Shipping bill|Kept to myself' } 120 | Out-Null
+        # Firefox on Windows 11 for Arm once needed more than 14 seconds until it said that its first window is a private one.
+        Start-Sleep -Seconds $(if ($file -eq 'firefox') { 30 } else { 12 })
         $pictures++
         Save-Screen "browser-$pictures.png"
+    }
+    # A note that is saved goes by its file.
+    $saved = Join-Path $OutFolder 'Packing list 77120.txt'
+    Set-Content $saved 'Two boxes'
+    Start-Process notepad.exe -ArgumentList "`"$saved`""
+    $facts.savedInFront = Wait-For {
+        if ((Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).MainWindowTitle -match 'Packing list') { return $true }
+        (New-Object -ComObject WScript.Shell).AppActivate('Packing list 77120') | Out-Null
+        return $false
+    } 40
+    Start-Sleep -Seconds 8
+    # Apps from the Store. Only Windows 11 has them here.
+    $hasStore = (Get-CimInstance Win32_OperatingSystem).Caption -match 'Windows 11'
+    if ($hasStore) {
+        foreach ($app in 'Calculator', 'Paint') {
+            Start-Process $(if ($app -eq 'Paint') { 'mspaint.exe' } else { 'calc.exe' })
+            $facts["$app in front"] = Wait-For {
+                if ((Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).MainWindowTitle -match $app) { return $true }
+                (New-Object -ComObject WScript.Shell).AppActivate($app) | Out-Null
+                return $false
+            } 60
+            Start-Sleep -Seconds 10
+            Save-Screen "store-$app.png"
+        }
     }
     Send-Now
 
@@ -110,6 +128,13 @@ try {
     $checks['each minute comes once'] = @($facts.minutes | Group-Object at | Where-Object Count -gt 1).Count -eq 0 -and $facts.minutes.Count -ge 1
     $facts.apps = @(Get-Uploads 'apps' | ForEach-Object { "$($_.from.Substring(11, 8)) $($_.to.Substring(11, 8)) $($_.app) | $($_.title) | $($_.address) | $($_.privateWindow)" })
     $checks['Notepad is there with its title'] = @(Get-App 'Notepad' $false | Where-Object { $_.title -match 'Notepad' }).Count -ge 1
+    $checks['a saved note has its file as its title'] = @(Get-App 'Notepad' $false | Where-Object { $_.title -match '^Packing list 77120(\.txt)? - Notepad$' }).Count -ge 1
+    if ($hasStore) {
+        # Notepad of Windows 11 puts what was typed into its title.
+        $checks['the title of a note without its first words'] = $facts.titleOfNotepad -match 'abc' -and @(Get-App 'Notepad' $false | Where-Object { $_.title -eq '*Untitled - Notepad' }).Count -ge 1
+        $checks['Windows own frame is never named'] = @($facts.apps | Where-Object { $_ -match 'Application Frame Host' }).Count -eq 0
+        foreach ($app in 'Calculator', 'Paint') { $checks["$app from the Store shows by its own name"] = @(Get-App $app $false).Count -ge 1 }
+    }
     foreach ($browser in 'Google Chrome', 'Microsoft Edge', 'Firefox') {
         $checks["$browser shows the page and its address"] =
             @(Get-App $browser $false | Where-Object { $_.title -match 'Shipping bill' -and $_.address -match 'localhost:8099/bill.html\?bill=77120' }).Count -ge 1
@@ -124,16 +149,27 @@ try {
     $checks['no two apps at the same time'] = $overlaps -eq 0
     $parts = @($facts.minutes | ForEach-Object { $_.PSObject.Properties.Name } | Sort-Object -Unique) -join ' '
     $checks["a minute has its counts and nothing else: $parts"] = $parts -eq 'account at clicks keys mouse state'
-    # The letters were typed in the order of the alphabet, so any trace of them would show.
+    # The letters were typed in the order of the alphabet, so any trace of them would show. Notepad of Windows 11 puts them
+    # into its title.
     $checks['nowhere is it kept which keys they were'] = -not (Get-ChildItem $log, "$dataFolder\program.log" -ErrorAction SilentlyContinue | Select-String -Pattern 'abcdef')
 
     # This comes last, because nobody can unlock this machine again. M5's rule is tried here for that reason.
-    [Hands]::LockWorkStation() | Out-Null
+    # GitHub's machine signs in by itself, and on Windows 11 it also takes its own lock away again at once. An office PC doesn't.
+    $signIn = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+    $facts.signsInByItself = @('AutoAdminLogon', 'ForceAutoLogon' | ForEach-Object { "$_ $((Get-ItemProperty $signIn -ErrorAction SilentlyContinue).$_)" })
+    foreach ($name in 'AutoAdminLogon', 'ForceAutoLogon') { Set-ItemProperty $signIn $name '0' }
+    $facts.lock = @("before: $(Get-LockFacts)")
+    $facts.locks = [Hands]::LockWorkStation()
+    $facts.lockedAfter = Wait-For { Get-Process LogonUI -ErrorAction SilentlyContinue } 20
     Start-Sleep -Seconds 3
+    $facts.lock += "after 3 seconds: $(Get-LockFacts)"
+    try { Save-Screen 'locked.png' } catch { $facts.lock += "no picture of it: $_" }
     Set-Answer -Version 2 -Record $true -Screenshots @{ everyMinutes = 5; blur = $false } -Commands @(@{ name = 'capture_now'; id = [guid]::NewGuid(); screen = 1 })
     Start-Sleep -Seconds 125
+    $facts.lock += "after 2 minutes: $(Get-LockFacts)"
     Send-Now
     $checks['a locked screen is a locked minute'] = @(Get-Uploads 'minutes' | Where-Object { $_.state -eq 'locked' -and $_.keys -eq 0 }).Count -ge 1
+    $facts.afterTheLock = @(Get-Uploads 'minutes' | Select-Object -Last 4 | ForEach-Object { "$($_.at) $($_.state) $($_.keys)" }) + @(Get-Messages 'check-in' | Select-Object -Last 3 | ForEach-Object { "check-in $($_.at) $($_.body.settingsVersion)" }) + @(Get-Messages 'upload-link' | ForEach-Object { "picture $($_.at) $($_.body.reason)" })
     $checks['no picture is taken of a locked screen'] = @(Get-Messages 'check-in' | Where-Object { $_.body.settingsVersion -eq 2 }).Count -ge 1 -and @(Get-Messages 'upload-link').Count -eq 0
 }
 catch {

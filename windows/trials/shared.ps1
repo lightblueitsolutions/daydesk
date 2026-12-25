@@ -5,6 +5,39 @@ $programFolder = "$env:ProgramFiles\DayDesk"
 $dataFolder = "$env:ProgramData\DayDesk"
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 
+# Keys and clicks as Windows gets them from a keyboard and a mouse. SendKeys goes another way, on which nobody can count.
+Add-Type @'
+using System; using System.Runtime.InteropServices; using System.Threading;
+public static class Hands {
+    [StructLayout(LayoutKind.Sequential)] struct Input { public int Kind; public Body B; }
+    [StructLayout(LayoutKind.Explicit)] struct Body { [FieldOffset(0)] public Mouse M; [FieldOffset(0)] public Key K; }
+    [StructLayout(LayoutKind.Sequential)] struct Mouse { public int X, Y; public uint Data, Flags, Time; public IntPtr Extra; }
+    [StructLayout(LayoutKind.Sequential)] struct Key { public ushort Code, Place; public uint Flags, Time; public IntPtr Extra; }
+    [DllImport("user32.dll")] static extern uint SendInput(uint count, Input[] what, int size);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool LockWorkStation();
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
+    public static int InFront() { int process; GetWindowThreadProcessId(GetForegroundWindow(), out process); return process; }
+    [StructLayout(LayoutKind.Sequential)] struct Point { public int X, Y; }
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point at);
+    // Whose window is there, on top of all others.
+    public static int At(int x, int y) { int process; GetWindowThreadProcessId(WindowFromPoint(new Point { X = x, Y = y }), out process); return process; }
+    static void Send(Input one) { SendInput(1, new[] { one }, Marshal.SizeOf(typeof(Input))); }
+    static void Press(ushort key, bool up) { Send(new Input { Kind = 1, B = new Body { K = new Key { Code = key, Flags = up ? 2u : 0u } } }); }
+    // Each letter in turn. "held" says how often Windows repeats it before it goes up.
+    public static void Type(int presses, int held) {
+        for (int i = 0; i < presses; i++) { ushort key = (ushort)(0x41 + i % 26); for (int r = 0; r <= held; r++) Press(key, false); Press(key, true); Thread.Sleep(5); }
+    }
+    public static void Shift() { Press(0x10, false); Press(0x10, true); }
+    public static void Click(int times) {
+        for (int i = 0; i < times; i++) { Send(new Input { B = new Body { M = new Mouse { Flags = 2 } } }); Send(new Input { B = new Body { M = new Mouse { Flags = 4 } } }); Thread.Sleep(20); }
+    }
+    public static void Move() { Send(new Input { B = new Body { M = new Mouse { X = 3, Y = 3, Flags = 1 } } }); }
+}
+'@
+
 function Wait-For([scriptblock] $Test, [int] $Seconds) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     while ($watch.Elapsed.TotalSeconds -lt $Seconds) {
@@ -12,6 +45,34 @@ function Wait-For([scriptblock] $Test, [int] $Seconds) {
         Start-Sleep -Milliseconds 250
     }
     return $null
+}
+# Clicks beside everything, at the right edge of the screen. The Start menu closes by that: Windows 11 opens it at the first sign-in.
+function Close-Start {
+    $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    [Hands]::SetCursorPos($screen.Right - 12, $screen.Height / 2) | Out-Null
+    [Hands]::Click(1)
+    Start-Sleep -Seconds 1
+}
+# Opens a program and clicks into it, as a person does. Windows lets no program take the front by itself.
+function Open-Program([string] $File) {
+    (New-Object -ComObject Shell.Application).MinimizeAll()
+    Start-Sleep -Seconds 1
+    Start-Process $File
+    $name = [IO.Path]::GetFileNameWithoutExtension($File)
+    $came = Wait-For {
+        $one = Get-Process $name -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.SessionId -eq (Get-Process -Id $PID).SessionId } | Select-Object -First 1
+        if (-not $one) { return $false }
+        if ([Hands]::InFront() -eq $one.Id) { return $true }
+        $place = [System.Windows.Automation.AutomationElement]::FromHandle($one.MainWindowHandle).Current.BoundingRectangle
+        $x, $y = [int]($place.Left + $place.Width / 2), [int]($place.Top + $place.Height / 2)
+        # What lies over it would get the click: once that was the sign of another program in the Start menu.
+        if ([Hands]::At($x, $y) -ne $one.Id) { Close-Start; return $false }
+        [Hands]::SetCursorPos($x, $y) | Out-Null
+        [Hands]::Click(1)
+        Start-Sleep -Seconds 1
+        return $false
+    } 40
+    if ($null -eq $came) { throw "$File did not come to the front." }
 }
 # Every message that the stand-in server took, oldest first.
 function Get-Messages([string] $Address) {
@@ -53,6 +114,37 @@ function Save-Screen([string] $Name) {
     $canvas.CopyFromScreen(0, 0, 0, 0, $picture.Size)
     $picture.Save((Join-Path $OutFolder $Name))
     $canvas.Dispose(); $picture.Dispose()
+}
+# The signs in the taskbar.
+Add-Type @'
+using System; using System.Runtime.InteropServices; using System.Threading;
+public static class Mouse {
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern void mouse_event(uint what, int x, int y, int data, IntPtr extra);
+    public static void ClickAt(double x, double y) { SetCursorPos((int)x, (int)y); Thread.Sleep(200); mouse_event(2, 0, 0, 0, IntPtr.Zero); Thread.Sleep(50); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
+}
+'@
+function Click-On($Thing) { $box = $Thing.Current.BoundingRectangle; [Mouse]::ClickAt($box.X + $box.Width / 2, $box.Y + $box.Height / 2) }
+# The button of an open window in the taskbar is named by its program too, and is no sign.
+function Find-Named($In, [string] $Start) {
+    $In.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) |
+        Where-Object { $_.Current.Name -like "$Start*" -and $_.Current.Name -notlike '*running window*' } | Select-Object -First 1
+}
+function Get-Top([string] $Class) {
+    $named = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, $Class)
+    [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $named)
+}
+# Windows keeps new signs behind its small arrow.
+function Get-Sign {
+    $bar = Get-Top 'Shell_TrayWnd'
+    if ($sign = Find-Named $bar 'DayDesk') { return $sign }
+    $more = Get-Top 'TopLevelWindowForOverflowXamlIsland'
+    if (-not $more -or $more.Current.IsOffscreen) {
+        if ($arrow = Find-Named $bar 'Show Hidden Icons') { Click-On $arrow }
+        Start-Sleep -Seconds 1
+        $more = Get-Top 'TopLevelWindowForOverflowXamlIsland'
+    }
+    if ($more) { return Find-Named $more 'DayDesk' }
 }
 # The stand-in server approves, as someone at the company does on the site. Then the program removes itself.
 function Remove-Program {

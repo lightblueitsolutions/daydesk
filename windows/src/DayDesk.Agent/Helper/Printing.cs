@@ -25,6 +25,7 @@ internal sealed class Printing : IDisposable
     private readonly Func<string?> _appInFront;
     private readonly Func<HelperReport, Task> _tell;
     private readonly Func<SpoolWish, Task<byte[]?>> _copyOf;
+    private readonly Func<string?, string?> _keptOf;
     private readonly BlockingCollection<Job> _toDraw = [];
     private readonly Dictionary<string, Printer> _printers = [];
     private readonly Dictionary<(string Printer, int Number), Job> _jobs = [];
@@ -43,9 +44,10 @@ internal sealed class Printing : IDisposable
     private bool _wasOn;
 
     /// <param name="copyOf">Asks the service for what Windows kept of a job.</param>
-    public Printing(Func<string?> appInFront, Func<HelperReport, Task> tell, Func<SpoolWish, Task<byte[]?>> copyOf)
+    /// <param name="keptOf">What is kept of a job's name. All of it when left out.</param>
+    public Printing(Func<string?> appInFront, Func<HelperReport, Task> tell, Func<SpoolWish, Task<byte[]?>> copyOf, Func<string?, string?>? keptOf = null)
     {
-        (_appInFront, _tell, _copyOf) = (appInFront, tell, copyOf);
+        (_appInFront, _tell, _copyOf, _keptOf) = (appInFront, tell, copyOf, keptOf ?? (name => name));
         _watching = new Thread(Watch) { IsBackground = true, Name = "Printing", Priority = ThreadPriority.AboveNormal };
         _drawing = new Thread(Draw) { IsBackground = true, Name = "Printed pages", Priority = ThreadPriority.AboveNormal };
 
@@ -298,7 +300,7 @@ internal sealed class Printing : IDisposable
         {
             var count = Math.Max(job.Pages, pages?.Count ?? 0);
             Tell(new HelperReport(Print: new PrintNews(
-                job.Id, Stopwatch.GetElapsedTime(job.Since), job.Document, job.Printer, count, job.Copies, job.IsColour, job.App, first.Length > 0)));
+                job.Id, Stopwatch.GetElapsedTime(job.Since), _keptOf(job.Document), job.Printer, count, job.Copies, job.IsColour, job.App, first.Length > 0)));
             for (var page = 0; first.Length > 0 && page < Math.Min(pages!.Count, PrintDesk.MostPages) && !_isOver; page++)
             {
                 try
