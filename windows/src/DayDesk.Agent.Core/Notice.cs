@@ -15,13 +15,13 @@ public sealed record NoticeRead(int Version, bool IsOwnPc);
 /// </summary>
 public static class NoticeWords
 {
-    public const string Title = "This PC is monitored";
+    public const string Title = "This computer is monitored";
     public const string Confirm = "I have read this";
 
     public static string Opening(NoticeOrder notice) => notice.IsOwnPc
-        ? $"{notice.Company} monitors its work on this PC with DayDesk. The PC is your own, so this holds only for the "
+        ? $"{notice.Company} monitors its work on this computer with DayDesk. The computer is your own, so this holds only for the "
             + "Windows accounts that were chosen for work, such as the one you are using now. Your other accounts are not monitored."
-        : $"This PC belongs to {notice.Company}, which monitors it for work with DayDesk.";
+        : $"This computer belongs to {notice.Company}, which monitors it for work with DayDesk.";
 
     public static string ListOpening(NoticeOrder notice) => $"Depending on the settings of {notice.Company}, DayDesk records:";
 
@@ -45,13 +45,13 @@ public static class NoticeWords
     [
         "What you print, with an image of the pages where the printer allows it, and what you scan",
         "USB devices that are plugged in or removed, and sign-ins to Windows that fail",
-        "Which network the PC uses, when it has no internet, and roughly where it is",
-        "What the PC is made of, and its own number (UUID)",
-        "Codes made from the serial numbers of the PC and of its network card, so that the same PC is recognised if DayDesk is installed on it again",
+        "Which network the computer uses, when it has no internet, and roughly where it is",
+        "What the computer is made of, and its own number (UUID)",
+        "Codes made from the serial numbers of the computer and of its network card, so that the same computer is recognised if DayDesk is installed on it again",
     ];
 
     public const string LiveView =
-        "Your screen may also be viewed live, at times with the sound of the speakers. Nothing on the PC shows this while "
+        "Your screen may also be viewed live, at times with the sound of the speakers. Nothing on the computer shows this while "
         + "it happens. The microphone and the camera are never used.";
 
     public static string Responsible(NoticeOrder notice) =>

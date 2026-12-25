@@ -11,7 +11,7 @@ New-Item -ItemType Directory -Force $OutFolder | Out-Null
 $log = Join-Path $OutFolder 'server.jsonl'
 $answers = Join-Path $OutFolder 'answers.json'
 $company = 'Trial Company Private Limited'
-$title = 'This PC is monitored'
+$title = 'This computer is monitored'
 $removal = 'Uninstall DayDesk Device Manager'
 $second = 'trialsecond'
 # A folder that both can write in.

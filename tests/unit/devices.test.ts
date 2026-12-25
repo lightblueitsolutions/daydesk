@@ -27,6 +27,10 @@ const at = whenOf("2026-12-22T11:40:00+05:30", "Asia/Kolkata");
 const device = (change: Partial<Device> = {}): Device => ({
   id: "one",
   number: "DEV-001",
+  type: "computer",
+  system: "windows",
+  formSet: null,
+  description: null,
   windowsName: "TEST-01",
   programVersion: "0.1.0",
   seat: "ok",
@@ -108,10 +112,10 @@ describe("a device's times", () => {
 describe("a device's number in an address", () => {
   it("is taken in any case, and anything else is no device", () => {
     expect(deviceNumber("DEV-001")).toBe("DEV-001");
-    expect(deviceNumber("pc-1000")).toBe("DEV-1000");
-    // A company's own, once it can choose one.
-    for (const number of ["front-1", "DEV-002-OLD", "7b"]) expect(deviceNumber(number)).toBe(number.toUpperCase());
-    for (const other of ["", "12345678", "PC-", "%", "DEV-001%", "DEV-001/x", "PC-" + "1".repeat(3000)])
+    // A company's own, one that has ended, and one from before. The database says which device that is.
+    for (const number of ["front-1", "DEV-002-OLD", "pc-1000", "7b"])
+      expect(deviceNumber(number)).toBe(number.toUpperCase());
+    for (const other of ["", "12345678", "PC-", "%", "DEV-001%", "DEV-001/x", "A--B", "PC-" + "1".repeat(3000)])
       expect(deviceNumber(other)).toBeUndefined();
   });
 });
@@ -128,6 +132,12 @@ describe("which device it is", () => {
     expect(kindOfDevice({ form: null, make, model, ...company })).toEqual(["Unknown", "Dell OptiPlex 7010"]);
     expect(kindOfDevice({ form: null, make: null, model: null, ...company })).toEqual(["Unknown"]);
     expect(kindOfDevice({ form: null, make: null, model: null, ownership: "employee" })).toEqual(["Not collected"]);
+    // An Admin's word goes first. On an employee's own device it is all that is told.
+    expect(kindOfDevice({ form: "mini", form_set: "desktop", make, model, ...company })).toEqual([
+      "Desktop",
+      "Dell OptiPlex 7010",
+    ]);
+    expect(kindOfDevice({ form: "mini", form_set: "laptop", make, model, ownership: "employee" })).toEqual(["Laptop"]);
   });
 });
 
@@ -202,8 +212,8 @@ describe("the hardware in words", () => {
     expect(words).toMatchObject({ Disks: "512 GB + SSD", Displays: "—" });
   });
   it("has a dash for what the device didn't say", () => {
-    const { Windows, Type, ...rest } = hardwareWords(nothing);
-    expect(Type).toBe("Unknown");
+    const { Windows, "Desktop or laptop": form, ...rest } = hardwareWords(nothing);
+    expect(form).toBe("Unknown");
     expect(Windows).toBe("Windows 11 Pro 23H2");
     expect(new Set(Object.values(rest))).toEqual(new Set(["—"]));
   });

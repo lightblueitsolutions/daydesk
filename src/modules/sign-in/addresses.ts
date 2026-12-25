@@ -1,5 +1,3 @@
-import { deviceNumber, numberPrefix } from "../devices/number";
-
 export type Site = "monitor" | "work";
 
 /** Every page behind the sign-in. A test compares this list with the pages themselves. */
@@ -99,11 +97,6 @@ const movedRecords = { "/pc-": "/device-", "/pc/": "/device/" } as const;
 
 /** The same for next.config.ts, which sends a browser on and keeps what follows the "?". */
 export const redirects = [
-  ...Object.entries(movedRecords).map(([before, now]) => ({
-    source: `${before}PC-:digits(\\d{3,9})`,
-    destination: `${now}${numberPrefix}-:digits`,
-    permanent: false,
-  })),
   ...Object.entries(movedPages).map(([source, destination]) => ({ source, destination, permanent: false })),
   ...Object.entries(movedRecords).map(([before, now]) => ({
     source: `${before}:key`,
@@ -118,8 +111,7 @@ function pathNow(path: string) {
   if (page) return page[1];
   const record = Object.entries(movedRecords).find(([before]) => at.startsWith(before));
   if (!record) return path;
-  const key = path.slice(record[0].length);
-  return record[1] + (deviceNumber(key) ?? key);
+  return record[1] + path.slice(record[0].length);
 }
 
 /** Says how the sign-in went, until the next page has shown it. */

@@ -14,11 +14,24 @@ export const formWords = {
 };
 export type Form = keyof typeof formWords;
 
+/** Only computers can join today. Mobile phones show once there is a program for them. */
+export const typeWords = { computer: "Computer", mobile_phone: "Mobile phone" };
+export const systemWords = { windows: "Windows", mac: "macOS", android: "Android", ios: "iOS" };
+/** What an Admin may say instead of the program. */
+export const formChoices = { desktop: formWords.desktop, laptop: formWords.laptop };
+export const longestDescription = 120;
+
 type Mode = "background" | "interactive";
 
 export type Device = {
   id: string;
   number: string;
+  type: keyof typeof typeWords;
+  system: keyof typeof systemWords;
+  /** Whether it is a desktop or a laptop, by an Admin's word. It goes before what the program tells. */
+  formSet: keyof typeof formChoices | null;
+  /** An Admin's own words, such as "Front desk, billing". */
+  description: string | null;
   windowsName: string;
   programVersion: string;
   seat: "ok" | "waiting" | "unassigned";
@@ -151,11 +164,13 @@ export const deviceWords = (number: string) => number.replace(/(\d{4})(?=\d)/g, 
 
 /** What kind of device it is and which one, as far as it is known. */
 export function kindOfDevice(
-  device: Pick<Hardware, "form" | "make" | "model"> & Pick<Device, "ownership">,
+  device: Pick<Hardware, "form" | "make" | "model"> & Pick<Device, "ownership"> & { form_set?: Device["formSet"] },
 ): [string, string?] {
   const made = [device.make, device.model].filter(Boolean).join(" ");
-  if (device.ownership === "employee") return ["Not collected"];
-  const kind = device.form ? formWords[device.form] : "Unknown";
+  // What an Admin says goes first, and it is all there is for an employee's own device.
+  const said = device.form_set && formWords[device.form_set];
+  if (device.ownership === "employee") return [said || "Not collected"];
+  const kind = said || (device.form ? formWords[device.form] : "Unknown");
   return made ? [kind, made] : [kind];
 }
 
@@ -283,7 +298,7 @@ export function hardwareWords(hardware: Hardware): Record<string, string> {
     )
     .filter(Boolean);
   return {
-    Type: hardware.form ? formWords[hardware.form] : "Unknown",
+    "Desktop or laptop": hardware.form ? formWords[hardware.form] : "Unknown",
     "Make, model": joined([hardware.make, hardware.model], " "),
     CPU: hardware.processor ?? "—",
     RAM: hardware.memoryMb ? `${Math.round(hardware.memoryMb / 1024)} GB` : "—",

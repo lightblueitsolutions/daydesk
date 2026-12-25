@@ -50,7 +50,7 @@ export function Results({ results, rights }: { results: SearchResults; rights: s
               }
               name={<span className="mono">{`${one.number} · ${one.name}`}</span>}
             >
-              {one.place ?? "No place yet"}
+              {[one.place ?? "No place yet", one.description].filter(Boolean).join(" · ")}
             </Line>
           )}
         </Kind>

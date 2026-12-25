@@ -117,7 +117,7 @@ public sealed class RuleWindowsTests
             window.Show();
             Application.DoEvents();
             Assert.Equal(
-                ["This app is blocked by your company.", "DayDesk runs on this PC for your company, and asked Steam to close.", "If you need it for your work, ask your manager.", "OK"],
+                ["This app is blocked by your company.", "DayDesk runs on this computer for your company, and asked Steam to close.", "If you need it for your work, ask your manager.", "OK"],
                 Shown(window));
             Save(window, $"app-blocked-{name}.png");
             Press(window, "OK");

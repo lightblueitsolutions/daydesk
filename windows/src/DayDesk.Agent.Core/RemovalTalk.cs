@@ -176,11 +176,11 @@ public static class RemovalWords
     public const string CodeBox = "Code from the approver";
     public const string Uninstall = "Approve and uninstall";
     public const string Refused = "Uninstall not approved.";
-    public const string TooMany = "Too many tries from this PC. Try again in an hour. Every attempt has been reported to the company.";
+    public const string TooMany = "Too many tries from this computer. Try again in an hour. Every attempt has been reported to the company.";
     public const string NotSent = "The email couldn't be sent. The approver can send a new code from Uninstall requests, or approve there.";
     public const string Removing = "Approved. Uninstall is running.";
-    public const string Removed = ServiceIdentity.DisplayName + " has been removed from this PC.";
-    public const string NotRunning = ServiceIdentity.DisplayName + " isn't running now. Restart this PC and try again.";
+    public const string Removed = ServiceIdentity.DisplayName + " has been removed from this computer.";
+    public const string NotRunning = ServiceIdentity.DisplayName + " isn't running now. Restart this computer and try again.";
     public const string NeedsApproval = AskApprover + " Open Windows Settings, Apps, " + ServiceIdentity.DisplayName + ", and choose Uninstall.";
     public const string Cancel = "Cancel";
     public const string Close = "Close";

@@ -305,10 +305,10 @@ internal sealed class AgentService : ServiceBase
                 Tell("pictures", desk.Problem);
                 Tell("printing", prints.Problem);
                 Tell("print files", spool.Problem);
-                Tell("logs of the PC", logs.Problem);
+                Tell("logs of the computer", logs.Problem);
                 Tell("rules", rules.Problem);
                 Tell("alerts", talk.Problem);
-                Tell("watching the PC", watch.Problem);
+                Tell("watching the computer", watch.Problem);
                 Tell("live view", live.Problem);
                 Tell("wake-up", wake.Problem);
                 Tell("update", update.Problem);

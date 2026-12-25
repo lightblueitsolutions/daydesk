@@ -43,9 +43,9 @@ export async function largeCompany() {
       [teams.sales],
     );
     await add(
-      `devices (entity_id, sequence, windows_name, windows_version, program_version, seat_state, device_use, ownership, person_id, location_id,
+      `devices (entity_id, sequence, number, windows_name, windows_version, program_version, seat_state, device_use, ownership, person_id, location_id,
          area_id, last_seen_at)
-       select $1, 100 + right(last_name, 3)::int, 'CROWD-' || right(last_name, 3), '10.0', '0.1.0', 'ok', 'personal', 'company', id,
+       select $1, 100 + right(last_name, 3)::int, 'DEV-' || 100 + right(last_name, 3)::int, 'CROWD-' || right(last_name, 3), '10.0', '0.1.0', 'ok', 'personal', 'company', id,
          home_location_id, area_id, now() from public.users where entity_id = $1 and last_name like 'Crowd %'`,
     );
     await add(

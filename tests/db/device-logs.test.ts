@@ -971,8 +971,8 @@ it("a busy company's logs open quickly, 50 at a time", async () => {
     // And 2,000 more devices, each on its cable since this morning.
     await query(
       `with more as (
-         insert into public.devices (entity_id, sequence, windows_name, windows_version, program_version, location_id, area_id, last_seen_at)
-           select $1, 1000 + n, 'Device', '10.0', '0.1.0', $2, $3, now() from generate_series(1, 2000) n returning id)
+         insert into public.devices (entity_id, sequence, number, windows_name, windows_version, program_version, location_id, area_id, last_seen_at)
+           select $1, 1000 + n, 'DEV-' || 1000 + n, 'Device', '10.0', '0.1.0', $2, $3, now() from generate_series(1, 2000) n returning id)
        insert into public.network_events (entity_id, device_id, location_id, area_id, sent_id, kind, name, started_at)
          select $1, id, $2, $3, gen_random_uuid(), 'cable', 'DESK', now() - interval '1 minute' from more`,
       [a.id, a.locations.head, a.areas.stores],

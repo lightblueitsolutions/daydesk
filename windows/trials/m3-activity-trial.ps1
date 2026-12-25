@@ -10,7 +10,7 @@ New-Item -ItemType Directory -Force $OutFolder | Out-Null
 $log = Join-Path $OutFolder 'server.jsonl'
 $answers = Join-Path $OutFolder 'answers.json'
 $company = 'Trial Company Private Limited'
-$title = 'This PC is monitored'
+$title = 'This computer is monitored'
 $pages = $null
 $pictures = 0
 

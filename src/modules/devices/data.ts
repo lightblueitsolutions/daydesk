@@ -1,7 +1,6 @@
 import "server-only";
 
 import { asPerson, run } from "@/lib/database/clients";
-import { databaseNames } from "@/lib/database/names";
 import {
   startOfDay,
   whenOf,
@@ -24,7 +23,9 @@ export async function getDevice(number: string, timeZone: string) {
     device_number: number,
     today: startOfDay(when).toISOString(),
   });
-  return device && { device, when };
+  // For the minutes in which the database doesn't tell these yet.
+  const untold = { type: "computer", system: "windows", formSet: null, description: null } as const;
+  return device && { device: { ...untold, ...device }, when };
 }
 
 /** Who had a device and when. Nothing when the person may not see it. */
@@ -39,7 +40,7 @@ export async function countDevicesToSettle() {
   const person = await asPerson();
   // Without an answer the menu shows no number. A page that needs the devices says so itself.
   const { count } = await person
-    .from((await databaseNames()) === "new" ? "devices" : "pcs")
+    .from("devices")
     .select("id", { count: "exact", head: true })
     .neq("seat_state", "ok")
     .is("removed_at", null);
