@@ -225,7 +225,7 @@ public sealed class SpoolCopies(TimeProvider time)
     public byte[]? Find(SpoolWish wish, JobTime? when = null, long until = long.MaxValue)
     {
         Forget();
-        var ofThatName = _copies.Where(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document && c.Changed <= until && when?.Has(c.BeganAt, c.IsAgain, c.SeenAt, c.ChangedAt) != false).ToList();
+        var ofThatName = _copies.Where(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document && c.Changed <= until && when?.Has(c.BeganAt, c.IsAgain, c.ChangedAt) != false).ToList();
         if (when is not null)
         {
             if (ofThatName.Count > 1)
@@ -256,6 +256,25 @@ public sealed class SpoolCopies(TimeProvider time)
 
         found.IsGiven = true;
         return wish.Bytes < found.Bytes.Length ? found.Bytes[..(int)wish.Bytes] : found.Bytes;
+    }
+
+    /// <summary>
+    /// The copy of a job whose file Windows made seconds before it, if there is just one that can be meant, also among those
+    /// that came later. It has to have its name and to be whole.
+    /// </summary>
+    /// <param name="until">It was there by then, and all jobs that came before this are known.</param>
+    /// <param name="isCertain">Asked only when there is such a copy: whether each job of this PC is known.</param>
+    public byte[]? FindLate(SpoolWish wish, JobTime when, long until, bool isCertain)
+    {
+        Forget();
+        var possible = _copies.Where(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document && when.MayHave(c.BeganAt, c.IsAgain, c.SeenAt, c.ChangedAt)).ToList();
+        if (possible is not [{ IsOld: false, IsGiven: false, IsDropped: false } copy] || copy.Changed > until || !IsCutAndWhole(copy.Bytes))
+        {
+            return null;
+        }
+
+        copy.IsGiven = isCertain;
+        return copy.Bytes;
     }
 
     /// <summary>What there is, for the program's own tests.</summary>

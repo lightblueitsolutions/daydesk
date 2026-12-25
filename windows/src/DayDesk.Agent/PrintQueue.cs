@@ -90,6 +90,8 @@ internal static partial class PrintQueue
 
         private readonly nint _handle;
         private readonly nint _news;
+        private readonly bool _hasDetails;
+        private long? _lostAt;
         private bool _hasNews;
         private long _lookedAt;
 
@@ -100,7 +102,8 @@ internal static partial class PrintQueue
             const nint none = -1;
             (Name, _handle) = (name, handle);
             _news = FirstNews(handle, jobs);
-            if (_news is 0 or none)
+            _hasDetails = _news is not (0 or none);
+            if (!_hasDetails)
             {
                 // Without the details, for a printer that can't give them.
                 _news = FindFirstPrinterChangeNotification(handle, jobs, 0, 0);
@@ -116,6 +119,9 @@ internal static partial class PrintQueue
 
         /// <summary>Set by Windows when something about this printer's jobs changes. Null when it can't say.</summary>
         public WaitHandle? News { get; }
+
+        /// <summary>Whether it has told of each job of the last half minute. A quick one can be gone before it is asked for.</summary>
+        public bool ToldOfEachJob => _hasDetails && !(_lostAt is { } at && Stopwatch.GetElapsedTime(at) < TimeSpan.FromSeconds(30));
 
         /// <summary>It has said that something changed, or it can't say so.</summary>
         public bool IsDue => _hasNews || News is null || Stopwatch.GetElapsedTime(_lookedAt) > LookAnywayEvery;
@@ -136,6 +142,8 @@ internal static partial class PrintQueue
             {
                 return told;
             }
+
+            _lostAt = Stopwatch.GetTimestamp();
 
             // More happened than Windows keeps. It says nothing more until it was asked for all that is there now.
             const uint refresh = 1;

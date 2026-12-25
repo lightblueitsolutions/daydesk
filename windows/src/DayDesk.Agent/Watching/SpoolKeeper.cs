@@ -161,9 +161,11 @@ internal sealed partial class SpoolKeeper : IDisposable
 
                 // On a PC that is busy all over, Windows may have made the file seconds before it says that the job came. It could be
                 // another job's then, so each job has to be known, also those that came just before the file was seen.
-                if (file is null && when is not null && !_jobs.Exists(j => j.Info.Document == wish.Document && j.Printer.StartsWith('\\')) && IsEachJobListed())
+                if (file is null && when is not null)
                 {
-                    file = WithCopies(turn, () => _copies.Find(wish, when with { MayHaveLostTurn = true }, until - (long)(ToldOfAll.TotalSeconds * Stopwatch.Frequency)));
+                    var toldOf = until - (long)(ToldOfAll.TotalSeconds * Stopwatch.Frequency);
+                    byte[]? Late(bool isCertain) => WithCopies(turn, () => _copies.FindLate(wish, when, toldOf, isCertain));
+                    file = Late(isCertain: false) is not null && IsEachJobKnown(wish.Document) ? Late(isCertain: true) : null;
                 }
 
                 if (file is not null && own is not null)
@@ -363,6 +365,11 @@ internal sealed partial class SpoolKeeper : IDisposable
             return _copies.NoJobIsLeft();
         }
     }
+
+    /// <summary>Whether there can be no job of that name of which nothing, or not when it came, is known.</summary>
+    private bool IsEachJobKnown(string? document) =>
+        !_jobs.Exists(j => j.Info.Document is null || j.Info.SentAt is null || (j.Info.Document == document && j.Printer.StartsWith('\\')))
+        && _printers.Values.All(p => p.ToldOfEachJob) && IsEachJobListed();
 
     /// <summary>
     /// The jobs of a printer in the network aren't all listed here, and a person's own ones of that kind not at all. Neither
