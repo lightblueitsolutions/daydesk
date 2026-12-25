@@ -312,6 +312,15 @@ describe("the messages of a device that is set up", () => {
     });
     expect((await send(uploadBatch, { ...batch, minutes: "many" }, key)).status).toBe(400);
     expect((await send(checkIn, { ...captured.checkIn.request, account: "asha" }, key)).status).toBe(400);
+
+    // Programs from before 25 December 2026 don't say whether they know whose device it is.
+    const tells = async (message: object) => {
+      expect((await send(checkIn, message, key)).status).toBe(200);
+      return (await pool.query("select tells_owner from public.devices where id = $1", [device.id])).rows[0]
+        .tells_owner;
+    };
+    const { tellsOwner, ...before } = captured.checkIn.request;
+    expect([tellsOwner, await tells(captured.checkIn.request), await tells(before)]).toEqual([true, true, false]);
   });
 });
 

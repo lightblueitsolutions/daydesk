@@ -18,7 +18,11 @@ public sealed record CheckInRequest(
     string ProgramVersion,
     DateTimeOffset PcClock,
     WindowsAccount? Account = null,
-    DateTimeOffset? UnsentSince = null);
+    DateTimeOffset? UnsentSince = null)
+{
+    /// <summary>The notice of this program can tell whose PC it is. Before it says so, no company's PC with private accounts records.</summary>
+    public bool TellsOwner { get; } = true;
+}
 
 /// <summary>Settings is null when nothing changed, and Commands when there is nothing to do.</summary>
 /// <param name="WakeChannel">Only the site and this PC know the name, so ToString never shows it.</param>

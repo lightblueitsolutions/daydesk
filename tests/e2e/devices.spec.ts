@@ -6,7 +6,8 @@ import { fileStore, testCronSecret } from "./stand-ins";
 import { menuGroup, menuLink } from "./menu";
 
 /** A device as the Windows program behaves, through the site's own addresses. */
-async function joinDevice(request: APIRequestContext, customer: string, pcName: string, programVersion = "0.1.0") {
+async function joinDevice(request: APIRequestContext, customer: string, pcName: string, tellsOwner?: true) {
+  const programVersion = "0.1.0";
   const code = randomUUID();
   await sql("update public.enrolment_codes set cancelled_at = now() where entity_id = $1 and cancelled_at is null", [
     customer,
@@ -33,7 +34,7 @@ async function joinDevice(request: APIRequestContext, customer: string, pcName: 
         name: windowsAccount,
         fingerprint: createHash("sha256").update(windowsAccount).digest("hex"),
       };
-      const data = { settingsVersion: 0, programVersion, pcClock, account };
+      const data = { settingsVersion: 0, programVersion, pcClock, account, tellsOwner };
       expect((await request.post("/api/device/check-in", { headers, data })).status()).toBe(200);
     },
     isRefused: async () => {
@@ -463,7 +464,7 @@ test("a company's laptop with private accounts: only the ticked account is monit
   const owner = await customer.add("super_admin");
   const employee = await customer.add("employee", { firstName: "Neha" });
   await payFor(customer.id, 1);
-  const device = await joinDevice(request, customer.id, "SALES-LAPTOP", "0.1.99");
+  const device = await joinDevice(request, customer.id, "SALES-LAPTOP", true);
   await setUpFor(customer.id, employee.id);
   await device.checkIn(0, "SALES-LAPTOP\\family");
   await device.checkIn(0, "SALES-LAPTOP\\neha");

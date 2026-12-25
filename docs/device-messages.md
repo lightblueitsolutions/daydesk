@@ -27,6 +27,7 @@ The company's code, an id for this request, the device's name, the Windows versi
 | `programVersion` | Its own version |
 | `pcClock` | The device's clock, not corrected |
 | `account` | The Windows account that is in use now, or left out when nobody is signed in: `name` as Windows writes it (`DOMAIN\name` or `PC\name`), and `fingerprint` |
+| `tellsOwner` | True: this program's notice can say whose device it is, see `owner` below. Programs up to 0.1.34 leave it out |
 | `unsentSince` | The time of the oldest thing that the program still has to send, when it is more than 15 minutes old. Left out otherwise. One device shows it as "Offline store" |
 
 **Fingerprint of an account:** SHA-256 of the account's Windows security number (the SID, as text, UTF-8), 64 small letters and digits. The SID itself is never sent. It stays the same when the account is renamed.
@@ -50,7 +51,7 @@ On a device with private accounts (an employee's own, or a company's on which on
 | `clipboard` | Whether the company logs what is copied. False: read nothing of the clipboard |
 | `privateMinutes` | How much Private time a day the company allows, for the window about it. More than this tells the manager and never ends it |
 | `wholePcSignals` | False on a device with private accounts: capture nothing that isn't tied to one Windows account, such as printing, scans, USB, network or failed sign-ins |
-| `owner` | `company` on a company's device with private accounts, otherwise left out. Without it, `wholePcSignals` false means that the device is the employee's own. It decides which of the three notices is shown, and whether the hardware is sent. Programs before 0.1.35 don't know it and would show the wrong notice, so such a device gets `record` false until its program is newer |
+| `owner` | `company` on a company's device with private accounts, otherwise left out. Without it, `wholePcSignals` false means that the device is the employee's own. It decides which of the three notices is shown, and whether the hardware is sent. A program that doesn't send `tellsOwner` would show the wrong notice, so such a device gets `record` false until it has a newer one |
 | `accounts` | What to do in each account that is named here. A `fingerprint` that is empty belongs to a work account that hasn't checked in yet; compare its name |
 | `otherAccounts` | What to do in every other account |
 

@@ -19,7 +19,7 @@ const productWide = [
 /** Functions a visitor who hasn't signed in may run. Each one is explained in docs/security-review.md. */
 const openToVisitors = [
   "ai_use(text,text,jsonb)",
-  "device_check_in(text,integer,text,timestamp with time zone,jsonb,timestamp with time zone)",
+  "device_check_in(text,integer,text,timestamp with time zone,jsonb,timestamp with time zone,boolean)",
   "device_clip_link(text,uuid,timestamp with time zone,text,integer,integer,integer,uuid)",
   "device_enrol(uuid,text,text,text,text,jsonb)",
   "device_live_answer(text,uuid,text,integer,text,text)",

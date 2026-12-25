@@ -14,8 +14,6 @@ import { createCustomer, keyOf, printOf, type Customer, type Person } from "./tw
 const pool = createPool();
 afterAll(() => pool.end());
 
-/** The first program that can say in its notice that a company's device has private accounts. */
-const program = "0.1.99";
 const [work, family] = ["LAPTOP\\asha.work", "LAPTOP\\family"];
 
 type SetUp = {
@@ -45,11 +43,15 @@ const assignRefusal = (query: Query, by: Person, device: string, set: SetUp) =>
   as(query, by.signIn, () => refusal(query, assignCall, assignValues(device, set)));
 
 type Told = Row & { accounts: (Row & { name: string })[]; otherAccounts: Row; record: boolean };
-const checkIn = (query: Query, device: string, account?: string, version = program, print = account) =>
+const checkIn = (query: Query, device: string, account?: string, tellsOwner: boolean | null = true, print = account) =>
   as(query, null, async () => {
     const [row] = await query<{ reply: { settings: Told } }>(
-      "select public.device_check_in($1, 0, $2, now(), $3) as reply",
-      [keyOf(orgA, device), version, account ? JSON.stringify({ name: account, fingerprint: printOf(print!) }) : null],
+      "select public.device_check_in($1, 0, '9.9.9', now(), $3, null, $2) as reply",
+      [
+        keyOf(orgA, device),
+        tellsOwner,
+        account ? JSON.stringify({ name: account, fingerprint: printOf(print!) }) : null,
+      ],
     );
     return row!.reply.settings;
   });
@@ -242,7 +244,9 @@ describe("a program that doesn't know of private accounts on a company's device"
   // Its notice would say that the computer is the employee's own.
   it("records nothing there until it is the newer one, and the page says so", async () => {
     await withLaptop(async (query, a) => {
-      for (const old of ["0.1.17", "0.1.34"]) {
+      // The program says it itself. Its number is no sign, because one may be left out or given to a build without this.
+      expect(await checkIn(query, "employee", work)).toMatchObject({ record: true });
+      for (const old of [null, false]) {
         expect(await checkIn(query, "employee", work, old)).toMatchObject({ record: false });
         // The selected account is in use, so it doesn't say that a private one is.
         expect(await page(query, a.people.admin, "DEV-001")).toMatchObject({ tellsOwner: false, doing: null });
@@ -257,14 +261,14 @@ describe("a program that doesn't know of private accounts on a company's device"
 
   it("goes on as before on every other device", async () => {
     await withCustomer(async (query, a) => {
-      expect(await checkIn(query, "employee", work, "0.1.17")).toMatchObject({ record: true, wholePcSignals: true });
-      expect(await checkIn(query, "stores", work, "0.1.17")).toMatchObject({ record: true, wholePcSignals: true });
+      expect(await checkIn(query, "employee", work, null)).toMatchObject({ record: true, wholePcSignals: true });
+      expect(await checkIn(query, "stores", work, null)).toMatchObject({ record: true, wholePcSignals: true });
       await assign(query, a.people.admin, a.devices.employee, {
         owner: "employee",
         person: a.people.employee.id,
         typed: ["asha.work"],
       });
-      expect(await checkIn(query, "employee", work, "0.1.17")).toMatchObject({ record: true, wholePcSignals: false });
+      expect(await checkIn(query, "employee", work, null)).toMatchObject({ record: true, wholePcSignals: false });
     });
   });
 });
@@ -315,16 +319,16 @@ describe("which accounts are monitored", () => {
   it("an account that was ticked stays the same one, whatever it is called now", async () => {
     await withCustomer(async (query, a) => {
       const set = { person: a.people.employee.id };
-      await checkIn(query, "employee", "LAPTOP\\asha", program, "asha's");
-      await checkIn(query, "employee", "LAPTOP\\ravi", program, "ravi's");
+      await checkIn(query, "employee", "LAPTOP\\asha", true, "asha's");
+      await checkIn(query, "employee", "LAPTOP\\ravi", true, "ravi's");
       const known = (await accountsOf(query, a.devices.employee)).filter(({ name }) => name === "LAPTOP\\asha");
       // Someone gives it another name in Windows, and another account gets the old one.
-      await checkIn(query, "employee", "LAPTOP\\asha.new", program, "asha's");
+      await checkIn(query, "employee", "LAPTOP\\asha.new", true, "asha's");
       await assign(query, a.people.admin, a.devices.employee, { ...set, known: known.map(({ id }) => id) });
       expect(await accountsOf(query, a.devices.employee)).toMatchObject([
         { name: "LAPTOP\\asha.new", fingerprint: printOf("asha's") },
       ]);
-      await checkIn(query, "employee", "LAPTOP\\asha", program, "ravi's");
+      await checkIn(query, "employee", "LAPTOP\\asha", true, "ravi's");
       expect(await accountsOf(query, a.devices.employee)).toHaveLength(1);
     });
   });

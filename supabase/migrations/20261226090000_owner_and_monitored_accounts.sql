@@ -25,7 +25,9 @@ alter table public.devices
   add column private_accounts boolean not null default false,
   add constraint devices_private_accounts_check
     check (not private_accounts or coalesce(ownership = 'company' and device_use <> 'shared', false)),
-  add column only_selected boolean not null generated always as (private_accounts or coalesce(ownership = 'employee', false)) stored;
+  add column only_selected boolean not null generated always as (private_accounts or coalesce(ownership = 'employee', false)) stored,
+  add column tells_owner boolean not null default false;
+comment on column public.devices.tells_owner is 'The program said at its last check-in that its notice can tell whose device it is.';
 comment on column public.devices.private_accounts is 'An Admin said that this company''s device may be used privately, so only its selected Windows accounts are monitored.';
 comment on column public.devices.only_selected is 'Only the selected Windows accounts are monitored. Every other one is private: nothing of it is recorded, not even its name, and nothing of the device as a whole.';
 
@@ -39,15 +41,11 @@ alter table public.device_assignments
 comment on column public.device_accounts.is_work_account is 'One of the selected accounts of a device on which only those are monitored.';
 
 -- Programs before this one know a device with private accounts only as an employee's own, and their notice would say so of a
--- company's. 0.1.35 is the first whose notice tells the owner.
-create function app.tells_owner(device public.devices) returns boolean
-language sql immutable set search_path = '' as $$
-  select coalesce(app.version_parts(device.program_version) >= '{0,1,35}', false);
-$$;
-
+-- company's. Newer ones say themselves, at each check-in, that their notice tells the owner. The number of the version is no
+-- sign: it counts attempts to release too, so nobody knows beforehand which one a change gets.
 create function app.waits_for_update(device public.devices) returns boolean
 language sql immutable set search_path = '' as $$
-  select device.private_accounts and not app.tells_owner(device);
+  select device.private_accounts and not device.tells_owner;
 $$;
 
 -- Each kind of set-up has a notice of its own, so one that was read before the last change of kind says nothing about this one.
@@ -885,7 +883,8 @@ begin
       and lower(p.code) = lower(c ->> 'project') and p.id in (select app.project_ids_seen_by(me.id))))), true));
 end $function$;
 
-create or replace function public.device_check_in(device_key text, settings_version integer, program_version text, device_clock timestamp with time zone, account jsonb DEFAULT NULL::jsonb, unsent_since timestamp with time zone DEFAULT NULL::timestamp with time zone)
+drop function public.device_check_in(text, integer, text, timestamp with time zone, jsonb, timestamp with time zone);
+create function public.device_check_in(device_key text, settings_version integer, program_version text, device_clock timestamp with time zone, account jsonb DEFAULT NULL::jsonb, unsent_since timestamp with time zone DEFAULT NULL::timestamp with time zone, tells_owner boolean DEFAULT NULL::boolean)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -901,13 +900,15 @@ begin
   if device_clock is null or coalesce(char_length(trim(program_version)), 0) not between 1 and 40 then
     raise exception 'invalid';
   end if;
-  -- What may be recorded can depend on the version, so on the one that asks now.
+  -- What may be recorded can depend on the program, so on the one that asks now.
   device.program_version := trim(device_check_in.program_version);
+  device.tells_owner := coalesce(device_check_in.tells_owner, false);
   account_now := app.account_in_use(device, case when app.may_record(device) then account end);
   settings_now := app.device_settings(device);
   update public.devices p set
     last_seen_at = now(),
     program_version = trim(device_check_in.program_version),
+    tells_owner = coalesce(device_check_in.tells_owner, false),
     -- A clock can be thousands of years wrong. Ten years either way says enough.
     clock_offset_seconds = greatest(-315360000, least(315360000, extract(epoch from device_clock - clock_timestamp())))::int,
     unsent_since = case when device_check_in.unsent_since is not null then
@@ -932,6 +933,8 @@ begin
       jsonb_build_object('version', device.settings_version) || settings_now end)
     || case when commands = '[]' then '{}' else jsonb_build_object('commands', commands) end || timer;
 end $function$;
+revoke all on function public.device_check_in(text, integer, text, timestamp with time zone, jsonb, timestamp with time zone, boolean) from public, anon, authenticated, service_role;
+grant execute on function public.device_check_in(text, integer, text, timestamp with time zone, jsonb, timestamp with time zone, boolean) to anon;
 
 create or replace function public.device_page(device_number text, today timestamp with time zone)
  RETURNS jsonb
@@ -963,7 +966,7 @@ begin
     'installedAgain', device.removed_at is not null and exists (select from public.device_keys k where k.device_id = device.id
       and k.cancelled_at is null),
     'maybe', case when device.maybe_machine_id is not null and app.can('devices.manage') then app.maybe_number(device) end,
-    'tellsOwner', app.tells_owner(device), 'unsentSince', device.unsent_since, 'areaId', device.area_id, 'personId', device.person_id,
+    'tellsOwner', device.tells_owner, 'unsentSince', device.unsent_since, 'areaId', device.area_id, 'personId', device.person_id,
     'personNumber', (select u.user_number from public.users u where u.id = device.person_id),
     'mode', app.mode_of(device.person_id),
     'personMonitored', (select u.is_monitored from public.users u where u.id = device.person_id),
