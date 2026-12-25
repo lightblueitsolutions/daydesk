@@ -23,7 +23,12 @@ function Start-Viewer([string] $Name, [string] $Browser, [string] $Page = "$site
     if ($Browser -like '*firefox*') {
         New-Item -ItemType Directory -Force $folder | Out-Null
         Set-Content "$folder\user.js" 'user_pref("browser.aboutwelcome.enabled", false); user_pref("datareporting.policy.dataSubmissionEnabled", false); user_pref("browser.shell.checkDefaultBrowser", false);'
-        return Start-Process $Browser -PassThru -ArgumentList '-no-remote', '-profile', "`"$folder`"", '-new-window', "`"$page`""
+        # Now and then it finds no address of its own on Windows 11, and then its picture never comes. It notes why.
+        New-Item -ItemType Directory -Force "$folder-notes" | Out-Null
+        ($env:MOZ_LOG, $env:MOZ_LOG_FILE) = 'timestamp,mtransport:5,signaling:4,nsNotifyAddr:5', "$folder-notes\firefox"
+        $opened = Start-Process $Browser -PassThru -ArgumentList '-no-remote', '-profile', "`"$folder`"", '-new-window', "`"$page`""
+        ($env:MOZ_LOG, $env:MOZ_LOG_FILE) = $null, $null
+        return $opened
     }
     return Start-Process $Browser -PassThru -ArgumentList '--no-first-run', '--no-default-browser-check', "--user-data-dir=`"$folder`"", "--app=`"$page`""
 }
@@ -82,6 +87,12 @@ try {
             $process = Get-Process -Id $helper.ProcessId
             $facts.processorsUsed = [math]::Round(($process.TotalProcessorTime.TotalSeconds - $before) / 5, 2)
             $facts.memoryMb = [math]::Round($process.WorkingSet64 / 1MB)
+        }
+        if ($name -eq 'firefox' -and -not $saw.shows) {
+            $facts['firefox.notes'] = @(foreach ($file in Get-ChildItem "$env:TEMP\live-firefox-notes") {
+                    "$($file.Name), $($file.Length)"
+                    Get-Content $file.FullName | Where-Object { $_ -match 'ICE|addr|interface|default|gather|fail|nsNotifyAddr|error' } | Select-Object -First 150 | ForEach-Object { "$_".Substring(0, [Math]::Min(300, $_.Length)) }
+                })
         }
         Send-Viewer 'end'
         $facts["$name.stopsAfter"] = Wait-For { @(Get-Said $name | Where-Object { $_.stopped }).Count -gt 0 } 20
