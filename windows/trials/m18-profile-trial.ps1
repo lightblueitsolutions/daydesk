@@ -180,8 +180,8 @@ try {
         @(Get-Fires '127.0.0.1' | Where-Object { $_.site -eq $true -and $_.block -eq 'done' }).Count -eq 1 -and
         @(Get-Fires $slow | Where-Object { $_.site -eq $true -and $_.block -eq 'ask' }).Count -eq 1 -and
         @(Get-Fires 'Notepad' | Where-Object { $_.block -eq 'ask' -and -not $_.site }).Count -ge 2 -and @(Get-Fires 'Character Map')[-1].block -eq 'ask'
-    $checks['no browser, no part of Windows and not DayDesk is ever asked for'] = @($facts.asked | Where-Object { $_ -match 'Chrome|Explorer|DayDesk|localhost' }).Count -eq 0
-    $checks['no name and no reason is in the log'] = -not (Select-String -Path "$dataFolder\program.log" -Pattern 'Character|slow\.test|labels')
+    $checks['no browser, no part of Windows and not DayDesk is ever asked for'] = @($facts.asked | Where-Object { $_ -match 'Chrome|Explorer|DayDesk|localhost|Computer Performance' }).Count -eq 0
+    $checks['no name and no reason is in the log'] = -not (Get-ChildItem "$dataFolder\program.log" -ErrorAction SilentlyContinue | Select-String -Pattern 'Character|slow\.test|labels')
 }
 catch {
     $checks["stopped early: $_ $($_.ScriptStackTrace)"] = $false

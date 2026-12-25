@@ -99,6 +99,8 @@ public sealed class ProfileTests : IDisposable
     [InlineData("chrome", "Google Chrome", true, "localhost", null, false)]
     [InlineData("explorer", "Windows Explorer", false, null, null, false)]
     [InlineData("DayDesk", "DayDesk", false, null, null, false)]
+    [InlineData("SystemPropertiesPerformance", "Change Computer Performance Settings", false, null, null, false)]
+    [InlineData("PickerHost", "File Picker UI Host", false, null, null, false)]
     [InlineData("DayDeskDeviceManager", "DayDesk Device Manager", false, null, null, false)]
     [InlineData("odd", " ", false, null, null, false)]
     public void A_profile_is_asked_about_the_app_or_for_a_browser_about_the_site(string file, string app, bool isBrowser, string? address, string? name, bool isSite) =>

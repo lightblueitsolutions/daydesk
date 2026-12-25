@@ -39,7 +39,9 @@ public static class WindowsParts
             "explorer", "SystemSettings", "Taskmgr", "LogonUI", "LockApp", "ApplicationFrameHost", "ShellExperienceHost", "ShellHost",
             "StartMenuExperienceHost", "SearchHost", "SearchApp", "SearchUI", "TextInputHost", "consent", "CredentialUIBroker", "winlogon", "dwm",
             "sihost", "ctfmon", "SecHealthUI", "SecurityHealthSystray", "SecurityHealthHost", "control", "mmc", "msiexec", "TiWorker",
-            "UserAccountControlSettings", "Utilman", "osk", "Magnify", "Narrator", "DayDesk", "DayDeskDeviceManager",
+            "SystemPropertiesAdvanced", "SystemPropertiesComputerName", "SystemPropertiesDataExecutionPrevention", "SystemPropertiesHardware",
+            "SystemPropertiesPerformance", "SystemPropertiesProtection", "SystemPropertiesRemote", "PickerHost", "OpenWith", "WerFault",
+            "smartscreen", "Microsoft.AAD.BrokerPlugin", "UserAccountControlSettings", "Utilman", "osk", "Magnify", "Narrator", "DayDesk", "DayDeskDeviceManager",
         ],
         StringComparer.OrdinalIgnoreCase);
 
