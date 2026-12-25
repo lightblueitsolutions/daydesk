@@ -575,6 +575,9 @@ describe("a big customer", () => {
          select $1, 100 + n, 'BIG', '10.0', '0.1.0', 'ok', 'shared', 'company', $2, $3 from generate_series(1, 2000) n`,
         [a.id, a.locations.head, a.areas.sales],
       );
+      // As the database does by itself soon after, when so much of a table is new. Until then it expects one PC, and reads
+      // all areas for each.
+      await query("analyze public.pcs, public.areas, public.users");
       await query("set local statement_timeout = '1s'");
       for (const person of [a.people.admin, a.people.manager]) {
         const [seen] = await as(query, person.signIn, () =>

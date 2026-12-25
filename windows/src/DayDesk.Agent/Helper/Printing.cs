@@ -254,7 +254,7 @@ internal sealed class Printing : IDisposable
     /// <summary>The copy is asked for now, not when its turn to be drawn comes: many pages may be waiting.</summary>
     private void Finished(Job job)
     {
-        job.File = job.IsWhole ? _copyOf(new SpoolWish(job.Id, job.Document, job.Bytes, Stopwatch.GetElapsedTime(job.Since))) : Task.FromResult<byte[]?>(null);
+        job.File = job.IsWhole ? _copyOf(new SpoolWish(job.Id, job.Document, job.Bytes, Stopwatch.GetElapsedTime(job.Since), job.Printer, job.Number)) : Task.FromResult<byte[]?>(null);
         _toDraw.Add(job);
     }
 
@@ -321,7 +321,7 @@ internal sealed class Printing : IDisposable
     {
         public Job(string printer, JobInfo info, string app)
         {
-            (Printer, App, Document) = (printer, app, info.Document);
+            (Printer, Number, App, Document) = (printer, info.Number, app, info.Document);
             See(info);
         }
 
@@ -331,13 +331,15 @@ internal sealed class Printing : IDisposable
 
         public string Printer { get; }
 
+        public int Number { get; }
+
         public string App { get; }
 
         public string? Document { get; private set; }
 
         public int Pages { get; private set; }
 
-        /// <summary>The size that Windows gives, once it has all of it.</summary>
+        /// <summary>The size that Windows said last. While the job comes in it can be more than the size.</summary>
         public long Bytes { get; private set; }
 
         /// <summary>What Windows kept of it, when the service has a copy.</summary>
@@ -354,7 +356,7 @@ internal sealed class Printing : IDisposable
         {
             Document = info.Document ?? Document;
             Pages = Math.Max(Pages, info.Pages);
-            Bytes = Math.Max(Bytes, info.Bytes);
+            Bytes = info.Bytes > 0 ? info.Bytes : Bytes;
             Copies = Math.Max(Copies, info.Copies);
             IsColour |= info.IsColour;
             IsWhole = info.IsSpooling is { } isSpooling ? !isSpooling : IsWhole;
