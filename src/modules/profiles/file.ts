@@ -10,7 +10,7 @@ export async function readCells(file: File): Promise<{ cells: string[][] } | { p
   const kind = /\.(xlsx|csv)$/i.exec(file.name)?.[1]?.toLowerCase();
   if (!kind) return { problem: "Choose an .xlsx or .csv file." };
   try {
-    return { cells: kind === "csv" ? csvCells(await file.text()) : await xlsxCells(file) };
+    return { cells: kind === "csv" ? csvCells(textOf(await file.arrayBuffer())) : await xlsxCells(file) };
   } catch {
     return { problem: "This file can't be read. Save it again as .xlsx or .csv." };
   }
@@ -20,10 +20,27 @@ export async function readList(file: File, words: Words): Promise<{ rows: SheetR
   const read = await readCells(file);
   if ("problem" in read) return read;
   const rows = listRows(read.cells, words);
+  if (!rows)
+    return {
+      problem:
+        'The columns weren\'t found. The first row needs heads such as "App or website" and "Group". Download a sheet has them.',
+    };
   if (!rows.length)
     return { problem: "Nothing found in this file. It needs an app or website and a group in each row." };
   if (rows.length > mostRows) return { problem: "This file has too many rows. 5,000 is the most at a time." };
   return { rows };
+}
+
+/** Excel saves a CSV file in more than one way: as Unicode, or in the older letters of Windows. */
+export function textOf(bytes: ArrayBuffer): string {
+  const [first, second] = new Uint8Array(bytes);
+  if (first === 0xff && second === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  if (first === 0xfe && second === 0xff) return new TextDecoder("utf-16be").decode(bytes);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
 }
 
 async function xlsxCells(file: File) {
@@ -38,9 +55,13 @@ async function xlsxCells(file: File) {
 
 /** Cells of a CSV file. Excel writes semicolons in some countries, and a cell in quotes can hold anything. */
 export function csvCells(text: string): string[][] {
-  const plain = text.replace(/^\uFEFF/, "");
+  const unmarked = text.replace(/^\uFEFF/, "");
+  // Excel's own way to say what stands between the cells. The line stays, empty, so that rows keep their numbers.
+  const said = /^"?sep=(.)"?(?=\r?\n)/i.exec(unmarked);
+  const plain = said ? unmarked.slice(said[0].length) : unmarked;
   const firstLine = plain.slice(0, plain.search(/[\r\n]|$/));
-  const between = [",", ";", "\t"].toSorted((a, b) => firstLine.split(b).length - firstLine.split(a).length)[0]!;
+  const between =
+    said?.[1] ?? [",", ";", "\t"].toSorted((a, b) => firstLine.split(b).length - firstLine.split(a).length)[0]!;
   const rows: string[][] = [[""]];
   let quoted = false;
   for (let at = 0; at < plain.length; at++) {
@@ -58,13 +79,13 @@ export function csvCells(text: string): string[][] {
   return rows;
 }
 
-/** The columns of the sheet, by what their heads start with. */
+/** The columns of the sheet, by what their heads start with. Each head is for the first of them that it fits. */
 const columns: Record<Exclude<keyof SheetRow, "row">, RegExp> = {
-  profile: /^(productivity )?profile\b/,
+  profile: /^(productivity )?profiles?\b/,
   covers: /^(applies to|covers|who|for)\b/,
   kind: /^(kind|type)\b/,
-  name: /^(app|website|site|name)\b/,
-  group: /^group$|productiv/,
+  name: /^(apps?|applications?|programs?|software|websites?|sites?|names?)\b/,
+  group: /^group\b|productiv/,
 };
 
 const kindSaid: [RegExp, EntryKind][] = [
@@ -104,24 +125,27 @@ export function coversOf(said: string, words: Words) {
     .join("; ");
 }
 
-/** Finds the columns by their heads, or takes the first two as name and group. Rows keep the number they have in the
- * file. */
-export function listRows(cells: string[][], words: Words): SheetRow[] {
+/** Finds the columns by their heads, also under a title, or takes the first two as name and group. Rows keep the number they
+ * have in the file. Nothing: it can't tell what is what. */
+export function listRows(cells: string[][], words: Words): SheetRow[] | undefined {
   const tidy = cells.map((row) => row.map((cell) => cell.trim()));
-  const first = tidy.findIndex((row) => row.some(Boolean));
-  if (first < 0) return [];
-  const heads = tidy[first]!.map((head) => head.toLowerCase());
-  const isVerdict = (cell: string) => verdicts.some((verdict) => verdict === cell);
-  const at = Object.fromEntries(
-    Object.entries(columns).map(([name, form]) => [
-      name,
-      heads.findIndex((head) => form.test(head) && !isVerdict(head)),
-    ]),
-  ) as Record<keyof typeof columns, number>;
-  const hasHeads = at.name >= 0 && at.group >= 0;
-  const place = hasHeads ? at : { profile: -1, covers: -1, kind: -1, name: 0, group: 1 };
+  const isVerdict = (cell = "") => verdicts.some((verdict) => verdict === cell.toLowerCase());
+  const kinds = Object.keys(columns) as (keyof typeof columns)[];
+  const placesIn = (row: string[]) => {
+    const heads = row.map((cell) =>
+      isVerdict(cell) ? undefined : kinds.find((kind) => columns[kind].test(cell.toLowerCase())),
+    );
+    return Object.fromEntries(kinds.map((kind) => [kind, heads.indexOf(kind)])) as Record<keyof typeof columns, number>;
+  };
+  const headsAt = tidy.slice(0, 10).findIndex((row) => {
+    const at = placesIn(row);
+    return at.name >= 0 && at.group >= 0;
+  });
+  const filled = tidy.filter((row) => row.some(Boolean));
+  if (headsAt < 0 && filled.length && !filled.some(([, group]) => isVerdict(group))) return;
+  const place = headsAt < 0 ? { profile: -1, covers: -1, kind: -1, name: 0, group: 1 } : placesIn(tidy[headsAt]!);
   return tidy.flatMap((row, line) => {
-    if (!row.some(Boolean) || (hasHeads && line === first)) return [];
+    if (!row.some(Boolean) || line <= headsAt) return [];
     const cell = (name: keyof typeof columns, most: number) => (row[place[name]] ?? "").slice(0, most);
     const kind = kindOf(cell("kind", 40));
     return [

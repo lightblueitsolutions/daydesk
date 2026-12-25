@@ -10,6 +10,23 @@
 --
 -- No row that is there is rewritten or removed. Team lists and the profiles of chosen people get a scope that says the same.
 
+set local lock_timeout = '20s';
+
+-- The site and the devices go on meanwhile. These tables are taken in one moment, or none, so that nobody waits in a circle.
+do $$
+begin
+  for turn in 1..600 loop
+    begin
+      lock table public.scope_sets, public.scope_items, public.productivity_profiles, public.productivity_groups, public.productivity_items,
+        public.productivity_profile_people, public.daily_summaries, app.recounts in access exclusive mode nowait;
+      return;
+    exception when lock_not_available then
+      perform pg_sleep(0.1);
+    end;
+  end loop;
+  raise exception 'The tables were busy for a minute';
+end $$;
+
 -- 1. What the tables hold.
 
 alter table public.scope_items
@@ -63,10 +80,12 @@ alter table app.recounts rename column team_id to list_id;
 alter table app.recounts
   add column from_day date,
   add column is_scoped boolean not null default false,
-  add column is_done boolean not null default false;
+  add column is_done boolean not null default false,
+  add column has_missed boolean not null default false;
 comment on column app.recounts.from_day is 'The first day to judge again. Empty: every day.';
 comment on column app.recounts.is_scoped is 'Whom the profile is for changed too.';
 comment on column app.recounts.is_done is 'Every day was judged again once. What is left is a second look.';
+comment on column app.recounts.has_missed is 'An earlier day was just being worked out, and was passed over. So all of them are judged again.';
 
 -- The lists of teams and the profiles of people as they are, said in the new way.
 do $$
@@ -199,7 +218,8 @@ language sql stable set search_path = '' as $$
 $$;
 
 /** By what a day is judged: `lists` with their levels, and on which of the devices each of them counts. 0: on all. */
-create type app.basis as (devices uuid[], lists uuid[], levels smallint[], on_device smallint[]);
+create type app.basis as (devices uuid[], lists uuid[], levels smallint[], on_device smallint[], exact boolean);
+comment on column app.basis.exact is 'A day from before 26 December 2026: an app counts under its own name only, as it did then.';
 
 /** One line for each list and each device on which it counts. */
 create function app.spread(b app.basis) returns table (list uuid, level smallint, k smallint)
@@ -215,11 +235,11 @@ create function app.as_basis(devices uuid[], lists uuid[], levels smallint[], on
 language sql immutable set search_path = '' as $$
   with folded as (
     select s.list, s.level, case when count(*) = greatest(cardinality(devices), 1) then array[0]::smallint[] else array_agg(s.k) end as ks
-    from app.spread(row(devices, lists, levels, on_device)::app.basis) s group by s.list, s.level
+    from app.spread(row(devices, lists, levels, on_device, false)::app.basis) s group by s.list, s.level
   )
   select row(coalesce(devices, '{}'), coalesce(array_agg(f.list order by f.level, f.list, k), '{}'),
     coalesce(array_agg(f.level order by f.level, f.list, k), '{}'),
-    coalesce(array_agg(k order by f.level, f.list, k), '{}'))::app.basis
+    coalesce(array_agg(k order by f.level, f.list, k), '{}'), false)::app.basis
   from folded f cross join lateral unnest(f.ks) k;
 $$;
 
@@ -233,37 +253,47 @@ $$;
 /** What a day that is written down was judged by. Before 26 December 2026 its teams and its person's profile stood together. */
 create function app.basis_in(d public.daily_summaries) returns app.basis
 language sql stable set search_path = '' as $$
-  select case when d.lists is not null then row(d.devices, d.lists, d.list_levels, d.on_device)::app.basis
-    else (select app.as_basis(array_remove(array[d.device_id], null), array_agg(p.id),
-        array_agg(case when p.was_team_list then 3 else 1 end::smallint), array_agg(0::smallint))
-      from public.productivity_profiles p where p.entity_id = d.entity_id and p.id = any (d.team_ids)) end;
+  select case when d.lists is not null then row(d.devices, d.lists, d.list_levels, d.on_device, false)::app.basis
+    else (select row((x.b).devices, (x.b).lists, (x.b).levels, (x.b).on_device, true)::app.basis from (
+      select app.as_basis(array_remove(array[d.device_id], null), array_agg(p.id),
+        array_agg(case when p.was_team_list then 3 else 1 end::smallint), array_agg(0::smallint)) as b
+      from public.productivity_profiles p where p.entity_id = d.entity_id and p.id = any (d.team_ids)) x) end;
 $$;
 
 /**
- * By what a day is judged now. A day that is over keeps what it was judged by. Only a device that wasn't heard of then is
- * looked at as it is today.
+ * By what a day is judged now. A day before today keeps what it was judged by, also when it still goes on for someone who works at
+ * night. Only a device that wasn't heard of then is looked at as it is today.
  */
 create function app.basis_of(customer uuid, person uuid, device uuid, day date, teams uuid[], area uuid, devices uuid[])
 returns app.basis
 language plpgsql stable set search_path = '' as $$
 declare
-  was constant public.daily_summaries := app.day_over(customer, person, device, day);
+  was constant public.daily_summaries := app.day_known(customer, person, device, day);
   known app.basis;
   more app.basis;
   others uuid[];
 begin
-  if was.id is null then
+  if was.id is null or (was.day_to > now() and day >= app.first_day(customer, 'today')) then
     return app.basis_over(customer, person, area, teams, devices);
   end if;
   known := app.basis_in(was);
   others := array(select d from unnest(devices) d where d <> all (known.devices) order by d);
-  if was.lists is null or cardinality(known.devices) = 0 then
-    known.devices := others;
-    return app.as_basis(known.devices, known.lists, known.levels, known.on_device);
+  if known.exact then
+    known.devices := known.devices || others;
+    return known;
   elsif cardinality(others) = 0 then
     return known;
   end if;
   more := app.basis_over(customer, person, coalesce(was.placed_in, area), teams, others);
+  -- No device had told anything about that day. What is for the person was known, and what is for these devices comes to it.
+  if cardinality(known.devices) = 0 then
+    return (select app.as_basis(others, array_agg(l.list), array_agg(l.level), array_agg(l.k)) from (
+      select s.list, s.level, o.k::smallint as k from app.spread(known) s cross join unnest(others) with ordinality o (id, k)
+        where not exists (select from public.productivity_profiles p
+          join public.scope_items i on i.entity_id = customer and i.scope_set_id = p.scope_set_id
+          where p.id = s.list and i.side = 'exclude' and i.kind = 'device' and i.target_id = o.id)
+      union select m.list, m.level, m.k from app.spread(more) m where m.level = 2) l);
+  end if;
   return (select app.as_basis(known.devices || others, array_agg(l.list), array_agg(l.level), array_agg(l.k))
     from (select * from app.spread(known)
       union all select m.list, m.level, (m.k + cardinality(known.devices))::smallint from app.spread(more) m) l);
@@ -272,15 +302,15 @@ end $$;
 /**
  * What each list says on a day about each name: the entry that is nearest to the name. For an app that is its own name, then another
  * name of the same app. For a website it is the closest address above it, then its kind. Then the longest part of the name, and
- * last "everything else". The company's list has no id.
+ * last "everything else". The company's list has no id. `exact`: an app only under its own name.
  */
-create function app.said(customer uuid, day date, lists uuid[], kinds text[], names text[])
+create function app.said(customer uuid, day date, lists uuid[], kinds text[], names text[], exact boolean default false)
 returns table (kind text, name text, list uuid, verdict text, entry_kind text, entry text)
 language sql stable set search_path = '' as $$
   with asked as materialized (select distinct a.kind, a.name from unnest(kinds, names) a (kind, name)),
   looked as materialized (
     select a.kind, a.name, 'app' as entry_kind, n.said, n.place, 0 as long from asked a
-      cross join lateral (select lower(a.name) as said, 1 as place union all select o, 2 from app.also_called(a.name) o) n
+      cross join lateral (select lower(a.name) as said, 1 as place union all select o, 2 from app.also_called(a.name) o where not coalesce(exact, false)) n
       where a.kind = 'app'
     union all
     select a.kind, a.name, l.entry_kind, l.said, l.place, length(a.above) from (
@@ -319,11 +349,11 @@ $$;
  * was used. Without a `level` nothing was said.
  */
 create function app.judge(customer uuid, day date, lists uuid[], levels smallint[], on_device smallint[], on_devices smallint[],
-  kinds text[], names text[])
+  kinds text[], names text[], exact boolean default false)
 returns table (k smallint, kind text, name text, verdict text, list uuid, level smallint, entry_kind text, entry text)
 language sql stable set search_path = '' as $$
   with asked as materialized (select distinct a.k, a.kind, a.name from unnest(on_devices, kinds, names) a (k, kind, name)),
-  told as materialized (select * from app.said(customer, judge.day, lists, kinds, names)),
+  told as materialized (select * from app.said(customer, judge.day, lists, kinds, names, judge.exact)),
   close as (select * from unnest(lists, levels, on_device) l (list, level, k) union all select null, 7::smallint, 0::smallint),
   best as (
     select distinct on (a.k, a.kind, a.name) a.k, a.kind, a.name, t.verdict, t.list, c.level, t.entry_kind, t.entry
@@ -352,7 +382,7 @@ language sql stable set search_path = '' as $$
   )
   select u.id, sum(u.minutes)::int, j.verdict from app.basis_in(d) b
   cross join lateral app.judge(d.entity_id, d.day, b.lists, b.levels, b.on_device, (select array_agg(o.k order by o.id, o.k) from used o),
-    (select array_agg(o.kind order by o.id, o.k) from used o), (select array_agg(o.name order by o.id, o.k) from used o)) j
+    (select array_agg(o.kind order by o.id, o.k) from used o), (select array_agg(o.name order by o.id, o.k) from used o), b.exact) j
   join used u on u.k = j.k and u.kind = j.kind and u.name = j.name
   group by u.id, j.verdict;
 $$;
@@ -461,7 +491,9 @@ begin
 
   basis := app.basis_of(customer, person, device, day, teams, case when person is not null then
       (select u.area_id from public.users u where u.id = person)
-    else coalesce(s.area_id, (select p.area_id from public.devices p where p.id = device)) end, s.devices);
+    else coalesce(s.area_id, (select p.area_id from public.devices p where p.id = device)) end,
+    -- A device's day has that device, also when it told nothing.
+    case when device is not null then array[device] else s.devices end);
   -- A minute has one device, so each app of a minute has one too.
   with front as (
     select distinct on (t.minute_at) t.kind, t.name, t.device_id from (
@@ -481,12 +513,12 @@ begin
     join app.apps_seen a on a.entity_id = customer and a.kind = u.kind and lower(a.name) = lower(u.name)
   )
   select coalesce(array_agg(m.id order by m.id, m.k), '{}') as apps, coalesce(array_agg(m.minutes order by m.id, m.k), '{}') as minutes,
-      case when cardinality(basis.devices) > 1 then coalesce(array_agg(m.k order by m.id, m.k), '{}') end as ks,
+      case when cardinality(basis.devices) > 1 and not basis.exact then coalesce(array_agg(m.k order by m.id, m.k), '{}') end as ks,
       coalesce(sum(m.minutes) filter (where j.verdict = 'productive'), 0) as productive,
       coalesce(sum(m.minutes) filter (where j.verdict = 'unproductive'), 0) as unproductive
     into split from mine m
     join app.judge(customer, day, basis.lists, basis.levels, basis.on_device, (select array_agg(n.k order by n.id, n.k) from mine n),
-      (select array_agg(n.kind order by n.id, n.k) from mine n), (select array_agg(n.name order by n.id, n.k) from mine n)) j
+      (select array_agg(n.kind order by n.id, n.k) from mine n), (select array_agg(n.name order by n.id, n.k) from mine n), basis.exact) j
       on j.k = m.k and j.kind = m.kind and j.name = m.name;
 
   select * into shift from app.nearest_shift(shifts, zone, hours, day, s.first_at);
@@ -509,7 +541,10 @@ begin
       least(s.first_at, app.rounded(s.first_at, rule.rounding_minutes, zone)) > shift.late_after,
       case when shift.from_at is null then 0
         else app.minutes_in(s.at_work - tstzmultirange(tstzrange(shift.from_at, shift.to_at))) end,
-      rests.away, rests.breaks, app.minutes_in(rests.breaks), basis.devices, basis.lists, basis.levels, basis.on_device, split.ks,
+      rests.away, rests.breaks, app.minutes_in(rests.breaks),
+      -- A day from before 26 December 2026 stays one, until someone has it counted again.
+      case when not basis.exact then basis.devices end, case when not basis.exact then basis.lists end,
+      case when not basis.exact then basis.levels end, case when not basis.exact then basis.on_device end, split.ks,
       case when person is not null then coalesce(was.placed_in, (select u.area_id from public.users u where u.id = person)) end);
   perform app.note_over_break(customer, person, day, breaks_allowed, rests.lunch, rests.breaks);
 end $$;
@@ -526,7 +561,7 @@ begin
     names as (select distinct array_position(basis.devices, p.device_id)::smallint as k, p.kind, p.name from pieces p),
     verdicts as materialized (
       select j.* from app.judge(customer, timed_minutes.day, basis.lists, basis.levels, basis.on_device, (select array_agg(n.k order by n.kind, n.name, n.k) from names n),
-        (select array_agg(n.kind order by n.kind, n.name, n.k) from names n), (select array_agg(n.name order by n.kind, n.name, n.k) from names n)) j
+        (select array_agg(n.kind order by n.kind, n.name, n.k) from names n), (select array_agg(n.name order by n.kind, n.name, n.k) from names n), basis.exact) j
     ),
     -- As in app.sum_day.
     front as (
@@ -588,7 +623,7 @@ begin
     names as (select distinct array_position(basis.devices, p.device_id)::smallint as k, p.kind, p.name from pieces p),
     verdicts as materialized (
       select j.* from app.judge(customer, on_day, basis.lists, basis.levels, basis.on_device, (select array_agg(n.k order by n.kind, n.name, n.k) from names n),
-        (select array_agg(n.kind order by n.kind, n.name, n.k) from names n), (select array_agg(n.name order by n.kind, n.name, n.k) from names n)) j
+        (select array_agg(n.kind order by n.kind, n.name, n.k) from names n), (select array_agg(n.name order by n.kind, n.name, n.k) from names n), basis.exact) j
     ),
     timed as materialized (select * from app.timed_minutes(customer, person.id, on_day, hours, zone, frame.teams)),
     slots as (
@@ -722,7 +757,7 @@ begin
       else 'allowed_not_expected' end as tier
     from used u
     join app.judge(entry.entity_id, on_day, basis.lists, basis.levels, basis.on_device, (select array_agg(o.k order by o.kind, o.name, o.k) from used o),
-      (select array_agg(o.kind order by o.kind, o.name, o.k) from used o), (select array_agg(o.name order by o.kind, o.name, o.k) from used o)) j
+      (select array_agg(o.kind order by o.kind, o.name, o.k) from used o), (select array_agg(o.name order by o.kind, o.name, o.k) from used o), basis.exact) j
       on j.k = u.k and j.kind = u.kind and j.name = u.name
   ),
   results as (
@@ -817,8 +852,9 @@ end $$;
 drop function app.list_changed(uuid, uuid);
 drop function app.judge_days(uuid, uuid, date, uuid, int);
 drop function app.judge_ids(uuid, uuid[], int[]);
+alter type app.recount_step add attribute missed boolean;
 
-/** A day with this list on it as the list is for people now, seen from where the person stood on that day. */
+/** A day with this profile on it as it is for people now, seen from where the person stood on that day. */
 create function app.rescoped(d public.daily_summaries, list uuid) returns app.basis
 language plpgsql stable set search_path = '' as $$
 declare
@@ -826,7 +862,7 @@ declare
   area constant uuid := coalesce(d.area_id, d.placed_in, (select u.area_id from public.users u where u.id = d.person_id));
 begin
   -- A day from before 26 December 2026 doesn't say which device it was. Then it is the one that was used most.
-  if d.devices is null and d.person_id is not null then
+  if d.person_id is not null and coalesce(cardinality(d.devices), 0) = 0 then
     was.devices := array(select m.device_id from public.activity_minutes m
       where m.entity_id = d.entity_id and m.person_id = d.person_id and m.minute_at >= d.day_from and m.minute_at < d.day_to
       group by m.device_id order by count(*) desc, m.device_id limit 1);
@@ -839,7 +875,8 @@ end $$;
 
 /**
  * Judges the days from `floor` on again, the newest first, `most` of them, from (from_day, from_id) on. Those that the list judged,
- * or all of them for the company's list. `scoped`: whom the list is for changed, so any day may have it now, or have lost it.
+ * or all of them for the company's list. `scoped`: whom the list is for changed, so any day may have it now, or have lost it. Says
+ * whether a day before today was passed over, because it was just being worked out. A day of today is worked out again anyway.
  */
 create function app.judge_days(customer uuid, list uuid, floor date, scoped boolean, from_day date, from_id uuid, most int)
 returns app.recount_step
@@ -857,10 +894,15 @@ begin
       and (scoped or list is null or list = any (coalesce(d.lists, d.team_ids)))
       and (from_day is null or d.day < from_day or (d.day = from_day and d.id > from_id))
     order by d.day desc, d.id limit most for no key update skip locked) b;
-  if scoped then
+  -- The company's list is for everyone, so nobody comes to it or leaves it.
+  if scoped and list is not null then
+    step.missed := exists (select from public.daily_summaries d
+      where d.entity_id = customer and (floor is null or d.day >= floor) and d.day < app.first_day(customer, 'today')
+        and (from_day is null or d.day < from_day or (d.day = from_day and d.id > from_id))
+        and (step.done < most or d.day > step.day or (d.day = step.day and d.id <= step.after_id)) and d.id <> all (coalesce(ids, '{}')));
     update public.daily_summaries d set devices = (n.b).devices, lists = (n.b).lists, list_levels = (n.b).levels, on_device = (n.b).on_device
       from (select o.id, app.rescoped(o, list) as b from public.daily_summaries o where o.id = any (ids) offset 0) n
-      where d.id = n.id and row(d.devices, d.lists, d.list_levels, d.on_device)::app.basis is distinct from n.b;
+      where d.id = n.id and row(d.devices, d.lists, d.list_levels, d.on_device, false)::app.basis is distinct from n.b;
   end if;
   -- Days that were judged by the same lists, with the same on them, are judged together.
   with days as materialized (
@@ -870,7 +912,7 @@ begin
       from public.daily_summaries d where d.id = any (ids) and cardinality(d.apps) > 0) o
   ),
   kinds_of_days as materialized (
-    select k.no, k.turn, (k.b).lists, (k.b).levels, (k.b).on_device from (
+    select k.no, k.turn, (k.b).lists, (k.b).levels, (k.b).on_device, (k.b).exact and not scoped as exact from (
       select one.no, one.turn, app.basis_in(d) as b
       from (select distinct on (x.no) x.no, x.turn, x.id from days x order by x.no) one
       join public.daily_summaries d on d.id = one.id offset 0) k
@@ -885,39 +927,50 @@ begin
   ),
   verdicts as materialized (
     select n.no, j.k, s.id as app, j.verdict from names n join kinds_of_days k on k.no = n.no
-    cross join lateral app.judge(customer, k.turn, k.lists, k.levels, k.on_device, n.ks, n.kinds, n.names) j
+    cross join lateral app.judge(customer, k.turn, k.lists, k.levels, k.on_device, n.ks, n.kinds, n.names, k.exact) j
     join app.apps_seen s on s.entity_id = customer and s.kind = j.kind and lower(s.name) = lower(j.name)
   ),
   split as (
-    select u.id, coalesce(sum(u.minutes) filter (where v.verdict = 'productive'), 0) as productive,
+    select u.id, u.no, coalesce(sum(u.minutes) filter (where v.verdict = 'productive'), 0) as productive,
       coalesce(sum(u.minutes) filter (where v.verdict = 'unproductive'), 0) as unproductive
-    from used u join verdicts v on v.no = u.no and v.k = u.k and v.app = u.app group by u.id
+    from used u join verdicts v on v.no = u.no and v.k = u.k and v.app = u.app group by u.id, u.no
   )
   update public.daily_summaries d set productive_min = s.productive, unproductive_min = s.unproductive,
-      neutral_min = d.worked_min - s.productive - s.unproductive
-    from split s where d.id = s.id and (d.productive_min, d.unproductive_min) is distinct from (s.productive, s.unproductive);
+      neutral_min = d.worked_min - s.productive - s.unproductive,
+      -- Someone asked for it, so a day from before 26 December 2026 is written down as the later ones are.
+      devices = case when scoped and d.lists is null then array_remove(array[d.device_id], null) else d.devices end,
+      lists = case when scoped then coalesce(d.lists, k.lists) else d.lists end,
+      list_levels = case when scoped then coalesce(d.list_levels, k.levels) else d.list_levels end,
+      on_device = case when scoped then coalesce(d.on_device, k.on_device) else d.on_device end
+    from split s join kinds_of_days k on k.no = s.no
+    where d.id = s.id and ((d.productive_min, d.unproductive_min) is distinct from (s.productive, s.unproductive) or (scoped and d.lists is null));
   return step;
 end $$;
 
-/** Counts again from a day on. As much as fits in a second at once, the rest in the next minutes. */
-create function app.list_changed(customer uuid, list uuid, floor date, scoped boolean) returns boolean
+/** Counts again from a day on. As much as fits before `until` at once, or in a second, and the rest in the next minutes. */
+create function app.list_changed(customer uuid, list uuid, floor date, scoped boolean, until timestamptz default null) returns boolean
 language plpgsql set search_path = '' as $$
 declare
   batch constant int := 500;
-  until constant timestamptz := clock_timestamp() + interval '1 second';
   step app.recount_step;
   todo bigint;
+  missed boolean := false;
 begin
   insert into app.recounts (entity_id, list_id, from_day, is_scoped) values (customer, list, floor, scoped) returning id into todo;
-  loop
+  until := coalesce(until, clock_timestamp() + interval '1 second');
+  while clock_timestamp() < until loop
     step := app.judge_days(customer, list, floor, scoped, step.day, step.after_id, batch);
+    missed := missed or coalesce(step.missed, false);
     if step.done < batch then
       -- The job looks once more, for the days that something else was working on just now.
-      update app.recounts r set is_done = true where r.id = todo;
-      return true;
+      update app.recounts r set is_done = not missed where r.id = todo;
+      return not missed;
     end if;
-    exit when clock_timestamp() >= until;
   end loop;
+  -- The job goes on from here, and looks at all of them once more after that.
+  if scoped then
+    update app.recounts r set day = step.day, after_id = step.after_id, has_missed = missed where r.id = todo;
+  end if;
   return false;
 end $$;
 
@@ -928,7 +981,8 @@ declare
   step app.recount_step;
 begin
   loop
-    select * into todo from app.recounts r order by r.turn_at, r.id limit 1;
+    -- Held, so that a change of whom the list is for can't come in between: see app.let_earlier_finish.
+    select * into todo from app.recounts r where r.turn_at <= clock_timestamp() order by r.turn_at, r.id limit 1 for update skip locked;
     exit when todo.id is null;
     -- A later change starts again from the newest day. So it covers this one, if it goes back as far and does as much.
     if exists (select from app.recounts r where r.entity_id = todo.entity_id and r.id > todo.id
@@ -939,10 +993,17 @@ begin
       continue;
     end if;
     step := app.judge_days(todo.entity_id, todo.list_id, todo.from_day, todo.is_scoped, todo.day, todo.after_id, batch);
-    if step.done < batch then
-      delete from app.recounts r where r.id = todo.id;
+    todo.has_missed := todo.has_missed or coalesce(step.missed, false);
+    if step.done >= batch then
+      update app.recounts r set day = step.day, after_id = step.after_id, has_missed = todo.has_missed, turn_at = clock_timestamp()
+        where r.id = todo.id;
+    elsif todo.is_scoped and (todo.has_missed or not todo.is_done) then
+      -- From the newest day again, a moment later.
+      update app.recounts r set day = null, after_id = null, has_missed = false, is_done = not todo.has_missed,
+          turn_at = clock_timestamp() + interval '30 seconds'
+        where r.id = todo.id;
     else
-      update app.recounts r set day = step.day, after_id = step.after_id, turn_at = clock_timestamp() where r.id = todo.id;
+      delete from app.recounts r where r.id = todo.id;
     end if;
     exit when clock_timestamp() >= until;
   end loop;
@@ -1227,6 +1288,7 @@ begin
   then
     raise exception 'still_counting';
   end if;
+  -- Waits while the job is at it.
   delete from app.recounts r where r.entity_id = customer and r.list_id = list and r.is_scoped and r.is_done
     and floor is not null and (r.from_day is null or r.from_day < floor);
 end $$;
@@ -1252,7 +1314,7 @@ $$;
  * yet. Answers whether the reports are counted again already.
  */
 create function app.change_list(me public.users, list uuid, is_new boolean, called text, picked public.scope_items[],
-  kinds text[], names text[], verdicts text[], since text)
+  kinds text[], names text[], verdicts text[], since text, until timestamptz default null)
 returns jsonb
 language plpgsql set search_path = '' as $$
 declare
@@ -1295,7 +1357,7 @@ begin
   -- An earlier day takes the list as it is now, whole.
   if since <> 'today' then
     perform app.count_from(me.entity_id, list, floor);
-    moved := list is not null;
+    moved := true;
   end if;
   if moved then
     perform app.let_earlier_finish(me.entity_id, list, floor);
@@ -1303,7 +1365,7 @@ begin
   perform app.write_audit(me.entity_id, me.id, case when is_new then 'Productivity profile added'
       when list is null then 'Productivity list changed' else 'Productivity profile changed' end, 'productivity_list', list,
     before, after || app.since_said(since, floor), app.list_name(list));
-  return jsonb_build_object('saved', done.many, 'recounted', app.list_changed(me.entity_id, list, floor, moved));
+  return jsonb_build_object('saved', done.many, 'recounted', app.list_changed(me.entity_id, list, floor, moved, until));
 end $$;
 
 create function app.new_profile(me public.users, called text) returns uuid
@@ -1332,6 +1394,7 @@ declare
   sent record;
   said jsonb;
 begin
+  perform app.need(which is not null, 'which');
   if which not in ('new', 'company') then
     begin
       list := which::uuid;
@@ -1396,7 +1459,7 @@ create function app.covers_named(customer uuid, words text)
 returns table (part text, kind text, target_id uuid, location_ids uuid[], why text, place bigint)
 language sql stable set search_path = '' as $$
   with parts as (
-    select trim(s.part) as part, s.place, lower(substring(s.part from '^\s*(location|area|team|device|person)\s*:')) as kind,
+    select trim(s.part) as part, s.place, substring(lower(s.part) from '^\s*(location|area|team|device|person)\s*:') as kind,
       lower(trim(regexp_replace(s.part, '^\s*(location|area|team|device|person)\s*:', '', 'i'))) as said
     from regexp_split_to_table(words, '[;\n]') with ordinality s (part, place) where trim(s.part) <> ''
   ),
@@ -1415,15 +1478,16 @@ language sql stable set search_path = '' as $$
     select p.place, 'person', u.id, null from parts p join public.users u on u.entity_id = customer and u.status <> 'deactivated'
       and (lower(u.user_number) = p.said or lower(app.full_name(u)) = p.said)
   )
-  select p.part, case when w.is_all then 'all' when f.many = 1 then f.kind when f.areas = f.many and p.kind = 'area' then 'same_area' end,
-    case when not w.is_all and (f.many = 1 or (f.areas = f.many and p.kind = 'area')) then f.one end,
-    case when f.many > 1 and f.areas = f.many and p.kind = 'area' then f.places end,
-    case when w.is_all then null when coalesce(f.many, 0) = 0 then 'covers'
-      when f.many > 1 and not (f.areas = f.many and p.kind = 'area') then 'covers_several' end, p.place
+  select p.part, case when w.is_all then 'all' when f.many = 1 then f.kind when f.is_same_area then 'same_area' end,
+    case when not w.is_all and (f.many = 1 or f.is_same_area) then f.one end,
+    case when not w.is_all and f.many > 1 and f.is_same_area then f.places end,
+    case when w.is_all or f.many = 1 or f.is_same_area then null when coalesce(f.many, 0) = 0 then 'covers'
+      when f.are_people then 'covers_people' else 'covers_several' end, p.place
   from parts p
   cross join lateral (select p.kind is null and p.said in ('whole company', 'company', 'everyone', 'all') as is_all) w
   left join lateral (
-    select count(*) as many, count(*) filter (where x.kind = 'area') as areas, min(x.kind) as kind, (array_agg(x.id order by x.id))[1] as one,
+    select count(*) as many, coalesce(bool_and(x.kind = 'area'), false) as is_same_area, coalesce(bool_and(x.kind = 'person'), false) as are_people,
+      min(x.kind) as kind, (array_agg(x.id order by x.id))[1] as one,
       array_agg(x.at order by x.at) as places
     from found x where x.place = p.place and (p.kind is null or x.kind = p.kind)) f on true
   order by p.place;
@@ -1447,21 +1511,30 @@ declare
   picked public.scope_items[];
   added public.scope_items[];
   answer jsonb;
+  -- For the whole sheet, however many profiles it has. What isn't counted by then is counted in the next minutes.
+  until constant timestamptz := clock_timestamp() + interval '2 seconds';
 begin
   perform app.need(jsonb_typeof(rows) = 'array', 'rows');
   if jsonb_array_length(rows) > 5000 then
     raise exception 'limit_reached';
   end if;
   for one in
-    with sent as materialized (
-      select e.place, e.r -> 'row' as row, trim(regexp_replace(coalesce(e.r ->> 'profile', ''), '\s+', ' ', 'g')) as profile,
+    with typed as materialized (
+      select e.place, e.r, trim(regexp_replace(coalesce(e.r ->> 'profile', ''), '\s+', ' ', 'g')) as profile
+      from jsonb_array_elements(rows) with ordinality e (r, place)
+    ),
+    sent as materialized (
+      select e.place, e.r -> 'row' as row, case when lower(e.profile) = 'company list' then '' else e.profile end as profile,
+        -- Beside rows with a profile an empty one is more likely forgotten than meant for the whole company.
+        e.profile = '' and exists (select from typed t where t.profile <> '') as is_blank,
         coalesce(e.r ->> 'covers', '') as covers, coalesce(e.r ->> 'name', '') as said, trim(coalesce(e.r ->> 'group', '')) as verdict,
         nullif(e.r ->> 'kind', '') as kind
-      from jsonb_array_elements(rows) with ordinality e (r, place)
+      from typed e
     ),
     read as materialized (
       select s.*, l.kind as is_kind, l.name,
-        case when s.profile <> '' and char_length(s.profile) not between 2 and 60 then jsonb_build_object('why', 'profile', 'what', s.profile)
+        case when s.is_blank then jsonb_build_object('why', 'profile_blank', 'what', s.said)
+          when s.profile <> '' and char_length(s.profile) not between 2 and 60 then jsonb_build_object('why', 'profile', 'what', s.profile)
           when s.kind not in ('app', 'site', 'category', 'word', 'rest') then jsonb_build_object('why', 'kind', 'what', s.kind)
           when l.name is null then jsonb_build_object('why', 'name', 'what', s.said)
           when lower(s.verdict) not in ('productive', 'neutral', 'unproductive') then jsonb_build_object('why', 'group', 'what', s.verdict) end as problem
@@ -1473,7 +1546,7 @@ begin
       array_agg(r.is_kind order by r.place) filter (where r.problem is null) as kinds,
       array_agg(r.name order by r.place) filter (where r.problem is null) as names,
       array_agg(lower(r.verdict) order by r.place) filter (where r.problem is null) as verdicts,
-      jsonb_agg(jsonb_build_object('row', r.row, 'covers', r.covers) order by r.place) filter (where trim(r.covers) <> '' and r.problem ->> 'why' is distinct from 'profile') as covers,
+      jsonb_agg(jsonb_build_object('row', r.row, 'covers', r.covers) order by r.place) filter (where trim(r.covers) <> '' and coalesce(r.problem ->> 'why', '') not in ('profile', 'profile_blank')) as covers,
       coalesce(jsonb_agg(jsonb_build_object('row', r.row) || r.problem order by r.place) filter (where r.problem is not null), '[]') as problems
     from read r group by lower(r.profile) order by min(r.place)
   loop
@@ -1483,7 +1556,8 @@ begin
     picked := null;
     if one.key = '' then
       problems := problems || coalesce((select jsonb_agg(jsonb_build_object('row', c -> 'row', 'why', 'covers_company', 'what', c ->> 'covers'))
-        from jsonb_array_elements(one.covers) c), '[]');
+        from jsonb_array_elements(one.covers) c
+        where exists (select from app.covers_named(me.entity_id, c ->> 'covers') n where n.kind is distinct from 'all')), '[]');
       continue when one.good = 0;
     else
       select p.id into list from public.productivity_profiles p where p.entity_id = me.entity_id and p.removed_at is null and lower(p.name) = one.key;
@@ -1514,9 +1588,10 @@ begin
       end if;
     end if;
     answer := app.change_list(me, list, is_new, case when is_new then one.called end, case when list is not null then picked end,
-      coalesce(one.kinds, '{}'), coalesce(one.names, '{}'), coalesce(one.verdicts, '{}'), since);
+      coalesce(one.kinds, '{}'), coalesce(one.names, '{}'), coalesce(one.verdicts, '{}'), since, until);
     is_counted := is_counted and (answer ->> 'recounted')::boolean;
-    made := made || jsonb_build_object('name', app.name_of_profile(list), 'is_new', is_new, 'saved', one.good);
+    made := made || jsonb_build_object('name', app.name_of_profile(list), 'is_new', is_new, 'saved', one.good,
+      'is_for_nobody', list is not null and not exists (select from unnest(app.items_of_profile(list)) i where i.side = 'include'));
   end loop;
   return jsonb_build_object('saved', (select coalesce(sum((m ->> 'saved')::int), 0) from jsonb_array_elements(made) m), 'recounted', is_counted,
     'profiles', made, 'problems', (select coalesce(jsonb_agg(p order by (p ->> 'row')::int, n), '[]') from jsonb_array_elements(problems) with ordinality x (p, n)));
@@ -1622,6 +1697,7 @@ declare
   me constant public.users := app.need_right('profiles.view');
   list uuid;
 begin
+  perform app.need(which is not null, 'which');
   if which not in ('new', 'company') then
     begin
       list := which::uuid;
@@ -1666,7 +1742,7 @@ end $$;
 create function public.profile_decides(person uuid, device uuid, typed text) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
-  me constant public.users := app.need_right('profiles.view');
+  me constant public.users := app.need_right('profiles.manage');
   mine constant uuid[] := app.my_profile_ids();
   tomorrow constant date := (now() at time zone 'UTC')::date + 1;
   who public.users;
@@ -1697,7 +1773,8 @@ begin
   perform app.need(asked.name is not null, 'name');
   basis := app.basis_over(me.entity_id, who.id, coalesce(who.area_id, machine.area_id), app.teams_of(me.entity_id, who.id), array_remove(array[machine.id], null));
   select * into decided from app.judge(me.entity_id, tomorrow, basis.lists, basis.levels, basis.on_device, '{1}', array[asked.kind], array[asked.name]);
-  return jsonb_build_object('kind', asked.kind, 'name', asked.name, 'verdict', decided.verdict, 'device', machine.number, 'chain', (
+  return jsonb_build_object('kind', asked.kind, 'name', asked.name, 'verdict', decided.verdict, 'device', machine.number,
+    'of_devices', case when machine.id is null then (select count(*) from app.devices_of(who.id)) else 1 end, 'chain', (
     select jsonb_agg(jsonb_build_object('list', case when c.list is null or c.list = any (mine) then app.name_of_profile(c.list) end,
         'level', c.level, 'verdict', t.verdict, 'kind', t.entry_kind, 'entry', t.entry,
         'decides', decided.level is not null and c.list is not distinct from decided.list)
@@ -1709,21 +1786,23 @@ end $$;
 
 -- 7. The profile on the form of one person: the one that names them.
 
-create function app.own_profile(customer uuid, person uuid) returns uuid
+/** The profiles that name a person. The form gives one. Several can on the page of the profiles. */
+create function app.own_profiles(customer uuid, person uuid) returns uuid[]
 language sql stable set search_path = '' as $$
-  select p.id from public.scope_items i
-  join public.productivity_profiles p on p.entity_id = customer and p.scope_set_id = i.scope_set_id and p.removed_at is null
-  where i.entity_id = customer and i.target_id = person and i.kind = 'person' and i.side = 'include' order by lower(p.name), p.id limit 1;
+  select array(select p.id from public.scope_items i
+    join public.productivity_profiles p on p.entity_id = customer and p.scope_set_id = i.scope_set_id and p.removed_at is null
+    where i.entity_id = customer and i.target_id = person and i.kind = 'person' and i.side = 'include' order by lower(p.name), p.id);
 $$;
 
+/** Gives a person this profile in place of all that name them, or none. The first of those that they have is what the form shows. */
 create or replace function app.give_profile(me public.users, person uuid, profile uuid) returns void
 language plpgsql set search_path = '' as $$
 declare
-  was constant uuid := app.own_profile(me.entity_id, person);
+  was constant uuid[] := app.own_profiles(me.entity_id, person);
   today constant date := app.first_day(me.entity_id, 'today');
   one uuid;
 begin
-  if profile is not distinct from was then
+  if profile is not distinct from was[1] then
     return;
   end if;
   if not app.can('profiles.manage') then
@@ -1736,17 +1815,16 @@ begin
     raise exception 'invalid: profile';
   end if;
   delete from public.scope_items i using public.productivity_profiles p
-    where p.id = was and i.entity_id = me.entity_id and i.scope_set_id = p.scope_set_id and i.kind = 'person' and i.side = 'include' and i.target_id = person;
+    where (p.id = any (was) or p.id = profile) and i.entity_id = me.entity_id and i.scope_set_id = p.scope_set_id and i.kind = 'person'
+      and i.target_id = person and (i.side = 'include' or p.id = profile);
   if profile is not null then
     if cardinality(app.items_of_profile(profile)) >= 500 then
-      raise exception 'invalid: profile';
+      raise exception 'limit: profile';
     end if;
-    delete from public.scope_items i using public.productivity_profiles p
-      where p.id = profile and i.entity_id = me.entity_id and i.scope_set_id = p.scope_set_id and i.kind = 'person' and i.target_id = person;
     insert into public.scope_items (entity_id, scope_set_id, side, kind, target_id)
       select me.entity_id, p.scope_set_id, 'include', 'person', person from public.productivity_profiles p where p.id = profile;
   end if;
-  foreach one in array array_remove(array[was, profile], null) loop
+  for one in select distinct x from unnest(was || profile) x where x is not null loop
     perform app.let_earlier_finish(me.entity_id, one, today);
     perform app.list_changed(me.entity_id, one, today, true);
   end loop;
@@ -1763,7 +1841,7 @@ language sql stable set search_path = '' as $$
     'two_factor_on', l.two_factor_on, 'two_factor_locked', l.two_factor_locked,
     'teams', (select coalesce(jsonb_agg(t.name order by t.name), '[]') from public.team_members m
       join public.teams t on t.id = m.team_id where m.user_id = u.id),
-    'productivity_profile', app.name_of_profile(app.own_profile(u.entity_id, u.id)),
+    'productivity_profile', (select string_agg(app.name_of_profile(x), ', ') from unnest(app.own_profiles(u.entity_id, u.id)) x),
     'scope', (select coalesce(jsonb_agg(concat_ws(' ', i.side, i.kind, app.item_words(i),
         'in ' || (select string_agg(place, ', ') from jsonb_array_elements_text(app.item_places(i)) place))
         order by i.created_at), '[]')
@@ -1794,7 +1872,9 @@ begin
       'team_ids', coalesce((
         select jsonb_agg(m.team_id) from public.team_members m
         where m.user_id = u.id and m.team_id = any (app.my_team_ids())), '[]'),
-      'profile_id', case when shows_profiles then app.own_profile(u.entity_id, u.id) end,
+      'profile_id', case when shows_profiles then (app.own_profiles(u.entity_id, u.id))[1] end,
+      'more_profiles', case when shows_profiles then (select coalesce(jsonb_agg(app.name_of_profile(x)), '[]')
+        from unnest((app.own_profiles(u.entity_id, u.id))[2:]) x where x = any ((select app.my_profile_ids())::uuid[])) end,
       'profiles', case when shows_profiles then (
         select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name) order by lower(p.name)), '[]')
         from public.productivity_profiles p where p.id = any ((select app.my_profile_ids())::uuid[])) end,

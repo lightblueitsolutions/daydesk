@@ -53,6 +53,8 @@ export type PersonDetails = {
   team_ids: string[];
   /** Their own productivity profile, and those there are. The latter only for who may see them. */
   profile_id: string | null;
+  /** More profiles that name them, on the page of the profiles. */
+  more_profiles: string[] | null;
   profiles: { id: string; name: string }[] | null;
   mode: Mode | null;
   is_monitored: boolean;

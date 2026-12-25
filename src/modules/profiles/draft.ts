@@ -16,6 +16,19 @@ const address = /^(https?:\/\/)?([\p{L}\d-]+\.)+\p{L}[\p{L}\d-]*(:\d+)?([/?#].*)
 export const guessKind = (name: string): "app" | "site" =>
   address.test(name.trim()) && !/\.(exe|root)$/i.test(name.trim()) ? "site" : "app";
 
+/** Why a name can't stand on a list, in words that end the sentence "X ...". Nothing: it can. */
+export function whyNot(kind: EntryKind | null, name: string, categories: string[]): string | undefined {
+  const typed = name.trim();
+  if (kind === "rest") return;
+  if (kind === "category")
+    return categories.some((one) => one.toLowerCase() === typed.toLowerCase())
+      ? undefined
+      : "is no kind of website here";
+  if (kind === "word" && typed.length < 3) return "is too short to look for. 3 letters is the least";
+  if (kind === "site" && !address.test(typed)) return "is no address of a website, such as youtube.com";
+  if (tidyName(kind ?? guessKind(typed), typed).length > 120) return "is too long. 120 letters is the most";
+}
+
 /** A website goes by its bare address. */
 export const tidyName = (kind: EntryKind, name: string) => {
   const plain = name.trim().replace(/\s+/g, " ");
@@ -33,6 +46,13 @@ export const draftOf = (kind: EntryKind | null, typed: string, verdict: Verdict)
   return { kind: is, name: tidyName(is, typed), verdict, ...(!kind && { isGuess: true as const }) };
 };
 
+/** With another group. From then on it is the person's own choice, whatever template it came with. */
+export const regroup = ({ isStart, ...entry }: DraftEntry, verdict: Verdict): DraftEntry => ({
+  ...entry,
+  ...(isStart && entry.verdict === verdict && { isStart }),
+  verdict,
+});
+
 /** Puts entries on the draft. What is there already gets the new group, or stays as it is with `onlyNew`. */
 export function putOn(draft: DraftEntry[], added: DraftEntry[], onlyNew = false): DraftEntry[] {
   const all = new Map(draft.map((entry) => [keyOf(entry), entry]));
@@ -40,7 +60,7 @@ export function putOn(draft: DraftEntry[], added: DraftEntry[], onlyNew = false)
   for (const entry of added) {
     const key = keyOf(entry);
     if (!all.has(key)) fresh.set(key, entry);
-    else if (!onlyNew) all.set(key, { ...all.get(key)!, verdict: entry.verdict });
+    else if (!onlyNew) all.set(key, regroup(all.get(key)!, entry.verdict));
   }
   // The newest stand first, where the person looks.
   return [...fresh.values(), ...all.values()];

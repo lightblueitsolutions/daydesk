@@ -740,7 +740,7 @@ Items marked * come from the PRD, tool map or prototype. The rest were proposed 
 | Attendance | First and last active minute of the shift day |
 | Shift | The permitted shift whose start is nearest the first activity. Overnight work counts on the start date |
 | Productive % | Productive minutes ÷ (productive + neutral + unproductive) × 100, whole number |
-| App group | Team list first, then company list, else neutral. If a person's teams disagree, the more allowing one wins |
+| App group | The closest profile that names it: person, device, team, area, location, whole company, then the company list, else neutral. If two that are equally close disagree, the more allowing one wins |
 | Typing speed | Key presses ÷ 5 ÷ typing minutes. A typing minute has at least 10 key presses. Under 5 typing minutes shows "—" |
 | Click rate | Clicks ÷ mouse-active minutes |
 | Off-task | Minutes in one app within one timer period, over its tier's limit |

@@ -4,7 +4,7 @@ import { unstable_rethrow, useRouter } from "next/navigation";
 import { useDeferredValue, useId, useMemo, useState, useTransition, type ReactNode } from "react";
 import { dayOf } from "@/lib/dates";
 import { ScopePicker, type ScopeChoices } from "@/modules/scope/picker";
-import type { ScopeItem, ScopePreview } from "@/modules/scope/scope";
+import { itemsToSend, type ScopeItem, type ScopePreview } from "@/modules/scope/scope";
 import { useTerms } from "@/modules/words/context";
 import { Block, CantSave, Warning } from "@/ui/blocks";
 import { Button, ButtonLink } from "@/ui/button";
@@ -16,7 +16,19 @@ import { Pager } from "@/ui/pager";
 import { Table } from "@/ui/table";
 import { showToast } from "@/ui/toast";
 import { previewCovers, readEntries, removeProfile, saveProfile } from "./actions";
-import { changesOf, countsOf, draftOf, keyOf, putOn, restOf, startFrom, withRest, type DraftEntry } from "./draft";
+import {
+  changesOf,
+  countsOf,
+  draftOf,
+  keyOf,
+  putOn,
+  regroup,
+  restOf,
+  startFrom,
+  whyNot,
+  withRest,
+  type DraftEntry,
+} from "./draft";
 import { readList } from "./file";
 import { GroupMark } from "./group-mark";
 import {
@@ -68,6 +80,7 @@ export function ProfileEditor({ page, choices, others, timeZone }: Props) {
   const [saving, start] = useTransition();
 
   const changes = useMemo(() => changesOf(saved?.entries ?? [], draft), [saved, draft]);
+  const isMoved = JSON.stringify(itemsToSend(scope)) !== JSON.stringify(itemsToSend(saved?.scope ?? []));
   const counts = countsOf(draft);
   const rest = restOf(draft);
   const title = saved ? listName(saved.name) : "New profile";
@@ -88,10 +101,16 @@ export function ProfileEditor({ page, choices, others, timeZone }: Props) {
       typing.trim() !== "" && "Something is typed and not added yet. Press Add, or empty the box.",
       waiting && "Someone is ticked and not added yet. Press Add to Include or Cancel.",
       changes.length > 5000 && "5,000 changes is the most at a time.",
+      scope.length > 500 && "500 picks under who it applies to is the most. Take fewer, wider ones.",
     ].filter((problem) => typeof problem === "string");
     if (found.length) return setProblems(found);
     leave(() =>
-      saveProfile(saved ? (saved.id ?? "company") : "new", { ...(!isCompany && { name, scope }), changes }, since),
+      saveProfile(
+        saved ? (saved.id ?? "company") : "new",
+        // Only what changed, so that nobody undoes what someone else did meanwhile.
+        { ...(name.trim() !== (saved?.name ?? "") && { name }), ...(isMoved && { scope }), changes },
+        since,
+      ),
     );
   };
 
@@ -110,7 +129,7 @@ export function ProfileEditor({ page, choices, others, timeZone }: Props) {
         }
       />
       <div className="rgrid">
-        <fieldset className="stack rform" disabled={!may_change || saving}>
+        <fieldset className="stack rform" disabled={saving}>
           {!isCompany && (
             <Block number={++number} title={saved ? "Name" : "Name and start"}>
               <div className="fld">
@@ -119,6 +138,7 @@ export function ProfileEditor({ page, choices, others, timeZone }: Props) {
                   className="inp"
                   id={nameBox}
                   value={name}
+                  disabled={!may_change}
                   maxLength={60}
                   autoComplete="off"
                   placeholder="For example: Billing desk"
@@ -141,6 +161,7 @@ export function ProfileEditor({ page, choices, others, timeZone }: Props) {
                         className={template === one.id ? "tcard on" : "tcard"}
                         aria-pressed={template === one.id}
                         onClick={() => {
+                          if (template === one.id) return;
                           setTemplate(one.id);
                           setDraft((now) => startFrom(now, one.entries));
                         }}
@@ -352,9 +373,10 @@ function Contents(props: {
     const kind: EntryKind | null = what === "any" ? null : what;
     const names = (what === "any" ? typing.split("\n") : [typing]).map((name) => name.trim()).filter(Boolean);
     if (!names.length) return setProblem(what === "category" ? "Choose a kind of website." : "Type a name first.");
-    const long = names.find((name) => name.length > 120 && !/^https?:/i.test(name));
-    if (long) return setProblem(`"${long.slice(0, 40)}…" is too long. 120 letters is the most.`);
-    if (what === "word" && names[0]!.length < 3) return setProblem("Type at least 3 letters.");
+    for (const name of names) {
+      const why = whyNot(kind, name, categories);
+      if (why) return setProblem(`${inShort(name)} ${why}.`);
+    }
     setProblem(undefined);
     setDraft((now) =>
       putOn(
@@ -554,7 +576,10 @@ function Contents(props: {
                   value={entry.kind}
                   onChange={(event) => {
                     const { kind, name, verdict } = { ...entry, kind: event.target.value as EntryKind };
-                    const next = { kind, name, verdict };
+                    const next = { kind, name, verdict, isGuess: true as const };
+                    const why = whyNot(kind, name, categories);
+                    setProblem(why && `${inShort(name)} ${why}.`);
+                    if (why) return;
                     if (!draft.some((one) => keyOf(one) === keyOf(next))) change(entry, next);
                   }}
                 >
@@ -576,7 +601,7 @@ function Contents(props: {
                   style={{ width: 140, height: 26 }}
                   aria-label={`Group for ${entry.name}`}
                   value={entry.verdict}
-                  onChange={(event) => change(entry, { ...entry, verdict: event.target.value as Verdict })}
+                  onChange={(event) => change(entry, regroup(entry, event.target.value as Verdict))}
                 >
                   <Groups />
                 </select>
@@ -607,6 +632,7 @@ function Contents(props: {
           className="inp"
           id={`${ids}-rest`}
           value={restOf(draft) ?? ""}
+          disabled={readOnly}
           onChange={(event) => setDraft((now) => withRest(now, (event.target.value as Verdict) || null))}
         >
           <option value="">
@@ -660,7 +686,7 @@ function Contents(props: {
             const file = typed.get("file");
             const read = file instanceof File ? await readList(file, words) : { problem: "Choose a spreadsheet." };
             if ("problem" in read) return { ok: false, fields: { file: read.problem } };
-            return addRows(read.rows, put);
+            return addRows(read.rows, categories, put);
           }}
           saveLabel="Add"
           onClose={close}
@@ -689,21 +715,30 @@ const Groups = (): ReactNode =>
     </option>
   ));
 
+const inShort = (name: string) => (name ? `"${name.length > 40 ? `${name.slice(0, 40)}…` : name}"` : "");
+
 /** The rows of a sheet as entries that aren't saved yet. Rows that can't be used are named. */
 function addRows(
   rows: { row: number; kind: string; name: string; group: string }[],
+  categories: string[],
   put: (entries: DraftEntry[], onlyNew: boolean) => SaveResult,
 ): SaveResult {
-  const wrong: number[] = [];
+  const wrong: string[] = [];
   const good = rows.flatMap(({ row, kind, name, group }) => {
     const verdict = verdicts.find((one) => one === group.toLowerCase());
     const is = kind === "" ? null : (Object.keys(aboutKinds) as EntryKind[]).find((one) => one === kind);
-    if (verdict && is !== undefined && name && name.length <= 300) return [draftOf(is, name, verdict)];
-    wrong.push(row);
+    const why = !name
+      ? "has no name"
+      : !verdict
+        ? `has the group ${inShort(group) || "nothing"}, not Productive, Neutral or Unproductive`
+        : is === undefined
+          ? `has the kind ${inShort(kind)}, which isn't one`
+          : whyNot(is, name, categories) && `${inShort(name)} ${whyNot(is, name, categories)}`;
+    if (verdict && is !== undefined && !why) return [draftOf(is, name, verdict)];
+    wrong.push(`row ${row}: ${why}`);
     return [];
   });
-  const which = `row ${wrong.slice(0, 10).join(", ")}${wrong.length > 10 ? ` and ${wrong.length - 10} more` : ""}`;
-  const why = `Not read: ${which}. Each row needs a name and Productive, Neutral or Unproductive.`;
+  const why = `Not read: ${wrong.slice(0, 10).join("; ")}${wrong.length > 10 ? `; and ${wrong.length - 10} more` : ""}.`;
   if (!good.length) return { ok: false, fields: { file: why } };
   const answer = put(good, false);
   return wrong.length ? { ok: true, unfinished: `${why} The others are added, and not saved yet.` } : answer;

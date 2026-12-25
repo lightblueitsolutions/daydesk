@@ -7,7 +7,6 @@ import type { SaveResult } from "@/ui/form";
 import {
   appsAndSites,
   listName,
-  problemLines,
   profilesPage,
   recalculated,
   sinces,
@@ -15,6 +14,7 @@ import {
   type Decided,
   type Entry,
   type EntryChange,
+  type Problem,
   type ProfilePage,
   type SheetRow,
   type Since,
@@ -104,7 +104,7 @@ export async function markName(
 export async function uploadSheet(
   rows: SheetRow[],
   since: Since,
-): Promise<{ ok: true; saved: string[]; problems: string[] } | Extract<SaveResult, { ok: false }>> {
+): Promise<{ ok: true; saved: string[]; problems: Problem[] } | Extract<SaveResult, { ok: false }>> {
   const result = await change<Uploaded>(
     profilesPage,
     "profiles_upload",
@@ -117,11 +117,12 @@ export async function uploadSheet(
     ok: true,
     saved: [
       ...profiles.map(
-        ({ name, is_new, saved }) => `${listName(name)}${is_new ? " (new)" : ""}: ${appsAndSites(saved)}`,
+        ({ name, is_new, saved, is_for_nobody }) =>
+          `${listName(name)}${is_new ? " (new)" : ""}: ${appsAndSites(saved)}${is_for_nobody ? ". It applies to nobody yet" : ""}`,
       ),
       ...(profiles.length && since !== "today" ? [`Your ${recalculated(recounted)}.`] : []),
     ],
-    problems: problemLines(problems),
+    problems,
   };
 }
 

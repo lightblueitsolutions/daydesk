@@ -7,11 +7,13 @@ import {
   guessKind,
   putOn,
   restOf,
+  regroup,
   startFrom,
+  whyNot,
   withRest,
   type DraftEntry,
 } from "@/modules/profiles/draft";
-import { coversOf, csvCells, listRows, readList } from "@/modules/profiles/file";
+import { coversOf, csvCells, listRows, readList, textOf } from "@/modules/profiles/file";
 import {
   countWords,
   entryWords,
@@ -65,7 +67,7 @@ describe("a spreadsheet of apps and websites", () => {
 
   it("can hold several profiles, whom they are for, and every kind of entry", () => {
     const heads = ["Profile", "Applies to", "Kind", "App or website", "Group"];
-    const read = (...cells: string[]) => listRows([heads, cells], productWords)[0];
+    const read = (...cells: string[]) => listRows([heads, cells], productWords)![0];
     expect(read("Billing", "Whole company", "App", "TallyPrime", "Productive")).toEqual({
       ...{ row: 2, profile: "Billing", covers: "Whole company" },
       ...{ kind: "app", name: "TallyPrime", group: "Productive" },
@@ -75,6 +77,41 @@ describe("a spreadsheet of apps and websites", () => {
     expect(read("", "", "Everything else", "", "Unproductive")).toMatchObject({ kind: "rest", name: "*" });
     // A word that means nothing goes on as it is, so that the answer can name it.
     expect(read("", "", "Gadget", "x", "Neutral")).toMatchObject({ kind: "Gadget" });
+  });
+
+  it("finds its columns under a title, and by other words for the same", () => {
+    const read = (...cells: string[][]) => listRows(cells, productWords);
+    const entry = { kind: "", name: "TallyPrime", group: "Productive" };
+    // "Productivity profile" is not the group, although it starts like it.
+    expect(
+      read(
+        ["Our apps, December"],
+        [],
+        ["Productivity profile", "Application(s)", "Productivity"],
+        ["Billing", "TallyPrime", "Productive"],
+      ),
+    ).toEqual([{ ...entry, row: 4, profile: "Billing", covers: "" }]);
+    for (const head of ["Apps and websites", "Applications", "Programs", "Website"])
+      expect(read([head, "Group"], ["TallyPrime", "Productive"]), head).toEqual([{ ...entry, ...blank, row: 2 }]);
+    // Nothing says what is what. Better to say so than to name every row.
+    expect(read(["Dept", "What", "Verdict"], ["Billing", "TallyPrime", "Productive"])).toBeUndefined();
+    expect(read([], [""])).toEqual([]);
+  });
+
+  it("is read in each of the ways in which Excel saves a CSV file", () => {
+    const text = "Café Manager,neutral";
+    const bytes = (...all: number[]) => new Uint8Array(all).buffer;
+    const letters = [...text].map((letter) => letter.charCodeAt(0));
+    expect(textOf(new TextEncoder().encode(text).buffer)).toBe(text);
+    expect(textOf(bytes(...letters))).toBe(text);
+    expect(textOf(bytes(0xff, 0xfe, ...letters.flatMap((code) => [code, 0])))).toBe(text);
+    expect(textOf(bytes(0xfe, 0xff, ...letters.flatMap((code) => [0, code])))).toBe(text);
+    // Excel's own line about what stands between the cells. The rows keep their numbers.
+    expect(csvCells("sep=;\r\nApp;Group\r\nTally, new;neutral")).toEqual([
+      [""],
+      ["App", "Group"],
+      ["Tally, new", "neutral"],
+    ]);
   });
 
   it("says whom a profile is for in the customer's own words", () => {
@@ -127,21 +164,34 @@ describe("a spreadsheet of apps and websites", () => {
   });
 });
 
-it("an upload names each row that failed and why, ten at most", () => {
+it("an upload names each row that failed and why, in the customer's own words", () => {
+  const words = ownWords([{ word: "area", singular: "Department", plural: "Departments" }]);
   expect(
-    problemLines([
-      { row: 14, why: "group", what: "productve" },
-      { row: 15, why: "covers", what: "Bilings" },
-      { row: 16, why: "name", what: "" },
-    ]),
-  ).toEqual([
-    'Row 14: the group is "productve". Write Productive, Neutral or Unproductive.',
-    'Row 15: nothing here is called "Bilings".',
-    "Row 16: no app or website is filled in.",
-  ]);
-  const many = Array.from({ length: 12 }, (_, n) => ({ row: n + 2, why: "group" as const, what: "" }));
-  expect(problemLines(many)).toHaveLength(11);
-  expect(problemLines(many).at(-1)).toBe("And 2 more.");
+    problemLines(
+      [
+        { row: 14, why: "group", what: "productve" },
+        { row: 15, why: "covers", what: "area: Bilings" },
+        { row: 16, why: "name", what: "" },
+        { row: 17, why: "profile_blank", what: "Paint" },
+        { row: 18, why: "covers_people", what: "person: Asha Rao" },
+      ],
+      words,
+    ),
+  ).toEqual({
+    rows: [
+      'Row 14: the group is "productve". Write Productive, Neutral or Unproductive.',
+      "Row 16: no app or website is filled in.",
+      'Row 17: no profile is filled in for "Paint". Write its name, or Company list if it is for everyone.',
+    ],
+    // What is in these rows is saved, so they stand apart.
+    covers: [
+      'Row 15: nothing here is called "Department: Bilings".',
+      'Row 18: "Person: Asha Rao" is the name of more than one person. Write the User ID instead.',
+    ],
+  });
+  const many = Array.from({ length: 5000 }, (_, n) => ({ row: n + 2, why: "group" as const, what: "" }));
+  expect(problemLines(many, words).rows).toHaveLength(201);
+  expect(problemLines(many, words).rows.at(-1)).toBe("And 4800 more.");
 });
 
 it("a list has an address of its own", () => {
@@ -186,6 +236,36 @@ describe("a profile that is being filled", () => {
     expect(second.filter(({ name }) => name === "Marg ERP")).toEqual([own]);
     expect(second).toHaveLength(accounts!.entries.length);
     expect(startFrom(second, [])).toEqual([own]);
+  });
+
+  it("keeps the group that someone chose for a name of the template", () => {
+    const [office, accounts] = templates;
+    const [excel, ...others] = startFrom([], office!.entries);
+    const draft = [regroup(excel!, "unproductive"), ...others];
+    const next = startFrom(draft, accounts!.entries);
+    expect(next.filter(({ name }) => name === "Microsoft Excel").map(({ verdict }) => verdict)).toEqual([
+      "unproductive",
+    ]);
+    expect(putOn(draft, [draftOf("app", "Microsoft Excel", "neutral")])[0]).toEqual({
+      ...{ kind: "app", name: "Microsoft Excel", verdict: "neutral" },
+    });
+  });
+
+  it("says at once what can't stand on a list", () => {
+    const why = (kind: Entry["kind"] | null, name: string) => whyNot(kind, name, ["Shopping"]);
+    for (const [kind, name] of [
+      [null, "TallyPrime"],
+      [null, `https://shop.example/${"x".repeat(200)}`],
+      ["site", "youtube.com"],
+      ["category", "shopping"],
+      ["word", "erp"],
+      ["rest", "*"],
+    ] as const)
+      expect(why(kind, name), name).toBeUndefined();
+    expect(why("site", "TallyPrime")).toMatch(/no address/);
+    expect(why("category", "Cooking")).toMatch(/no kind of website/);
+    expect(why("word", "ab")).toMatch(/3 letters/);
+    expect(why("app", "x".repeat(121))).toMatch(/120 letters/);
   });
 
   it("adds a template without changing what is there", () => {

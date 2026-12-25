@@ -16,10 +16,12 @@ type Known = {
   places: Pick<Place, "name" | "areas">[];
   teams: Pick<Team, "name">[];
   devices: DeviceChoice[];
+  /** The kinds of website, by name. */
+  categories: string[];
 };
 
 /** The sheet that a customer fills in: empty or with a template in it, how to fill it, and the names they can use. */
-export function profileSheet(words: Words, { places, teams, devices }: Known, template?: Template) {
+export function profileSheet(words: Words, { places, teams, devices, categories }: Known, template?: Template) {
   const { location, area, team } = words;
   return excelFile([
     {
@@ -53,7 +55,7 @@ export function profileSheet(words: Words, { places, teams, devices }: Known, te
         [
           "Profile",
           "",
-          "The profile that this row goes into. One that isn't there yet is made. Leave it empty for the company list, which is for everyone.",
+          "The profile that this row goes into. One that isn't there yet is made. Write Company list for the list that is for everyone. A sheet without any profile goes there whole.",
           "Billing desk",
         ],
         [
@@ -71,7 +73,7 @@ export function profileSheet(words: Words, { places, teams, devices }: Known, te
         [
           "App or website",
           "Yes",
-          "The name of the app as Windows shows it, or the address of the website. Nobody needs to have used it before. Empty for Everything else.",
+          "The name of the app as Windows shows it, or the address of the website. Nobody needs to have used it before. A Kind of website stands in the sheet with that name. Empty for Everything else.",
           "youtube.com",
         ],
         ["Group", "Yes", "Productive, Neutral or Unproductive.", "Unproductive"],
@@ -100,6 +102,11 @@ export function profileSheet(words: Words, { places, teams, devices }: Known, te
         ]),
         ["Person: name or User ID", "One person, as in User Master"],
       ]),
+    },
+    {
+      name: "Kinds of website",
+      columns: [{ head: "Kind of website", width: 40 }],
+      rows: lines(categories.map((name) => [name])),
     },
   ]);
 }

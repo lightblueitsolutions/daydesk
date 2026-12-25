@@ -96,7 +96,7 @@ export const upload = (query: Query, by: Person, rows: Row[], since: Since = "al
   asked<{
     saved: number;
     recounted: boolean;
-    profiles: { name: string | null; is_new: boolean; saved: number }[];
+    profiles: { name: string | null; is_new: boolean; saved: number; is_for_nobody: boolean }[];
     problems: Problem[];
   }>(query, by, "public.profiles_upload($1, $2)", [JSON.stringify(rows), since]);
 

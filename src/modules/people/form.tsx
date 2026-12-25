@@ -368,9 +368,11 @@ export function EditUser(props: {
               name="profile_id"
               label="Productivity profile"
               hint={
-                reader.mayChooseProfile
-                  ? "For this person alone. It goes before every other profile and counts from today."
-                  : "Needs the right to change productivity profiles"
+                person.more_profiles?.length
+                  ? `Also named in ${person.more_profiles.join(", ")}. Another choice here takes them off every other one.`
+                  : reader.mayChooseProfile
+                    ? "For this person alone. It goes before every other profile and counts from today."
+                    : "Needs the right to change productivity profiles"
               }
               options={[
                 { value: "", label: "None of their own" },

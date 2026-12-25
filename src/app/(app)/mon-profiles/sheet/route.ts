@@ -21,9 +21,8 @@ export async function GET(request: NextRequest) {
     const page = await getProfile("new");
     if (!page?.may_change) return notFound();
     const [words, places, teams] = await Promise.all([getWords(), getPlaces(), getTeams()]);
-    const file = Readable.from(profileSheet(words, { places, teams, devices: page.devices ?? [] }, template), {
-      objectMode: false,
-    });
+    const known = { places, teams, devices: page.devices ?? [], categories: page.categories.map(({ name }) => name) };
+    const file = Readable.from(profileSheet(words, known, template), { objectMode: false });
     return new Response(Readable.toWeb(file) as ReadableStream, {
       headers: {
         "content-type": typeOf("xlsx"),

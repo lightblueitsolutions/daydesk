@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { afterAll, describe, expect, it } from "vitest";
 import { as, createPool, type Query, type Row } from "./client";
 import { account, dayBefore, minutes, piece, upload as send, withDevicesOn, yesterday } from "./device-data";
@@ -353,16 +354,22 @@ describe("from when a change counts", () => {
         [employee.id],
       );
       const legacy = async () =>
-        (await query("select lists is null as is from public.daily_summaries where person_id = $1", [employee.id]))[0]!
-          .is;
+        (
+          await query("select lists is null as is from public.daily_summaries where person_id = $1 and day = $2", [
+            employee.id,
+            yesterday,
+          ])
+        )[0]!.is;
       await say(query, admin, profile, "youtube.com", "productive", "today");
       await query("update public.productivity_items set from_day = null where entity_id = $1", [a.id]);
-      await say(query, admin, "company", "youtube.com", "unproductive");
+      await query("select app.sum_day($1, $2, null, $3)", [a.id, employee.id, yesterday]);
       expect(await ofPerson(query, employee)).toEqual({ p: 10, n: 10, u: 0 });
       expect(await legacy()).toBe(true);
+      await say(query, admin, "company", "youtube.com", "unproductive");
+      expect(await ofPerson(query, employee)).toEqual({ p: 10, n: 10, u: 0 });
+      expect(await legacy()).toBe(false);
       await put(query, admin, profile, { changes: [{ name: "Stock Keeper", verdict: "unproductive" }] });
       expect(await ofPerson(query, employee)).toEqual({ p: 10, n: 0, u: 10 });
-      expect(await legacy()).toBe(false);
       // A device's profile finds the day by the device that was used.
       await create(query, admin, "Counter", [include("device", a.devices.employee)], { "youtube.com": "unproductive" });
       expect(await ofPerson(query, employee)).toEqual({ p: 0, n: 0, u: 20 });
@@ -382,6 +389,239 @@ describe("from when a change counts", () => {
       const now = (since: Since) => refused(query, admin, "public.profile_put($1, $2, $3)", [profile, typed, since]);
       expect(await now("today")).toBe("still_counting");
       expect(await now("all")).toBeUndefined();
+    });
+  });
+});
+
+describe("lists from before profiles were like this", () => {
+  it("become profiles that say the same: a team's list for the team, one for chosen people for these", async () => {
+    const migration = await readFile("supabase/migrations/20261226060000_profiles_like_rules.sql", "utf8");
+    const [step] = /do \$\$\ndeclare\n {2}one record;[^]*?\nend \$\$;/.exec(migration)!;
+    await withDevices(async (query, a) => {
+      const { employee, lead } = a.people;
+      // As the tables were then. All of it is undone at the end of this test.
+      await query("drop trigger has_scope on public.productivity_profiles");
+      await query("alter table public.productivity_profiles alter column scope_set_id drop not null");
+      await query("delete from public.productivity_groups where team_id is not null or entity_id = $1", [a.id]);
+      const team = async (name: string) =>
+        (
+          await query<{ id: string }>(
+            `insert into public.teams (entity_id, name, manager_id) select entity_id, $2, manager_id from public.teams where id = $1
+             returning id`,
+            [a.teams.desk, name],
+          )
+        )[0]!.id;
+      const long = await team(`${"Accounts and purchasing ".repeat(4)}`.trim());
+      // The same first 60 letters.
+      const [first, second] = [await team(`${"Billing ".repeat(8)}north`), await team(`${"Billing ".repeat(8)}south`)];
+      const without = await team("No list");
+      for (const one of [a.teams.desk, long, first, second])
+        await query(
+          "insert into public.productivity_groups (entity_id, team_id, verdict) values ($1, $2, 'productive')",
+          [a.id, one],
+        );
+      const profile = async (name: string, removed = false) =>
+        (
+          await query<{ id: string }>(
+            `insert into public.productivity_profiles (entity_id, name, removed_at) values ($1, $2, case when $3 then now() end)
+             returning id`,
+            [a.id, name, removed],
+          )
+        )[0]!.id;
+      // One has the name of a team already, and one is gone.
+      const [own, gone] = [await profile("Desk"), await profile("Gone", true)];
+      for (const person of [employee, lead])
+        await query(
+          "insert into public.productivity_profile_people (entity_id, profile_id, user_id) values ($1, $2, $3)",
+          [a.id, own, person.id],
+        );
+      const groups = () =>
+        query("select id, team_id, profile_id, verdict from public.productivity_groups where entity_id = $1", [a.id]);
+      const before = await groups();
+
+      await query(step);
+
+      const made = await query<{ id: string; name: string; was: boolean; is_gone: boolean; covers: string[] }>(
+        `select p.id, p.name, p.was_team_list as was, p.removed_at is not null as is_gone,
+           array(select i.side || ' ' || i.kind || ' ' || i.target_id from public.scope_items i
+             where i.scope_set_id = p.scope_set_id order by i.target_id) as covers
+         from public.productivity_profiles p where p.entity_id = $1`,
+        [a.id],
+      );
+      const about = (id: string) => made.find((one) => one.id === id)!;
+      const ofTeam = (id: string) => ({ was: true, is_gone: false, covers: [`include team ${id}`] });
+      expect(made).toHaveLength(6);
+      expect(about(a.teams.desk)).toMatchObject({ name: "Desk team", ...ofTeam(a.teams.desk) });
+      expect(about(long)).toMatchObject({
+        name: "Accounts and purchasing Accounts and purchasing Accounts and",
+        ...ofTeam(long),
+      });
+      expect([about(first).name, about(second).name].map((name) => name.toLowerCase()).sort()).toEqual([
+        `${"billing ".repeat(6)}bi team`,
+        "billing ".repeat(8).slice(0, 60).trim(),
+      ]);
+      expect(made.some(({ id }) => id === without)).toBe(false);
+      expect(about(own)).toMatchObject({
+        ...{ name: "Desk", was: false, is_gone: false },
+        covers: [employee.id, lead.id].sort().map((id) => `include person ${id}`),
+      });
+      expect(about(gone)).toMatchObject({ is_gone: true, covers: [] });
+      expect(await groups()).toEqual(before);
+    });
+  });
+});
+
+describe("a day that is known already", () => {
+  /** Yesterday as a day from before profiles were like this. */
+  const asBefore = (query: Query) =>
+    query(
+      `update public.daily_summaries set lists = null, list_levels = null, on_device = null, devices = null, app_device = null,
+         placed_in = null where day = $1`,
+      [yesterday],
+    );
+
+  it("of a device that was offline keeps the device's own profile when its minutes come late", async () => {
+    await withDevices(async (query, a) => {
+      const { admin, employee } = a.people;
+      const { stores } = a.devices;
+      await create(query, admin, "Counter", [include("device", stores)], { "youtube.com": "unproductive" });
+      await create(query, admin, "Laptop", [include("device", a.devices.employee)], { "youtube.com": "unproductive" });
+      await create(query, admin, "Own", [include("person", employee.id)], { "Stock Keeper": "productive" });
+      await query("update public.devices set last_seen_at = $1", [new Date(Date.now() - 5 * 86_400_000)]);
+      await query("select app.sum_day($1, null, $2, $3)", [a.id, stores, yesterday]);
+      await query("select app.sum_day($1, $2, null, $3)", [a.id, employee.id, yesterday]);
+      const states = () => query("select state from public.daily_summaries where day = $1", [yesterday]);
+      expect(await states()).toEqual([{ state: "no_data" }, { state: "no_data" }]);
+      // What is for the person now, and was not then, changes nothing.
+      await create(query, admin, "Newer", [include("team", a.teams.desk)], { "Google Chrome": "productive" }, "today");
+      await workedAtTheCounter(query);
+      await workedYesterday(query);
+      expect(await states()).toEqual([{ state: "complete" }, { state: "complete" }]);
+      expect(await ofDevice(query, stores)).toEqual({ p: 0, n: 10, u: 10 });
+      expect(await ofPerson(query, employee)).toEqual({ p: 10, n: 0, u: 10 });
+    });
+  });
+
+  it("of a shared device, from before profiles were like this, keeps its minutes and its lists", async () => {
+    await withDevices(async (query, a) => {
+      await say(query, a.people.admin, "company", "youtube.com", "productive");
+      await workedAtTheCounter(query);
+      await asBefore(query);
+      await query("select app.sum_day($1, null, $2, $3)", [a.id, a.devices.stores, yesterday]);
+      expect(await ofDevice(query, a.devices.stores)).toEqual({ p: 10, n: 10, u: 0 });
+    });
+  });
+
+  it("goes by the names of its own time: other names of an app count there only when someone asks for it", async () => {
+    await withDevices(async (query, a) => {
+      const { admin, employee } = a.people;
+      await say(query, admin, "company", "WhatsApp", "unproductive");
+      await send(query, "employee", {
+        minutes: minutes("10:00", "k".repeat(10)),
+        apps: [piece("10:00", "10:10", "WhatsApp.Root")],
+      });
+      await sums(query);
+      expect(await ofPerson(query, employee)).toEqual({ p: 0, n: 0, u: 10 });
+      await asBefore(query);
+      const again = () => query("select app.sum_day($1, $2, null, $3)", [a.id, employee.id, yesterday]);
+      await again();
+      expect(await ofPerson(query, employee)).toEqual({ p: 0, n: 10, u: 0 });
+      // A change that counts from today on leaves it alone, whichever job comes by.
+      await say(query, admin, "company", "Paint", "neutral", "today");
+      await query("select app.judge_days($1, null, null, false, null, null, 500)", [a.id]);
+      await again();
+      expect(await ofPerson(query, employee)).toEqual({ p: 0, n: 10, u: 0 });
+      await say(query, admin, "company", "Notepad", "neutral");
+      expect(await ofPerson(query, employee)).toEqual({ p: 0, n: 0, u: 10 });
+      await again();
+      expect(await ofPerson(query, employee)).toEqual({ p: 0, n: 0, u: 10 });
+    });
+  });
+
+  it("and still goes on, for someone who works at night, isn't touched by what counts from today on", async () => {
+    await withDevices(async (query, a) => {
+      const { admin, employee } = a.people;
+      await say(query, admin, "company", "youtube.com", "productive");
+      await workedYesterday(query);
+      await query("update public.daily_summaries set day_to = now() + interval '3 hours' where person_id = $1", [
+        employee.id,
+      ]);
+      await create(query, admin, "Night", [include("team", a.teams.desk)], { "youtube.com": "unproductive" }, "today");
+      const [now] = await query("select (app.basis_of($1, $2, null, $3, $4, null, $5)).lists as is", [
+        a.id,
+        employee.id,
+        yesterday,
+        [a.teams.desk],
+        [a.devices.employee],
+      ]);
+      expect(now!.is).toEqual([]);
+    });
+  });
+});
+
+describe("a change that takes more than a moment to count", () => {
+  const left = (query: Query) => query<{ is_done: boolean }>("select is_done from app.recounts order by id");
+  const nextMinute = async (query: Query) => {
+    await query("update app.recounts set turn_at = now()");
+    await query("select app.job_verdicts()");
+  };
+
+  it("is saved, and counted in the next minutes when the time is up", async () => {
+    await withDevices(async (query, a) => {
+      const { admin, employee } = a.people;
+      await workedYesterday(query);
+      const profile = await create(query, admin, "Desk", [], { "youtube.com": "unproductive" });
+      await query("delete from app.recounts");
+      await query(
+        `insert into public.scope_items (entity_id, scope_set_id, side, kind, target_id)
+         select entity_id, scope_set_id, 'include', 'team', $2 from public.productivity_profiles where id = $1`,
+        [profile, a.teams.desk],
+      );
+      const [answer] = await query(
+        "select app.list_changed($1, $2, null, true, clock_timestamp() - interval '1 second') as is",
+        [a.id, profile],
+      );
+      expect(answer!.is).toBe(false);
+      expect(await ofPerson(query, employee)).toEqual({ p: 0, n: 20, u: 0 });
+      await nextMinute(query);
+      expect(await ofPerson(query, employee)).toEqual({ p: 0, n: 10, u: 10 });
+      // Once more for what was being worked out meanwhile, and then it is over.
+      expect(await left(query)).toEqual([{ is_done: true }]);
+      await nextMinute(query);
+      expect(await left(query)).toEqual([]);
+    });
+  });
+
+  it("answers inside the time that the site waits, also for a sheet with 60 profiles and all reports", async () => {
+    await withDevices(async (query, a) => {
+      await workedYesterday(query);
+      await daysBefore(query, 4000);
+      const rows = Array.from({ length: 3000 }, (_, n) => ({
+        ...{ row: n + 2, profile: `Profile ${n % 60}`, covers: "Whole company" },
+        ...{ name: n < 60 ? "youtube.com" : `site${n}.example`, group: "unproductive" },
+      }));
+      await query("set local statement_timeout = '7s'");
+      expect(await upload(query, a.people.admin, rows)).toMatchObject({ saved: 3000, recounted: false, problems: [] });
+    });
+  }, 30_000);
+
+  it("is counted anew when a day was passed over, and what comes later waits for it", async () => {
+    await withDevices(async (query, a) => {
+      const { admin } = a.people;
+      const profile = await create(query, admin, "Desk", [include("team", a.teams.desk)]);
+      await query("delete from app.recounts");
+      await query("insert into app.recounts (entity_id, list_id, is_scoped, has_missed) values ($1, $2, true, true)", [
+        a.id,
+        profile,
+      ]);
+      await nextMinute(query);
+      expect(await left(query)).toEqual([{ is_done: false }]);
+      const typed = JSON.stringify({ scope: [] });
+      expect(await refused(query, admin, "public.profile_put($1, $2, 'today')", [profile, typed])).toBe(
+        "still_counting",
+      );
+      await nextMinute(query);
+      expect(await refused(query, admin, "public.profile_put($1, $2, 'today')", [profile, typed])).toBeUndefined();
     });
   });
 });
@@ -535,7 +775,7 @@ describe("a sheet that is uploaded", () => {
       const { admin } = a.people;
       await create(query, admin, "Old one", [include("person", a.people.lead.id)], { Paint: "neutral" });
       const answer = await upload(query, admin, [
-        { row: 2, profile: "", name: "Tally Prime", group: "Productive" },
+        { row: 2, profile: "Company list", name: "Tally Prime", group: "Productive" },
         {
           row: 3,
           profile: "Billing",
@@ -598,6 +838,70 @@ describe("a sheet that is uploaded", () => {
   });
 });
 
+describe("words in a sheet", () => {
+  const covers = async (query: Query, a: Customer, words: string) =>
+    (await query("select kind, why from app.covers_named($1, $2)", [a.id, words])).map(({ kind, why }) => why ?? kind);
+
+  it("are read in small and capital letters, and mean what they say", async () => {
+    await withDevices(async (query, a) => {
+      for (const at of [a.locations.head, a.locations.branch])
+        await query("insert into public.areas (entity_id, location_id, name) values ($1, $2, 'Dispatch')", [a.id, at]);
+      await query("update public.users set first_name = 'Asha', last_name = 'Rao' where id = any ($1)", [
+        [a.people.lead.id, a.people.outsider.id],
+      ]);
+      for (const [words, is] of [
+        // An area of that name in several locations: all of them, with or without the word before it.
+        ["Dispatch", "same_area"],
+        ["AREA: dispatch", "same_area"],
+        ["Head › Dispatch", "area"],
+        ["Head > Dispatch", "area"],
+        ["Stores", "area"],
+        ["Whole company", "all"],
+        ["DEVICE: dev-002", "device"],
+        ["Team : DESK", "team"],
+        // Never the whole company by accident.
+        ["Device: all", "covers"],
+        ["Team: All", "covers"],
+        ["Dispach", "covers"],
+        ["Sales", "covers_several"],
+        ["Asha Rao", "covers_people"],
+      ] as const)
+        expect(await covers(query, a, words), words).toEqual([is]);
+      const answer = await upload(query, a.people.admin, [
+        { row: 2, profile: "Dispatch", covers: "Dispatch; Nobody", name: "Paint", group: "neutral" },
+      ]);
+      expect(answer).toMatchObject({ saved: 1, problems: [{ row: 2, why: "covers", what: "Nobody" }] });
+    });
+  });
+
+  it("say which list a row is for, and nobody guesses", async () => {
+    await withDevices(async (query, a) => {
+      const { admin } = a.people;
+      const answer = await upload(query, admin, [
+        { row: 2, profile: "Company list", covers: "Whole company", name: "Notepad", group: "neutral" },
+        { row: 3, profile: "company LIST", covers: "Desk", name: "Outlook", group: "productive" },
+        { row: 4, profile: "Billing", name: "Paint", group: "neutral" },
+        { row: 5, profile: "", name: "Netflix", group: "unproductive" },
+        { row: 6, profile: "Desk", covers: "Desk", name: "Paint", group: "neutral" },
+      ]);
+      expect(answer.problems).toEqual([
+        { row: 3, why: "covers_company", what: "Desk" },
+        { row: 5, why: "profile_blank", what: "Netflix" },
+      ]);
+      expect(answer.profiles).toMatchObject([
+        { name: null, saved: 2, is_for_nobody: false },
+        { name: "Billing", saved: 1, is_for_nobody: true },
+        { name: "Desk", saved: 1, is_for_nobody: false },
+      ]);
+      expect(await marksOf(query, admin, "company")).toEqual({
+        "app Tally": "productive",
+        "app Notepad": "neutral",
+        "app Outlook": "productive",
+      });
+    });
+  });
+});
+
 describe("the page", () => {
   it("counts whom each profile covers, and what was used but stands nowhere", async () => {
     await withDevices(async (query, a) => {
@@ -633,6 +937,7 @@ describe("the page", () => {
         kind: "site",
         name: "youtube.com",
         device: "DEV-001",
+        of_devices: 1,
         chain: [
           { list: "Desk", level: 3, verdict: "productive", kind: "site", entry: "youtube.com", decides: true },
           { list: null, level: 7, verdict: "unproductive", kind: "site", entry: "youtube.com", decides: false },
@@ -651,6 +956,12 @@ describe("the page", () => {
 });
 
 describe("who may do what", () => {
+  it("a change must say which list it is for", async () => {
+    await withDevices(async (query, a) => {
+      expect(await refused(query, a.people.admin, "public.profile_put(null, '{}')")).toBe("invalid: which");
+    });
+  });
+
   it("only those with the right change profiles, and nothing crosses to another customer", async () => {
     await withTwo(async (query, a, b) => {
       const theirs = await create(query, b.people.admin, "Theirs");
@@ -662,6 +973,7 @@ describe("who may do what", () => {
         ["profiles_upload('[]')", []],
         ["profiles_unlisted()", []],
         ["profile_preview('[]')", []],
+        ["profile_decides($1, null, 'Paint')", [a.people.employee.id]],
       ];
       for (const [call, values] of calls)
         for (const person of [a.people.manager, a.people.employee])

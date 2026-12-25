@@ -175,7 +175,7 @@ test("a shared device has a profile, and what was used but is on no list is mark
   await expect(row(page, "Marg ERP")).toHaveCount(0);
   await box(page, "Everything that is not on this list").selectOption("Unproductive");
   await pick(page, "Devices", /DEV-001/);
-  await expect(page.locator(".sc-res").filter({ visible: true })).toContainText("on 1 device");
+  await expect(page.locator(".sc-res").filter({ visible: true })).toContainText("and 1 device");
   await expect(summary(page)).toContainText("Device: DEV-001");
   await save(page);
   await expect(row(page, "Billing counter")).toContainText("1 unproductive, everything else unproductive");
@@ -190,7 +190,11 @@ test("a shared device has a profile, and what was used but is on no list is mark
 });
 
 test("one sheet fills several profiles, and names the rows that can't be read", async ({ page }) => {
-  const { admin } = await withAnHourOnYouTube();
+  const { admin, customer } = await withAnHourOnYouTube();
+  // This company has a word of its own for a team.
+  await sql("insert into public.terminology (entity_id, word, singular, plural) values ($1, 'team', 'Crew', 'Crews')", [
+    customer.id,
+  ]);
   await openAs(page, admin.username, "/mon-profiles");
   const popup = page.getByRole("dialog");
   await page.getByRole("button", { name: "Download a sheet" }).click();
@@ -223,28 +227,35 @@ test("one sheet fills several profiles, and names the rows that can't be read", 
     buffer: Buffer.from(
       [
         "Profile,Applies to,Kind,App or website,Group",
-        "Billing,Team: Creative,,Marg ERP,Productive",
+        "Billing,Crew: Creative,,Marg ERP,Productive",
         "Billing,,Name contains,game,Unproductive",
         "Billing,,,youtube.com,Bad",
-        "Billing,Team: Nobody,,facebook.com,Neutral",
-        ",,,tally.example,Productive",
+        "Billing,crew: Nobody,,facebook.com,Neutral",
+        "Company list,,,tally.example,Productive",
+        ",,,notes.example,Neutral",
+        "Nobody's,,,Paint,Neutral",
       ].join("\n"),
     ),
   });
   await popup.getByRole("button", { name: "Upload" }).click();
   await expect(popup.getByRole("status")).toContainText("Billing (new): 3 apps and websites");
   await expect(popup.getByRole("status")).toContainText("Company list: 1 app or website");
-  await expect(popup.getByRole("alert")).toContainText('Row 4: the group is "Bad". Write Productive, Neutral or');
-  await expect(popup.getByRole("alert")).toContainText('Row 5: nothing here is called "team: Nobody".');
+  await expect(popup.getByRole("status")).toContainText("Nobody's (new): 1 app or website. It applies to nobody yet");
+  const notSaved = popup.getByRole("alert").filter({ hasText: "Not saved from these rows" });
+  await expect(notSaved).toContainText('Row 4: the group is "Bad". Write Productive, Neutral or');
+  await expect(notSaved).toContainText('Row 7: no profile is filled in for "notes.example".');
+  // In the company's own word for a team. What is in the row is saved all the same.
+  const whom = popup.getByRole("alert").filter({ hasText: "What is in it was saved" });
+  await expect(whom).toContainText('Row 5: nothing here is called "Crew: Nobody".');
   await popup.getByRole("button", { name: "Close" }).last().click();
-  await expect(row(page, "Billing")).toContainText("Team: Creative");
+  await expect(row(page, "Billing")).toContainText("Crew: Creative");
 
   // A list of a profile takes a sheet, a template and another list too. What is there stays.
   await page.getByRole("link", { name: /Billing/ }).click();
   await page.getByRole("button", { name: "Add from a sheet" }).click();
   await file.setInputFiles("tests/files/productivity-list.xlsx");
   await popup.getByRole("button", { name: "Add" }).click();
-  await expect(popup.getByRole("alert")).toContainText("Not read: row 5.");
+  await expect(popup.getByRole("alert")).toContainText('Not read: row 5: has the group "great"');
   await popup.getByRole("button", { name: "Close" }).last().click();
   await expect(main(page)).toContainText("Tally Prime");
   await page.getByRole("button", { name: "Add a template" }).click();
@@ -258,6 +269,33 @@ test("one sheet fills several profiles, and names the rows that can't be read", 
   await box(page, "Search in this list").fill("marg");
   await expect(box(page, "Group for Marg ERP")).toHaveValue("productive");
   await save(page);
+});
+
+test("two Admins at the same time: each saves only what they changed, and an editor opens with what is saved by then", async ({
+  page,
+}) => {
+  const { admin, customer } = await withAnHourOnYouTube();
+  await openAs(page, admin.username, "/profile-new");
+  await box(page, "Profile name").fill("Front desk");
+  await add(page, "Paint", "Neutral");
+  await save(page);
+  /** What someone else does meanwhile. */
+  const renamed = (name: string) =>
+    sql("update public.productivity_profiles set name = $2 where entity_id = $1", [customer.id, name]);
+  await page.getByRole("link", { name: /Front desk/ }).click();
+  await expect(box(page, "Profile name")).toHaveValue("Front desk");
+  await add(page, "Notepad", "Neutral");
+  await renamed("Reception");
+  await save(page);
+  await expect(row(page, "Reception")).toContainText("2 neutral");
+  // Opened once more after another change, it shows that change, and not the draft that was left.
+  await page.getByRole("link", { name: /Reception/ }).click();
+  await box(page, "Profile name").fill("Never mind");
+  await page.getByRole("link", { name: "Cancel" }).click();
+  await renamed("Welcome desk");
+  // By either name: the list may have heard of it already.
+  await page.getByRole("link", { name: /Reception|Welcome desk/ }).click();
+  await expect(box(page, "Profile name")).toHaveValue("Welcome desk");
 });
 
 test("User Master gives a person a profile of their own, and an old address still opens a list", async ({ page }) => {
@@ -312,6 +350,13 @@ test("a Manager reads the profiles and changes nothing, and an Employee has no s
   await page.getByRole("link", { name: /Creative/ }).click();
   await expect(row(page, "youtube.com")).toContainText("Productive");
   await expect(page.getByRole("button", { name: /Save|Remove/ })).toHaveCount(0);
+  // Reading a long list needs the search and the pages, also for someone who can't change it.
+  await box(page, "Search in this list").fill("youtu");
+  await expect(row(page, "youtube.com")).toBeVisible();
+  await expect(main(page).getByRole("table").getByRole("row")).toHaveCount(2);
+  await main(page).getByRole("button", { name: /^All / }).click();
+  await expect(box(page, "Everything that is not on this list")).toBeDisabled();
+  await expect(box(page, "Profile name")).toBeDisabled();
   await page.goto("/profile-new");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await page.goto("/set-company");

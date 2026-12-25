@@ -8,7 +8,7 @@ import { FormPopup, TextField } from "@/ui/form";
 import { StatusMark } from "@/ui/marks";
 import { uploadSheet } from "./actions";
 import { readList } from "./file";
-import { profilesPage, type Since } from "./list";
+import { problemLines, profilesPage, type Problem, type Since } from "./list";
 import { SinceChoice } from "./since";
 import { templates } from "./templates";
 
@@ -56,8 +56,9 @@ export function SheetDownload({ onClose }: { onClose: () => void }) {
 export function SheetUpload({ onClose }: { onClose: () => void }) {
   const words = useTerms();
   const [since, setSince] = useState<Since>("today");
-  const [done, setDone] = useState<{ saved: string[]; problems: string[] }>();
-  if (done)
+  const [done, setDone] = useState<{ saved: string[]; problems: Problem[] }>();
+  if (done) {
+    const { rows, covers } = problemLines(done.problems, words);
     return (
       <Popup title="Upload a sheet" onClose={onClose}>
         <div className="bb">
@@ -72,17 +73,15 @@ export function SheetUpload({ onClose }: { onClose: () => void }) {
               </div>
             </div>
           )}
-          {done.problems.length > 0 && (
-            <div className="ban" role="alert" style={{ marginTop: done.saved.length ? 12 : 0 }}>
-              <StatusMark kind="warning" />
-              <div className="sp">
-                <b>{done.saved.length ? "Not saved from these rows" : "Nothing was saved"}</b>
-                {done.problems.map((line) => (
-                  <div key={line}>{line}</div>
-                ))}
-              </div>
-            </div>
-          )}
+          <Lines title={done.saved.length ? "Not saved from these rows" : "Nothing was saved"} lines={rows} />
+          <Lines
+            title={
+              done.saved.length
+                ? 'What is in it was saved. "Applies to" couldn\'t be read in these rows'
+                : '"Applies to" couldn\'t be read in these rows'
+            }
+            lines={covers}
+          />
           {done.problems.length > 0 && (
             <p className="note" style={{ marginTop: 12 }}>
               Correct these rows in your sheet and upload it again. What is saved already stays as it is.
@@ -96,6 +95,7 @@ export function SheetUpload({ onClose }: { onClose: () => void }) {
         </div>
       </Popup>
     );
+  }
   return (
     <FormPopup
       title="Upload a sheet"
@@ -116,7 +116,7 @@ export function SheetUpload({ onClose }: { onClose: () => void }) {
         type="file"
         name="file"
         label="Spreadsheet (.xlsx or .csv)"
-        hint="The sheet from Download a sheet. A list with only a name and a group in each row goes on the company list."
+        hint="The sheet from Download a sheet. A sheet without any profile in it goes on the company list."
         accept=".xlsx,.csv"
         style={{ padding: 4 }}
       />
@@ -130,3 +130,19 @@ export function SheetUpload({ onClose }: { onClose: () => void }) {
     </FormPopup>
   );
 }
+
+/** Rows that need another look. There can be many, so they scroll. */
+const Lines = ({ title, lines }: { title: string; lines: string[] }) =>
+  lines.length > 0 && (
+    <div className="ban" role="alert" style={{ marginTop: 12 }}>
+      <StatusMark kind="warning" />
+      <div className="sp">
+        <b>{title}</b>
+        <div className="scopebox" tabIndex={0} role="group" aria-label={title}>
+          {lines.map((line, place) => (
+            <div key={place}>{line}</div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );

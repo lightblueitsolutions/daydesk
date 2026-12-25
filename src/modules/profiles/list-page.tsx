@@ -230,9 +230,11 @@ function Unmarked({ tools, profiles }: { tools: Tools; profiles: ProfilesPage["p
         rows={unlisted.rows}
         rowKey={({ kind, name }) => `${kind} ${name}`}
         empty={
-          find
-            ? "Nothing with this name."
-            : "Everything that was used in the last 30 days is on a list, or nothing was used yet."
+          unlisted.found
+            ? "Nothing is left on this page. The page before has more."
+            : find
+              ? "Nothing with this name."
+              : "Everything that was used in the last 30 days is on a list, or nothing was used yet."
         }
         columns={[
           {

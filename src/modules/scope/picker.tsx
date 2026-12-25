@@ -190,15 +190,16 @@ function Covered(props: Pick<Props, "note" | "preview" | "onCounted"> & { items:
   return (
     <>
       <div className="sc-res">
-        <StatusMark kind={people.length ? "success" : "offline"} />
+        <StatusMark kind={people.length || (preview && known?.devices) ? "success" : "offline"} />
         <b role="status">
           {known ? (
             <>
               Applies to <span className="mono">{people.length}</span> {people.length === 1 ? "person" : "people"}
               {monitoring && (
                 <>
-                  {" "}
-                  on <span className="mono">{known.devices}</span> {known.devices === 1 ? "device" : "devices"}
+                  {/* Counted in a way of its own these are devices whoever sits at them, not those of the people. */}{" "}
+                  {preview ? "and" : "on"} <span className="mono">{known.devices}</span>{" "}
+                  {known.devices === 1 ? "device" : "devices"}
                 </>
               )}
             </>
@@ -225,7 +226,11 @@ function Covered(props: Pick<Props, "note" | "preview" | "onCounted"> & { items:
               </small>
             </span>
           ))}
-          {known && !people.length && <span className="small muted">Nobody matches.</span>}
+          {known && !people.length && (
+            <span className="small muted">
+              {preview && known.devices ? "Only devices, whoever sits at them." : "Nobody matches."}
+            </span>
+          )}
         </div>
       )}
     </>

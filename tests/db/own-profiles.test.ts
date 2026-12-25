@@ -243,6 +243,19 @@ describe("a profile for chosen people", () => {
       await update({ profile_id: "" });
       expect((await details()).profile_id).toBeNull();
       expect(await covered()).toEqual(["lead Test"]);
+      // Two that name one person: the form shows both, and "none" takes the person off each.
+      const second = await create(query, admin, "Buyers", [include("person", employee.id)], {}, "today");
+      await put(
+        query,
+        admin,
+        profile,
+        { scope: [include("person", employee.id), include("person", lead.id)] },
+        "today",
+      );
+      expect(await details()).toMatchObject({ profile_id: second, more_profiles: ["Editors"] });
+      await update({ profile_id: "" });
+      expect(await details()).toMatchObject({ profile_id: null, more_profiles: [] });
+      expect(await covered()).toEqual(["lead Test"]);
       const entries = await query(
         "select before_after from public.audit_log where entity_id = $1 and action = 'User changed' order by cmin::text::bigint",
         [a.id],
@@ -250,6 +263,7 @@ describe("a profile for chosen people", () => {
       expect(entries.map((entry) => entry.before_after)).toEqual([
         { before: { productivity_profile: null }, after: { productivity_profile: "Editors" } },
         { before: { productivity_profile: "Editors" }, after: { productivity_profile: null } },
+        { before: { productivity_profile: "Buyers, Editors" }, after: { productivity_profile: null } },
       ]);
       expect(
         await refused(query, admin, "public.user_update($1, $2, null)", [

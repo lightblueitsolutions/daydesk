@@ -97,6 +97,8 @@ export function Decides({ people, devices }: Props) {
             {decider
               ? `${decider.is_hidden ? "A profile that you don't see" : listName(decider.list)} decides, because of "${entryWords(decider)}".`
               : "No list says anything about it, and then it is neutral."}
+            {answer.decided.of_devices > 1 &&
+              ` ${answer.who.replace(/ · .*$/, "")} uses ${answer.decided.of_devices} devices. One with a profile of its own can say something else: ask for that device.`}
           </p>
           <Table
             rows={answer.decided.chain.map((said, place) => ({ ...said, place }))}

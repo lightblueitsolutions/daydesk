@@ -373,7 +373,7 @@ describe("an import", () => {
         ],
         "desk",
       );
-      expect(answer.profiles).toEqual([{ name: "Desk", is_new: false, saved: 2 }]);
+      expect(answer.profiles).toEqual([{ name: "Desk", is_new: false, saved: 2, is_for_nobody: false }]);
       expect(await marksOf(query, a.people.admin, desk)).toEqual({
         "app Paint": "productive",
         "app Tally": "productive",
