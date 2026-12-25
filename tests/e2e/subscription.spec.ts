@@ -6,6 +6,8 @@ import { menuGroup, menuLink, wholeMenu } from "./menu";
 
 const toast = (page: Page) => page.locator(".toast.on");
 const banners = (page: Page) => page.getByRole("region", { name: "Message from DayDesk" }).filter({ visible: true });
+/** One of the figures on top, by the label that it begins with. */
+const figureOf = (page: Page, label: string) => page.locator(".kpi").filter({ hasText: new RegExp(`^${label}`) });
 const main = (page: Page) => page.locator("main").filter({ visible: true });
 
 /** A customer that pays for 2 devices and 5 Work logins, with 3 devices, so one of them waits for a seat. */
@@ -41,15 +43,14 @@ test("the Super Admin sees what is paid for and asks for more seats", async ({ p
   await menuLink(page, "Subscription").click();
   await expect(page).toHaveURL("/set-subscription");
   await expect(page).toHaveTitle(/^Subscription/);
-  const figure = (name: string) => page.locator(".kpi").filter({ hasText: name });
-  await expect(figure("Plan")).toContainText(/Both\s*Monitoring \+ Work/);
-  await expect(figure("Monitored device seats")).toContainText(/2\/2\s*₹450 per device · ₹900 a month/);
+  await expect(figureOf(page, "Plan")).toContainText(/Both\s*Monitoring \+ Work/);
+  await expect(figureOf(page, "Monitored device seats")).toContainText(/2\/2\s*₹450 per device · ₹900 a month/);
   // A shared device can take either kind of seat.
-  await expect(figure("Shared device seats")).toContainText(
+  await expect(figureOf(page, "Shared device seats")).toContainText(
     /0\/0\s*₹450 per device · none in your plan · 2 shared devices on monitored device seats/,
   );
-  await expect(figure("Work seats")).toContainText(/1\/5\s*₹90 per user · ₹450 a month/);
-  await expect(figure("Monthly total")).toContainText(/₹1,350\s*excluding GST/);
+  await expect(figureOf(page, "Work seats")).toContainText(/1\/5\s*₹90 per user · ₹450 a month/);
+  await expect(figureOf(page, "Monthly total")).toContainText(/₹1,350\s*excluding GST/);
   await expect(page.getByText("1 device is waiting for a seat.")).toBeVisible();
   await expectEasyToUse(page, "Subscription");
 
@@ -128,10 +129,9 @@ test("shared devices have their own price and seats, and are asked for in a box 
   await sql("update public.subscriptions set shared_seats = 2, shared_price = 200 where entity_id = $1", [customer.id]);
   await sql("update public.devices set device_use = 'multi_user' where entity_id = $1 and sequence = 3", [customer.id]);
   await customer.openAs(page, customer.owner, "/set-subscription");
-  const figure = (name: string) => page.locator(".kpi").filter({ hasText: name });
-  await expect(figure("Monitored device seats")).toContainText(/1\/2\s*₹450 per device · ₹900 a month/);
-  await expect(figure("Shared device seats")).toContainText(/2\/2\s*₹200 per device · ₹400 a month$/);
-  await expect(figure("Monthly total")).toContainText("₹1,750");
+  await expect(figureOf(page, "Monitored device seats")).toContainText(/1\/2\s*₹450 per device · ₹900 a month/);
+  await expect(figureOf(page, "Shared device seats")).toContainText(/2\/2\s*₹200 per device · ₹400 a month$/);
+  await expect(figureOf(page, "Monthly total")).toContainText("₹1,750");
 
   await page.getByRole("button", { name: "Request seats" }).click();
   const dialog = page.getByRole("dialog", { name: "Request seats" });

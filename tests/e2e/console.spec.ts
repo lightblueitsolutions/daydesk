@@ -395,9 +395,9 @@ test.describe("customers", () => {
     await page.goto(`${consoleSite}/customers/${customer.id}`);
     await plan.locator("summary").click();
     await expect(plan).toContainText(
-      "For devices used by one person or several people. 0 when the plan is Work. 1 set up now.",
+      "For devices used by one person or several people. 0 when the plan is Work. Set up now: 1.",
     );
-    await expect(plan).toContainText("a shared device takes a free monitored seat. 2 set up now.");
+    await expect(plan).toContainText("a shared device takes a free monitored seat. Set up now: 2.");
     await expect(plan.getByLabel("Price for one shared device a month")).toHaveValue("450");
     await plan.getByLabel("Monitored device seats").fill("10");
     await plan.getByLabel("Shared device seats").fill("2");

@@ -145,8 +145,8 @@ function setUpNow(inUse?: InUse) {
   if (!inUse) return { monitored: "", shared: "" };
   const shared = inUse.shared_used + inUse.shared_waiting;
   return {
-    monitored: ` ${inUse.devices_used + inUse.devices_waiting - shared} set up now.`,
-    shared: ` ${shared} set up now.`,
+    monitored: ` Set up now: ${inUse.devices_used + inUse.devices_waiting - shared}.`,
+    shared: ` Set up now: ${shared}.`,
   };
 }
 

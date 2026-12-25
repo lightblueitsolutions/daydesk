@@ -101,8 +101,8 @@ const deviceSeats = ({ plan }: Subscription): Column<SeatRequest>[] =>
   plan === "work"
     ? [{ head: "Device seats", cell: ({ device_seats, shared_seats }) => device_seats + shared_seats, number: true }]
     : [
-        { head: "Monitored device seats", cell: ({ device_seats }) => device_seats, number: true },
-        { head: "Shared device seats", cell: ({ shared_seats }) => shared_seats, number: true },
+        { head: "Monitored devices", cell: ({ device_seats }) => device_seats, number: true },
+        { head: "Shared devices", cell: ({ shared_seats }) => shared_seats, number: true },
       ];
 
 function Waiting({ devices }: { devices: number }) {
