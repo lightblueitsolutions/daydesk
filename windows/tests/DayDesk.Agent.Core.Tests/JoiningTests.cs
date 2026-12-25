@@ -166,6 +166,48 @@ public sealed class JoiningTests
         Assert.False(restarted.MayRecord);
     }
 
+    /// <summary>Someone opens an installer on a PC: what becomes of the company that it belongs to.</summary>
+    [Theory]
+    [InlineData("key", false, null, "OTHER-COMPANY", InstallEnd.Stays)]
+    [InlineData("key", false, null, null, InstallEnd.Stays)]
+    [InlineData(null, false, null, "A-COMPANY", InstallEnd.Joins)]
+    [InlineData("key", true, null, "OTHER-COMPANY", InstallEnd.Joins)]
+    [InlineData(null, false, "A-COMPANY", "B-COMPANY", InstallEnd.Joins)]
+    [InlineData(null, false, "A-COMPANY", null, InstallEnd.Waits)]
+    [InlineData("key", true, null, null, InstallEnd.NoCompany)]
+    [InlineData(null, false, null, null, InstallEnd.NoCompany)]
+    public void Only_a_pc_that_belongs_to_no_company_joins_one(string? key, bool isRefused, string? waiting, string? code, InstallEnd end) =>
+        Assert.Equal(end, Joining.With(new MemoryStore { DeviceKey = key, KeyRefused = isRefused }, waiting, code));
+
+    [Theory]
+    [InlineData(false, InstallEnd.Leaves)]
+    [InlineData(true, InstallEnd.Joins)]
+    public void A_pc_whose_removal_is_approved_is_on_its_way_out(bool isRefused, InstallEnd end) =>
+        Assert.Equal(end, Joining.With(new MemoryStore { DeviceKey = "key", KeyRefused = isRefused, Removal = Guid.NewGuid() }, null, "OTHER-COMPANY"));
+
+    [Fact]
+    public async Task What_happened_under_one_company_is_never_told_to_the_next()
+    {
+        await NewAgent().RunOnceAsync(CancellationToken.None);
+        _server.IsOnline = false;
+        NewAgent().Stopped(StopReason.ServiceStoppedByPerson);
+        Assert.NotEmpty(_store.WaitingEvents);
+
+        AgentLoop.PrepareToJoinAgain(_store);
+        Assert.Empty(_store.WaitingEvents);
+    }
+
+    [Fact]
+    public void Who_opens_an_installer_on_a_pc_of_a_company_reads_that_it_stays_there()
+    {
+        var said = InstallWords.StaysWith("Demo Exports", "0.1.36");
+        Assert.Contains("already on this computer", said, StringComparison.Ordinal);
+        Assert.Contains("0.1.36", said, StringComparison.Ordinal);
+        Assert.Contains("still belongs to Demo Exports", said, StringComparison.Ordinal);
+        Assert.Contains("no new device", said, StringComparison.Ordinal);
+        Assert.Contains("still belongs to the company that it joined before", InstallWords.StaysWith(null, "0.1.36"), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_device_key_never_appears_when_a_reply_is_written_out()
     {
