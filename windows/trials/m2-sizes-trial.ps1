@@ -120,9 +120,16 @@ try {
 
         Wait-For { $script:sign = Get-Sign; $null -ne $sign } 60 | Out-Null
         if (-not $sign) { throw 'There is no DayDesk sign in the taskbar.' }
-        Click-On $sign
-        $menu = Get-OpenWindow 'DayDesk'
-        Start-Sleep -Milliseconds 500
+        # It goes when another window comes to the front, as one of the machine's own may do at this moment.
+        $menu = $null
+        Wait-For {
+            Click-On (Get-Sign)
+            $script:menu = Get-OpenWindow 'DayDesk'
+            Start-Sleep -Milliseconds 500
+            if (Get-Window 'DayDesk') { return $true }
+            Start-Sleep -Seconds 1
+            return $false
+        } 20 | Out-Null
         Save-Screen "menu-$height-$percent.png"
         $facts["menu $size"] = @(Get-Faults $menu)
         $checks["the menu is whole on $size"] = -not $facts["menu $size"]

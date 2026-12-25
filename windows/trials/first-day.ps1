@@ -20,7 +20,11 @@ function Get-Questions { [System.Windows.Automation.AutomationElement]::RootElem
 # By itself this machine sometimes opens a window that offers Linux, and that takes the keyboard from the trials.
 $linux = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe'
 New-Item $linux -Force | Out-Null
-Set-ItemProperty $linux -Name Debugger -Value "$env:windir\System32\rundll32.exe"
+# This one ends at once and shows nothing.
+$quiet = "$env:windir\System32\systray.exe"
+if (-not (Test-Path $quiet)) { throw "There is no $quiet." }
+Set-ItemProperty $linux -Name Debugger -Value $quiet
+Get-Process wsl -ErrorAction SilentlyContinue | Stop-Process -Force
 $at = 0
 $done = Wait-For {
     $questions = Get-Questions
