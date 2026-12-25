@@ -40,6 +40,24 @@ function Remove-UninstallHelper {
         @($found | Where-Object { Test-Path $_.FullName }).Count -eq 0
     } 30 | Out-Null
 }
+Add-Type -Namespace Win -Name Box -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string type, string title);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string type, string title);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int most);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr first, IntPtr second);
+'@
+function Get-Message {
+    # The words of the message at the end of the installer. A window with an icon has another part without text.
+    $box = [Win.Box]::FindWindow('#32770', 'DayDesk Device Manager')
+    $part = [IntPtr]::Zero
+    while ($box -ne [IntPtr]::Zero) {
+        $part = [Win.Box]::FindWindowEx($box, $part, 'Static', [NullString]::Value)
+        if ($part -eq [IntPtr]::Zero) { return $null }
+        $text = New-Object Text.StringBuilder 2000
+        [Win.Box]::GetWindowText($part, $text, 2000) | Out-Null
+        if ($text.Length) { return "$text" }
+    }
+}
 function Get-ServicePid { (Get-CimInstance Win32_Service -Filter "Name='$service'").ProcessId }
 
 try {
@@ -96,6 +114,20 @@ try {
     $results.joinedOnce = @(Get-Content $log | Where-Object { $_ -match '/enrol' }).Count -eq 1
     $results.tamperAfterInstallOver = Get-Seen '"kind":"tamper"'
 
+    # The installer of another company, opened by hand: this PC stays where it is, and whoever opened it reads so.
+    $others = Join-Path $OutFolder 'DayDeskSetup-OTHER-COMPANY.exe'
+    Copy-Item $Setup $others
+    $checkInsBefore = Get-Seen 'check-in'
+    $other = Start-Process $others -ArgumentList '--server', 'http://localhost:5080' -PassThru
+    Wait-For { $script:said = Get-Message; $said } 60 | Out-Null
+    $results.otherInstallerSaid = $said
+    [Win.Box]::PostMessage([Win.Box]::FindWindow('#32770', 'DayDesk Device Manager'), 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    $results.otherInstallerEnded = $other.WaitForExit(30000)
+    $results.staysAfterOtherInstaller = $null -ne (Wait-For { (Get-Seen 'check-in') -gt $checkInsBefore } 30)
+    Start-Sleep -Seconds 3
+    $results.joinedOnceAfterOtherInstaller = @(Get-Content $log | Where-Object { $_ -match '/enrol' }).Count -eq 1
+    Remove-Item $others -ErrorAction SilentlyContinue
+
     $results.defenderDetections = @(Get-MpThreatDetection | Where-Object { $_.InitialDetectionTime -gt $trialStart } |
         ForEach-Object { "$($_.ThreatID): $($_.Resources -join ', ')" })
 }
@@ -142,6 +174,8 @@ finally {
         if (@($results.minutesEventsAreBehindPc | Where-Object { $_ -ne 12 }).Count -or -not $results.minutesEventsAreBehindPc) { 'server time on events' }
         if (-not $results.keepsRunningWhenOpened) { 'keeps running when opened' }
         if ($results.installOverExitCode -ne 0 -or -not $results.runsAfterInstallOver -or -not $results.joinedOnce -or $results.tamperAfterInstallOver -ne 2) { 'install over an existing version' }
+        if (-not $results.staysAfterOtherInstaller -or -not $results.joinedOnceAfterOtherInstaller) { 'stays with its company when another company''s installer is opened' }
+        if ("$($results.otherInstallerSaid)" -notlike '*still belongs to*' -or -not $results.otherInstallerEnded) { 'says that the PC stays with its company' }
         if (-not $results.refusesWithoutApproval) { 'no removal without an approval' }
         if ($results.leftBehind.Count) { 'clean removal' }
     )

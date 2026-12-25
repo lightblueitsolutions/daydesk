@@ -36,7 +36,8 @@ internal static class Installer
     public static bool IsInstalledCopy =>
         string.Equals(Environment.ProcessPath, InstalledProgram, StringComparison.OrdinalIgnoreCase);
 
-    public static void Install(string? code, string? server)
+    /// <summary>Answers with what the person should read when it is done.</summary>
+    public static string Install(string? code, string? server)
     {
         var alreadyThere = ServiceExists();
         if (!alreadyThere && code is null)
@@ -50,7 +51,7 @@ internal static class Installer
         if (!alreadyThere)
         {
             InstallNew(code, server);
-            return;
+            return InstallWords.Joins;
         }
 
         // Whoever could send the program elsewhere could answer in the site's place, and end the monitoring unseen.
@@ -61,9 +62,11 @@ internal static class Installer
         }
 
         StopService(StopReason.Update);
+        InstallEnd end;
+        string? company;
         try
         {
-            CopyProgramAndSettings(code, server);
+            (end, company) = CopyProgramAndSettings(code, server);
             SetServiceRules();
         }
         finally
@@ -71,6 +74,13 @@ internal static class Installer
             // Whatever went wrong above, a PC that was monitored must not be left without the program.
             Sc("start", ServiceIdentity.ServiceName);
         }
+
+        return end switch
+        {
+            InstallEnd.Stays => InstallWords.StaysWith(company, Version),
+            InstallEnd.Joins => InstallWords.Joins,
+            _ => throw new InvalidOperationException(InstallWords.NoCompany),
+        };
     }
 
     /// <summary>
@@ -459,7 +469,8 @@ internal static class Installer
         Sc("start", ServiceIdentity.ServiceName);
     }
 
-    private static void CopyProgramAndSettings(string? code, string? server)
+    /// <summary>Answers with what became of the PC's company, and that company's name where it is known.</summary>
+    private static (InstallEnd End, string? Company) CopyProgramAndSettings(string? code, string? server)
     {
         Directory.CreateDirectory(Folders.Program);
         PictureLibrary.LayBeside(Folders.Program);
@@ -467,18 +478,33 @@ internal static class Installer
 
         var store = FileStore.Open(Folders.Data);
         store.Server = server ?? store.Server ?? Folders.DefaultServer;
-        if (code is not null && (store.DeviceKey is null || store.KeyRefused))
+        var end = TakeCode(store, code);
+        if (end == InstallEnd.Joins && code is not null)
         {
-            // A PC whose key was cancelled joins again with the new code.
-            AgentLoop.PrepareToJoinAgain(store);
             DeleteFolder(Folders.Waiting);
             DeleteFolder(Folders.Pictures);
-            store.EnrolmentCode = code;
         }
 
         store.Save();
         TakeNoCalls();
         AddToInstalledProgramsList(Version);
+        return (end, store.Settings?.Company);
+    }
+
+    /// <summary>
+    /// A PC of a company stays with it, whosever installer this is. One whose key was cancelled or is lost joins again
+    /// with the new code.
+    /// </summary>
+    internal static InstallEnd TakeCode(FileStore store, string? code)
+    {
+        var end = Joining.With(store, store.EnrolmentCode, code);
+        if (end == InstallEnd.Joins && code is not null)
+        {
+            AgentLoop.PrepareToJoinAgain(store);
+            store.EnrolmentCode = code;
+        }
+
+        return end;
     }
 
     /// <summary>

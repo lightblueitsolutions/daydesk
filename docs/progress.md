@@ -86,6 +86,12 @@ Windows 10 Pro, joined to the live site as DEV-031 (PC-031 until 25 December) of
 | 25 December 2026 | 0.1.17 | A word on the screen fired its rule, with a screenshot a second later. "This is for work" and its reason reached the alert. |
 | 25 December 2026 | 0.1.17 | Done by the PC tests: Quiet mode for 9 minutes had no sign, page, warning or question after a pause. A blocked site was still closed, and DayDesk Device Manager stayed in Windows' list of programs. |
 
+Windows 11, on a real device. Little is proven there yet:
+
+| Date | Version | What passed |
+|---|---|---|
+| 25 December 2026 | 0.1.34 | Installed by hand over an older version: the same device, and it went on checking in with the live site. |
+
 ## Still to be tested on a real device
 
 Each version is tried before its release on GitHub's machines, with Windows Server 2025 and with Windows 11. The PC tests are tried on Windows Server 2022, which looks and works like Windows 10, and on Windows 11, whenever they change. These are virtual machines, so what needs a real device, a real screen or a real day stays in this list.
@@ -197,7 +203,7 @@ It can't stand in for a real USB stick, a cable that is pulled out, paper from a
 ## Needed before the pilot
 
 - In Supabase, under Authentication: switch off new sign-ups, and ask for passwords of at least 8 characters with capital letters, small letters and digits. A sign-up made around DayDesk opens nothing, and its own forms already ask for such a password; this is a second lock. Also switch on "IP address forwarding" under Rate Limits, so that people at different companies don't share one limit.
-- Windows 11 test on a real device, needed before the pilot. Until then each version is tried on GitHub's machine with Windows 11 before its release, and by hand on one Windows 10 device.
+- Windows 11 test on a real device, needed before the pilot. A newer version was installed there and went on (see above). Blocking, warnings, Private time and live view are not proven on a real Windows 11 device. `windows/kit/DayDesk-PC-tests.cmd` does most of it, on a device that has no DayDesk yet. Until then each version is tried on GitHub's machine with Windows 11 before its release.
 - The Windows program signed with a certificate.
 - The owner's own console sign-in, tried from start to finish on the live site once emails are sent.
 - The mailbox that customers write to, support@daydesk.in, checked by sending a message to it. The locked page points there. The Support page (S81) sends there too: one request sent from the live site has to become a ticket, with the person and not DayDesk's own sending address as its contact, and an answer to it has to reach the person.
