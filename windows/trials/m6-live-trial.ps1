@@ -25,7 +25,7 @@ function Start-Viewer([string] $Name, [string] $Browser, [string] $Page = "$site
         Set-Content "$folder\user.js" 'user_pref("browser.aboutwelcome.enabled", false); user_pref("datareporting.policy.dataSubmissionEnabled", false); user_pref("browser.shell.checkDefaultBrowser", false);'
         # Now and then it finds no address of its own on Windows 11, and then its picture never comes. It notes why.
         New-Item -ItemType Directory -Force "$folder-notes" | Out-Null
-        ($env:MOZ_LOG, $env:MOZ_LOG_FILE) = 'timestamp,mtransport:5,signaling:4,nsNotifyAddr:5', "$folder-notes\firefox"
+        ($env:MOZ_LOG, $env:MOZ_LOG_FILE) = 'timestamp,mtransport:5,nicer:5,signaling:4,nsNotifyAddr:5', "$folder-notes\firefox"
         $opened = Start-Process $Browser -PassThru -ArgumentList '-no-remote', '-profile', "`"$folder`"", '-new-window', "`"$page`""
         ($env:MOZ_LOG, $env:MOZ_LOG_FILE) = $null, $null
         return $opened
@@ -91,7 +91,7 @@ try {
         if ($name -eq 'firefox' -and -not $saw.shows) {
             $facts['firefox.notes'] = @(foreach ($file in Get-ChildItem "$env:TEMP\live-firefox-notes") {
                     "$($file.Name), $($file.Length)"
-                    Get-Content $file.FullName | Where-Object { $_ -match 'ICE|addr|interface|default|gather|fail|nsNotifyAddr|error' } | Select-Object -First 150 | ForEach-Object { "$_".Substring(0, [Math]::Min(300, $_.Length)) }
+                    Get-Content $file.FullName | Where-Object { $_ -match '/nicer |ICE|addr|interface|default|gather|fail|nsNotifyAddr|error' -and $_ -notmatch 'RTCP RR Packet' } | Select-Object -First 200 | ForEach-Object { "$_".Substring(0, [Math]::Min(300, $_.Length)) }
                 })
         }
         Send-Viewer 'end'

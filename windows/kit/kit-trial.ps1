@@ -46,18 +46,31 @@ function Get-Part([string] $Role) { Get-CimInstance Win32_Process -Filter "Name=
 function Get-Routes { @(Get-NetRoute -PolicyStore ActiveStore | Where-Object { $_.DestinationPrefix -in '0.0.0.0/0', '::/0' } | ForEach-Object { "$($_.DestinationPrefix) $($_.InterfaceIndex) $($_.NextHop) $($_.RouteMetric)" } | Sort-Object) -join '; ' }
 function Test-Site { try { $c = New-Object Net.Sockets.TcpClient; $c.BeginConnect('example.com', 443, $null, $null).AsyncWaitHandle.WaitOne(5000) -and $c.Connected } catch { $false } finally { $c.Close() } }
 # Behind Windows' small arrow a sign has no name until that is open. Only for when the tests aren't at work.
+function Read-Sign {
+    $names = foreach ($kind in $bars) {
+        $bar = Get-Top $kind
+        if ($bar -and -not $bar.Current.IsOffscreen) { Get-WindowTexts $bar | Where-Object { $_ -match $signName } }
+    }
+    if ($names) { "$(@($names)[0])".Trim() }
+}
 function Get-Sign {
     # The words that Windows 11 shows under the mouse can take a click for the arrow.
     foreach ($try in 1..$(if ($isEleven) { 5 } else { 2 })) {
-        $names = foreach ($kind in $bars) {
-            $bar = Get-Top $kind
-            if ($bar -and -not $bar.Current.IsOffscreen) { Get-WindowTexts $bar | Where-Object { $_ -match $signName } }
+        if ($name = Read-Sign) { return $name }
+        if ($isEleven) {
+            if ($arrow = Find-Named (Get-Top 'Shell_TrayWnd') 'Show Hidden Icons') { Click-On $arrow }
+            # A slow machine takes its time to open them, and one more click before that closes them again.
+            Wait-For { Read-Sign } 5 | Out-Null
+            if ($name = Read-Sign) { return $name }
+            continue
         }
-        if ($names) { return "$(@($names)[0])".Trim() }
-        if ($isEleven) { if ($arrow = Find-Named (Get-Top 'Shell_TrayWnd') 'Show Hidden Icons') { Click-On $arrow }; Start-Sleep -Seconds 1; continue }
         $of = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Shell_TrayWnd')
         Press-Button ([System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $of)) 'Notification Chevron'
         Start-Sleep -Seconds 1
+    }
+    if ($isEleven) {
+        Save-Screen 'no-sign.png'
+        $facts.noSign = @(foreach ($kind in $bars) { if ($bar = Get-Top $kind) { "$kind, out of sight: $($bar.Current.IsOffscreen): $(@(Get-WindowTexts $bar) -join ' | ')" } })
     }
 }
 # Signs come and go, and the others move then: once a click for this one went to the clock. So it is looked for until it
