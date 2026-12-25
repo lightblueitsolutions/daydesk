@@ -71,6 +71,8 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
 
     public string? Problem { get; private set; }
 
+    public string? ProfileProblem => profiles?.Problem;
+
     /// <summary>Who is in front, with the rules of that account. With nobody signed in, those of the other accounts.</summary>
     public void SetFront(SignedIn? person, AccountRules? rules, bool isPrivate)
     {
@@ -144,6 +146,14 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
 
             _sampleAt = time.GetTimestamp();
             (_window, _named) = (sample.Window, sample.Named);
+            if (sample is { IsNewVisit: true, Named: { } named })
+            {
+                foreach (var state in _states.Where(s => s.Key.Name == named && s.Key.Account == account.Fingerprint).Select(s => s.Value))
+                {
+                    state.HasFired = false;
+                }
+            }
+
             var hasInput = sample.Keys > 0 || sample.Clicks > 0 || sample.Mouse;
             if (hasInput)
             {
@@ -277,10 +287,16 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
             var state = StateOf(rule, name);
             if (state.TriedAt is { } last && time.GetElapsedTime(last) < OneTry && (news.Result != BlockResult.Failed || state.Tried == BlockResult.Failed))
             {
+                if (news.Result == BlockResult.Done && state.Fire is { } fired)
+                {
+                    Ask(rule, fired, name, news.Result, ++state.Again);
+                }
+
                 return;
             }
 
             (state.TriedAt, state.Tried) = (time.GetTimestamp(), news.Result);
+            (state.Again, state.Fire) = (0, null);
             Fire(rule, what, news.Result == BlockResult.Done && rule.Minutes > 0 ? BlockResult.Again : news.Result, name: name);
         }
     }
@@ -298,9 +314,9 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
             var others = _warned.Where(w => w != shown).ToList();
             _warned.Clear();
             others.ForEach(_warned.Enqueue);
-            // It has no time in it, so there is none to put right.
+            // It waits for the right time together with its firing: the site takes it only after that one.
             Write(Outbox.NewName(Now()), new RuleNews(Answers: [new RuleAnswer(
-                Guid.NewGuid(), account.Fingerprint, answer.Fire, Words.Clean(answer.Note, LongestNote), answer.Ask ? true : null, IsSite(shown.Asks))]), null);
+                Guid.NewGuid(), account.Fingerprint, answer.Fire, Words.Clean(answer.Note, LongestNote), answer.Ask ? true : null, IsSite(shown.Asks))], AnsweredAt: Now()));
         }
     }
 
@@ -590,19 +606,24 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
     private static bool? IsSite(ProfileName? name) => name?.IsSite == true ? true : null;
 
     /// <summary>The window "Not on your profile", once it is known how it went.</summary>
-    private void Ask(PcRule rule, Guid fire, ProfileName? name, BlockResult result)
+    private void Ask(PcRule rule, Guid fire, ProfileName? name, BlockResult result, int again = 0)
     {
         if (name is null || _front is not { } person || _isPrivate || !rule.Do.Ask || result == BlockResult.Unseen)
         {
             return;
         }
 
-        NoteShown(person.Account, fire, name);
+        StateOf(rule, name).Fire = fire;
+        if (!_warned.Contains((person.Account, fire, name)))
+        {
+            NoteShown(person.Account, fire, name);
+        }
+
         _orderedAt = time.GetTimestamp();
         // Only a shared device has this window in Background mode.
         _orders = (_orders ?? new RuleOrders()) with
         {
-            Ask = new AskOrder(fire, name, result is BlockResult.Done or BlockResult.Again, IsShared: _rules?.Mode != AccountMode.Interactive),
+            Ask = new AskOrder(fire, name, result is BlockResult.Done or BlockResult.Again, IsShared: _rules?.Mode != AccountMode.Interactive, again),
         };
     }
 
@@ -804,6 +825,11 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
 
         /// <summary>What was said of it last.</summary>
         public BlockResult? Tried { get; set; }
+
+        /// <summary>The last firing that had the window about the profile, and how often it closed again since.</summary>
+        public Guid? Fire { get; set; }
+
+        public int Again { get; set; }
 
         public List<long> Tries { get; } = [];
     }

@@ -29,6 +29,9 @@ function Get-Title { [Seen]::Title() }
 function Get-Fires([string] $What) { @(Get-Uploads 'ruleFires' | Where-Object { $_.rule -eq $rule -and $_.what -eq $What }) }
 function Get-Asked { @(Get-Messages 'judge' | ForEach-Object { $_.body.items } | ForEach-Object { if ($_.site) { $_.site } else { $_.app } }) }
 function Get-Running([string] $Name) { @(Get-Process $Name -ErrorAction SilentlyContinue).Count }
+function Click-Button($Window, [string] $Name) {
+    Click-On $Window.FindFirst('Descendants', (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $Name)))
+}
 function Say([string] $App, [string] $Answer) { @{ rule = $rule; app = $App; answer = $Answer } }
 function Say-Site([string] $Site, [string] $Answer) { @{ rule = $rule; site = $Site; answer = $Answer } }
 
@@ -51,6 +54,7 @@ try {
 
     # An app that isn't on the profile: it closes, the window says why, and someone asks for it.
     Start-Process charmap.exe
+    $sinceClosed = [Diagnostics.Stopwatch]::StartNew()
     $facts.closedIn = Wait-For { (Get-Running 'charmap') -eq 0 } 30
     $checks['an app that is not on the profile closes'] = $null -ne $facts.closedIn
     $window = Get-OpenWindow $held
@@ -69,12 +73,20 @@ try {
     Start-Sleep -Milliseconds 500
     Save-Screen 'profile-app-reason.png'
     Press-Button $window 'Ask for it'
+
+    # Opened again at once: it is told once a minute, but it never closes without a word.
+    Wait-For { -not (Get-Window $held) } 10 | Out-Null
+    Start-Process charmap.exe
+    $facts.closedAgainIn = Wait-For { (Get-Running 'charmap') -eq 0 -and (Get-Window $held) } 30
+    $facts.againAfter = $sinceClosed.Elapsed.TotalSeconds
+    $checks['opened again at once it closes with its window again'] = $null -ne $facts.closedAgainIn
+    if ($facts.closedAgainIn) { Press-Button (Get-OpenWindow $held) 'OK' }
     # What comes right after a fire that has just been sent goes with the next ones, 75 seconds later (RulesWait).
     Wait-For { @(Get-Uploads 'ruleAnswers').Count } 100 | Out-Null
     $facts.answers = @(Get-Uploads 'ruleAnswers')
     $fire = @(Get-Fires 'Character Map')
     $facts.appFires = $fire
-    $checks['the site hears that it closed'] = $fire.Count -eq 1 -and $fire[0].block -eq 'done' -and -not $fire[0].site
+    $checks['the site hears that it closed'] = $fire.Count -in $(if ($facts.againAfter -lt 55) { 1 } else { 1, 2 }) -and $fire[0].block -eq 'done' -and -not $fire[0].site
     $checks['and that it was asked for, with the reason'] = $facts.answers.Count -eq 1 -and $facts.answers[0].fire -eq $fire[0].id -and
         $facts.answers[0].ask -eq $true -and $facts.answers[0].note -eq 'For the labels' -and -not $facts.answers[0].site
 
@@ -94,7 +106,8 @@ try {
     $facts.siteAsked = Get-Title
     Save-Screen 'profile-site-asked.png'
     $checks['a site that is only asked about stays open'] = $facts.siteAsked -like 'Stock*'
-    Press-Button (Get-OpenWindow $held) 'Close it'
+    # With the mouse, as a person does it: then this window is in front, and not the browser.
+    Click-Button (Get-OpenWindow $held) 'Close it'
     $facts.siteLeft = Wait-For { (Get-Title) -notlike 'Stock*' } 15
     Start-Sleep -Seconds 2
     $facts.siteAfter = Get-Title
@@ -112,10 +125,15 @@ try {
     Press-Button $window 'Ask for it'
     # Out of sight for longer than a visit may pause, and back.
     $note = Get-Process notepad | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+    $noteWindow = $note.MainWindowHandle
     (New-Object -ComObject Shell.Application).MinimizeAll()
     Start-Sleep -Seconds 40
-    (New-Object -ComObject WScript.Shell).AppActivate($note.Id) | Out-Null
-    $facts.noteBack = Wait-For { (Get-Title) -like '*Notepad*' } 15
+    $facts.noteBack = Wait-For {
+        [System.Windows.Automation.AutomationElement]::FromHandle($noteWindow).GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState('Normal')
+        (New-Object -ComObject WScript.Shell).AppActivate($note.Id) | Out-Null
+        Start-Sleep -Milliseconds 500
+        (Get-Title) -like '*Notepad*'
+    } 30
     Start-Sleep -Seconds 6
     $checks['after the answer the window does not come again'] = $null -ne $facts.noteBack -and -not (Get-Window $held)
     Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -134,7 +152,7 @@ try {
     Set-Answer -Version 1 -Record $true -Interactive -Rules $rules -Judge @{ version = 'two'; answers = @(,(Say-Site '127.0.0.1' 'block')) }
     $seen = @(Get-Messages 'check-in').Count
     Wait-For { @(Get-Messages 'check-in').Count -ge $seen + 2 } 150 | Out-Null
-    Start-Process charmap.exe
+    Open-Program 'charmap.exe'
     Wait-For { @(Get-Asked | Where-Object { $_ -eq 'Character Map' }).Count -ge 2 } 20 | Out-Null
     Start-Sleep -Seconds 5
     $checks['what was allowed is asked for again, and opens'] = (Get-Running 'charmap') -eq 1 -and @(Get-Asked | Where-Object { $_ -eq 'Character Map' }).Count -eq 2 -and -not (Get-Window $held)
@@ -143,12 +161,15 @@ try {
     # A computer that several people share, in Background mode: only this window, and it is about the computer.
     Set-Answer -Version 2 -Record $true -Rules $rules -Judge @{ version = 'three'; answers = @(,(Say 'Character Map' 'ask')) }
     Wait-For { @(Get-Messages 'check-in' | Where-Object { $_.body.settingsVersion -eq 2 }).Count } 130 | Out-Null
-    Start-Process charmap.exe
+    Open-Program 'charmap.exe'
     $facts.sharedIn = Wait-For { Get-Window 'Not on the profile' } 30
     $window = Get-OpenWindow 'Not on the profile'
     Save-Screen 'profile-shared.png'
     $checks['on a shared computer it speaks of the computer'] = (@(Get-WindowTexts $window) -join '|') -match "Character Map isn't on the productivity profile of this computer at $company\."
-    Press-Button $window 'Close it'
+    # A check-in comes meanwhile, and with it the orders once more.
+    Start-Sleep -Seconds 40
+    $checks['and the window stays until someone answers'] = $null -ne (Wait-For { Get-Window 'Not on the profile' } 5)
+    Click-Button (Get-OpenWindow 'Not on the profile') 'Close it'
     $facts.sharedLeft = Wait-For { (Get-Running 'charmap') -eq 0 } 20
     $checks['and closes it there too'] = $null -ne $facts.sharedLeft
 

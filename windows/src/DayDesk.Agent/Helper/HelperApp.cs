@@ -52,7 +52,7 @@ internal sealed partial class HelperApp : ApplicationContext
         _scans = new ScanWatch(Tell);
         _tray = new Tray(isOn => Tell(new HelperReport(Private: isOn)), () => Follow(_orders));
         _talk = new Talk(news => Tell(new HelperReport(Alert: news)), news => Tell(new HelperReport(Idle: news)));
-        _blocker = new Blocker(front, news => Tell(new HelperReport(Block: news)), app => _onScreenThread.BeginInvoke(() => _notes!.AppIsBlocked(app)));
+        _blocker = new Blocker(front, news => Tell(new HelperReport(Block: news)), app => _onScreenThread.BeginInvoke(() => _notes!.AppIsBlocked(app)), answered);
         _notes = new RuleNotes(answer => Tell(new HelperReport(Warned: answer)), _blocker.CloseOnce, answered);
         _words = new WordWatch(front, news => Tell(new HelperReport(Word: news)), last);
         _ = Task.Run(ListenAsync);

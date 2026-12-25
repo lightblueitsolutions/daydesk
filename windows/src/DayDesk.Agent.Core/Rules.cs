@@ -144,14 +144,16 @@ public sealed record RuleFire(Guid Id, Guid Rule, string? Account, DateTimeOffse
 public sealed record RuleAnswer(Guid Id, string Account, Guid Fire, string? Note = null, bool? Ask = null, bool? Site = null);
 
 /// <summary>What the site has to hear at once, as it waits on the PC: what rules did, and what the person said.</summary>
+/// <param name="AnsweredAt">Only for the program itself, so that an answer waits for the right time together with its firing.</param>
 public sealed record RuleNews(
     IReadOnlyList<RuleFire>? Fires = null, IReadOnlyList<RuleAnswer>? Answers = null, IReadOnlyList<Dispute>? Disputes = null,
-    IReadOnlyList<IdleTold>? IdleAnswers = null)
+    IReadOnlyList<IdleTold>? IdleAnswers = null, DateTimeOffset? AnsweredAt = null)
 {
     public RuleNews Moved(TimeSpan by) => this with
     {
         Fires = Fires is null ? null : [.. Fires.Select(f => f with { At = f.At + by })],
         IdleAnswers = IdleAnswers is null ? null : [.. IdleAnswers.Select(i => i with { From = i.From + by, To = i.To + by })],
+        AnsweredAt = AnsweredAt + by,
     };
 
     public RuleNews With(RuleNews other) => new(
@@ -179,7 +181,8 @@ public sealed record WarnOrder(Guid Fire, string? What);
 /// <summary>Show "Not on your profile", once for each Fire.</summary>
 /// <param name="WasClosed">Otherwise it is still open, and the person can close it.</param>
 /// <param name="IsShared">Nobody in particular is at this PC, so it is about the computer.</param>
-public sealed record AskOrder(Guid Fire, ProfileName What, bool WasClosed, bool IsShared);
+/// <param name="Again">Goes up each time that the same firing closed it once more.</param>
+public sealed record AskOrder(Guid Fire, ProfileName What, bool WasClosed, bool IsShared, int Again = 0);
 
 /// <summary>What rules ask of the helper. Lock: lock Windows, once for each id.</summary>
 /// <param name="Site">DayDesk's own address, which is never blocked and has the page about a blocked site. The service fills it in.</param>

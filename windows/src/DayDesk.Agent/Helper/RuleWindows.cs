@@ -194,7 +194,7 @@ internal sealed class RuleNotes(Action<WarnAnswer> answer, Action<ProfileName> c
 {
     private ProfileWindow? _profile;
     private (AskOrder Order, string? Company)? _nextAsk;
-    private Guid? _lastAsk;
+    private (Guid Fire, int Again)? _lastAsk;
     private WarnWindow? _warning;
     private WarnOrder? _next;
     private AppBlockedWindow? _blocked;
@@ -205,7 +205,10 @@ internal sealed class RuleNotes(Action<WarnAnswer> answer, Action<ProfileName> c
     {
         if (!mayShow)
         {
-            Dispose();
+            // The window about the profile is there on a shared computer too, so it follows orders of its own.
+            _next = null;
+            _warning?.Close();
+            _blocked?.Close();
             return;
         }
 
@@ -235,12 +238,12 @@ internal sealed class RuleNotes(Action<WarnAnswer> answer, Action<ProfileName> c
             _profile?.Close();
         }
 
-        if (order is null || order.Fire == _lastAsk || isPrivate || !(isInteractive || order.IsShared))
+        if (order is null || (order.Fire, order.Again) == _lastAsk || isPrivate || !(isInteractive || order.IsShared))
         {
             return;
         }
 
-        _lastAsk = order.Fire;
+        _lastAsk = (order.Fire, order.Again);
         if (_profile is not { } open)
         {
             Show(order, company);
@@ -255,6 +258,7 @@ internal sealed class RuleNotes(Action<WarnAnswer> answer, Action<ProfileName> c
         }
         else
         {
+            _nextAsk = null;
             open.Close();
             Show(order, company);
         }

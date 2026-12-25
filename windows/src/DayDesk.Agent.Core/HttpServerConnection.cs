@@ -206,7 +206,7 @@ public sealed class HttpServerConnection : IServerConnection, IDisposable
             }
 
             if (body is UploadBatch or UploadLinkRequest or ClipLinkRequest or PageLinkRequest or MediaDoneRequest or LiveAnswer or LivePicturesRequest
-                    or UninstallRequest or UninstallCode or UpdateLinkRequest && reply.StatusCode is HttpStatusCode.BadRequest
+                    or UninstallRequest or UninstallCode or UpdateLinkRequest or JudgeRequest && reply.StatusCode is HttpStatusCode.BadRequest
                 or HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.UnprocessableEntity)
             {
                 throw new BatchRefusedException();

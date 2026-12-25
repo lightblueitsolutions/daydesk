@@ -12,7 +12,7 @@ Every call but the first carries the device's own key: `Authorization: Bearer <d
 | 400 | The message isn't right | Drops that message and writes it to its own log |
 | 401 | The key is unknown or cancelled | Stops recording. The device belongs to no company now, so removing the program needs no approval |
 | 413 | Over 1 MB | Sends it again in smaller batches |
-| 429 | Too much at once | Keeps everything and tries again after 10 minutes |
+| 429 | Too much at once | Keeps everything and tries again after 10 minutes, after 1 minute for `judge` |
 | Anything else, or no answer | A fault on the way | Keeps everything and tries again later |
 
 ## `enrol`, once

@@ -256,12 +256,28 @@ public sealed class RuleWindowsTests
             notes.Follow(app with { Fire = Guid.NewGuid(), WasClosed = true }, null, isInteractive: false, isPrivate: false);
             Assert.Empty(Windows());
             notes.Follow(shared, null, isInteractive: false, isPrivate: false);
+            // As the program does with each new order. There is no warning in Background mode, and this window stays.
+            notes.Follow(null, mayShow: false);
             notes.Follow(null, null, isInteractive: false, isPrivate: false);
             Assert.Equal(shared, Open().Order);
             notes.Follow(null, null, isInteractive: false, isPrivate: true);
             Assert.Empty(Windows());
             notes.Follow(shared with { Fire = Guid.NewGuid() }, null, isInteractive: false, isPrivate: true);
             Assert.Empty(Windows());
+
+            // The same firing once more, because it was closed again within a minute.
+            notes.Follow(shared, null, isInteractive: false, isPrivate: false);
+            Assert.Empty(Windows());
+            notes.Follow(shared with { Again = 1 }, null, isInteractive: false, isPrivate: false);
+            Assert.Equal(1, Open().Order.Again);
+
+            // One waits, and a third one comes after the box was left empty: only one window is ever there.
+            var box = Everything(Open()).OfType<TextBox>().Single();
+            box.Text = "x";
+            notes.Follow(shared with { Fire = Guid.NewGuid(), What = new ProfileName("Second") }, null, isInteractive: false, isPrivate: false);
+            box.Text = "";
+            notes.Follow(shared with { Fire = Guid.NewGuid(), What = new ProfileName("Third") }, null, isInteractive: false, isPrivate: false);
+            Assert.Equal("Third", Open().Order.What.Name);
         });
     }
 

@@ -39,7 +39,7 @@ public static class WindowsParts
             "explorer", "SystemSettings", "Taskmgr", "LogonUI", "LockApp", "ApplicationFrameHost", "ShellExperienceHost", "ShellHost",
             "StartMenuExperienceHost", "SearchHost", "SearchApp", "SearchUI", "TextInputHost", "consent", "CredentialUIBroker", "winlogon", "dwm",
             "sihost", "ctfmon", "SecHealthUI", "SecurityHealthSystray", "SecurityHealthHost", "control", "mmc", "msiexec", "TiWorker",
-            "UserAccountControlSettings", "Utilman", "osk", "Magnify", "Narrator", "DayDesk",
+            "UserAccountControlSettings", "Utilman", "osk", "Magnify", "Narrator", "DayDesk", "DayDeskDeviceManager",
         ],
         StringComparer.OrdinalIgnoreCase);
 
@@ -73,7 +73,7 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
     /// <param name="tells">False in Private time: then nobody hears of it, also not later.</param>
     public BlockAct? Look(InFront? front, IReadOnlyList<BlockOrder> blocks, bool tells)
     {
-        FollowApps(front, tells);
+        FollowApps(front, blocks, tells);
         TellUnseen(front, blocks, tells);
         var act = FollowSite(front, blocks, tells);
         if (act is not null || front is null || _site is { } site && site.Window == front.Window)
@@ -92,7 +92,7 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
             {
                 if (!_apps.TryGetValue(front.Process, out var ask) || (ask.WasAway && time.GetElapsedTime(ask.At) >= AppHas))
                 {
-                    _apps[front.Process] = ask = new AppAsk(front.Window, block, what, time.GetTimestamp()) { IsTold = !tells || block.IsOnce };
+                    _apps[front.Process] = ask = new AppAsk(front.Window, block, what, time.GetTimestamp()) { IsTold = !tells };
                 }
 
                 if (ask.WasAsked || !front.CanClose)
@@ -111,7 +111,7 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
         return null;
     }
 
-    private void FollowApps(InFront? front, bool tells)
+    private void FollowApps(InFront? front, IReadOnlyList<BlockOrder> blocks, bool tells)
     {
         foreach (var (process, ask) in _apps.ToList())
         {
@@ -123,6 +123,8 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
                 continue;
             }
 
+            // Someone allowed it meanwhile, so it may be open.
+            ask.IsTold |= !isGone && !IsStillBlocked(blocks, ask.Order, ask.What);
             if (!ask.IsTold)
             {
                 ask.IsTold = true;
@@ -144,7 +146,7 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
         }
 
         site.IsTold |= !tells;
-        if (!blocks.Any(b => !b.IsOpenYet && b.Rule == site.Order.Rule && (b.Target == site.Order.Target || b.Target.Names?.Contains(site.What) == true)))
+        if (!IsStillBlocked(blocks, site.Order, site.What))
         {
             _site = null;
             return null;
@@ -198,6 +200,9 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
             tell(new BlockNews(first.Rule, front.App, BlockResult.Unseen));
         }
     }
+
+    private static bool IsStillBlocked(IReadOnlyList<BlockOrder> blocks, BlockOrder order, ProfileName what) =>
+        blocks.Any(b => !b.IsOpenYet && b.Rule == order.Rule && (b.Target == order.Target || b.Target.Names?.Contains(what) == true));
 
     private static bool Holds(BlockOrder block, InFront front) => block.WhenApp is null || block.WhenApp.Find(front.App, front.Address) is not null;
 

@@ -72,11 +72,18 @@ public sealed class ProfileDesk(TimeProvider time, Outbox outbox, string server)
     private readonly List<KeptAnswers> _kept = Read(outbox);
     private readonly Dictionary<ProfileName, IReadOnlyList<ProfileAnswer>> _known = [];
     private readonly List<ProfileName> _wanted = [];
+
+    /// <summary>What the last check-in of each account said. An answer from before it doesn't count any more.</summary>
+    private readonly Dictionary<string, string> _told = [];
+
+    /// <summary>The site couldn't take the question. It is asked again when something changes.</summary>
+    private readonly HashSet<ProfileName> _refused = [];
     private Asked? _followed;
     private string? _account;
     private bool _mayAsk;
     private long? _waitsSince;
     private TimeSpan _waits;
+    private string? _saveProblem;
 
     /// <summary>Called when there is something to ask.</summary>
     public Action? Wanted { get; set; }
@@ -94,6 +101,7 @@ public sealed class ProfileDesk(TimeProvider time, Outbox outbox, string server)
             {
                 _account = account?.Fingerprint;
                 _wanted.Clear();
+                _refused.Clear();
                 Know();
             }
 
@@ -121,7 +129,18 @@ public sealed class ProfileDesk(TimeProvider time, Outbox outbox, string server)
             }
 
             _followed = asked;
-            if (asked is { ProfileVersion: { Length: > 0 } version, Of: { } of } && _kept.RemoveAll(k => k.Account == of.Fingerprint && k.Version != version) > 0)
+            if (asked is not { ProfileVersion: { Length: > 0 } version, Of: { } of })
+            {
+                return;
+            }
+
+            if (_told.GetValueOrDefault(of.Fingerprint) != version)
+            {
+                _told[of.Fingerprint] = version;
+                _refused.Clear();
+            }
+
+            if (_kept.RemoveAll(k => k.Account == of.Fingerprint && k.Version != version) > 0)
             {
                 Know();
                 Save();
@@ -134,7 +153,7 @@ public sealed class ProfileDesk(TimeProvider time, Outbox outbox, string server)
     {
         lock (_gate)
         {
-            if (!_mayAsk || _account is null || IsOwn(name) || _known.ContainsKey(name) || _wanted.Contains(name))
+            if (!_mayAsk || _account is null || IsOwn(name) || _known.ContainsKey(name) || _refused.Contains(name) || _wanted.Contains(name))
             {
                 return;
             }
@@ -176,33 +195,39 @@ public sealed class ProfileDesk(TimeProvider time, Outbox outbox, string server)
             return Later;
         }
 
-        if (Next(out var wait) is not { } request)
+        if (Next(out var wait, out var told) is not { } request)
         {
             return wait;
         }
 
         try
         {
-            Take(request, await server.JudgeAsync(key, request, cancel).ConfigureAwait(false));
+            Take(request, await server.JudgeAsync(key, request, cancel).ConfigureAwait(false), told);
+            Problem = _saveProblem;
+        }
+        catch (BatchRefusedException)
+        {
+            Refuse(request);
         }
         catch (ServerBusyException)
         {
             Wait(Later);
         }
-        catch (Exception problem) when (problem is ServerUnreachableException or DeviceKeyRefusedException or ServerRefusedException or BatchRefusedException)
+        catch (Exception problem) when (problem is ServerUnreachableException or DeviceKeyRefusedException or ServerRefusedException)
         {
             // Until it is answered it stays open.
             Wait(SoonAgain);
         }
 
-        return Next(out var rest) is null ? rest : TimeSpan.Zero;
+        return Next(out var rest, out _) is null ? rest : TimeSpan.Zero;
     }
 
-    private JudgeRequest? Next(out TimeSpan wait)
+    private JudgeRequest? Next(out TimeSpan wait, out string? told)
     {
         lock (_gate)
         {
             wait = Later;
+            told = _account is null ? null : _told.GetValueOrDefault(_account);
             if (_waitsSince is { } since && _waits - time.GetElapsedTime(since) is var left && left > TimeSpan.Zero)
             {
                 wait = left;
@@ -222,10 +247,36 @@ public sealed class ProfileDesk(TimeProvider time, Outbox outbox, string server)
         }
     }
 
-    private void Take(JudgeRequest request, JudgeReply reply)
+    private void Refuse(JudgeRequest request)
     {
         lock (_gate)
         {
+            if (request.Account == _account)
+            {
+                foreach (var name in request.Items.Select(NameOf))
+                {
+                    _wanted.Remove(name);
+                    _refused.Add(name);
+                }
+            }
+
+            Problem = "the site refused a question";
+        }
+    }
+
+    private static ProfileName NameOf(JudgeItem item) => item.Site is { } site ? new ProfileName(site, IsSite: true) : new ProfileName(item.App!);
+
+    /// <param name="toldBefore">The version that the last check-in had named when it was asked.</param>
+    private void Take(JudgeRequest request, JudgeReply reply, string? toldBefore)
+    {
+        lock (_gate)
+        {
+            if (_told.GetValueOrDefault(request.Account) is { } told && told != toldBefore && told != reply.Version && !string.IsNullOrEmpty(reply.Version))
+            {
+                // It changed while the answer was on its way. The next one is right.
+                return;
+            }
+
             if (string.IsNullOrEmpty(reply.Version))
             {
                 (_waitsSince, _waits) = (time.GetTimestamp(), SoonAgain);
@@ -242,7 +293,7 @@ public sealed class ProfileDesk(TimeProvider time, Outbox outbox, string server)
             // The account that is in use now is the last one, so its names are the last to go.
             _kept.Remove(kept!);
             _kept.Add(kept!);
-            var asked = request.Items.Select(i => i.Site is { } site ? new ProfileName(site, IsSite: true) : new ProfileName(i.App!)).ToList();
+            var asked = request.Items.Select(NameOf).ToList();
             var answers = (reply.Answers ?? []).ToLookup(a => a.Name);
             foreach (var name in asked)
             {
@@ -289,11 +340,11 @@ public sealed class ProfileDesk(TimeProvider time, Outbox outbox, string server)
         try
         {
             outbox.KeepProfiles(_kept);
-            Problem = null;
+            Problem = _saveProblem = null;
         }
         catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
         {
-            Problem = problem.GetType().Name;
+            Problem = _saveProblem = problem.GetType().Name;
         }
     }
 
@@ -324,21 +375,32 @@ public sealed class AnsweredNames(TimeProvider time, Func<long, bool> isOpen)
     private readonly Lock _gate = new();
     private readonly Dictionary<ProfileName, (long Window, long At)> _seen = [];
     private readonly Dictionary<ProfileName, long> _answeredIn = [];
+    private readonly HashSet<ProfileName> _closing = [];
+    private readonly HashSet<ProfileName> _closed = [];
 
-    /// <summary>Call it about once a second with what is in front.</summary>
-    public void See(ProfileName? name, long window)
+    /// <summary>Call it about once a second with what is in front. True when it was closed since it was last there.</summary>
+    public bool See(ProfileName? name, long window)
     {
-        if (name is null)
-        {
-            return;
-        }
-
         lock (_gate)
         {
-            if (name.IsSite && _seen.TryGetValue(name, out var last) && time.GetElapsedTime(last.At) >= OutOfSight)
+            foreach (var gone in _closing.Where(c => c != name).ToList())
+            {
+                _closing.Remove(gone);
+                _closed.Add(gone);
+            }
+
+            if (name is null)
+            {
+                return false;
+            }
+
+            var wasThere = _seen.TryGetValue(name, out var last);
+            if (name.IsSite && wasThere && time.GetElapsedTime(last.At) >= OutOfSight)
             {
                 _answeredIn.Remove(name);
             }
+
+            var isNew = _closed.Remove(name) || (wasThere && !isOpen(last.Window) && !(_answeredIn.TryGetValue(name, out var answered) && isOpen(answered)));
 
             if (_seen.Count >= MostNames && !_seen.ContainsKey(name))
             {
@@ -346,6 +408,26 @@ public sealed class AnsweredNames(TimeProvider time, Func<long, bool> isOpen)
             }
 
             _seen[name] = (window, time.GetTimestamp());
+            return isNew;
+        }
+    }
+
+    /// <summary>"Close it" sends its tab away. If it is there again after something else was, that is another visit.</summary>
+    public void Closed(ProfileName site)
+    {
+        lock (_gate)
+        {
+            _answeredIn.Remove(site);
+            _closing.Add(site);
+        }
+    }
+
+    /// <summary>Where it was seen last, if that window is still there.</summary>
+    public long? WindowOf(ProfileName name)
+    {
+        lock (_gate)
+        {
+            return _seen.TryGetValue(name, out var last) && isOpen(last.Window) ? last.Window : null;
         }
     }
 

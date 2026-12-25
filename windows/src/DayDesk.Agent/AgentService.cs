@@ -329,6 +329,7 @@ internal sealed class AgentService : ServiceBase
                 Tell("print files", spool.Problem);
                 Tell("logs of the computer", logs.Problem);
                 Tell("rules", rules.Problem);
+                Tell("profiles", rules.ProfileProblem);
                 Tell("alerts", talk.Problem);
                 Tell("watching the computer", watch.Problem);
                 Tell("live view", live.Problem);

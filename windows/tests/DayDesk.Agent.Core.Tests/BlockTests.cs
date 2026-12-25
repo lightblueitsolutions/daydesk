@@ -250,13 +250,26 @@ public sealed class BlockTests
     [Fact]
     public void What_someone_closes_themselves_is_closed_once_and_nobody_is_told()
     {
-        var own = new BlockOrder(Guid.NewGuid(), new RuleTarget(Names: [new("shop.example", IsSite: true), new("Microsoft Solitaire Collection")]), null, false, false, IsOnce: true);
+        var own = new BlockOrder(Guid.NewGuid(), new RuleTarget(Names: [new("shop.example", IsSite: true)]), null, false, false, IsOnce: true);
         Assert.Equal(BlockStep.SendAway, Look(InShop, own)?.Step);
         Look(Chrome, own);
-        Assert.Equal(BlockStep.Close, Look(Solitaire, own)?.Step);
-        _open.Remove(2);
-        Look(Chrome, own);
         Assert.Empty(_news);
+    }
+
+    [Fact]
+    public void What_was_allowed_while_it_was_asked_to_close_is_not_told_as_open()
+    {
+        var held = Shop with { Target = new RuleTarget(Names: [new("Microsoft Solitaire Collection")]) };
+        Assert.Single(Look(10, Solitaire, held));
+        Look(60, Solitaire, held with { Target = new RuleTarget(Names: []), IsOpenYet = true });
+        Assert.Empty(_news);
+
+        // The answers can be on their way anew when it closes, and that is told.
+        Look(Chrome, held);
+        Assert.NotNull(Look(Solitaire, held));
+        _open.Remove(2);
+        Look(Chrome, held with { Target = new RuleTarget(Names: []), IsOpenYet = true });
+        Assert.Equal(BlockResult.Done, Assert.Single(_news).Result);
     }
 
     [Theory]

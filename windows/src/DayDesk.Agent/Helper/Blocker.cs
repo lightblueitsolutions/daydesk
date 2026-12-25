@@ -9,12 +9,16 @@ namespace DayDesk.Agent.Helper;
 /// themselves. It changes no setting of Windows or of a browser, so nothing of it stays when it ends.
 /// </summary>
 /// <param name="show">Tells the person that this app is blocked. Never called in Background mode.</param>
-internal sealed partial class Blocker(Front front, Action<BlockNews> tell, Action<string> show) : IDisposable
+internal sealed partial class Blocker(Front front, Action<BlockNews> tell, Action<string> show, AnsweredNames answered) : IDisposable
 {
     private const int LookEveryMs = 500;
+    private const uint Close = 0x10;
 
-    /// <summary>The window comes back to the front as soon as the one with "Close it" went away.</summary>
-    private const int CloseWithinMs = 10_000;
+    /// <summary>Whoever went to another tab or window meanwhile finds the site closed when they come back soon.</summary>
+    private const int CloseWithinMs = 60_000;
+
+    /// <summary>A tab that doesn't go at once is tried again.</summary>
+    private const int TryAgainForMs = 5_000;
 
     private readonly Lock _gate = new();
     private System.Threading.Timer? _timer;
@@ -40,6 +44,18 @@ internal sealed partial class Blocker(Front front, Action<BlockNews> tell, Actio
     /// <summary>"Close it": as with what is blocked, but only this time, and nobody is told.</summary>
     public void CloseOnce(ProfileName what)
     {
+        if (!what.IsSite)
+        {
+            if (answered.WindowOf(what) is { } window)
+            {
+                // To the front first, so that its own question about unsaved work is seen.
+                Front.Bring((nint)window);
+                PostMessage((nint)window, Close, 0, 0);
+            }
+
+            return;
+        }
+
         lock (_gate)
         {
             _own = new Own(
@@ -107,12 +123,17 @@ internal sealed partial class Blocker(Front front, Action<BlockNews> tell, Actio
 
             if (act.Step == BlockStep.SendAway)
             {
+                if (act.Order.IsOnce && _own is { WasTried: false } own)
+                {
+                    _own = own with { Until = Environment.TickCount64 + TryAgainForMs, WasTried = true };
+                    answered.Closed(act.What);
+                }
+
                 front.SendAway((nint)act.Window, BlockedPage.For(act.Order, act.What.Name, _rules is { IsOnline: true } rules ? rules.Site : null));
                 return;
             }
 
-            const uint close = 0x10;
-            PostMessage((nint)act.Window, close, 0, 0);
+            PostMessage((nint)act.Window, Close, 0, 0);
             if (act.Order is { IsShown: true, HasOwnWindow: false })
             {
                 show(act.What.Name);
@@ -139,7 +160,7 @@ internal sealed partial class Blocker(Front front, Action<BlockNews> tell, Actio
         return all.Length > 0;
     }
 
-    private sealed record Own(BlockOrder Order, long Until);
+    private sealed record Own(BlockOrder Order, long Until, bool WasTried = false);
 
     [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
     [return: MarshalAs(UnmanagedType.Bool)]

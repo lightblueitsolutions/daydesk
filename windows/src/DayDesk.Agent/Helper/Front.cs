@@ -133,6 +133,8 @@ internal sealed partial class Front
         return main != 0 && ProcessOf(main) == process ? main : window;
     }
 
+    internal static void Bring(nint window) => SetForegroundWindow(window);
+
     internal static bool IsOpen(long window) => IsWindow((nint)window) && IsWindowVisible((nint)window);
 
     public void SendAway(nint window, string address) => _browsers.Open(window, address);
@@ -312,6 +314,10 @@ internal sealed partial class Front
 
     [LibraryImport("user32.dll")]
     internal static partial nint GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetForegroundWindow(nint window);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

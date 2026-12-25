@@ -67,12 +67,12 @@ internal sealed class Watcher : IDisposable
         try
         {
             var (window, named, main) = _front.Look();
-            _answered.See(named, main);
+            var isNew = _answered.See(named, main);
             var input = _input.Take();
             if (_isOn)
             {
                 _steady.Look(InputCounter.Now(), window?.App);
-                _tell(new HelperReport(Seen: new Sample(input.Keys, input.Clicks, input.Mouse, window, named)));
+                _tell(new HelperReport(Seen: new Sample(input.Keys, input.Clicks, input.Mouse, window, named, isNew)));
             }
         }
         catch (Exception)

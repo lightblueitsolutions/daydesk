@@ -60,13 +60,13 @@ public sealed class ProfileTests : IDisposable
     private Task<TimeSpan> Judge() => _profiles.RunOnceAsync(_server, StandInServer.IssuedKey, CancellationToken.None);
 
     /// <summary>The site answers in the same second.</summary>
-    private void See(ProfileName? name, int seconds = 1, WindowsAccount? who = null)
+    private void See(ProfileName? name, int seconds = 1, WindowsAccount? who = null, bool isNew = false)
     {
         var window = name is null ? null : name.IsSite ? new FrontWindow("Google Chrome", "Shoes", $"https://www.{name.Name}/x") : new FrontWindow(name.Name, "Main");
         for (var i = 0; i < seconds; i++)
         {
             _time.Advance(TimeSpan.FromSeconds(1));
-            _desk.Seen(who ?? Asha, new Sample(0, 0, false, window, name));
+            _desk.Seen(who ?? Asha, new Sample(0, 0, false, window, name, isNew && i == 0));
             Assert.True(Judge().IsCompletedSuccessfully);
             _desk.Tick();
         }
@@ -99,6 +99,7 @@ public sealed class ProfileTests : IDisposable
     [InlineData("chrome", "Google Chrome", true, "localhost", null, false)]
     [InlineData("explorer", "Windows Explorer", false, null, null, false)]
     [InlineData("DayDesk", "DayDesk", false, null, null, false)]
+    [InlineData("DayDeskDeviceManager", "DayDesk Device Manager", false, null, null, false)]
     [InlineData("odd", " ", false, null, null, false)]
     public void A_profile_is_asked_about_the_app_or_for_a_browser_about_the_site(string file, string app, bool isBrowser, string? address, string? name, bool isSite) =>
         Assert.Equal(name is null ? null : new ProfileName(name, isSite), ProfileName.Of(file, app, isBrowser, address));
@@ -265,6 +266,48 @@ public sealed class ProfileTests : IDisposable
         Assert.Equal(["shop.example", "Tally", "shop.example"], AskedFor);
     }
 
+    [Fact]
+    public async Task An_answer_that_was_on_its_way_when_the_version_changed_does_not_count()
+    {
+        var rule = Hold();
+        Say(rule, Shop, ProfileAnswer.Block);
+        Front(rule);
+        CheckIn("one");
+        _desk.Seen(Asha, new Sample(0, 0, false, null, Shop));
+        _server.WhileJudging = () => CheckIn("two");
+        Assert.Equal(TimeSpan.Zero, await Judge());
+        _desk.Tick();
+        Assert.Empty(Closed);
+        _server.WhileJudging = null;
+        _server.ProfileVersion = "two";
+        await Judge();
+        _desk.Tick();
+        Assert.Equal([Shop], Closed);
+        Assert.Equal(2, _server.Judged.Count);
+    }
+
+    [Fact]
+    public async Task A_question_that_the_site_refuses_is_dropped_and_holds_up_no_other()
+    {
+        var rule = Hold();
+        Say(rule, Shop, ProfileAnswer.Block);
+        Front(rule);
+        _server.WhileJudging = () => throw new BatchRefusedException();
+        _desk.Seen(Asha, new Sample(0, 0, false, null, Album));
+        await Judge();
+        Assert.NotNull(_profiles.Problem);
+        _server.WhileJudging = null;
+        See(Album, 5);
+        See(Shop);
+        Assert.Equal(["Stamp Album", "shop.example"], AskedFor);
+        Assert.Equal([Shop], Closed);
+        Assert.Null(_profiles.Problem);
+        _server.ProfileVersion = "two";
+        CheckIn("two");
+        See(Album);
+        Assert.Equal("Stamp Album", AskedFor[^1]);
+    }
+
     // ---- what is kept
 
     [Fact]
@@ -354,10 +397,12 @@ public sealed class ProfileTests : IDisposable
         Assert.Equal(("Stamp Album", null, BlockResult.Done), (second.What, second.Site, second.Block));
         Assert.Equal(new AskOrder(second.Id, Album, WasClosed: true, IsShared: false), Now!.Ask);
 
-        // The same one again counts once a minute.
-        _time.Advance(TimeSpan.FromSeconds(30));
+        // The same one again counts once a minute, but nothing ever closes without a word.
+        See(null, 32);
+        Assert.Null(Now!.Ask);
         Said(rule, Shop);
         Assert.Equal(2, Fired.Count);
+        Assert.Equal(new AskOrder(first.Id, Shop, WasClosed: true, IsShared: false, Again: 1), Now!.Ask);
         _time.Advance(TimeSpan.FromSeconds(31));
         Said(rule, Shop, BlockResult.Failed);
         Assert.Equal(BlockResult.Failed, Fired[2].Block);
@@ -459,6 +504,33 @@ public sealed class ProfileTests : IDisposable
         Assert.Null(Now!.Ask);
     }
 
+    [Fact]
+    public async Task Ask_for_it_before_the_first_check_in_after_a_start_goes_with_its_firing()
+    {
+        var server = new StandInServer { ServerTime = Start.AddHours(-1), Settings = new AgentSettings(1, true, "Demo Exports Private Limited", 1, true, OtherAccounts: new AccountRules(true)) };
+        var store = new MemoryStore { DeviceKey = StandInServer.IssuedKey };
+        store.AccountsNamed.Add(Asha.Fingerprint);
+        var loop = new AgentLoop(server, store, _time, new PcFacts("DEMO-PC-01", "10.0", "0.2.0"), StandInServer.GoodCode, new Outbox(Path.Combine(_folder, "others"), _key), _outbox);
+        var rule = Hold();
+        Say(rule, Shop, ProfileAnswer.Block);
+        Front(rule);
+        See(Shop);
+        // Windows starts anew without internet: the kept answers hold, and the time is a guess.
+        _profiles = new ProfileDesk(_time, _outbox, Server);
+        _desk = new RuleDesk(_time, loop.Clock, _outbox, _ => India, _profiles);
+        Front(rule);
+        _desk.Tick();
+        Said(rule, Shop);
+        _desk.Answer(Asha, new WarnAnswer(Now!.Ask!.Fire, "Boxes", Ask: true));
+        _time.Advance(TimeSpan.FromSeconds(30));
+        await loop.RunOnceAsync(CancellationToken.None);
+        _desk.Tick();
+        _time.Advance(TimeSpan.FromMinutes(2));
+        await loop.RunOnceAsync(CancellationToken.None);
+        var sent = Assert.Single(server.Batches.Values, b => b.RuleFires is not null || b.RuleAnswers is not null);
+        Assert.Equal(Assert.Single(sent.RuleFires!).Id, Assert.Single(sent.RuleAnswers!).Fire);
+    }
+
     // ---- the window: when it needn't come again
 
     [Fact]
@@ -473,16 +545,30 @@ public sealed class ProfileTests : IDisposable
         Assert.False(answered.MayShow(new ProfileName("stamp album")));
         Assert.True(answered.MayShow(Tally));
         // A second window of the same app is no new visit.
-        answered.See(Album, 2);
+        Assert.False(answered.See(Album, 2));
         _time.Advance(TimeSpan.FromHours(3));
         answered.See(Album, 2);
         Assert.False(answered.MayShow(Album));
+        open.Remove(2);
+        Assert.False(answered.See(Album, 1));
         open.Remove(1);
+        open.Add(2);
+        Assert.True(answered.See(Album, 2));
+        Assert.False(answered.See(Album, 2));
         Assert.True(answered.MayShow(Album));
+        Assert.Equal(2, answered.WindowOf(Album));
+        Assert.Null(answered.WindowOf(Tally));
         open.Add(1);
         Assert.True(answered.MayShow(Album));
 
-        answered.See(Shop, 3);
+        Assert.False(answered.See(Shop, 3));
+        answered.Closed(Shop);
+        Assert.True(answered.MayShow(Shop));
+        // Its tab takes a moment to go. That is still the visit that was closed.
+        Assert.False(answered.See(Shop, 3));
+        answered.See(null, 3);
+        Assert.True(answered.See(Shop, 3));
+        Assert.False(answered.See(Shop, 3));
         answered.Answer(Shop);
         _time.Advance(TimeSpan.FromMinutes(9));
         answered.See(null, 3);
@@ -524,6 +610,13 @@ public sealed class ProfileTests : IDisposable
         See(Album);
         Assert.Equal(2, Fired.Count);
         Assert.Equal(Fired[1].Id, Now!.Ask!.Fire);
+
+        // Closed, and there again ten seconds later: that is a visit of its own.
+        See(null, 10);
+        See(Album, isNew: true);
+        Assert.Equal(3, Fired.Count);
+        See(Album, 5);
+        Assert.Equal(3, Fired.Count);
     }
 
     [Fact]
