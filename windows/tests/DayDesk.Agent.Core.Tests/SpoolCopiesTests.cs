@@ -696,6 +696,7 @@ public sealed class SpoolCopiesTests
     {
         See(One, Document(3000)[..2000], Now);
         Assert.Null(FindUnnamed(Now));
+        _copies.Clear();
         See(Two, [.. Document(3000), .. new byte[62_536]], Now);
         Assert.Null(FindUnnamed(Now));
     }
@@ -709,6 +710,29 @@ public sealed class SpoolCopiesTests
 
         // Those are surely of other files: this one was made after the first, and had something in it before the second.
         Assert.NotNull(FindUnnamed(Now, others: [Now.AddSeconds(-2), Now.AddSeconds(2)]));
+    }
+
+    [Fact]
+    public void What_the_next_job_writes_into_the_same_file_is_never_given_to_the_one_before()
+    {
+        // Nobody saw that the file was empty in between, and both files begin alike.
+        var (came, next) = (Now, Now.AddMilliseconds(500));
+        See(One, Document(3000), came);
+        _time.Advance(TimeSpan.FromMilliseconds(510));
+        See(One, Document(4000), came);
+        Assert.Null(FindUnnamed(came, others: [next]));
+    }
+
+    [Fact]
+    public void What_another_job_writes_into_a_file_that_was_empty_until_then_is_never_given_to_the_one_before()
+    {
+        var came = Now;
+        See(One, [], came);
+        _time.Advance(TimeSpan.FromSeconds(8));
+        var next = Now;
+        _time.Advance(TimeSpan.FromMilliseconds(10));
+        See(One, Document(3000), came);
+        Assert.Null(FindUnnamed(came, others: [next]));
     }
 
     [Fact]
@@ -767,7 +791,7 @@ public sealed class SpoolCopiesTests
         _copies.FindLate(new SpoolWish(Guid.NewGuid(), document, 1916, TimeSpan.Zero), new JobTime(sentAt, previous, next), until, isCertain: true);
 
     private byte[]? FindUnnamed(DateTime sentAt, DateTime[]? others = null, long until = long.MaxValue, bool isCertain = true) =>
-        _copies.FindUnnamed(new SpoolWish(Guid.NewGuid(), "page.pdf", 1400, TimeSpan.Zero), new JobTime(sentAt), [.. (others ?? []).Select(o => new JobTime(o))], until, isCertain);
+        _copies.FindUnnamed(new SpoolWish(Guid.NewGuid(), "page.pdf", 1400, TimeSpan.Zero), new JobTime(sentAt), others ?? [], until, isCertain);
 
     private byte[]? Find(string? document, long size, TimeSpan before = default) =>
         _copies.Find(new SpoolWish(Guid.NewGuid(), document, size, before));

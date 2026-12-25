@@ -149,9 +149,18 @@ function Test-Website {
     $facts.website += @($now | ConvertTo-Json -Compress)
     -not $now.mode.'Anjali Thomas' -and $now.idle -eq 5 -and -not $now.rules.'Test Block' -and -not $now.rules.'Test Warning' -and -not $now.rules.'Test word' -and $now.rules.'Somebody''s own rule'
 }
-function Get-Said { if (Test-Path $onDesktop) { [IO.File]::ReadAllLines($onDesktop) } }
+# The tests may be writing the file at that moment, and must be able to.
+function Read-Lines([string] $Path) {
+    $file = [IO.FileStream]::new($Path, 'Open', 'Read', 'ReadWrite, Delete')
+    try {
+        $text = [IO.StreamReader]::new($file)
+        while ($null -ne ($line = $text.ReadLine())) { $line }
+    }
+    finally { $file.Dispose() }
+}
+function Get-Said { if (Test-Path $onDesktop) { Read-Lines $onDesktop } }
 # What the tests noted of the taskbar and of the browser.
-function Save-Notes { foreach ($name in 'signs', 'browser') { if (Test-Path "$folder\$name.txt") { $facts["$name seen"] = [IO.File]::ReadAllLines("$folder\$name.txt") } } }
+function Save-Notes { foreach ($name in 'signs', 'browser') { if (Test-Path "$folder\$name.txt") { $facts["$name seen"] = @(Read-Lines "$folder\$name.txt") } } }
 function Test-Finished { Test-Path "$folder\clean.txt" }
 function Close-Kit {
     $window = Get-Window 'PC tests for DayDesk'

@@ -170,7 +170,7 @@ internal sealed partial class SpoolKeeper : IDisposable
                     // Windows may never say the right size of a job that has no name in its file.
                     if (file is null)
                     {
-                        JobTime[] others = [.. _jobs.Where(j => j != own).Select(j => j.Info.SentAt).OfType<DateTime>().Select(at => new JobTime(at))];
+                        DateTime[] others = [.. _jobs.Where(j => j != own).Select(j => j.Info.SentAt).OfType<DateTime>()];
                         byte[]? Unnamed(bool isCertain) => WithCopies(turn, () => _copies.FindUnnamed(wish, when, others, toldOf, isCertain));
                         file = Unnamed(isCertain: false) is not null && IsEachJobKnown(wish.Document) ? Unnamed(isCertain: true) : null;
                     }
