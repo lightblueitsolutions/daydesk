@@ -66,3 +66,11 @@
   .m-pages{width:min(250px,calc(100vw - 128px))}
   .m-modules a,.m-foot button{height:44px}
 }
+
+/* The wider menu leaves the top bar less room. The trail, the search and the name give way; what is pressed or read at a glance doesn't. */
+@media(min-width:901px){
+  .topbar>:is(.btn,.tmr,.tclock,.locsel){flex:none}
+  .topbar .crumb .env{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .topbar .hsearch{flex-shrink:4;min-width:90px}
+  .topbar .hsearch input{min-width:0}
+}

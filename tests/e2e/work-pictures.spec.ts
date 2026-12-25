@@ -215,10 +215,11 @@ for (const theme of ["light", "dark"] as const) {
         rerender();
       });
       await openScene(page, "mine-timer", theme, desktop);
-      // The person in the prototype has no Settings beside it, and another name.
+      // The person in the prototype has no Settings and no choice of location beside it, and another name.
       for (const one of [page, prototype])
         await one.locator(".viewas").evaluate((button) => (button.style.width = "160px"));
-      await page.locator(".topbar [aria-label=Settings]").evaluate((button) => button.remove());
+      for (const part of ["[aria-label=Settings]", ".locsel"])
+        await page.locator(`.topbar ${part}`).evaluate((one) => one.remove());
       await expectEasyToUse(page, "My Work with a timer");
       await expectSamePicture(page, prototype, { "running task": ".runbar", "in the top bar": ".tmr" });
       await expectSameWords(page, prototype, "main.content :is(.runbar, td .row)");

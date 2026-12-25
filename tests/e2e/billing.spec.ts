@@ -72,6 +72,7 @@ test("a client is added, changed, archived, brought back and deleted", async ({ 
   await expect(line(page, "Typed twice")).toHaveCount(0);
 
   // A Manager sees the budgets, and not who the clients are.
+  await theirs.keyboard.press("Escape");
   await menuGroup(theirs, "Clients").click();
   await expect(theirs).toHaveURL("/work-budgets");
   await expect(menuLink(theirs, "Budgets")).toBeVisible();

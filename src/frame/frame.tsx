@@ -32,6 +32,7 @@ export function Frame({ children, ...props }: FrameProps & { children: ReactNode
           module={props.module}
           settings={props.settings}
           current={props.place.link}
+          slidIn={menuOpen}
           tools={
             <>
               {locations && <LocationChoice locations={locations} className="" />}
@@ -66,7 +67,8 @@ function usePhoneMenu() {
     const wide = matchMedia("(min-width: 901px)");
     const shut = () => setOpen(false);
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && shut();
-    const onTap = (event: MouseEvent) => !(event.target as Element).closest(".side") && shut();
+    // Asked of the way the tap took: what was tapped may be gone from the menu by now.
+    const onTap = (event: MouseEvent) => !event.composedPath().includes(side.current!) && shut();
     document.body.classList.add("navopen");
     side.current?.querySelector<HTMLElement>("a")?.focus();
     document.addEventListener("keydown", onKey);

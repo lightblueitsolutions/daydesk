@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
 import { flip, newCustomer, signIn, sql, startOf } from "./people";
+import { menuGroup, menuLink, wholeMenu } from "./menu";
 
 const toast = (page: Page) => page.locator(".toast.on");
 const banners = (page: Page) => page.getByRole("region", { name: "Message from DayDesk" }).filter({ visible: true });
@@ -36,7 +37,8 @@ test("the Super Admin sees what is paid for and asks for more seats", async ({ p
   const customer = await customerWithSeats();
   await customer.openAs(page, customer.owner, "/me-profile");
   await page.locator(".topbar").getByRole("link", { name: "Settings" }).click();
-  await page.getByRole("link", { name: "Subscription", exact: true }).click();
+  await menuGroup(page, "Company").click();
+  await menuLink(page, "Subscription").click();
   await expect(page).toHaveURL("/set-subscription");
   await expect(page).toHaveTitle(/^Subscription/);
   const figure = (name: string) => page.locator(".kpi").filter({ hasText: name });
@@ -140,12 +142,16 @@ test("All Devices says how many seats are used, and only the Super Admin can ask
     await page.goto(address);
     await expect(page).toHaveURL("/set-home");
   }
+  const menu = await wholeMenu(page);
+  expect(menu).toContain("/set-users");
+  for (const closed of ["/set-subscription", "/set-support"]) expect(menu).not.toContain(closed);
 });
 
 test("support access is switched on for 24 hours and ended early", async ({ page }) => {
   const customer = await customerWithSeats();
   await customer.openAs(page, customer.owner, "/set-subscription");
-  await page.getByRole("link", { name: "Support Access" }).click();
+  await menuGroup(page, "People").click();
+  await menuLink(page, "Support Access").click();
   await expect(page).toHaveURL("/set-support");
   const access = main(page).getByRole("switch", { name: "Support access" });
   await expect(access).not.toBeChecked();

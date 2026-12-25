@@ -11,6 +11,8 @@ import type { FrameProps, MenuGroup, MenuLink } from "./types";
 type Props = Pick<FrameProps, "home" | "menu" | "modules" | "module" | "settings"> & {
   /** The menu link of the page that is open. */
   current?: string;
+  /** On a phone: the menu is over the page now. */
+  slidIn: boolean;
   /** What stands above the pages on a phone. */
   tools: ReactNode;
   leaving: boolean;
@@ -18,12 +20,12 @@ type Props = Pick<FrameProps, "home" | "menu" | "modules" | "module" | "settings
 };
 
 /** A bar with the groups, and beside it the pages of the open group (03-screens.md section 3.1). */
-export function Menu({ menu, home, modules, module, settings, current, tools, leaving, leave }: Props) {
+export function Menu({ menu, home, modules, module, settings, current, slidIn, tools, leaving, leave }: Props) {
   const { groups, me, meFirst } = menu;
   const path = usePathname();
-  const [chosen, setChosen] = useState<{ on: string; key: string }>();
-  // The page that opens says which group is open.
-  if (chosen && chosen.on !== path) setChosen(undefined);
+  const [chosen, setChosen] = useState<{ on: string; slidIn: boolean; key: string }>();
+  // The page that opens says which group is open, and so does the page a phone's menu is opened on.
+  if (chosen && (chosen.on !== path || chosen.slidIn !== slidIn)) setChosen(undefined);
   const everyGroup = [...groups, me];
   const holdsPage = (group: MenuGroup) => group.links.some(({ href }) => href === current);
   // The page with all settings lists the groups themselves.
@@ -35,7 +37,7 @@ export function Menu({ menu, home, modules, module, settings, current, tools, le
   /** With a mouse a group opens with its first page. On a phone the menu stays, so that the right page can be chosen. */
   const show = (group: MenuGroup) => (event: MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey) return;
-    setChosen({ on: path, key: group.key });
+    setChosen({ on: path, slidIn, key: group.key });
     if (!matchMedia("(max-width: 900px)").matches) return;
     event.preventDefault();
     event.stopPropagation();
@@ -74,6 +76,7 @@ export function Menu({ menu, home, modules, module, settings, current, tools, le
             about={all.label}
             open={!open}
             here={current === all.href}
+            onClick={() => setChosen(undefined)}
           />
         )}
         {meFirst && (
@@ -106,7 +109,7 @@ export function Menu({ menu, home, modules, module, settings, current, tools, le
             ))}
           </nav>
         )}
-        <b className="m-head">
+        <b className="m-head" aria-live="polite">
           {!open ? menu.title : all && open !== me ? `${menu.title} · ${open.label}` : open.label}
         </b>
         <nav className="m-list" aria-label={open?.label ?? menu.title}>

@@ -126,7 +126,7 @@ Object.assign(ACT, {
   'live-yes': () => { document.getElementById('live-ask').hidden = true; LIVE.t = 0; toast('Live view continues for another 5 minutes'); },
   'live-skip': () => { LIVE.t = 265; },
   'live-fail': () => { LIVE.fallback = true; const t = LIVE.t; LIVE.draw(); LIVE.t = t; toast('Video could not connect: fresh screenshot every 2 to 3 seconds'); },
-  'live-mute': () => { if (!S.cfg.sound) { toast('Sound not available on this PC. The company switch is off (Rule Settings › Company Defaults).'); return; } LIVE.muted = !LIVE.muted; const t = LIVE.t; LIVE.draw(); LIVE.t = t; },
+  'live-mute': () => { if (!S.cfg.sound) { toast('Sound not available on this PC. The company switch is off (Settings › Company Defaults).'); return; } LIVE.muted = !LIVE.muted; const t = LIVE.t; LIVE.draw(); LIVE.t = t; },
   'live-screen': a => { LIVE.screen = a.dataset.v === 'all' ? 'all' : +a.dataset.v; const t = LIVE.t; LIVE.draw(); LIVE.t = t; },
   'live-shot': () => { audit('Live view', `On-demand screenshot of ${LIVE.ids[0]}`); toast('Screenshot saved to the timeline and logged'); },
   'live-rec': () => { LIVE.rec = !LIVE.rec; if (!LIVE.rec) { D.recordings.unshift({ id: 'REC-' + (304 + D.recordings.length), at: stamp(), pc: LIVE.ids[0], who: pcById(LIVE.ids[0]).person, len: '0m 40s', why: 'Record button in live view', by: me() ? me().id : '' }); audit('Recording', `Recorded ${LIVE.ids[0]} from live view`); commit(); toast('Recording saved under Recordings'); } else toast('Recording started'); const t = LIVE.t; LIVE.draw(); LIVE.t = t; },

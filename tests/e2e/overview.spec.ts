@@ -235,7 +235,7 @@ test("My Day is in the menu of someone in Interactive mode, and gone when that i
   await page.goto("/me-day");
   await expect(page).toHaveURL("/work-my");
   await expect(menuGroup(page, "Me")).toHaveAttribute("href", "/me-profile");
-  for (const address of ["/mon-home", "/mon-now"]) {
+  for (const address of ["/mon-home", "/mon-now", "/mon-places"]) {
     await page.goto(address);
     await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   }

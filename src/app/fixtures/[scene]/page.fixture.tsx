@@ -636,7 +636,7 @@ const alertRules = (rules: AlertRulesPage, maySetNotifications = true): Scene =>
   place: { trail: ["Settings", "Monitoring"], title: "Alert Rules", link: "/mon-alertrules" },
   page: <AlertRules {...rules} maySetNotifications={maySetNotifications} />,
 });
-const rulesTrail = ["Settings", "Rule Settings", "Monitoring"];
+const rulesTrail = ["Settings", "Monitoring"];
 const ruleList = (page: RulesPage | ReactNode): Scene => ({
   module: "mon",
   menu: "settings",
@@ -982,7 +982,7 @@ const reportsOf = (list: ReportsPage | undefined, state?: ReactNode) => {
 const templates = (list?: TemplatesPage, state?: ReactNode) =>
   workPage(
     "Templates",
-    "/work-templates",
+    "/work-projects",
     <>
       <TemplatesHead types={workChoices.types} />
       {state}

@@ -36,6 +36,31 @@ const rightsOf = async (customer: Customer, name: string) =>
   ).map((row) => row.permission);
 
 test.describe("Settings", () => {
+  test("on a phone the list of groups shows a group's pages, and is there again when the menu opens anew", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openAs(page, "admin", "/set-home");
+    const title = page.locator(".m-head");
+    const open = () => page.getByRole("button", { name: "Open menu" }).click();
+    await open();
+    await expect(title).toHaveText("Settings");
+    await menuLink(page, "Company").click();
+    await expect(title).toHaveText("Settings · Company");
+    await expect(menuLink(page, "Location Master")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(title).toBeHidden();
+    await open();
+    await expect(title).toHaveText("Settings");
+    await menuGroup(page, "Data").click();
+    await expect(title).toHaveText("Settings · Data");
+    await page.getByRole("link", { name: "All settings", exact: true }).click();
+    await expect(title).toBeHidden();
+    await open();
+    await expect(title).toHaveText("Settings");
+    await expect(page).toHaveURL("/set-home");
+  });
+
   test("shows each role only what it can open, and finds a setting", async ({ page }) => {
     const { customer } = await openAs(page, "admin", "/me-profile");
     await menuGroup(page, "Settings").click();
@@ -140,7 +165,8 @@ test.describe("Organisation Profile", () => {
     await save(page);
     await expect(toast(page)).toHaveText("Saved");
     await expect(page.locator("main").getByText("29ABCDE1234F1Z5")).toBeVisible();
-    await expect(page.getByRole("complementary").getByText("Test Traders Private Limited")).toBeVisible();
+    await expect(page.locator("main").getByText("Test Traders Private Limited")).toBeVisible();
+    await expect(page.locator(".topbar").getByText("TRADERS", { exact: true })).toBeVisible();
 
     await openAs(page, "super_admin", "/set-org", customer);
     await setting(page, "Hand over Super Admin").getByRole("link", { name: "Open" }).click();
