@@ -657,3 +657,313 @@ button.stage {
 .page-head .title {
   overflow-wrap: anywhere;
 }
+
+/* AI Assistant. The band at the top has the look of the dark frame, in light view too. */
+.ai-start {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border: 1px solid var(--shell-line);
+  border-top: 3px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--shell);
+  color: var(--shell-ink);
+}
+.ai-start > div {
+  padding: var(--space-5);
+}
+.ai-start > div + div {
+  border-left: 1px solid var(--shell-line);
+  background: var(--shell-raised);
+}
+.ai-start p {
+  max-width: 60ch;
+  margin-top: var(--space-2);
+  color: var(--shell-ink-2);
+}
+.ai-start .setrow {
+  margin-top: var(--space-4);
+  border-top: 1px solid var(--shell-line);
+  border-bottom: 0;
+}
+.ai-start .setrow .tx span {
+  color: var(--shell-muted);
+}
+.ai-start .card-title {
+  margin-bottom: var(--space-2);
+  color: var(--shell-muted);
+}
+.ai-ask {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  border-top: 1px solid var(--shell-line);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.ai-ask > span:first-child {
+  flex: 1;
+}
+.ai-copy {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  flex: none;
+  color: var(--shell-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ai-ask:hover .ai-copy {
+  color: var(--shell-ink);
+}
+
+/* A link or a command, with its button. */
+.ai-link {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-1) var(--space-1) var(--space-1) 10px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-xs);
+  background: var(--surface-sunken);
+}
+.ai-link code {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ai-start .ai-link {
+  border-color: var(--shell-line);
+  background: var(--shell-deep);
+}
+.ai-start .ai-link .btn {
+  border-color: var(--shell-line);
+  background: var(--shell-raised);
+  color: var(--shell-ink);
+}
+.label + .ai-link {
+  margin-top: var(--space-1);
+}
+
+/* The apps are tiles joined into one wall. The lines are the gaps, so they are right with any number in a row. */
+.ai-apps {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1px;
+  border-bottom: 1px solid var(--line-strong);
+  background: var(--line);
+}
+.ai-apps button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+  padding: var(--space-3) 14px 14px;
+  border: 0;
+  border-top: 3px solid transparent;
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+}
+.ai-apps button:hover {
+  background: var(--surface-sunken);
+}
+.ai-apps button.on {
+  border-top-color: var(--accent);
+  background: var(--accent-wash);
+}
+.ai-apps button:focus-visible {
+  outline-offset: -2px;
+}
+.ai-apps .av {
+  margin-bottom: 6px;
+}
+.ai-apps .badge {
+  margin-top: 6px;
+}
+.ai-apps b {
+  line-height: 17px;
+}
+.ai-apps .mini {
+  flex: 1;
+}
+.ai-guide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  padding: var(--space-4) 14px;
+}
+.ai-guide ol,
+.ai-ideas,
+.ai-can ul,
+.ai-lasts ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ai-guide ol {
+  margin-top: var(--space-2);
+}
+.ai-guide li {
+  display: flex;
+  padding-block: 6px;
+}
+.ai-guide .rnum {
+  flex: none;
+}
+.ai-foot {
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.ai-ideas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap);
+  margin-top: var(--space-3);
+}
+.ai-ideas li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-xs);
+}
+.ai-ideas h3 {
+  font-size: 13.5px;
+  line-height: 19px;
+  font-weight: 700;
+}
+.ai-ideas .i {
+  color: var(--accent);
+}
+.ai-ideas p {
+  flex: 1;
+  color: var(--ink-muted);
+}
+.ai-ideas mark,
+.ai-ask mark {
+  border-bottom: 1px dashed currentColor;
+  background: none;
+  color: inherit;
+  font-weight: 600;
+}
+.ai-tools {
+  gap: 4px;
+}
+.ai-more {
+  justify-content: center;
+  margin-top: var(--space-3);
+}
+
+.ai-days {
+  gap: 3px;
+}
+.ai-axis {
+  margin: 6px 0 10px;
+}
+
+.ai-can {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+.ai-can section {
+  padding: 14px;
+}
+.ai-can section + section {
+  border-left: 1px solid var(--line);
+}
+.ai-can h3,
+.ai-lasts h3 {
+  margin-bottom: var(--space-2);
+  font-size: 13.5px;
+  line-height: 19px;
+  font-weight: 700;
+}
+.ai-can h3 .i {
+  margin-right: 6px;
+  color: var(--ink-muted);
+}
+.ai-can li {
+  padding-block: 5px;
+  font-size: 13px;
+  line-height: 17px;
+}
+.ai-can li b {
+  display: block;
+  font-weight: 600;
+}
+.ai-can li span {
+  color: var(--ink-muted);
+}
+.ai-looks {
+  column-count: 2;
+  column-gap: var(--space-5);
+}
+.ai-looks li {
+  break-inside: avoid;
+}
+.ai-lasts li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding-block: 4px;
+}
+
+@media (max-width: 1100px) {
+  .ai-apps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .ai-ideas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ai-can {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .ai-can section:first-child {
+    grid-column: 1 / -1;
+    border-bottom: 1px solid var(--line);
+  }
+  .ai-can section:nth-child(2) {
+    border-left: 0;
+  }
+}
+@media (max-width: 900px) {
+  .ai-ask {
+    min-height: 44px;
+  }
+  .ai-start,
+  .ai-guide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ai-start > div + div {
+    border-top: 1px solid var(--shell-line);
+    border-left: 0;
+  }
+}
+@media (max-width: 640px) {
+  .ai-start > div {
+    padding: var(--space-4) 14px;
+  }
+  .ai-apps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ai-ideas,
+  .ai-can {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ai-can section + section {
+    border-left: 0;
+  }
+  .ai-can section:last-child:not(:nth-child(2)) {
+    border-top: 1px solid var(--line);
+  }
+  .ai-looks {
+    column-count: 1;
+  }
+}

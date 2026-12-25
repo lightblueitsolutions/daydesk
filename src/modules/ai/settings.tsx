@@ -2,23 +2,30 @@
 
 import { useOptimistic, useState } from "react";
 import { momentOf } from "@/lib/dates";
-import { count } from "@/lib/formats";
-import { Button } from "@/ui/button";
+import { count, grouped } from "@/lib/formats";
+import { Button, ButtonLink } from "@/ui/button";
 import { FormPopup, SettingRow, Switch } from "@/ui/form";
+import { Icon } from "@/ui/icon";
 import { Facts, PageHead, Panel } from "@/ui/page";
 import { useSaving } from "@/ui/saving";
 import { Table } from "@/ui/table";
 import { allowRole, disconnectEveryone, disconnectOne } from "./actions";
 import { aiSaid, type OthersConnection } from "./activity";
+import { assistantPage } from "./address";
 import { CopyLink } from "./copy";
-import type { RoleAi } from "./data";
+import type { Figures, RoleAi } from "./data";
 import { endsAtOnce } from "./my-assistant";
+import { UseCharts, UseFigures } from "./usage";
 
 type Props = {
   roles: RoleAi[];
   people: number;
   /** For the Super Admin only. */
   connections: OthersConnection[] | null;
+  /** Everyone's use, for the Super Admin only. */
+  figures: Figures | null;
+  /** Their own role has it, so the page with the steps is theirs too. */
+  hasOwn: boolean;
   link: string;
   timeZone: string;
   /** They may change roles. */
@@ -32,7 +39,8 @@ export const ConnectorHead = () => (
   />
 );
 
-export function ConnectorSettings({ roles: saved, people, connections, link, timeZone, mayChange }: Props) {
+export function ConnectorSettings(props: Props) {
+  const { roles: saved, people, connections, figures, hasOwn, link, timeZone, mayChange } = props;
   const [roles, show] = useOptimistic(saved, (all, change: { id: string; allowed: boolean }) =>
     all.map((role) => (role.id === change.id ? { ...role, ...change } : role)),
   );
@@ -78,6 +86,29 @@ export function ConnectorSettings({ roles: saved, people, connections, link, tim
           />
         </Panel>
       </div>
+      {hasOwn && (
+        <div className="ban info">
+          <Icon name="link" />
+          <span className="sp">
+            How to connect Claude, ChatGPT, Cursor and other apps, and what to ask them, stands on the page AI
+            Assistant. Everyone whose role has it finds that page in their own menu.
+          </span>
+          <ButtonLink small href={assistantPage}>
+            Open AI Assistant
+          </ButtonLink>
+        </div>
+      )}
+      {figures && (
+        <>
+          <UseFigures
+            figures={figures}
+            timeZone={timeZone}
+            connected={grouped(connections?.length ?? 0)}
+            note={`Used by ${count(figures.people, "person", "people")} in 30 days`}
+          />
+          <UseCharts figures={figures} everyone />
+        </>
+      )}
       {connections && (
         <Panel
           title="Connected assistants"

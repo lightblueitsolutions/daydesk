@@ -1042,6 +1042,8 @@ Which roles may connect their own AI assistant, and the address to use.
 
 - **Address:** `set-mcp`. **Who:** Super Admin, Admin. **Stories:** J8.
 - **Details shown:** Server, Sign-in, Connected now.
+- **For the Super Admin:** everyone's use in the last 30 days, everyone's connected assistants, all AI activity.
+- **The person's own page, AI Assistant (`me-ai`, menu group Me):** for whoever's role has it. From top to bottom: the switch, the link and four questions to begin with; the use of the last 30 days; the connected assistants; 12 AI apps with the steps for each; questions to copy; a chart of the use; what an assistant can look up, change and never do; when a connection ends; the AI activity. It suggests only questions that this person's role, modules and logins can answer.
 - **Empty:** "Nothing here yet." **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S68 · Support Access

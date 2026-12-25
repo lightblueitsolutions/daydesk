@@ -656,6 +656,7 @@ describe("what an assistant gets", () => {
         "ai_switch(true)",
         "ai_disconnect(null, true)",
         "ai_activity_page(true)",
+        "ai_figures()",
         "ai_settings()",
       ])
         expect(await asAssistant(sql), sql).toBe(sql === "ai_settings()" ? undefined : "forbidden");
@@ -773,6 +774,66 @@ describe("AI Activity and the settings page", () => {
       expect(await refused(query, owner, "public.ai_activity_page(true, 1, null, null, null, null, 5000)")).toBe(
         "invalid: per_page",
       );
+    }));
+
+  it("the figures count the last 30 days in the reader's own days: one's own, or everyone's for the Super Admin", () =>
+    start(async (query, a, b) => {
+      const { owner, manager, admin, employee, auditor } = a.people;
+      await query("delete from public.ai_activity");
+      type Figures = {
+        viewed: number;
+        changed: number;
+        stopped: number;
+        people: number;
+        may_change: boolean;
+        last_used_at: string | null;
+        days: { day: string; viewed: number; changed: number; stopped: number }[];
+        tools: { tool: string; times: number }[];
+      };
+      const figures = (person: Person, everyone = false) =>
+        asked<Figures>(query, person, "public.ai_figures($1)", [everyone]);
+      const none = await figures(owner);
+      expect(none).toMatchObject({ viewed: 0, changed: 0, stopped: 0, people: 0, last_used_at: null, tools: [] });
+      expect(none.days).toHaveLength(30);
+
+      const [first, last] = [none.days[0]!.day, none.days.at(-1)!.day];
+      const add = (company: Customer, person: Person, at: string, tool: string, kind = "viewed", result = "done") =>
+        query(
+          `insert into public.ai_activity (entity_id, person_id, app_name, tool, kind, result, created_at)
+           values ($1, $2, 'Claude', $3, $4, $5, $6::timestamptz)`,
+          [company.id, person.id, tool, kind, result, at],
+        );
+      // The first day begins at midnight there. A second earlier is too old.
+      await add(a, owner, `${first} 00:00:00+05:30`, "my_work");
+      await query(
+        `insert into public.ai_activity (entity_id, person_id, app_name, tool, kind, result, created_at)
+         values ($1, $2, 'Claude', 'my_work', 'viewed', 'done', $3::timestamptz - interval '1 second')`,
+        [a.id, owner.id, `${first} 00:00:00+05:30`],
+      );
+      await add(a, owner, `${last} 00:00:00+05:30`, "connected", "connection");
+      await add(a, owner, `${last} 00:00:01+05:30`, "my_work");
+      await add(a, owner, `${last} 00:00:02+05:30`, "add_task", "changed");
+      await add(a, owner, `${last} 00:00:03+05:30`, "add_task", "changed", "refused");
+      await add(a, manager, `${last} 00:00:04+05:30`, "working_now", "viewed", "failed");
+      await add(b, b.people.owner, `${last} 00:00:05+05:30`, "working_now");
+
+      const own = await figures(owner);
+      expect(own).toMatchObject({ viewed: 2, changed: 1, stopped: 1, people: 1, may_change: true });
+      expect(own.days[0]).toEqual({ day: first, viewed: 1, changed: 0, stopped: 0 });
+      expect(own.days.at(-1)).toEqual({ day: last, viewed: 1, changed: 1, stopped: 1 });
+      expect(own.tools).toEqual([
+        { tool: "add_task", times: 2 },
+        { tool: "my_work", times: 2 },
+      ]);
+      expect(await figures(owner, true)).toMatchObject({ viewed: 2, changed: 1, stopped: 2, people: 2 });
+      expect(await figures(manager)).toMatchObject({
+        viewed: 0,
+        stopped: 1,
+        tools: [{ tool: "working_now", times: 1 }],
+      });
+      for (const person of [admin, manager, employee])
+        expect(await refused(query, person, "public.ai_figures(true)")).toBe("forbidden");
+      expect((await figures(auditor)).may_change).toBe(false);
     }));
 
   it("a file of everyone's activity is for the Super Admin, and the audit trail has it", () =>

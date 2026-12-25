@@ -8,6 +8,24 @@ import type { Connection, Entry, Filter, OthersConnection } from "./activity";
 export const getMyAi = async () =>
   run<{ is_on: boolean; connections: Connection[] } | null>(await asPerson(), "ai_mine");
 
+/** The last 30 days, today included. */
+export type Figures = {
+  viewed: number;
+  changed: number;
+  /** Refused, or it didn't work. */
+  stopped: number;
+  /** How many people used an assistant in these days. */
+  people: number;
+  last_used_at: string | null;
+  days: { day: string; viewed: number; changed: number; stopped: number }[];
+  /** The most used one first. */
+  tools: { tool: string; times: number }[];
+  may_change: boolean;
+  sees_sheets: boolean;
+};
+/** One's own use, or everyone's for the Super Admin. */
+export const getAiFigures = async (everyone: boolean) => run<Figures>(await asPerson(), "ai_figures", { everyone });
+
 export type RoleAi = { id: string; name: string; base: Base; allowed: boolean };
 type AiSettings = {
   roles: RoleAi[];

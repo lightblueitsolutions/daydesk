@@ -1,5 +1,7 @@
 import type { Connection, Entry, OthersConnection } from "@/modules/ai/activity";
-import type { ActivityPage, RoleAi } from "@/modules/ai/data";
+import type { Allowed } from "@/modules/ai/abilities";
+import type { ActivityPage, Figures, RoleAi } from "@/modules/ai/data";
+import { reportNames } from "@/modules/reports/reports";
 
 /** Made-up assistants, at the prototype's moment. */
 export const demoLink = "https://www.daydesk.in/connect-ai";
@@ -67,3 +69,50 @@ export const oddAsks = {
   role: "Night Shift Supervisor",
   company: "Demo Exports Private Limited",
 };
+
+/** Made-up use of 30 days up to 22 December, less on Sundays. */
+const dayBefore = (days: number) => new Date(Date.UTC(2026, 11, 22 - days)).toISOString().slice(0, 10);
+const days = Array.from({ length: 30 }, (_, place) => {
+  const busy = new Date(dayBefore(29 - place)).getUTCDay() ? 1 : 0;
+  return {
+    day: dayBefore(29 - place),
+    viewed: busy * (3 + ((place * 7) % 11)),
+    changed: busy * (place % 4),
+    stopped: place % 9 === 5 ? 1 : 0,
+  };
+});
+const sum = (kind: "viewed" | "changed" | "stopped") => days.reduce((all, one) => all + one[kind], 0);
+export const demoFigures: Figures = {
+  viewed: sum("viewed"),
+  changed: sum("changed"),
+  stopped: sum("stopped"),
+  people: 1,
+  last_used_at: at("11:31"),
+  days,
+  tools: [
+    { tool: "list_tasks", times: 61 },
+    { tool: "people_on_day", times: 48 },
+    { tool: "run_report", times: 39 },
+    { tool: "change_task", times: 24 },
+    { tool: "working_now", times: 21 },
+    { tool: "add_task", times: 15 },
+    { tool: "list_alerts", times: 9 },
+  ],
+  may_change: true,
+  sees_sheets: true,
+};
+export const noFigures: Figures = {
+  ...demoFigures,
+  ...{ viewed: 0, changed: 0, stopped: 0, people: 0, last_used_at: null, tools: [] },
+  days: days.map(({ day }) => ({ day, viewed: 0, changed: 0, stopped: 0 })),
+};
+export const demoAllowed: Allowed = {
+  has: { monitoring: true, work: true },
+  rights: ["monitoring.view", "alerts.view", "reports.view"],
+  works: true,
+  sheets: true,
+  changes: true,
+  reports: [...reportNames],
+};
+/** An Employee with a Work login only. */
+export const littleAllowed: Allowed = { ...demoAllowed, rights: [], sheets: false, reports: [] };

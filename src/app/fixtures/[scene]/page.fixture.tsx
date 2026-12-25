@@ -10,14 +10,18 @@ import { DemoFrame } from "../demo-frame";
 import { FailedState } from "../failed-state";
 import {
   demoAiActivity,
-  demoAiRoles,
-  demoAssistants,
   demoAiLinks,
+  demoAiRoles,
+  demoAllowed,
+  demoAssistants,
+  demoFigures,
   demoLink,
+  littleAllowed,
   noAiActivity,
+  noFigures,
   oddAiActivity,
-  oddAsks,
   oddAiLinks,
+  oddAsks,
 } from "../ai";
 import { ActivityList } from "@/modules/ai/activity-list";
 import { AllowCard } from "@/modules/ai/allow";
@@ -388,6 +392,8 @@ const connectorOf = (connections: typeof demoAiLinks | null, activity = demoAiAc
         {...{ connections, ...indianTime }}
         roles={demoAiRoles}
         people={connections?.length ?? 3}
+        figures={connections && (connections.length ? demoFigures : noFigures)}
+        hasOwn
         link={demoLink}
         mayChange
       />
@@ -411,6 +417,8 @@ const myAssistant = (changes: Partial<ComponentProps<typeof MyAssistant>> = {}):
       connections={demoAssistants}
       link={demoLink}
       activity={{ ...demoAiActivity, rows: demoAiActivity.rows.filter(({ app }) => app === "Claude") }}
+      figures={demoFigures}
+      allowed={demoAllowed}
       {...indianTime}
       {...changes}
     />
@@ -1111,8 +1119,8 @@ const scenes: Record<string, Scene> = {
   "ai-connector-loading": connector(<LoadingState />),
   "ai-connector-error": connector(<FailedState />),
   "ai-mine": myAssistant(),
-  "ai-mine-off": myAssistant({ isOn: false, connections: [], activity: noAiActivity }),
-  "ai-mine-new": myAssistant({ connections: [], activity: noAiActivity }),
+  "ai-mine-off": myAssistant({ isOn: false, connections: [], activity: noAiActivity, figures: noFigures }),
+  "ai-mine-new": myAssistant({ connections: [], activity: noAiActivity, figures: noFigures, allowed: littleAllowed }),
   "ai-mine-odd": myAssistant({ connections: oddAiLinks, activity: oddAiActivity }),
   "ai-allow": allowing(),
   "ai-allow-odd": allowing(oddAsks),
