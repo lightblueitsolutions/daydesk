@@ -217,20 +217,28 @@ internal sealed class LiveStandIn(int port)
           const ready = await until(takesH264, 150000), readyAfter = Date.now() - began;
           const c = new RTCPeerConnection({ iceServers: [] });
           c.addTransceiver('video', { direction: 'recvonly' });
+          const story = [], tell = (what) => story.push(((Date.now() - began) / 1000).toFixed(1) + ' ' + what);
+          const addresses = (sdp) => sdp.split('\r\n').filter((l) => l.startsWith('a=candidate:') || l.startsWith('a=setup:'));
+          c.oniceconnectionstatechange = () => tell('ice ' + c.iceConnectionState);
+          c.onconnectionstatechange = () => tell('connection ' + c.connectionState);
+          const ways = async () => { (await c.getStats()).forEach((s) => { if (s.type === 'candidate-pair' || s.type === 'transport') tell(JSON.stringify(s)); }); };
           c.ontrack = ({ track }) => { v.srcObject = new MediaStream([track]); };
           const decoded = async () => { let n = 0; (await c.getStats()).forEach((s) => { if (s.type === 'inbound-rtp') n = s.framesDecoded ?? 0; }); return n; };
           const ask = async (how) => {
             const offer = await c.createOffer(how);
             const found = new Promise((done) => { setTimeout(done, 2500); c.addEventListener('icecandidate', (e) => e.candidate === null && done()); });
             await c.setLocalDescription(offer); await found;
+            tell('offer ' + addresses(c.localDescription.sdp));
             const asked = Date.now(), reply = await post('offer', c.localDescription.sdp);
             if (reply.refused) return reply;
+            tell('answer ' + addresses(reply.answer));
             await c.setRemoteDescription({ type: 'answer', sdp: reply.answer });
             return { answeredAfter: Date.now() - asked };
           };
           const first = await ask();
           if (first.refused) return say({ refused: first.refused, ready, readyAfter });
           const shows = await until(() => v.videoWidth > 0 && v.currentTime > 0, 15000);
+          if (!shows) await ways();
           const showsAfter = Date.now() - began - readyAfter, one = await decoded();
           await wait(3000);
           const two = await decoded(), again = await ask({ iceRestart: true });
@@ -238,7 +246,7 @@ internal sealed class LiveStandIn(int port)
           const three = await decoded();
           await wait(3000);
           const four = await decoded();
-          await say({ readyAfter, shows, width: v.videoWidth, height: v.videoHeight, answeredAfter: first.answeredAfter, showsAfter, decoded: [one, two, three, four], renewedAfter: again.answeredAfter, state: c.connectionState });
+          await say({ readyAfter, shows, width: v.videoWidth, height: v.videoHeight, answeredAfter: first.answeredAfter, showsAfter, decoded: [one, two, three, four], renewedAfter: again.answeredAfter, state: c.connectionState, story: shows ? undefined : story });
           await until(async () => { const n = await decoded(); await wait(1500); return n === await decoded(); }, 120000);
           await say({ stopped: true });
         })().catch((problem) => say({ problem: String(problem) }));
