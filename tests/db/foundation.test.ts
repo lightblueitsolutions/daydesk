@@ -64,3 +64,21 @@ describe("the app schema", () => {
     expect(rows[0]).toEqual({ visitor: false, signed_in: true });
   });
 });
+
+describe("names", () => {
+  // PCs became devices on 25 December 2026. Only what reads an old number, such as PC-001, still has the letters.
+  it("nothing in the database is called a PC", async () => {
+    const { rows } = await pool.query(
+      `select c.relname || coalesce('.' || a.attname, '') as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+         left join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+         where n.nspname in ('app', 'public') and c.relname || '.' || coalesce(a.attname, '') ~ '(?<![a-z])pcs?(?![a-z])'
+           and c.relkind not in ('i', 'I')
+       union all select k.conname from pg_constraint k join pg_namespace n on n.oid = k.connamespace
+         where n.nspname in ('app', 'public') and k.conname || pg_get_constraintdef(k.oid) ~ '(?<![A-Za-z])pcs?(?![a-z])'
+       union all select f.proname from pg_proc f join pg_namespace n on n.oid = f.pronamespace
+         where n.nspname in ('app', 'public')
+           and concat_ws(' ', f.proname, f.proargnames::text, f.prosrc) ~ '(?<![A-Za-z])(pc|PC)s?(?![A-Za-z]|-)'`,
+    );
+    expect(rows).toEqual([]);
+  });
+});

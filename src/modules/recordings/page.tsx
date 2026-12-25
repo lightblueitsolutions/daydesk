@@ -33,14 +33,14 @@ export const RecordingsHead = ({ kept }: { kept: string }) => (
 type Props = Clips & {
   page: number;
   today: string;
-  /** Whether the reader may open the page of a PC. */
-  opensPcs: boolean;
+  /** Whether the reader may open the page of a device. */
+  opensDevices: boolean;
   opensRules?: boolean;
   mayExport: boolean;
 };
 
 /** Every clip of those whom the reader sees, the newest first. */
-export function Recordings({ found, clips, page, today, opensPcs, opensRules, mayExport }: Props) {
+export function Recordings({ found, clips, page, today, opensDevices, opensRules, mayExport }: Props) {
   const [open, setOpen] = useState<Clip>();
   const [exporting, setExporting] = useState<Clip>();
   if (!found)
@@ -64,14 +64,14 @@ export function Recordings({ found, clips, page, today, opensPcs, opensRules, ma
             { head: "Clip", cell: ({ number }) => <span className="mono">{number}</span> },
             { head: "When", cell: (clip) => <span className="mono">{whenWords(clip, today)}</span> },
             {
-              head: "PC",
-              cell: ({ pc }) =>
-                opensPcs ? (
-                  <Link className="mono" href={`/pc-${pc}`}>
-                    {pc}
+              head: "Device",
+              cell: ({ device }) =>
+                opensDevices ? (
+                  <Link className="mono" href={`/device-${device}`}>
+                    {device}
                   </Link>
                 ) : (
-                  <span className="mono">{pc}</span>
+                  <span className="mono">{device}</span>
                 ),
             },
             { head: "Person", cell: ({ person }) => person ?? "—" },

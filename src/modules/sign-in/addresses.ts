@@ -1,3 +1,5 @@
+import { deviceNumber, numberPrefix } from "../devices/number";
+
 export type Site = "monitor" | "work";
 
 /** Every page behind the sign-in. A test compares this list with the pages themselves. */
@@ -9,7 +11,7 @@ export const appPages = [
   "/mon-home",
   "/mon-now",
   "/mon-alerts",
-  "/mon-pcs",
+  "/mon-all-devices",
   "/mon-live",
   "/mon-people",
   "/mon-insights",
@@ -19,7 +21,7 @@ export const appPages = [
   "/mon-shots",
   "/mon-ocr",
   "/mon-print",
-  "/mon-devices",
+  "/mon-peripherals",
   "/mon-network",
   "/mon-location",
   "/mon-signins",
@@ -71,9 +73,9 @@ export const appPages = [
   "/search",
 ] as const;
 
-/** Pages for one record. The prototype's address, such as /pc-PC-001, leads to a page in a folder of its own. */
+/** Pages for one record. The prototype's address, such as /device-DEV-001, leads to a page in a folder of its own. */
 export const recordPages = {
-  "/pc-": "/pc/",
+  "/device-": "/device/",
   "/loc-": "/loc/",
   "/area-": "/area/",
   "/person-": "/person/",
@@ -84,6 +86,40 @@ export const recordPages = {
   "/tpl-": "/tpl/",
   "/rule-": "/rule/",
 } as const;
+
+/** Addresses that DayDesk had before. Links in bookmarks, emails and the bell still lead to the same page. */
+export const movedPages = {
+  "/mon-pcs": "/mon-all-devices",
+  "/mon-devices": "/mon-peripherals",
+  "/report-pcs": "/report-devices",
+  "/report/pcs": "/report/devices",
+} as const;
+const movedRecords = { "/pc-": "/device-", "/pc/": "/device/" } as const;
+
+/** The same for next.config.ts, which sends a browser on and keeps what follows the "?". */
+export const redirects = [
+  ...Object.entries(movedRecords).map(([before, now]) => ({
+    source: `${before}PC-:digits(\\d{3,9})`,
+    destination: `${now}${numberPrefix}-:digits`,
+    permanent: false,
+  })),
+  ...Object.entries(movedPages).map(([source, destination]) => ({ source, destination, permanent: false })),
+  ...Object.entries(movedRecords).map(([before, now]) => ({
+    source: `${before}:key`,
+    destination: `${now}:key`,
+    permanent: false,
+  })),
+];
+
+function pathNow(path: string) {
+  const at = path.toLowerCase();
+  const page = Object.entries(movedPages).find(([before]) => at === before);
+  if (page) return page[1];
+  const record = Object.entries(movedRecords).find(([before]) => at.startsWith(before));
+  if (!record) return path;
+  const key = path.slice(record[0].length);
+  return record[1] + (deviceNumber(key) ?? key);
+}
 
 /** Says how the sign-in went, until the next page has shown it. */
 export const arrivedCookie = "arrived";
@@ -107,7 +143,8 @@ export function safeNext(asked: string | null | undefined) {
   const here = "https://daydesk.invalid";
   if (!asked?.startsWith("/") || !URL.canParse(asked, here)) return "/";
   // Checked as a browser reads it: ".." and "\\" can turn one of our pages into another website.
-  const { origin, pathname, search, hash } = new URL(asked, here);
+  const { origin, pathname: typed, search, hash } = new URL(asked, here);
+  const pathname = pathNow(typed);
   return origin === here && isAppPage(pathname) ? pathname + search + hash : "/";
 }
 
@@ -123,7 +160,11 @@ export const siteAddress = (site: Site, host: string) =>
 
 /** The module whose address a page has. My profile, Reports and most of Settings have none of their own. */
 export const siteOf = (page: string): Site | undefined =>
-  /^\/(work|task|project)-/i.test(page) ? "work" : /^\/(mon|pc|loc|area|person)-/i.test(page) ? "monitor" : undefined;
+  /^\/(work|task|project)-/i.test(page)
+    ? "work"
+    : /^\/(mon|device|loc|area|person)-/i.test(page)
+      ? "monitor"
+      : undefined;
 
 /** Remembers in this browser which module was open last. */
 export const lastSiteCookie = "last-module";

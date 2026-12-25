@@ -23,7 +23,7 @@ Changelog: v2.16 (23 Dec 2026): public edition.
 
 1. Every customer has its own **organisation ID**. Every row of customer data carries it.
 2. The **database itself** checks that ID on every read. A person signed in to customer A cannot get a row of customer B, even if a screen has a bug. **This stays fast** because it works out who you are **once per request**, not again for every row, and uses an index to go straight to your rows (§6.7, §13.2).
-3. Nobody types or picks the ID. For a person it comes from their sign-in. For a PC it comes from that PC's own device key.
+3. Nobody types or picks the ID. For a person it comes from their sign-in. For a device it comes from that device's own device key.
 4. Screenshots and recordings sit in a **private** store. A file opens only through a link that lasts about 5 minutes, given after the same check.
 5. An automatic test tries to read customer B's data as customer A before every release. If it ever succeeds, the release is blocked.
 
@@ -33,11 +33,11 @@ Changelog: v2.16 (23 Dec 2026): public edition.
 
 1. **Vercel** holds almost every key: database, file store, live video, email.
 2. **GitHub** holds only what it needs to send readable error reports. It holds no database key.
-3. **Each PC** holds one key of its own, which works for that PC only and can be cancelled.
+3. **Each device** holds one key of its own, which works for that device only and can be cancelled.
 4. **Your password manager** holds the Product ID, your logins and backup codes.
 5. **You** add every key. Claude sees names only, never values.
 
-**In one sentence:** the powerful keys are on Vercel, each PC has only its own small key, and only you ever paste one.
+**In one sentence:** the powerful keys are on Vercel, each device has only its own small key, and only you ever paste one.
 
 The full list is in section 8.
 
@@ -46,7 +46,7 @@ The full list is in section 8.
 ## 2. HLD: the parts and how they connect
 
 ```
- Windows PC                      Vercel (Mumbai)                 Supabase (Mumbai)
+ Windows device                      Vercel (Mumbai)                 Supabase (Mumbai)
 +----------------+  device key  +--------------------+          +-----------------+
 | DayDesk        |------------->| Upload entrance    |--------->| Database        |
 | Windows program|              |                    |          | (all rows)      |
@@ -60,7 +60,7 @@ The full list is in section 8.
 | files)         |                        +--> Zoho CPaaS (email)
 +----------------+                        +--> Sentry (errors)
 
- Live view: Windows PC <==== Cloudflare video relay ====> manager's browser
+ Live view: Windows device <==== Cloudflare video relay ====> manager's browser
 ```
 
 | # | Part | What it does | Built with |
@@ -80,27 +80,27 @@ One code repository, one Vercel project, one database.
 
 ---
 
-## 3. LLD: how a PC connects and sends data
+## 3. LLD: how a device connects and sends data
 
 ### 3.1 Joining (Q1)
 
 1. The customer's installer carries an **enrolment code**. The Admin can cancel it and issue a new one.
-2. On first run the PC shows the code to the upload entrance and gets its own **device key**.
-3. The key is stored encrypted on the PC. The server keeps only a one-way fingerprint (hash), so a leaked database would not reveal keys.
-4. The PC appears as **Unassigned**. It sends health and tamper events only, until an Admin assigns it.
-5. A copied installer therefore gets nobody any data. At worst it adds an unknown PC to the Unassigned list.
-6. An Admin can cancel one PC's key at any time. That PC is refused at its next contact.
+2. On first run the device shows the code to the upload entrance and gets its own **device key**.
+3. The key is stored encrypted on the device. The server keeps only a one-way fingerprint (hash), so a leaked database would not reveal keys.
+4. The device appears as **Unassigned**. It sends health and tamper events only, until an Admin assigns it.
+5. A copied installer therefore gets nobody any data. At worst it adds an unknown device to the Unassigned list.
+6. An Admin can cancel one device's key at any time. That device is refused at its next contact.
 
 ### 3.2 What a device key can and cannot do
 
 | Can | Cannot |
 |---|---|
-| Send data for its own PC | Read any person's or PC's data |
-| Fetch its own settings and rules | See another PC's settings |
+| Send data for its own device | Read any person's or device's data |
+| Fetch its own settings and rules | See another device's settings |
 | Get an upload link to its own folder | Open, list or delete files |
 | Join a live view it was asked for | Start a live view |
 
-The organisation, PC and person on each row are filled in **by the server** from the device key and the PC's assignment. If the program sends its own organisation ID, the server ignores it.
+The organisation, device and person on each row are filled in **by the server** from the device key and the device's assignment. If the program sends its own organisation ID, the server ignores it.
 
 ### 3.3 Timing (Q8)
 
@@ -111,35 +111,35 @@ The organisation, PC and person on each row are filled in **by the server** from
 | Live view request | A few seconds |
 | Screenshots | Within 5 minutes; at once when asked for |
 
-1. The PC makes one small check-in each minute: "I'm on, do I have new settings?"
+1. The device makes one small check-in each minute: "I'm on, do I have new settings?"
 2. Activity goes up in one batch every 5 minutes.
-3. A live message channel wakes the PC for live view. If the channel is down, the next check-in covers it.
+3. A live message channel wakes the device for live view. If the channel is down, the next check-in covers it.
 4. Each batch has its own number. Sending the same batch twice saves it once (§1.3).
 
 ### 3.4 Offline, updates and removal
 
 1. Offline: up to 7 days kept encrypted. If space runs out, the oldest screenshots go first and activity is kept.
-2. Times use server time. A PC clock more than 5 minutes wrong is flagged.
-3. Updates: 5% of PCs first, everyone after a clean day. The PC checks each update against a fingerprint from the server before installing.
+2. Times use server time. A device clock more than 5 minutes wrong is flagged.
+3. Updates: 5% of devices first, everyone after a clean day. The device checks each update against a fingerprint from the server before installing.
 4. Removal needs an approver's User ID and an emailed code (PRD B7).
 5. No kernel driver (a program part that runs inside Windows' core).
 6. The program always appears in the Windows Programs list as "DayDesk Device Manager" (`06-build-plan.md` DC-1).
 
 ### 3.5 Which Windows accounts are recorded
 
-1. **Company-owned PC:** every account.
-2. **Employee-owned PC:** only the chosen work accounts. Other accounts are never recorded, listed or named.
-3. **Safe default:** signals that belong to the whole PC (USB, network, location, printing, failed sign-ins) stay **off** on employee-owned PCs until spike #3's report shows which can be limited to the work account.
-4. **Private time** stops recording on the PC itself. Nothing is captured and then hidden.
+1. **Company-owned device:** every account.
+2. **Employee-owned device:** only the chosen work accounts. Other accounts are never recorded, listed or named.
+3. **Safe default:** signals that belong to the whole device (USB, network, location, printing, failed sign-ins) stay **off** on employee-owned devices until spike #3's report shows which can be limited to the work account.
+4. **Private time** stops recording on the device itself. Nothing is captured and then hidden.
 
-### 3.6 Waking a PC for live view (AD-25)
+### 3.6 Waking a device for live view (AD-25)
 
-1. **The wake-up is empty.** The PC listens on its own Supabase Realtime channel, whose name is a long random value (32 random bytes) that only the server and that PC know. The only message ever sent there is "check in now".
-2. On a wake-up, the PC does its normal check-in with its **device key**, and collects the real command there. Connection details for live video go through the upload entrance too, never through the channel.
-3. So a stranger who somehow learned the name could only make that PC check in. The PC obeys at most one wake-up every 2 seconds, and nothing private is ever on the channel.
-4. The server gives the PC its channel name at check-in, and changes it whenever its device key is changed or cancelled. The PC connects with the publishable key, which is public by design.
+1. **The wake-up is empty.** The device listens on its own Supabase Realtime channel, whose name is a long random value (32 random bytes) that only the server and that device know. The only message ever sent there is "check in now".
+2. On a wake-up, the device does its normal check-in with its **device key**, and collects the real command there. Connection details for live video go through the upload entrance too, never through the channel.
+3. So a stranger who somehow learned the name could only make that device check in. The device obeys at most one wake-up every 2 seconds, and nothing private is ever on the channel.
+4. The server gives the device its channel name at check-in, and changes it whenever its device key is changed or cancelled. The device connects with the publishable key, which is public by design.
 5. This needs "Allow public access" on in Supabase's Realtime settings ([how public and private channels differ](https://supabase.com/docs/guides/realtime/concepts)). **Every other channel in DayDesk is private** and has its own security rule. An automatic test fails if the code opens any other public channel.
-6. **Why no signing key:** Supabase accepts a self-made pass only if its key is [registered as a project signing key](https://supabase.com/docs/guides/auth/signing-keys). Such a key can sign a pass for any person, and even for the master role, so it would be a second master key used on every PC request. §6.7 [NN] doesn't allow that.
+6. **Why no signing key:** Supabase accepts a self-made pass only if its key is [registered as a project signing key](https://supabase.com/docs/guides/auth/signing-keys). Such a key can sign a pass for any person, and even for the master role, so it would be a second master key used on every device request. §6.7 [NN] doesn't allow that.
 
 ---
 
@@ -152,9 +152,9 @@ The organisation, PC and person on each row are filled in **by the server** from
 | Table | What it holds |
 |---|---|
 | `entities` | One row per customer: name, 10-digit Organisation ID, support contact, regional defaults, status, and the date and name of who confirmed the lawful basis for monitoring in writing |
-| `subscriptions` | One row per term: plan, start, end, seats for PCs and Work users, price, status |
+| `subscriptions` | One row per term: plan, start, end, seats for devices and Work users, price, status |
 | `payments` | Date, amount, currency, reference, status. Never card or bank numbers |
-| `usage_events` | Daily totals per customer: PCs reporting, storage used, live-view minutes |
+| `usage_events` | Daily totals per customer: devices reporting, storage used, live-view minutes |
 | `seat_requests` | Requested, approved or refused seats |
 | `support_access` | Each 24-hour support window: who opened it, when it ends |
 | `product_identity` **P** | The Product ID, one locked row |
@@ -181,16 +181,16 @@ The organisation, PC and person on each row are filled in **by the server** from
 
 `users` and `user_logins` are separate because monitored-only people have no email (PRD section 2).
 
-### 4.3 PCs
+### 4.3 Devices
 
 | Table | What it holds |
 |---|---|
-| `pcs` | Name, use, ownership, person, location, Area, seat status, last seen, version, clock difference |
-| `pc_accounts` | Windows accounts tied to people on Multi-user PCs, and the chosen work accounts on employee-owned PCs |
-| `pc_assignments` | Who had the PC and from when to when, so past data stays with the right person |
+| `devices` | Name, use, ownership, person, location, Area, seat status, last seen, version, clock difference |
+| `device_accounts` | Windows accounts tied to people on multi-user devices, and the chosen work accounts on employee-owned devices |
+| `device_assignments` | Who had the device and from when to when, so past data stays with the right person |
 | `enrolment_codes`, `device_keys` | Fingerprints, issued, cancelled, last used |
-| `pc_hardware` | The kind of PC, its UUID, processor, memory, disks, displays, and when they changed |
-| `app.machines` | The permanent device ID of each PC and fingerprints of its parts, so that it is known again after a new install |
+| `device_hardware` | The kind of device, its UUID, processor, memory, disks, displays, and when they changed |
+| `app.machines` | The permanent device ID of each device and fingerprints of its parts, so that it is known again after a new install |
 | `uninstall_requests` | Attempts, approver, result |
 
 ### 4.4 Captured data
@@ -201,16 +201,16 @@ Tables marked **M** are kept in **monthly slices** (partitions: one table stored
 |---|---|
 | `activity_minutes` **M** | Per minute: worked or idle, key-press count, click count, mouse-active. Never which keys |
 | `app_usage` **M** | App or website, start, end |
-| `daily_summaries` | One row per person or PC per day, ready-made for screens and reports |
+| `daily_summaries` | One row per person or device per day, ready-made for screens and reports |
 | `screenshots` **M** | Time, screen number, file location, blurred or not, screen text |
 | `recordings` | Start, length, what triggered it, file location |
 | `print_jobs`, `print_pages`, `scan_events` | Details and file locations |
 | `usb_events`, `network_events`, `location_snapshots`, `failed_signins` | One row per event |
 | `clipboard_events` | Only if the company switch is on |
 | `private_time` | Start and end only |
-| `live_view_sessions` | Who watched which PC, when, how long, sound on or off |
+| `live_view_sessions` | Who watched which device, when, how long, sound on or off |
 
-1. Each row carries the PC and, except on Shared PCs, the person **as they were at that moment**.
+1. Each row carries the device and, except on shared devices, the person **as they were at that moment**.
 2. The image or video itself is never in the database, only its location.
 3. Slices are by month for all customers together, because each customer chooses its own retention.
 
@@ -223,7 +223,7 @@ Tables marked **M** are kept in **monthly slices** (partitions: one table stored
 | `alert_silences` | "Silence alerts for today" per location |
 | `productivity_groups`, `productivity_items` | Apps and sites marked productive, unproductive or neutral; company, team or profile |
 | `productivity_profiles`, `productivity_profile_people` | Lists for chosen people, and who has which; one at most for each person |
-| `capture_settings` | One row per level: company, location, role, person or PC |
+| `capture_settings` | One row per level: company, location, role, person or device |
 | `shifts`, `break_policies`, `lunch_windows`, `targets` | Working hours, breaks, the learned lunch hour of each place, expected hours and task targets |
 | `anomaly_flags`, `risk_scores` | Items for a person to review. Nothing is deducted automatically |
 | `retention_settings` | How long each data type is kept |
@@ -257,9 +257,9 @@ Tables marked **M** are kept in **monthly slices** (partitions: one table stored
 ### 4.8 How they connect
 
 ```
-entities --> locations --> areas --> pcs --> device_keys
+entities --> locations --> areas --> devices --> device_keys
     |                                 |
-    +--> users --> teams              +--> captured data (PC + person)
+    +--> users --> teams              +--> captured data (device + person)
     |      |
     |      +--> tasks --> timer_entries --> task_checks <-- app_usage
     +--> roles
@@ -276,7 +276,7 @@ entities --> locations --> areas --> pcs --> device_keys
 |---|---|---|---|
 | 1 | Customer | Only your own company's rows exist for you | `entity_id = (select app.my_entity_id())` |
 | 2 | Role | Your role must allow it | `(select app.can('screenshots.view'))` |
-| 3 | Scope | It must be in your teams **or** your viewing scope, minus exclusions | `pc_id = any((select app.my_pc_ids()))` |
+| 3 | Scope | It must be in your teams **or** your viewing scope, minus exclusions | `device_id = any((select app.my_device_ids()))` |
 | 4 | Two-factor | If your role needs it, you must have done it | session has a second step |
 
 Each is worked out **once per request**, not once per row (§13.2). Each table is created with its rules in the same step (§6.7).
@@ -291,7 +291,7 @@ Each is worked out **once per request**, not once per row (§13.2). Each table i
 | Subscription, payments | Read | — | — | — | — |
 | Locations, Areas, teams, users | Read, change | Read, change | Read in scope | Own row | Read in scope |
 | Roles | Read, change | Read, change, never above own rights | — | — | — |
-| PCs, hardware, network | Read, change | Read, change | Read in scope | — | Read in scope |
+| Devices, hardware, network | Read, change | Read, change | Read in scope | — | Read in scope |
 | Device keys, enrolment codes | Cancel or reissue; value never shown | Same | — | — | — |
 | Activity, apps, input counts | Read | Read | Read in scope | — | Read in scope |
 | Daily summaries | Read | Read | Read in scope | Own, Interactive mode only | Read in scope |
@@ -317,7 +317,7 @@ Each is worked out **once per request**, not once per row (§13.2). Each table i
 ### 5.4 Files
 
 1. The R2 store is private. No file has a public address.
-2. File path: customer / PC / month / random name.
+2. File path: customer / device / month / random name.
 3. Opening one: ask the server → the four checks → a link to that one file, valid about 5 minutes (Q3).
 4. A link can be used by anyone holding it until it expires. That's why it is short, and why every media export is logged.
 5. **Blur:** the blurred copy replaces the original, which is then removed. The reason is logged.
@@ -325,9 +325,9 @@ Each is worked out **once per request**, not once per row (§13.2). Each table i
 
 ### 5.5 Live view
 
-1. Manager presses Live → four checks → limit of 25 per customer checked → session written to the audit trail → PC asked to start.
+1. Manager presses Live → four checks → limit of 25 per customer checked → session written to the audit trail → device asked to start.
 2. The relay gets a password that lasts minutes and works for that one session.
-3. The video is encrypted between the PC and the browser. DayDesk stores nothing unless Record is pressed.
+3. The video is encrypted between the device and the browser. DayDesk stores nothing unless Record is pressed.
 4. It ends at 5 minutes unless the manager confirms at 4.5.
 
 ---
@@ -371,7 +371,7 @@ Each is worked out **once per request**, not once per row (§13.2). Each table i
 | Page | Shows |
 |---|---|
 | Customers | Exactly the §24.6 columns: name, Organisation ID, status, plan, term, end date, payments, subscriber since |
-| Usage (exception, Q7) | Totals only: seats used and paid, PCs reporting, storage, live-view hours, program versions. No names, no activity |
+| Usage (exception, Q7) | Totals only: seats used and paid, devices reporting, storage, live-view hours, program versions. No names, no activity |
 | Actions | Create customer, approve seats, record payment, lock or unlock, publish banner, pause a program rollout, set the list prices and the lowest custom price (empty at first: no warning) |
 | Console activity | Who did what in the console |
 
@@ -408,7 +408,7 @@ Each is worked out **once per request**, not once per row (§13.2). Each table i
 | `SENTRY_AUTH_TOKEN` | Readable error reports | Vercel, production and preview; GitHub secrets only if a check needs it | The owner |
 | `SENTRY_READ_TOKEN` | Reads the live site's errors, so that Claude can mend them. It may read only | GitHub secrets | The owner |
 | `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` | Lets Claude write those changes on GitHub. The first uses the owner's subscription, the second is paid by use | GitHub secrets | The owner |
-| Device key (one per PC) | Proves which PC is sending | That PC, encrypted; fingerprint in the database | Made automatically |
+| Device key (one per device) | Proves which device is sending | That device, encrypted; fingerprint in the database | Made automatically |
 | Product ID | Console sign-in | Password manager; database. Never GitHub | Made once, saved by the owner |
 | Code-signing certificate | Later: signs the installer | The signing service | The owner, before the pilot (DC-4) |
 
@@ -480,7 +480,7 @@ There is no staging database, by the owner's decision (AD-05).
 8. Targets: click response within 0.1 second; pages within 0.5 second for 95% of loads.
 9. Automatic tests use at least two customers and thousands of rows, and fail if a page gets slower than its limit.
 
-**Expected load for every 1,000 PCs [Guessing]:** about 1 million rows a day and one check-in per PC per minute. Measure it during the pilot, then set the database size.
+**Expected load for every 1,000 devices [Guessing]:** about 1 million rows a day and one check-in per device per minute. Measure it during the pilot, then set the database size.
 
 ---
 
@@ -494,7 +494,7 @@ None of these stops the build. It uses: A-1 off, A-2 the allow-list step in the 
 
 | # | Question | Why it matters | Blocks build | Who answers | Raised |
 |---|---|---|---|---|---|
-| A-1 | Spike #3 report: which signals can be limited to one Windows account? | Until then they stay off on employee-owned PCs (3.5) | No | The owner | 22 Dec 2026 |
+| A-1 | Spike #3 report: which signals can be limited to one Windows account? | Until then they stay off on employee-owned devices (3.5) | No | The owner | 22 Dec 2026 |
 | A-2 | Spike #2 report: what did Defender do? | Setup guide and support steps | No | The owner | 22 Dec 2026 |
 | A-3 | **Closed, yes.** Is a temporary project for the restore drill allowed, given "one database"? | Proves backups work | No (go-live) | The owner | 22 Dec 2026 |
 | A-5 | Which SMS provider? | SMS stays off until then | No | The owner | 22 Dec 2026 |
@@ -561,7 +561,7 @@ The build stops and waits **only** for these. Everything else continues around t
 
 ## 16. What only the owner can do
 
-Do these once, before the build starts. Claude can't do them, because they need your identity or your PC.
+Do these once, before the build starts. Claude can't do them, because they need your identity or your device.
 
 | # | Task | Needed for |
 |---|---|---|
@@ -569,7 +569,7 @@ Do these once, before the build starts. Claude can't do them, because they need 
 | 2 | Open the DayDesk projects on Supabase (Mumbai), Vercel, Sentry, Zoho CPaaS (India) and Cloudflare | Everything |
 | 3 | Create the empty GitHub repository | Code |
 | 4 | Paste the keys from section 8 into the places named there | Everything |
-| 5 | Keep a Windows 10 PC on, and a Windows 11 PC before the pilot, during the Windows program milestones | Building and testing the program |
+| 5 | Keep a Windows 10 device on, and a Windows 11 device before the pilot, during the Windows program milestones | Building and testing the program |
 | 6 | Save the Product ID and set up your own console sign-in | Console |
 | 7 | At the end: sign in, click through, say go live | Go-live |
 
@@ -583,37 +583,37 @@ Types are in plain form. "→" means it points to that table. Every table also h
 | `user_logins` | `user_id`, `auth_user_id`, `username` (unique in the product, lowercase), `email` (unique in the product), `password_set_by`, `force_password_reset`, `two_factor_on`, `two_factor_locked` |
 | `roles` | `name`, `base` (super_admin / admin / manager / employee / view_only), `default_mode`, `two_factor` (off / optional / mandatory), `remember_days`, `ai_allowed`, `is_locked` |
 | `scope_items` | `scope_set_id`, `side` (include / exclude), `kind` (all / location / area / same_area / team / person), `target_id`, `location_ids` (for same_area) |
-| `pcs` | `number` (PC-001…), `wake_channel` (random, never shown to any user), `windows_name`, `pc_use` (personal / multi_user / shared), `ownership` (company / employee), `person_id`, `location_id`, `area_id`, `seat_state` (ok / waiting / unassigned), `program_version`, `last_seen_at`, `clock_offset_seconds`, `settings_version` |
-| `pc_accounts` | `pc_id`, `account_fingerprint`, `label`, `person_id`, `is_work_account`. Unique: one person once per PC |
-| `device_keys` | `pc_id`, `key_hash`, `issued_at`, `cancelled_at`, `cancelled_by`, `last_used_at` |
-| `activity_minutes` | `pc_id`, `person_id`, `location_id`, `area_id`, `minute_at`, `state` (active / idle / private / locked), `keys`, `clicks`, `mouse_active`. Unique: PC + minute + person |
-| `app_usage` | `pc_id`, `person_id`, `started_at`, `ended_at`, `app_name`, `window_title`, `site_host`, `site_address`, `is_private_window` |
-| `daily_summaries` | `day`, `person_id` or `pc_id`, `first_at`, `last_at`, `worked_min`, `idle_min`, `break_min`, `private_min`, `productive_min`, `neutral_min`, `unproductive_min`, `extra_min`, `keys`, `typing_min`, `clicks`, `shifts`, `shift_from`, `shift_to`, `is_late`, `marks` (a letter for each 10 minutes of a day that is over), `state` (complete / partial / no_data) |
-| `screenshots` | `pc_id`, `person_id`, `taken_at`, `screen_no`, `file_path`, `thumb_path`, `bytes`, `reason` (schedule / rule / on_demand), `rule_id`, `is_blurred`, `blur_reason`, `screen_text` (searchable) |
-| `recordings` | `pc_id`, `person_id`, `started_at`, `seconds`, `screen_no`, `file_path`, `bytes`, `reason`, `rule_id`, `state`, `screen_text` (searchable) |
-| `print_jobs` | `pc_id`, `person_id`, `sent_id`, `printed_at`, `document`, `printer`, `pages`, `copies`, `is_colour`, `app_name`, `has_images`. Unique: one `sent_id` for each PC |
+| `devices` | `number` (DEV-001…), `wake_channel` (random, never shown to any user), `windows_name`, `device_use` (personal / multi_user / shared), `ownership` (company / employee), `person_id`, `location_id`, `area_id`, `seat_state` (ok / waiting / unassigned), `program_version`, `last_seen_at`, `clock_offset_seconds`, `settings_version` |
+| `device_accounts` | `device_id`, `account_fingerprint`, `label`, `person_id`, `is_work_account`. Unique: one person once per device |
+| `device_keys` | `device_id`, `key_hash`, `issued_at`, `cancelled_at`, `cancelled_by`, `last_used_at` |
+| `activity_minutes` | `device_id`, `person_id`, `location_id`, `area_id`, `minute_at`, `state` (active / idle / private / locked), `keys`, `clicks`, `mouse_active`. Unique: device + minute + person |
+| `app_usage` | `device_id`, `person_id`, `started_at`, `ended_at`, `app_name`, `window_title`, `site_host`, `site_address`, `is_private_window` |
+| `daily_summaries` | `day`, `person_id` or `device_id`, `first_at`, `last_at`, `worked_min`, `idle_min`, `break_min`, `private_min`, `productive_min`, `neutral_min`, `unproductive_min`, `extra_min`, `keys`, `typing_min`, `clicks`, `shifts`, `shift_from`, `shift_to`, `is_late`, `marks` (a letter for each 10 minutes of a day that is over), `state` (complete / partial / no_data) |
+| `screenshots` | `device_id`, `person_id`, `taken_at`, `screen_no`, `file_path`, `thumb_path`, `bytes`, `reason` (schedule / rule / on_demand), `rule_id`, `is_blurred`, `blur_reason`, `screen_text` (searchable) |
+| `recordings` | `device_id`, `person_id`, `started_at`, `seconds`, `screen_no`, `file_path`, `bytes`, `reason`, `rule_id`, `state`, `screen_text` (searchable) |
+| `print_jobs` | `device_id`, `person_id`, `sent_id`, `printed_at`, `document`, `printer`, `pages`, `copies`, `is_colour`, `app_name`, `has_images`. Unique: one `sent_id` for each device |
 | `print_pages` | `print_job_id`, `page_no`, `file_path`, `bytes`. Unique: one for each page of a job |
-| `usb_events` | `pc_id`, `person_id`, `sent_id`, `happened_at`, `device`, `is_plugged_in`. In this table and the next five: unique, one `sent_id` for each PC |
-| `scan_events` | `pc_id`, `person_id`, `sent_id`, `happened_at`, `scanner`, `app_name`, `file_name` |
-| `clipboard_events` | `pc_id`, `person_id`, `sent_id`, `happened_at`, `copied_text` (1,000 characters; empty for a picture) |
-| `network_events` | `pc_id`, `person_id`, `sent_id`, `kind` (wifi / cable / drop), `name`, `started_at`, `ended_at` |
-| `failed_signins` | `pc_id`, `person_id`, `sent_id`, `happened_at`, `account_name` (empty when the PC doesn't know it) |
-| `private_time` | `pc_id`, `person_id`, `sent_id`, `started_at`, `ended_at` |
-| `location_snapshots` | `pc_id`, `person_id`, `happened_at`, `place` (empty: unknown) |
+| `usb_events` | `device_id`, `person_id`, `sent_id`, `happened_at`, `device`, `is_plugged_in`. In this table and the next five: unique, one `sent_id` for each device |
+| `scan_events` | `device_id`, `person_id`, `sent_id`, `happened_at`, `scanner`, `app_name`, `file_name` |
+| `clipboard_events` | `device_id`, `person_id`, `sent_id`, `happened_at`, `copied_text` (1,000 characters; empty for a picture) |
+| `network_events` | `device_id`, `person_id`, `sent_id`, `kind` (wifi / cable / drop), `name`, `started_at`, `ended_at` |
+| `failed_signins` | `device_id`, `person_id`, `sent_id`, `happened_at`, `account_name` (empty when the device doesn't know it) |
+| `private_time` | `device_id`, `person_id`, `sent_id`, `started_at`, `ended_at` |
+| `location_snapshots` | `device_id`, `person_id`, `happened_at`, `place` (empty: unknown) |
 | `rules` | `name`, `type` (web / word / idle / late / hours / usb / signin / priv / offline / pattern / tamper / clip), `trigger` (settings for that type), `scope_set_id`, `valid_mode` (always / until / while), `valid_until`, `conditions`, `window`, `actions`, `is_on`, `last_fired_at` |
 | `email_recipients` | `rule_id` or `report_schedule_id` (exactly one), `user_id` or `outside_email` (exactly one, lowercase); the same recipient can't be added twice |
-| `alerts` | `type`, `rule_id`, `pc_id`, `person_id`, `fired_at`, `count` (repeats within 10 minutes), `detail`, `state` (new / reviewed / dismissed), `reviewed_by` |
+| `alerts` | `type`, `rule_id`, `device_id`, `person_id`, `fired_at`, `count` (repeats within 10 minutes), `detail`, `state` (new / reviewed / dismissed), `reviewed_by` |
 | `tasks` | `code` (P004-TSK-019), `project_id`, `board_id`, `parent_id`, `type_id`, `title`, `description`, `status`, `priority`, `assignee_id`, `start_on`, `due_on`, `estimate_min`, `is_billable`, `idle_pause` (inherit / on / off), `archived_at` |
 | `timer_entries` | `task_id`, `person_id`, `started_at`, `ended_at`, `state` (running / paused / stopped), `stop_reason` (person / other_task / safety / deactivated), `edited_by`, `edit_reason`. Unique: one running or paused per person |
 | `timer_segments` | `timer_entry_id`, `from_at`, `to_at`, `kind` (work / paused / idle / private) |
 | `task_checks` | `timer_entry_id`, `task_id`, `person_id`, `app_or_site`, `minutes`, `tier` (allowed_not_expected / not_allowed), `state` (open / accepted_once / added_to_list), `decided_by` |
 | `timesheets` | `person_id`, `week_start`, `state` (draft / submitted / approved / returned), `approver_id`, `note` |
-| `capture_settings` | `level` (company / location / role / person / pc), `target_id`, `pc_use`, `shot_minutes`, `blur`, `shots_off` |
+| `capture_settings` | `level` (company / location / role / person / device), `target_id`, `device_use`, `shot_minutes`, `blur`, `shots_off` |
 | `audit_log` | `actor_id`, `actor_name`, `action`, `target_kind`, `target_id`, `before_after`, `ip`, `device`, `via` (screen / ai / console / system) |
 
 **Limits:** person names 50 characters each; other names 2 to 120; task title 200; description 20,000; copied text 1,000; attachment 25 MB; renamed word 1 to 30 letters.
 
-**Project code:** P001 upward per customer, never reused. **Task code:** TSK-001 upward within its project. **PC number:** PC-001 upward per customer. Each comes from a counter row in the same save, so two people can't get the same number.
+**Project code:** P001 upward per customer, never reused. **Task code:** TSK-001 upward within its project. **Device number:** DEV-001 upward per customer. Each comes from a counter row in the same save, so two people can't get the same number.
 
 ## 18. Checked functions (every way data can change)
 
@@ -626,7 +626,7 @@ Each one: checks the permission, checks the customer and scope, validates, saves
 | People | `user_create`, `user_update`, `user_deactivate`, `user_reactivate`, `user_set_scope`, `user_set_mode`, `user_set_check`, `role_save`, `role_duplicate`, `team_save`, `invite_send`, `two_factor_reset`, `import_preview`, `import_commit` |
 | Sign-in | `password_reset_request`, `password_reset_finish`, `password_change`, `two_factor_start`, `two_factor_finish`, `backup_codes_create`, `sessions_end_mine`, `sessions_end_others` (Super Admin only), `auto_sign_out_save` (Super Admin only) |
 | Places | `location_save`, `location_deactivate`, `area_save`, `area_deactivate` |
-| PCs | `pc_assign`, `pc_account_match`, `pc_is_same`, `pc_key_cancel`, `enrolment_code_renew`, `uninstall_request`, `uninstall_approve` |
+| Devices | `device_assign`, `device_account_match`, `device_is_same`, `device_key_cancel`, `enrolment_code_renew`, `uninstall_request`, `uninstall_approve` |
 | Settings | `rule_save`, `rule_toggle`, `rule_delete`, `alert_rule_save`, `capture_save`, `profile_save`, `profile_remove`, `profile_start`, `profile_import`, `profile_create`, `profile_rename`, `profile_end`, `profile_people`, `profile_people_save`, `shift_save`, `shift_remove`, `break_save`, `target_save`, `approver_save`, `notification_save` |
 | Media | `media_link` (check, then link), `screenshot_blur`, `live_start`, `live_extend`, `live_end`, `capture_now`, `record_start`, `record_stop` |
 | Messages | `template_message_save`, `template_message_reset`, `channel_switch`, `push_allow`, `push_remove` |
@@ -643,14 +643,14 @@ Each one: checks the permission, checks the customer and scope, validates, saves
 
 | Message | When | Sends | Gets back |
 |---|---|---|---|
-| Enrol | First run | Enrolment code, PC name, Windows version | Device key |
+| Enrol | First run | Enrolment code, device name, Windows version | Device key |
 | Check in | Every minute | Settings version held, program version, clock, status | "No change", or new settings; any waiting command |
 | Upload batch | Every 5 minutes; at once for an alert | Minutes, app usage, events, batch number | Accepted, or which rows were refused and why |
 | Upload link | Before each file | Type, size, time | A link to its own folder, valid 5 minutes |
 | File done | After each file | File name, size, screen text | Saved |
 | Live answer | After a live request | Connection details | Connected or ended |
 
-1. **Settings sent to a PC** are already worked out: the server applies person or PC → role → location → company, so the program just follows them.
+1. **Settings sent to a device** are already worked out: the server applies person or device → role → location → company, so the program just follows them.
 2. **Commands:** `capture_now`, `record`, `live_start`, `live_stop`, `update`, `remove`, `key_cancelled`.
 3. **Retry:** after 10 seconds, then doubling up to 15 minutes.
 4. **Refused key:** the program stops recording, keeps nothing new, and tries to check in once an hour.
@@ -674,9 +674,9 @@ One scheduler tick each minute runs whatever is due and stops if nothing is (§1
 
 | Job | When | Does |
 |---|---|---|
-| Alerts | Every minute | PC silent 15 minutes, late login, long idle; groups repeats within 10 minutes; sends urgent emails |
+| Alerts | Every minute | Device silent 15 minutes, late login, long idle; groups repeats within 10 minutes; sends urgent emails |
 | Timers | Every minute | Pause on idle, safety stop |
-| Summaries | Every 5 minutes | Updates today's `daily_summaries` for PCs that sent data |
+| Summaries | Every 5 minutes | Updates today's `daily_summaries` for devices that sent data |
 | Task check | Every 15 minutes | Compares timer periods with app usage |
 | Day close | 02:00 in each location's time zone | Final summary for yesterday; later uploads recalculate that day |
 | Patterns | After day close | Anomaly flags, risk score, possible other user |
@@ -685,9 +685,9 @@ One scheduler tick each minute runs whatever is due and stops if nothing is (§1
 | Recurring tasks | 00:05 per location | Creates today's copies |
 | Retention | 01:00 IST | Deletes expired files, then rows |
 | Subscription | 06:00 IST | Reminders, lock after 7 days, stop recording 15 days later, delete 90 days after cancellation |
-| Usage totals | 03:00 IST | PCs, storage, live-view minutes per customer |
+| Usage totals | 03:00 IST | Devices, storage, live-view minutes per customer |
 | Next month's slices | 25th of each month | Creates them two months ahead |
-| Rollout watch | Every 15 minutes during a rollout | Stops it if more than 2% of updated PCs crash or go silent |
+| Rollout watch | Every 15 minutes during a rollout | Stops it if more than 2% of updated devices crash or go silent |
 
 A failed job is retried 3 times, then reported to Sentry. One failing job never stops the others.
 
@@ -699,13 +699,13 @@ Items marked * come from the PRD, tool map or prototype. The rest were proposed 
 
 | Setting | Default |
 |---|---|
-| Screenshot frequency | 5 minutes* (Shared PC 15 minutes*) |
+| Screenshot frequency | 5 minutes* (shared device 15 minutes*) |
 | Idle after | 5 minutes* |
 | Late login grace | 15 minutes* |
 | Long idle alert | 30 minutes* |
 | Unproductive apps alert | 20 minutes a day* |
 | Failed sign-ins alert | 3 in 10 minutes* |
-| PC silent alert | 15 minutes, in shift hours* |
+| Device silent alert | 15 minutes, in shift hours* |
 | Off-task limits | 10 minutes allowed-not-expected; 2 minutes not allowed* |
 | Task timer pauses when idle | On* |
 | Task timer safety stop | 10 hours* |
@@ -745,7 +745,7 @@ Items marked * come from the PRD, tool map or prototype. The rest were proposed 
 | Click rate | Clicks ÷ mouse-active minutes |
 | Off-task | Minutes in one app within one timer period, over its tier's limit |
 | Untagged time | Worked minutes with no timer. Suggest the task whose expected apps match most, if over half match |
-| Person on two PCs at once | The minute counts once, on the PC with more input |
+| Person on two devices at once | The minute counts once, on the device with more input |
 | Possible other user | Typing speed or click rate over 1.75 times, or under 0.5 times, the 30-day usual for 30 minutes; or over 2 hours outside usual hours. Needs 30 days |
 | Suspicious input | Same gap between inputs (within 0.2 second) for 30 minutes, with no key presses |
 | Productivity drop | 15 points under the person's 4-week average for 3 working days |
@@ -778,23 +778,23 @@ All 98 version 1 stories. "Screen" is the page name in the prototype source. The
 | A3 | Masters and viewing scope picker | `set-users` | locations, areas, teams, users, roles, scope_sets | location_save, user_create, user_set_scope, role_save |
 | A4 | Import from spreadsheet | `set-import` | import_jobs | import_preview, import_commit |
 | A5 | Terminology Master | `set-terms` | terminology | terms_save |
-| A6 | Request seats; Waiting for seat | `set-subscription` | seat_requests, pcs | seats_decide |
+| A6 | Request seats; Waiting for seat | `set-subscription` | seat_requests, devices | seats_decide |
 | A7 | Product Admin customer list | `pa-customers` | subscriptions, payments, usage_events | payment_record, customer_lock |
 | A8 | Announcement banners | `pa-banners` | announcements | banner_publish |
-| A9 | Deactivate a person | `set-users` | users, pc_assignments, sessions | user_deactivate |
+| A9 | Deactivate a person | `set-users` | users, device_assignments, sessions | user_deactivate |
 | A10 | Export all company data | `set-export` | export_jobs | export_start |
 | A11 | 24-hour support access | `set-support` | support_access | support_access_open, media_link |
-| B1 | Company installer; Unassigned PCs | `mon-pcs` | enrolment_codes, device_keys, pcs | device_enrol |
-| B2 | PC use and ownership | `pc-PC-011` | pcs, pc_assignments, pc_accounts | pc_assign |
-| B3 | Multi-user PC accounts | `pc-PC-019` | pc_accounts | pc_account_match |
+| B1 | Company installer; Unassigned devices | `mon-all-devices` | enrolment_codes, device_keys, devices | device_enrol |
+| B2 | Use and ownership | `device-DEV-011` | Devices, device_assignments, device_accounts | device_assign |
+| B3 | Multi-user device accounts | `device-DEV-019` | device_accounts | device_account_match |
 | B4 | Mode by role, changed per person | `set-roles` | roles, users | role_save, user_set_mode |
-| B5 | Quiet mode: no pop-ups, but listed and disclosed (DC-1 to DC-3) | `demo-pc` | users, roles | device_check_in |
+| B5 | Quiet mode: no pop-ups, but listed and disclosed (DC-1 to DC-3) | `demo-device` | users, roles | device_check_in |
 | B6 | Protected service, tamper log | `mon-alerts` | alerts | device_upload_batch |
 | B7 | Uninstall with approver and email code | `mon-uninstall` | uninstall_requests, sign_in_codes | uninstall_request, uninstall_approve |
 | B8 | Staged program updates | `pa-rollout` | program_versions, program_rollouts | rollout_start, rollout_pause, device_update_link |
-| B9 | 7 days offline store | `pc-PC-012` | activity_minutes, screenshots | device_upload_batch |
-| B10 | PC health and clock check | `pc-PC-010` | pcs | device_check_in |
-| B11 | Hardware inventory | `pc-PC-007` | pc_hardware | device_upload_batch |
+| B9 | 7 days offline store | `device-DEV-012` | activity_minutes, screenshots | device_upload_batch |
+| B10 | Device health and clock check | `device-DEV-010` | Devices | device_check_in |
+| B11 | Hardware inventory | `device-DEV-007` | device_hardware | device_upload_batch |
 | C1 | Worked, idle, attendance | `mon-people` | activity_minutes, daily_summaries | Summaries job |
 | C2 | Apps and websites | `person-40128634` | app_usage | device_upload_batch |
 | C3 | Typing speed, click rate, mouse | `mon-input` | activity_minutes, daily_summaries | Summaries job |
@@ -803,20 +803,20 @@ All 98 version 1 stories. "Screen" is the page name in the prototype source. The
 | C6 | Recordings | `mon-recordings` | recordings | record_start, device_media_done |
 | C7 | Screen text (OCR) | `mon-ocr` | screenshots, recordings | device_media_done, screen_text_search, screen_text_of |
 | C8 | Print jobs with page images | `mon-print` | print_jobs, print_pages | device_upload_batch, device_page_link, prints_page, print_pages_of |
-| C9 | Scans, USB, clipboard | `mon-devices` | scan_events, usb_events, clipboard_events | device_upload_batch, devices_log, log_switch_save |
-| C10 | Network history | `mon-network` | network_events | device_upload_batch, network_log, pc_logs |
+| C9 | Scans, USB, clipboard | `mon-peripherals` | scan_events, usb_events, clipboard_events | device_upload_batch, peripherals_log, log_switch_save |
+| C10 | Network history | `mon-network` | network_events | device_upload_batch, network_log, device_logs |
 | C11 | Location snapshots | `mon-location` | location_snapshots | device_upload_batch, location_log, log_switch_save |
 | C12 | Failed Windows sign-ins | `mon-signins` | failed_signins, alerts | device_upload_batch, sign_in_log |
-| C13 | Private time | `demo-pc` | private_time, alerts | device_upload_batch |
+| C13 | Private time | `demo-device` | private_time, alerts | device_upload_batch |
 | C14 | Live view sound | `mon-live` | live_view_sessions | live_start |
 | D1 | Yesterday's team summary | `mon-home` | daily_summaries, alerts | Read only |
 | D2 | Person timeline | `person-40128597` | activity_minutes, app_usage | Read only |
 | D3 | Screenshot timeline and day replay | `mon-shots` | screenshots | media_link |
-| D4 | Locations → Areas → PCs | `loc-ho` | locations, areas, pcs | Read only |
+| D4 | Locations → Areas → devices | `loc-ho` | locations, areas, devices | Read only |
 | D5 | Live view wall | `mon-live` | live_view_sessions | live_start, live_extend, live_end |
 | D6 | Screenshot or record from live view | `mon-live` | screenshots, recordings | capture_now, record_start |
 | D8 | Employee My Day | `me-day` | daily_summaries | Read only |
-| D10 | Working now board | `mon-now` | pcs, daily_summaries | Read only |
+| D10 | Working now board | `mon-now` | Devices, daily_summaries | Read only |
 | D11 | Productivity profiles | `mon-profiles` | productivity_groups, productivity_items, productivity_profiles, productivity_profile_people | profile_save, profile_remove, profile_start, profile_import, profile_create, profile_rename, profile_end, profile_people, profile_people_save |
 | D12 | Targets | `mon-targets` | targets | target_save |
 | D21 | Managers monitored too | `mon-people` | teams, users | Read only |
@@ -833,7 +833,7 @@ All 98 version 1 stories. "Screen" is the page name in the prototype source. The
 | E3 | Blocking with alert fallback | `mon-rules` | rules, alerts | rule_save |
 | E8 | Approvers per role | `set-roles` | approver_settings | approver_save |
 | E5 | In-app and email, digest | `set-notifications`, `set-templates`, `tpl-<event>` | notifications, notification_settings, message_templates, message_log | notification_save, template_message_save, template_message_reset, channel_switch |
-| E6 | Pop-ups, idle prompt, disputes | `demo-pc` | alerts, alert_disputes | dispute_open, dispute_decide |
+| E6 | Pop-ups, idle prompt, disputes | `demo-device` | alerts, alert_disputes | dispute_open, dispute_decide |
 | F1 | Projects, boards, tasks, subtasks | `work-projects` | projects, boards, tasks | project_save, task_save |
 | F2 | Task details, comments, history | `task-P001-TSK-004` | tasks, task_comments, task_files, task_history | task_save, comment_add, file_add |
 | F3 | My Work | `work-my` | tasks, task_watchers | Read only |

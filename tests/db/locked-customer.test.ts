@@ -19,8 +19,8 @@ it("closes every table to everyone in a locked customer, the Super Admin too, an
       for (const person of Object.values(a.people))
         expect(await as(query, person.signIn, () => query(`select from public.${table}`)), table).toEqual([]);
     for (const [does, values] of [
-      ["public.pc_key_cancel($1)", [a.pcs.employee]],
-      ["public.pc_is_same($1, false)", [a.pcs.employee]],
+      ["public.device_key_cancel($1)", [a.devices.employee]],
+      ["public.device_is_same($1, false)", [a.devices.employee]],
       ["public.enrolment_code_renew()", []],
       ["public.username_change('someone.new')", []],
     ] as const) {
@@ -72,7 +72,7 @@ it("tells nothing about the invoice before the second step", async () => {
   });
 });
 
-it("keeps its PCs checking in", async () => {
+it("keeps its devices checking in", async () => {
   await trial(pool, async (query) => {
     const { a } = await createTwoCustomers(query);
     await lock(query, a);

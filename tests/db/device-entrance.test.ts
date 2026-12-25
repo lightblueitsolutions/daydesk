@@ -54,7 +54,7 @@ beforeAll(async () => {
   customer = rows[0]!.id;
   await pool.query("select app.create_default_roles($1)", [customer]);
   await pool.query(
-    `insert into public.subscriptions (entity_id, plan, pc_seats, work_seats, price, pc_price, work_price, currency, term_start,
+    `insert into public.subscriptions (entity_id, plan, device_seats, work_seats, price, device_price, work_price, currency, term_start,
        term_end) values ($1, 'monitoring', 5, 0, 'custom', 1, 0, 'INR', current_date - 1, current_date + 1)`,
     [customer],
   );
@@ -69,7 +69,7 @@ afterAll(async () => {
   // Only the database's owner can lift the audit trail's guard. Here that is the test, on the temporary database.
   await pool.query(`begin;
     alter table public.audit_log disable trigger add_only;
-    ${["audit_log", "anomaly_flags", "risk_scores", "rule_fires", "alerts", "notifications", "message_log", "recordings", "rules", "scope_items", "scope_sets", "pcs", "user_logins", "users", "roles", "subscriptions", "enrolment_codes", "areas", "locations"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
+    ${["audit_log", "anomaly_flags", "risk_scores", "rule_fires", "alerts", "notifications", "message_log", "recordings", "rules", "scope_items", "scope_sets", "devices", "user_logins", "users", "roles", "subscriptions", "enrolment_codes", "areas", "locations"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
     delete from app.machines where entity_id = '${customer}';
     delete from app.old_files where path like '${customer}/%';
     delete from public.entities where id = '${customer}';
@@ -79,7 +79,7 @@ afterAll(async () => {
 });
 
 describe("the messages the Windows program sends", () => {
-  it("join a PC, check it in and save its events, with replies of the agreed shape", async () => {
+  it("join a device, check it in and save its events, with replies of the agreed shape", async () => {
     const join = await send(enrol, { ...messages.enrol.request, requestId: randomUUID(), enrolmentCode: code });
     expect(join.status).toBe(200);
     expect(join.headers.get("cache-control")).toBe("no-store");
@@ -103,29 +103,31 @@ describe("the messages the Windows program sends", () => {
     const upload = await send(uploadBatch, { ...example, events: [event, unknown] }, reply.deviceKey);
     expect(upload.status).toBe(200);
     expect(await upload.json()).toEqual({ ...messages.uploadBatch.reply, refused: [unknown.id] });
-    const saved = await pool.query("select id from public.pc_events where entity_id = $1", [customer]);
+    const saved = await pool.query("select id from public.device_events where entity_id = $1", [customer]);
     expect(saved.rows).toEqual([{ id: event.id }]);
   });
 });
 
-describe("the messages of a PC that is set up", () => {
+describe("the messages of a device that is set up", () => {
   it("bring its settings, and save its minutes, apps, hardware and the notice that was read", async () => {
     const key = await joined();
     await send(checkIn, messages.checkIn.request, key);
     const { rows } = await pool.query<{ id: string }>(
       `with place as (insert into public.locations (entity_id, name, short_name) values ($1, 'Head', 'Head') returning id),
          area as (insert into public.areas (entity_id, location_id, name) select $1, id, 'Stores' from place returning id, location_id)
-       select pc_id as id, area.id as area, location_id as place from public.device_keys, area
+       select device_id as id, area.id as area, location_id as place from public.device_keys, area
        where key_hash = app.fingerprint($2)`,
       [customer, key],
     );
-    const pc = rows[0] as unknown as { id: string; area: string; place: string };
+    const device = rows[0] as unknown as { id: string; area: string; place: string };
     await pool.query(
-      `update public.pcs set seat_state = 'ok', pc_use = 'shared', ownership = 'company', location_id = $2, area_id = $3
+      `update public.devices set seat_state = 'ok', device_use = 'shared', ownership = 'company', location_id = $2, area_id = $3
        where id = $1`,
-      [pc.id, pc.place, pc.area],
+      [device.id, device.place, device.area],
     );
-    await pool.query("update public.pc_assignments set starts_at = now() - interval '1 day' where pc_id = $1", [pc.id]);
+    await pool.query("update public.device_assignments set starts_at = now() - interval '1 day' where device_id = $1", [
+      device.id,
+    ]);
 
     const told = (await (await send(checkIn, captured.checkIn.request, key)).json()) as typeof captured.checkIn.reply;
     // Programs from 0.1.12 on have the second notice. The example is changed together with that program.
@@ -137,7 +139,7 @@ describe("the messages of a PC that is set up", () => {
     const later = (time: string) => new Date(Date.parse(time) + move).toISOString();
     const batch = {
       ...example,
-      // Those come from an Interactive person, and this PC is Shared.
+      // Those come from an Interactive person, and this device is Shared.
       disputes: undefined,
       idleAnswers: undefined,
       // No rule covers it.
@@ -159,7 +161,7 @@ describe("the messages of a PC that is set up", () => {
     };
     expect(await (await send(uploadBatch, batch, key)).json()).toEqual(captured.uploadBatch.replyWhenAllIsKept);
     const kept = async (columns: string, table: string) =>
-      (await pool.query(`select ${columns} from public.${table} where pc_id = $1`, [pc.id])).rows;
+      (await pool.query(`select ${columns} from public.${table} where device_id = $1`, [device.id])).rows;
     expect(await kept("state, keys, clicks, mouse_active", "activity_minutes")).toEqual([
       { state: "active", keys: 42, clicks: 3, mouse_active: true },
     ]);
@@ -167,12 +169,12 @@ describe("the messages of a PC that is set up", () => {
       { app_name: "Google Chrome", window_title: "Shipping bill", site_host: "portal.example" },
     ]);
     const { form, uuid } = example.hardware;
-    expect(await kept("make, memory_mb, form, uuid", "pc_hardware")).toEqual([
+    expect(await kept("make, memory_mb, form, uuid", "device_hardware")).toEqual([
       { make: "Dell", memory_mb: 16384, form, uuid },
     ]);
     const known =
-      "select cardinality(m.parts) as parts from public.pcs p join app.machines m on m.id = p.machine_id where p.id = $1";
-    expect((await pool.query(known, [pc.id])).rows).toEqual([{ parts: 4 }]);
+      "select cardinality(m.parts) as parts from public.devices p join app.machines m on m.id = p.machine_id where p.id = $1";
+    expect((await pool.query(known, [device.id])).rows).toEqual([{ parts: 4 }]);
     expect(await kept("account_name, notice_version", "notice_confirmations")).toEqual([
       { account_name: "DEMO-PC-01\\asha", notice_version: 1 },
     ]);
@@ -187,8 +189,8 @@ describe("the messages of a PC that is set up", () => {
         has_images: true,
       },
     ]);
-    expect(await kept("device, is_plugged_in", "usb_events")).toEqual([
-      { device: "SanDisk Ultra 64 GB", is_plugged_in: true },
+    expect(await kept("usb_device, is_plugged_in", "usb_events")).toEqual([
+      { usb_device: "SanDisk Ultra 64 GB", is_plugged_in: true },
     ]);
     expect(await kept("scanner, app_name, file_name", "scan_events")).toEqual([
       { scanner: "Port-Laser-01", app_name: "Windows Scan", file_name: "Scan_BL_draft_0001.pdf" },
@@ -214,7 +216,9 @@ describe("the messages of a PC that is set up", () => {
     expect([place.done, place.type]).toEqual([false, "image/webp"]);
     const month = shot.at.slice(0, 7);
     for (const link of [place.picture, place.small])
-      expect(new URL(link).pathname).toMatch(new RegExp(`^/test/${customer}/${pc.id}/${month}/[0-9a-f-]{36}\\.webp$`));
+      expect(new URL(link).pathname).toMatch(
+        new RegExp(`^/test/${customer}/${device.id}/${month}/[0-9a-f-]{36}\\.webp$`),
+      );
     const read = { ...captured.mediaDone.request, id: shot.id };
     expect(await (await send(mediaDone, read, key)).json()).toEqual(captured.mediaDone.reply);
     expect(await kept("screen_text", "screenshots")).toEqual([{ screen_text: read.text }]);
@@ -232,7 +236,7 @@ describe("the messages of a PC that is set up", () => {
     const sheetPlace = (await (await send(pageLink, sheet, key)).json()) as typeof captured.pageLink.reply;
     expect(sheetPlace).toEqual({ ...captured.pageLink.reply, picture: expect.any(String) });
     expect(new URL(sheetPlace.picture).pathname).toMatch(
-      new RegExp(`^/test/${customer}/${pc.id}/${month}/[0-9a-f-]{36}\\.webp$`),
+      new RegExp(`^/test/${customer}/${device.id}/${month}/[0-9a-f-]{36}\\.webp$`),
     );
     expect(await (await send(mediaDone, { id: sheet.id }, key)).json()).toEqual(captured.mediaDone.reply);
     expect(await (await send(pageLink, sheet, key)).json()).toEqual(captured.pageLink.replyWhenItIsThere);
@@ -242,9 +246,9 @@ describe("the messages of a PC that is set up", () => {
     // Someone pressed Record a moment before.
     const clip = { ...captured.clipLink.request, at: new Date().toISOString() };
     await pool.query(
-      `insert into public.recordings (id, entity_id, sequence, pc_id, location_id, area_id, screen_no, wanted_seconds, reason)
-       select $2, entity_id, app.next_number(entity_id, 'recording'), id, location_id, area_id, 1, 120, 'rule' from public.pcs where id = $1`,
-      [pc.id, clip.id],
+      `insert into public.recordings (id, entity_id, sequence, device_id, location_id, area_id, screen_no, wanted_seconds, reason)
+       select $2, entity_id, app.next_number(entity_id, 'recording'), id, location_id, area_id, 1, 120, 'rule' from public.devices where id = $1`,
+      [device.id, clip.id],
     );
     const hears = (await (await send(checkIn, captured.checkIn.request, key)).json()) as { commands: unknown[] };
     expect(hears.commands).toEqual([captured.record.command]);
@@ -266,15 +270,15 @@ describe("the messages of a PC that is set up", () => {
       `insert into public.users (entity_id, user_number, first_name, role_id, home_location_id, area_id, status)
        select $1, app.new_user_number(), 'Viewer', id, $2, $3, 'active' from public.roles where entity_id = $1 and base = 'admin'
        returning id`,
-      [customer, pc.place, pc.area],
+      [customer, device.place, device.area],
     );
     await pool.query(
-      `with v as (insert into public.live_view_sessions (id, entity_id, pc_id, location_id, area_id, viewer_id, kind)
-         select $2, entity_id, id, location_id, area_id, $3, 'video' from public.pcs where id = $1 returning id),
+      `with v as (insert into public.live_view_sessions (id, entity_id, device_id, location_id, area_id, viewer_id, kind)
+         select $2, entity_id, id, location_id, area_id, $3, 'video' from public.devices where id = $1 returning id),
        l as (insert into app.live_links (session_id, is_video, offer_no, offer) select id, true, 1, $4 from v)
-       insert into app.asked_shots (id, pc_id, session_id, area_id, screen_no)
-         select $5, p.id, v.id, p.area_id, 1 from v, public.pcs p where p.id = $1`,
-      [pc.id, videoCommand.id, viewers[0]!.id, videoCommand.offer, shotCommand.id],
+       insert into app.asked_shots (id, device_id, session_id, area_id, screen_no)
+         select $5, p.id, v.id, p.area_id, 1 from v, public.devices p where p.id = $1`,
+      [device.id, videoCommand.id, viewers[0]!.id, videoCommand.offer, shotCommand.id],
     );
     const live = async () => {
       const reply = (await (
@@ -311,28 +315,30 @@ describe("the messages of a PC that is set up", () => {
   });
 });
 
-/** Puts Asha at that PC, in Interactive mode, for 9 days already. */
+/** Puts Asha at that device, in Interactive mode, for 9 days already. */
 async function atWork(key: string) {
-  const { rows } = await pool.query<{ pc: string; person: string }>(
+  const { rows } = await pool.query<{ device: string; person: string }>(
     `with place as (insert into public.locations (entity_id, name, short_name) values ($1, 'Yard ' || left($2::text, 8), left($2::text, 8)) returning id),
        area as (insert into public.areas (entity_id, location_id, name) select $1, id, 'Desk' from place returning id, location_id)
      insert into public.users (entity_id, user_number, first_name, role_id, home_location_id, area_id, status, is_monitored, mode_override)
        select $1, app.new_user_number(), 'Asha', r.id, area.location_id, area.id, 'active', true, 'interactive'
        from public.roles r, area where r.entity_id = $1 and r.base = 'employee'
-       returning id as person, (select pc_id from public.device_keys where key_hash = app.fingerprint($2)) as pc`,
+       returning id as person, (select device_id from public.device_keys where key_hash = app.fingerprint($2)) as device`,
     [customer, key],
   );
-  const { pc, person } = rows[0]!;
+  const { device, person } = rows[0]!;
   await pool.query(
-    `update public.pcs p set seat_state = 'ok', pc_use = 'personal', ownership = 'company', person_id = u.id,
+    `update public.devices p set seat_state = 'ok', device_use = 'personal', ownership = 'company', person_id = u.id,
        location_id = u.home_location_id, area_id = u.area_id from public.users u where p.id = $1 and u.id = $2`,
-    [pc, person],
+    [device, person],
   );
-  await pool.query("update public.pc_assignments set starts_at = now() - interval '9 days' where pc_id = $1", [pc]);
-  return { pc, person };
+  await pool.query("update public.device_assignments set starts_at = now() - interval '9 days' where device_id = $1", [
+    device,
+  ]);
+  return { device, person };
 }
 
-it("the PC of an Interactive person shows their alert, and sends a dispute, an answer and steady input, in the agreed words", async () => {
+it("the device of an Interactive person shows their alert, and sends a dispute, an answer and steady input, in the agreed words", async () => {
   const key = await joined();
   await send(checkIn, captured.checkIn.request, key);
   const { person } = await atWork(key);
@@ -372,10 +378,10 @@ it("the PC of an Interactive person shows their alert, and sends a dispute, an a
   expect((await (await send(checkIn, captured.checkIn.request, key)).json()) as object).not.toHaveProperty("commands");
 });
 
-it("a PC hears of its rules, says that one fired and what the person answered, and does what the site judged, in the agreed words", async () => {
+it("a device hears of its rules, says that one fired and what the person answered, and does what the site judged, in the agreed words", async () => {
   const key = await joined();
   await send(checkIn, captured.checkIn.request, key);
-  const { pc, person } = await atWork(key);
+  const { device, person } = await atWork(key);
   await pool.query("update public.entities set clipboard_since = now() - interval '9 days' where id = $1", [customer]);
   await pool.query("update public.capture_settings set shots_off = false where entity_id = $1", [customer]);
   const { inTheSettings, command } = captured.rules;
@@ -442,14 +448,14 @@ it("a PC hears of its rules, says that one fired and what the person answered, a
   expect((await send(clipLink, clip, key)).status).toBe(200);
 
   await pool.query(
-    `insert into public.rule_fires (entity_id, rule_id, pc_id, sent_id, person_id, location_id, area_id, fired_at, for_pc, once)
-     select entity_id, $3, id, $2, $4, location_id, area_id, now(), true, 'today' from public.pcs where id = $1`,
-    [pc, command.id, "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b09", person],
+    `insert into public.rule_fires (entity_id, rule_id, device_id, sent_id, person_id, location_id, area_id, fired_at, for_device, once)
+     select entity_id, $3, id, $2, $4, location_id, area_id, now(), true, 'today' from public.devices where id = $1`,
+    [device, command.id, "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b09", person],
   );
   expect((await told()).commands).toEqual([command]);
 });
 
-it("a PC that is chosen for an update is told so when it checks in, in the agreed words", async () => {
+it("a device that is chosen for an update is told so when it checks in, in the agreed words", async () => {
   const key = await joined();
   const example = messages.checkIn.replyWithAnUpdate.commands[0]!;
   const clean = "delete from public.program_rollouts; delete from public.program_versions";
@@ -483,7 +489,7 @@ it("a PC that is chosen for an update is told so when it checks in, in the agree
     const given = (await (await send(updateLink, request, key)).json()) as typeof place;
     expect(given).toEqual({ ...place, file: expect.any(String) });
     expect(new URL(given.file).pathname).toBe("/test/programs/0.2.0.exe");
-    // Nobody but a PC that is told to update, and only for that version.
+    // Nobody but a device that is told to update, and only for that version.
     expect((await send(updateLink, { version: "0.1.9" }, key)).status).toBe(400);
     expect((await send(updateLink, {}, key)).status).toBe(400);
     expect((await send(updateLink, request, "made-up")).status).toBe(401);
@@ -497,7 +503,7 @@ it("a PC that is chosen for an update is told so when it checks in, in the agree
   }
 });
 
-it("a PC asks for its removal, tries a code, hears that it was approved and says goodbye, in the agreed words", async () => {
+it("a device asks for its removal, tries a code, hears that it was approved and says goodbye, in the agreed words", async () => {
   const { uninstallRequest: asking, uninstallCode: typing, uninstall, uninstallDone: leaving } = captured;
   const key = await joined();
   // The example's own number belongs to someone at Demo Exports.
@@ -534,8 +540,8 @@ it("a PC asks for its removal, tries a code, hears that it was approved and says
   expect(await (await send(uninstallRequest, { ...asking.request, id: randomUUID() }, key)).json()).toEqual(
     asking.replyWhenApprovedAlready,
   );
-  const otherPc = await joined();
-  const other = (id: string) => send(uninstallRequest, { id, approver: "40128999" }, otherPc);
+  const otherDevice = await joined();
+  const other = (id: string) => send(uninstallRequest, { id, approver: "40128999" }, otherDevice);
   const refused = [];
   for (let one = 0; one < 6; one++) refused.push(await (await other(randomUUID())).json());
   expect(refused[1]).toEqual(asking.replyWhenRefused);
@@ -549,21 +555,21 @@ it("a PC asks for its removal, tries a code, hears that it was approved and says
 });
 
 describe("the same join request sent twice at once", () => {
-  it("makes one PC with one working key", async () => {
+  it("makes one device with one working key", async () => {
     const requestId = randomUUID();
     const replies = await Promise.all([1, 2, 3].map(() => join({ requestId })));
     expect(replies.map((reply) => reply.status)).toEqual([200, 200, 200]);
     const { rows } = await pool.query(
-      `select count(distinct p.id)::int as pcs, count(k.id)::int as keys
-        from public.pcs p join public.device_keys k on k.pc_id = p.id and k.cancelled_at is null
+      `select count(distinct p.id)::int as devices, count(k.id)::int as keys
+        from public.devices p join public.device_keys k on k.device_id = p.id and k.cancelled_at is null
         where p.entity_id = $1 and p.enrol_request_id = $2`,
       [customer, requestId],
     );
-    expect(rows).toEqual([{ pcs: 1, keys: 1 }]);
+    expect(rows).toEqual([{ devices: 1, keys: 1 }]);
   });
 });
 
-it("a PC that joins again after a reset is known by what it says of itself, also when that is nonsense", async () => {
+it("a device that joins again after a reset is known by what it says of itself, also when that is nonsense", async () => {
   const identity = Object.fromEntries(
     ["system", "board", "serial", "network"].map((part) => [part, createHash("sha256").update(part).digest("hex")]),
   );
@@ -571,7 +577,7 @@ it("a PC that joins again after a reset is known by what it says of itself, also
     const reply = await join(change);
     expect(reply.status).toBe(200);
     const { rows } = await pool.query<{ machine_id: string | null; id: string }>(
-      `select p.id, p.machine_id from public.pcs p join public.device_keys k on k.pc_id = p.id
+      `select p.id, p.machine_id from public.devices p join public.device_keys k on k.device_id = p.id
        where k.key_hash = app.fingerprint($1)`,
       [((await reply.json()) as { deviceKey: string }).deviceKey],
     );
@@ -580,7 +586,7 @@ it("a PC that joins again after a reset is known by what it says of itself, also
   const first = await machineOf({ identity });
   // As if it had been set up and had told its hardware, which keeps the codes.
   await pool.query(
-    "update app.machines m set parts = app.machine_parts(m.entity_id, $2) from public.pcs p where p.id = $1 and m.id = p.machine_id",
+    "update app.machines m set parts = app.machine_parts(m.entity_id, $2) from public.devices p where p.id = $1 and m.id = p.machine_id",
     [first.id, JSON.stringify(identity)],
   );
   expect((await machineOf({ identity })).machine_id).toBe(first.machine_id);
@@ -629,14 +635,14 @@ describe("a call that can't be accepted", () => {
     expect(sent).toBeLessThan(2_000_000);
   });
 
-  it("answers 429 when too many PCs join at once", async () => {
+  it("answers 429 when too many devices join at once", async () => {
     await pool.query(
-      `insert into public.pcs (entity_id, sequence, windows_name, windows_version, program_version)
-        select $1, app.next_number($1, 'pc'), 'FULL', '10.0', '0.1.0' from generate_series(1, 500)`,
+      `insert into public.devices (entity_id, sequence, windows_name, windows_version, program_version)
+        select $1, app.next_number($1, 'device'), 'FULL', '10.0', '0.1.0' from generate_series(1, 500)`,
       [customer],
     );
     expect((await join()).status).toBe(429);
-    await pool.query("delete from public.pcs where entity_id = $1 and windows_name = 'FULL'", [customer]);
+    await pool.query("delete from public.devices where entity_id = $1 and windows_name = 'FULL'", [customer]);
   });
 
   it("is an error on our side when the database can't be reached, and the error holds no key", async () => {

@@ -244,7 +244,7 @@ test("search finds what the person sees, and says nothing of the rest", async ({
   };
   await find(page, "internet");
   await expect(page.getByText("1 result you have access to")).toBeVisible();
-  await expect(page.locator("main h2")).toHaveText(["People", "PCs", "Tasks"]);
+  await expect(page.locator("main h2")).toHaveText(["People", "Devices", "Tasks"]);
   await expectEasyToUse(page, "Search");
   await find(page, "kiran");
   await expect(row(page, "Kiran Test").filter({ visible: true })).toHaveCount(1);

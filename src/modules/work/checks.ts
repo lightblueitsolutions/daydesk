@@ -14,7 +14,7 @@ export type CheckLine = {
   minutes: number;
   tier: "not_allowed" | "allowed_not_expected" | "expected" | "private" | "stopped";
   state: "open" | "accepted_once" | "added_to_list" | "fine";
-  /** Seen in the work account of the employee's own PC. */
+  /** Seen in the work account of the employee's own device. */
   is_work_account: boolean;
   decided_by: string | null;
   /** Whether this person may put it on the expected list of its task. Only on the page of the check. */
@@ -31,7 +31,7 @@ export type ChecksPage = {
   short: number;
   is_on: boolean;
   off_for: number;
-  has_pcs: boolean;
+  has_devices: boolean;
   /** How many tasks were timed that day that have no expected list. */
   no_list: number;
   may_decide: boolean;

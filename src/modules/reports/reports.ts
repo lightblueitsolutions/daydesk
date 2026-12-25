@@ -24,7 +24,7 @@ export const reportNames = [
   "usb",
   "live",
   "private",
-  "pcs",
+  "devices",
 ] as const;
 export type ReportName = (typeof reportNames)[number];
 export const reportNamed = (asked: string) => reportNames.find((name) => name === asked.toLowerCase());
@@ -48,7 +48,7 @@ export const aboutReports = ({ project, task }: Words): Record<ReportName, [titl
   usb: ["USB and scans", "Devices and files"],
   live: ["Live view log", "Who watched what"],
   private: ["Private time", "Use vs daily limit"],
-  pcs: ["PC health and inventory", "Status, versions, hardware"],
+  devices: ["Device health and inventory", "Status, versions, hardware"],
 });
 /** Under its name in the database, or as it is when it isn't one of these. */
 export const reportTitle = (name: string, words: Words) => aboutReports(words)[name as ReportName]?.[0] ?? name;

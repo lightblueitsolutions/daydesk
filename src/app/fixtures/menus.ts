@@ -34,9 +34,9 @@ export const menus = {
         ],
       },
       {
-        label: "PCs",
+        label: "Devices",
         links: [
-          { href: "/mon-pcs", label: "All PCs", icon: "screen", count: 2 },
+          { href: "/mon-all-devices", label: "All Devices", icon: "screen", count: 2 },
           { href: "/mon-uninstall", label: "Uninstall requests", icon: "shield" },
         ],
       },
@@ -93,7 +93,7 @@ export const menus = {
         closed: true,
         links: [
           { href: "/mon-print", label: "Print jobs", icon: "document" },
-          { href: "/mon-devices", label: "Scans, USB, clipboard", icon: "chip" },
+          { href: "/mon-peripherals", label: "Scans, USB, clipboard", icon: "chip" },
           { href: "/mon-network", label: "Network", icon: "globe" },
           { href: "/mon-location", label: "Location snapshots", icon: "pin" },
           { href: "/mon-signins", label: "Failed sign-ins", icon: "key" },

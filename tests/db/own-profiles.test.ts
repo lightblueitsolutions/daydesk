@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { as, createPool, type Query, type Row } from "./client";
-import { minutes, piece, upload, withPcsOn, yesterday } from "./device-data";
+import { minutes, piece, upload, withDevicesOn, yesterday } from "./device-data";
 import { asked, asTheyAre, refused, withTwoCustomers } from "./people-ask";
 import type { Customer, Person } from "./two-customers";
 
@@ -8,8 +8,8 @@ import type { Customer, Person } from "./two-customers";
 const pool = createPool();
 afterAll(() => pool.end());
 /** Without the profile that the made-up company comes with. */
-const withPcs = (work: (query: Query, a: Customer) => Promise<void>) =>
-  withPcsOn(pool, async (query, a) => {
+const withDevices = (work: (query: Query, a: Customer) => Promise<void>) =>
+  withDevicesOn(pool, async (query, a) => {
     await query("delete from public.productivity_profiles where entity_id = $1", [a.id]);
     await work(query, a);
   });
@@ -72,7 +72,7 @@ const workedYesterday = async (query: Query) => {
 
 describe("a list, by hand", () => {
   it("takes an app or website that nobody has used yet, and tells one from the other", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await save(query, a.people.admin, null, null, "Marg ERP", "productive");
       await save(query, a.people.admin, null, null, "https://www.Netflix.com/in", "unproductive");
       const list = await page(query, a.people.admin);
@@ -89,7 +89,7 @@ describe("a list, by hand", () => {
   });
 
   it("of a company without any team can be filled too", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await query("set local session_replication_role = replica");
       await query("delete from public.teams where entity_id = $1", [a.id]);
       await query("set local session_replication_role = origin");
@@ -98,7 +98,7 @@ describe("a list, by hand", () => {
   });
 
   it("writes down what is added as neutral too, because the task check asks what is on a list", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const { admin } = a.people;
       const profile = await create(query, admin, "Editors");
       await save(query, admin, null, "app", "Paint", "neutral");
@@ -118,7 +118,7 @@ describe("a list, by hand", () => {
   });
 
   it("lets a name go again, and days that are shown follow", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await workedYesterday(query);
       await save(query, a.people.admin, null, "site", "youtube.com", "unproductive");
       expect(await split(query, a.people.employee.id)).toEqual({ p: 0, n: 10, u: 10 });
@@ -145,7 +145,7 @@ describe("a list, by hand", () => {
   });
 
   it("of a team goes back to the company's word when its own is taken off", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await start(query, a.people.admin, a.teams.desk);
       await save(query, a.people.admin, a.teams.desk, "app", "Tally", "unproductive");
       const row = async () => (await page(query, a.people.admin, a.teams.desk))!.rows[0];
@@ -170,7 +170,7 @@ describe("a template", () => {
   ];
 
   it("adds what isn't on the list and leaves every choice that is", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await workedYesterday(query);
       expect(await fill(query, a.people.admin, null, template)).toEqual({
         saved: 2,
@@ -191,7 +191,7 @@ describe("a template", () => {
   });
 
   it("in a team's list has its own say, also where the company names the same app", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await start(query, a.people.admin, a.teams.desk);
       expect(await fill(query, a.people.admin, a.teams.desk, template)).toMatchObject({ saved: 3, kept: 0 });
       expect((await page(query, a.people.admin, a.teams.desk))!.rows).toContainEqual({
@@ -207,7 +207,7 @@ describe("a template", () => {
 
 describe("a profile for chosen people", () => {
   it("beats their team's list, which beats the company's, and what it doesn't name follows those", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const { admin, employee, lead } = a.people;
       const say = (list: string | null, site: string, verdict: string) =>
         save(query, admin, list, "site", site, verdict);
@@ -233,7 +233,7 @@ describe("a profile for chosen people", () => {
   });
 
   it("counts for the task check too", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const profile = await create(query, a.people.admin, "Video editors");
       await save(query, a.people.admin, profile, "site", "youtube.com", "neutral");
       const listed = async () =>
@@ -246,7 +246,7 @@ describe("a profile for chosen people", () => {
   });
 
   it("leaves the days before it was given as they were, and counts for those that follow", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await workedYesterday(query);
       const profile = await create(query, a.people.admin, "Video editors");
       await save(query, a.people.admin, profile, "site", "youtube.com", "productive");
@@ -279,7 +279,7 @@ describe("a profile for chosen people", () => {
   });
 
   it("starts empty, from a template, or as a copy of another list", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const { admin } = a.people;
       const own = async (list: string) =>
         (await page(query, admin, list))!.rows.filter((row) => row.own).map((row) => [row.name, row.verdict]);
@@ -313,7 +313,7 @@ describe("a profile for chosen people", () => {
   });
 
   it("has a name of its own, which can change", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const { admin } = a.people;
       const profile = await create(query, admin, "Editors");
       const bad = (name: string) => refused(query, admin, "public.profile_create($1, null, '[]')", [name]);
@@ -334,7 +334,7 @@ describe("a profile for chosen people", () => {
   });
 
   it("belongs to one person at a time only once: a new one takes the place of the last", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const { admin, employee, lead } = a.people;
       const [first, second] = [await create(query, admin, "First"), await create(query, admin, "Second")];
       await give(query, admin, first, [employee, lead]);
@@ -365,7 +365,7 @@ describe("a profile for chosen people", () => {
   });
 
   it("can be given on the form of one person, too", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const { admin, employee } = a.people;
       const profile = await create(query, admin, "Editors");
       const details = () =>
@@ -465,7 +465,7 @@ describe("profiles", () => {
   });
 
   it("are 100 at most in one company", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await query(
         "insert into public.productivity_profiles (entity_id, name) select $1, 'Number ' || n from generate_series(1, 100) n",
         [a.id],
@@ -478,7 +478,7 @@ describe("profiles", () => {
 });
 
 it("a profile is given to 2,000 people, and removed again, well inside the time that the site waits", async () => {
-  await withPcs(async (query, a) => {
+  await withDevices(async (query, a) => {
     const { admin, employee } = a.people;
     const people = await query<{ id: string }>(
       `insert into public.users (entity_id, user_number, first_name, last_name, role_id, home_location_id, area_id, status)

@@ -2,23 +2,23 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
 import { signedLink } from "@/lib/file-store/sign";
 import sharp from "sharp";
-import { at, hash, newPc, take, tell } from "./made-up-pc";
+import { at, hash, newDevice, take, tell } from "./made-up-device";
 import { box, newCustomer, signIn, sql } from "./people";
 import { fileStore } from "./stand-ins";
 
-// From the PC to the screen: the addresses of the Windows program, the file store's stand-in and the page.
+// From the device to the screen: the addresses of the Windows program, the file store's stand-in and the page.
 
 const shown = (page: Page) => page.locator("main .shots > button img");
 const loaded = (image: HTMLImageElement) => image.complete && image.naturalWidth > 0;
 
-test("a PC's screenshots can be looked at hour by hour, opened, replayed and blurred", async ({ page }) => {
+test("a device's screenshots can be looked at hour by hour, opened, replayed and blurred", async ({ page }) => {
   const customer = await newCustomer("Picture Traders");
   const owner = await customer.add("super_admin", { firstName: "Omana" });
   const person = await customer.add("employee", { firstName: "Asha" });
   // First in the list of people, so that every step below has to remember whose pictures these are.
   await customer.add("employee", { firstName: "Aadi" });
-  const pc = await newPc(customer, person);
-  await tell(pc, "upload-batch", {
+  const device = await newDevice(customer, person);
+  await tell(device, "upload-batch", {
     batchId: randomUUID(),
     events: [],
     minutes: [],
@@ -33,9 +33,9 @@ test("a PC's screenshots can be looked at hour by hour, opened, replayed and blu
       },
     ],
   });
-  await take(pc, "10:05:10");
-  await take(pc, "10:10:10");
-  await take(pc, "12:00:10");
+  await take(device, "10:05:10");
+  await take(device, "10:10:10");
+  await take(device, "12:00:10");
 
   const [who] = await sql<{ user_number: string }>("select user_number from public.users where id = $1", [person.id]);
   await signIn(page, owner.username);
@@ -44,7 +44,7 @@ test("a PC's screenshots can be looked at hour by hour, opened, replayed and blu
   // Theirs, not the one in the menu, which is there earlier and opens the first person.
   await page.locator("main").getByRole("link", { name: "Screenshots" }).click();
   await expect(page.getByRole("heading", { name: /^Asha Test · .* · 10:00–11:00$/ })).toBeVisible();
-  await expect(page.getByText("2 screenshots · PC-001")).toBeVisible();
+  await expect(page.getByText("2 screenshots · DEV-001")).toBeVisible();
   await expect(shown(page)).toHaveCount(2);
   await expect.poll(() => shown(page).first().evaluate(loaded)).toBe(true);
 
@@ -53,7 +53,7 @@ test("a PC's screenshots can be looked at hour by hour, opened, replayed and blu
   await expect(shown(page)).toHaveCount(1);
   await expect(page).toHaveURL(/hour=12/);
   await page.getByRole("button", { name: "Previous hour" }).click();
-  await expect(page.getByText("No screenshot: screen locked, PC asleep, break or Private time.")).toBeVisible();
+  await expect(page.getByText("No screenshot: screen locked, device asleep, break or Private time.")).toBeVisible();
   await page.getByRole("button", { name: "Previous hour" }).click();
   await expect(shown(page)).toHaveCount(2);
 
@@ -82,7 +82,7 @@ test("a PC's screenshots can be looked at hour by hour, opened, replayed and blu
   // One picture, whole.
   await page.locator("main").getByRole("button", { name: /10:05/ }).click();
   const open = page.getByRole("dialog", { name: "Screenshot · 10:05" });
-  await expect(open).toContainText("PC-001 · Tally");
+  await expect(open).toContainText("DEV-001 · Tally");
   await expect(open).toContainText("Tally — Day Book");
   await expect.poll(() => open.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1280);
   const [before] = await sql<{ file_path: string; thumb_path: string }>(
@@ -127,7 +127,7 @@ test("a role without the right is told so, and a reader without it finds no butt
   const customer = await newCustomer("Closed Traders");
   const admin = await customer.add("admin", { firstName: "Divya" });
   const person = await customer.add("employee", { firstName: "Asha" });
-  await newPc(customer, person);
+  await newDevice(customer, person);
   const [who] = await sql<{ user_number: string }>("select user_number from public.users where id = $1", [person.id]);
   await signIn(page, admin.username);
   await page.waitForURL(/mon-home/);

@@ -14,7 +14,7 @@ import {
 
 export type Program = { version: string; bytes: number };
 type Release = Program & { sha256: string };
-/** `before` is the version that came before it, whose file is still there. `older` are those that PCs may still be getting. */
+/** `before` is the version that came before it, whose file is still there. `older` are those that devices may still be getting. */
 type Stored = Program & { before?: string; older?: string[] };
 
 const isVersion = (typed: string) => /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(typed);
@@ -60,10 +60,10 @@ export async function newestProgram(): Promise<Program | undefined> {
   return found && { version: found.version, bytes: found.bytes };
 }
 
-/** Saves that version straight from the store, under the name that lets a PC join the company with this code. */
+/** Saves that version straight from the store, under the name that lets a device join the company with this code. */
 export const installerLink = (version: string, code: string) => viewLink(fileOf(version), `DayDeskSetup-${code}.exe`);
 
-/** The file of this version for a PC that is told to update, or nothing when the store doesn't have it. */
+/** The file of this version for a device that is told to update, or nothing when the store doesn't have it. */
 export async function programFile(version: string) {
   if (!isVersion(version)) throw new Error("That isn't a version.");
   const bytes = await fileSize(fileOf(version));
@@ -72,7 +72,7 @@ export async function programFile(version: string) {
 
 /**
  * Copies a new release into the file store, from where browsers get it at full speed. The scheduler calls it each
- * minute. It looks for a new one every 10 minutes, or at once while the store has none. `inUse` tells which version PCs are still getting as an update.
+ * minute. It looks for a new one every 10 minutes, or at once while the store has none. `inUse` tells which version devices are still getting as an update.
  */
 export async function storeNewestProgram(inUse: () => Promise<string | null>, now = new Date()) {
   const from = releases();

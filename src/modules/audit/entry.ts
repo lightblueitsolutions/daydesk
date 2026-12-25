@@ -1,4 +1,5 @@
 import { momentOf } from "@/lib/dates";
+import { usedAs } from "@/modules/devices/device";
 import { rightRows, sensitiveRows } from "@/modules/roles/rights";
 import { renamable, type Words } from "@/modules/words/words";
 
@@ -35,6 +36,8 @@ export const isKind = (asked: string | null): asked is AuditKind => kinds.some((
 const factNames = ({ area, team, task }: Words): Record<string, string> => ({
   area: area.One,
   default_mode: "Default mode",
+  device_use: "Used by",
+  use: "Used by",
   employee_id: "Employee ID",
   gstin: "GSTIN",
   has_work_login: "Work login",
@@ -87,11 +90,22 @@ function valueOf(key: string, value: unknown, isRight: boolean, words: Words): s
   if (Array.isArray(value) && value.every((one) => typeof one === "string"))
     return value.map((one) => (key === "scope" ? scopePart(one, words) : one)).join(", ");
   if (typeof value === "object") return JSON.stringify(value);
+  if ((key === "use" || key === "device_use") && Object.hasOwn(usedAs, String(value)))
+    return usedAs[value as keyof typeof usedAs];
   return key === "mode" || key === "default_mode" ? plain(String(value)) : String(value);
 }
 
+/** The trail is never written again, so what it kept before PCs became devices still has the old names. */
+export const inNamesOfNow = (facts: Facts): Facts =>
+  facts &&
+  Object.fromEntries(
+    Object.entries(facts).map(([key, value]) => [key.replace(/(?<![a-z])pc(s?)(?![a-z])/g, "device$1"), value]),
+  );
+
 /** What an entry is about and what changed, in one line. */
-export function detailOf({ detail, before, after }: Pick<AuditEntry, "detail" | "before" | "after">, words: Words) {
+export function detailOf(entry: Pick<AuditEntry, "detail" | "before" | "after">, words: Words) {
+  const { detail } = entry;
+  const [before, after] = [inNamesOfNow(entry.before), inNamesOfNow(entry.after)];
   const names = factNames(words);
   const rights = rightNames(words);
   const parts = Object.keys({ ...before, ...after }).flatMap((key) => {

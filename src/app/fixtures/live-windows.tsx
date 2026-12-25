@@ -1,9 +1,9 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { WallPc } from "@/modules/live/live";
+import type { WallDevice } from "@/modules/live/live";
 import { FourWindow, OneWindow } from "@/modules/live/window";
-import { demoNow } from "./pcs";
+import { demoNow } from "./devices";
 
 const nothing = () => {};
 const common = { when: demoNow, onKeep: nothing, onClose: nothing };
@@ -17,26 +17,28 @@ const useBrowser = () =>
     () => false,
   );
 
-export const Four = ({ pcs, link }: { pcs: WallPc[]; link: string }) =>
+export const Four = ({ devices, link }: { devices: WallDevice[]; link: string }) =>
   useBrowser() && (
     <FourWindow
       {...common}
       left={300}
       onOpen={nothing}
-      pcs={pcs.map((pc, n) => (n === 3 ? { pc, note: `${pc.number} went offline.` } : { pc, picture: picture(link) }))}
+      devices={devices.map((device, n) =>
+        n === 3 ? { device, note: `${device.number} went offline.` } : { device, picture: picture(link) },
+      )}
     />
   );
 
-/** One PC in one of the states that its window can have. */
-export function One(props: { pc: WallPc; link: string; screen?: number; failed?: boolean; asks?: boolean }) {
-  const { pc, link, screen = 1, failed = false, asks = false } = props;
+/** One device in one of the states that its window can have. */
+export function One(props: { device: WallDevice; link: string; screen?: number; failed?: boolean; asks?: boolean }) {
+  const { device, link, screen = 1, failed = false, asks = false } = props;
   if (!useBrowser()) return null;
   return (
     <OneWindow
       {...common}
       left={asks ? 28 : 300}
-      pc={pc}
-      screens={pc.screens}
+      device={device}
+      screens={device.screens}
       screen={screen}
       onScreen={nothing}
       onBack={asks ? nothing : undefined}

@@ -4,8 +4,8 @@ import type { Query, Row } from "../db/client";
 import { createCustomer } from "../db/two-customers";
 import { randomInt } from "node:crypto";
 
-/** The size of a large company in its first five weeks: 500 PCs, 25 working days, about 8 million rows. */
-const pcs = 500;
+/** The size of a large company in its first five weeks: 500 devices, 25 working days, about 8 million rows. */
+const devices = 500;
 const days = 25;
 
 /** Saves the company, and answers the usernames of three people in it and what there is to open. */
@@ -28,70 +28,70 @@ export async function largeCompany() {
       `users (entity_id, user_number, first_name, last_name, title, role_id, home_location_id, area_id, status, has_work_login)
        select $1, app.new_user_number(), (array['Asha', 'Biju', 'Chitra', 'Dev', 'Elsa', 'Farhan', 'Gita', 'Hari'])[1 + n % 8],
          'Crowd ' || to_char(n, 'FM000'), 'Packer', role_id, case when n % 2 = 0 then $3::uuid else $4 end,
-         case when n % 2 = 0 then $5::uuid else $6 end, 'active', true from public.users, generate_series(1, ${pcs}) n where id = $2`,
+         case when n % 2 = 0 then $5::uuid else $6 end, 'active', true from public.users, generate_series(1, ${devices}) n where id = $2`,
       [people.employee.id, locations.head, locations.branch, areas.stores, areas.branchSales],
     );
     // The manager has one team of 50. The others belong to teams of the Super Admin.
     await add(
-      `teams (entity_id, name, manager_id) select $1, 'Crowd team ' || n, $2 from generate_series(1, ${pcs / 50 - 1}) n`,
+      `teams (entity_id, name, manager_id) select $1, 'Crowd team ' || n, $2 from generate_series(1, ${devices / 50 - 1}) n`,
       [people.owner.id],
     );
     await add(
       `team_members (entity_id, team_id, user_id)
-       select $1, coalesce(t.id, $2), u.id from (select id, right(last_name, 3)::int % ${pcs / 50} as part from public.users
+       select $1, coalesce(t.id, $2), u.id from (select id, right(last_name, 3)::int % ${devices / 50} as part from public.users
          where entity_id = $1 and last_name like 'Crowd %') u left join public.teams t on t.entity_id = $1 and t.name = 'Crowd team ' || u.part`,
       [teams.sales],
     );
     await add(
-      `pcs (entity_id, sequence, windows_name, windows_version, program_version, seat_state, pc_use, ownership, person_id, location_id,
+      `devices (entity_id, sequence, windows_name, windows_version, program_version, seat_state, device_use, ownership, person_id, location_id,
          area_id, last_seen_at)
        select $1, 100 + right(last_name, 3)::int, 'CROWD-' || right(last_name, 3), '10.0', '0.1.0', 'ok', 'personal', 'company', id,
          home_location_id, area_id, now() from public.users where entity_id = $1 and last_name like 'Crowd %'`,
     );
     await add(
-      `pc_assignments (entity_id, pc_id, pc_use, ownership, person_id, location_id, area_id, starts_at)
-       select entity_id, id, pc_use, ownership, person_id, location_id, area_id, now() - interval '60 days'
-       from public.pcs where entity_id = $1 and windows_name like 'CROWD-%'`,
+      `device_assignments (entity_id, device_id, device_use, ownership, person_id, location_id, area_id, starts_at)
+       select entity_id, id, device_use, ownership, person_id, location_id, area_id, now() - interval '60 days'
+       from public.devices where entity_id = $1 and windows_name like 'CROWD-%'`,
     );
 
     // Each of them with each working day: eight hours from 9:00 in India, and today until now.
     await query(
       `create temporary table shifts on commit drop as
-       select p.entity_id, p.id as pc_id, p.person_id, p.location_id, p.area_id, p.sequence as pc, d.day, d.n as day_no,
-         (d.day + time '09:00') at time zone 'Asia/Kolkata' as starts from public.pcs p
+       select p.entity_id, p.id as device_id, p.person_id, p.location_id, p.area_id, p.sequence as device, d.day, d.n as day_no,
+         (d.day + time '09:00') at time zone 'Asia/Kolkata' as starts from public.devices p
        cross join (select day::date, row_number() over (order by day desc) as n
          from generate_series(current_date - 70, current_date, interval '1 day') day where extract(isodow from day) < 7 order by day desc limit ${days}) d
        where p.entity_id = $1 and p.windows_name like 'CROWD-%'`,
       [id],
     );
     await query("analyze shifts");
-    await query("analyze public.users, public.pcs, public.pc_assignments, public.team_members");
-    const spot = "s.entity_id, s.pc_id, s.person_id, s.location_id, s.area_id";
-    const spotIn = "entity_id, pc_id, person_id, location_id, area_id";
+    await query("analyze public.users, public.devices, public.device_assignments, public.team_members");
+    const spot = "s.entity_id, s.device_id, s.person_id, s.location_id, s.area_id";
+    const spotIn = "entity_id, device_id, person_id, location_id, area_id";
     const each = (many: number, every: string) =>
       `from shifts s cross join lateral (select n, s.starts + n * interval '${every}' as at from generate_series(0, ${many - 1}) n) t where t.at < now()`;
     for (const row of [
       `activity_minutes (${spotIn}, minute_at, state, keys, clicks, mouse_active)
-       select ${spot}, t.at, case when (n + pc) % 9 = 0 then 'idle' else 'active' end,
-         case when (n + pc) % 9 = 0 then 0 else n % 60 end, n % 12, (n + pc) % 9 <> 0 ${each(480, "1 minute")}`,
+       select ${spot}, t.at, case when (n + device) % 9 = 0 then 'idle' else 'active' end,
+         case when (n + device) % 9 = 0 then 0 else n % 60 end, n % 12, (n + device) % 9 <> 0 ${each(480, "1 minute")}`,
       `app_usage (id, ${spotIn}, app_name, window_title, site_host, started_at, ended_at)
-       select gen_random_uuid(), ${spot}, 'App ' || (n + pc) % 40, 'Window ' || n, case when n % 3 = 0 then 'site' || n % 25 || '.example' end,
+       select gen_random_uuid(), ${spot}, 'App ' || (n + device) % 40, 'Window ' || n, case when n % 3 = 0 then 'site' || n % 25 || '.example' end,
          t.at, t.at + interval '4 minutes 40 seconds' ${each(100, "288 seconds")}`,
       `screenshots (id, ${spotIn}, taken_at, screen_no, file_path, thumb_path, bytes, reason, is_blurred, screen_text)
-       select gen_random_uuid(), ${spot}, t.at, 1, 'made-up/' || pc || '/' || day || '/' || n, 'made-up/small', 90000, 'schedule', false,
-         case when n % 4 = 0 then 'Invoice ' || pc || ' for order ' || n || ' at the counter' end ${each(48, "10 minutes")}`,
+       select gen_random_uuid(), ${spot}, t.at, 1, 'made-up/' || device || '/' || day || '/' || n, 'made-up/small', 90000, 'schedule', false,
+         case when n % 4 = 0 then 'Invoice ' || device || ' for order ' || n || ' at the counter' end ${each(48, "10 minutes")}`,
       `print_jobs (${spotIn}, sent_id, printed_at, document, printer, pages, copies, is_colour, has_images)
-       select ${spot}, gen_random_uuid(), t.at, 'Order ' || n || '.pdf', 'Printer ' || pc % 5, 1 + n, 1, false, false ${each(4, "2 hours")}`,
-      `usb_events (${spotIn}, sent_id, happened_at, device, is_plugged_in)
+       select ${spot}, gen_random_uuid(), t.at, 'Order ' || n || '.pdf', 'Printer ' || device % 5, 1 + n, 1, false, false ${each(4, "2 hours")}`,
+      `usb_events (${spotIn}, sent_id, happened_at, usb_device, is_plugged_in)
        select ${spot}, gen_random_uuid(), t.at, 'Storage stick', n % 2 = 0 ${each(4, "110 minutes")}`,
       `network_events (${spotIn}, sent_id, started_at, kind, name, ended_at)
        select ${spot}, gen_random_uuid(), t.at, 'cable', 'Office', t.at + interval '1 hour' ${each(4, "119 minutes")}`,
-      `alerts (id, entity_id, type, pc_id, person_id, fired_at, count, day, state, resolved_at, delivery)
-       select gen_random_uuid(), s.entity_id, case n when 0 then 'over_break' else 'over_private' end, s.pc_id, s.person_id, t.at, 1, s.day,
+      `alerts (id, entity_id, type, device_id, person_id, fired_at, count, day, state, resolved_at, delivery)
+       select gen_random_uuid(), s.entity_id, case n when 0 then 'over_break' else 'over_private' end, s.device_id, s.person_id, t.at, 1, s.day,
          case when n = 0 and day_no < 4 then 'new' else 'resolved' end,
          case when n = 0 and day_no < 4 then null else t.at end, 'instant' ${each(2, "3 hours")}`,
       `audit_log (entity_id, created_at, actor_id, actor_name, action, target_kind, target_id, detail, via)
-       select s.entity_id, t.at, s.person_id, 'Someone', 'PC changed', 'pc', s.pc_id, 'Note ' || n, 'screen' ${each(8, "1 hour")}`,
+       select s.entity_id, t.at, s.person_id, 'Someone', 'Device changed', 'device', s.device_id, 'Note ' || n, 'screen' ${each(8, "1 hour")}`,
     ])
       await query(`insert into public.${row}`);
 
@@ -107,10 +107,10 @@ export async function largeCompany() {
        select gen_random_uuid(), s.entity_id, $1, $2, s.n, $3 || '-TSK-' || to_char(s.n, 'FM00000'), $4, 'Pack order ' || s.n,
          case when day_no > 3 then 'done' else 'todo' end, 'normal', s.person_id, $5, s.day, 60, true, $6,
          case when day_no > 3 then s.starts + interval '3 hours' end, s.starts
-       from (select *, row_number() over (order by day, pc) + 1000 as n from shifts) s`,
+       from (select *, row_number() over (order by day, device) + 1000 as n from shifts) s`,
       [like!.project_id, like!.board_id, like!.project, like!.type_id, like!.created_by, like!.idle_pause],
     );
-    await query("update public.projects set last_task = 1000 + $2 where id = $1", [like!.project_id, pcs * days]);
+    await query("update public.projects set last_task = 1000 + $2 where id = $1", [like!.project_id, devices * days]);
     await query(
       `with done as (insert into public.timer_entries (id, entity_id, task_id, person_id, started_at, ended_at, state, stop_reason)
          select gen_random_uuid(), entity_id, id, assignee_id, created_at + interval '1 hour', created_at + interval '3 hours', 'stopped', 'person'
@@ -145,8 +145,8 @@ export async function largeCompany() {
       [id],
     );
     const [someone] = await query(
-      `select u.id, u.user_number, p.number as pc, (select code from public.tasks where assignee_id = u.id order by code limit 1) as task
-       from public.users u join public.pcs p on p.person_id = u.id join public.team_members m on m.user_id = u.id and m.team_id = $2
+      `select u.id, u.user_number, p.number as device, (select code from public.tasks where assignee_id = u.id order by code limit 1) as task
+       from public.users u join public.devices p on p.person_id = u.id join public.team_members m on m.user_id = u.id and m.team_id = $2
        where u.entity_id = $1 and u.last_name like 'Crowd %' order by u.user_number limit 1`,
       [id, teams.sales],
     );
@@ -160,7 +160,7 @@ export async function largeCompany() {
       manager: await letIn(people.manager),
       employee: await letIn(someone as { id: string }),
       person: someone!.user_number as string,
-      pc: someone!.pc as string,
+      device: someone!.device as string,
       task: someone!.task as string,
       project: like!.project as string,
       place: locations.head,

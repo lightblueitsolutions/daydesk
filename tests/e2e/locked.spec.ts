@@ -8,7 +8,7 @@ async function lockedCustomer() {
   const customer = await newCustomer("Demo Exports Private Limited");
   await sql(
     `with term as (
-       insert into public.subscriptions (entity_id, plan, pc_seats, work_seats, price, pc_price, work_price, currency,
+       insert into public.subscriptions (entity_id, plan, device_seats, work_seats, price, device_price, work_price, currency,
          term_start, term_end) values ($1, 'both', 27, 30, 'custom', 500, 100, 'INR', '2026-11-02', '2027-11-01')
        returning id)
      insert into public.payments (entity_id, subscription_id, invoice_number, amount, currency, due_on, covers_until)

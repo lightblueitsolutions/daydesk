@@ -1,50 +1,50 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
-import { hash, newPc, tell } from "./made-up-pc";
+import { hash, newDevice, tell } from "./made-up-device";
 import { as, newProject, newTask, office, toast } from "./office";
 import { sql } from "./people";
 
 const notice = (page: Page) => page.getByRole("status").filter({ hasText: "Private time is on." });
 const bar = (page: Page) => page.locator(".runbar").filter({ visible: true });
 const line = (page: Page, title: string) => page.locator("main tr").filter({ visible: true, hasText: title });
-/** The person comes back to the page from another window of their PC. */
+/** The person comes back to the page from another window of their device. */
 const comeBack = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("focus")));
 
-/** An employee in Interactive mode with a PC and two tasks. The PC says when Private time begins and ends. */
-async function withPc(browser: Parameters<typeof as>[0]) {
+/** An employee in Interactive mode with a device and two tasks. The device says when Private time begins and ends. */
+async function withDevice(browser: Parameters<typeof as>[0]) {
   const all = await office();
   const { customer, employee, manager } = all;
   await sql("update public.users set is_monitored = true, mode_override = 'interactive' where id = $1", [employee.id]);
-  const pc = await newPc(customer, employee);
+  const device = await newDevice(customer, employee);
   const theirs = await as(browser, manager, "/work-projects");
   await newProject(theirs, "Container booking");
   await newTask(theirs, "Book two containers", "Kiran Test");
   await newTask(theirs, "Check the rates", "Kiran Test");
   const checkIn = () =>
-    tell(pc, "check-in", { settingsVersion: null, programVersion: "0.3.0", pcClock: new Date().toISOString() });
+    tell(device, "check-in", { settingsVersion: null, programVersion: "0.3.0", pcClock: new Date().toISOString() });
   await checkIn();
   const time = { id: randomUUID(), account: hash("someone"), from: "" };
   const say = (more: object) =>
-    tell(pc, "upload-batch", { batchId: randomUUID(), events: [], privateTimes: [{ ...time, ...more }] });
+    tell(device, "upload-batch", { batchId: randomUUID(), events: [], privateTimes: [{ ...time, ...more }] });
   const begin = () => say({ from: (time.from = new Date(Date.now() - 1000).toISOString()) });
   const end = () => say({ to: new Date().toISOString() });
   return { ...all, theirs, begin, end };
 }
 
 test("while Private time is on, every page says so and no task time is logged", async ({ browser, request }) => {
-  const { employee, theirs, begin, end } = await withPc(browser);
+  const { employee, theirs, begin, end } = await withDevice(browser);
   const page = await as(browser, employee, "/work-my");
   await expect(notice(page)).toHaveCount(0);
   await line(page, "Book two containers").getByRole("button", { name: "Start" }).click();
   await toast(page, "Timer started on P001-TSK-001");
   await expect(bar(page)).toContainText("Book two containers");
 
-  // They begin it on the PC, and come back to the page that was open.
+  // They begin it on the device, and come back to the page that was open.
   await begin();
   await comeBack(page);
   await expect(notice(page)).toContainText(
-    "Private time is on. Nothing is captured on PC-001: no screenshots, apps, typing or live view.",
+    "Private time is on. Nothing is captured on DEV-001: no screenshots, apps, typing or live view.",
   );
   await expect(notice(page)).toContainText(/On since \d\d:\d\d\. No time can be logged on a task until it ends\./);
   await expect(notice(page)).toContainText("then Private time, then End private time.");
@@ -52,7 +52,7 @@ test("while Private time is on, every page says so and no task time is logged", 
   await expect(bar(page)).toContainText("paused, because Private time is on");
   await expectEasyToUse(page, "My Work in Private time");
 
-  const why = "Private time is on, so no time can be logged. End it on your PC first.";
+  const why = "Private time is on, so no time can be logged. End it on your computer first.";
   await line(page, "Check the rates").getByRole("button", { name: "Start" }).click();
   await toast(page, why);
   await sql("select app.job_work_timers()");
@@ -88,21 +88,23 @@ test("while Private time is on, every page says so and no task time is logged", 
 });
 
 test("the notice goes when nobody knows any more whether Private time is on", async ({ browser }) => {
-  const { employee, begin } = await withPc(browser);
+  const { employee, begin } = await withDevice(browser);
   await begin();
   const page = await as(browser, employee, "/me-profile");
   await expect(notice(page)).toBeVisible();
-  // The PC hasn't been heard of for some minutes: it may record again.
-  await sql("update public.pcs set last_seen_at = now() - interval '3 minutes' where person_id = $1", [employee.id]);
+  // The device hasn't been heard of for some minutes: it may record again.
+  await sql("update public.devices set last_seen_at = now() - interval '3 minutes' where person_id = $1", [
+    employee.id,
+  ]);
   await comeBack(page);
   await expect(notice(page)).toHaveCount(0);
-  await sql("update public.pcs set last_seen_at = now() where person_id = $1", [employee.id]);
+  await sql("update public.devices set last_seen_at = now() where person_id = $1", [employee.id]);
   await comeBack(page);
   await expect(notice(page)).toBeVisible();
 });
 
 test("a slow old answer doesn't bring the notice back", async ({ browser }) => {
-  const { employee, begin, end } = await withPc(browser);
+  const { employee, begin, end } = await withDevice(browser);
   await begin();
   const page = await as(browser, employee, "/me-profile");
   await expect(notice(page)).toBeVisible();

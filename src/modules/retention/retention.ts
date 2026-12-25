@@ -29,9 +29,9 @@ export const kinds: About[] = [
   { kind: "clipboard", label: "Clipboard log (if switched on)", choices: years, short: "the clipboard log" },
   {
     kind: "log",
-    label: "USB, network history, failed sign-ins, location snapshots, print and scan logs", // words-ok: where a PC is
+    label: "USB, network history, failed sign-ins, location snapshots, print and scan logs", // words-ok: where a device is
     choices: years,
-    short: "USB, network, sign-in, location, print and scan logs", // words-ok: where a PC is
+    short: "USB, network, sign-in, location, print and scan logs", // words-ok: where a device is
   },
 ];
 

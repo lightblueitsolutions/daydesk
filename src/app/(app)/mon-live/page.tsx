@@ -4,7 +4,7 @@ import { getWall } from "@/modules/live/data";
 import { placeFrom } from "@/modules/live/live";
 import { LiveHead, LiveWall } from "@/modules/live/page";
 import { getMe } from "@/modules/me/data";
-import { whenOf } from "@/modules/pcs/pc";
+import { whenOf } from "@/modules/devices/device";
 import { settingsFor } from "@/modules/settings/pages";
 import { firstPage } from "@/modules/sign-in/addresses";
 import { RightMissing } from "@/ui/locked";
@@ -25,7 +25,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
     const pages = settingsFor(me.rights).flatMap((group) => group.pages);
     return (
       <>
-        <PageHead title="Live view" description="Real video of a PC screen, on demand." />
+        <PageHead title="Live view" description="Real video of a device screen, on demand." />
         <RightMissing right="live.start" roleMaster={pages.some(({ href }) => href === "/set-roles")} />
       </>
     );

@@ -1,14 +1,14 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { as, asServer, createPool, type Query, type Row } from "./client";
-import { at, closedDay, dayBefore, minutes, upload, withPcsOn, yesterday } from "./device-data";
+import { at, closedDay, dayBefore, minutes, upload, withDevicesOn, yesterday } from "./device-data";
 import { asked, refused, withTwoCustomers } from "./people-ask";
 import type { Customer, Person } from "./two-customers";
 
 const pool = createPool();
 afterAll(() => pool.end());
 /** Without the shift and the lunch window that the made-up customer comes with. */
-const withPcs = (work: (query: Query, a: Customer) => Promise<void>) =>
-  withPcsOn(pool, async (query, a) => {
+const withDevices = (work: (query: Query, a: Customer) => Promise<void>) =>
+  withDevicesOn(pool, async (query, a) => {
     await query("delete from public.shifts where entity_id = $1", [a.id]);
     await query("delete from public.lunch_windows where entity_id = $1", [a.id]);
     await work(query, a);
@@ -68,7 +68,7 @@ describe("the shift of a day", () => {
     ["11:20", "14:00-23:00"],
     ["15:30", "14:00-23:00"],
   ])("is the permitted one whose start is nearest a first activity at %s", async (first, shift) => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await add(query, a, a.teams.desk, "08:00", "17:00", "Early");
       await add(query, a, a.teams.desk, "14:00", "23:00", "Late");
       await add(query, a, a.teams.sales, "11:00", "12:00", "Not theirs");
@@ -78,7 +78,7 @@ describe("the shift of a day", () => {
   });
 
   it("shows the time worked outside it separately, before and after", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await add(query, a, a.teams.desk, "10:00", "11:00");
       await work(query, "09:50", "k".repeat(20));
       await work(query, "10:55", "k".repeat(20));
@@ -87,7 +87,7 @@ describe("the shift of a day", () => {
   });
 
   it("makes someone late only after the grace, and rounding never does", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await add(query, a, a.teams.desk, "09:30", "18:30");
       await query(
         "insert into public.time_rules (entity_id, set_at, discard_idle, rounding_minutes) values ($1, now() - interval '9 days', false, 15)",
@@ -106,7 +106,7 @@ describe("the shift of a day", () => {
   });
 
   it("isn't there for a team without one: the day runs from 00:00 to 24:00, and nobody is late", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       expect(await hours(query, a)).toBe(`${yesterday} 00:00 ${dayBefore(-1)} 00:00`);
       await work(query, "11:00", "kkk");
       expect(await dayOf(query, a)).toEqual({ worked_min: 3, extra_min: 0, break_min: 0, is_late: null, shift: null });
@@ -114,7 +114,7 @@ describe("the shift of a day", () => {
   });
 
   it("stays as it was when the shift is changed or removed after the day", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await add(query, a, a.teams.desk, "10:00", "11:00");
       await work(query, "10:30", "k".repeat(10));
       const was = await dayOf(query, a);
@@ -130,7 +130,7 @@ describe("the shift of a day", () => {
   });
 
   it("is chosen again when an upload shows an earlier start, from the shifts there were on that day", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       // With a shift until 23:00 yesterday goes on until 03:30, and this needs a day that is over.
       const before = dayBefore(1);
       await add(query, a, a.teams.desk, "08:00", "17:00", "Early");
@@ -145,7 +145,7 @@ describe("the shift of a day", () => {
   });
 
   it("isn't given to a day that was over before the team had any", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await work(query, "10:30", "k".repeat(10));
       await dayOf(query, a);
       await add(query, a, a.teams.desk, "09:30", "18:30");
@@ -157,7 +157,7 @@ describe("the shift of a day", () => {
 
 describe("overnight work", () => {
   it("counts on the day it started", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await add(query, a, a.teams.desk, "22:00", "06:00", "Night");
       const before = dayBefore(1);
       await work(query, "21:55", "k".repeat(10), before);
@@ -168,7 +168,7 @@ describe("overnight work", () => {
   });
 
   it("late work after an ordinary shift counts there too", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await add(query, a, a.teams.desk, "14:00", "23:00", "Late");
       await work(query, "23:55", "k".repeat(10), dayBefore(1));
       expect(await dayOf(query, a, dayBefore(1))).toMatchObject({ worked_min: 10 });
@@ -186,7 +186,7 @@ describe("overnight work", () => {
       [["00:30", "08:30"], ["12:00", "20:00"]],
     ].map((shifts) => [shifts]), // prettier-ignore
   )("each of the shifts %j counts on the date it starts", async (shifts) => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       for (const [starts, ends] of shifts) await add(query, a, a.teams.desk, starts!, ends!);
       for (const [starts, ends] of shifts) {
         const [row] = await query("select app.day_of($1, null, $2)::text as day", [
@@ -208,7 +208,7 @@ describe("overnight work", () => {
     ["one that starts early", [["04:00", "12:00"]], "20:00", -1],
     ["three around the clock", [["06:00", "14:00"], ["14:00", "22:00"], ["22:00", "06:00"]], "06:00", 0], // prettier-ignore
   ] as const)("the day of %s begins where nobody works", async (_, shifts, begins, daysOn) => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       for (const [starts, ends] of shifts) await add(query, a, a.teams.desk, starts, ends);
       const from = dayBefore(-daysOn);
       const next = dayBefore(-daysOn - 1);
@@ -223,7 +223,7 @@ describe("overnight work", () => {
     [[["04:00", "12:00"]], 1200],
     [[], 0],
   ] as const)("the pages of a day with the shifts %j hear at which minute it began: %i", async (shifts, begins) => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const day = dayBefore(2);
       for (const [starts, ends] of shifts) await add(query, a, a.teams.desk, starts, ends);
       await work(query, "15:00", "k".repeat(10), day);
@@ -245,7 +245,7 @@ describe("overnight work", () => {
   });
 
   it("a change of shifts loses no minute and counts none twice", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const before = dayBefore(1);
       await work(query, "23:50", "k".repeat(20), before);
       expect(await dayOf(query, a, before)).toMatchObject({ worked_min: 10 });
@@ -268,7 +268,7 @@ describe("overnight work", () => {
     ["19:00", "04:00", "11:30"],
     ["09:30", "18:30", "02:00"],
   ])("a shift %s to %s that is added during the day leaves its start where it was", async (starts, ends, next) => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const today = dayBefore(-1);
       const tomorrow = dayBefore(-2);
       await query(
@@ -291,7 +291,7 @@ describe("overnight work", () => {
   });
 
   it("what waits to be worked out while shifts, teams or places change is worked out in the days beside it too", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const today = dayBefore(-1);
       const waiting = async () => {
         const rows = await query<{ day: string }>(
@@ -331,7 +331,7 @@ describe("overnight work", () => {
   });
 
   it("a day is closed two hours after it ends, also when an upload came before", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await add(query, a, a.teams.desk, "22:00", "06:00", "Night");
       await query("delete from app.closed_days");
       await query("delete from app.days_to_sum");
@@ -368,9 +368,9 @@ describe("breaks", () => {
 
   it.each([
     [".", "without input"],
-    ["l", "with the PC locked"],
+    ["l", "with the device locked"],
   ])("a time away in the lunch window is one (%s, %s)", async (state) => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await window(query, a, "13:05", "13:50");
       await lunch(query, 45, state);
       expect(await dayOf(query, a)).toMatchObject({ break_min: 45, worked_min: 90 });
@@ -378,26 +378,26 @@ describe("breaks", () => {
     });
   });
 
-  it("with the PC off counts as well, and the timeline shows it", async () => {
-    await withPcs(async (query, a) => {
+  it("with the device off counts as well, and the timeline shows it", async () => {
+    await withDevices(async (query, a) => {
       await window(query, a, "13:05", "13:50");
       await work(query, "12:00", "k".repeat(60));
       await work(query, "13:40", "k".repeat(30));
       expect(await dayOf(query, a)).toMatchObject({ break_min: 40 });
       const [person] = await query("select user_number from public.users where id = $1", [a.people.employee.id]);
-      const day = await asked<{ slots: { minute: number; kind: string; pc: string | null }[] }>(
+      const day = await asked<{ slots: { minute: number; kind: string; device: string | null }[] }>(
         query,
         a.people.owner,
         "public.person_day($1, $2)",
         [person!.user_number, yesterday],
       );
       const rests = day.slots.filter((slot) => slot.kind === "break");
-      expect(rests.map((slot) => [slot.minute, slot.pc])).toEqual([780, 790, 800, 810].map((m) => [m, null]));
+      expect(rests.map((slot) => [slot.minute, slot.device])).toEqual([780, 790, 800, 810].map((m) => [m, null]));
     });
   });
 
   it("aren't found at lunch with fewer than 10 days of history: there is no learned window yet", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       for (let n = 0; n < 9; n++) {
         await work(query, "12:00", "k".repeat(60), dayBefore(n));
         await work(query, "13:10", "k".repeat(5) + ".".repeat(40) + "k".repeat(5), dayBefore(n));
@@ -410,7 +410,7 @@ describe("breaks", () => {
   });
 
   it("the window is learned from 10 days: the usual start and end, whatever a few others do", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await query("delete from public.daily_summaries where person_id = $1", [a.people.employee.id]);
       await query(
         `insert into public.daily_summaries (entity_id, person_id, day, state, away)
@@ -430,7 +430,7 @@ describe("breaks", () => {
   });
 
   it("over the policy give one alert for the email of that day", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await window(query, a, "13:05", "13:50");
       await policy(query, a, { lunch: 40, grace: 5 });
       await sinceLong(query, a);
@@ -451,7 +451,7 @@ describe("breaks", () => {
   });
 
   it("the alert goes when a late upload shows that they were shorter", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await window(query, a, "13:05", "13:50");
       await work(query, "12:00", "k".repeat(60));
       await work(query, "14:10", "k".repeat(30));
@@ -464,7 +464,7 @@ describe("breaks", () => {
   });
 
   it("the alert goes with the work, when that turns out to be of another day", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await window(query, a, "13:05", "13:50");
       await lunch(query, 100);
       await dayOf(query, a);
@@ -476,7 +476,7 @@ describe("breaks", () => {
   });
 
   it("the windows are learned place by place each night, and one that fails stops neither the others nor other jobs", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const places = [a.locations.head, a.locations.branch];
       await query("update app.jobs set last_done_at = now(), failed_times = 0");
       await query("delete from app.lunches_to_learn");
@@ -518,7 +518,7 @@ describe("breaks", () => {
   });
 
   it("that are short count when they are longer than the policy gives, and more of them than it gives alert", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await work(query, "10:00", "kkkkk" + (".".repeat(12) + "kkkkk").repeat(3) + ".".repeat(9) + "k");
       expect(await dayOf(query, a)).toMatchObject({ break_min: 36 });
       expect(await alerts(query, a)).toEqual([]);
@@ -530,7 +530,7 @@ describe("breaks", () => {
   });
 
   it("switched off alert nobody", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await window(query, a, "13:05", "13:50");
       await policy(query, a, { alert: false });
       await sinceLong(query, a);
@@ -541,7 +541,7 @@ describe("breaks", () => {
   });
 
   it("a policy holds from the day it is made, and not for days before", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await window(query, a, "13:05", "13:50");
       await policy(query, a, { lunch: 15, grace: 0 });
       await lunch(query, 45);
@@ -551,7 +551,7 @@ describe("breaks", () => {
   });
 
   it("Private time is never a break", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await window(query, a, "13:05", "13:50");
       await lunch(query, 45, "p");
       expect(await dayOf(query, a)).toMatchObject({ break_min: 0 });
@@ -561,7 +561,7 @@ describe("breaks", () => {
 
 describe("Shifts and Breaks", () => {
   it("start with the plan's break policy and hold what is saved", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const start = await shiftsPage(query, a.people.admin);
       expect(start.policy).toEqual({
         lunch: 45,
@@ -604,7 +604,7 @@ describe("Shifts and Breaks", () => {
   });
 
   it("refuse what can't be, each by its box", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const bad = (...values: unknown[]) => refused(query, a.people.admin, saveCall, values);
       const desk = a.teams.desk;
       expect(await bad(null, desk, " ", "09:00", "18:00", 15)).toBe("invalid: name");
@@ -653,7 +653,7 @@ describe("Shifts and Breaks", () => {
   });
 
   it("show a manager the teams they see", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await add(query, a, a.teams.desk, "09:00", "18:00");
       const page = await shiftsPage(query, a.people.lead);
       const [seen] = await as(query, a.people.lead.signIn, () =>
@@ -667,7 +667,7 @@ describe("Shifts and Breaks", () => {
   });
 
   it("are run for a signed-in person, never for the server key", async () => {
-    await withPcs(async (query) => {
+    await withDevices(async (query) => {
       await expect(asServer(query, () => query("select public.shifts_page()"))).rejects.toThrow("permission denied");
     });
   });

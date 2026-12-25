@@ -7,12 +7,12 @@ import { createCustomer, createTwoCustomers, keyOf, printOf, type Customer, type
 const pool = createPool();
 afterAll(() => pool.end());
 
-/** Customer A, with an account on the employee's PC and on the Shared one. */
+/** Customer A, with an account on the employee's device and on the Shared one. */
 const withCustomer = (work: (query: Query, a: Customer) => Promise<void>) =>
   trial(pool, async (query) => {
     const a = await createCustomer(query, "Customer A", orgA);
-    await account(query, a, a.pcs.employee, "someone");
-    await account(query, a, a.pcs.stores, "counter");
+    await account(query, a, a.devices.employee, "someone");
+    await account(query, a, a.devices.stores, "counter");
     await work(query, a);
   });
 
@@ -28,12 +28,12 @@ type Shot = Partial<{
   reason: string;
 }>;
 const linkCall = "public.device_upload_link($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)";
-const linkValues = (pc: string, shot: Shot) => [
-  keyOf(orgA, pc),
+const linkValues = (device: string, shot: Shot) => [
+  keyOf(orgA, device),
   shot.id ?? randomUUID(),
   shot.kind ?? "screenshot",
   shot.at ?? at("10:05:20"),
-  printOf(shot.account ?? (pc === "stores" ? "counter" : "someone")),
+  printOf(shot.account ?? (device === "stores" ? "counter" : "someone")),
   shot.screen === undefined ? 1 : shot.screen,
   shot.bytes ?? 240_000,
   shot.small ?? 9_000,
@@ -41,19 +41,21 @@ const linkValues = (pc: string, shot: Shot) => [
   shot.reason ?? "schedule",
 ];
 type Link = { done: boolean; path?: string; thumb_path?: string };
-const link = (query: Query, pc: string, shot: Shot = {}) =>
-  as(query, null, () => call<Link>(query, linkCall, linkValues(pc, shot)));
-const linkRefusal = (query: Query, pc: string, shot: Shot) =>
-  as(query, null, () => refusal(query, `select ${linkCall}`, linkValues(pc, shot)));
-const done = (query: Query, pc: string, id: string) =>
+const link = (query: Query, device: string, shot: Shot = {}) =>
+  as(query, null, () => call<Link>(query, linkCall, linkValues(device, shot)));
+const linkRefusal = (query: Query, device: string, shot: Shot) =>
+  as(query, null, () => refusal(query, `select ${linkCall}`, linkValues(device, shot)));
+const done = (query: Query, device: string, id: string) =>
   as(query, null, () =>
-    call<{ saved: boolean }>(query, "public.device_media_done($1, $2)", [keyOf(orgA, pc), id]).then((it) => it.saved),
+    call<{ saved: boolean }>(query, "public.device_media_done($1, $2)", [keyOf(orgA, device), id]).then(
+      (it) => it.saved,
+    ),
   );
 /** A picture that is taken, sent and saved. */
-const take = async (query: Query, pc: string, shot: Shot = {}) => {
+const take = async (query: Query, device: string, shot: Shot = {}) => {
   const id = shot.id ?? randomUUID();
-  await link(query, pc, { ...shot, id });
-  expect(await done(query, pc, id)).toBe(true);
+  await link(query, device, { ...shot, id });
+  expect(await done(query, device, id)).toBe(true);
 };
 
 const allow = (query: Query, person: Person, right = "screenshots.view") =>
@@ -74,11 +76,11 @@ type Day = null | {
   setting: null | { level: string; minutes: number };
   hour: number;
   hours: { hour: number; shots: number }[];
-  screens: { pc: string; screen: number }[];
+  screens: { device: string; screen: number }[];
   shots: {
     id: string;
     at: string;
-    pc: string;
+    device: string;
     screen: number;
     thumb_path: string;
     blurred: boolean;
@@ -86,7 +88,7 @@ type Day = null | {
     app: string | null;
     title: string | null;
   }[];
-  locked: { from: string; minutes: number; pc: string }[];
+  locked: { from: string; minutes: number; device: string }[];
 };
 const dayCall = "public.shots_day($1, $2, $3)";
 const dayOf = (query: Query, by: Person, who: string | null, day = yesterday, hour: number | null = null) =>
@@ -105,22 +107,22 @@ const waiting = async (query: Query) =>
   (await query<{ path: string }>("select path from app.old_files order by path")).map(({ path }) => path);
 
 describe("sending a screenshot", () => {
-  it("gets a place of its own in the customer's folder, and the picture is there once the PC says so", async () => {
+  it("gets a place of its own in the customer's folder, and the picture is there once the device says so", async () => {
     await withCustomer(async (query, a) => {
       const id = randomUUID();
       const month = yesterday.slice(0, 7);
       const place = await link(query, "employee", { id });
       expect(place).toEqual({
         done: false,
-        path: expect.stringMatching(new RegExp(`^${a.id}/${a.pcs.employee}/${month}/[0-9a-f-]{36}\\.webp$`)),
-        thumb_path: expect.stringMatching(new RegExp(`^${a.id}/${a.pcs.employee}/${month}/[0-9a-f-]{36}\\.webp$`)),
+        path: expect.stringMatching(new RegExp(`^${a.id}/${a.devices.employee}/${month}/[0-9a-f-]{36}\\.webp$`)),
+        thumb_path: expect.stringMatching(new RegExp(`^${a.id}/${a.devices.employee}/${month}/[0-9a-f-]{36}\\.webp$`)),
       });
       expect(place.path).not.toBe(place.thumb_path);
       expect(await shotsIn(query)).toHaveLength(1); // the made-up customer's own
       expect(await done(query, "employee", id)).toBe(true);
       const [, shot] = await shotsIn(query);
       expect(shot).toMatchObject({
-        pc_id: a.pcs.employee,
+        device_id: a.devices.employee,
         person_id: a.people.employee.id,
         area_id: a.areas.stores,
         taken_at: at("10:05:20"),
@@ -160,7 +162,7 @@ describe("sending a screenshot", () => {
       await query("update app.uploads set started_at = started_at - interval '25 hours' where media_id = $1", [id]);
       await query("select app.job_files()");
       expect(await waiting(query)).toEqual([first.path, first.thumb_path].sort());
-      // Not yet: the last link that the PC got can still work for some minutes.
+      // Not yet: the last link that the device got can still work for some minutes.
       expect(await asServer(query, () => call<string[]>(query, "public.files_to_delete()"))).toEqual([]);
       expect(await done(query, "employee", id)).toBe(false);
       // Asking again gives a new place, because the old files are being deleted.
@@ -168,7 +170,7 @@ describe("sending a screenshot", () => {
     });
   });
 
-  it("is only for the PC that asked for the place", async () => {
+  it("is only for the device that asked for the place", async () => {
     await withCustomer(async (query) => {
       const id = randomUUID();
       await link(query, "employee", { id });
@@ -197,14 +199,14 @@ describe("sending a screenshot", () => {
     });
   });
 
-  it("refuses a PC that isn't set up, one that waits for a seat, and a key that is cancelled", async () => {
+  it("refuses a device that isn't set up, one that waits for a seat, and a key that is cancelled", async () => {
     await withCustomer(async (query, a) => {
       expect(await linkRefusal(query, "unassigned", {})).toBe("invalid");
-      // One seat for two PCs.
-      await query("update public.subscriptions set pc_seats = 1 where entity_id = $1", [a.id]);
-      await query("update public.pcs set seat_state = 'waiting' where id = $1", [a.pcs.stores]);
+      // One seat for two devices.
+      await query("update public.subscriptions set device_seats = 1 where entity_id = $1", [a.id]);
+      await query("update public.devices set seat_state = 'waiting' where id = $1", [a.devices.stores]);
       expect(await linkRefusal(query, "stores", {})).toBe("invalid");
-      await query("update public.device_keys set cancelled_at = now() where pc_id = $1", [a.pcs.employee]);
+      await query("update public.device_keys set cancelled_at = now() where device_id = $1", [a.devices.employee]);
       expect(await linkRefusal(query, "employee", {})).toBe("forbidden");
       expect(
         await as(query, null, () => refusal(query, "select public.device_media_done('nobody', $1)", [randomUUID()])),
@@ -212,16 +214,19 @@ describe("sending a screenshot", () => {
     });
   });
 
-  it("refuses a private account on an employee's own PC, and a person who isn't monitored", async () => {
+  it("refuses a private account on an employee's own device, and a person who isn't monitored", async () => {
     await withCustomer(async (query, a) => {
       await query("update public.users set is_monitored = false where id = $1", [a.people.employee.id]);
       expect(await linkRefusal(query, "employee", {})).toBe("invalid");
       await query("update public.users set is_monitored = true where id = $1", [a.people.employee.id]);
-      await query("update public.pc_assignments set ownership = 'employee' where pc_id = $1", [a.pcs.employee]);
-      expect(await linkRefusal(query, "employee", {})).toBe("invalid");
-      await query("update public.pc_accounts set is_work_account = true where pc_id = $1 and name = 'someone'", [
-        a.pcs.employee,
+      await query("update public.device_assignments set ownership = 'employee' where device_id = $1", [
+        a.devices.employee,
       ]);
+      expect(await linkRefusal(query, "employee", {})).toBe("invalid");
+      await query(
+        "update public.device_accounts set is_work_account = true where device_id = $1 and name = 'someone'",
+        [a.devices.employee],
+      );
       expect((await link(query, "employee")).done).toBe(false);
     });
   });
@@ -262,7 +267,7 @@ describe("sending a screenshot", () => {
         [...values, at("09:00")],
       );
       expect(await linkRefusal(query, "employee", { at: at("10:05") })).toBe("invalid");
-      // The PC has 2 minutes to hear of it.
+      // The device has 2 minutes to hear of it.
       expect((await link(query, "employee", { at: at("09:01") })).done).toBe(false);
       expect((await link(query, "employee", { at: at("08:59") })).done).toBe(false);
       await set("shot_minutes = 10");
@@ -283,9 +288,9 @@ describe("sending a screenshot", () => {
     });
   });
 
-  it("gives one PC 1,500 links, and then lets it wait", async () => {
+  it("gives one device 1,500 links, and then lets it wait", async () => {
     await withCustomer(async (query, a) => {
-      await query("insert into app.limits (key, hits) values ($1, 1499)", [`files ${a.pcs.employee}`]);
+      await query("insert into app.limits (key, hits) values ($1, 1499)", [`files ${a.devices.employee}`]);
       await link(query, "employee");
       expect(await linkRefusal(query, "employee", {})).toBe("limit_reached");
       expect((await link(query, "stores")).done).toBe(false);
@@ -321,14 +326,14 @@ describe("a day's screenshots", () => {
           { hour: 14, shots: 1 },
         ],
         screens: [
-          { pc: "PC-001", screen: 1 },
-          { pc: "PC-001", screen: 2 },
+          { device: "DEV-001", screen: 1 },
+          { device: "DEV-001", screen: 2 },
         ],
       });
       expect(day.shots).toMatchObject([
-        { pc: "PC-001", screen: 1, blurred: false, idle: false, app: "Tally", title: "Day Book" },
-        { pc: "PC-001", screen: 1, blurred: true, idle: true, app: "Microsoft Excel", title: null },
-        { pc: "PC-001", screen: 2, blurred: false, idle: true, app: "Microsoft Excel", title: null },
+        { device: "DEV-001", screen: 1, blurred: false, idle: false, app: "Tally", title: "Day Book" },
+        { device: "DEV-001", screen: 1, blurred: true, idle: true, app: "Microsoft Excel", title: null },
+        { device: "DEV-001", screen: 2, blurred: false, idle: true, app: "Microsoft Excel", title: null },
       ]);
       expect(new Date(day.shots[0]!.at)).toEqual(at("10:05:20"));
       expect((await dayOf(query, a.people.owner, number, yesterday, 14))!.shots).toHaveLength(1);
@@ -366,7 +371,7 @@ describe("a day's screenshots", () => {
           { hour: 11, shots: 0 },
         ],
       });
-      expect(day.locked).toMatchObject([{ minutes: 8, pc: "PC-001" }]);
+      expect(day.locked).toMatchObject([{ minutes: 8, device: "DEV-001" }]);
       // Night work and locked nights count too, and a stretch counts as a whole when it crosses the hour.
       await upload(query, "employee", {
         minutes: [...minutes("02:57", "llllll"), ...minutes("20:00", "l".repeat(100))],
@@ -399,21 +404,21 @@ describe("a day's screenshots", () => {
     });
   });
 
-  it("of a Shared PC stand under the PC, because nobody is credited", async () => {
+  it("of a shared device stand under the device, because nobody is credited", async () => {
     await withCustomer(async (query, a) => {
       await take(query, "stores");
-      const day = (await dayOf(query, a.people.owner, "PC-002"))!;
-      expect(day).toMatchObject({ key: "PC-002", name: "PC-002 · TEST-02", setting: { minutes: 15 } });
+      const day = (await dayOf(query, a.people.owner, "DEV-002"))!;
+      expect(day).toMatchObject({ key: "DEV-002", name: "DEV-002 · TEST-02", setting: { minutes: 15 } });
       expect(day.shots).toHaveLength(1);
-      // Someone's own PC has no list of its own: its pictures are the person's.
-      expect(await dayOf(query, a.people.owner, "PC-001")).toBeNull();
-      expect(day.choices.map(({ key }) => key)).toContain("PC-002");
-      expect(day.choices.map(({ key }) => key)).not.toContain("PC-001");
-      expect(day.choices.map(({ key }) => key)).not.toContain("PC-003");
+      // Someone's own device has no list of its own: its pictures are the person's.
+      expect(await dayOf(query, a.people.owner, "DEV-001")).toBeNull();
+      expect(day.choices.map(({ key }) => key)).toContain("DEV-002");
+      expect(day.choices.map(({ key }) => key)).not.toContain("DEV-001");
+      expect(day.choices.map(({ key }) => key)).not.toContain("DEV-003");
     });
   });
 
-  it("of nobody are shown to those who see the place where they were taken, wherever the PC is now", async () => {
+  it("of nobody are shown to those who see the place where they were taken, wherever the device is now", async () => {
     await withCustomer(async (query, a) => {
       const { lead, owner } = a.people;
       await allow(query, lead);
@@ -424,26 +429,29 @@ describe("a day's screenshots", () => {
       await query(`create or replace function app.my_scope_area_ids() returns uuid[] language sql stable
         as $$ select current_setting('test.places')::uuid[] $$`);
       const other = Object.values(a.areas).find((area) => area !== a.areas.stores)!;
-      const pcOf = async (by: Person) => {
-        const day = await dayOf(query, by, "PC-002");
+      const deviceOf = async (by: Person) => {
+        const day = await dayOf(query, by, "DEV-002");
         return day && { shots: day.shots.length, links: (await links(query, by, [saved!.id])).length };
       };
       await scope([a.areas.stores]);
-      expect(await pcOf(lead)).toEqual({ shots: 1, links: 1 });
+      expect(await deviceOf(lead)).toEqual({ shots: 1, links: 1 });
       await scope([other]);
-      expect(await pcOf(lead)).toBeNull();
-      // The PC moves to a place that the lead sees. What was taken before stays out of sight.
+      expect(await deviceOf(lead)).toBeNull();
+      // The device moves to a place that the lead sees. What was taken before stays out of sight.
       await query(
-        "update public.pcs set area_id = $2, location_id = (select location_id from public.areas where id = $2) where id = $1",
-        [a.pcs.stores, other],
+        "update public.devices set area_id = $2, location_id = (select location_id from public.areas where id = $2) where id = $1",
+        [a.devices.stores, other],
       );
-      expect(await pcOf(lead)).toEqual({ shots: 0, links: 0 });
+      expect(await deviceOf(lead)).toEqual({ shots: 0, links: 0 });
       await scope([a.areas.stores]);
-      expect(await pcOf(lead)).toEqual({ shots: 1, links: 1 });
-      // It becomes someone's own PC. The day is still there.
-      await query("update public.pcs set pc_use = 'personal', person_id = $2 where id = $1", [a.pcs.stores, owner.id]);
-      expect(await pcOf(lead)).toEqual({ shots: 1, links: 1 });
-      expect(await dayOf(query, lead, "PC-002", dayBefore(5))).toBeNull();
+      expect(await deviceOf(lead)).toEqual({ shots: 1, links: 1 });
+      // It becomes someone's own device. The day is still there.
+      await query("update public.devices set device_use = 'personal', person_id = $2 where id = $1", [
+        a.devices.stores,
+        owner.id,
+      ]);
+      expect(await deviceOf(lead)).toEqual({ shots: 1, links: 1 });
+      expect(await dayOf(query, lead, "DEV-002", dayBefore(5))).toBeNull();
     });
   });
 

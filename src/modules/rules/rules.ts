@@ -12,18 +12,18 @@ export const ruleAddress = (number: string) => `/rule-${number}`;
 /** The 12 things that a rule can watch for (03-screens.md section 8.1). */
 export const ruleTypes = {
   web: ["Website or app used", "globe", "A site, app or category is used for a set time"],
-  word: ["Word seen on screen", "search", "A word or phrase appears on screen (read on the PC)"],
+  word: ["Word seen on screen", "search", "A word or phrase appears on screen (read on the device)"],
   idle: ["Idle too long", "clock", "No keyboard or mouse for longer than a limit"],
   late: ["Late start or early finish", "calendar", "First or last activity outside the shift, after grace"],
-  hours: ["Activity outside working hours", "moon", "The PC is used before or after set hours"],
+  hours: ["Activity outside working hours", "moon", "The device is used before or after set hours"],
   usb: ["USB device or printing", "upload", "A USB drive, printer or scanner is used"],
-  signin: ["Failed Windows sign-ins", "key", "Wrong passwords on the PC in a short time"],
+  signin: ["Failed Windows sign-ins", "key", "Wrong passwords on the device in a short time"],
   priv: ["Private time over the limit", "eye-off", "Private time passes the daily limit (Interactive only)"],
-  offline: ["PC offline or silent", "power", "The PC stops reporting during working hours"],
+  offline: ["Device offline or silent", "power", "The device stops reporting during working hours"],
   pattern: [
-    "Someone else may be on this PC",
+    "Someone else may be on this device",
     "users",
-    "Typing and mouse habits stop matching the usual person (Personal and Multi-user PCs)",
+    "Typing and mouse habits stop matching the usual person (one-person and multi-user devices)",
   ],
   tamper: [
     "DayDesk stopped or removal tried",
@@ -55,21 +55,22 @@ export type Conditions = {
   off_shift?: boolean;
   /** Monday is 1. */
   days?: number[];
-  pc_use?: string[];
+  device_use?: string[];
   ownership?: string[];
   no_timer?: boolean;
   app?: string;
 };
 export const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-export const pcUses = { personal: "Personal", multi_user: "Multi-user", shared: "Shared" } as const;
+export const deviceUses = { personal: "One person", multi_user: "Several people", shared: "Shared" } as const;
+const kindsOfUse = { personal: "one-person", multi_user: "multi-user", shared: "shared" } as const;
 export const ownerships = { company: "Company-owned", employee: "Employee-owned" } as const;
 /** In the order of the editor. */
 export const conditionNames = (words: Words): [keyof Conditions, string][] => [
   ["shift", "during shift hours"],
   ["off_shift", "outside shift hours"],
   ["days", "on chosen days"],
-  ["pc_use", "on chosen PC types"],
-  ["ownership", "on chosen PC ownership"],
+  ["device_use", "by how the device is used"],
+  ["ownership", "on chosen device ownership"],
   ["no_timer", `when no ${words.task.one} timer is running`],
   ["app", "when a chosen app is open"],
 ];
@@ -93,14 +94,14 @@ export type Actions = {
 };
 export type ActionName = keyof Actions;
 export const actionNames: Record<ActionName, [string, IconName]> = {
-  // words-ok: where the PC is on the map
+  // words-ok: where the device is on the map
   loc: ["Capture location now", "pin"],
   shot1: ["Take one screenshot", "capture"],
   shots: ["Take a screenshot every minute", "capture"],
   rec: ["Start a screen recording", "record"],
   warn: ["Warn the employee on screen", "warning"],
   block: ["Block the site or app", "lock"],
-  lock: ["Lock the PC", "lock"],
+  lock: ["Lock the device", "lock"],
   email_manager: ["Email their reporting manager", "mail"],
   push_manager: ["Push notification to their reporting manager", "bell"],
   push_users: ["Push notification to chosen users", "users"],
@@ -108,7 +109,7 @@ export const actionNames: Record<ActionName, [string, IconName]> = {
   push_employee: ["Push notification to the employee", "message"],
   sms_manager: ["SMS to their reporting manager", "message"],
 };
-export const onThePc: ActionName[] = ["loc", "shot1", "shots", "rec", "warn", "block", "lock"];
+export const onTheDevice: ActionName[] = ["loc", "shot1", "shots", "rec", "warn", "block", "lock"];
 export const tellSomeone: ActionName[] = [
   "email_manager",
   "push_manager",
@@ -142,12 +143,12 @@ export type ListedRule = Rule & {
   people: number;
   /** The last time that the reader may know of. It is never about themselves. */
   last_fired_at: string | null;
-  /** Nothing when it was a PC. */
+  /** Nothing when it was a device. */
   last_fired_for: string | null;
 };
 export type RulesPage = {
   may_change: boolean;
-  figures: { active: number; not_active: number; waiting: number; waiting_pcs: string[] };
+  figures: { active: number; not_active: number; waiting: number; waiting_devices: string[] };
   yesterday: { fired: number; shots: number; clips: number; notices: number };
   rules: ListedRule[];
 };
@@ -165,14 +166,14 @@ export type RulePage = {
 };
 export type RulePreview = {
   people: number;
-  pcs: number;
+  devices: number;
   background: number;
   /** The first few of them. */
   offline: string[];
   offline_count: number;
   employee_owned: number;
   no_manager: number;
-  /** Nothing where only the PC could have said. */
+  /** Nothing where only the device could have said. */
   would_have_fired: number | null;
 };
 
@@ -186,21 +187,21 @@ const triggers: Record<RuleType, (trigger: Trigger) => string> = {
   word: ({ what, apps }) => `has "${what || "…"}" on screen${apps ? ` in ${apps}` : ""}`,
   idle: ({ minutes }) => `is idle more than ${minutes ?? "…"} min`,
   late: ({ minutes }) => `starts more than ${minutes ?? "…"} min late or leaves more than ${minutes ?? "…"} min early`,
-  hours: ({ from, to }) => `uses the PC between ${from || "…"} and ${to || "…"}`,
+  hours: ({ from, to }) => `uses the device between ${from || "…"} and ${to || "…"}`,
   usb: ({ kinds = [] }) => `uses ${either.format(kinds.map((kind) => kindWords[kind]!)) || "a USB device or printer"}`,
   signin: ({ tries, minutes }) => `has ${tries ?? "…"} failed Windows sign-ins in ${minutes ?? "…"} min`,
   priv: ({ minutes }) => `goes over ${minutes ?? "…"} min of Private time in a day`,
-  offline: ({ minutes }) => `has a PC silent for ${minutes ?? "…"} min in shift`,
-  pattern: ({ minutes }) => `seems not to be the usual person at their PC for ${minutes ?? "…"} min`,
+  offline: ({ minutes }) => `has a device silent for ${minutes ?? "…"} min in shift`,
+  pattern: ({ minutes }) => `seems not to be the usual person at their device for ${minutes ?? "…"} min`,
   tamper: ({ kinds = [] }) =>
     kinds.length
-      ? `has ${either.format(kinds.map((kind) => ({ stopped: "DayDesk stopped", blocked: "DayDesk blocked", removal: "a removal of DayDesk tried" })[kind]!))} on their PC`
-      : "has something done to DayDesk on their PC",
+      ? `has ${either.format(kinds.map((kind) => ({ stopped: "DayDesk stopped", blocked: "DayDesk blocked", removal: "a removal of DayDesk tried" })[kind]!))} on their device`
+      : "has something done to DayDesk on their device",
   clip: ({ what }) => `copies "${what || "…"}" to the clipboard`,
 };
 
 const actionWords = (actions: Actions) =>
-  [...onThePc, ...tellSomeone]
+  [...onTheDevice, ...tellSomeone]
     .filter((name) => actions[name])
     .map((name) => {
       const named = (some: string[], nobody: string) => (some.length ? both.format(some) : nobody);
@@ -232,13 +233,15 @@ const actionWords = (actions: Actions) =>
     });
 
 const daysOf = (days: number[]) => both.format([...days].sort().map((one) => dayNames[one - 1]!));
-const conditionWords = ({ days, pc_use, ownership, app, ...rest }: Conditions, words: Words) => [
+const conditionWords = ({ days, device_use, ownership, app, ...rest }: Conditions, words: Words) => [
   ...(rest.shift ? ["during shift hours"] : []),
   ...(rest.off_shift ? ["outside shift hours"] : []),
   ...(days ? [`on ${days.length ? daysOf(days) : "chosen days"}`] : []),
-  ...(pc_use ? [`on ${either.format(pc_use.map((use) => pcUses[use as keyof typeof pcUses])) || "chosen"} PCs`] : []),
+  ...(device_use
+    ? [`on ${either.format(device_use.map((use) => kindsOfUse[use as keyof typeof kindsOfUse])) || "chosen"} devices`]
+    : []),
   ...(ownership
-    ? [`on ${either.format(ownership.map((one) => ownerships[one as keyof typeof ownerships])) || "chosen"} PCs`]
+    ? [`on ${either.format(ownership.map((one) => ownerships[one as keyof typeof ownerships])) || "chosen"} devices`]
     : []),
   ...(rest.no_timer ? [`when no ${words.task.one} timer is running`] : []),
   ...(app !== undefined ? [`when ${app || "a chosen app"} is open`] : []),
@@ -286,7 +289,7 @@ export function firedWords({ detail = {} }: Pick<AlertFacts, "detail">) {
     idle: () => `was idle for more than ${minutes} min`,
     late: () =>
       part === "early" ? `finished more than ${minutes} min early` : `started more than ${minutes} min late`,
-    hours: () => `used the PC between ${from} and ${to}`,
+    hours: () => `used the device between ${from} and ${to}`,
     usb: () => `used ${what ?? "a USB device or printer"}`,
     signin: () => `had ${tries} failed Windows sign-ins in ${minutes} min`,
     priv: () => `went over ${minutes} min of Private time`,
@@ -345,13 +348,13 @@ function triggerProblem(type: RuleType, { what, minutes, from, to, kinds, tries 
 function validProblem({ valid_mode, valid_until, conditions }: RuleWords) {
   if (valid_mode === "until" && !valid_until) return "Pick the last day";
   if (valid_mode !== "while") return;
-  const { shift, off_shift, days, pc_use, ownership, app } = conditions;
+  const { shift, off_shift, days, device_use, ownership, app } = conditions;
   if (!Object.values(conditions).some((one) => one !== undefined && one !== false))
     return "Tick at least one condition";
   if (shift && off_shift) return "It can't be during and outside shift hours at the same time";
   if (days && !days.length) return "Pick at least one day";
-  if (pc_use && !pc_use.length) return "Pick at least one PC type";
-  if (ownership && !ownership.length) return "Pick at least one PC ownership";
+  if (device_use && !device_use.length) return "Pick at least one device type";
+  if (ownership && !ownership.length) return "Pick at least one device ownership";
   if (app !== undefined && !app.trim()) return "Type the app that must be open";
 }
 

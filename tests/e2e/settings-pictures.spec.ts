@@ -212,7 +212,7 @@ const looks: Record<string, Look> = {
         const about = document.querySelector(".page-head .muted")!;
         about.textContent = about.textContent!.replace("Location", "location");
         document.querySelector("main .stack .ban.info span")!.textContent =
-          "Example: a person's own setting comes before the one of the PC, their role, their location and the company default.";
+          "Example: a person's own setting comes before the one of the device, their role, their location and the company default.";
         document.querySelector("main .setrow .tag")?.remove();
       }),
     parts: {
@@ -266,7 +266,7 @@ for (const theme of ["light", "dark"] as const)
       .filter({ hasText: "Rahul Varma" })
       .getByRole("button", { name: "Edit" })
       .click();
-    await expect(page.locator(".scope")).toContainText("Applies to 4 people on 4 PCs");
+    await expect(page.locator(".scope")).toContainText("Applies to 4 people on 4 devices");
     // Made-up numbers that nobody can call, and what comes with later milestones.
     await prototype.locator('[name="phone"]').fill("");
     await prototype.evaluate(() => {

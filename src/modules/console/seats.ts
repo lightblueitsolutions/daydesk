@@ -11,9 +11,9 @@ type Row = {
   number: string;
   customer_id: string;
   customer: string;
-  pc_seats: number;
+  device_seats: number;
   work_seats: number;
-  paid_pc_seats: number | null;
+  paid_device_seats: number | null;
   paid_work_seats: number | null;
   state: "waiting" | "approved" | "declined";
   asked_at: string;
@@ -35,21 +35,21 @@ export async function seatRequestsPage(visit: SignedIn, answers: Answers = {}) {
     done: !answers.problem && doneWords[visit.query.get("done") ?? ""],
     problem: answers.problem,
     body: html`<p>
-        A PC without a paid seat waits and records nothing. When you approve, waiting PCs start by themselves.
+        A device without a paid seat waits and records nothing. When you approve, waiting devices start by themselves.
       </p>
       ${
         rows.length === 0
           ? html`<p>No seat requests.</p>`
           : table(
               "Seat requests",
-              ["Request", "Customer", "When", "PC seats", "Work seats", "Status", "Decide"],
+              ["Request", "Customer", "When", "Device seats", "Work seats", "Status", "Decide"],
               rows.map((row) => {
                 const waits = row.state === "waiting";
                 return [
                   row.number,
                   html`<a href="/customers/${row.customer_id}">${row.customer}</a>`,
                   moment(row.asked_at),
-                  `${row.pc_seats}${waits ? `, has ${row.paid_pc_seats ?? 0} now` : ""}`,
+                  `${row.device_seats}${waits ? `, has ${row.paid_device_seats ?? 0} now` : ""}`,
                   `${row.work_seats}${waits ? `, has ${row.paid_work_seats ?? 0} now` : ""}`,
                   states[row.state],
                   waits && [

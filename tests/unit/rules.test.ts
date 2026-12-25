@@ -47,7 +47,7 @@ describe("a rule as one sentence", () => {
         actions: { lock: true, shot1: true },
       }),
     ).toBe(
-      "When anyone in Location: Warehouse, except Area: Warehouse › Dispatch, uses the PC between 22:00 and 06:00, take one screenshot, lock the PC. Valid with no end date.",
+      "When anyone in Location: Warehouse, except Area: Warehouse › Dispatch, uses the device between 22:00 and 06:00, take one screenshot, lock the device. Valid with no end date.",
     );
   });
 
@@ -68,9 +68,9 @@ describe("a rule as one sentence", () => {
     ["usb", { kinds: ["storage", "printing"] }, "uses a USB drive or a printer"],
     ["signin", { tries: 3, minutes: 10 }, "has 3 failed Windows sign-ins in 10 min"],
     ["priv", { minutes: 60 }, "goes over 60 min of Private time in a day"],
-    ["offline", { minutes: 15 }, "has a PC silent for 15 min in shift"],
-    ["pattern", { minutes: 10 }, "seems not to be the usual person at their PC for 10 min"],
-    ["tamper", { kinds: ["stopped", "removal"] }, "has DayDesk stopped or a removal of DayDesk tried on their PC"],
+    ["offline", { minutes: 15 }, "has a device silent for 15 min in shift"],
+    ["pattern", { minutes: 10 }, "seems not to be the usual person at their device for 10 min"],
+    ["tamper", { kinds: ["stopped", "removal"] }, "has DayDesk stopped or a removal of DayDesk tried on their device"],
     ["clip", { what: "Price list" }, 'copies "Price list" to the clipboard'],
   ] as const)("%s", (type, trigger, words) => {
     expect(say({ type, trigger: trigger as never })).toBe(
@@ -111,7 +111,7 @@ describe("a rule as one sentence", () => {
           conditions: {
             off_shift: true,
             days: [6, 7],
-            pc_use: ["personal", "shared"],
+            device_use: ["personal", "shared"],
             ownership: ["company"],
             no_timer: true,
             app: "Excel",
@@ -120,7 +120,7 @@ describe("a rule as one sentence", () => {
         words,
       ),
     ).toMatch(
-      /Valid only outside shift hours and on Saturday and Sunday and on Personal or Shared PCs and on Company-owned PCs and when no job timer is running and when Excel is open\.$/,
+      /Valid only outside shift hours and on Saturday and Sunday and on one-person or shared devices and on Company-owned devices and when no job timer is running and when Excel is open\.$/,
     );
   });
 
@@ -251,7 +251,7 @@ const alert = {
   type: "rule",
   at: "2026-12-21T09:32:00Z",
   who: "Karthik Iyer",
-  pc: "PC-011",
+  device: "DEV-011",
   count: 1,
   detail: { rule: "Shopping sites", number: "RL-01", rule_type: "web", what: "amazon.in", minutes: 2 },
 };
@@ -299,7 +299,7 @@ describe("what a rule sends", () => {
   it("by push", () =>
     expect(pushFrom(waiting, site)).toMatchObject({
       title: "Shopping sites",
-      body: "Karthik · DEX-0110 used amazon.in for 2 min on PC-011 at 15:02.",
+      body: "Karthik · DEX-0110 used amazon.in for 2 min on DEV-011 at 15:02.",
       link: "http://site.test/mon-alerts?alert=1",
     }));
 
@@ -308,7 +308,7 @@ describe("what a rule sends", () => {
     expect(subject).toBe("Rule alert: Shopping sites · Karthik · DEX-0110");
     expect(text).toContain("Hello Rahul,");
     expect(text).toContain(
-      "Karthik Iyer (DEX-0110) used amazon.in for 2 min on PC-011 at Head Office, 21 Dec 2026 15:02.",
+      "Karthik Iyer (DEX-0110) used amazon.in for 2 min on DEV-011 at Head Office, 21 Dec 2026 15:02.",
     );
     expect(text).toContain("Open it in DayDesk: http://site.test/mon-alerts?alert=1");
   });
@@ -316,7 +316,7 @@ describe("what a rule sends", () => {
   it("to the person it is about", () =>
     expect(pushFrom({ ...waiting, event: "rule_reminder", message: "rule.reminder" }, site)).toMatchObject({
       title: "A reminder from Test Traders",
-      body: "Please keep to the work policy on this PC. Tap to see the rule.",
+      body: "Please keep to the work policy on this computer. Tap to see the rule.",
     }));
 
   it("in the company's own words", () => {
@@ -324,12 +324,12 @@ describe("what a rule sends", () => {
     expect(pushFrom({ ...waiting, wording }, site).body).toBe("Karthik Iyer of Sales, Rahul Nair");
   });
 
-  it("about someone without an employee ID, and about a PC that nobody is known on", () => {
+  it("about someone without an employee ID, and about a device that nobody is known on", () => {
     const email = (facts: object) => emailFrom({ ...waiting, channel: "email", facts: { ...facts } }, site);
     expect(email(without("employee_id", "display_name")).text).toContain("Karthik Iyer used amazon.in");
     const nobody = email(without("employee_id", "display_name", "who"));
     expect(nobody.subject).toBe("Rule alert: Shopping sites · Someone");
-    expect(nobody.text).toContain("Someone used amazon.in for 2 min on PC-011");
+    expect(nobody.text).toContain("Someone used amazon.in for 2 min on DEV-011");
   });
 
   it("stands in the bell", () => {
@@ -340,10 +340,10 @@ describe("what a rule sends", () => {
       )!;
       return [said.title, said.detail];
     };
-    expect(say("rule_fired")).toEqual(["Shopping sites: Karthik Iyer", "Used amazon.in for 2 min on PC-011"]);
+    expect(say("rule_fired")).toEqual(["Shopping sites: Karthik Iyer", "Used amazon.in for 2 min on DEV-011"]);
     expect(say("rule_reminder")).toEqual([
       "A reminder from your company",
-      "Shopping sites · please keep to the work policy on this PC",
+      "Shopping sites · please keep to the work policy on this computer",
     ]);
   });
 });

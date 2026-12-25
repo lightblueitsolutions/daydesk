@@ -25,12 +25,12 @@ async function openPrototypePage(
     for (const button of all(".empty .btn")) if (button.textContent === "Back to normal view") button.remove();
     swap(".kpi .small", "in the last 10 minutes", "in the last 15 minutes");
     swap(".page-head .muted", "Per branch: people", "Per location: people");
-    swap(".page-head .muted", / Nobody on a PC.*/, "");
+    swap(".page-head .muted", / Nobody on a device.*/, "");
     swap(".li p", / · \w+ (\d\d:\d\d–\d\d:\d\d)$/, " · shift $1");
     swap(".ban.danger b", " Retry.", "");
     // 03-screens.md S15 keeps these words for a place outside the scope.
     swap(".ban.danger b", "You don't have access to this location.", "Couldn't load this page.");
-    swap(".card-title", "· 1 PCs", "· 1 PC");
+    swap(".card-title", "· 1 devices", "· 1 device");
   });
   return page;
 }

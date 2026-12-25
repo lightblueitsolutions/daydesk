@@ -9,19 +9,19 @@ import { seatsTyped } from "./plan";
 
 /** The pop-up makes the request's id, so pressing twice, or again after a lost answer, asks only once. */
 export async function requestSeats(request: string, typed: FormData): Promise<SaveResult> {
-  const seats = { pcs: seatsTyped(typed, "pcs"), work: seatsTyped(typed, "work") };
+  const seats = { devices: seatsTyped(typed, "devices"), work: seatsTyped(typed, "work") };
   const wrong = Object.entries(seats).filter(([, number]) => number === undefined);
   if (wrong.length) {
     const words = "Enter a whole number from 0 to 10,000.";
     return { ok: false, fields: Object.fromEntries(wrong.map(([name]) => [name, words])) };
   }
-  if (!seats.pcs && !seats.work) {
-    return { ok: false, fields: { [typed.has("pcs") ? "pcs" : "work"]: "Ask for at least one seat." } };
+  if (!seats.devices && !seats.work) {
+    return { ok: false, fields: { [typed.has("devices") ? "devices" : "work"]: "Ask for at least one seat." } };
   }
   try {
     await run(await asPerson(), "seats_request", {
       request_id: request,
-      pc_seats: seats.pcs,
+      device_seats: seats.devices,
       work_seats: seats.work,
     });
     refresh();

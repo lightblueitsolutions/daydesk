@@ -74,7 +74,7 @@ export function Places({ places, zones, mayChange }: { places: Place[]; zones: s
                 [`${location.One} ID`, place.code, true],
                 [
                   "In use",
-                  [monitoring && count(place.pcs, "PC"), count(place.people, "person", "people")]
+                  [monitoring && count(place.devices, "device"), count(place.people, "person", "people")]
                     .filter(Boolean)
                     .join(" · "),
                 ],
@@ -86,7 +86,7 @@ export function Places({ places, zones, mayChange }: { places: Place[]; zones: s
               empty="Nothing here yet."
               columns={[
                 { head: area.One, cell: (one) => one.name },
-                ...(monitoring ? [{ head: "PCs", cell: (one: Area) => one.pcs, number: true }] : []),
+                ...(monitoring ? [{ head: "Devices", cell: (one: Area) => one.devices, number: true }] : []),
                 { head: "People", cell: (one) => one.people, number: true },
                 {
                   head: "",
@@ -182,7 +182,7 @@ function AreaPopup({ place, area, onClose }: { place: Place; area?: Area; onClos
 function DeletePopup({ place, onClose }: { place: Place; onClose: () => void }) {
   const words = useTerms();
   const title = `Delete ${place.name}?`;
-  if (place.pcs + place.people > 0)
+  if (place.devices + place.people > 0)
     return (
       <Popup title={title} onClose={onClose}>
         <div className="bb">

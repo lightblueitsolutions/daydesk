@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense, type ComponentProps } from "react";
 import { dateIn } from "@/modules/activity/day";
 import { getMe } from "@/modules/me/data";
-import { mayOpenPcs } from "@/modules/pcs/pc";
+import { mayOpenDevices } from "@/modules/devices/device";
 import { findText } from "@/modules/screen-text/data";
 import { Results, ScreenTextHead, SearchBox } from "@/modules/screen-text/page";
 import { settingsFor } from "@/modules/settings/pages";
@@ -47,7 +47,7 @@ export default async function ScreenTextPage({ searchParams }: { searchParams: P
               today={dateIn(time_zone)}
               timeZone={time_zone}
               opens={{
-                pcs: mayOpenPcs(rights),
+                devices: mayOpenDevices(rights),
                 screenshots: rights.includes("screenshots.view"),
                 recordings: rights.includes("recordings.view"),
               }}

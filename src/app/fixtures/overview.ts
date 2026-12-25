@@ -1,6 +1,6 @@
 import type { Figures, Listed } from "@/modules/activity/day";
 import type { Board, MyDay, MyFigures, Place, Status, Summary } from "@/modules/overview/overview";
-import { demoPcList } from "./pcs";
+import { demoDeviceList } from "./devices";
 import taken from "./overview.json";
 
 /** The prototype's own numbers for Monday 21 and Tuesday 22 December 2026. */
@@ -110,7 +110,7 @@ export const noSummary: Summary = {
   late_or_missing: [],
 };
 /** What the prototype's day doesn't have: every other status, long names, and more people than fit. */
-const odd: Status[] = ["worked", "private", "missing", "no_pc"];
+const odd: Status[] = ["worked", "private", "missing", "no_device"];
 export const oddSummary: Summary = {
   ...demoSummary,
   manages_no_team: true,
@@ -173,7 +173,7 @@ export const crowdNow: Board = {
 };
 
 const areas = ["Management", "Sales", "Purchase", "Accounts", "Marketing", "Front Desk"];
-const pcsOf = (area: string) => demoPcList.places[0]!.pcs.filter((pc) => pc.area === area);
+const devicesOf = (area: string) => demoDeviceList.places[0]!.devices.filter((device) => device.area === area);
 export const demoPlace: Place = {
   id: "ho",
   name: "Head Office",
@@ -181,23 +181,28 @@ export const demoPlace: Place = {
   address: "4th Floor, Seaview Chambers, MG Road, Kochi 682011 (sample)",
   time_zone: zone,
   area: null,
-  found: demoPcList.places[0]!.count,
-  areas: areas.map((name) => ({ id: name, name, count: pcsOf(name).length, pcs: pcsOf(name) })),
+  found: demoDeviceList.places[0]!.count,
+  areas: areas.map((name) => ({ id: name, name, count: devicesOf(name).length, devices: devicesOf(name) })),
 };
 export const demoArea: Place = {
   ...demoPlace,
   area: "Sales",
-  found: pcsOf("Sales").length,
+  found: devicesOf("Sales").length,
   areas: demoPlace.areas.filter(({ name }) => name === "Sales"),
 };
 export const emptyPlace: Place = { ...demoPlace, found: 0 };
-/** An area without PCs, and PCs of each kind. */
+/** An area without devices, and devices of each kind. */
 export const oddPlace: Place = {
   ...demoPlace,
   found: 70,
   areas: [
-    { id: "new", name: "New area", count: 0, pcs: [] },
-    ...demoPcList.places.map(({ location, count, pcs }) => ({ id: location!, name: location!, count, pcs })),
+    { id: "new", name: "New area", count: 0, devices: [] },
+    ...demoDeviceList.places.map(({ location, count, devices }) => ({
+      id: location!,
+      name: location!,
+      count,
+      devices,
+    })),
   ],
 };
 

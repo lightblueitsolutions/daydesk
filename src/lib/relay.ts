@@ -1,7 +1,7 @@
 import "server-only";
 import * as Sentry from "@sentry/nextjs";
 
-/** What a browser or a PC needs to reach the other one. */
+/** What a browser or a device needs to reach the other one. */
 export type RelayServer = { urls: string[]; username?: string; credential?: string };
 
 /** Two rounds of a live view. "Keep watching" gets a new password. */

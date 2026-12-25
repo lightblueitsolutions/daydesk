@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
-import { newPc } from "./made-up-pc";
+import { newDevice } from "./made-up-device";
 import { as, press, toast } from "./office";
 import { box, newCustomer, openAsDemoPerson, sql, emailsTo } from "./people";
 import { testCronSecret } from "./stand-ins";
@@ -94,7 +94,7 @@ test("a scheduled report goes out by itself, inside the company and outside it",
   const outside = `auditor-${customer.id.slice(0, 8)}@outside.test`;
   const owner = await customer.add("super_admin", { firstName: "Omana" });
   const lead = await customer.add("manager", { firstName: "Leela" });
-  await newPc(customer, await customer.add("employee", { firstName: "Asha" }));
+  await newDevice(customer, await customer.add("employee", { firstName: "Asha" }));
   const page = await as(browser, owner, "/rep-schedules");
   await expect(main(page)).toContainText("No scheduled reports.");
   await main(page).getByRole("button", { name: "Schedule a report" }).first().click();

@@ -57,7 +57,7 @@ const all18 = [
   "usb",
   "live",
   "private",
-  "pcs",
+  "devices",
 ];
 
 /** A day of someone. The rest of the time worked is neutral. */
@@ -83,11 +83,11 @@ async function day(query: Query, a: Customer, who: Person, more: Row = {}) {
 }
 const noData = { state: "no_data", first_at: null, last_at: null, worked: 0, productive: 0 };
 
-/** Something of a PC, where the PC stands: the employee's own, or the shared one in Stores. */
+/** Something of a device, where the device stands: the employee's own, or the shared one in Stores. */
 const happened = (query: Query, a: Customer, table: string, own: Row, more: Row = {}) => {
   const known: Row = {
     entity_id: a.id,
-    pc_id: a.pcs.employee,
+    device_id: a.devices.employee,
     person_id: a.people.employee.id,
     location_id: a.locations.head,
     area_id: a.areas.stores,
@@ -117,7 +117,7 @@ const printed = (query: Query, a: Customer, more: Row = {}) =>
     },
     more,
   );
-const onShared = (a: Customer) => ({ pc_id: a.pcs.stores, person_id: null });
+const onShared = (a: Customer) => ({ device_id: a.devices.stores, person_id: null });
 
 describe("which reports someone has", () => {
   it("are those about what their role can see", async () => {
@@ -230,7 +230,7 @@ describe("the filters", () => {
     });
   });
 
-  it("go by where something happened for what happened at a PC, and leave out what is nobody's with a person", async () => {
+  it("go by where something happened for what happened at a device, and leave out what is nobody's with a person", async () => {
     await start(async (query, a) => {
       const { admin, employee } = a.people;
       await timed(query, a, "10:00", "w60");
@@ -316,7 +316,7 @@ describe("the filters", () => {
         expect(await names(name, { person }), name).toEqual(["employee Test"]);
         expect(await names(name, { team: a.teams.desk }), name).toEqual(["employee Test"]);
       }
-      for (const name of ["pcs", "timesheets", "worked", "input", "productivity", "tasktime"])
+      for (const name of ["devices", "timesheets", "worked", "input", "productivity", "tasktime"])
         expect(new Set(await names(name, { person })), name).toEqual(new Set(["employee Test"]));
       expect(await rows(query, admin, "apps", { person })).toMatchObject([{ name: "Tally", people: 1, minutes: 300 }]);
       expect(await names("recon", { project: "P002" })).toEqual([]);
@@ -341,7 +341,7 @@ describe("the filters", () => {
 });
 
 describe("what a report shows", () => {
-  it("attendance: a row for each person, never zero for a PC that was offline", async () => {
+  it("attendance: a row for each person, never zero for a device that was offline", async () => {
     await start(async (query, a) => {
       const { admin, employee, outsider } = a.people;
       await day(query, a, employee);
@@ -549,9 +549,9 @@ describe("what a report shows", () => {
           Object.values(known),
         );
       };
-      await alert({ pc_id: a.pcs.employee, person_id: a.people.employee.id });
-      await alert({ pc_id: a.pcs.employee, person_id: a.people.employee.id });
-      await alert({ pc_id: a.pcs.stores });
+      await alert({ device_id: a.devices.employee, person_id: a.people.employee.id });
+      await alert({ device_id: a.devices.employee, person_id: a.people.employee.id });
+      await alert({ device_id: a.devices.stores });
       for (const by of ["money", "hours"])
         await alert({ type: "over_budget", detail: { project_id: a.projects.desk, budget_id: randomUUID(), by } });
       const seen = await rows(query, admin, "alerts");
@@ -572,8 +572,8 @@ describe("what a report shows", () => {
       const { admin, lead, employee } = a.people;
       for (const { id } of [admin, lead, employee])
         await query(
-          "insert into public.alerts (entity_id, pc_id, person_id, type, fired_at) values ($1, $2, $3, 'tamper', $4)",
-          [a.id, a.pcs.employee, id, at("10:00")],
+          "insert into public.alerts (entity_id, device_id, person_id, type, fired_at) values ($1, $2, $3, 'tamper', $4)",
+          [a.id, a.devices.employee, id, at("10:00")],
         );
       const about = async (person: Person, filters: Row = {}) =>
         (await rows(query, person, "alerts", filters)).map((row) => row.number).sort();
@@ -585,17 +585,17 @@ describe("what a report shows", () => {
     });
   });
 
-  it("alerts of the place where the PC stands, and the project's own when only the project is chosen", async () => {
+  it("alerts of the place where the device stands, and the project's own when only the project is chosen", async () => {
     await start(async (query, a) => {
       const { admin, employee } = a.people;
-      await query("update public.pcs set location_id = $1, area_id = $2 where id = $3", [
+      await query("update public.devices set location_id = $1, area_id = $2 where id = $3", [
         a.locations.branch,
         a.areas.branchSales,
-        a.pcs.employee,
+        a.devices.employee,
       ]);
       await query(
-        `insert into public.alerts (entity_id, pc_id, person_id, type, fired_at) values ($1, $2, $3, 'tamper', $4)`,
-        [a.id, a.pcs.employee, employee.id, at("10:00")],
+        `insert into public.alerts (entity_id, device_id, person_id, type, fired_at) values ($1, $2, $3, 'tamper', $4)`,
+        [a.id, a.devices.employee, employee.id, at("10:00")],
       );
       await query(`insert into public.alerts (entity_id, type, fired_at, detail) values ($1, 'over_budget', $2, $3)`, [
         a.id,
@@ -664,11 +664,11 @@ describe("what a report shows", () => {
     await start(async (query, a) => {
       const { owner, lead } = a.people;
       const moment = { sent_id: randomUUID(), happened_at: at("10:00") };
-      await happened(query, a, "usb_events", { ...moment, device: "Stick", is_plugged_in: true });
+      await happened(query, a, "usb_events", { ...moment, usb_device: "Stick", is_plugged_in: true });
       await happened(query, a, "scan_events", { ...moment, scanner: "Flatbed", file_name: "letter.pdf" });
       expect(await rows(query, owner, "usb")).toHaveLength(2);
       const forLead = await report(query, lead, "usb");
-      expect(forLead).toMatchObject({ found: 1, scans: false, rows: [{ kind: "usb", device: "Stick" }] });
+      expect(forLead).toMatchObject({ found: 1, scans: false, rows: [{ kind: "usb", usb_device: "Stick" }] });
     });
   });
 
@@ -689,14 +689,14 @@ describe("what a report shows", () => {
     });
   });
 
-  it("PCs with their state and hardware, those of the reader's people and places", async () => {
+  it("Devices with their state and hardware, those of the reader's people and places", async () => {
     await start(async (query, a) => {
       const { admin, lead } = a.people;
-      const seen = await rows(query, admin, "pcs");
+      const seen = await rows(query, admin, "devices");
       expect(seen).toHaveLength(3);
       expect(seen[0]).toMatchObject({ person: "employee Test", windows_name: "TEST-01", seat: "ok", location: "Head" });
-      expect(await rows(query, lead, "pcs")).toHaveLength(1);
-      expect(await rows(query, admin, "pcs", { person: await numberOf(query, a.people.employee) })).toHaveLength(1);
+      expect(await rows(query, lead, "devices")).toHaveLength(1);
+      expect(await rows(query, admin, "devices", { person: await numberOf(query, a.people.employee) })).toHaveLength(1);
     });
   });
 
@@ -728,11 +728,11 @@ describe("what a report shows", () => {
 describe("a large report", () => {
   const manyPrints = (query: Query, a: Customer, many: number) =>
     query(
-      `insert into public.print_jobs (entity_id, pc_id, person_id, location_id, area_id, sent_id, printed_at, document, printer, pages,
+      `insert into public.print_jobs (entity_id, device_id, person_id, location_id, area_id, sent_id, printed_at, document, printer, pages,
          copies, is_colour, has_images)
        select $1, $2, $3, $4, $5, gen_random_uuid(), $6::timestamptz + n * interval '0.1 second', 'Page ' || n, 'Office', 1, 1, false, false
        from generate_series(1, $7::int) n`,
-      [a.id, a.pcs.employee, a.people.employee.id, a.locations.head, a.areas.stores, at("00:00"), many],
+      [a.id, a.devices.employee, a.people.employee.id, a.locations.head, a.areas.stores, at("00:00"), many],
     );
   const take = (query: Query) =>
     asServer(query, () => call<{ id: string; report: string; path: string } | null>(query, "public.export_take()"));

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "./test";
 import readExcelFile from "read-excel-file/node";
 import { fetched } from "./downloads";
 import { expectEasyToUse } from "./easy-to-use";
-import { newPc } from "./made-up-pc";
+import { newDevice } from "./made-up-device";
 import { as, newProject, newTask, office, press, toast } from "./office";
 import { box, sql } from "./people";
 import { timed, used } from "./worked";
@@ -39,8 +39,8 @@ test("a Manager says what is expected, and decides about what was flagged", asyn
   await expect(onTask.locator(".tag.accent")).toHaveCount(0);
 
   await page.goto("/work-check");
-  await expect(page.getByText("Check not available: no PC assigned.")).toBeVisible();
-  const pc = await newPc(customer, employee);
+  await expect(page.getByText("Check not available: no device assigned.")).toBeVisible();
+  const device = await newDevice(customer, employee);
   await page.reload();
   await expect(page.getByText("No flags. Everything matched the expected lists.")).toBeVisible();
   await expectEasyToUse(page, "Task vs activity without flags");
@@ -58,7 +58,7 @@ test("a Manager says what is expected, and decides about what was flagged", asyn
   await toast(page, "Expected list saved");
   await page.goto("/work-check");
 
-  await used(customer, employee, pc, [
+  await used(customer, employee, device, [
     ["chess.example", 5],
     ["Tally Prime", 30],
     ["shop.example", 4],

@@ -8,7 +8,7 @@ import type { Level } from "./capture";
 const page = "/mon-capture";
 const own = { own_monitoring: { problem: "You can't change your own monitoring settings." } };
 
-/** Changes a setting, or adds one. The PCs hear of it at their next check-in. */
+/** Changes a setting, or adds one. The devices hear of it at their next check-in. */
 export async function saveCapture(typed: FormData, adding: boolean): Promise<SaveResult> {
   return change(
     page,
@@ -29,12 +29,12 @@ export async function saveCapture(typed: FormData, adding: boolean): Promise<Sav
   );
 }
 
-/** PC speaker sound in live view, for views that start from now on. */
+/** Sound of the computer in live view, for views that start from now on. */
 export async function saveLiveSound(isOn: boolean): Promise<SaveResult> {
   return change(page, "live_sound_save", { is_on: isOn });
 }
 
-/** Whether what is copied, or where PCs are, is logged from now on. */
+/** Whether what is copied, or where devices are, is logged from now on. */
 export async function saveLogSwitch(log: "clipboard" | "location", isOn: boolean): Promise<SaveResult> {
   return change(page, "log_switch_save", { log, is_on: isOn });
 }

@@ -11,11 +11,11 @@ export default async function BlockedPage({ searchParams }: { searchParams: Prom
   // Anyone can write such an address, so nothing but the name of a site is repeated here.
   const named = typeof site === "string" && site.length <= 253 && /^([a-z0-9-]+\.)+[a-z0-9-]{2,}$/i.test(site);
   return (
-    <BesideBrand words="DayDesk runs on this PC for your company.">
+    <BesideBrand words="DayDesk runs on this computer for your company.">
       <CardHead title="This site is blocked by your company." />
       <div className="cb stack">
         <p style={{ overflowWrap: "anywhere" }}>
-          DayDesk runs on this PC for your company, and didn&apos;t open {named ? <b>{site}</b> : "this site"}.
+          DayDesk runs on this computer for your company, and didn&apos;t open {named ? <b>{site}</b> : "this site"}.
         </p>
         <p>If you need it for your work, ask your manager.</p>
       </div>

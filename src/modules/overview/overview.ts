@@ -1,15 +1,15 @@
 import type { CheckLine } from "@/modules/work/checks";
 import { nowWords, type Figures, type Listed, type Slot } from "@/modules/activity/day";
-import type { Pc } from "@/modules/pcs/pc";
+import type { Device } from "@/modules/devices/device";
 import type { Mark } from "@/ui/marks";
 
-/** How a day went for someone. Nobody without a shift is on time or late, and only someone with a PC can be missing. */
-export type Status = "late" | "on_time" | "worked" | "private" | "no_data" | "missing" | "no_pc";
+/** How a day went for someone. Nobody without a shift is on time or late, and only someone with a device can be missing. */
+export type Status = "late" | "on_time" | "worked" | "private" | "no_data" | "missing" | "no_device";
 
 /** The figures of everyone whom the reader sees, or of one team, with one page of the people. */
 export type Summary = {
   teams: { id: string; name: string }[];
-  /** A Manager or View Only without a team sees the people and PCs in their viewing scope. */
+  /** A Manager or View Only without a team sees the people and devices in their viewing scope. */
   manages_no_team: boolean;
   people: number;
   worked: number;
@@ -21,7 +21,7 @@ export type Summary = {
   noted: number;
   /** Nobody whom the reader sees had any time that day, so nobody is called missing. */
   quiet: boolean;
-  /** People whose PC sent nothing. It was off, or out of contact. */
+  /** People whose device sent nothing. It was off, or out of contact. */
   silent: number;
   rows: {
     number: string;
@@ -90,15 +90,15 @@ export type Place = {
   /** The area's name, when the page is about one. */
   area: string | null;
   found: number;
-  areas: { id: string; name: string; count: number; pcs: Pc[] }[];
+  areas: { id: string; name: string; count: number; devices: Device[] }[];
 };
 
 /** The locations and areas in the menu. */
 export type PlacesMenu = {
   id: string;
   name: string;
-  pcs: number;
-  areas: { id: string; name: string; pcs: number; some_off: boolean }[];
+  devices: number;
+  areas: { id: string; name: string; devices: number; some_off: boolean }[];
 }[];
 
 export type MyFigures = {
@@ -134,7 +134,7 @@ const kinds: Record<string, Slot["kind"]> = {
 /** The pieces of 10 minutes in a day's letters. */
 export const slotsOf = (marks: string | null): Slot[] =>
   [...(marks ?? "")].flatMap((mark, place) =>
-    kinds[mark] ? [{ minute: place * 10, kind: kinds[mark], pc: null }] : [],
+    kinds[mark] ? [{ minute: place * 10, kind: kinds[mark], device: null }] : [],
   );
 
 /** Nothing for someone who worked and has no shift. */
@@ -143,9 +143,9 @@ export const statusWords: Record<Status, [Mark, string] | null> = {
   on_time: ["success", "On time"],
   worked: null,
   private: nowWords.private,
-  no_data: ["offline", "No data: PC offline"],
+  no_data: ["offline", "No data: device offline"],
   missing: ["danger", "Missing"],
-  no_pc: nowWords.no_pc,
+  no_device: nowWords.no_device,
 };
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;

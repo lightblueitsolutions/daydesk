@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { RecordName } from "@/frame/record-name";
 import { getMe } from "@/modules/me/data";
-import { mayOpenPcs, whenOf } from "@/modules/pcs/pc";
+import { mayOpenDevices, whenOf } from "@/modules/devices/device";
 import { firstPage } from "@/modules/sign-in/addresses";
 import { NotFound } from "@/ui/not-found";
 import { pageOf } from "@/ui/pager";
@@ -16,12 +16,12 @@ export type PlaceProps = {
   searchParams: Promise<{ page?: string | string[] }>;
 };
 
-export const metadata: Metadata = { title: "PCs by place" };
+export const metadata: Metadata = { title: "Devices by place" };
 
 /** The page of a location, or of one area. */
 export async function OnePlace({ of, params, searchParams }: PlaceProps & { of: "location" | "area" }) {
   const [me, typed, asked] = await Promise.all([getMe(), params, searchParams]);
-  if (!mayOpenPcs(me.rights)) return <NotFound home={firstPage} />;
+  if (!mayOpenDevices(me.rights)) return <NotFound home={firstPage} />;
   const id = idOf(typed.id);
   if (!id) return <NoAccess />;
   return (

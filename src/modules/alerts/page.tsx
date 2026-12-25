@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
-import { momentWords, type When } from "@/modules/pcs/pc";
+import { momentWords, type When } from "@/modules/devices/device";
 import { ruleAddress } from "@/modules/rules/rules";
 import { useTerms } from "@/modules/words/context";
 import { Button, ButtonLink } from "@/ui/button";
@@ -88,8 +88,8 @@ export function Alerts(props: AlertsPage & { tab: AlertTab; page: number; when: 
         <div className="ban" role="status">
           <Icon name="bell" />
           <span className="sp">
-            This alert is gone. What came later from the PC showed that it wasn&apos;t so, or it is about someone you
-            don&apos;t see.
+            This alert is gone. What came later from the device showed that it wasn&apos;t so, or it is about someone
+            you don&apos;t see.
           </span>
         </div>
       )}
@@ -161,7 +161,7 @@ export function Alerts(props: AlertsPage & { tab: AlertTab; page: number; when: 
 function Line({ alert, when, href }: { alert: AlertLine; when: When; href: string }) {
   const words = useTerms();
   const sign = signOf(alert.type);
-  const about = alert.who ?? alert.pc ?? alert.project;
+  const about = alert.who ?? alert.device ?? alert.project;
   return (
     <div className="li">
       <span className={`ic ${sign.kind}`}>
@@ -220,20 +220,20 @@ function OneAlert(props: { alert: OpenAlert; when: When; mayDecide: boolean; onC
                       </Tag>
                     </span>
                   ) : (
-                    "PC only (Shared PC or unmatched account)"
+                    "Device only (shared device or unmatched account)"
                   ),
                 ],
-            ...(alert.pc
+            ...(alert.device
               ? [
                   [
-                    "PC",
-                    <span key="pc">
-                      {alert.may_open_pc ? (
-                        <Link className="mono" href={`/pc-${alert.pc}`}>
-                          {alert.pc}
+                    "Device",
+                    <span key="device">
+                      {alert.may_open_device ? (
+                        <Link className="mono" href={`/device-${alert.device}`}>
+                          {alert.device}
                         </Link>
                       ) : (
-                        <span className="mono">{alert.pc}</span>
+                        <span className="mono">{alert.device}</span>
                       )}
                       {alert.place && ` · ${alert.place}`}
                     </span>,
@@ -249,7 +249,9 @@ function OneAlert(props: { alert: OpenAlert; when: When; mayDecide: boolean; onC
                       {String(alert.detail?.number)}
                     </Link>,
                   ],
-                  ...(alert.detail?.for_work ? [["This is for work", alert.detail.work_note ?? "Said on the PC"]] : []),
+                  ...(alert.detail?.for_work
+                    ? [["This is for work", alert.detail.work_note ?? "Said on the device"]]
+                    : []),
                 ] as [string, React.ReactNode][])
               : ([
                   ["Sent", sentWords(alert.delivery)],

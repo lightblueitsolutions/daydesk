@@ -365,11 +365,11 @@ describe("the audit trail", () => {
           email: "new@example.com",
           people: [{ phone: "1" }, { phone: "3" }],
         },
-        "Asked by old.name@example.com and +91 00000 00001 on PC-016 at 10:05",
+        "Asked by old.name@example.com and +91 00000 00001 on DEV-016 at 10:05",
       ]);
       const [row] = await query("select detail, before_after from public.audit_log where action = 'Person changed'");
       expect(row).toEqual({
-        detail: "Asked by [email] and [phone] on PC-016 at 10:05",
+        detail: "Asked by [email] and [phone] on DEV-016 at 10:05",
         before_after: {
           before: { title: "Clerk", email: null, people: [{}, { phone: "changed" }] },
           after: { title: "Head clerk", email: "changed", people: [{}, { phone: "changed" }] },

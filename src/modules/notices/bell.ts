@@ -32,11 +32,11 @@ const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: 
     `${count} ${count === 1 ? words.task.one : words.task.many} assigned in ${code}`,
     `${name}`,
   ],
-  uninstall_tried: ({ pc, approver, sent_to, offline }) => [
-    `Uninstall attempt on ${pc}`,
+  uninstall_tried: ({ device, approver, sent_to, offline }) => [
+    `Uninstall attempt on ${device}`,
     sent_to
       ? `Waiting for ${sent_to} to approve`
-      : `Not approved · ${offline ? "the PC was offline" : `approver User ID ${approver || "left empty"}`}`,
+      : `Not approved · ${offline ? "the device was offline" : `approver User ID ${approver || "left empty"}`}`,
   ],
   task_over_estimate: ({ code, title, estimate_min, percent }, { words }) => [
     `${words.task.One} over its estimate: ${code}`,
@@ -69,12 +69,12 @@ const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: 
   },
   rule_fired: (facts, { words }) => {
     const alert = facts as unknown as AlertFacts;
-    const where = alert.who && alert.pc ? ` on ${alert.pc}` : "";
+    const where = alert.who && alert.device ? ` on ${alert.device}` : "";
     return [alertTitle(alert, words), `${alertText(alert, words)}${where}`];
   },
   rule_reminder: (facts, { words }) => [
     "A reminder from your company",
-    `${nameOf(facts as unknown as AlertFacts, words)} · please keep to the work policy on this PC`,
+    `${nameOf(facts as unknown as AlertFacts, words)} · please keep to the work policy on this computer`,
   ],
   my_alert: (facts, { words }) => {
     const alert = facts as unknown as AlertFacts;
@@ -95,7 +95,7 @@ const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: 
     "Set up two-factor sign-in",
     `Your role needs it by ${dayOf(String(from), timeZone)}`,
   ],
-  seat_waiting: ({ pc }) => [`${pc} waits for a seat`, "It records nothing until a seat is free"],
+  seat_waiting: ({ device }) => [`${device} waits for a seat`, "It records nothing until a seat is free"],
   seats_approved: (facts) => [`Seat request ${facts.number} approved`, seatWords(facts as unknown as Seats, "more ")],
   seats_declined: (facts) => [`Seat request ${facts.number} declined`, seatWords(facts as unknown as Seats)],
   invoice_reminder: (facts) => [

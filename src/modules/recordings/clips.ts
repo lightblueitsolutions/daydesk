@@ -8,14 +8,14 @@ export type Clip = {
   /** When it began, or was asked for as long as it isn't there. */
   at: string;
   time_zone: string;
-  pc: string;
-  /** Nothing on a Shared PC. */
+  device: string;
+  /** Nothing on a shared device. */
   person: string | null;
   seconds: number | null;
-  /** It waits for the PC, is being made, or is on its way. */
+  /** It waits for the device, is being made, or is on its way. */
   state: "waiting" | "running" | "sending" | "saved" | "failed";
   /** Why it failed, when that is known. */
-  pc_offline: boolean;
+  device_offline: boolean;
   reason: "rule" | "live_view";
   by: string | null;
 };
@@ -35,6 +35,6 @@ export const whenWords = ({ at, time_zone }: Pick<Clip, "at" | "time_zone">, tod
   `${shortDay(dateIn(time_zone, new Date(at)), today)} ${clockIn(at, time_zone)}`;
 
 export const whyWords = { rule: "Rule", live_view: "Record button in live view" };
-export const onItsWay = { waiting: "Waiting for the PC", running: "Recording now", sending: "Being saved" };
-export const failedWords = ({ pc_offline }: Pick<Clip, "pc_offline">) =>
-  pc_offline ? "Recording failed: PC went offline." : "Recording failed.";
+export const onItsWay = { waiting: "Waiting for the device", running: "Recording now", sending: "Being saved" };
+export const failedWords = ({ device_offline }: Pick<Clip, "device_offline">) =>
+  device_offline ? "Recording failed: device went offline." : "Recording failed.";

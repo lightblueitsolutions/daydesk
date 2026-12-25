@@ -24,7 +24,7 @@ import { AllowCard } from "@/modules/ai/allow";
 import { MyAssistant } from "@/modules/ai/my-assistant";
 import { ConnectorHead, ConnectorSettings } from "@/modules/ai/settings";
 import { Teams } from "../teams";
-import { demoChoices, demoHistory, demoNow, demoPc, demoPcList, noPcs, oldHistory } from "../pcs";
+import { demoChoices, demoHistory, demoNow, demoDevice, demoDeviceList, noDevices, oldHistory } from "../devices";
 import { demoDay, demoPeople, demoPeriod, demoPersonDay, demoTyped, nothingTyped, onlyClicked } from "../activity";
 import { DayPicker } from "@/modules/activity/day-picker";
 import { backToPeople } from "@/modules/activity/day";
@@ -134,18 +134,18 @@ import type { TimerNow } from "@/modules/work/timer";
 import type { TasksPage, View } from "@/modules/work/work";
 import type { Wall } from "@/modules/live/live";
 import { LiveHead, LiveWall } from "@/modules/live/page";
-import { AllPcsHead } from "@/modules/pcs/head";
-import { PcList } from "@/modules/pcs/list";
-import { OnePc } from "@/modules/pcs/one";
-import type { PcPage } from "@/modules/pcs/pc";
+import { AllDevicesHead } from "@/modules/devices/head";
+import { DeviceList } from "@/modules/devices/list";
+import { OneDevice } from "@/modules/devices/one";
+import type { DevicePage } from "@/modules/devices/device";
 import type { Clips } from "@/modules/recordings/clips";
 import { Recordings, RecordingsHead } from "@/modules/recordings/page";
 import { PrintJobs, PrintJobsHead } from "@/modules/printing/page";
-import { DeviceLogs, DevicesHead } from "@/modules/pc-logs/devices";
-import { LocationHead, Snapshots } from "@/modules/pc-logs/location";
-import type { Devices, Log, Network, NetworkAsked, SignIns, Snapshot } from "@/modules/pc-logs/logs";
-import { Connections, NetworkHead } from "@/modules/pc-logs/network";
-import { FailedSignIns, SignInsHead } from "@/modules/pc-logs/sign-ins";
+import { PeripheralLogs, PeripheralsHead } from "@/modules/device-logs/peripherals";
+import { LocationHead, Snapshots } from "@/modules/device-logs/location";
+import type { Peripherals, Log, Network, NetworkAsked, SignIns, Snapshot } from "@/modules/device-logs/logs";
+import { Connections, NetworkHead } from "@/modules/device-logs/network";
+import { FailedSignIns, SignInsHead } from "@/modules/device-logs/sign-ins";
 import type { Prints } from "@/modules/printing/prints";
 import type { Found } from "@/modules/screen-text/found";
 import { Results as TextResults, ScreenTextHead, SearchBox } from "@/modules/screen-text/page";
@@ -195,7 +195,7 @@ import {
   demoConnections,
   demoCopies,
   demoHits,
-  demoPcLogs,
+  demoDeviceLogs,
   demoPrints,
   demoScans,
   demoSignIns,
@@ -308,26 +308,26 @@ const locationMaster = (state: ReactNode): Scene => ({
 
 const demoCompany = "Demo Exports Private Limited";
 
-const allPcs = (state: ReactNode, failed = false): Scene => ({
+const allDevices = (state: ReactNode, failed = false): Scene => ({
   module: "mon",
   menu: "mon",
-  place: { trail: [], title: "All PCs", link: "/mon-pcs" },
+  place: { trail: [], title: "All Devices", link: "/mon-all-devices" },
   page: (
     <>
-      <AllPcsHead subscription={failed ? undefined : demoSubscription} installer={demoCompany} />
+      <AllDevicesHead subscription={failed ? undefined : demoSubscription} installer={demoCompany} />
       {state}
     </>
   ),
 });
 
-const onePc = (number: string, history = demoHistory(number), more: Partial<PcPage> = {}): Scene => ({
+const oneDevice = (number: string, history = demoHistory(number), more: Partial<DevicePage> = {}): Scene => ({
   module: "mon",
   menu: "mon",
-  place: { trail: ["All PCs"], title: number, link: "/mon-pcs" },
+  place: { trail: ["All Devices"], title: number, link: "/mon-all-devices" },
   page: (
-    <OnePc
-      pc={{ ...demoPc(number), ...more }}
-      logs={demoPcLogs(number)}
+    <OneDevice
+      device={{ ...demoDevice(number), ...more }}
+      logs={demoDeviceLogs(number)}
       history={history}
       when={demoNow}
       choices={demoChoices}
@@ -489,7 +489,7 @@ const recordingsList = (clips: Clips) =>
   recordings(
     <>
       <RecordingsHead kept="6 months" />
-      <Recordings {...clips} page={1} today={demoDay.today} opensPcs opensRules mayExport />
+      <Recordings {...clips} page={1} today={demoDay.today} opensDevices opensRules mayExport />
     </>,
   );
 const recordingsState = (state: ReactNode) =>
@@ -518,7 +518,7 @@ const textResults = (found: Found, sees = true) =>
           page={1}
           today={demoDay.today}
           timeZone="Asia/Kolkata"
-          opens={{ pcs: sees, screenshots: sees, recordings: sees }}
+          opens={{ devices: sees, screenshots: sees, recordings: sees }}
         />
       </div>
     </>,
@@ -551,7 +551,7 @@ const printing = (page: ReactNode): Scene => ({
 });
 const printList = (prints: Prints) => printing(<PrintJobs {...prints} page={1} today={demoDay.today} />);
 
-const reader = { today: demoDay.today, opens: { pcs: true, company: true } };
+const reader = { today: demoDay.today, opens: { devices: true, company: true } };
 const logPage = (title: string, link: string, head: ReactNode, page: ReactNode): Scene => ({
   module: "mon",
   menu: "mon",
@@ -563,15 +563,15 @@ const logPage = (title: string, link: string, head: ReactNode, page: ReactNode):
     </>
   ),
 });
-const deviceLogs = (devices: Devices | ReactNode) =>
+const peripheralLogs = (peripherals: Peripherals | ReactNode) =>
   logPage(
     "Scans, USB and clipboard",
-    "/mon-devices",
-    <DevicesHead />,
-    isData<Devices>(devices, "show") ? (
-      <DeviceLogs devices={devices} page={1} reader={reader} roleMaster={false} />
+    "/mon-peripherals",
+    <PeripheralsHead />,
+    isData<Peripherals>(peripherals, "show") ? (
+      <PeripheralLogs peripherals={peripherals} page={1} reader={reader} roleMaster={false} />
     ) : (
-      devices
+      peripherals
     ),
   );
 const network = (log: Network, more: Partial<NetworkAsked> = {}) => {
@@ -729,7 +729,7 @@ const importing = (first?: Step, state?: ReactNode): Scene => ({
   page: (
     <>
       <ImportHead />
-      {state ?? <ImportSteps kinds={["users", "pcs", "tasks", "apps"]} first={first} />}
+      {state ?? <ImportSteps kinds={["users", "devices", "tasks", "apps"]} first={first} />}
     </>
   ),
 });
@@ -1060,34 +1060,36 @@ const scenes: Record<string, Scene> = {
   "ai-allow-odd": allowing(oddAsks),
   "ai-allow-role": allowing({ refused: "role", role: "Employee" }),
   "ai-allow-switch": allowing({ refused: "switch" }),
-  pcs: allPcs(
-    <PcList
+  devices: allDevices(
+    <DeviceList
       installer={demoCompany}
-      list={demoPcList}
+      list={demoDeviceList}
       show="all"
       page={1}
       when={demoNow}
       subscription={demoSubscription}
     />,
   ),
-  "pcs-loading": allPcs(<LoadingState />),
-  "pcs-empty": allPcs(<PcList installer={demoCompany} list={noPcs} show="all" page={1} when={demoNow} />),
-  "pcs-error": allPcs(<FailedState text="Couldn't load PCs." />, true),
-  "pc-clock": onePc("PC-010"),
-  "pc-offline": onePc("PC-012"),
-  "pc-again": onePc("PC-012", oldHistory("PC-012")),
-  "pc-maybe": onePc("PC-010", undefined, { maybe: "PC-004" }),
-  "pc-before": onePc("PC-012", undefined, {
-    ...{ removedAt: "2026-12-20T15:30:00+05:30", installedAgain: true, isNow: "PC-030" },
+  "devices-loading": allDevices(<LoadingState />),
+  "devices-empty": allDevices(
+    <DeviceList installer={demoCompany} list={noDevices} show="all" page={1} when={demoNow} />,
+  ),
+  "devices-error": allDevices(<FailedState text="Couldn't load devices." />, true),
+  "device-clock": oneDevice("DEV-010"),
+  "device-offline": oneDevice("DEV-012"),
+  "device-again": oneDevice("DEV-012", oldHistory("DEV-012")),
+  "device-maybe": oneDevice("DEV-010", undefined, { maybe: "DEV-004" }),
+  "device-before": oneDevice("DEV-012", undefined, {
+    ...{ removedAt: "2026-12-20T15:30:00+05:30", installedAgain: true, isNow: "DEV-030" },
     ...{ person: null, personId: null, personNumber: null, use: null, ownership: null, mode: null },
   }),
-  "pc-stopped": onePc("PC-016"),
-  "pc-multi": onePc("PC-019"),
-  "pc-multi-own": onePc("PC-018"),
-  "pc-shared": onePc("PC-023"),
-  "pc-own": onePc("PC-025"),
-  "pc-unassigned": onePc("PC-028"),
-  "pc-waiting": onePc("PC-029"),
+  "device-stopped": oneDevice("DEV-016"),
+  "device-multi": oneDevice("DEV-019"),
+  "device-multi-own": oneDevice("DEV-018"),
+  "device-shared": oneDevice("DEV-023"),
+  "device-own": oneDevice("DEV-025"),
+  "device-unassigned": oneDevice("DEV-028"),
+  "device-waiting": oneDevice("DEV-029"),
   insights: insights(<InsightsPage {...demoInsights} page={1} today={demoDay.today} />),
   "insights-crowded": insights(<InsightsPage {...crowdedInsights} page={1} today={demoDay.today} />),
   "insights-read": insights(<InsightsPage {...readInsights} page={1} today={demoDay.today} />),
@@ -1182,15 +1184,15 @@ const scenes: Record<string, Scene> = {
   ),
   "live-right": live(
     <>
-      <PageHead title="Live view" description="Real video of a PC screen, on demand." />
+      <PageHead title="Live view" description="Real video of a device screen, on demand." />
       <RightMissing right="live.start" roleMaster />
     </>,
   ),
-  "live-one": liveWall(demoWall, <One pc={demoFour[1]!} link={small} />),
-  "live-failed": liveWall(demoWall, <One failed pc={demoFour[1]!} link={small} />),
-  "live-asks": liveWall(demoWall, <One asks failed pc={demoFour[0]!} link={small} />),
-  "live-screens": liveWall(demoWall, <One screen={0} pc={demoFour[1]!} link={small} />),
-  "live-four": liveWall(demoWall, <Four pcs={demoFour} link={small} />),
+  "live-one": liveWall(demoWall, <One device={demoFour[1]!} link={small} />),
+  "live-failed": liveWall(demoWall, <One failed device={demoFour[1]!} link={small} />),
+  "live-asks": liveWall(demoWall, <One asks failed device={demoFour[0]!} link={small} />),
+  "live-screens": liveWall(demoWall, <One screen={0} device={demoFour[1]!} link={small} />),
+  "live-four": liveWall(demoWall, <Four devices={demoFour} link={small} />),
   alerts: alertList(demoAlerts),
   "alerts-silenced": alertList(silencedAlerts),
   "alerts-disputes": alertList(demoDisputes, "disputes"),
@@ -1204,7 +1206,7 @@ const scenes: Record<string, Scene> = {
     </>,
   ),
   "alerts-one": alertList(oneAlert),
-  "alerts-one-pc": alertList(oneOfAPc),
+  "alerts-one-device": alertList(oneOfAPc),
   "alerts-one-disputed": alertList(oneDisputed),
   "alerts-one-resolved": alertList(oneResolved),
   "alerts-one-read": alertList(oneToRead),
@@ -1235,20 +1237,20 @@ const scenes: Record<string, Scene> = {
   "prints-loading": printing(<LoadingState />),
   "prints-error": printing(<FailedState />),
   "prints-locked": printList(lockedPrints),
-  devices: deviceLogs(demoUsb),
-  "devices-scans": deviceLogs(demoScans),
-  "devices-scans-odd": deviceLogs(oddScans),
-  "devices-clipboard": deviceLogs(demoCopies),
-  "devices-clipboard-off": deviceLogs(noCopies),
-  "devices-clipboard-odd": deviceLogs(oddCopies),
-  "devices-clipboard-locked": deviceLogs(lockedCopies),
-  "devices-empty": deviceLogs(noUsb),
-  "devices-loading": deviceLogs(<LoadingState />),
-  "devices-error": deviceLogs(<FailedState />),
+  peripherals: peripheralLogs(demoUsb),
+  "peripherals-scans": peripheralLogs(demoScans),
+  "peripherals-scans-odd": peripheralLogs(oddScans),
+  "peripherals-clipboard": peripheralLogs(demoCopies),
+  "peripherals-clipboard-off": peripheralLogs(noCopies),
+  "peripherals-clipboard-odd": peripheralLogs(oddCopies),
+  "peripherals-clipboard-locked": peripheralLogs(lockedCopies),
+  "peripherals-empty": peripheralLogs(noUsb),
+  "peripherals-loading": peripheralLogs(<LoadingState />),
+  "peripherals-error": peripheralLogs(<FailedState />),
   network: network(demoConnections),
   "network-odd": network(oddConnections),
   "network-empty": network(noConnections),
-  "network-one-pc": network(noConnections, { show: "drop", pc: "PC-012" }),
+  "network-one-device": network(noConnections, { show: "drop", device: "DEV-012" }),
   snapshots: snapshots(demoSnapshots),
   "snapshots-off": snapshots(noSnapshots, false),
   "snapshots-off-again": snapshots(demoSnapshots, false),
@@ -1303,7 +1305,7 @@ const scenes: Record<string, Scene> = {
   "mine-private": {
     ...myWork(<MyTasks timeZone="Asia/Kolkata" mine={demoMine} tab="open" page={1} />, 7),
     timer: { ...demoTimer, timer: { ...demoTimer.timer, state: "private" } },
-    privateTimes: [{ pc: "PC-031", since: "2026-12-22T08:35:00Z" }],
+    privateTimes: [{ device: "DEV-031", since: "2026-12-22T08:35:00Z" }],
     logsTime: true,
   },
   "mine-stopped": {
@@ -1319,7 +1321,7 @@ const scenes: Record<string, Scene> = {
   "mine-error": myWork(<FailedState />, demoMine.counts.open),
   search: search("ra", demoFound),
   "search-none": search("no such thing", nothingFound),
-  "search-tasks": search("ra", { people: null, pcs: null, tasks: demoFound.tasks }, []),
+  "search-tasks": search("ra", { people: null, devices: null, tasks: demoFound.tasks }, []),
   projects: projects(<ProjectList list={demoProjects} page={1} today="2026-12-22" choices={workChoices} />),
   "projects-loading": projects(<LoadingState />),
   "projects-empty": projects(<ProjectList list={noProjects} page={1} today="2026-12-22" choices={workChoices} />),
@@ -1372,7 +1374,7 @@ const scenes: Record<string, Scene> = {
   "checks-loading": checksOf(undefined, "open", <LoadingState />),
   "checks-empty": checksOf(noChecks),
   "checks-no-list": checksOf(noLists),
-  "checks-no-pc": checksOf({ ...noChecks, has_pcs: false }),
+  "checks-no-device": checksOf({ ...noChecks, has_devices: false }),
   "checks-error": checksOf(undefined, "open", <FailedState />),
   timesheets: sheetsOf({ list: demoSheets }),
   "timesheets-loading": sheetsOf({ state: <LoadingState /> }),

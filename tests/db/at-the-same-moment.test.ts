@@ -5,47 +5,58 @@ import { withTool } from "./assistant";
 import { demoAsInThePrototype } from "./demo-seats";
 import { demo, signedIn, twoAtOnce } from "./two-at-once";
 
-// Two connections at once, on Demo Exports, whose PC-029 waits for a seat. Nothing here is kept.
+// Two connections at once, on Demo Exports, whose DEV-029 waits for a seat. Nothing here is kept.
 const pool = createPool();
 const together = twoAtOnce(pool);
-const pcNamed = (number: string) => `(select id from public.pcs where number = '${number}' and entity_id = ${demo})`;
+const deviceNamed = (number: string) =>
+  `(select id from public.devices where number = '${number}' and entity_id = ${demo})`;
 
 const clean = () => pool.query("delete from public.program_rollouts; delete from public.program_versions");
+let began: Date;
 beforeAll(async () => {
   await clean();
+  began = (await pool.query("select now() as at")).rows[0].at;
   await pool.query(["begin", ...demoAsInThePrototype, "commit"].join("; "));
 });
 afterAll(async () => {
   await clean();
   // As every other test expects it.
-  await pool.query(`update public.subscriptions set pc_seats = 31 where entity_id = ${demo}`);
+  await pool.query(`update public.subscriptions set device_seats = 31 where entity_id = ${demo}`);
   await pool.query(
     `update public.seat_requests set state = 'approved', decided_at = now() where entity_id = ${demo} and sequence = 7`,
   );
+  // Other files count the lines of the audit trail. Nobody can delete one, so its lock is off for this.
+  const client = await pool.connect();
+  await client.query("begin");
+  await client.query("alter table public.audit_log disable trigger add_only");
+  await client.query(`delete from public.audit_log where entity_id = ${demo} and created_at >= $1`, [began]);
+  await client.query("alter table public.audit_log enable always trigger add_only");
+  await client.query("commit");
+  client.release();
   await pool.end();
 });
 
 describe("seats", () => {
-  const seat = async (query: Query, pc: string) =>
-    (await query(`select seat_state from public.pcs where id = ${pcNamed(pc)}`))[0]!.seat_state;
+  const seat = async (query: Query, device: string) =>
+    (await query(`select seat_state from public.devices where id = ${deviceNamed(device)}`))[0]!.seat_state;
   const paySeats = (query: Query, change: string) =>
-    query(`update public.subscriptions set pc_seats = ${change} where entity_id = ${demo}`);
+    query(`update public.subscriptions set device_seats = ${change} where entity_id = ${demo}`);
 
-  it("an approval and an Admin who saves a waiting PC don't stop each other", async () => {
+  it("an approval and an Admin who saves a waiting device don't stop each other", async () => {
     await together(async (admin, approval, waits) => {
       const signIn = await signedIn(admin);
-      const [pc] = await admin(`select id, area_id from public.pcs where id = ${pcNamed("PC-029")}`);
+      const [device] = await admin(`select id, area_id from public.devices where id = ${deviceNamed("DEV-029")}`);
 
-      await paySeats(approval, "pc_seats");
+      await paySeats(approval, "device_seats");
       const saved = as(admin, signIn, () =>
-        admin("select public.pc_assign($1, 'shared', 'company', null, $2, '{}')", [pc!.id, pc!.area_id]),
+        admin("select public.device_assign($1, 'shared', 'company', null, $2, '{}')", [device!.id, device!.area_id]),
       );
       await waits();
-      await paySeats(approval, "pc_seats + 1");
-      expect(await seat(approval, "PC-029")).toBe("ok");
+      await paySeats(approval, "device_seats + 1");
+      expect(await seat(approval, "DEV-029")).toBe("ok");
       await approval("rollback");
       await saved;
-      expect(await seat(admin, "PC-029")).toBe("waiting");
+      expect(await seat(admin, "DEV-029")).toBe("waiting");
     });
   });
 
@@ -53,7 +64,7 @@ describe("seats", () => {
     ["who leaves", "select public.user_deactivate($1)"],
     ["whose details are saved", "select public.user_update($1, $2)"],
     ["who comes back", "select public.user_reactivate($1)"],
-  ])("a person %s and an Admin who gives them a PC don't stop each other", async (_, change) => {
+  ])("a person %s and an Admin who gives them a device don't stop each other", async (_, change) => {
     await together(async (admin, assigning, waits) => {
       const signIn = await signedIn(admin);
       const [person] = await admin(
@@ -67,11 +78,11 @@ describe("seats", () => {
         await admin("update public.users set status = 'deactivated' where id = $1", [person!.id]);
         await admin("set local session_replication_role = origin");
       }
-      await paySeats(assigning, "pc_seats");
+      await paySeats(assigning, "device_seats");
       const values = change.includes("$2") ? [person!.id, person!.typed] : [person!.id];
       const changed = as(admin, signIn, () => admin(change, values));
       await waits();
-      // The PC names the person, which takes this.
+      // The device names the person, which takes this.
       await assigning("set local lock_timeout = '1s'");
       await assigning("select from public.users where id = $1 for key share", [person!.id]);
       await assigning("rollback");
@@ -127,24 +138,24 @@ describe("seats", () => {
     },
   );
 
-  it("a PC that turns out to be an earlier one and an Admin who sets it up don't stop each other", async () => {
+  it("a device that turns out to be an earlier one and an Admin who sets it up don't stop each other", async () => {
     await together(async (admin, uploading, waits) => {
       const signIn = await signedIn(admin);
       const key = randomUUID();
       const identity = Object.fromEntries(["system", "board"].map((part) => [part, "ab".repeat(32)]));
-      const pc = pcNamed("PC-003");
+      const device = deviceNamed("DEV-003");
       // Kept, as both have to see it, and taken back below.
       await pool.query(
-        `insert into public.device_keys (entity_id, pc_id, key_hash) values (${demo}, ${pc}, app.fingerprint($1))`,
+        `insert into public.device_keys (entity_id, device_id, key_hash) values (${demo}, ${device}, app.fingerprint($1))`,
         [key],
       );
       try {
         await uploading("select app.hold_for_machine($1, $2)", [key, { identity }]);
-        const saved = as(admin, signIn, () => admin(`select public.pc_key_cancel(${pc})`));
-        // The Admin waits for the seats, and doesn't hold the PC meanwhile.
+        const saved = as(admin, signIn, () => admin(`select public.device_key_cancel(${device})`));
+        // The Admin waits for the seats, and doesn't hold the device meanwhile.
         await waits();
         await uploading("set local lock_timeout = '1s'");
-        await uploading("select app.pc_of_key($1)", [key]);
+        await uploading("select app.device_of_key($1)", [key]);
         await uploading("rollback");
         await saved;
       } finally {
@@ -156,37 +167,37 @@ describe("seats", () => {
 
   it("fewer seats and someone who leaves don't stop each other", async () => {
     await together(async (leaving, fewer, waits) => {
-      await paySeats(fewer, "pc_seats");
+      await paySeats(fewer, "device_seats");
       const left = leaving(
         `update public.users set status = 'deactivated'
-         where id = (select person_id from public.pcs where id = ${pcNamed("PC-003")})`,
+         where id = (select person_id from public.devices where id = ${deviceNamed("DEV-003")})`,
       );
       await waits();
       await paySeats(fewer, "1");
       await fewer("rollback");
       await left;
-      expect(await seat(leaving, "PC-003")).toBe("unassigned");
-      expect(await seat(leaving, "PC-029")).toBe("ok");
+      expect(await seat(leaving, "DEV-003")).toBe("unassigned");
+      expect(await seat(leaving, "DEV-029")).toBe("ok");
     });
   });
 });
 
-it("Record waits for that PC's check-in, so both see the same clips", async () => {
+it("Record waits for that device's check-in, so both see the same clips", async () => {
   await together(async (admin, checkIn, waits) => {
     const signIn = await signedIn(admin);
-    await checkIn(`select from public.pcs where id = ${pcNamed("PC-001")} for no key update`);
-    const started = as(admin, signIn, () => admin(`select public.record_start(${pcNamed("PC-001")})`)).then(
+    await checkIn(`select from public.devices where id = ${deviceNamed("DEV-001")} for no key update`);
+    const started = as(admin, signIn, () => admin(`select public.record_start(${deviceNamed("DEV-001")})`)).then(
       () => "started",
       (error: Error) => error.message,
     );
     await waits();
     await checkIn("rollback");
-    // The made-up PC isn't online.
+    // The made-up device isn't online.
     expect(await started).toMatch(/offline|not_found/);
   });
 });
 
-it("a PC is told about an update while the jobs that watch it are still at work", async () => {
+it("a device is told about an update while the jobs that watch it are still at work", async () => {
   await pool.query("insert into public.program_versions (version, file_hash) values ('91.0.0', $1)", ["a".repeat(64)]);
   await pool.query("insert into public.program_rollouts (version, share) values ('91.0.0', 100)");
   await together(async (jobs, checkIn) => {
@@ -194,7 +205,7 @@ it("a PC is told about an update while the jobs that watch it are still at work"
     // Less than the time that a check-in gets.
     await checkIn("set local lock_timeout = '1s'");
     const [told] = await checkIn(
-      `select app.commands_for(p) as commands from public.pcs p where p.id = ${pcNamed("PC-001")}`,
+      `select app.commands_for(p) as commands from public.devices p where p.id = ${deviceNamed("DEV-001")}`,
     );
     expect(told!.commands).toMatchObject([{ name: "update", version: "91.0.0" }]);
   });
@@ -360,11 +371,11 @@ describe("the task timer", () => {
   it("two who confirm the same untagged time at once make it one time", async () => {
     await twoTabs(async (one, two, waits, { person, tasks }) => {
       const from = "date_trunc('hour', now()) - interval '26 hours'";
-      const minutes = `pc_id = ${pcNamed("PC-029")} and person_id = $1 and minute_at between ${from} and ${from} + interval '9 minutes'`;
+      const minutes = `device_id = ${deviceNamed("DEV-029")} and person_id = $1 and minute_at between ${from} and ${from} + interval '9 minutes'`;
       await pool.query(
-        `insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state, keys)
+        `insert into public.activity_minutes (entity_id, device_id, person_id, location_id, area_id, minute_at, state, keys)
          select p.entity_id, p.id, $1, p.location_id, p.area_id, ${from} + m * interval '1 minute', 'active', 20
-         from public.pcs p, generate_series(0, 9) m where p.id = ${pcNamed("PC-029")}`,
+         from public.devices p, generate_series(0, 9) m where p.id = ${deviceNamed("DEV-029")}`,
         [person],
       );
       try {
@@ -386,6 +397,10 @@ describe("the task timer", () => {
     await twoTabs(async (one, two, waits, { person, tasks }) => {
       // As user_deactivate does it: the person is held first, then changed.
       await two("select 1");
+      const { rows: had } = await pool.query(
+        "select id, seat_state, device_use, ownership, person_id, location_id, area_id from public.devices where person_id = $1",
+        [person],
+      );
       const client = await pool.connect();
       try {
         await client.query("begin");
@@ -397,8 +412,23 @@ describe("the task timer", () => {
         expect(await started).toBe("forbidden");
       } finally {
         await client.query("rollback");
+        await client.query("update public.users set status = 'active' where id = $1", [person]);
+        // Their devices went with them, and other files expect those where they were.
+        await client.query("begin");
+        await client.query("set local session_replication_role = replica");
+        for (const { id, ...before } of had) {
+          await client.query(
+            `update public.devices set (seat_state, device_use, ownership, person_id, location_id, area_id) =
+               ($2, $3, $4, $5, $6, $7) where id = $1`,
+            [id, ...Object.values(before)],
+          );
+          await client.query(
+            "update public.device_assignments set ends_at = null where device_id = $1 and person_id = $2 and ends_at >= $3",
+            [id, person, began],
+          );
+        }
+        await client.query("commit");
         client.release();
-        await pool.query("update public.users set status = 'active' where id = $1", [person]);
       }
     });
   });

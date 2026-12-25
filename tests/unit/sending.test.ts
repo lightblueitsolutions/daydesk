@@ -50,7 +50,7 @@ const one = {
   company: "Test Traders",
   zone: "Asia/Kolkata",
   words: [],
-  facts: { number: "SR-02", pc_seats: 1, work_seats: 0 },
+  facts: { number: "SR-02", device_seats: 1, work_seats: 0 },
   link: "/set-subscription",
   at: "2026-12-22T09:32:00Z",
   wording: null,

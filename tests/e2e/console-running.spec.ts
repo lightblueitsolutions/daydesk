@@ -7,13 +7,13 @@ import { consoleSite, newProductAdmin, part, signedIn } from "./product-admin";
 const said = (page: Page) => page.getByRole("status");
 const alert = (page: Page) => page.getByRole("alert");
 
-/** A customer that pays for 2 PCs and 5 Work logins, with a Super Admin. */
+/** A customer that pays for 2 devices and 5 Work logins, with a Super Admin. */
 async function payingCustomer(kind: string) {
   const name = `${kind} ${randomInt(1e8)}`;
   const customer = await newCustomer(name);
   const owner = await customer.add("super_admin", { firstName: "Bindu" });
   await sql(
-    `insert into public.subscriptions (entity_id, plan, pc_seats, work_seats, price, pc_price, work_price, currency,
+    `insert into public.subscriptions (entity_id, plan, device_seats, work_seats, price, device_price, work_price, currency,
        term_start, term_end) values ($1, 'both', 2, 5, 'custom', 450, 90, 'INR', '2026-12-01', '2027-11-30')`,
     [customer.id],
   );
@@ -25,7 +25,7 @@ test("seat requests are approved and declined", async ({ page, context }) => {
   await signedIn(context, admin, 5);
   const customer = await payingCustomer("Seats");
   await sql(
-    `insert into public.seat_requests (id, entity_id, sequence, requested_by, pc_seats, work_seats)
+    `insert into public.seat_requests (id, entity_id, sequence, requested_by, device_seats, work_seats)
      values (gen_random_uuid(), $1, 1, $2, 3, 0), (gen_random_uuid(), $1, 2, $2, 0, 4)`,
     [customer.id, customer.owner.id],
   );
@@ -36,7 +36,7 @@ test("seat requests are approved and declined", async ({ page, context }) => {
     "Request",
     "Customer",
     "When",
-    "PC seats",
+    "Device seats",
     "Work seats",
     "Status",
     "Decide",
@@ -78,8 +78,8 @@ test("seat requests are approved and declined", async ({ page, context }) => {
   await decide("SR-02", "Decline");
   await expect(said(page)).toHaveText("Declined. The customer's Super Admin gets an email.");
   expect(
-    await sql("select pc_seats, work_seats from public.subscriptions where entity_id = $1", [customer.id]),
-  ).toEqual([{ pc_seats: 5, work_seats: 5 }]);
+    await sql("select device_seats, work_seats from public.subscriptions where entity_id = $1", [customer.id]),
+  ).toEqual([{ device_seats: 5, work_seats: 5 }]);
 });
 
 test("a banner is published for chosen customers, and ended", async ({ page, context }) => {
@@ -155,16 +155,16 @@ test("a new version goes out in steps, and can be paused", async ({ page, contex
   await start.locator("summary").click();
   await start.getByLabel("Version").fill("1.5");
   await start.getByLabel("Fingerprint").fill("b".repeat(64));
-  await start.getByRole("button", { name: "Send to 5% of the PCs" }).click();
+  await start.getByRole("button", { name: "Send to 5% of the devices" }).click();
   await expect(page.locator("#version-problem")).toHaveText("Enter three numbers with dots, such as 1.4.3.");
   const version = `90.${randomInt(1e4)}.${randomInt(1e4)}`;
   await sql("delete from public.program_rollouts");
   await sql("delete from public.program_versions");
   await start.getByLabel("Version").fill(version);
-  await start.getByRole("button", { name: "Send to 5% of the PCs" }).click();
-  await expect(said(page)).toHaveText("Started. The first 5% of the PCs get it when they next check in.");
+  await start.getByRole("button", { name: "Send to 5% of the devices" }).click();
+  await expect(said(page)).toHaveText("Started. The first 5% of the devices get it when they next check in.");
   await expect(page.locator("dl")).toContainText(version);
-  await expect(page.locator("dl")).toContainText(/5%.*Clean day ends\s*24 hours after the first PC has it/s);
+  await expect(page.locator("dl")).toContainText(/5%.*Clean day ends\s*24 hours after the first device has it/s);
   await expectReadable(page, "program updates");
 
   const press = async (words: string, button: string) => {
@@ -172,11 +172,11 @@ test("a new version goes out in steps, and can be paused", async ({ page, contex
     await part(page, words).getByRole("button", { name: button }).click();
   };
   await press("Pause", "Pause");
-  await expect(said(page)).toHaveText("Paused. No more PCs get it.");
+  await expect(said(page)).toHaveText("Paused. No more devices get it.");
   await press("Resume on 5%", "Resume");
   await expect(said(page)).toHaveText("Resumed on 5%. A new clean day starts now.");
-  await press("Send to all PCs now", "Send to all PCs");
-  await expect(said(page)).toHaveText("Sent to all PCs.");
+  await press("Send to all devices now", "Send to all devices");
+  await expect(said(page)).toHaveText("Sent to all devices.");
   await expect(page.locator("dl")).toContainText("100%");
 
   await sql("update public.program_rollouts set state = 'stopped'");

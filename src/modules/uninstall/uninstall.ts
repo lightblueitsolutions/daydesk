@@ -4,9 +4,9 @@ export type UninstallRequest = {
   id: string;
   /** UN-12. */
   number: string;
-  pc: string;
+  device: string;
   at: string;
-  /** The User ID that was typed at the PC. */
+  /** The User ID that was typed at the device. */
   typed: string;
   tries: number;
   state: "waiting" | "refused" | "approved" | "removed";
@@ -27,21 +27,21 @@ export type UninstallRequests = { found: number; requests: UninstallRequest[] };
 export const uninstallPage = "/mon-uninstall";
 export const requestsOnAPage = 50;
 
-/** Uninstall requests are a part of Monitor, for those who may change how PCs are set up. */
+/** Uninstall requests are a part of Monitor, for those who may change how devices are set up. */
 export const mayOpenUninstall = (rights: string[]) =>
-  rights.includes("monitoring.view") && rights.includes("pcs.manage");
+  rights.includes("monitoring.view") && rights.includes("devices.manage");
 
 const why = {
   unknown: "unknown User ID",
   no_right: "this person can't approve",
-  offline: "the PC was offline",
+  offline: "the device was offline",
   replaced: "asked again",
-  key_cancelled: "the PC's key was cancelled",
+  key_cancelled: "the device's key was cancelled",
 };
 
 export function statusOf({ state, reason, approver, open, late, unsent }: UninstallRequest): [Mark, string] {
   if (state === "removed") return ["success", "Approved · uninstall ran"];
-  if (state === "approved") return ["success", "Approved · waiting for the PC"];
+  if (state === "approved") return ["success", "Approved · waiting for the device"];
   if (state === "waiting" && open) return ["warning", `Code ${unsent ? "not sent" : "sent"} to ${approver}`];
   return [
     "danger",

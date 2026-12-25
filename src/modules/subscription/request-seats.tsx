@@ -6,7 +6,7 @@ import { FormPopup, TextField } from "@/ui/form";
 import { requestSeats } from "./actions";
 import { askedWords, price, type Subscription } from "./plan";
 
-/** Asks DayDesk for more seats, from the head of a page or from the banner about a PC that waits. */
+/** Asks DayDesk for more seats, from the head of a page or from the banner about a device that waits. */
 export function RequestSeats({ subscription, inBanner }: { subscription: Subscription; inBanner?: boolean }) {
   // The number of this request, until it is sent.
   const [request, setRequest] = useState<string>();
@@ -35,12 +35,12 @@ export function RequestSeats({ subscription, inBanner }: { subscription: Subscri
             DayDesk approves and invoices outside the product (bank transfer). Seats rise as soon as it is approved.
           </p>
           <div className="grid g2">
-            {subscription.pc_seats > 0 && (
+            {subscription.device_seats > 0 && (
               <TextField
                 {...seats}
-                name="pcs"
-                label={`Extra PC seats (${price(subscription.pc_price, subscription)} / month each)`}
-                defaultValue={String(Math.max(subscription.pcs_waiting, 1))}
+                name="devices"
+                label={`Extra device seats (${price(subscription.device_price, subscription)} / month each)`}
+                defaultValue={String(Math.max(subscription.devices_waiting, 1))}
               />
             )}
             {subscription.work_seats > 0 && (
@@ -48,7 +48,7 @@ export function RequestSeats({ subscription, inBanner }: { subscription: Subscri
                 {...seats}
                 name="work"
                 label={`Extra Work seats (${price(subscription.work_price, subscription)} / month each)`}
-                defaultValue={subscription.pc_seats > 0 ? "0" : "1"}
+                defaultValue={subscription.device_seats > 0 ? "0" : "1"}
               />
             )}
           </div>

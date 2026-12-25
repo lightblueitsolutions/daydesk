@@ -12,7 +12,7 @@ it("a clip has the time of its own place, with the year only when it is another"
   expect(whenWords({ at, time_zone: "Europe/London" }, "2027-01-02")).toBe("21 Dec 2026 20:22");
 });
 
-it("one that failed says so, and blames the internet only when the PC was offline", () => {
-  expect(failedWords({ pc_offline: true })).toBe("Recording failed: PC went offline.");
-  expect(failedWords({ pc_offline: false })).toBe("Recording failed.");
+it("one that failed says so, and blames the internet only when the device was offline", () => {
+  expect(failedWords({ device_offline: true })).toBe("Recording failed: device went offline.");
+  expect(failedWords({ device_offline: false })).toBe("Recording failed.");
 });

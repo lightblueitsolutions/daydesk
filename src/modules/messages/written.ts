@@ -34,7 +34,7 @@ export type Waiting = {
 };
 export type Browser = { id: string; endpoint: string; public_key: string; secret: string };
 
-type UninstallTried = { pc: string; approver: string; sent_to: string | null; offline: string | null };
+type UninstallTried = { device: string; approver: string; sent_to: string | null; offline: string | null };
 
 const invoice = ({ number, amount, currency, overdue_days }: LateInvoice) =>
   `Invoice ${number} for ${money(amount, currency)} is ${count(overdue_days, "day")} overdue`;
@@ -61,7 +61,7 @@ const aboutRule = tell((fired: RuleFired, { words, zone }) => {
     display_name: [fired.display_name ?? who, fired.employee_id].filter(Boolean).join(" · "),
     employee_id: fired.employee_id ?? "",
     manager_name: fired.manager ?? "",
-    pc_name: fired.pc ?? "",
+    device_name: fired.device ?? "",
     location_name: fired.location ?? "",
     area_name: fired.area ?? "",
     what_happened: firedWords(fired),
@@ -74,8 +74,8 @@ const values: Record<string, Teller> = {
   two_factor_required: tell(({ from }: { from: string }, { zone }) => ({ last_day: dayOf(from, zone) })),
   alert_raised: tell((alert: AlertFacts, { words, zone }) => ({
     alert_name: nameOf(alert, words),
-    employee_name: alert.who ?? alert.pc ?? "",
-    pc_name: alert.pc ?? "",
+    employee_name: alert.who ?? alert.device ?? "",
+    device_name: alert.device ?? "",
     what_happened: alertText(alert, words),
     date: dayOf(alert.at, zone),
     time: timeOf(alert.at, zone),
@@ -95,7 +95,7 @@ const values: Record<string, Teller> = {
         [
           momentOf(alert.at, zone).replace(/ \d{4},/, ""),
           nameOf(alert, words),
-          alert.who ?? alert.pc,
+          alert.who ?? alert.device,
           alertText(alert, words),
         ]
           .filter(Boolean)
@@ -104,14 +104,14 @@ const values: Record<string, Teller> = {
       ...(all > alerts.length ? [`and ${all - alerts.length} more`] : []),
     ].join("\n"),
   })),
-  uninstall_tried: tell(({ pc, approver, sent_to, offline }: UninstallTried, { company }) => ({
-    pc_name: pc,
+  uninstall_tried: tell(({ device, approver, sent_to, offline }: UninstallTried, { company }) => ({
+    device_name: device,
     what_happened: [
-      `Someone at ${pc} of ${company} tried to remove DayDesk${approver ? `, with the approver's User ID ${approver}` : ""}.`,
+      `Someone at ${device} of ${company} tried to remove DayDesk${approver ? `, with the approver's User ID ${approver}` : ""}.`,
       sent_to
-        ? `It stays on that PC unless ${sent_to} approves with a code from their own email.`
+        ? `It stays on that device unless ${sent_to} approves with a code from their own email.`
         : offline
-          ? "The PC was offline at that time, so it wasn't approved."
+          ? "The device was offline at that time, so it wasn't approved."
           : "It wasn't approved.",
     ].join("\n\n"),
   })),
@@ -122,7 +122,7 @@ const values: Record<string, Teller> = {
     late_starts: count(sum.late, "late start"),
     alerts_count: count(sum.alerts, "alert"),
   })),
-  seat_waiting: tell(({ pc }: { pc: string }) => ({ pc_name: pc })),
+  seat_waiting: tell(({ device }: { device: string }) => ({ device_name: device })),
   seats_approved: tell((asked: Seats) => ({
     request_number: asked.number,
     decision: "is approved",
@@ -249,7 +249,7 @@ const adminWords: { [Event in keyof AdminFacts]: (facts: AdminFacts[Event]) => [
   ],
   rollout_stopped: ({ version, bad, given }) => [
     `Update ${version} was stopped`,
-    `${bad} of the ${given} PCs that were given version ${version} stopped or went silent. No other PC gets it.`,
+    `${bad} of the ${given} devices that were given version ${version} stopped or went silent. No other device gets it.`,
     "Open Program updates in the console.",
   ],
 };

@@ -40,7 +40,7 @@ async function readMessage(request: Request): Promise<Values | Response> {
 }
 
 /**
- * An address that only the Windows program calls. The database function checks the PC's key or the company's code and
+ * An address that only the Windows program calls. The database function checks the device's key or the company's code and
  * decides everything, so this only translates. It never uses the server key (AD-11), and never logs a key or a code.
  */
 export function deviceEntrance(entrance: {
@@ -61,7 +61,7 @@ export function deviceEntrance(entrance: {
   needsKey: boolean;
   values: (message: Values, headers: Headers) => Values;
   reply: (result: Values, message: Values) => Values | Promise<Values>;
-  /** What a PC only noted can hold odd characters. Elsewhere they are a mistake, and refused. */
+  /** What a device only noted can hold odd characters. Elsewhere they are a mistake, and refused. */
   mends?: boolean;
   /** False while something that it needs isn't set up. The program then keeps everything and tries again later. */
   isReady?: () => boolean;

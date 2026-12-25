@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense, type ComponentProps } from "react";
 import { getMe } from "@/modules/me/data";
-import { whenOf } from "@/modules/pcs/pc";
+import { whenOf } from "@/modules/devices/device";
 import { firstPage } from "@/modules/sign-in/addresses";
 import { getUninstallRequests } from "@/modules/uninstall/data";
 import { UninstallHead, UninstallList } from "@/modules/uninstall/page";

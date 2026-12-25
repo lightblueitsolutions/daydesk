@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "./test";
 import sharp from "sharp";
-import { hash, newPc, send, tell } from "./made-up-pc";
+import { hash, newDevice, send, tell } from "./made-up-device";
 import { newCustomer, signIn, sql } from "./people";
 
 // Without this, two pages hide their addresses from each other behind names that this machine can't look up.
@@ -10,9 +10,9 @@ const account = hash("someone");
 type Command = { name: string; id: string; screen: number; video?: boolean; offer?: string; offerNo?: number };
 type Made = { key: string; id: string };
 
-/** What the PC is told to do at this moment. */
-async function checkIn(pc: Made): Promise<Command[]> {
-  const { commands } = await tell(pc, "check-in", {
+/** What the device is told to do at this moment. */
+async function checkIn(device: Made): Promise<Command[]> {
+  const { commands } = await tell(device, "check-in", {
     settingsVersion: null,
     programVersion: "0.2.0",
     pcClock: new Date().toISOString(),
@@ -20,18 +20,18 @@ async function checkIn(pc: Made): Promise<Command[]> {
   });
   return commands ?? [];
 }
-/** The command that a PC gets once the browser has asked for it. */
-async function told(pc: Made, name: string, isRight = (_: Command) => true) {
+/** The command that a device gets once the browser has asked for it. */
+async function told(device: Made, name: string, isRight = (_: Command) => true) {
   let command: Command | undefined;
   await expect
-    .poll(async () => (command = (await checkIn(pc)).find((one) => one.name === name && isRight(one))), {
+    .poll(async () => (command = (await checkIn(device)).find((one) => one.name === name && isRight(one))), {
       timeout: 15_000,
     })
     .toBeTruthy();
   return command!;
 }
 
-/** The PC's half of the video: a page that sends a moving square. */
+/** The device's half of the video: a page that sends a moving square. */
 const answerOf = (screen: Page, offer: string) =>
   screen.evaluate(async (sdp) => {
     const canvas = document.createElement("canvas");
@@ -54,12 +54,12 @@ const answerOf = (screen: Page, offer: string) =>
     return connection.localDescription!.sdp;
   }, offer);
 
-/** Sends one fresh screenshot of a view, as the PC does every few seconds. */
-async function sendPicture(pc: Made, id: string, color: string, screens = [1]) {
+/** Sends one fresh screenshot of a view, as the device does every few seconds. */
+async function sendPicture(device: Made, id: string, color: string, screens = [1]) {
   const picture = await sharp({ create: { width: 640, height: 400, channels: 3, background: color } })
     .webp()
     .toBuffer();
-  const { goOn, type, places } = await tell(pc, "live-pictures", {
+  const { goOn, type, places } = await tell(device, "live-pictures", {
     id,
     account,
     sent: [],
@@ -67,7 +67,7 @@ async function sendPicture(pc: Made, id: string, color: string, screens = [1]) {
   });
   expect(goOn).toBe(true);
   for (const place of places) await send(place.picture, type, picture as Buffer<ArrayBuffer>);
-  await tell(pc, "live-pictures", {
+  await tell(device, "live-pictures", {
     id,
     account,
     sent: screens.map((screen) => ({ screen, at: new Date().toISOString() })),
@@ -84,31 +84,31 @@ async function start(page: Page, name: string) {
   const customer = await newCustomer(name);
   const owner = await customer.add("super_admin", { firstName: "Omana" });
   const person = await customer.add("employee", { firstName: "Asha" });
-  const pc = await newPc(customer, person);
+  const device = await newDevice(customer, person);
   await signIn(page, owner.username);
   await page.waitForURL(/mon-home/);
-  return { customer, owner, person, pc };
+  return { customer, owner, person, device };
 }
 const window_ = (page: Page) => page.getByRole("dialog");
 const toast = (page: Page) => page.locator(".toast.on");
 
-test("one PC as real video, with a screenshot and a recording", async ({ page, context }) => {
+test("one device as real video, with a screenshot and a recording", async ({ page, context }) => {
   test.setTimeout(90_000);
-  const { customer, pc } = await start(page, "Live Traders");
+  const { customer, device } = await start(page, "Live Traders");
   await page.goto("/mon-live");
-  await expect(page.getByText("No PCs are online right now.")).toBeVisible();
-  await checkIn(pc);
+  await expect(page.getByText("No devices are online right now.")).toBeVisible();
+  await checkIn(device);
   await page.reload();
   await expect(page.getByText("0 of 25 open in your company")).toBeVisible();
-  await page.getByTitle("Watch PC-001 live").click();
-  await expect(window_(page).getByText("Connecting to the PC…")).toBeVisible();
+  await page.getByTitle("Watch DEV-001 live").click();
+  await expect(window_(page).getByText("Connecting to the device…")).toBeVisible();
 
-  const command = await told(pc, "live_start", ({ offer }) => Boolean(offer));
+  const command = await told(device, "live_start", ({ offer }) => Boolean(offer));
   expect(command).toMatchObject({ video: true, screen: 1, offerNo: 1, sound: false, servers: [] });
   const screen = await context.newPage();
   await screen.goto("/api/version");
   const answer = await answerOf(screen, command.offer!);
-  expect(await tell(pc, "live-answer", { id: command.id, account, offerNo: 1, answer })).toEqual({ goOn: true });
+  expect(await tell(device, "live-answer", { id: command.id, account, offerNo: 1, answer })).toEqual({ goOn: true });
   const video = window_(page).locator("video");
   await expect
     .poll(() => video.evaluate((one: HTMLVideoElement) => one.videoWidth > 0 && one.currentTime > 0), {
@@ -118,14 +118,14 @@ test("one PC as real video, with a screenshot and a recording", async ({ page, c
   expect(await video.evaluate((one: HTMLVideoElement) => one.muted)).toBe(true);
   // The company hasn't switched the sound on.
   await window_(page).getByRole("button", { name: "Unmute" }).click();
-  await expect(toast(page)).toHaveText("Sound not available on this PC.");
+  await expect(toast(page)).toHaveText("Sound not available on this device.");
   // The offer isn't told twice.
-  expect((await told(pc, "live_start")).offer).toBeUndefined();
+  expect((await told(device, "live_start")).offer).toBeUndefined();
 
-  // Five more minutes: the browser tells the PC its addresses again, and the video goes on.
+  // Five more minutes: the browser tells the device its addresses again, and the video goes on.
   await sql("update public.live_view_sessions set ends_at = now() + interval '25 seconds' where id = $1", [command.id]);
   await window_(page).getByRole("button", { name: "Keep watching" }).click();
-  const again = await told(pc, "live_start", ({ offerNo, offer }) => offerNo === 2 && Boolean(offer));
+  const again = await told(device, "live_start", ({ offerNo, offer }) => offerNo === 2 && Boolean(offer));
   expect(again.offer).toContain("a=candidate");
   const renewed = await screen.evaluate(async (sdp) => {
     const { connection } = window as unknown as { connection: RTCPeerConnection };
@@ -134,17 +134,17 @@ test("one PC as real video, with a screenshot and a recording", async ({ page, c
     while (connection.iceGatheringState !== "complete") await new Promise((next) => setTimeout(next, 50));
     return connection.localDescription!.sdp;
   }, again.offer!);
-  await tell(pc, "live-answer", { id: command.id, account, offerNo: 2, answer: renewed });
+  await tell(device, "live-answer", { id: command.id, account, offerNo: 2, answer: renewed });
   const time = () => video.evaluate((one: HTMLVideoElement) => one.currentTime);
   const before = await time();
   await expect.poll(time).toBeGreaterThan(before + 1);
 
   await window_(page).getByRole("button", { name: "Screenshot" }).click();
-  const shot = await told(pc, "capture_now");
+  const shot = await told(device, "capture_now");
   const picture = await sharp({ create: { width: 640, height: 400, channels: 3, background: "#808080" } })
     .webp()
     .toBuffer();
-  const place = await tell(pc, "upload-link", {
+  const place = await tell(device, "upload-link", {
     id: shot.id,
     kind: "screenshot",
     at: new Date().toISOString(),
@@ -157,52 +157,52 @@ test("one PC as real video, with a screenshot and a recording", async ({ page, c
   });
   await send(place.picture, place.type, picture as Buffer<ArrayBuffer>);
   await send(place.small, place.type, picture as Buffer<ArrayBuffer>);
-  expect(await tell(pc, "media-done", { id: shot.id })).toEqual({ saved: true });
+  expect(await tell(device, "media-done", { id: shot.id })).toEqual({ saved: true });
   await expect(toast(page)).toHaveText("Screenshot saved to the timeline and logged", { timeout: 10_000 });
 
   await window_(page).getByRole("button", { name: "Record" }).click();
   await expect(toast(page)).toHaveText("Recording started");
-  await told(pc, "record");
+  await told(device, "record");
   // Closing ends and saves it.
   await window_(page).getByRole("button", { name: "End live view" }).click();
   await expect(window_(page)).toHaveCount(0);
-  await expect.poll(async () => (await checkIn(pc)).map(({ name }) => name)).not.toContain("live_start");
-  expect((await checkIn(pc)).find(({ name }) => name === "record")).toMatchObject({ stop: true });
+  await expect.poll(async () => (await checkIn(device)).map(({ name }) => name)).not.toContain("live_start");
+  expect((await checkIn(device)).find(({ name }) => name === "record")).toMatchObject({ stop: true });
   await expect(page.getByText("0 of 25 open in your company")).toBeVisible();
   expect(await auditOf(customer)).toEqual([
-    "Started watching PC-001",
-    "On-demand screenshot of PC-001",
-    expect.stringMatching(/^Stopped watching PC-001 after 00:\d\d$/),
+    "Started watching DEV-001",
+    "On-demand screenshot of DEV-001",
+    expect.stringMatching(/^Stopped watching DEV-001 after 00:\d\d$/),
   ]);
 });
 
 test("video that can't connect becomes a fresh screenshot every few seconds, on each screen", async ({ page }) => {
   test.setTimeout(90_000);
-  const { pc } = await start(page, "Still Traders");
-  await checkIn(pc);
+  const { device } = await start(page, "Still Traders");
+  await checkIn(device);
   await sql(
-    `insert into public.pc_hardware (entity_id, pc_id, displays, windows)
-     select entity_id, id, '[{"width":1920,"height":1080},{"width":1920,"height":1080}]', 'Windows 11' from public.pcs where id = $1`,
-    [pc.id],
+    `insert into public.device_hardware (entity_id, device_id, displays, windows)
+     select entity_id, id, '[{"width":1920,"height":1080},{"width":1920,"height":1080}]', 'Windows 11' from public.devices where id = $1`,
+    [device.id],
   );
   await page.goto("/mon-live");
-  await page.getByTitle("Watch PC-001 live").click();
-  const command = await told(pc, "live_start", ({ offer }) => Boolean(offer));
-  await tell(pc, "live-answer", { id: command.id, account, refused: "no_video" });
+  await page.getByTitle("Watch DEV-001 live").click();
+  const command = await told(device, "live_start", ({ offer }) => Boolean(offer));
+  await tell(device, "live-answer", { id: command.id, account, refused: "no_video" });
   await expect(window_(page).getByText("Screenshot only — live video unavailable")).toBeVisible();
-  await told(pc, "live_start", ({ video }) => video === false);
-  await sendPicture(pc, command.id, "#336699");
+  await told(device, "live_start", ({ video }) => video === false);
+  await sendPicture(device, command.id, "#336699");
   const shown = window_(page).getByAltText("Screenshot");
   await expect(shown).toBeVisible();
   await expect(window_(page).getByText(/^Screenshot \d\d:\d\d:\d\d$/)).toBeVisible();
   // The next one takes its place.
   const before = await shown.getAttribute("src");
-  await sendPicture(pc, command.id, "#993366");
+  await sendPicture(device, command.id, "#993366");
   await expect(shown).not.toHaveAttribute("src", before!);
 
   await window_(page).getByRole("button", { name: "All screens" }).click();
-  await told(pc, "live_start", ({ screen }) => screen === 0);
-  await sendPicture(pc, command.id, "#669933", [1, 2]);
+  await told(device, "live_start", ({ screen }) => screen === 0);
+  await sendPicture(device, command.id, "#669933", [1, 2]);
   await expect(shown).toHaveCount(2);
   await expect(window_(page).getByRole("button", { name: "Record" })).toBeDisabled();
 
@@ -215,7 +215,7 @@ test("video that can't connect becomes a fresh screenshot every few seconds, on 
   await expect(toast(page)).toHaveText("Live view continues for another 5 minutes");
   await expect(window_(page).getByText("Are you still watching?")).toHaveCount(0);
   await endsIn("4 seconds");
-  await expect(toast(page)).toHaveText("Live view of PC-001 ended after 5 minutes", { timeout: 15_000 });
+  await expect(toast(page)).toHaveText("Live view of DEV-001 ended after 5 minutes", { timeout: 15_000 });
   await expect(window_(page)).toHaveCount(0);
   // Nothing of it is kept.
   expect(await sql("select from app.live_pictures where session_id = $1", [command.id])).toHaveLength(0);
@@ -226,18 +226,18 @@ test("video that breaks becomes screenshots, and a screen that can't be shown is
   context,
 }) => {
   test.setTimeout(90_000);
-  const { customer, person, pc } = await start(page, "Broken Traders");
-  await checkIn(pc);
+  const { customer, person, device } = await start(page, "Broken Traders");
+  await checkIn(device);
   await sql(
-    `insert into public.pc_hardware (entity_id, pc_id, displays, windows) select entity_id, id, '[{}, {}]', 'Windows 11' from public.pcs where id = $1`,
-    [pc.id],
+    `insert into public.device_hardware (entity_id, device_id, displays, windows) select entity_id, id, '[{}, {}]', 'Windows 11' from public.devices where id = $1`,
+    [device.id],
   );
   await page.goto("/mon-live");
-  await page.getByTitle("Watch PC-001 live").click();
-  const command = await told(pc, "live_start", ({ offer }) => Boolean(offer));
+  await page.getByTitle("Watch DEV-001 live").click();
+  const command = await told(device, "live_start", ({ offer }) => Boolean(offer));
   const screen = await context.newPage();
   await screen.goto("/api/version");
-  await tell(pc, "live-answer", {
+  await tell(device, "live-answer", {
     id: command.id,
     account,
     offerNo: 1,
@@ -251,7 +251,7 @@ test("video that breaks becomes screenshots, and a screen that can't be shown is
   await plays();
   const screenButton = (name: string) => window_(page).getByRole("button", { name });
   await screenButton("Screen 2").click();
-  expect(await told(pc, "live_start", (one) => one.screen === 2)).toMatchObject({ video: true });
+  expect(await told(device, "live_start", (one) => one.screen === 2)).toMatchObject({ video: true });
   await plays();
 
   const off = (isOff: boolean) =>
@@ -275,87 +275,87 @@ test("video that breaks becomes screenshots, and a screen that can't be shown is
       ? route.abort()
       : route.continue(),
   );
-  await tell(pc, "live-answer", { id: command.id, account, refused: "no_video" });
+  await tell(device, "live-answer", { id: command.id, account, refused: "no_video" });
   await expect(window_(page).getByText("Screenshot only — live video unavailable")).toBeVisible();
-  expect(await told(pc, "live_start", (one) => one.video === false)).toMatchObject({ screen: 2 });
+  expect(await told(device, "live_start", (one) => one.video === false)).toMatchObject({ screen: 2 });
   expect(refused).toBeGreaterThan(0);
   await off(true);
-  await expect(toast(page)).toHaveText("Live view of PC-001 ended, because screenshots are off for this person.");
+  await expect(toast(page)).toHaveText("Live view of DEV-001 ended, because screenshots are off for this person.");
 
   // Nothing can take the place of video for them.
-  await page.getByTitle("Watch PC-001 live").click();
-  const other = await told(pc, "live_start", ({ offer }) => Boolean(offer));
-  await tell(pc, "live-answer", { id: other.id, account, refused: "no_video" });
+  await page.getByTitle("Watch DEV-001 live").click();
+  const other = await told(device, "live_start", ({ offer }) => Boolean(offer));
+  await tell(device, "live-answer", { id: other.id, account, refused: "no_video" });
   await expect(toast(page)).toHaveText("Live video couldn't connect, and screenshots are off for this person.");
   await expect(window_(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Watch 4 at once" })).toBeDisabled();
 });
 
 test("leaving the page ends the view, and coming back finds the wall", async ({ page }) => {
-  const { customer, pc } = await start(page, "Back Traders");
-  await checkIn(pc);
+  const { customer, device } = await start(page, "Back Traders");
+  await checkIn(device);
   await page.getByRole("link", { name: "Monitor", exact: true }).click();
   await page.getByRole("link", { name: "Live view" }).click();
-  await page.getByTitle("Watch PC-001 live").click();
+  await page.getByTitle("Watch DEV-001 live").click();
   await expect(window_(page)).toBeVisible();
-  await told(pc, "live_start", ({ offer }) => Boolean(offer));
+  await told(device, "live_start", ({ offer }) => Boolean(offer));
   await page.goBack();
   await page.waitForURL(/mon-home/);
   await expect(window_(page)).toHaveCount(0);
   await expect.poll(() => auditOf(customer)).toHaveLength(2);
   await page.goForward();
   await page.waitForURL(/mon-live/);
-  await expect(page.getByTitle("Watch PC-001 live")).toBeVisible();
+  await expect(page.getByTitle("Watch DEV-001 live")).toBeVisible();
   await expect(window_(page)).toHaveCount(0);
-  await page.getByTitle("Watch PC-001 live").click();
-  await expect(window_(page).getByText("Connecting to the PC…")).toBeVisible();
+  await page.getByTitle("Watch DEV-001 live").click();
+  await expect(window_(page).getByText("Connecting to the device…")).toBeVisible();
 });
 
 test("4 at once are screenshots, and a click opens one as video", async ({ page }) => {
   test.setTimeout(90_000);
-  const { customer, pc } = await start(page, "Four Traders");
-  await checkIn(pc);
+  const { customer, device } = await start(page, "Four Traders");
+  await checkIn(device);
   await page.goto("/mon-live");
   await page.getByRole("button", { name: "Watch 4 at once" }).click();
   await expect(window_(page).getByText("Screenshots", { exact: true })).toBeVisible();
-  const command = await told(pc, "live_start");
+  const command = await told(device, "live_start");
   expect(command).toMatchObject({ video: false, screen: 1 });
   expect(command).not.toHaveProperty("servers");
-  await sendPicture(pc, command.id, "#336699");
+  await sendPicture(device, command.id, "#336699");
   await expect(window_(page).getByAltText("Screenshot")).toBeVisible();
 
-  await window_(page).getByTitle("Open live video of PC-001").click();
-  const video = await told(pc, "live_start", ({ offer }) => Boolean(offer));
+  await window_(page).getByTitle("Open live video of DEV-001").click();
+  const video = await told(device, "live_start", ({ offer }) => Boolean(offer));
   expect(video.id).not.toBe(command.id);
   await window_(page).getByRole("button", { name: "Back to 4 screens" }).click();
   await expect(window_(page).getByText("Screenshots", { exact: true })).toBeVisible();
-  await told(pc, "live_start", ({ video }) => video === false);
+  await told(device, "live_start", ({ video }) => video === false);
   await page.keyboard.press("Escape");
   await expect(window_(page)).toHaveCount(0);
   await expect
     .poll(() => auditOf(customer).then((all) => all.map((one) => one.replace(/ after .*/, ""))))
     .toEqual([
-      "Watching screenshots of PC-001",
-      "Stopped watching PC-001",
-      "Started watching PC-001",
-      "Stopped watching PC-001",
-      "Watching screenshots of PC-001",
-      "Stopped watching PC-001",
+      "Watching screenshots of DEV-001",
+      "Stopped watching DEV-001",
+      "Started watching DEV-001",
+      "Stopped watching DEV-001",
+      "Watching screenshots of DEV-001",
+      "Stopped watching DEV-001",
     ]);
 });
 
 test("the 26th view is refused, and so is a person without the right", async ({ page }) => {
-  const { customer, person, pc } = await start(page, "Full Traders");
-  await checkIn(pc);
+  const { customer, person, device } = await start(page, "Full Traders");
+  await checkIn(device);
   await page.goto("/mon-live");
   await sql(
-    `with s as (insert into public.live_view_sessions (entity_id, pc_id, person_id, location_id, area_id, viewer_id, kind)
-       select entity_id, id, person_id, location_id, area_id, $2, 'video' from public.pcs, generate_series(1, 25) where id = $1
+    `with s as (insert into public.live_view_sessions (entity_id, device_id, person_id, location_id, area_id, viewer_id, kind)
+       select entity_id, id, person_id, location_id, area_id, $2, 'video' from public.devices, generate_series(1, 25) where id = $1
        returning id)
      insert into app.live_links (session_id, is_video) select id, true from s`,
-    [pc.id, person.id],
+    [device.id, person.id],
   );
-  await page.getByTitle("Watch PC-001 live").click();
+  await page.getByTitle("Watch DEV-001 live").click();
   await expect(toast(page)).toHaveText("25 live views are already open in your company. Close one and try again.");
   await expect(window_(page)).toHaveCount(0);
 

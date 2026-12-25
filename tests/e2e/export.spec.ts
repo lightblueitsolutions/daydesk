@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { expect, test, type APIRequestContext, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
-import { newPc, take } from "./made-up-pc";
+import { newDevice, take } from "./made-up-device";
 import { as, press, toast } from "./office";
 import { box, emailsTo, newCustomer, signIn, sql } from "./people";
 import { testCronSecret } from "./stand-ins";
@@ -50,9 +50,9 @@ test("a Super Admin gets everything that the company has, in one zip file", asyn
   const admin = await customer.add("admin", { firstName: "Arun" });
   const other = await newCustomer("Other Traders");
   await other.add("super_admin", { firstName: "Stranger" });
-  const pc = await newPc(customer, owner);
-  await take(pc, "10:00", {}, "Invoice 77 for the ship");
-  await take(pc, "11:00");
+  const device = await newDevice(customer, owner);
+  await take(device, "10:00", {}, "Invoice 77 for the ship");
+  await take(device, "11:00");
 
   const theirs = await as(browser, admin, "/set-export");
   await expect(theirs).not.toHaveURL(/set-export/);
@@ -81,7 +81,7 @@ test("a Super Admin gets everything that the company has, in one zip file", asyn
   const { name, files } = await save(page);
   expect(name).toMatch(/^ArchiveSons-export-\d{1,2}[A-Z][a-z]{2}\d{4}-part1\.zip$/);
   const names = Object.keys(files);
-  const shots = names.filter((file) => /^Screenshots\/\d{4}-\d\d-\d\d\/PC-001\/1\d-00-00 screen 1\.webp$/.test(file));
+  const shots = names.filter((file) => /^Screenshots\/\d{4}-\d\d-\d\d\/DEV-001\/1\d-00-00 screen 1\.webp$/.test(file));
   expect(shots).toHaveLength(2);
   expect(files[shots[0]!.replace(".webp", ".txt")]).toContain("Invoice 77");
   expect(names.filter((file) => /^Reports\/Attendance \d{4}\.xlsx$/.test(file))).toHaveLength(1);
@@ -129,10 +129,10 @@ test("whoever has the right exports a day's screenshots, and the audit trail has
      select entity_id, role_id, 'screenshots.view' from public.users where id = $1`,
     [admin.id],
   );
-  const pc = await newPc(customer, owner);
-  await take(pc, "10:00");
-  await take(pc, "10:10");
-  await take(pc, "11:00");
+  const device = await newDevice(customer, owner);
+  await take(device, "10:00");
+  await take(device, "10:10");
+  await take(device, "11:00");
 
   const day = new Date(Date.now() + 5.5 * 3_600_000 - 86_400_000).toISOString().slice(0, 10);
   const [who] = await sql<{ id: string }>("select user_number as id from public.users where id = $1", [owner.id]);
@@ -175,8 +175,8 @@ test("whoever has the right exports a day's screenshots, and the audit trail has
   const { name, files } = await save(page, () => page.goto(address).then(undefined, () => undefined));
   expect(name).toMatch(/^screenshots-\d{4}-\d\d-\d\d\.zip$/);
   expect(Object.keys(files)).toEqual([
-    `Screenshots/${day}/PC-001/10-00-00 screen 1.webp`,
-    `Screenshots/${day}/PC-001/10-10-00 screen 1.webp`,
+    `Screenshots/${day}/DEV-001/10-00-00 screen 1.webp`,
+    `Screenshots/${day}/DEV-001/10-10-00 screen 1.webp`,
   ]);
 
   await start("This day (screenshots)", "PDF contact sheet");

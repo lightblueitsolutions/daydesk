@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./test";
-import { at, hash, newPc, tell } from "./made-up-pc";
+import { at, hash, newDevice, tell } from "./made-up-device";
 import { box, expectColumns, newCustomer, signIn, sql, whereItIsMidday } from "./people";
 
 const link = (page: Page, name: string) => page.locator(".tree").getByRole("link", { name, exact: true });
@@ -17,21 +17,21 @@ const minutes = (from: number, many: number) =>
     mouse: false,
   }));
 
-/** Asha works on a PC of their own, was late yesterday, and is at work now. */
+/** Asha works on a device of their own, was late yesterday, and is at work now. */
 async function office(name: string) {
   const customer = await newCustomer(name);
   const owner = await customer.add("super_admin", { firstName: "Omana" });
   const asha = await customer.add("employee", { firstName: "Asha" });
-  const pc = await newPc(customer, asha);
+  const device = await newDevice(customer, asha);
   const checkIn = () =>
-    tell(pc, "check-in", {
+    tell(device, "check-in", {
       settingsVersion: null,
       programVersion: "0.2.0",
       pcClock: new Date().toISOString(),
       account: { name: "OFFICE\\asha", fingerprint: hash("someone") },
     });
   const worked = async (from: number, many: number) => {
-    await tell(pc, "upload-batch", {
+    await tell(device, "upload-batch", {
       batchId: crypto.randomUUID(),
       events: [],
       minutes: minutes(from, many),
@@ -39,7 +39,7 @@ async function office(name: string) {
     });
     await sql("select app.job_summaries()");
   };
-  return { customer, owner, asha, pc, checkIn, worked };
+  return { customer, owner, asha, device, checkIn, worked };
 }
 
 test("work after midnight stands at the end of the evening's charts", async ({ page }) => {
@@ -109,7 +109,7 @@ test("Monitor opens on yesterday: who worked, who was late, and one team at a ti
     "",
     "Late",
   ]);
-  await expect(row(page, "Omana Test")).toContainText("No PC");
+  await expect(row(page, "Omana Test")).toContainText("No device");
   await expect(main(page).getByRole("link", { name: /First activity 10:00/ })).toContainText("shift 09:30–18:30");
   await expect(main(page)).toContainText("1 late login");
 
@@ -165,7 +165,7 @@ test("the board finds news by itself, and says when it can't", async ({ page }) 
   await expect(page).toHaveURL(/\/sign-in/);
 });
 
-test("a location shows its areas and PCs, and one outside the scope says so", async ({ page }) => {
+test("a location shows its areas and devices, and one outside the scope says so", async ({ page }) => {
   const { customer, owner, checkIn } = await office("Place Traders");
   const manager = await customer.add("manager", { firstName: "Mira" });
   await checkIn();
@@ -182,22 +182,22 @@ test("a location shows its areas and PCs, and one outside the scope says so", as
   await expect(page.locator(".topbar")).toContainText("Sales");
   await expect(link(page, "Sales (1)")).toHaveAttribute("aria-current", "page");
   await main(page)
-    .getByRole("link", { name: /PC-001/ })
+    .getByRole("link", { name: /DEV-001/ })
     .click();
-  await expect(page).toHaveURL("/pc-PC-001");
+  await expect(page).toHaveURL("/device-DEV-001");
 
   await page.locator(".tree summary", { hasText: "Warehouse" }).click();
   const warehouse = page.locator(".tree details", { hasText: "Stores (0)" }).last();
   await warehouse.getByRole("link", { name: "All areas" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Warehouse" })).toBeVisible();
-  await expect(page.getByText("No PCs here yet.")).toBeVisible();
+  await expect(page.getByText("No devices here yet.")).toBeVisible();
 
   const address = page.url();
   await page.context().clearCookies();
   await signIn(page, manager.username);
   await expect(page).toHaveURL("/mon-home");
   await expect(
-    page.getByText("You manage no team, so this shows the people and PCs in your viewing scope."),
+    page.getByText("You manage no team, so this shows the people and devices in your viewing scope."),
   ).toBeVisible();
   await page.goto(address);
   await expect(page.getByText("You don't have access to this location.")).toBeVisible();

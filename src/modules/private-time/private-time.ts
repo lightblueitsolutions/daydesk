@@ -1,13 +1,13 @@
 import { dayOf, shortMomentOf, timeOf } from "@/lib/dates";
 import type { TimerNow } from "@/modules/work/timer";
 
-/** The PCs on which the person's own Private time is on now, the longest first. Usually there is none. */
-export type PrivateTimes = { pc: string; since: string }[];
+/** The devices on which the person's own Private time is on now, the longest first. Usually there is none. */
+export type PrivateTimes = { device: string; since: string }[];
 
-/** "PC-031 and PC-040" */
-export const pcsIn = (times: PrivateTimes) =>
+/** "DEV-031 and DEV-040" */
+export const devicesIn = (times: PrivateTimes) =>
   times
-    .map(({ pc }) => pc)
+    .map(({ device }) => device)
     .join(", ")
     .replace(/, ([^,]+)$/, " and $1");
 
@@ -33,5 +33,5 @@ export const withPage = (known: PrivateTimes, page: PrivateTimes | undefined) =>
 
 /** Why no time can be logged now. */
 export const noTimeNow = {
-  private_time: { problem: "Private time is on, so no time can be logged. End it on your PC first." },
+  private_time: { problem: "Private time is on, so no time can be logged. End it on your computer first." },
 };

@@ -64,7 +64,7 @@ export function exportLists({ location, area, team, project, task }: Words): Lis
       ...[name("Person"), "Week from", code("Status"), "Sent", name("Approver"), "Decided", wide("Note")],
     ]),
     list("timesheet_days", `${work}Timesheet days`, [
-      ...[name("Person"), "Day", wide("What for"), "Active on the PC (minutes)", "Timers (minutes)"],
+      ...[name("Person"), "Day", wide("What for"), "Active on the device (minutes)", "Timers (minutes)"],
       ...["Typed in (minutes)", code("Typed in as"), "Confirmed (minutes)"],
     ]),
     list("checks", `${work}Checks on ${cleanName(task.many)}`, [
@@ -86,17 +86,24 @@ export function exportLists({ location, area, team, project, task }: Words): Lis
     list("rules", `${records}Rules`, [
       ...["Rule", name("Name"), code("Kind"), wide("Watches for"), wide("Does"), "On", "Added", "Removed"],
     ]),
-    list("notices", `${records}Monitoring notice`, ["Read on", "PC", name("Person"), name("Account"), "Version"]),
+    list("notices", `${records}Monitoring notice`, ["Read on", "Device", name("Person"), name("Account"), "Version"]),
     list("live_views", `${records}Live views`, [
-      ...["Started", "Ended", name("Watched by"), "PC", name("Person"), code("Kind"), "With sound"],
+      ...["Started", "Ended", name("Watched by"), "Device", name("Person"), code("Kind"), "With sound"],
     ]),
     list("patterns", `${records}Patterns to look at`, [
-      ...["Day", name("Person"), "PC", code("Pattern"), "From", "To", name("App or site"), wide("Details")],
+      ...["Day", name("Person"), "Device", code("Pattern"), "From", "To", name("App or site"), wide("Details")],
     ]),
-    list("clipboard", `${records}Clipboard`, ["When", name("Person"), "PC", wide("Copied text")]),
-    list("network", `${records}Network history`, ["From", "To", name("Person"), "PC", code("Kind"), name("Network")]),
-    list("signins", `${records}Failed sign-ins`, ["When", "PC", name("Account"), name("Person")]),
-    list("places_seen", `${records}Location snapshots`, ["When", "PC", name("Person"), wide("Place")]), // words-ok: where a PC is
+    list("clipboard", `${records}Clipboard`, ["When", name("Person"), "Device", wide("Copied text")]),
+    list("network", `${records}Network history`, [
+      "From",
+      "To",
+      name("Person"),
+      "Device",
+      code("Kind"),
+      name("Network"),
+    ]),
+    list("signins", `${records}Failed sign-ins`, ["When", "Device", name("Account"), name("Person")]),
+    list("places_seen", `${records}Location snapshots`, ["When", "Device", name("Person"), wide("Place")]), // words-ok: where a device is
     list("ai_activity", `${records}AI activity`, [
       ...["When", name("Who"), name("AI app"), code("What it did"), code("Kind"), wide("About"), code("Result")],
     ]),

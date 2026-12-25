@@ -110,11 +110,11 @@ describe("a location", () => {
     });
   });
 
-  it("with people or PCs can't be deleted, and says how many to move first", async () => {
+  it("with people or devices can't be deleted, and says how many to move first", async () => {
     await start(async (query, a) => {
       const remove = "public.location_deactivate($1)";
-      expect(await asked(query, a.people.admin, remove, [a.locations.head])).toEqual({ pcs: 2, people: 6 });
-      expect(await asked(query, a.people.admin, remove, [a.locations.branch])).toEqual({ pcs: 0, people: 1 });
+      expect(await asked(query, a.people.admin, remove, [a.locations.head])).toEqual({ devices: 2, people: 6 });
+      expect(await asked(query, a.people.admin, remove, [a.locations.branch])).toEqual({ devices: 0, people: 1 });
       await query("update public.users set status = 'deactivated' where id = $1", [a.people.outsider.id]);
       expect(await asked(query, a.people.admin, remove, [a.locations.branch])).toBeNull();
       expect(await newestAudit(query, a)).toMatchObject({ action: "Location deleted", detail: "Branch" });
@@ -126,9 +126,9 @@ describe("a location", () => {
       const gone = [a.locations.branch, a.areas.branchSales];
       expect(await refusal(query, move, [...gone, a.people.employee.id])).toBe("invalid: place");
       expect(
-        await refusal(query, "update public.pcs set location_id = $1, area_id = $2 where id = $3", [
+        await refusal(query, "update public.devices set location_id = $1, area_id = $2 where id = $3", [
           ...gone,
-          a.pcs.stores,
+          a.devices.stores,
         ]),
       ).toBe("invalid: place");
       expect(
@@ -154,22 +154,22 @@ describe("a location", () => {
     await start(async (query, a) => {
       type Place = {
         name: string;
-        pcs: number;
+        devices: number;
         people: number;
-        areas: { name: string; pcs: number; people: number }[];
+        areas: { name: string; devices: number; people: number }[];
       };
       const list = (person: Person) => asked<Place[]>(query, person, "public.places_list()");
       await query("update public.locations set created_at = created_at - interval '1 day' where id = $1", [
         a.locations.head,
       ]);
       const all = await list(a.people.admin);
-      expect(all.map(({ name, pcs, people }) => [name, pcs, people])).toEqual([
+      expect(all.map(({ name, devices, people }) => [name, devices, people])).toEqual([
         ["Head", 2, 6],
         ["Branch", 0, 1],
       ]);
       expect(all[0]!.areas).toMatchObject([
-        { name: "Sales", pcs: 0, people: 2 },
-        { name: "Stores", pcs: 2, people: 4 },
+        { name: "Sales", devices: 0, people: 2 },
+        { name: "Stores", devices: 2, people: 4 },
       ]);
       expect((await list(a.people.manager)).map(({ name }) => name)).toEqual(["Head"]);
       expect(await refused(query, a.people.employee, "public.places_list()")).toBe("forbidden");

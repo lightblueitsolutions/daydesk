@@ -9,7 +9,7 @@ type Bytes = AsyncIterable<string | Uint8Array>;
 // --------------------------------------------------------------------------------------------------------------- reports
 
 /** Reports about today. Their days change nothing, so an export has them once. */
-const aboutToday: ReportName[] = ["pcs", "budgets"];
+const aboutToday: ReportName[] = ["devices", "budgets"];
 /** A year with more rows than this goes month by month, so that no file takes long to make. */
 const MANY = 200_000;
 

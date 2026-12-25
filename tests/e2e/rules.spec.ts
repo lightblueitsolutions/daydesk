@@ -1,30 +1,30 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
-import { hash, newPc, send, take, tell } from "./made-up-pc";
+import { hash, newDevice, send, take, tell } from "./made-up-device";
 import { as, office, press, toast } from "./office";
 import { box, emailsTo, flip, newestEmailTo, sql } from "./people";
 import { testCronSecret } from "./stand-ins";
 
-/** The office, with Kiran at a PC of their own in Interactive mode. Mira is their reporting manager. */
-async function withPc() {
+/** The office, with Kiran at a device of their own in Interactive mode. Mira is their reporting manager. */
+async function withDevice() {
   const all = await office();
   await sql(
     "update public.users set is_monitored = true, mode_override = 'interactive', reporting_manager_id = $2 where id = $1",
     [all.employee.id, all.manager.id],
   );
-  return { ...all, pc: await newPc(all.customer, all.employee) };
+  return { ...all, device: await newDevice(all.customer, all.employee) };
 }
 type Told = { id: string; type: string; do: object; [part: string]: unknown };
 type Reply = { settings: { version: number; otherAccounts: { rules?: Told[] } } | null };
-const checkIn = (pc: { key: string }, settingsVersion = 0) =>
-  tell(pc, "check-in", {
+const checkIn = (device: { key: string }, settingsVersion = 0) =>
+  tell(device, "check-in", {
     settingsVersion,
     programVersion: "0.3.0",
     pcClock: new Date().toISOString(),
     account: { name: "SHOTS-01\\kiran", fingerprint: hash("someone") },
   }) as Promise<Reply>;
-const rulesOf = async (pc: { key: string }) => (await checkIn(pc)).settings!.otherAccounts.rules ?? [];
+const rulesOf = async (device: { key: string }) => (await checkIn(device)).settings!.otherAccounts.rules ?? [];
 
 const row = (page: Page, words: string) => page.getByRole("row").filter({ hasText: words });
 const action = (page: Page, name: string) => page.getByRole("checkbox", { name });
@@ -34,15 +34,15 @@ async function wholeCompany(page: Page) {
   await scope.getByRole("button", { name: "Whole company", exact: true }).click();
   await scope.getByRole("checkbox", { name: "Whole company" }).check();
   await scope.getByRole("button", { name: "Add to Include" }).click();
-  await expect(scope).toContainText("Applies to 5 people on 1 PC");
+  await expect(scope).toContainText("Applies to 5 people on 1 device");
 }
 
-test("a rule is made, reaches the PC, fires with a picture and a clip, and tells the manager in its own words", async ({
+test("a rule is made, reaches the device, fires with a picture and a clip, and tells the manager in its own words", async ({
   browser,
   request,
 }) => {
-  const { customer, admin, manager, pc } = await withPc();
-  const before = (await checkIn(pc)).settings!.version;
+  const { customer, admin, manager, device } = await withDevice();
+  const before = (await checkIn(device)).settings!.version;
   const page = await as(browser, admin, "/mon-rules");
   await expect(page.getByText("No rules yet.")).toBeVisible();
   await page.getByRole("link", { name: "New rule" }).first().click();
@@ -70,7 +70,7 @@ test("a rule is made, reaches the PC, fires with a picture and a clip, and tells
   await expect(row(page, "Shopping in work time")).toContainText("Never");
   await expectEasyToUse(page, "Rules");
 
-  const reply = await checkIn(pc, before);
+  const reply = await checkIn(device, before);
   const [told] = reply.settings!.otherAccounts.rules!;
   expect(told).toEqual({
     id: expect.any(String),
@@ -92,15 +92,15 @@ test("a rule is made, reaches the PC, fires with a picture and a clip, and tells
 
   const fire = randomUUID();
   const at = new Date().toISOString();
-  await tell(pc, "upload-batch", {
+  await tell(device, "upload-batch", {
     batchId: randomUUID(),
     events: [],
     ruleFires: [{ id: fire, rule: told!.id, account: hash("someone"), at, what: "shop.example" }],
   });
-  await take(pc, "10:00", { at, reason: "rule", fire });
+  await take(device, "10:00", { at, reason: "rule", fire });
   const film = Buffer.from("not a real film, and nobody plays it here");
   const id = randomUUID();
-  const place = await tell(pc, "clip-link", {
+  const place = await tell(device, "clip-link", {
     id,
     at,
     account: hash("someone"),
@@ -110,8 +110,8 @@ test("a rule is made, reaches the PC, fires with a picture and a clip, and tells
     fire,
   });
   await send(place.clip, place.type, film);
-  expect(await tell(pc, "media-done", { id })).toEqual({ saved: true });
-  await tell(pc, "upload-batch", {
+  expect(await tell(device, "media-done", { id })).toEqual({ saved: true });
+  await tell(device, "upload-batch", {
     batchId: randomUUID(),
     events: [],
     ruleAnswers: [{ id: randomUUID(), account: hash("someone"), fire, note: "Boxes for the samples" }],
@@ -143,8 +143,8 @@ test("a rule is made, reaches the PC, fires with a picture and a clip, and tells
   expect(kept).toEqual([{ shots: 1, clips: 1 }]);
 });
 
-test("a rule is switched off, changed and deleted, and the PC hears of each", async ({ browser }) => {
-  const { admin, pc } = await withPc();
+test("a rule is switched off, changed and deleted, and the device hears of each", async ({ browser }) => {
+  const { admin, device } = await withDevice();
   const page = await as(browser, admin, "/rule-new");
   await box(page, "Rule name").fill("Drives");
   await page.getByRole("button", { name: /^USB device or printing/ }).click();
@@ -153,13 +153,13 @@ test("a rule is switched off, changed and deleted, and the PC hears of each", as
   await action(page, "Take one screenshot").check();
   await press(page, "Create rule");
   await expect(row(page, "Drives").getByRole("switch")).toBeChecked();
-  expect(await rulesOf(pc)).toMatchObject([{ type: "usb", kinds: ["storage"], do: { screenshot: true } }]);
+  expect(await rulesOf(device)).toMatchObject([{ type: "usb", kinds: ["storage"], do: { screenshot: true } }]);
 
   const turn = page.getByRole("switch", { name: "Drives on" });
   await flip(turn);
   await toast(page, "Rule off");
   await expect(turn).not.toBeChecked();
-  expect(await rulesOf(pc)).toEqual([]);
+  expect(await rulesOf(device)).toEqual([]);
   await flip(turn);
   await toast(page, /^Rule on/);
 
@@ -171,7 +171,7 @@ test("a rule is switched off, changed and deleted, and the PC hears of each", as
   await box(page, "Take a screenshot every minute, minutes").fill("4");
   await press(page, "Save rule");
   await expect(page).toHaveURL("/mon-rules");
-  expect(await rulesOf(pc)).toMatchObject([{ do: { screenshots: 4 } }]);
+  expect(await rulesOf(device)).toMatchObject([{ do: { screenshots: 4 } }]);
 
   await page.goto("/rule-RL-01");
   await press(page, "Delete");
@@ -181,13 +181,13 @@ test("a rule is switched off, changed and deleted, and the PC hears of each", as
     .getByRole("button", { name: /^Delete/ })
     .click();
   await expect(page.getByText("No rules yet.")).toBeVisible();
-  expect(await rulesOf(pc)).toEqual([]);
+  expect(await rulesOf(device)).toEqual([]);
   await page.goto("/rule-RL-01");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/not found|isn't here|gone/i);
 });
 
 test("a manager reads the rules and changes nothing, and an employee has no such page", async ({ browser }) => {
-  const { admin, manager, employee } = await withPc();
+  const { admin, manager, employee } = await withDevice();
   const from = await as(browser, admin, "/rule-new");
   await box(from, "Rule name").fill("Late starts");
   await from.getByRole("button", { name: /^Late start/ }).click();
@@ -212,7 +212,7 @@ test("a manager reads the rules and changes nothing, and an employee has no such
 });
 
 test("an address typed for an email stays while other actions are ticked at once", async ({ browser }) => {
-  const { admin, manager } = await withPc();
+  const { admin, manager } = await withDevice();
   const page = await as(browser, admin, "/rule-new");
   await page.getByRole("button", { name: /^Website or app used/ }).click();
   await action(page, "Email to people or addresses").check();
@@ -220,9 +220,9 @@ test("an address typed for an email stays while other actions are ticked at once
   const type = who.getByRole("combobox");
   await type.fill("x@outside.example,");
   await action(page, "Warn the employee").check();
-  await action(page, "Lock the PC").check();
+  await action(page, "Lock the device").check();
   await expect(who).toContainText("x@outside.example");
-  for (const name of ["Warn the employee", "Lock the PC"]) await expect(action(page, name)).toBeChecked();
+  for (const name of ["Warn the employee", "Lock the device"]) await expect(action(page, name)).toBeChecked();
 
   // One of someone here becomes that person.
   await type.fill(`${manager.email},`);
@@ -234,7 +234,7 @@ test("a rule blocks a site from the first moment, and its manager hears of it wh
   browser,
   request,
 }) => {
-  const { admin, manager, pc } = await withPc();
+  const { admin, manager, device } = await withDevice();
   const page = await as(browser, admin, "/rule-new");
   await box(page, "Rule name").fill("No films");
   await page.getByRole("button", { name: /^Website or app used/ }).click();
@@ -250,10 +250,10 @@ test("a rule blocks a site from the first moment, and its manager hears of it wh
   await press(page, "Create rule");
   await expect(page).toHaveURL("/mon-rules");
 
-  const [told] = await rulesOf(pc);
+  const [told] = await rulesOf(device);
   expect(told).toMatchObject({ minutes: 0, sites: ["movies.example"], do: { block: true } });
   const tried = (what: string, block: string) =>
-    tell(pc, "upload-batch", {
+    tell(device, "upload-batch", {
       batchId: randomUUID(),
       events: [],
       ruleFires: [

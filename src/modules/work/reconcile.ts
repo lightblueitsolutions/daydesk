@@ -77,7 +77,7 @@ export const sheetStates: Record<SheetState, [string, Mark | "neutral"]> = {
 
 export type SheetDay = {
   day: string;
-  /** Nothing where the PC sent nothing, or for someone whose timesheet holds timers and typed time only. */
+  /** Nothing where the device sent nothing, or for someone whose timesheet holds timers and typed time only. */
   activity_min: number | null;
   task_min: number;
   added_min: number;

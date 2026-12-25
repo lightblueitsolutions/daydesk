@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
-import { at, hash, newPc, tell } from "./made-up-pc";
+import { at, hash, newDevice, tell } from "./made-up-device";
 import { as, office, press, toast } from "./office";
 import { openAsDemoPerson, sql } from "./people";
 
@@ -9,13 +9,13 @@ const panel = (page: Page, name: string) =>
   page.locator("section", { has: page.getByRole("heading", { name, exact: true }) });
 const score = (page: Page, name: string) => page.getByRole("row", { name: new RegExp(name) }).getByRole("cell");
 
-/** The office. A program at Kiran's PC moved the mouse every 30 seconds for 45 minutes yesterday, and says so. */
+/** The office. A program at Kiran's device moved the mouse every 30 seconds for 45 minutes yesterday, and says so. */
 async function withJiggler() {
   const all = await office();
   await sql("update public.users set is_monitored = true where id = $1", [all.employee.id]);
-  const pc = await newPc(all.customer, all.employee);
+  const device = await newDevice(all.customer, all.employee);
   const send = (from: string, to: string) =>
-    tell(pc, "upload-batch", {
+    tell(device, "upload-batch", {
       batchId: randomUUID(),
       events: [],
       steadyInput: [
@@ -64,12 +64,12 @@ test("input that is too regular is a flag, until an Admin allows its app, and ag
   await expect(page).toHaveURL(/\/person-\d+\?day=/);
 });
 
-test("someone else at a PC is a flag here and an urgent alert, and an Employee finds no such page", async ({
+test("someone else at a device is a flag here and an urgent alert, and an Employee finds no such page", async ({
   browser,
 }) => {
   const { customer, admin, employee } = await office();
   await sql("update public.users set is_monitored = true where id = $1", [employee.id]);
-  const pc = await newPc(customer, employee);
+  const device = await newDevice(customer, employee);
   await sql(
     `insert into public.daily_summaries (entity_id, person_id, day, state, first_at, last_at, worked_min, neutral_min, keys, typing_keys,
        typing_min, time_zone)
@@ -77,7 +77,7 @@ test("someone else at a PC is a flag here and an urgent alert, and an Employee f
      from generate_series(current_date - 40, current_date - 3, interval '1 day') d`,
     [customer.id, employee.id],
   );
-  await tell(pc, "upload-batch", {
+  await tell(device, "upload-batch", {
     batchId: randomUUID(),
     events: [],
     minutes: Array.from({ length: 40 }, (_, n) => ({

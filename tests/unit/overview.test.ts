@@ -6,13 +6,13 @@ import { startsAt } from "@/modules/sign-in/addresses";
 describe("a day's letters", () => {
   it("become the pieces of 10 minutes, without the empty ones", () => {
     expect(slotsOf(`${".".repeat(54)}pnuibxl${".".repeat(83)}`)).toEqual([
-      { minute: 540, kind: "productive", pc: null },
-      { minute: 550, kind: "neutral", pc: null },
-      { minute: 560, kind: "unproductive", pc: null },
-      { minute: 570, kind: "idle", pc: null },
-      { minute: 580, kind: "break", pc: null },
-      { minute: 590, kind: "private", pc: null },
-      { minute: 600, kind: "locked", pc: null },
+      { minute: 540, kind: "productive", device: null },
+      { minute: 550, kind: "neutral", device: null },
+      { minute: 560, kind: "unproductive", device: null },
+      { minute: 570, kind: "idle", device: null },
+      { minute: 580, kind: "break", device: null },
+      { minute: 590, kind: "private", device: null },
+      { minute: 600, kind: "locked", device: null },
     ]);
     expect(slotsOf(null)).toEqual([]);
   });

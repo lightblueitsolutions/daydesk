@@ -57,7 +57,7 @@ async function openPrototypePage(
         // My Work has a sentence of its own for a page that doesn't load.
         .replace("Couldn't start the timer. Check your connection.", "Couldn't load this page.")
         // The empty page of Task vs activity says this one, for the situation that it is about.
-        .replace("Check not available: no PC assigned.", "Couldn't load this page.")
+        .replace("Check not available: no device assigned.", "Couldn't load this page.")
         // A timesheet that can't be sent says this one, beside its button.
         .replace("Couldn't submit. 2 days have no entries.", "Couldn't load this page.")
         // Clients says this one in the pop-up that archives.
@@ -296,7 +296,7 @@ for (const scene of [
   "checks-all",
   "checks-empty",
   "checks-no-list",
-  "checks-no-pc",
+  "checks-no-device",
   "timesheets",
   "timesheets-empty",
   "timesheets-mine",

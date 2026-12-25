@@ -22,7 +22,7 @@ test("a Manager finds their people for a day, and opens one person's day", async
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Karthik Iyer");
   await expect(page.locator(".topbar")).toContainText("Karthik Iyer");
   await expect(page.getByRole("img", { name: "Worked 7h 10m on Mon 21 Dec" })).toBeVisible();
-  await expect(page.getByTitle(/^09:\d\d Not captured$|^09:\d\d \w+ · PC-008$/).first()).toBeAttached();
+  await expect(page.getByTitle(/^09:\d\d Not captured$|^09:\d\d \w+ · DEV-008$/).first()).toBeAttached();
   await expect(row(page, "Microsoft Excel")).toContainText("Productive");
   await page.getByRole("tab", { name: "Screen" }).press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Keyboard" })).toBeFocused();
@@ -91,18 +91,18 @@ test("an Employee finds no such pages, and nobody opens a person they may not se
   }
 });
 
-test("a person with two PCs has one timeline, which opens up to the whole day for a night", async ({ page }) => {
+test("a person with two devices has one timeline, which opens up to the whole day for a night", async ({ page }) => {
   const customer = await newCustomer();
   const owner = await customer.add("super_admin", { firstName: "Meera" });
   await sql(
     `with made as (
-       insert into public.pcs (entity_id, sequence, windows_name, windows_version, program_version, seat_state, pc_use,
+       insert into public.devices (entity_id, sequence, windows_name, windows_version, program_version, seat_state, device_use,
          ownership, person_id, location_id, area_id)
        select u.entity_id, n, 'TWO-' || n, '10.0', '0.1.0', 'ok', 'personal', 'company', u.id, u.home_location_id, u.area_id
        from public.users u, generate_series(1, 2) n where u.id = $1
        returning *
      )
-     insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state, keys)
+     insert into public.activity_minutes (entity_id, device_id, person_id, location_id, area_id, minute_at, state, keys)
      select entity_id, id, person_id, location_id, area_id,
        (now() at time zone 'Asia/Kolkata')::date::timestamp at time zone 'Asia/Kolkata' - interval '1 day'
          + (sequence * 3 || ' hours')::interval, 'active', 20 from made`,
@@ -114,8 +114,8 @@ test("a person with two PCs has one timeline, which opens up to the whole day fo
   await signIn(page, owner.username);
   await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
   await page.goto(`/person-${person!.number}`);
-  await expect(page.getByText("Second bar: which PC (grey = PC-001, dark = PC-002).")).toBeVisible();
+  await expect(page.getByText("Second bar: which device (grey = DEV-001, dark = DEV-002).")).toBeVisible();
   await expect(page.locator(".axis")).toContainText("24:00");
-  await expect(page.getByTitle("03:00 Neutral · PC-001")).toBeAttached();
-  await expect(page.getByTitle("06:00 PC-002")).toBeAttached();
+  await expect(page.getByTitle("03:00 Neutral · DEV-001")).toBeAttached();
+  await expect(page.getByTitle("06:00 DEV-002")).toBeAttached();
 });

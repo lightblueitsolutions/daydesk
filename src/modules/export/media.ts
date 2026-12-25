@@ -17,7 +17,7 @@ type Media = {
   hour: number | null;
   /** Small pictures on pages instead of the pictures themselves. */
   sheet: boolean;
-  shots: (FileRow & { small: string; pc: string; screen: number; time: string })[];
+  shots: (FileRow & { small: string; device: string; screen: number; time: string })[];
   clips: FileRow[];
 };
 export type MediaJob = { id: string; path: string; format: "zip" | "pdf"; company: string };
@@ -66,13 +66,13 @@ export async function makeMedia({ id, path, format, company }: MediaJob) {
 
 /** The small pictures as a PDF can hold them, a few ahead. */
 async function* pictures(shots: Media["shots"]) {
-  const several = new Set(shots.map(({ pc, screen }) => `${pc} ${screen}`)).size > 1;
+  const several = new Set(shots.map(({ device, screen }) => `${device} ${screen}`)).size > 1;
   for (let next = 0; next < shots.length; next += AHEAD)
     yield* await Promise.all(
-      shots.slice(next, next + AHEAD).map(async ({ small, time, pc, screen }) => {
+      shots.slice(next, next + AHEAD).map(async ({ small, time, device, screen }) => {
         const picture = await patiently(() => readIfThere(small));
         return {
-          words: several ? `${time} · ${pc} · Screen ${screen}` : `${time} · ${pc}`,
+          words: several ? `${time} · ${device} · Screen ${screen}` : `${time} · ${device}`,
           jpeg: picture && (await sharp(picture).jpeg({ quality: 80 }).toBuffer()),
         };
       }),

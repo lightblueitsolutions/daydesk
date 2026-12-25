@@ -64,8 +64,8 @@ test("an Admin sets a team's shifts and the break policy, and a day follows them
   await expect(setting(page, "Over-break alert")).toContainText("Off");
 
   // An hour of today or yesterday that began before the shift did.
-  const [pc] = await sql<{ id: string }>(
-    `insert into public.pcs (entity_id, sequence, windows_name, windows_version, program_version, seat_state, location_id, area_id)
+  const [device] = await sql<{ id: string }>(
+    `insert into public.devices (entity_id, sequence, windows_name, windows_version, program_version, seat_state, location_id, area_id)
      select $1, 1, 'TEST-01', '10', '0.2.0', 'unassigned', home_location_id, area_id
      from public.users where id = $2 returning id`,
     [customer.id, person.id],
@@ -74,12 +74,12 @@ test("an Admin sets a team's shifts and the break policy, and a day follows them
     `with hour as (
        select u.*, (now() at time zone 'Asia/Kolkata')::date - 1 as day from public.users u where u.id = $2),
      minutes as (
-       insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state, keys)
+       insert into public.activity_minutes (entity_id, device_id, person_id, location_id, area_id, minute_at, state, keys)
        select entity_id, $1, id, home_location_id, area_id,
          (day + time '07:40') at time zone 'Asia/Kolkata' + n * interval '1 minute', 'active', 40
        from hour, generate_series(0, 59) n)
      insert into app.days_to_sum (entity_id, person_id, day) select entity_id, id, day from hour`,
-    [pc!.id, person.id],
+    [device!.id, person.id],
   );
   await sql("select public.jobs_run()");
   const [{ number } = { number: "" }] = await sql<{ number: string }>(

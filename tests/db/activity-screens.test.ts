@@ -11,8 +11,8 @@ const withCustomer = (work: (query: Query, a: Customer) => Promise<void>) =>
 
 type Listed = Row & { name: string; now: string };
 type People = { hidden: number; monitored: number; found: number; people: Listed[] };
-type Slot = { minute: number; kind: string; pc: string | null };
-type PersonDay = Row & { slots: Slot[]; hours: Row[]; apps: Row[]; pcs: Row[]; week: Row[] };
+type Slot = { minute: number; kind: string; device: string | null };
+type PersonDay = Row & { slots: Slot[]; hours: Row[]; apps: Row[]; devices: Row[]; week: Row[] };
 
 const listFor = (query: Query, person: Person, day = yesterday) =>
   as(
@@ -40,7 +40,8 @@ const zoneAtMidnight = () => {
   const since = now.getUTCHours() * 60 + now.getUTCMinutes() - 5; // Minutes to go back, so that it is 00:05 there.
   return `<NEAR>${since < 0 ? "-" : ""}${clock(Math.abs(since))}`;
 };
-const online = (query: Query, pc: string) => query("update public.pcs set last_seen_at = now() where id = $1", [pc]);
+const online = (query: Query, device: string) =>
+  query("update public.devices set last_seen_at = now() where id = $1", [device]);
 
 describe("the People list", () => {
   it("has each monitored person the reader sees, with the day's figures, and says how many are hidden", async () => {
@@ -59,10 +60,10 @@ describe("the People list", () => {
         own_mode: false,
         location: "Head",
         area: "Stores",
-        pcs: 1,
+        devices: 1,
         day: { state: "complete", worked: 4, idle: 6, private: 0, productive: 0, typing_keys: 120, typing: 3 },
       });
-      expect(people[3]).toMatchObject({ pcs: 0, day: null });
+      expect(people[3]).toMatchObject({ devices: 0, day: null });
     });
   });
 
@@ -127,14 +128,16 @@ describe("the People list", () => {
       const lastMinute = async (state: string, ago = 3) => {
         await query("delete from public.activity_minutes where person_id = $1", [a.people.employee.id]);
         await query(
-          `insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state)
+          `insert into public.activity_minutes (entity_id, device_id, person_id, location_id, area_id, minute_at, state)
            values ($1, $2, $3, $4, $5, date_trunc('minute', now()) - $6 * interval '1 minute', $7)`,
-          [a.id, a.pcs.employee, a.people.employee.id, a.locations.head, a.areas.stores, ago, state],
+          [a.id, a.devices.employee, a.people.employee.id, a.locations.head, a.areas.stores, ago, state],
         );
       };
-      expect((await listFor(query, a.people.admin)).people.find(({ name }) => name === "lead Test")!.now).toBe("no_pc");
+      expect((await listFor(query, a.people.admin)).people.find(({ name }) => name === "lead Test")!.now).toBe(
+        "no_device",
+      );
       expect(await now()).toBe("offline");
-      await online(query, a.pcs.employee);
+      await online(query, a.devices.employee);
       expect(await now()).toBe("not_started");
       for (const [state, words] of [
         ["active", "working"],
@@ -149,18 +152,18 @@ describe("the People list", () => {
       await query("update public.locations set time_zone = $2 where id = $1", [a.locations.head, zoneAtMidnight()]);
       await lastMinute("active", 14);
       expect(await now()).toBe("working");
-      // The PC is on, and nobody has used it for a while: signed out, or someone else is on it.
+      // The device is on, and nobody has used it for a while: signed out, or someone else is on it.
       await lastMinute("active", 16);
       expect(["offline", "not_started"]).toContain(await now());
-      await query("update public.pcs set ownership = 'employee', signed_in_account_id = null where id = $1", [
-        a.pcs.employee,
+      await query("update public.devices set ownership = 'employee', signed_in_account_id = null where id = $1", [
+        a.devices.employee,
       ]);
       expect(await now()).toBe("not_in_account");
     });
   });
 });
 
-describe("someone with two PCs", () => {
+describe("someone with two devices", () => {
   it.each([
     ["active", "idle", "working"],
     ["active", "locked", "working"],
@@ -169,30 +172,30 @@ describe("someone with two PCs", () => {
   ])("is %s on one and %s on the other: %s, whichever sent its minutes last", async (one, other, words) => {
     await withCustomer(async (query, a) => {
       await query(
-        "update public.pcs set pc_use = 'personal', person_id = $2, last_seen_at = now() where id = any ($1)",
-        [[a.pcs.employee, a.pcs.stores], a.people.employee.id],
+        "update public.devices set device_use = 'personal', person_id = $2, last_seen_at = now() where id = any ($1)",
+        [[a.devices.employee, a.devices.stores], a.people.employee.id],
       );
-      const minute = (pc: string, state: string, ago: number) =>
+      const minute = (device: string, state: string, ago: number) =>
         query(
-          `insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state)
+          `insert into public.activity_minutes (entity_id, device_id, person_id, location_id, area_id, minute_at, state)
            values ($1, $2, $3, $4, $5, date_trunc('minute', now()) - $6 * interval '1 minute', $7)`,
-          [a.id, pc, a.people.employee.id, a.locations.head, a.areas.stores, ago, state],
+          [a.id, device, a.people.employee.id, a.locations.head, a.areas.stores, ago, state],
         );
       const now = async () =>
         (await listFor(query, a.people.admin)).people.find((p) => p.name === "employee Test")!.now;
-      await minute(a.pcs.employee, one, 4);
-      await minute(a.pcs.stores, other, 2);
+      await minute(a.devices.employee, one, 4);
+      await minute(a.devices.stores, other, 2);
       expect(await now()).toBe(words);
       await query("delete from public.activity_minutes where person_id = $1", [a.people.employee.id]);
-      await minute(a.pcs.employee, one, 2);
-      await minute(a.pcs.stores, other, 4);
+      await minute(a.devices.employee, one, 2);
+      await minute(a.devices.stores, other, 4);
       expect(await now()).toBe(words);
     });
   });
 });
 
 describe("one person's day", () => {
-  it("has a slot for each 10 minutes with the kind that filled most of it, and its PC", async () => {
+  it("has a slot for each 10 minutes with the kind that filled most of it, and its device", async () => {
     await withCustomer(async (query, a) => {
       await query("update public.users set mode_override = 'background' where id = $1", [a.people.employee.id]);
       await query(
@@ -225,7 +228,7 @@ describe("one person's day", () => {
             [640, "locked"],
             [660, "neutral"],
           ] as const
-        ).map(([minute, kind]) => ({ minute, kind, pc: "PC-001" })),
+        ).map(([minute, kind]) => ({ minute, kind, device: "DEV-001" })),
       );
       expect(day.hours).toEqual([
         { hour: 10, keys: 21 * 40, clicks: 0 },
@@ -240,7 +243,7 @@ describe("one person's day", () => {
         own_mode: true,
         day: { state: "complete", productive: 10, unproductive: 10, private: 10, keys: 840, clicks: 3, mouse: 1 },
       });
-      expect(day.pcs).toMatchObject([{ number: "PC-001", windows_name: "TEST-01", pc_use: "personal" }]);
+      expect(day.devices).toMatchObject([{ number: "DEV-001", windows_name: "TEST-01", device_use: "personal" }]);
     });
   });
 
@@ -264,11 +267,13 @@ describe("one person's day", () => {
     });
   });
 
-  it("is one timeline across two PCs, and the last 7 days end with the day before today", async () => {
+  it("is one timeline across two devices, and the last 7 days end with the day before today", async () => {
     await withCustomer(async (query, a) => {
-      await query("update public.pcs set pc_use = 'multi_user' where id = $1", [a.pcs.stores]);
-      await query("delete from public.pc_assignments where pc_id = $1 and pc_use = 'shared'", [a.pcs.stores]);
-      await account(query, a, a.pcs.stores, "one", a.people.employee);
+      await query("update public.devices set device_use = 'multi_user' where id = $1", [a.devices.stores]);
+      await query("delete from public.device_assignments where device_id = $1 and device_use = 'shared'", [
+        a.devices.stores,
+      ]);
+      await account(query, a, a.devices.stores, "one", a.people.employee);
       await upload(query, "employee", { minutes: minutes("10:00", "k") });
       await upload(query, "stores", { minutes: minutes("10:10", "k", "one") });
       await upload(query, "stores", { minutes: minutes("10:10", "kkk", "one", dayBefore(6)) });
@@ -279,8 +284,8 @@ describe("one person's day", () => {
       expect(day.week[6]).toMatchObject({ worked: 2 });
       expect(day.week[3]).toMatchObject({ worked: null });
       const both = (await dayOf(query, a.people.admin, a.people.employee))!;
-      expect(both.slots.map((slot) => slot.pc)).toEqual(["PC-001", "PC-002"]);
-      expect(both.pcs.map((pc) => pc.number)).toEqual(["PC-001", "PC-002"]);
+      expect(both.slots.map((slot) => slot.device)).toEqual(["DEV-001", "DEV-002"]);
+      expect(both.devices.map((device) => device.number)).toEqual(["DEV-001", "DEV-002"]);
     });
   });
 
@@ -327,7 +332,7 @@ describe("one person's day", () => {
       await alert(a.people.employee, "unproductive_apps", `${dayBefore(-1)} 00:00`, undefined, yesterday);
       await alert(a.people.employee, "unproductive_apps", `${yesterday} 00:00`, undefined, dayBefore(1));
       await alert(a.people.admin, "late_login", `${yesterday} 10:00`);
-      await alert(null, "pc_silent", `${yesterday} 12:00`);
+      await alert(null, "device_silent", `${yesterday} 12:00`);
       const marks = async (reader: Person, whose = a.people.employee) =>
         (await dayOf(query, reader, whose))!.alerts as { at: string; type: string; rule: string | null }[] | null;
       expect((await marks(a.people.lead))!.map(({ at, ...alert }) => [new Date(at).toISOString(), alert])).toEqual([
@@ -360,16 +365,18 @@ describe("one person's day", () => {
     });
   });
 
-  it("names the PCs only to a reader who may open PCs, on the timeline too", async () => {
+  it("names the devices only to a reader who may open devices, on the timeline too", async () => {
     await withCustomer(async (query, a) => {
       await upload(query, "employee", { minutes: minutes("10:00", "k") });
       await query(
-        "delete from public.role_permissions where permission = 'pcs.view' and role_id = (select role_id from public.users where id = $1)",
+        "delete from public.role_permissions where permission = 'devices.view' and role_id = (select role_id from public.users where id = $1)",
         [a.people.lead.id],
       );
-      expect((await dayOf(query, a.people.lead, a.people.employee))!.pcs).toBeNull();
-      expect((await dayOf(query, a.people.lead, a.people.employee))!.slots).toMatchObject([{ minute: 600, pc: null }]);
-      expect((await dayOf(query, a.people.admin, a.people.employee))!.pcs).toHaveLength(1);
+      expect((await dayOf(query, a.people.lead, a.people.employee))!.devices).toBeNull();
+      expect((await dayOf(query, a.people.lead, a.people.employee))!.slots).toMatchObject([
+        { minute: 600, device: null },
+      ]);
+      expect((await dayOf(query, a.people.admin, a.people.employee))!.devices).toHaveLength(1);
     });
   });
 });

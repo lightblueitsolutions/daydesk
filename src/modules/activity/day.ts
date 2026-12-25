@@ -1,7 +1,7 @@
 import { shortDay } from "@/lib/formats";
 import type { Mark } from "@/ui/marks";
 
-/** What a person or a PC did on one day, in minutes. */
+/** What a person or a device did on one day, in minutes. */
 export type Figures = {
   state: "complete" | "partial" | "no_data";
   first_at: string | null;
@@ -29,7 +29,7 @@ export type Figures = {
 };
 
 type Mode = "background" | "interactive";
-type Now = "working" | "idle" | "private" | "offline" | "not_in_account" | "not_started" | "no_pc";
+type Now = "working" | "idle" | "private" | "offline" | "not_in_account" | "not_started" | "no_device";
 
 export type Listed = {
   number: string;
@@ -39,7 +39,7 @@ export type Listed = {
   own_mode: boolean;
   location: string;
   area: string;
-  pcs: number;
+  devices: number;
   day: Figures | null;
   now: Now;
 };
@@ -48,12 +48,12 @@ export type People = { hidden: number; monitored: number; found: number; people:
 export const peopleOnAPage = 50;
 
 type Verdict = "productive" | "neutral" | "unproductive";
-export type Slot = { minute: number; kind: Verdict | "idle" | "break" | "private" | "locked"; pc: string | null };
+export type Slot = { minute: number; kind: Verdict | "idle" | "break" | "private" | "locked"; device: string | null };
 
 /** Something that happened, at its minute of the day. */
 export type DayMark = { minute: number; words: string };
 
-export type PersonDay = Omit<Listed, "pcs" | "now"> & {
+export type PersonDay = Omit<Listed, "devices" | "now"> & {
   teams: string[];
   time_zone: string;
   /** The minute of the clock at which this day began for the person. What they did before it stands at the day's end. */
@@ -67,12 +67,12 @@ export type PersonDay = Omit<Listed, "pcs" | "now"> & {
   apps: { name: string; site: boolean; verdict: Verdict; detail: string | null; seconds: number }[];
   /** What didn't fit in the list. */
   more_apps: { count: number; seconds: number } | null;
-  /** Empty for a role that doesn't open PCs. */
-  pcs:
+  /** Empty for a role that doesn't open devices. */
+  devices:
     | {
         number: string;
         windows_name: string;
-        pc_use: "personal" | "multi_user" | "shared" | null;
+        device_use: "personal" | "multi_user" | "shared" | null;
         ownership: "company" | "employee" | null;
         seat_state: "ok" | "waiting" | "unassigned";
         last_seen_at: string | null;
@@ -80,7 +80,7 @@ export type PersonDay = Omit<Listed, "pcs" | "now"> & {
     | null;
   /** The alerts about this person that were raised that day. Nothing for a role without alerts, and on one's own day. */
   alerts: { at: string; type: string; rule: string | null }[] | null;
-  /** What an Interactive person said they were doing while the PC was idle. */
+  /** What an Interactive person said they were doing while the device was idle. */
   answers: { from: string; to: string; answer: IdleAnswer; note: string | null }[];
   week: { day: string; worked: number | null; productive: number | null }[];
 };
@@ -92,7 +92,7 @@ export const idleAnswerWords: Record<IdleAnswer, string> = {
   away: "Away from desk for work",
 };
 
-export { modeWords } from "@/modules/pcs/pc";
+export { modeWords } from "@/modules/devices/device";
 export const verdictWords = { productive: "Productive", neutral: "Neutral", unproductive: "Unproductive" };
 export const nowWords: Record<Now, [Mark, string]> = {
   working: ["success", "Working"],
@@ -101,7 +101,7 @@ export const nowWords: Record<Now, [Mark, string]> = {
   offline: ["offline", "Offline"],
   not_in_account: ["offline", "Not in work account"],
   not_started: ["offline", "Not started"],
-  no_pc: ["offline", "No PC"],
+  no_device: ["offline", "No device"],
 };
 
 /** The figures of a day that has any. A day without data shows no numbers, and never zero. */
@@ -185,7 +185,7 @@ export const clockIn = (moment: string, timeZone: string) =>
 export const placeOf = (minute: number, begins: number) => (minute - begins + 1440) % 1440;
 
 /**
- * From 07:00 to 23:00, or the whole day for someone who did anything outside that. A PC left on isn't that. The whole day
+ * From 07:00 to 23:00, or the whole day for someone who did anything outside that. A device left on isn't that. The whole day
  * runs from the minute at which it began for the person, so `to` can be 1560 for 2 in the night.
  */
 export const hoursShown = (slots: Slot[], marks: DayMark[] = [], begins = 0) => {
