@@ -265,7 +265,7 @@ route('pa-support', { area: 'pa', title: 'Support access', ok: isPA, deny: () =>
       ['set-terms', 'Terminology Master', 'tag', 'Rename Location, Area, Team, Project and Task on screens', 'org'],
       ['set-teams', 'Teams', 'users', 'Managers\' teams and the shift each team follows', 'org']]],
     ['Master Settings · Monitoring', 'screen', 'Lists used by monitoring.', [
-      ['mon-profiles', 'Productivity Profiles', 'sliders', 'Which apps and sites count as productive, per company or team', 'mon']]],
+      ['mon-profiles', 'Productivity Profiles', 'sliders', 'Which apps and sites count as productive, and for whom', 'mon']]],
     ['Master Settings · Work', 'board', 'Lists used by the Work module.', [
       ['work-fields', 'Fields, Task Types and Skills', 'sliders', 'Custom fields, neutral task types, dependencies', 'work'],
       ['work-rates', 'Rates and Currencies', 'receipt', 'Billing rates per person, role or project', 'work']]],

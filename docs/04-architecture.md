@@ -221,8 +221,8 @@ Tables marked **M** are kept in **monthly slices** (partitions: one table stored
 | `rules` | Type, conditions, scope, validity, time window, actions |
 | `alert_rules`, `alerts`, `alert_disputes` | What to warn about, what fired, what was disputed |
 | `alert_silences` | "Silence alerts for today" per location |
-| `productivity_groups`, `productivity_items` | Apps and sites marked productive, unproductive or neutral; company, team or profile |
-| `productivity_profiles`, `productivity_profile_people` | Lists for chosen people, and who has which; one at most for each person |
+| `productivity_groups`, `productivity_items` | Apps, sites, kinds of sites and parts of names marked productive, unproductive or neutral, on the company's list or a profile. Each has the first and the last day it counts for |
+| `productivity_profiles`, `productivity_profile_people` | Profiles, with a scope like a rule's that can hold devices too. The second table is from before 26 December 2026: it is kept and no longer read |
 | `capture_settings` | One row per level: company, location, role, person or device |
 | `shifts`, `break_policies`, `lunch_windows`, `targets` | Working hours, breaks, the learned lunch hour of each place, expected hours and task targets |
 | `anomaly_flags`, `risk_scores` | Items for a person to review. Nothing is deducted automatically |
@@ -627,7 +627,7 @@ Each one: checks the permission, checks the customer and scope, validates, saves
 | Sign-in | `password_reset_request`, `password_reset_finish`, `password_change`, `two_factor_start`, `two_factor_finish`, `backup_codes_create`, `sessions_end_mine`, `sessions_end_others` (Super Admin only), `auto_sign_out_save` (Super Admin only) |
 | Places | `location_save`, `location_deactivate`, `area_save`, `area_deactivate` |
 | Devices | `device_assign`, `device_describe`, `device_account_match`, `device_is_same`, `device_key_cancel`, `enrolment_code_renew`, `uninstall_request`, `uninstall_approve` |
-| Settings | `rule_save`, `rule_toggle`, `rule_delete`, `alert_rule_save`, `capture_save`, `profile_save`, `profile_remove`, `profile_start`, `profile_import`, `profile_create`, `profile_rename`, `profile_end`, `profile_people`, `profile_people_save`, `shift_save`, `shift_remove`, `break_save`, `target_save`, `approver_save`, `notification_save` |
+| Settings | `rule_save`, `rule_toggle`, `rule_delete`, `alert_rule_save`, `capture_save`, `profile_put`, `profile_end`, `profiles_upload`, `shift_save`, `shift_remove`, `break_save`, `target_save`, `approver_save`, `notification_save` |
 | Media | `media_link` (check, then link), `screenshot_blur`, `live_start`, `live_extend`, `live_end`, `capture_now`, `record_start`, `record_stop` |
 | Messages | `template_message_save`, `template_message_reset`, `channel_switch`, `push_allow`, `push_remove` |
 | Alerts | `alert_review`, `alerts_silence_today`, `alerts_silence_undo`, `dispute_open`, `dispute_decide` |
@@ -817,7 +817,7 @@ All 98 version 1 stories. "Screen" is the page name in the prototype source. The
 | D6 | Screenshot or record from live view | `mon-live` | screenshots, recordings | capture_now, record_start |
 | D8 | Employee My Day | `me-day` | daily_summaries | Read only |
 | D10 | Working now board | `mon-now` | Devices, daily_summaries | Read only |
-| D11 | Productivity profiles | `mon-profiles` | productivity_groups, productivity_items, productivity_profiles, productivity_profile_people | profile_save, profile_remove, profile_start, profile_import, profile_create, profile_rename, profile_end, profile_people, profile_people_save |
+| D11 | Productivity profiles | `mon-profiles`, `profile` | productivity_groups, productivity_items, productivity_profiles, scope_sets, scope_items, daily_summaries | profiles_page, profile_read, profile_put, profile_end, profiles_upload, profiles_unlisted, profile_preview, profile_decides |
 | D12 | Targets | `mon-targets` | targets | target_save |
 | D21 | Managers monitored too | `mon-people` | teams, users | Read only |
 | D22 | Not monitored people hidden | `set-users` | users | user_update |

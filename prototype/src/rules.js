@@ -5,28 +5,29 @@
    State: { inc: [chip], exc: [chip] }. Chip kinds: all, loc, area, ax (same Area across chosen locations), team, p (person). */
 const SCST = window.SCST = {};
 const AX = () => { const m = {}; D.locs.forEach(l => l.areas.forEach(a => { (m[a.name] = m[a.name] || []).push([l.id, a.id]); })); return Object.entries(m).filter(([, v]) => v.length > 1); };
-const chipLabel = c => ({ all: () => 'Whole company', loc: () => `${term('Location')}: ${loc(c.v).name}`, area: () => { const a = area(c.v); return `${term('Area')}: ${loc(a.loc).name} › ${a.name}`; }, ax: () => `${c.name} in ${c.locs.map(l => loc(l).name).join(', ')}`, team: () => `${term('Team')}: ${team(c.v).name}`, p: () => nm(c.v) })[c.k]();
-const chipIcon = { all: 'globe', loc: 'building', area: 'layers', ax: 'layers', team: 'users', p: 'user' };
+const chipLabel = c => ({ all: () => 'Whole company', loc: () => `${term('Location')}: ${loc(c.v).name}`, area: () => { const a = area(c.v); return `${term('Area')}: ${loc(a.loc).name} › ${a.name}`; }, ax: () => `${c.name} in ${c.locs.map(l => loc(l).name).join(', ')}`, team: () => `${term('Team')}: ${team(c.v).name}`, p: () => nm(c.v), pc: () => `PC: ${c.v}` })[c.k]();
+const chipIcon = { all: 'globe', loc: 'building', area: 'layers', ax: 'layers', team: 'users', p: 'user', pc: 'screen' };
 const hits = (c, p) => c.k === 'all' || (c.k === 'loc' && p.loc === c.v) || (c.k === 'area' && p.area === c.v) || (c.k === 'ax' && c.locs.includes(p.loc) && area(p.area).name === c.name) || (c.k === 'team' && p.teams.includes(c.v)) || (c.k === 'p' && p.id === c.v);
-const pcHits = (c, pc) => c.k === 'all' || (c.k === 'loc' && pc.loc === c.v) || (c.k === 'area' && pc.area === c.v) || (c.k === 'ax' && c.locs.includes(pc.loc) && area(pc.area).name === c.name);
+const pcHits = (c, pc) => c.k === 'all' || (c.k === 'loc' && pc.loc === c.v) || (c.k === 'area' && pc.area === c.v) || (c.k === 'ax' && c.locs.includes(pc.loc) && area(pc.area).name === c.name) || (c.k === 'pc' && pc.id === c.v);
 const scopeResolve = (st, monOnly) => {
   const ppl = D.people.filter(p => p.active && (!monOnly || p.mon) && st.inc.some(c => hits(c, p)) && !st.exc.some(c => hits(c, p)));
   const ids = new Set(ppl.map(p => p.id));
-  const pcs = D.pcs.filter(pc => pc.seat === 'ok' && ((pc.person && ids.has(pc.person)) || pc.accounts.some(a => ids.has(a.person)) || (pc.use === 'Shared' && st.inc.some(c => pcHits(c, pc)) && !st.exc.some(c => pcHits(c, pc)))));
+  const pcs = D.pcs.filter(pc => pc.seat === 'ok' && ((pc.person && ids.has(pc.person)) || pc.accounts.some(a => ids.has(a.person)) || ((pc.use === 'Shared' || st.inc.some(c => c.k === 'pc' && c.v === pc.id)) && st.inc.some(c => pcHits(c, pc)) && !st.exc.some(c => pcHits(c, pc)))));
   return { ppl, pcs };
 };
 const scopeText = st => st.inc.length ? st.inc.map(chipLabel).join(' + ') + (st.exc.length ? ', except ' + st.exc.map(chipLabel).join(', ') : '') : 'nobody yet';
 const TABS = { inc: [['all', 'Whole company'], ['loc', terms('Location')], ['area', terms('Area')], ['ax', `Same ${term('Area').toLowerCase()} in several`], ['team', terms('Team')], ['p', 'People']], exc: [['loc', terms('Location')], ['area', terms('Area')], ['team', terms('Team')], ['p', 'People']] };
 const adder = (key, row) => {
-  const st = SCST[key], tab = st.tab || TABS[row][0][0], stg = st.stage || (st.stage = new Set());
+  const st = SCST[key], kinds = [...TABS[row], ...(st.opt.pcs ? [['pc', 'PCs']] : [])], tab = st.tab || kinds[0][0], stg = st.stage || (st.stage = new Set());
   const cb = (tok, label, sub = '') => `<label><input type="checkbox" data-act="sc-stage" data-key="${key}" data-t="${esc(tok)}" ${stg.has(tok) ? 'checked' : ''}> ${esc(label)}${sub ? ` <span class="subtle">· ${esc(sub)}</span>` : ''}</label>`;
   const list = { all: () => `<p class="small">Everyone, now and in future, in every ${term('Location').toLowerCase()}.</p>${cb('all', 'Whole company')}`,
     loc: () => D.locs.map(l => cb('loc:' + l.id, l.name, l.city)).join(''),
     area: () => D.locs.map(l => `<div class="overline" style="margin:6px 0 2px">${esc(l.name)}</div>${l.areas.map(a => cb('area:' + a.id, a.name)).join('')}`).join(''),
     ax: () => AX().map(([name, v]) => `<div class="overline" style="margin:6px 0 2px">${esc(name)}</div>${v.map(([l]) => cb(`ax:${name}:${l}`, loc(l).name)).join('')}`).join('') + `<p class="small muted" style="margin-top:6px">Tick the ${terms('Location').toLowerCase()} where this ${term('Area').toLowerCase()} should count. One chip is made per ${term('Area').toLowerCase()}.</p>`,
     team: () => D.teams.map(t => cb('team:' + t.id, t.name, (D.people.filter(p => p.teams.includes(t.id)).map(p => loc(p.loc).name).filter((v, i, a) => a.indexOf(v) === i).join(', ')))).join(''),
-    p: () => `<input class="inp sc-search" placeholder="Search name or User ID" style="margin-bottom:6px">` + D.people.filter(p => p.active).map(p => `<span class="sc-p" data-s="${esc((p.name + p.id).toLowerCase())}">${cb('p:' + p.id, p.name, `${loc(p.loc).name} › ${area(p.area).name}`)}</span>`).join('') };
-  return `<div class="sc-add"><div class="tabs">${TABS[row].map(([k, l]) => `<button type="button" class="${k === tab ? 'on' : ''}" data-act="sc-tab" data-key="${key}" data-v="${k}">${l}</button>`).join('')}</div><div class="scopebox" style="max-height:220px;border-top:0">${list[tab]()}</div><div class="row" style="margin-top:8px"><span class="small muted sp">${stg.size} picked</span><button type="button" class="btn sm" data-act="sc-cancel" data-key="${key}">Cancel</button><button type="button" class="btn pri sm" data-act="sc-commit" data-key="${key}">Add to ${row === 'inc' ? 'Include' : 'Exclude'}</button></div></div>`;
+    p: () => `<input class="inp sc-search" placeholder="Search name or User ID" style="margin-bottom:6px">` + D.people.filter(p => p.active).map(p => `<span class="sc-p" data-s="${esc((p.name + p.id).toLowerCase())}">${cb('p:' + p.id, p.name, `${loc(p.loc).name} › ${area(p.area).name}`)}</span>`).join(''),
+    pc: () => D.pcs.filter(p => p.seat === 'ok').map(p => cb('pc:' + p.id, p.id, `${p.use} · ${loc(p.loc).name} › ${area(p.area).name}`)).join('') };
+  return `<div class="sc-add"><div class="tabs">${kinds.map(([k, l]) => `<button type="button" class="${k === tab ? 'on' : ''}" data-act="sc-tab" data-key="${key}" data-v="${k}">${l}</button>`).join('')}</div><div class="scopebox" style="max-height:220px;border-top:0">${list[tab]()}</div><div class="row" style="margin-top:8px"><span class="small muted sp">${stg.size} picked</span><button type="button" class="btn sm" data-act="sc-cancel" data-key="${key}">Cancel</button><button type="button" class="btn pri sm" data-act="sc-commit" data-key="${key}">Add to ${row === 'inc' ? 'Include' : 'Exclude'}</button></div></div>`;
 };
 const scopeUI = window.scopeUI = (key, init, opt = {}) => {
   if (init && !SCST[key]) SCST[key] = Object.assign({ inc: [], exc: [] }, JSON.parse(JSON.stringify(init)), { opt });
@@ -53,7 +54,7 @@ document.addEventListener('input', e => { if (!e.target.classList.contains('sc-s
 window.scopeFromUser = p => p.scope.chips ? p.scope.chips : { inc: [...p.scope.locs.map(v => ({ k: 'loc', v })), ...p.scope.areas.map(v => ({ k: 'area', v })), ...p.scope.extra.map(v => ({ k: 'p', v }))], exc: p.scope.excluded.map(v => ({ k: 'p', v })) };
 window.scopeToUser = st => { const all = st.inc.some(c => c.k === 'all'); const r = scopeResolve(st);
   return { chips: { inc: st.inc, exc: st.exc }, locs: all ? D.locs.map(l => l.id) : st.inc.filter(c => c.k === 'loc').map(c => c.v), areas: st.inc.flatMap(c => c.k === 'area' ? [c.v] : c.k === 'ax' ? D.locs.filter(l => c.locs.includes(l.id)).flatMap(l => l.areas.filter(a => a.name === c.name).map(a => a.id)) : []), extra: r.ppl.filter(p => st.inc.some(c => (c.k === 'p' || c.k === 'team') && hits(c, p))).map(p => p.id), excluded: D.people.filter(p => st.exc.some(c => hits(c, p))).map(p => p.id) }; };
-Object.assign(window, { scopeResolve, scopeText, chipLabel });
+Object.assign(window, { scopeResolve, scopeText, chipLabel, ruleBlock: (...a) => block(...a) });
 
 /* ================= Rules (PRD v5.1 E1) ================= */
 const TYPES = [

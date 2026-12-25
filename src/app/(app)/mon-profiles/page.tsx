@@ -24,7 +24,7 @@ export default async function ProfilesPage({ searchParams }: { searchParams: Pro
   const [profiles, unlisted, users, blank] = await Promise.all([
     getProfiles(),
     mayChange ? getUnlisted(find, page) : undefined,
-    mayChange && me.may("users.view") ? getUsers() : [],
+    mayChange && me.may("masters.view") ? getUsers() : [],
     mayChange ? getProfile("new") : undefined,
   ]);
   return (

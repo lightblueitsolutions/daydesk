@@ -8,6 +8,7 @@ import type { ScopeChoices } from "@/modules/scope/picker";
 import { useTerms } from "@/modules/words/context";
 import { Button, ButtonLink } from "@/ui/button";
 import { Figures } from "@/ui/figures";
+import { Fresh } from "@/ui/fresh";
 import { Icon } from "@/ui/icon";
 import { PageHead, Panel } from "@/ui/page";
 import { Pager } from "@/ui/pager";
@@ -139,6 +140,7 @@ export function Profiles({ page, tools, timeZone }: { page: ProfilesPage; tools?
               { head: "What is in it", wrap: true, cell: ({ counts, rest }) => countWords(counts, rest) },
               {
                 head: "Covers",
+                wrap: true,
                 cell: ({ people, devices }) => (
                   <span>
                     {count(people, "person", "people")}
@@ -158,7 +160,12 @@ export function Profiles({ page, tools, timeZone }: { page: ProfilesPage; tools?
             ]}
           />
         </Panel>
-        {tools && <Decides people={tools.people} devices={tools.devices} />}
+        {tools && (
+          // An answer from before a change isn't true any more after it.
+          <Fresh>
+            <Decides people={tools.people} devices={tools.devices} />
+          </Fresh>
+        )}
         {tools && <Unmarked tools={tools} profiles={profiles} />}
       </div>
       {asking === "download" && <SheetDownload onClose={close} />}

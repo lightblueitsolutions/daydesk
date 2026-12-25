@@ -590,7 +590,10 @@ describe("a sheet that is uploaded", () => {
         { row: 6, why: "profile", what: "B" },
         { row: 7, why: "name", what: "ab" },
       ]);
-      expect(Object.keys(await marksOf(query, admin, answer.profiles[0]!.id!))).toEqual(["app Notepad", "app Paint"]);
+      expect(Object.keys(await marksOf(query, admin, (await list(query, admin)).profiles.at(-1)!.id!))).toEqual([
+        "app Notepad",
+        "app Paint",
+      ]);
     });
   });
 });

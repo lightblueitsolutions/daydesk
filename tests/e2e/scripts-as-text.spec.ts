@@ -66,6 +66,7 @@ test("a script in any word of a company shows as plain text on every page", asyn
     "/task-": await one(`select code as value from public.tasks where id = '${company.task}' and entity_id = $1`),
     "/tpl-": "alert.raised",
     "/rule-": await one("select number as value from public.rules where entity_id = $1 limit 1"),
+    "/profile-": await one("select id::text as value from public.productivity_profiles where entity_id = $1 limit 1"),
   };
   // The day of what its device sent.
   const day = await one("select max(day)::text as value from public.daily_summaries where entity_id = $1");

@@ -7,6 +7,7 @@ import { ProfileEditor } from "@/modules/profiles/editor";
 import { profilesPage } from "@/modules/profiles/list";
 import { openSettings } from "@/modules/settings/server";
 import { getTeams } from "@/modules/teams/data";
+import { Fresh } from "@/ui/fresh";
 import { NotFound } from "@/ui/not-found";
 
 export const metadata: Metadata = { title: "Productivity profile" };
@@ -22,22 +23,24 @@ export default async function ProfilePage({ params }: PageProps<"/profile/[id]">
   if (!page) return <NotFound home={profilesPage} />;
   // Only someone who may change it needs something to pick from.
   const [places, teams, users, lists] = mayChange
-    ? await Promise.all([getPlaces(), getTeams(), me.may("users.view") ? getUsers() : [], getProfiles()])
+    ? await Promise.all([getPlaces(), getTeams(), me.may("masters.view") ? getUsers() : [], getProfiles()])
     : [[], [], [], undefined];
   const { profile } = page;
   return (
-    <ProfileEditor
-      key={which}
-      page={page}
-      timeZone={me.time_zone}
-      choices={{
-        ...{ places, teams },
-        people: users.filter(({ status }) => status !== "deactivated"),
-        devices: deviceChoices(page.devices),
-      }}
-      others={(lists?.profiles ?? [])
-        .filter((one) => !profile || one.id !== profile.id)
-        .map(({ id, name }) => ({ id, name }))}
-    />
+    <Fresh>
+      <ProfileEditor
+        key={which}
+        page={page}
+        timeZone={me.time_zone}
+        choices={{
+          ...{ places, teams },
+          people: users.filter(({ status }) => status !== "deactivated"),
+          devices: deviceChoices(page.devices),
+        }}
+        others={(lists?.profiles ?? [])
+          .filter((one) => !profile || one.id !== profile.id)
+          .map(({ id, name }) => ({ id, name }))}
+      />
+    </Fresh>
   );
 }

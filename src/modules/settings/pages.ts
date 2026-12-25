@@ -147,7 +147,7 @@ export const settingsGroups: SettingsGroup[] = [
         href: "/mon-profiles",
         label: "Productivity Profiles",
         icon: "sliders",
-        about: ({ team }) => `Which apps and sites count as productive, per company or ${team.one}`,
+        about: () => "Which apps and sites count as productive, and for whom",
         right: "profiles.view",
       },
     ],

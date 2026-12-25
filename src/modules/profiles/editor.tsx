@@ -85,7 +85,7 @@ export function ProfileEditor({ page, choices, others, timeZone }: Props) {
   const save = () => {
     const found = [
       !isCompany && name.trim().length < 2 && "Give the profile a name (block 1).",
-      typing.trim() && "Something is typed and not added yet. Press Add, or empty the box.",
+      typing.trim() !== "" && "Something is typed and not added yet. Press Add, or empty the box.",
       waiting && "Someone is ticked and not added yet. Press Add to Include or Cancel.",
       changes.length > 5000 && "5,000 changes is the most at a time.",
     ].filter((problem) => typeof problem === "string");
@@ -384,8 +384,8 @@ function Contents(props: {
     <>
       {!readOnly && (
         <>
-          <div className="row" style={{ gap: 12, alignItems: "flex-end" }}>
-            <div className="fld" style={{ width: 170, maxWidth: "100%" }}>
+          <div className="row" style={{ gap: 12, alignItems: "flex-start" }}>
+            <div className="fld" style={{ width: 150, maxWidth: "100%" }}>
               <label htmlFor={`${ids}-what`}>Add</label>
               <select
                 className="inp"
@@ -404,7 +404,7 @@ function Contents(props: {
                 ))}
               </select>
             </div>
-            <div className="fld" style={{ flex: 1, minWidth: 200 }}>
+            <div className="fld" style={{ flex: 1, minWidth: 160 }}>
               <label htmlFor={`${ids}-name`}>
                 {what === "any"
                   ? "App or website, one on each line"
@@ -447,7 +447,7 @@ function Contents(props: {
                 />
               )}
             </div>
-            <div className="fld" style={{ width: 150, maxWidth: "100%" }}>
+            <div className="fld" style={{ width: 130, maxWidth: "100%" }}>
               <label htmlFor={`${ids}-group`}>Group</label>
               <select
                 className="inp"
@@ -459,6 +459,10 @@ function Contents(props: {
               </select>
             </div>
             <div className="fld">
+              {/* Beside the boxes, not beside their names. */}
+              <span aria-hidden style={{ fontSize: 12, visibility: "hidden" }}>
+                Add
+              </span>
               <Button icon="plus" onClick={add}>
                 Add
               </Button>
@@ -528,6 +532,7 @@ function Contents(props: {
         columns={[
           {
             head: "App or website",
+            wrap: true,
             cell: (entry) => (
               // One part, so that a phone keeps the icon beside the name.
               <span>

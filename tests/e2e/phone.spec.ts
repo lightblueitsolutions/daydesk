@@ -58,6 +58,7 @@ const records: Record<Exclude<keyof typeof recordPages, "/rep-file-">, string> =
   "/report-": "/report-worked",
   "/tpl-": "/tpl-alert.raised",
   "/rule-": "/rule-new",
+  "/profile-": "/profile-new",
 };
 /** A fourth of all pages. */
 async function partOf(part: number) {

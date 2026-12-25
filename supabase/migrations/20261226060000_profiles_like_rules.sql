@@ -1516,7 +1516,7 @@ begin
     answer := app.change_list(me, list, is_new, case when is_new then one.called end, case when list is not null then picked end,
       coalesce(one.kinds, '{}'), coalesce(one.names, '{}'), coalesce(one.verdicts, '{}'), since);
     is_counted := is_counted and (answer ->> 'recounted')::boolean;
-    made := made || jsonb_build_object('id', list, 'name', app.name_of_profile(list), 'is_new', is_new, 'saved', one.good);
+    made := made || jsonb_build_object('name', app.name_of_profile(list), 'is_new', is_new, 'saved', one.good);
   end loop;
   return jsonb_build_object('saved', (select coalesce(sum((m ->> 'saved')::int), 0) from jsonb_array_elements(made) m), 'recounted', is_counted,
     'profiles', made, 'problems', (select coalesce(jsonb_agg(p order by (p ->> 'row')::int, n), '[]') from jsonb_array_elements(problems) with ordinality x (p, n)));

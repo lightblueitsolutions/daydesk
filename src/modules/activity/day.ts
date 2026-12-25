@@ -64,7 +64,16 @@ export type PersonDay = Omit<Listed, "devices" | "now"> & {
   private_limit: number;
   slots: Slot[];
   hours: { hour: number; keys: number; clicks: number }[];
-  apps: { name: string; site: boolean; verdict: Verdict; detail: string | null; seconds: number }[];
+  /** An app stands here twice when devices with different profiles judge it differently. `by`: the list that decided, for those who
+   * may see it; the company's own has no name. */
+  apps: {
+    name: string;
+    site: boolean;
+    verdict: Verdict;
+    detail: string | null;
+    seconds: number;
+    by?: { list: string | null } | null;
+  }[];
   /** What didn't fit in the list. */
   more_apps: { count: number; seconds: number } | null;
   /** Empty for a role that doesn't open devices. */

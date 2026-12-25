@@ -304,8 +304,9 @@ const uuids = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 const without = (said: Said, call: string) => {
   const typed = [
     ...(call.match(uuids) ?? []),
+    ...(call.match(/'[^']{4,}'/g) ?? []).map((word) => word.slice(1, -1)),
     // Also what stands in a part of JSON: an answer that repeats what someone typed tells them nothing.
-    ...(call.match(/'[^']{4,}'|(?<=: )"[^"]{4,}"/g) ?? []).map((word) => word.slice(1, -1)),
+    ...(call.match(/(?<=: )"[^"]{4,}"/g) ?? []).map((word) => word.slice(1, -1)),
   ];
   const plain = (text: string | null) => typed.reduce((left, word) => left?.replaceAll(word, "…") ?? null, text);
   return { answer: plain(said.answer), error: plain(said.error) };
