@@ -878,9 +878,9 @@ if ($Role -eq 'Tidy') {
         Move-Item "$cleanFile.new" $cleanFile -Force
     }
     elseif ($left) {
-        # After a restart nobody else is there to say it.
+        # After a restart nobody else is there to say it. The first step may not have been over yet, and then this begins the file.
         [Pc]::ShowWindow([Pc]::GetConsoleWindow(), 9) | Out-Null
-        if (Test-Path $onDesktop) { Add-Content $onDesktop (@('The PC restarted before the end of the tests.') + $left) -Encoding UTF8 }
+        Add-Content $onDesktop (@('The PC restarted before the end of the tests.') + $left) -Encoding UTF8
         if ($Trial) { Set-Content (Join-Path $Folder 'told.txt') $left } else { Read-Host "The tests for DayDesk were cut off. $left Then press Enter" | Out-Null }
     }
     else { Get-ChildItem $Folder | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue }
