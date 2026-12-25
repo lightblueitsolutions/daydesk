@@ -1,0 +1,33 @@
+name: Try a restart
+
+# Only for finding out, and not for main: whether Windows restarts without force while it is locked.
+on:
+  push:
+    branches: [claude/project-thread-cbf1j3]
+    paths: [.github/workflows/restart-try.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    name: Try a restart (${{ matrix.on }})
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [windows-2022, windows-11-arm]
+    steps:
+      - shell: powershell
+        run: |
+          $signIn = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+          foreach ($name in 'AutoAdminLogon', 'ForceAutoLogon') { Set-ItemProperty $signIn $name '0' }
+          Add-Type 'using System.Runtime.InteropServices; public static class Lock { [DllImport("user32.dll")] public static extern bool LockWorkStation(); }'
+          "asked for the lock: $([Lock]::LockWorkStation())"
+          Start-Sleep -Seconds 40
+          "locked: $($null -ne (Get-Process LogonUI -ErrorAction SilentlyContinue)), session $((Get-Process -Id $PID).SessionId), LogonUI in $((Get-Process LogonUI -ErrorAction SilentlyContinue).SessionId)"
+          $answer = (cmd.exe /c 'shutdown.exe /g /t 0 2>&1') -join ' '
+          "answer: '$answer', code $LASTEXITCODE"
+          Start-Sleep -Seconds 180
+          'NOT RESTARTED after 3 minutes'

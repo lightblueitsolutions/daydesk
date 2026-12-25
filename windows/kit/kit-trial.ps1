@@ -95,6 +95,8 @@ function Start-Kit([string] $Only, [string[]] $Last, [string] $Press = 'Start') 
     $script:open = Start-Process cmd.exe -ArgumentList $words -PassThru
     if ($null -eq (Wait-For { Get-Window 'PC tests for DayDesk' } 60)) { Save-Screen 'no-kit.png'; throw 'The small window of the tests did not come.' }
     Save-Screen "start-$Only.png"
+    $boxes = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
+    $script:saidBefore = "$((Get-Window 'PC tests for DayDesk').FindAll('Descendants', $boxes) | ForEach-Object { $_.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value })"
     Press-Button (Get-Window 'PC tests for DayDesk') $Press
     # Without one of these steps nobody has to sign in.
     if ($Press -eq 'Start' -and -not $Last -and $Only -notmatch 'Reminder') { Sign-In }
@@ -233,6 +235,8 @@ try {
             $off = Wait-For { (Get-Content "$folder\net-state.txt" -ErrorAction SilentlyContinue) -eq 'off' } 120
             $facts["off after $closed"] = $off
             $gone = -not (Get-Routes)
+            $now = Get-Website
+            $changed = $now.idle -eq 1 -and $now.rules.'Test Block'
             if ($closed -eq 'Open') { Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'kit\.ps1" -Folder "[^"]*"\s+-Trial' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force } }
             else { $ends = @($closed -split ' and ' | ForEach-Object { (Get-Part $_).ProcessId } | Sort-Object); Stop-Process -Id $ends -Force }
             if ($closed -eq 'Net and NetCare') {
@@ -254,7 +258,7 @@ try {
                 Remove-Item $netFolder -Recurse -Force
             }
             $facts["left by $closed"] = Test-Left
-            $checks["the website is put back when $closed is closed"] = Test-Website
+            $checks["the website is put back when $closed is closed"] = $changed -and (Test-Website)
             $checks["nothing is left when $closed is closed"] = -not $facts["left by $closed"]
             $checks["and every part ends after $closed is closed"] = if ($closed -eq 'Open') { -not (Get-Part '\w+') } else { Close-Kit }
         }
@@ -289,12 +293,20 @@ try {
         Get-CimInstance Win32_Printer -Filter "Name='Trial Paused'" | Invoke-CimMethod -MethodName Pause | Out-Null
         (New-Object -ComObject WScript.Network).SetDefaultPrinter('Trial Shared')
         $facts.printers = @(Get-CimInstance Win32_Printer | ForEach-Object { "$($_.Name): $($_.PortName), local $($_.Local), shared $($_.Shared), network $($_.Network), offline $($_.WorkOffline), usual $($_.Default), state $($_.ExtendedPrinterStatus)" })
-        $last = "DayDesk $version, Windows 10.0.19045.0, 25 Dec 2026", '02:47:52 to 02:48:14 Reminder in Private time - NOT passed. The menu did not open.'
+        $last = "DayDesk $version, Windows $([Environment]::OSVersion.Version) on $env:COMPUTERNAME, 25 Dec 2026", '02:47:52 to 02:48:14 Reminder in Private time - NOT passed. The menu did not open.'
         $before = 'Word on the screen', 'Blocked website', 'Blocked website in Edge', 'Warning', 'Question after a pause', 'Key count', 'No internet', 'Program ended', 'Quiet mode', 'Steady mouse', 'Long work', 'Lock and restart'
         foreach ($name in $before) {
             $last += "02:50:00 to 02:51:00 $name - $(if ($name -match '^(Word|Key|No|Program|Steady|Long|Lock)') { 'done, look at the website' } else { 'passed' }). As in the last run."
         }
         $last += '02:52:38 to 02:52:39 Print - NOT passed. No printer.', '03:20:00 to 03:20:01 No reminder after the end - NOT passed. Not done.'
+        # Two PCs of one person can share a Desktop. What passed on the other one says nothing about this one.
+        foreach ($pc in $env:COMPUTERNAME, 'SOMEBODY-ELSE') {
+            Start-Kit -Last ($last -replace " on $env:COMPUTERNAME,", " on $pc,") -Press 'Close'
+            $facts["words before Start for $pc"] = $saidBefore
+            Wait-For { Test-Finished } 60 | Out-Null
+            Close-Kit | Out-Null
+        }
+        $checks['only results of this PC count'] = $facts["words before Start for $env:COMPUTERNAME"] -match 'Only what has not passed on this PC yet: Reminder' -and $facts['words before Start for SOMEBODY-ELSE'] -notmatch 'Only what'
         Start-Kit -Last $last -Press 'Close'
         Wait-For { Test-Finished } 60 | Out-Null
         $checks['closed before Start, it leaves the results of the last run'] = "$(Get-Said)" -eq "$last"

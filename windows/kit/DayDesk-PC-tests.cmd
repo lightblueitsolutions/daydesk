@@ -880,30 +880,36 @@ $ui.ApartmentState = 'STA'
 $ui.ThreadOptions = 'ReuseThread'
 $ui.Open()
 $ui.SessionStateProxy.SetVariable('sync', $sync)
+# Its words grow with what Windows is set to, and so does the window, as far as the windows beside it leave it room.
+$grown = [Math]::Max(1, [Math]::Min([Math]::Min(1.5, [Pc]::GetDpiForSystem() / 96), ([Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height - 60) / 420))
+$ui.SessionStateProxy.SetVariable('grown', $grown)
 $drawing = [powershell]::Create()
 $drawing.Runspace = $ui
 $drawing.AddScript({
         Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        function Get-Dots([int[]] $Of) { foreach ($one in $Of) { [int]($one * $grown) } }
+        function Get-Font([string] $Style) { New-Object Drawing.Font 'Segoe UI', ([single](12 * $grown)), ([Drawing.FontStyle]$Style), ([Drawing.GraphicsUnit]::Pixel) }
         $form = New-Object Windows.Forms.Form
+        $form.AutoScaleMode = 'None'
         $form.Text = 'PC tests for DayDesk'
         $form.TopMost = $true
         $form.StartPosition = 'Manual'
         $form.Location = New-Object Drawing.Point 8, 8
-        $form.ClientSize = New-Object Drawing.Size 372, 420
+        $form.ClientSize = New-Object Drawing.Size (Get-Dots 372, 420)
         $form.FormBorderStyle = 'FixedSingle'
         $form.MaximizeBox = $false
-        $form.Font = New-Object Drawing.Font 'Segoe UI', 9
+        $form.Font = Get-Font 'Regular'
         $text = New-Object Windows.Forms.TextBox
         $text.Multiline = $true; $text.ReadOnly = $true; $text.ScrollBars = 'Vertical'; $text.TabStop = $false
-        $text.SetBounds(10, 196, 352, 170)
+        $text.Bounds = New-Object Drawing.Rectangle (Get-Dots 10, 196, 352, 170)
         # What happens now, and what someone has to do, always in sight. The results have a box of their own below it.
         $state = New-Object Windows.Forms.TextBox
         $state.Multiline = $true; $state.ReadOnly = $true; $state.ScrollBars = 'Vertical'; $state.TabStop = $false; $state.BorderStyle = 'None'
-        $state.Font = New-Object Drawing.Font 'Segoe UI', 9, ([Drawing.FontStyle]::Bold)
-        $state.SetBounds(10, 10, 352, 176)
+        $state.Font = Get-Font 'Bold'
+        $state.Bounds = New-Object Drawing.Rectangle (Get-Dots 10, 10, 352, 176)
         $button = New-Object Windows.Forms.Button
         $button.Text = 'Start'
-        $button.SetBounds(262, 376, 100, 32)
+        $button.Bounds = New-Object Drawing.Rectangle (Get-Dots 262, 376, 100, 32)
         $form.Controls.AddRange(@($state, $text, $button))
         $button.Add_Click({
                 if ($sync.done) { $sync.closed = $true; $form.Close() }
@@ -929,7 +935,7 @@ $drawing.AddScript({
                 }
                 if ($state.Text -ne $sync.now) { $state.Text = $sync.now }
                 # Without results yet, the words before Start have the whole window.
-                $high = if ($sync.lines) { 176 } else { 356 }
+                $high = Get-Dots $(if ($sync.lines) { 176 } else { 356 })
                 if ($state.Height -ne $high) { $state.Height = $high; $text.Visible = [bool]$sync.lines }
                 if ($text.Text -ne $sync.lines) { $text.Text = $sync.lines; $text.SelectionStart = $text.Text.Length; $text.ScrollToCaret() }
                 if ($sync.done -and $button.Text -ne 'Close') { $button.Text = 'Close'; $button.Enabled = $true }
@@ -965,10 +971,12 @@ $minutes = [ordered]@{
     'Program ended' = 3; 'Quiet mode' = 9; 'Steady mouse' = 33; 'Long work' = 360; 'Lock and restart' = 8
 }
 $passed = @{}
+$thisPc = "Windows $([Environment]::OSVersion.Version) on $env:COMPUTERNAME"
 function Read-Passed([string] $Version) {
     if (-not (Test-Path $onDesktop)) { return }
     $lines = @(Get-Content $onDesktop -Encoding UTF8)
-    $head = $lines -match "^DayDesk $([regex]::Escape($Version)), Windows " | Select-Object -First 1
+    # Two PCs of one person can share a Desktop.
+    $head = $lines -match "^$([regex]::Escape("DayDesk $Version, $thisPc,")) " | Select-Object -First 1
     if (-not $head) { return }
     $day = ($head -split ', ')[-1]
     foreach ($name in $minutes.Keys) {
@@ -998,6 +1006,11 @@ function Step([string] $Name, [string] $Now, [scriptblock] $Do) {
         Save-Picture "failed-$Name"
     }
     $script:still = $false
+    # What failed while the internet was off must not leave the next step without it.
+    if ((Test-Path $netAsk) -or (Get-NetState) -eq 'off') {
+        Remove-Item $netAsk -ErrorAction SilentlyContinue
+        Wait-For { (Get-NetState) -ne 'off' -and -not (Test-RoutesKept) } 60 | Out-Null
+    }
     $log.Add([ordered]@{ step = $Name; from = $from.ToString('HH:mm:ss'); to = (Get-Date).ToString('HH:mm:ss'); result = $result; said = $said }) | Out-Null
     $results.Add("$($from.ToString('HH:mm:ss')) to $((Get-Date).ToString('HH:mm:ss')) $Name - $result. $said") | Out-Null
     Show-Results
@@ -1077,7 +1090,7 @@ try {
 
     $sync.now = 'Looking at DayDesk on this PC...'
     if (-not $entry) { throw 'DayDesk is not installed on this PC.' }
-    $results.Add("DayDesk $($entry.DisplayVersion), Windows $([Environment]::OSVersion.Version), $((Get-Date).ToString('d MMM yyyy'))") | Out-Null
+    $results.Add("DayDesk $($entry.DisplayVersion), $thisPc, $((Get-Date).ToString('d MMM yyyy'))") | Out-Null
     foreach ($name in $minutes.Keys) { if ($passed[$name]) { $results.Add($passed[$name]) | Out-Null } }
     $begun = $true
     Set-AtSignIn $atSignInName 'tidy.cmd' 'Tidy'
@@ -1092,6 +1105,9 @@ try {
             'Then leave the PC alone: everything else goes by itself. If nobody signs in within 15 minutes, the tests go on without the website.') -join "`r`n"
         Set-Content (Join-Path $Folder 'waiting.txt') 'sign-in'
         $area = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+        # On a small screen that shows everything larger, the website is as on a phone, without what is looked for here.
+        $size = [Math]::Round($area.Width / 1000, 2)
+        if ($size -lt [Pc]::GetDpiForSystem() / 96) { $siteWindow += "--force-device-scale-factor=$($size.ToString([Globalization.CultureInfo]::InvariantCulture))" }
         Start-Browser $browser $siteFolder "$Site/mon-all-devices" ($siteWindow + '--window-position=0,0' + "--window-size=$($area.Width),$($area.Height)")
         try {
             if (-not (Wait-For { Get-BrowserWindow $siteFolder } 90)) { throw 'The browser did not open.' }
@@ -1118,7 +1134,9 @@ try {
         if ($window) { [Pc]::ShowWindow($window.MainWindowHandle, 6) | Out-Null }
     }
     if (-not (Wait-For { Test-Sign } 100)) { throw 'There is no DayDesk sign near the clock. Is this person in Interactive mode, and is the notice confirmed?' }
-    if (Test-Private) { throw 'Private time is on. End it first, and open the tests again.' }
+    # When its name can't be read, the steps with Private time say so themselves, and the others don't need it.
+    $isPrivate = try { Test-Private } catch { if ("$_" -eq 'Stopped') { throw }; $results.Add("Looking for Private time: $_") | Out-Null; $false }
+    if ($isPrivate) { throw 'Private time is on. End it first, and open the tests again.' }
     Close-Talk
 
     Step 'Reminder in Private time' 'Private time and its reminder. About 12 minutes, most of it waiting.' {
@@ -1427,24 +1445,43 @@ try {
         $lines = 'the shipment leaves the port on monday ', 'please send the packing list again ', 'the invoice is ready and the buyer has it ', 'two boxes are missing in the warehouse '
         $first = Get-Program
         $looks = New-Object Collections.ArrayList
-        while ((Get-Date) -lt $until -or $looks.Count -lt 2) {
-            $pad = New-Pad 'long'
-            foreach ($line in 1..$random.Next(2, 6)) { Write-Keys $pad $lines[$random.Next($lines.Count)]; Rest $random.Next(5, 40) }
-            if ($random.Next(3) -eq 0) { Open-Site $pages[$random.Next($pages.Count)]; Rest $random.Next(20, 90); Close-Browser }
-            Close-Talk
-            $looks.Add((Get-Program)) | Out-Null
+        ($misses, $inARow, $cut) = 0, 0, ''
+        $lastRound = $from
+        while (-not $cut -and ((Get-Date) -lt $until -or $looks.Count -lt 2)) {
+            # A window of Windows that comes in front, or a browser that is slow for once, is no fault of DayDesk's.
+            try {
+                $pad = New-Pad 'long'
+                foreach ($line in 1..$random.Next(2, 6)) { Write-Keys $pad $lines[$random.Next($lines.Count)]; Rest $random.Next(5, 40) }
+                if ($random.Next(3) -eq 0) { Open-Site $pages[$random.Next($pages.Count)]; Rest $random.Next(20, 90); Close-Browser }
+                Close-Talk
+                $looks.Add((Get-Program)) | Out-Null
+                $inARow = 0
+            }
+            catch {
+                if ("$_" -eq 'Stopped') { throw }
+                $misses++; $inARow++
+                Close-Browser
+                if (Test-Locked) { $cut = "The PC was locked at $((Get-Date).ToString('HH:mm')), so this was not the whole test." }
+                elseif ($inARow -ge 10) { $cut = "The work could not go on after $((Get-Date).ToString('HH:mm')): $_" }
+                else { Rest 30 }
+            }
+            # A round takes 7 minutes at most.
+            if (((Get-Date) - $lastRound).TotalMinutes -gt 20) { $cut = "The PC slept from about $($lastRound.ToString('HH:mm')) to $((Get-Date).ToString('HH:mm')), so this was not the whole test." }
+            $lastRound = Get-Date
         }
+        if (-not $looks.Count) { throw $cut }
         $last = $looks[$looks.Count - 1]
         $hours = [Math]::Max(0.01, ($last.At - $first.At).TotalHours)
         # Of the whole processor, as Task Manager shows it.
         $share = [Math]::Round(100 * ($last.Seconds - $first.Seconds) / ($hours * 3600 * [Environment]::ProcessorCount), 1)
         $most = ($looks | Measure-Object Memory -Maximum).Maximum
-        $numbers = "It used $share% of the processor. Memory: $($first.Memory) MB at the start, $($last.Memory) MB at the end, $most MB at most."
+        $numbers = "It used $share% of the processor. Memory: $($first.Memory) MB at the start, $($last.Memory) MB at the end, $most MB at most.$(if ($misses) { " Something else got in the way $misses times, and the work went on." })"
         $new = @($looks | ForEach-Object { $_.Started } | Sort-Object -Unique).Count - 1
         $errors = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2; StartTime = $from } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'DayDesk' -or $_.ProviderName -match 'DayDesk' })
         if ($new -gt 0 -or $looks.Started -ne $first.Started) { throw "DayDesk started anew $([Math]::Max(1, $new)) times. $numbers" }
         if ($errors) { throw "Windows wrote down $($errors.Count) errors of DayDesk, the first at $($errors[-1].TimeCreated.ToString('HH:mm')). $numbers" }
         if ($last.Memory -gt 2 * $first.Memory + 200) { throw "DayDesk's memory grew. $numbers" }
+        if ($cut) { throw "$cut Until then DayDesk ran through without an error. $numbers" }
         "WEBSITE: Work from $($from.ToString('HH:mm')) to $((Get-Date).ToString('HH:mm')), and DayDesk ran through without an error. $numbers The website must have this time without a gap."
     }
     # The last one goes on after everything is put back, below.
@@ -1477,7 +1514,12 @@ finally {
         while ($locked.Elapsed.TotalSeconds -lt 240 -and -not $sync.stop -and (Test-Runs $Main)) { Start-Sleep -Milliseconds 300 }
         if ($locked.Elapsed.TotalSeconds -lt 240) { Remove-Item $afterFile; Remove-ItemProperty $atSignIn -Name $afterName -ErrorAction SilentlyContinue; $sync.now = 'Stopped before the restart.' }
         # Without force: a program with unsaved work holds it back, and nothing is lost.
-        else { shutdown.exe /g /t 0; Start-Sleep -Seconds 120; $sync.now = 'Windows has not restarted. A program with unsaved work may hold it back. Restart the PC by hand.' }
+        else {
+            $answer = (cmd.exe /c 'shutdown.exe /g /t 0 2>&1') -join ' '
+            Start-Sleep -Seconds 120
+            $sync.now = "Windows has not restarted. $(if ($answer) { "It says: $answer" } else { 'A program with unsaved work may hold it back.' }) Restart the PC by hand, and sign in: the last line comes then."
+            try { Add-Content $onDesktop $sync.now -Encoding UTF8 } catch { }
+        }
     }
     $sync.done = $true
     # The window stays, so that a screenshot of DayDesk has it too.
