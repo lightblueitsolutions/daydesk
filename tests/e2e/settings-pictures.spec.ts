@@ -238,6 +238,8 @@ for (const theme of ["light", "dark"] as const)
         const prototype = await openPrototype(browser, address, { theme, viewport: sizes[size] });
         await prototype.addStyleTag({ content: ".topban, #toast { display: none !important }" });
         await page.goto(`/${address}`);
+        // The grey blocks can still stand there when the page has loaded: React swaps them for the content a moment later.
+        await expect(page.locator("main .sk")).toHaveCount(0);
         await expectEasyToUse(page, address);
         await tidy?.(page);
         await change?.(prototype, page);
