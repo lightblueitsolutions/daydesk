@@ -97,8 +97,8 @@ begin
     return new;
   end if;
   insert into app.former_device_numbers (entity_id, device_id, number) values (old.entity_id, old.id, old.number);
-  perform app.write_audit(new.entity_id, app.my_user_id(), 'Device number changed', 'device', new.id,
-    jsonb_build_object('number', old.number), jsonb_build_object('number', new.number), old.number || ' → ' || new.number,
+  perform app.write_audit(new.entity_id, app.my_user_id(), 'Device name changed', 'device', new.id,
+    jsonb_build_object('device_name', old.number), jsonb_build_object('device_name', new.number), old.number || ' → ' || new.number,
     case when app.my_user_id() is null then 'system' else 'screen' end);
   return null;
 end $$;

@@ -289,6 +289,8 @@ function setUp(device: DevicePage, when: When, { location, area }: Words): Fact[
 function HardwareFacts({ device, when }: { device: DevicePage; when: When }) {
   const { hardware } = device;
   const words = hardware && hardwareWords(hardware);
+  // What everyone calls it, such as DEV-003. "Edit details" changes it, and nothing changes the ID below it.
+  const name: Fact = ["Device name", device.number, true];
   const ourId: Fact = [
     "Device ID",
     device.deviceNumber ? (
@@ -325,7 +327,7 @@ function HardwareFacts({ device, when }: { device: DevicePage; when: When }) {
   if (!words)
     return (
       <>
-        <Facts facts={[ourId, described, ...kind, system()]} />
+        <Facts facts={[name, ourId, described, ...kind, system()]} />
         <p className="small muted" style={{ marginTop: 8 }}>
           Hardware details not received yet.
         </p>
@@ -334,7 +336,9 @@ function HardwareFacts({ device, when }: { device: DevicePage; when: When }) {
   if (device.ownership === "employee")
     return (
       <>
-        <Facts facts={[ourId, described, ["Device name", device.windowsName, true], ...kind, system(words.Windows)]} />
+        <Facts
+          facts={[name, ourId, described, ["Windows name", device.windowsName, true], ...kind, system(words.Windows)]}
+        />
         <p className="note" style={{ marginTop: 8 }}>
           Nothing else is collected on an employee-owned device.
         </p>
@@ -344,6 +348,7 @@ function HardwareFacts({ device, when }: { device: DevicePage; when: When }) {
   return (
     <Facts
       facts={[
+        name,
         ourId,
         ["Computer's UUID", hardware.uuid ?? "Not available", Boolean(hardware.uuid)],
         described,

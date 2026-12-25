@@ -65,8 +65,8 @@ export function DetailsButton({ device }: { device: DevicePage }) {
         >
           <TextField
             name="number"
-            label="Device number"
-            hint={`Up to ${longestNumber} letters, digits and hyphens. A link with the earlier number still leads here, until another device gets that number.`}
+            label="Device name"
+            hint={`Such as DEV-003 or LAB-01, up to ${longestNumber} letters, digits and hyphens. A link with the earlier name still leads here, until another device gets that name. The 16-digit device ID never changes.`}
             maxLength={longestNumber}
             autoCapitalize="characters"
             autoComplete="off"

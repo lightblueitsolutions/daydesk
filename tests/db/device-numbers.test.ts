@@ -198,13 +198,13 @@ describe("a company's own number for a device", () => {
       await renumber(query, admin, a.devices.stores, "TILL-1");
       expect(
         await query("select actor_id, detail, before_after, via from public.audit_log where action = $1", [
-          "Device number changed",
+          "Device name changed",
         ]),
       ).toEqual([
         {
           actor_id: admin.id,
           detail: "DEV-002 → TILL-1",
-          before_after: { before: { number: "DEV-002" }, after: { number: "TILL-1" } },
+          before_after: { before: { device_name: "DEV-002" }, after: { device_name: "TILL-1" } },
           via: "screen",
         },
       ]);

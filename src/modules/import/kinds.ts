@@ -130,7 +130,7 @@ export function aboutKinds(
           head: "Device name",
           also: ["device", "pc", "pc name", "pc number", "windows name", "device number", "name"],
           needed: true,
-          about: "Its name in Windows, or its number, such as DEV-001. The device must have joined DayDesk already.",
+          about: "Its name in DayDesk, such as DEV-001, or in Windows. The device must have joined DayDesk already.",
           example: "ACCOUNTS-01",
         },
         {

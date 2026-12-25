@@ -75,7 +75,7 @@ export async function matchAccount(
   return { ok: true, done: person ? `${account.name} matched` : `${account.name} is no longer matched` };
 }
 
-/** An Admin's own number and words for a device, and whether it is a desktop or a laptop. */
+/** An Admin's own name and words for a device, and whether it is a desktop or a laptop. */
 export async function saveDeviceDetails(device: { id: string; number: string }, typed: FormData): Promise<SaveResult> {
   // Left as it was, it isn't sent: the device may have got another number since the pop-up was opened.
   const number = words(typed, "number").toUpperCase();
@@ -94,7 +94,7 @@ export async function saveDeviceDetails(device: { id: string; number: string }, 
           number: `Use 1 to ${longestNumber} letters and digits, with at least one letter. Hyphens go between them.`,
         },
       },
-      "duplicate: device_number": { fields: { number: "Another device has this number. Change that one first." } },
+      "duplicate: device_number": { fields: { number: "Another device has this name. Change that one first." } },
       "invalid: description": { fields: { description: `Use at most ${longestDescription} characters.` } },
     },
   );

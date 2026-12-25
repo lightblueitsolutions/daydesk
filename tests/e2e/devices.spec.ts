@@ -239,7 +239,7 @@ test("an Admin says in their own words what a device is, and finds it by them", 
   await expect(page.getByText(/mobile/i)).toHaveCount(0);
 });
 
-test("an Admin closes a gap in the numbers of the devices", async ({ page, request }) => {
+test("an Admin closes a gap in the names of the devices", async ({ page, request }) => {
   const customer = await newCustomer();
   const admin = await customer.add("admin");
   for (const name of ["FIRST", "TWICE", "THIRD", "FOURTH"]) await joinDevice(request, customer.id, name);
@@ -252,13 +252,13 @@ test("an Admin closes a gap in the numbers of the devices", async ({ page, reque
     await page.goto(`/device-${from}`);
     await page.getByRole("button", { name: "Edit details" }).click();
     const details = page.getByRole("dialog", { name: `Details of ${from}` });
-    await details.getByLabel("Device number").fill(to);
+    await details.getByLabel("Device name").fill(to);
     await details.getByRole("button", { name: "Save" }).click();
     return details;
   };
   const refused = await change("DEV-004", "DEV-003");
-  await expect(refused.getByText("Another device has this number. Change that one first.")).toBeVisible();
-  await refused.getByLabel("Device number").fill("4");
+  await expect(refused.getByText("Another device has this name. Change that one first.")).toBeVisible();
+  await refused.getByLabel("Device name").fill("4");
   await refused.getByRole("button", { name: "Save" }).click();
   await expect(
     refused.getByText("Use 1 to 12 letters and digits, with at least one letter. Hyphens go between them."),
@@ -269,6 +269,10 @@ test("an Admin closes a gap in the numbers of the devices", async ({ page, reque
   await expect(page).toHaveURL(/\/device-DEV-002$/);
   await change("DEV-004", "DEV-003");
   await expect(heading).toHaveText("DEV-003 · FOURTH");
+  const inventory = page.locator(".card", { has: page.getByRole("heading", { name: "Hardware inventory" }) });
+  await expect(
+    inventory.getByText("Device name", { exact: true }).locator("xpath=following-sibling::dd[1]"),
+  ).toHaveText("DEV-003");
   // The last one's earlier number leads to it, and the one that ended kept its page.
   await page.goto("/device-DEV-004");
   await expect(heading).toHaveText("DEV-003 · FOURTH");
