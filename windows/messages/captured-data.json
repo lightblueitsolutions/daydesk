@@ -365,6 +365,59 @@
       }
     }
   },
+  "judge": {
+    "about": "Rules that block or ask by a productivity profile, from 0.2.0 on. The program doesn't do this yet.",
+    "inTheSettings": {
+      "id": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b21",
+      "type": "profile",
+      "minutes": 0,
+      "do": {
+        "block": true,
+        "ask": true
+      }
+    },
+    "request": {
+      "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+      "items": [{ "app": "Tally" }, { "site": "www.shop.example" }, { "app": "Stamp Album" }]
+    },
+    "reply": {
+      "version": "5f0d6c1e8a7b4c39a1e2d3f4b5c6d7e8",
+      "answers": [
+        { "rule": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b21", "app": "Stamp Album", "answer": "ask" },
+        { "rule": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b21", "site": "shop.example", "answer": "block" }
+      ]
+    },
+    "ruleFires": [
+      {
+        "id": "7f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "rule": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b21",
+        "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+        "at": "2026-12-22T06:10:30.5+00:00",
+        "what": "shop.example",
+        "site": true,
+        "block": "done"
+      }
+    ],
+    "ruleAnswers": [
+      {
+        "id": "7f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4c",
+        "account": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0",
+        "fire": "7f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "ask": true,
+        "site": true,
+        "note": "Boxes for the samples"
+      }
+    ],
+    "replyAfterIt": [
+      { "rule": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b21", "app": "Stamp Album", "answer": "ask" },
+      {
+        "rule": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b21",
+        "site": "shop.example",
+        "answer": "block",
+        "state": "waiting"
+      }
+    ]
+  },
   "clipLink": {
     "request": {
       "id": "b0a4a1de-7f4e-4a0b-9a53-0c6a4c1b7e22",

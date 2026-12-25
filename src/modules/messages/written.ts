@@ -34,6 +34,7 @@ export type Waiting = {
 };
 export type Browser = { id: string; endpoint: string; public_key: string; secret: string };
 
+type AppAsked = { name: string; who?: string; device: string; note?: string };
 type UninstallTried = { device: string; approver: string; sent_to: string | null; offline: string | null };
 
 const invoice = ({ number, amount, currency, overdue_days }: LateInvoice) =>
@@ -85,6 +86,12 @@ const values: Record<string, Teller> = {
     alert_name: nameOf(alert, words),
     decision: alert.state,
     reply: `${alertText(alert, words)}.`,
+  })),
+  app_asked: tell((asked: AppAsked) => ({
+    employee_name: asked.who ?? "Someone",
+    device_name: asked.device,
+    app_name: asked.name,
+    note: asked.note ? `"${asked.note}"` : "",
   })),
   rule_fired: aboutRule,
   rule_reminder: aboutRule,

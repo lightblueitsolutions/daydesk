@@ -349,11 +349,14 @@ describe("whom a rule covers", () => {
       expect(await preview(query, a.people.admin, only(a.people.employee))).toEqual({
         people: 1,
         devices: 1,
+        shared: 0,
         background: 0,
         offline: ["DEV-001"],
         offline_count: 1,
         only_selected: 0,
         no_manager: 0,
+        // Its version can't block or ask by a profile.
+        too_old: 1,
         would_have_fired: null,
       });
       await query("update public.users set mode_override = 'background', reporting_manager_id = null where id = $1", [

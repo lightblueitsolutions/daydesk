@@ -952,6 +952,7 @@ Every profile of the company: what is in it, whom it is for, and how many people
 - **Address:** `mon-profiles`. **Who:** Everyone except Employee. Admins and Super Admins change it. **Stories:** D11.
 - **Top right:** Download a sheet, Upload a sheet, New profile.
 - **Figures:** Profiles; Apps and websites marked; Used, but on no list; Shared devices without a profile.
+- **Table "Asked for"** (only when there is something): what people at a device asked for from the window of a rule (section 12). App or website with the note, By and on which device, Asked and how often, Answer. Those that wait come first; answers stay for 7 days. "Allow" asks on which list, the closest one first, and as what: Productive or Neutral. It counts from today on and the device opens it within a minute. For a rule about a list of things to keep away from, allowing takes the name off that list. "Decline" keeps it blocked under a rule that blocks, also when nobody had used it before. When a closer profile or a wider entry would still hold it back, "Allow" saves nothing and says which of the two it is. With its rule, a waiting request goes too. Someone who may not change profiles sees the table without the buttons.
 - **Table "Profiles":** Profile, Applies to, What is in it, Covers, Updated. A row opens the profile (S82).
 - **Panel "Which profile decides?":** Person or device, App or website, Show. The answer names the profile and the entry, and a table says for each list that counts there why it counts and what it says. Only for who may change profiles.
 - **Table "Used, but on no list":** App or website, Used for, By, Group, for the last 30 days. Above it: Mark them on (which list), Counts (from when), Search. Choosing a group saves at once. Only for who may change profiles.
@@ -1157,11 +1158,12 @@ A short line and a button to the person's first page. Also used for a record the
 
 One page with five numbered blocks on the left. On the right, a panel that stays in view: the rule as one plain sentence, how many people and devices it covers, how often it would have fired yesterday, and warnings. Under 1,100 px wide the panel moves below the blocks.
 
-**Block 1, Type, and block 2, What triggers it** (12 types):
+**Block 1, Type, and block 2, What triggers it** (13 types):
 
 | Type | What the person fills in | Starting value |
 |---|---|---|
 | Website or app used | Site, app or category; for at least (minutes) | 2 minutes |
+| Used something outside the profile | Which productivity profile: whichever applies to each person or device, the company list, or one that is named. What to watch for: what it marks unproductive, everything outside it, or (for one that is named, and the company list) everything it lists. For at least (minutes) | Their own, unproductive, 5 minutes |
 | Word seen on screen | Word or phrase; only in these apps (optional) | — |
 | Idle too long | Idle longer than (minutes) | 30 |
 | Late start or early finish | Grace (minutes) | 15 |
@@ -1174,9 +1176,19 @@ One page with five numbered blocks on the left. On the right, a panel that stays
 | DayDesk stopped or removal tried | Tick: Stopped, Blocked by antivirus or firewall, Removal attempted | — |
 | Word copied to the clipboard | Word or number. Doesn't fire until clipboard logging is on; the editor says so | — |
 
+"Used something outside the profile" is worked out by the site from what devices send every few minutes, so it can fire a few minutes later, holds for every version of the Windows program, and follows a change of the profile at once. "Outside" is what no list names that counts there, and what is marked unproductive. Windows' own parts, DayDesk and a browser without a website are never outside. Where no list has anything on it, nothing is. Private time never counts, whether it is told before or after, and with "only while" a visit counts from the moment at which the condition begins. Someone who doesn't see whom a profile is for sees "a profile you can't see" instead of its name. For the kinds that are about a person (late or early, Private time, device silent, someone else at the device) the page says how many of the devices are shared, where they never fire. A lock, a warning or a picture is only asked for within 15 minutes of what happened. A profile that a rule names can't be removed before the rule. The page of a profile lists the rules that name it, and starts a new one.
+
+**Blocking or asking by profile.** Two actions belong to this kind of rule: "Block the site or app" and "Ask on screen whether it should be added". Only one of them can be ticked.
+
+- **Try it first** is how both begin. Nothing is blocked or asked and nobody is told; the page of the rule lists for the last 7 days what it would have stopped, with how often, by how many people and devices, and when last. "For real" ends the trial. The list of rules shows "On trial".
+- **For real.** What a list marks unproductive is blocked, and so is what no list names, if someone in the company had used it before the rule went live. Something that nobody had used before is asked about first, so that a new version of the billing program never just closes. Once a request is declined it is blocked, and asking again opens nothing until someone allows it. A rule that only asks blocks nothing after a "no" either: the window then says so.
+- **Never stopped,** also when a list names them: Windows' own parts, printing, DayDesk, a browser without a website, and the sign-in pages of Google, Microsoft, Apple, Yahoo, Zoho, Salesforce, Okta, Auth0, OneLogin and Duo. An app is asked to close as with the X of its window, never ended by force.
+- **Devices with an older version** of the Windows program can't do this. There the rule only tells, as it does without these actions, and the page names those devices.
+- **Background mode:** what is blocked just doesn't open. Nothing is asked, only told.
+
 "Word seen on screen" can include the 30 seconds before the word appeared in its recording.
 
-**Block 3, Who it applies to:** the scope picker (section 9.1), monitored people only.
+**Block 3, Who it applies to:** the scope picker (section 9.1), monitored people only, and single devices whoever sits at them, such as a shared billing computer.
 
 **Block 4, When it is valid:** No end date; Until a date (then shows as Expired and is kept); or Only while… with any mix of: during shift hours, outside shift hours, on chosen days, on devices used by, on chosen device ownership, when no task timer is running, when a chosen app is open. All ticked conditions must be true together. "Chosen" conditions open a small picker for the days, types or app.
 
@@ -1281,6 +1293,7 @@ A channel switched off for the company sends nothing, whatever each event says. 
 | Task passed its estimate | The reporting manager | On | Off | Off |
 | Timesheet waiting for approval | The approver | On | Off | Off |
 | Timesheet approved or rejected | The employee | On | On | Off |
+| Someone asks for an app or website | Those who may change productivity profiles | On | On | Off |
 | **One per rule that tells someone** | Set in the rule | As in the rule | As in the rule | As in the rule |
 
 **Add these eight, which the PRD needs and the prototype doesn't list**:
@@ -1342,6 +1355,7 @@ Stories B5, B7, C13 and E6. Small Windows windows in the same look as the protot
 | Tray menu | Running task and time; Open My Work; Open My Day; Private time (hidden if not allowed) | Pause or Resume task timer |
 | Task warning | "youtube.com isn't on the expected list for your running task P001-TSK-004. It isn't on any allowed list, so after 2 minutes this becomes an off-task alert for your manager." | This is for work (asks for a reason), OK, closing it |
 | Rule warning | "Heads up. [Site or app] isn't allowed here at this time under your company's rules." | This is for work, OK, closing it |
+| Not on your profile | "[Site or app] isn't on your productivity profile at [company]." With a box "Why do you need it? (optional)". When it was closed: "It was closed, because your company allows only what is on the profile." On a shared device "the productivity profile of this computer". Comes at once, once for each app or site until it is closed | Ask for it, Close it (or OK, when it was closed) |
 | Idle question | "You were away 14m (10:52–11:06). What were you doing?" Meeting, Phone call, Break, Away from desk for work, and a note | Skip, Save |
 | Alert on your account | The alert and its facts, with a box: "If this is wrong, tell your manager why. They accept or reject it." | Close, Send dispute |
 | Private time, off | "Pause all capture for personal things. Shown in reports as Private time, not idle." and used today of 60m | Start private time |

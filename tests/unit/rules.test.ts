@@ -64,6 +64,12 @@ describe("a rule as one sentence", () => {
       { what: "Submission failed", apps: "icegate.gov.in" },
       'has "Submission failed" on screen in icegate.gov.in',
     ],
+    [
+      "profile",
+      { profile: "own", part: "unproductive", minutes: 5 },
+      "uses something that their productivity profile marks unproductive for 5 min",
+    ],
+    ["profile", { profile: "company", part: "outside", minutes: 0 }, "opens something outside the company list"],
     ["late", { minutes: 15 }, "starts more than 15 min late or leaves more than 15 min early"],
     ["usb", { kinds: ["storage", "printing"] }, "uses a USB drive or a printer"],
     ["signin", { tries: 3, minutes: 10 }, "has 3 failed Windows sign-ins in 10 min"],
@@ -124,6 +130,30 @@ describe("a rule as one sentence", () => {
     );
   });
 
+  it("names the profile that it watches, and the device that it is for", () => {
+    const about = { type: "profile", trigger: { profile: "1", part: "listed", minutes: 2 } } as const;
+    expect(
+      say({
+        ...about,
+        profile_name: "Keep away",
+        scope: [item("include", "device", "DEV-003"), item("include", "device", "DEV-004")],
+      }),
+    ).toMatch(
+      /^When anyone at Device: DEV-003 \+ Device: DEV-004 uses something that is on the profile "Keep away" for 2 min, /,
+    );
+    expect(say(about)).toContain("on a profile you can't see for 2 min");
+  });
+
+  it("says whether it blocks or asks, and that a trial does nothing yet", () => {
+    const about = { type: "profile", trigger: { profile: "own", part: "outside", minutes: 0 } } as const;
+    expect(say({ ...about, actions: { block: true } })).toMatch(
+      /opens something outside their productivity profile, block the site or app\. Valid with no end date\.$/,
+    );
+    expect(say({ ...about, actions: { ask: true, trial: true } })).toMatch(
+      /, ask on screen whether it should be added\. Valid .* On trial: none of this is done yet, DayDesk only lists when it would be\.$/,
+    );
+  });
+
   it("has dots where something is still open", () => {
     expect(say({ scope: [], actions: {} })).toBe("When anyone in scope …, …. Valid with no end date.");
   });
@@ -138,6 +168,7 @@ it("says in the list how long a rule holds", () => {
 describe("what a new rule starts with", () => {
   it.each([
     ["web", { what: "", minutes: 2 }],
+    ["profile", { profile: "own", part: "unproductive", minutes: 5 }],
     ["idle", { minutes: 30 }],
     ["late", { minutes: 15 }],
     ["hours", { from: "22:00", to: "06:00" }],
@@ -168,6 +199,16 @@ describe("what stops a rule from being saved", () => {
     ["Fill in what triggers it (block 2).", { type: "web", trigger: { what: " ", minutes: 2 } }],
     ["The minutes must be from 0 to 720 (block 2).", { type: "web", trigger: { what: "x.com", minutes: 721 } }],
     ["The minutes must be from 1 to 720 (block 2).", { type: "idle", trigger: {} }],
+    ["Pick a profile (block 2).", { type: "profile", trigger: { minutes: 5 } }],
+    [
+      'Pick which profile: "Everything it lists" would be all that people should use (block 2).',
+      { type: "profile", trigger: { profile: "own", part: "listed", minutes: 5 } },
+    ],
+    ["The minutes must be from 0 to 720 (block 2).", { type: "profile", trigger: { profile: "own", minutes: -1 } }],
+    [
+      "It can block or ask, not both. Blocked things can be asked for as well (block 5).",
+      { type: "profile", trigger: { profile: "own", minutes: 0 }, actions: { block: true, ask: true } },
+    ],
     ["Tick at least one device kind (block 2).", { trigger: { kinds: [] } }],
     ["Tick at least one thing to watch for (block 2).", { type: "tamper", trigger: { kinds: [] } }],
     [
@@ -234,6 +275,40 @@ describe("what happened when a rule fired", () => {
       "used Tor Browser, where blocked sites can't be seen, so this alert was sent instead",
     ],
     [{ rule_type: "web", minutes: 2 }, "used a site or app that this rule names for 2 min"],
+    [
+      { rule_type: "profile", what: "youtube.com", minutes: 5, part: "unproductive", whose: "own" },
+      "used youtube.com for 5 min, which their productivity profile marks unproductive",
+    ],
+    [
+      { rule_type: "profile", what: "Solitaire", minutes: 0, part: "outside", whose: "own" },
+      "opened Solitaire, which isn't what their productivity profile allows",
+    ],
+    [
+      { rule_type: "profile", what: "facebook.com", minutes: 0, part: "listed", whose: "chosen" },
+      "opened facebook.com, which is on a productivity profile that this rule watches",
+    ],
+    ...(
+      [
+        ["done", "tried to open Solitaire, which isn't what their productivity profile allows, and it was blocked"],
+        ["again", "tried to open Solitaire, which isn't what their productivity profile allows, and it was blocked"],
+        [
+          "failed",
+          "opened Solitaire, which isn't what their productivity profile allows, and it couldn't be blocked there",
+        ],
+        ["ask", "opened Solitaire, which isn't what their productivity profile allows"],
+        ["unseen", "used Solitaire, where websites can't be seen, so this alert was sent instead"],
+      ] as const
+    ).map(
+      ([block, words]) =>
+        [{ rule_type: "profile", what: "Solitaire", minutes: 0, part: "outside", whose: "own", block }, words] as [
+          Record<string, string | number>,
+          string,
+        ],
+    ),
+    [
+      { rule_type: "profile", what: "Solitaire", minutes: 5, part: "unproductive", whose: "own", block: "done" },
+      "used Solitaire for 5 min, which their productivity profile marks unproductive, and it was blocked",
+    ],
     [{ rule_type: "late", minutes: 15, part: "late" }, "started more than 15 min late"],
     [{ rule_type: "late", minutes: 15, part: "early" }, "finished more than 15 min early"],
     [{ rule_type: "usb", what: "SanDisk Ultra" }, "used SanDisk Ultra"],

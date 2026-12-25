@@ -1,5 +1,5 @@
 import type { Tools } from "@/modules/profiles/list-page";
-import type { Entry, ListedProfile, ProfilePage, ProfilesPage } from "@/modules/profiles/list";
+import type { AskedApp, Entry, ListedProfile, ProfilePage, ProfilesPage } from "@/modules/profiles/list";
 import { templates } from "@/modules/profiles/templates";
 import type { ScopeChoices } from "@/modules/scope/picker";
 import type { ScopeItem } from "@/modules/scope/scope";
@@ -59,6 +59,27 @@ export const demoTools: Tools = {
   people: demoPeople,
   devices: [{ id: "4", number: "DEV-004", more: "Shared · Head Office › Front Desk" }],
 };
+const askedFor = (
+  more: Partial<AskedApp> & Pick<AskedApp, "id" | "kind" | "name" | "device" | "asked_at">,
+): AskedApp => ({
+  ...{ state: "waiting", times: 1, decided_at: null, decided_by: null, takes_off: false },
+  lists: [
+    { id: "billing", name: "Billing desk" },
+    { id: null, name: null },
+  ],
+  ...more,
+});
+/** One waits, and one was answered. */
+export const demoRequests: AskedApp[] = [
+  askedFor({
+    ...{ id: "1", kind: "app", name: "Canva", note: "For the festival poster" },
+    ...{ who: "Karthik Iyer", device: "DEV-011", asked_at: "2026-12-22T11:20:00+05:30" },
+  }),
+  askedFor({
+    ...{ id: "2", kind: "site", name: "hotstar.com", device: "DEV-004", asked_at: "2026-12-22T10:05:00+05:30" },
+    ...{ state: "declined", decided_at: "2026-12-22T10:40:00+05:30", decided_by: "Divya Nair", lists: null },
+  }),
+];
 /** Seen by someone who may change nothing. */
 export const readProfiles: ProfilesPage = {
   ...demoProfiles,
@@ -77,6 +98,13 @@ export const noProfiles: ProfilesPage = {
   figures: { profiles: 0, entries: 0, unlisted: 0, shared_devices: 0, shared_covered: 0 },
 };
 export const noTools: Tools = { ...demoTools, unlisted: { found: 0, rows: [] }, people: [], devices: [] };
+/** Long words, asked many times, and one that comes off a list of things to keep away from. */
+export const oddRequests = (): AskedApp[] => [
+  askedFor({
+    ...{ id: "1", kind: "site", name: `${long}.example`, note: `${long} ${long}`, who: long, device: "DEV-011" },
+    ...{ asked_at: "2026-12-22T11:20:00+05:30", times: 12, takes_off: true },
+  }),
+];
 const long = "Averyveryverylongnamethatneverbreaksinanyplacewhereitcouldbe";
 /** Long words, many picks, and one that the reader doesn't see. */
 export const oddProfiles: ProfilesPage = {
@@ -118,6 +146,7 @@ const blank: ProfilePage = {
     { name: "Video and music", sites: ["youtube.com"] },
   ],
   devices: [],
+  rules: [],
   profile: null,
 };
 const opened = (one: ListedProfile, entries: Entry[], more: Partial<ProfilePage> = {}): ProfilePage => ({
@@ -126,7 +155,12 @@ const opened = (one: ListedProfile, entries: Entry[], more: Partial<ProfilePage>
   ...more,
 });
 export const newDemoProfile = blank;
-export const demoProfile = opened(demoProfiles.profiles[1]!, entries);
+export const demoProfile = opened(demoProfiles.profiles[1]!, entries, {
+  rules: [
+    { number: "RL-06", name: "YouTube at the billing desk", state: "active" },
+    { number: "RL-07", name: "Outside the profile at night", state: "off" },
+  ],
+});
 export const companyProfile = opened(demoProfiles.profiles[0]!, entries.slice(0, 7));
 export const readProfile = opened(demoProfiles.profiles[1]!, entries, { may_change: false, devices: null });
 export const oddProfile = opened(oddProfiles.profiles[1]!, [

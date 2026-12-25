@@ -32,6 +32,7 @@ export default async function ProfilePage({ params }: PageProps<"/profile/[id]">
         key={which}
         page={page}
         timeZone={me.time_zone}
+        rules={me.may("rules.manage") ? "make" : me.may("rules.view") ? "see" : "none"}
         choices={{
           ...{ places, teams },
           people: users.filter(({ status }) => status !== "deactivated"),

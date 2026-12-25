@@ -109,6 +109,10 @@ test("on a phone nothing is cut off, and every state has its words", async ({ pa
     ["rules-odd", "DEV-012, DEV-013, DEV-014 and 9 more are offline"],
     ["rule-full", "Clipboard logging is off for the company"],
     ["rule-new", "Pick a type first."],
+    ["rule-profile", "Devices send what was used every few minutes"],
+    ["rule-profile-read", /the profile "Averyveryverylongnamethatneverbreaks/],
+    ["rule-trial", "On trial: what it would have stopped in the last 7 days"],
+    ["rule-blocks", "DEV-003"],
     ["rule-read", "You can view this rule. Only roles with edit rights on Rules can change it."],
     ["rule-message", "Used by this rule"],
   ] as const) {

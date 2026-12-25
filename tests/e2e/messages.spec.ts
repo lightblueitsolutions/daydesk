@@ -117,7 +117,7 @@ test("an Admin rewords a message and switches channels, and everyone gets those 
     .click();
   await expect(page).toHaveURL(/set-templates$/);
   await expect(page.getByRole("tab")).toHaveText([
-    /^Messages25$/,
+    /^Messages26$/,
     "Channels",
     /^Task and project templates\d+$/,
     "Delivery log",

@@ -162,6 +162,7 @@ describe("the tables themselves", () => {
         "productivity_items",
         "productivity_profile_people",
         "productivity_profiles",
+        "profile_requests",
         "recordings",
         "report_schedules",
         "retention_settings",
@@ -492,7 +493,7 @@ describe("the bell and the messages", () => {
         );
       const [allEvents, allAlerts] = [await events(), await alerts()];
       const [taskEvents, taskAlerts] = [/^(task|comment|project|timesheet)\./, /^over_(estimate|budget)$/];
-      const seenEvents = /^(alert|uninstall|digest\.daily|dispute|seat\.limit|rule)/;
+      const seenEvents = /^(alert|uninstall|digest\.daily|dispute|seat\.limit|rule|app\.requested)/;
       await buy(query, a, "work");
       expect(await events()).toEqual(allEvents.filter((key) => !seenEvents.test(key)));
       expect(await alerts()).toEqual(["over_estimate", "over_budget"]);

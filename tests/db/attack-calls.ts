@@ -43,6 +43,12 @@ const assistant = (tool: string, asked: string): Attack => ({
   by: "assistant",
 });
 
+/** The rule that held back what was asked for goes by a profile. */
+const byProfile = [
+  `update public.rules set type = 'profile', trigger = jsonb_build_object('part', 'outside', 'minutes', 0, 'profile',
+         (select p.id from public.productivity_profiles p where p.entity_id = $1 order by p.id limit 1)) where entity_id = $1`,
+];
+
 export const attacks: Attack[] = [
   // AI assistants
   { call: "ai_disconnect('{ai_connections}')" },
@@ -235,6 +241,11 @@ export const attacks: Attack[] = [
   { call: `profile_preview('${ofDevice}')` },
   { call: "profile_end('{productivity_profiles}')" },
   {
+    call: "profile_request_answer('{profile_requests}', true, '{productivity_profiles}', 'neutral')",
+    first: byProfile,
+  },
+  { call: "profile_request_answer('{profile_requests}', false)", first: byProfile },
+  {
     // The sheet names things by their names, so this one asks for the short name of a device, which has to be one's own.
     call: `profiles_upload('[{"row": 1, "profile": "Another", "covers": "device: {devices:number}", "name": "Tally", "group": "neutral"}]')`,
   },
@@ -419,6 +430,7 @@ export const attacks: Attack[] = [
     by: "device",
     call: 'device_check_in(\'{key}\', null, \'0.2.0\', now(), \'{"fingerprint": "{key:account}", "name": "employee"}\')',
   },
+  { by: "device", call: "device_judge('{key}', '{key:account}', '[{\"app\": \"Tally\"}]')" },
   { by: "device", call: "device_upload_batch('{key}', '{new}', '[]')" },
   {
     by: "device",

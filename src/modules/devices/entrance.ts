@@ -46,6 +46,7 @@ export function deviceEntrance(entrance: {
   runs:
     | "device_enrol"
     | "device_check_in"
+    | "device_judge"
     | "device_upload_batch"
     | "device_upload_link"
     | "device_clip_link"

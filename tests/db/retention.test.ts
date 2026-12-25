@@ -202,6 +202,7 @@ describe("the night", () => {
       ["device_events", "happened_at"],
       ["alerts", "fired_at"],
       ["rule_fires", "fired_at"],
+      ["profile_requests", "asked_at"],
       ["daily_summaries", "day"],
     ],
     clipboard: [["clipboard_events", "happened_at"]],
