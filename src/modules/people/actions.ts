@@ -43,6 +43,7 @@ async function refusals() {
     "invalid: manager": field("manager_id", "This person has left. Pick someone else."),
     "invalid: area": field("area_id", `This ${area.one} isn't there any more. Pick another.`), // words-ok: the database's word
     "invalid: teams": { problem: `One of the ${team.many} isn't there any more. Reload the page.` }, // words-ok: the database's word
+    "invalid: profile": field("profile_id", "This profile isn't there any more. Pick another."),
     "invalid: scope": field("scope", "Something picked here isn't there any more. Remove it and save again."),
     "invalid: place": { problem: `Their ${area.one} isn't there any more, so they can't come back to it.` },
     "duplicate: username": field("username", "This username is already used in DayDesk."),
@@ -65,7 +66,7 @@ type Names = Pick<PersonDetails, "first_name" | "last_name">;
 function readForm(typed: FormData, was?: Names) {
   const boxes = typed.getAll("boxes").map(String);
   const texts = ["preferred_name", "employee_id", "title", "username", "email"];
-  const picked = ["role_id", "manager_id", "area_id", "mode"];
+  const picked = ["role_id", "manager_id", "area_id", "mode", "profile_id"];
   return {
     ...nameParts(words(typed, "name"), was),
     mobile: mobileFrom(words(typed, "mobile")),

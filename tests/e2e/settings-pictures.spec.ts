@@ -111,9 +111,28 @@ const looks: Record<string, Look> = {
       prototype.evaluate(() => {
         const [, creative, accounts] = document.querySelectorAll("main .tabs button");
         creative!.before(accounts!);
+        // Profiles for chosen people, adding by hand and templates came later, at the owner's wish.
+        const about = document.querySelector(".page-head .muted")!;
+        about.textContent =
+          "App and website groups marked productive, unproductive or neutral, for the whole company, for a team or for chosen people. A person's own profile beats their team's list, and a team's list beats the company list. App in no group = neutral.";
+        const plus = document.querySelector(".page-head .btn.pri")!;
+        const button = (words: string, icon: boolean, small: boolean) => {
+          const made = plus.cloneNode(true) as HTMLElement;
+          made.classList.remove("pri");
+          made.classList.toggle("sm", small);
+          made.querySelector("span")!.textContent = words;
+          if (!icon) made.querySelector("svg")!.remove();
+          return made;
+        };
+        plus.before(button("New profile", true, false));
+        document
+          .querySelector("main .card .ch")!
+          .append(button("Use a template", false, true), button("Add app or website", true, true));
+        for (const last of document.querySelectorAll("main tbody td:last-child"))
+          last.append(button("Remove", false, true));
       }),
     parts: { title: ".page-head", tabs: "main .tabs", heading: "main .card .ch", heads: "main thead" },
-    popups: ["Import", "New team list"],
+    popups: ["Import", "New profile", "New team list", "Use a template", "Add app or website"],
   },
   "set-company": {
     change: (prototype) =>

@@ -37,6 +37,8 @@ export type Reader = {
   mayChange: boolean;
   isSuperAdmin: boolean;
   maySwitchCheck: boolean;
+  /** Someone with this right chooses whose apps count as productive, and how. */
+  mayChooseProfile: boolean;
   /** Not on preview links, which have no key for it. */
   maySetPassword: boolean;
   timeZone: string;
@@ -357,6 +359,25 @@ export function EditUser(props: {
               label="Private time allowed (Interactive only)"
               defaultChecked={person.private_time_allowed}
               disabled={person.is_me}
+            />
+          </div>
+        )}
+        {has.monitoring && person.profiles && (
+          <div className="grid g3">
+            <SelectField
+              name="profile_id"
+              label="Productivity profile"
+              hint={
+                reader.mayChooseProfile
+                  ? "Which apps and websites count as productive for this person. Counts from today."
+                  : "Needs the right to change productivity profiles"
+              }
+              options={[
+                { value: "", label: `None (${team.one} and company lists)` },
+                ...person.profiles.map(({ id, name }) => ({ value: id, label: name })),
+              ]}
+              defaultValue={person.profile_id ?? ""}
+              disabled={!reader.mayChooseProfile}
             />
           </div>
         )}

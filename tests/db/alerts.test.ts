@@ -246,7 +246,7 @@ describe("unproductive apps", () => {
       await query(
         `with g as (
            insert into public.productivity_groups (entity_id, verdict) values ($1, 'unproductive')
-           on conflict (entity_id, team_id, verdict) do update set verdict = excluded.verdict returning id
+           on conflict (entity_id, list_id, verdict) do update set verdict = excluded.verdict returning id
          )
          insert into public.productivity_items (entity_id, group_id, kind, name) select $1, id, 'site', 'youtube.com' from g`,
         [a.id],
