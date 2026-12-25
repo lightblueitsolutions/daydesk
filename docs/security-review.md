@@ -157,7 +157,7 @@ A person's mobile number isn't readable from `users`. A checked function gives i
 
 ## Open to the server key
 
-`jobs_run`, which the scheduler starts each minute and which answers only with the names of failing jobs, and `sign_in_start`, `code_request`, `code_use`, `invite_open`, `invite_claim`, `invite_finish`, `user_first_password` and `username_free`. Codes and links are stored as fingerprints only. A code works once, for 10 minutes, with 3 tries, and 3 can be asked for in 5 minutes. 10 wrong codes in a day stop them for a day.
+`jobs_run`, which the scheduler starts each minute and which answers only with the names of failing jobs, and `sign_in_start`, `code_request`, `code_use`, `invite_open`, `invite_claim`, `invite_finish`, `user_first_password` and `username_free`. Codes and links are stored as fingerprints only. A code works once, for 10 minutes, with 3 tries, and 3 can be asked for in 5 minutes. A right code whose new password is refused is kept once more, which counts as asking for one. 10 wrong codes in a day stop them for a day.
 
 For large reports the scheduler's step runs `export_take`, `export_rows` and `export_done`. The first gives out one report that waits, for 5 minutes. The second reads its rows, some days at a time, as the person who asked, with the rights and the scope that they have at that moment. The third takes only the place that the first one chose, and tells the person.
 

@@ -193,7 +193,7 @@ Windows 10 Pro, joined to the live site as DEV-031 (PC-031 until 25 December) of
 
 ## Needed before the pilot
 
-- In Supabase, under Authentication: switch off new sign-ups, and ask for passwords of at least 8 characters with letters and digits. A sign-up made around DayDesk opens nothing, and its own forms already ask for such a password; this is a second lock. Also switch on "IP address forwarding" under Rate Limits, so that people at different companies don't share one limit.
+- In Supabase, under Authentication: switch off new sign-ups, and ask for passwords of at least 8 characters with capital letters, small letters and digits. A sign-up made around DayDesk opens nothing, and its own forms already ask for such a password; this is a second lock. Also switch on "IP address forwarding" under Rate Limits, so that people at different companies don't share one limit.
 - Windows 11 test, needed before the pilot. Windows builds and tests run on one Windows 10 device until then.
 - The Windows program signed with a certificate.
 - The owner's own console sign-in, tried from start to finish on the live site once emails are sent.
