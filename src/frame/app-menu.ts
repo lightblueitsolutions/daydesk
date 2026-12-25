@@ -5,6 +5,7 @@ import { boardPage, placesPage, summaryPage } from "@/modules/overview/overview"
 import { printsPage } from "@/modules/printing/prints";
 import { reportsPage, schedulesPage, scorecardPage } from "@/modules/reports/reports";
 import { settingsFor, settingsHome } from "@/modules/settings/pages";
+import { supportPage } from "@/modules/support/request";
 import { targetsPage } from "@/modules/targets/targets";
 import { mayOpenUninstall, uninstallPage } from "@/modules/uninstall/uninstall";
 import type { Words } from "@/modules/words/words";
@@ -87,6 +88,7 @@ const ownLinks = ({ myDay, mayHaveAi, alerts }: MenuFacts): MenuLink[] => [
   ...(mayHaveAi
     ? [{ href: "/me-ai", label: "AI Assistant", about: "Connect your own assistant", icon: "link" as const }]
     : []),
+  { href: supportPage, label: "Support", about: "Ask DayDesk for help", icon: "message" },
 ];
 
 /** The pages about both modules, which stand in each. */

@@ -164,7 +164,7 @@ export const codeOf = (secret: string) => codeAt(secret, Math.floor(Date.now() /
 /** Presses a switch where a person does: on the part that shows. */
 export const flip = (choice: Locator) => choice.locator("..").click();
 
-type Email = { to: string; subject: string; text: string };
+type Email = { to: string; subject: string; text: string; replyTo?: string };
 export const emailsTo = async (address: string): Promise<Email[]> =>
   ((await (await fetch(emailAddress)).json()) as Email[]).filter((email) => email.to === address);
 

@@ -297,7 +297,7 @@ export function PageForm<A extends FormAnswer>(props: {
 }
 
 /** The line that says what went wrong with the form as a whole. */
-export function FormProblem({ children }: { children?: string }) {
+export function FormProblem({ children }: { children?: ReactNode }) {
   return (
     <p className="small problem" role="alert">
       {children}

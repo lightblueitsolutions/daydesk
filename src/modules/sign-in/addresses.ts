@@ -6,6 +6,7 @@ export const appPages = [
   "/me-day",
   "/me-alerts",
   "/me-ai",
+  "/me-support",
   "/mon-home",
   "/mon-now",
   "/mon-alerts",

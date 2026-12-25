@@ -278,6 +278,7 @@ const openToSignedIn = [
   "summary_day(date,uuid,integer)",
   "support_access_close()",
   "support_access_open()",
+  "support_ask()",
   "target_save(jsonb)",
   "targets_page(integer,integer)",
   "task_archive(uuid,boolean)",

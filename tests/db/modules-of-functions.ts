@@ -275,6 +275,7 @@ export const functionsOf = {
     "starts_in_work",
     "subscription",
     "support_access_close",
+    "support_ask",
     "team_save",
     "teams_list",
     "template_message_reset",

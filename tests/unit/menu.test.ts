@@ -85,6 +85,7 @@ test("the groups and their pages are the ones the owner chose", () => {
     "My alerts and disputes",
     "My profile",
     "AI Assistant",
+    "Support",
   ]);
 });
 
@@ -132,7 +133,7 @@ test("nobody is shown a page that their role doesn't open", () => {
   expect(shape("mon", watcher).Overview).toEqual(["Yesterday's summary", "Working now", "Live view"]);
   const locked = linksOf("mon", watcher).filter(({ icon }) => icon === "lock");
   expect(hrefs(locked)).toEqual(["/mon-live", "/mon-shots", "/mon-recordings", "/mon-ocr"]);
-  expect(hrefs(menu("mon", { myDay: false, mayHaveAi: false }).me.links)).toEqual(["/me-profile"]);
+  expect(hrefs(menu("mon", { myDay: false, mayHaveAi: false }).me.links)).toEqual(["/me-profile", "/me-support"]);
 });
 
 test("without Monitoring a person's own pages come first", () => {
