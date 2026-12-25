@@ -545,8 +545,8 @@ begin
         (select count(*) from public.users u
           where u.entity_id = e.id and u.has_work_login and u.status in ('invited', 'active')) as work_used,
         (select count(*) from public.devices p where p.entity_id = e.id and p.seat_state = 'ok') as devices_used,
-        (select count(*) from public.devices p where p.entity_id = e.id and p.seat_state = 'ok' and p.device_use = 'shared')
-          as shared_used,
+        (select least(count(*), coalesce(term.shared_seats, 0)) from public.devices p
+          where p.entity_id = e.id and p.seat_state = 'ok' and p.device_use = 'shared') as shared_seats_used,
         (select count(*) from public.devices p where p.entity_id = e.id and p.seat_state = 'ok'
           and p.last_seen_at > now() - interval '1 day') as devices_reporting,
         (select coalesce(jsonb_agg(jsonb_build_object('version', v.program_version, 'devices', v.devices)
@@ -568,7 +568,7 @@ begin
       'totals', (
         select jsonb_build_object('customers', count(*), 'device_seats', coalesce(sum(device_seats), 0),
           'shared_seats', coalesce(sum(shared_seats), 0), 'devices_used', coalesce(sum(devices_used), 0),
-          'shared_used', coalesce(sum(shared_used), 0), 'work_seats', coalesce(sum(work_seats), 0), 'work_used', coalesce(sum(work_used), 0),
+          'shared_seats_used', coalesce(sum(shared_seats_used), 0), 'work_seats', coalesce(sum(work_seats), 0), 'work_used', coalesce(sum(work_used), 0),
           'devices_reporting', coalesce(sum(devices_reporting), 0), 'storage_bytes', sum(storage_bytes),
           'live_view_minutes', sum(live_view_minutes)) from counted),
       'rows', (select coalesce(jsonb_agg(to_jsonb(p) - 'id' order by p.name, p.id), '[]') from one_page p)));

@@ -380,7 +380,7 @@ describe("two prices", () => {
       const inUse = { devices_used: 3, shared_used: 2, devices_waiting: 2, shared_waiting: 1 };
       expect(await ask(query, "console_customer($1, $2)", [admin.session, a.id])).toMatchObject({ in_use: inUse });
       const usage = await ask<{ rows: Row[]; totals: Row }>(query, "console_usage($1, 1)", [admin.session]);
-      const counted = { devices_used: 3, shared_used: 2, device_seats: 1, shared_seats: 2 };
+      const counted = { devices_used: 3, shared_seats_used: 2, device_seats: 1, shared_seats: 2 };
       expect(usage.rows).toMatchObject([counted]);
       expect(usage.totals).toMatchObject(counted);
     });

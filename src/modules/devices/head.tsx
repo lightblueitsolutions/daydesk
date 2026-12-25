@@ -1,6 +1,6 @@
 "use client";
 
-import { price, type Subscription } from "@/modules/subscription/plan";
+import { usedWords, type Subscription } from "@/modules/subscription/plan";
 import { RequestSeats } from "@/modules/subscription/request-seats";
 import { useTerms } from "@/modules/words/context";
 import { PageHead } from "@/ui/page";
@@ -18,8 +18,8 @@ export function AllDevicesHead(props: {
     <PageHead
       title="All Devices"
       description={
-        subscription?.device_seats
-          ? `${subscription.devices_used} of ${subscription.device_seats} device seats used · ${price(subscription.device_price, subscription)} per device however it is used, including a multi-user device used by several people`
+        subscription && subscription.plan !== "work"
+          ? usedWords(subscription)
           : `Every device, one panel per ${location.one}.`
       }
       actions={

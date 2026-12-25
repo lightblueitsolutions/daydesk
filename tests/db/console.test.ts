@@ -955,7 +955,7 @@ describe("the console's pages", () => {
       expect(usage.rows[0]).toEqual({
         name: "Customer A",
         devices_used: 2,
-        shared_used: 1,
+        shared_seats_used: 0,
         device_seats: 10,
         shared_seats: 0,
         work_used: 7,

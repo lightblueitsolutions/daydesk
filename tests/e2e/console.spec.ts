@@ -255,10 +255,10 @@ test.describe("customers", () => {
   const fillCustomer = async (page: Page, name: string, email: string) => {
     await box(page, "Company name").fill(name);
     await box(page, "Short name").fill(name.split(" ")[0]!);
-    await box(page, "Device seats").fill("10");
+    await box(page, "Monitored device seats").fill("10");
     await box(page, "Work seats").fill("5");
     await box(page, "Price").selectOption("custom");
-    await box(page, "Price for one device a month").fill("450");
+    await box(page, "Price for one monitored device a month").fill("450");
     await box(page, "Price for one Work user a month").fill("90");
     await box(page, "First name").fill("Nila");
     await box(page, "Last name").fill("Rao");
@@ -316,10 +316,10 @@ test.describe("customers", () => {
     await signedIn(context, await newProductAdmin());
     await page.goto(`${consoleSite}/customers/new`);
     await fillCustomer(page, "Kaveri Test", "kaveri@mail.test");
-    await box(page, "Device seats").fill("0");
+    await box(page, "Monitored device seats").fill("0");
     await page.getByRole("button", { name: "Create customer" }).click();
     await expect(page.locator("#device_seats-problem")).toHaveText("Enter a whole number that fits the plan.");
-    await expect(box(page, "Device seats")).toHaveAttribute("aria-invalid", "true");
+    await expect(box(page, "Monitored device seats")).toHaveAttribute("aria-invalid", "true");
   });
 
   test("a change needs an authenticator code from the last 5 minutes", async ({ page, context }) => {
@@ -379,10 +379,34 @@ test.describe("customers", () => {
 
     const plan = part(page, "Change the plan");
     await plan.locator("summary").click();
-    await plan.getByLabel("Device seats").fill("12");
+    await plan.getByLabel("Monitored device seats").fill("12");
     await plan.getByRole("button", { name: "Save plan" }).click();
     await expect(page.getByRole("status")).toHaveText("Plan changed.");
-    await expect(page.locator("dd").nth(2)).toContainText("12 device seats at ₹450, 5 Work seats at ₹90");
+    await expect(page.locator("dd").nth(2)).toContainText("12 monitored device seats at ₹450, 5 Work seats at ₹90");
+
+    // Shared devices get their own seats and price, and the boxes say what is set up already.
+    await sql(
+      `insert into public.devices (entity_id, sequence, windows_name, windows_version, program_version, seat_state, device_use,
+         ownership, location_id, area_id)
+       select $1, n, 'PC-NAME-' || n, '10.0', '0.1.0', 'ok', case when n < 3 then 'shared' else 'multi_user' end, 'company',
+         location_id, id from generate_series(1, 3) n, public.areas where entity_id = $1`,
+      [customer.id],
+    );
+    await page.goto(`${consoleSite}/customers/${customer.id}`);
+    await plan.locator("summary").click();
+    await expect(plan).toContainText(
+      "For devices used by one person or several people. 0 when the plan is Work. 1 set up now.",
+    );
+    await expect(plan).toContainText("a shared device takes a free monitored seat. 2 set up now.");
+    await expect(plan.getByLabel("Price for one shared device a month")).toHaveValue("450");
+    await plan.getByLabel("Monitored device seats").fill("10");
+    await plan.getByLabel("Shared device seats").fill("2");
+    await plan.getByLabel("Price for one shared device a month").fill("200");
+    await plan.getByRole("button", { name: "Save plan" }).click();
+    await expect(page.getByRole("status")).toHaveText("Plan changed.");
+    await expect(page.locator("dd").nth(2)).toContainText(
+      "10 monitored device seats at ₹450, 2 shared device seats at ₹200, 5 Work seats at ₹90",
+    );
 
     const renew = part(page, "Renew");
     await renew.locator("summary").click();
@@ -436,7 +460,7 @@ test("without a list price the console says where to set it, and the prices can 
   const admin = await newProductAdmin();
   await signedIn(context, admin);
   const noPrices =
-    "update public.platform_settings set device_list_price = null, work_list_price = null, device_lowest_price = null, work_lowest_price = null, yearly_discount_percent = 0";
+    "update public.platform_settings set device_list_price = null, shared_list_price = null, work_list_price = null, device_lowest_price = null, shared_lowest_price = null, work_lowest_price = null, yearly_discount_percent = 0";
   await sql(noPrices);
   try {
     const customer = await newCustomer(`List ${randomInt(1e8)}`);
@@ -459,9 +483,11 @@ test("without a list price the console says where to set it, and the prices can 
 
     await page.goto(`${consoleSite}/prices`);
     const typed = {
-      "List price for one device a month": "600",
+      "List price for one monitored device a month": "600",
+      "List price for one shared device a month": "250.5",
       "List price for one Work user a month": "120.5",
-      "Lowest custom price for one device a month": "400",
+      "Lowest custom price for one monitored device a month": "400",
+      "Lowest custom price for one shared device a month": "",
       "Lowest custom price for one Work user a month": "",
       "Discount for 12 months or more, in percent": "5",
     };
@@ -474,10 +500,11 @@ test("without a list price the console says where to set it, and the prices can 
     await useListPrice();
     await expect(page.getByRole("status")).toHaveText("Plan changed.");
     expect(
-      await sql("select device_price::float, work_price::float from public.subscriptions where entity_id = $1", [
-        customer.id,
-      ]),
-    ).toEqual([{ device_price: 600, work_price: 120.5 }]);
+      await sql(
+        "select device_price::float, shared_price::float, work_price::float from public.subscriptions where entity_id = $1",
+        [customer.id],
+      ),
+    ).toEqual([{ device_price: 600, shared_price: 250.5, work_price: 120.5 }]);
   } finally {
     await sql(noPrices);
   }
@@ -490,11 +517,17 @@ test("usage, prices, activity and backup codes open, and show no person's name",
   await (await newCustomer(name)).add("employee", { firstName: "Bindu" });
   await page.goto(`${consoleSite}/usage`);
   await expect(page.getByText(/customers? in all/)).toBeVisible();
+  await expect(page.getByRole("columnheader").filter({ hasText: "seats used" })).toHaveText([
+    "Monitored device seats used",
+    "Shared device seats used",
+    "Work seats used",
+  ]);
+  await expect(page.getByRole("row").filter({ hasText: name })).toContainText(/0 of 0\s*0 of 0/);
   expect(await page.content()).not.toContain("Bindu");
   await expectReadable(page, "usage");
 
   await page.goto(`${consoleSite}/prices`);
-  await box(page, "List price for one device a month").fill("abc");
+  await box(page, "List price for one monitored device a month").fill("abc");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.locator("#device_list_price-problem")).toHaveText("Enter an amount such as 450 or 450.50.");
   await expectReadable(page, "prices");

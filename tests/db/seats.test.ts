@@ -214,7 +214,10 @@ describe("asking for seats", () => {
       const [log] = await query(
         "select action, detail from public.audit_log where action = 'Seats requested' order by created_at limit 1",
       );
-      expect(log).toEqual({ action: "Seats requested", detail: "SR-01: 3 monitored device seats, 0 shared device seats, 0 Work seats" });
+      expect(log).toEqual({
+        action: "Seats requested",
+        detail: "SR-01: 3 monitored device seats, 0 shared device seats, 0 Work seats",
+      });
       expect((await emails(query, "seats_requested")).map((row) => [row.admin_id, row.facts])).toEqual([
         [admin.id, { number: "SR-01", company: "Customer A", device_seats: 3, shared_seats: 0, work_seats: 0 }],
         [admin.id, { number: "SR-02", company: "Customer A", device_seats: 0, shared_seats: 0, work_seats: 2 }],

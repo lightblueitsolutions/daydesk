@@ -6,7 +6,7 @@ const pick = a => a[Math.floor(rnd() * a.length)];
 
 const D = window.D = {};
 
-D.org = { name: 'Demo Exports Private Limited', short: 'Demo Exports', orgId: '4820193756', plan: 'Monitoring + Work', pcSeats: 27, workSeats: 30, gstin: '32ABCDE1234F1Z5 (sample)', since: '02 Nov 2026', site: 'monitor.daydesk.in', work: 'work.daydesk.in' };
+D.org = { name: 'Demo Exports Private Limited', short: 'Demo Exports', orgId: '4820193756', plan: 'Monitoring + Work', pcSeats: 26, sharedSeats: 3, workSeats: 30, gstin: '32ABCDE1234F1Z5 (sample)', since: '02 Nov 2026', site: 'monitor.daydesk.in', work: 'work.daydesk.in' };
 
 /* Demo clock: Tuesday 22 Dec 2026, Asia/Kolkata. "Yesterday" = Monday 21 Dec. */
 D.days = [
@@ -390,7 +390,7 @@ D.uninstall = [
   { id: 'UN-12', pc: 'PC-020', at: '22 Dec 10:12', approver: '40128338', state: 'Code sent to Divya Nair', tries: 1 },
   { id: 'UN-11', pc: 'PC-021', at: '18 Dec 17:40', approver: '40128999', state: 'Not approved (unknown User ID)', tries: 3 }
 ];
-D.seatReq = [{ id: 'SR-07', at: '22 Dec 11:05', by: byName('Arjun'), pcs: 3, work: 0, state: 'Waiting for DayDesk' }, { id: 'SR-06', at: '02 Dec 10:00', by: byName('Arjun'), pcs: 5, work: 4, state: 'Approved' }];
+D.seatReq = [{ id: 'SR-07', at: '22 Dec 11:05', by: byName('Arjun'), pcs: 3, shared: 0, work: 0, state: 'Waiting for DayDesk' }, { id: 'SR-06', at: '02 Dec 10:00', by: byName('Arjun'), pcs: 5, shared: 0, work: 4, state: 'Approved' }];
 
 D.templates = [
   { id: 'TP-01', name: 'Export order — sea freight', boards: 3, tasks: 14, by: 'Starter library', roles: 'Sales Executive, Documentation Executive' },

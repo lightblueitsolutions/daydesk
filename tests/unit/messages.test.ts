@@ -74,7 +74,7 @@ describe("placeholders", () => {
   });
 });
 
-const asked = { number: "SR-02", company: "Test Traders", device_seats: 1, work_seats: 0 };
+const asked = { number: "SR-02", company: "Test Traders", device_seats: 1, shared_seats: 0, work_seats: 0 };
 const late = { number: "INV-7", amount: 16500, currency: "INR", overdue_days: 4 };
 const tried = { device: "DEV-020", approver: "40128338", sent_to: "Divya Nair", offline: null };
 
@@ -84,14 +84,14 @@ const emails: [string, string, object, string, string[]][] = [
     "seat.limit_reached",
     { device: "DEV-004" },
     "DEV-004 is waiting for a seat",
-    ["All the device seats that Test Traders pays for are in use", "records nothing until a seat is free"],
+    ["Test Traders has no free seat for it", "DEV-004 records nothing until a seat is free"],
   ],
   [
     "seats_approved",
     "seat.request_decided",
     asked,
     "Your seat request SR-02 is approved",
-    ["You have 1 more device seat from now.", "The invoice comes separately."],
+    ["You have 1 more monitored device seat from now.", "The invoice comes separately."],
   ],
   [
     "seats_declined",
@@ -291,9 +291,11 @@ describe("an email of the queue", () => {
 
 describe("an email to DayDesk's own admins", () => {
   it("asks for a decision about seats", () => {
-    const email = adminEmail(waiting("seats_requested", null, { ...asked, device_seats: 3, work_seats: 1 }));
+    const email = adminEmail(
+      waiting("seats_requested", null, { ...asked, device_seats: 3, shared_seats: 2, work_seats: 1 }),
+    );
     expect(email.subject).toBe("Test Traders asks for more seats: SR-02");
-    expect(email.text).toContain("asks for 3 device seats and 1 Work seat");
+    expect(email.text).toContain("asks for 3 monitored device seats, 2 shared device seats and 1 Work seat");
   });
   it("says that an update was stopped", () => {
     const email = adminEmail(waiting("rollout_stopped", null, { version: "0.3.0", bad: 2, given: 40 }));
@@ -368,8 +370,8 @@ describe("the bell", () => {
       ["Set up two-factor sign-in", "Your role needs it by 30 Dec 2026"],
     ],
     ["seat_waiting", { device: "DEV-004" }, ["DEV-004 waits for a seat", "It records nothing until a seat is free"]],
-    ["seats_approved", asked, ["Seat request SR-02 approved", "1 more device seat"]],
-    ["seats_declined", asked, ["Seat request SR-02 declined", "1 device seat"]],
+    ["seats_approved", asked, ["Seat request SR-02 approved", "1 more monitored device seat"]],
+    ["seats_declined", asked, ["Seat request SR-02 declined", "1 monitored device seat"]],
     [
       "invoice_reminder",
       { ...late, days_left: 3 },

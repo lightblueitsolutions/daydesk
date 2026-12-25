@@ -43,7 +43,11 @@ test("the Super Admin sees what is paid for and asks for more seats", async ({ p
   await expect(page).toHaveTitle(/^Subscription/);
   const figure = (name: string) => page.locator(".kpi").filter({ hasText: name });
   await expect(figure("Plan")).toContainText(/Both\s*Monitoring \+ Work/);
-  await expect(figure("Device seats")).toContainText(/2\/2\s*₹450 per device · ₹900 a month/);
+  await expect(figure("Monitored device seats")).toContainText(/2\/2\s*₹450 per device · ₹900 a month/);
+  // A shared device can take either kind of seat.
+  await expect(figure("Shared device seats")).toContainText(
+    /0\/0\s*₹450 per device · none in your plan · 2 shared devices on monitored device seats/,
+  );
   await expect(figure("Work seats")).toContainText(/1\/5\s*₹90 per user · ₹450 a month/);
   await expect(figure("Monthly total")).toContainText(/₹1,350\s*excluding GST/);
   await expect(page.getByText("1 device is waiting for a seat.")).toBeVisible();
@@ -51,11 +55,14 @@ test("the Super Admin sees what is paid for and asks for more seats", async ({ p
 
   await page.getByRole("button", { name: "Request seats" }).click();
   const dialog = page.getByRole("dialog", { name: "Request seats" });
-  const devices = dialog.getByLabel("Extra device seats (₹450 / month each)");
+  const devices = dialog.getByLabel("Extra monitored device seats (₹450 / month each)");
+  const shared = dialog.getByLabel("Extra shared device seats (₹450 / month each)");
   const work = dialog.getByLabel("Extra Work seats (₹90 / month each)");
-  await expect(devices).toHaveValue("1");
+  // The device that waits is a shared one.
+  await expect(devices).toHaveValue("0");
+  await expect(shared).toHaveValue("1");
   await expect(work).toHaveValue("0");
-  await devices.fill("0");
+  await shared.fill("0");
   const send = dialog.getByRole("button", { name: "Send request" });
   await send.click();
   await expect(dialog.getByText("Ask for at least one seat.")).toBeVisible();
@@ -65,14 +72,16 @@ test("the Super Admin sees what is paid for and asks for more seats", async ({ p
   await devices.fill("3");
   await work.fill("2");
   await send.click();
-  await expect(toast(page)).toHaveText("Request sent · 3 device and 2 Work seats");
+  await expect(toast(page)).toHaveText("Request sent · 3 monitored device seats and 2 Work seats");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("row").filter({ hasText: "SR-01" })).toContainText(
-    /Omana Test\s*3\s*2\s*Waiting for DayDesk/,
+    /Omana Test\s*3\s*0\s*2\s*Waiting for DayDesk/,
   );
   expect(
-    await sql("select device_seats, work_seats, state from public.seat_requests where entity_id = $1", [customer.id]),
-  ).toEqual([{ device_seats: 3, work_seats: 2, state: "waiting" }]);
+    await sql("select device_seats, shared_seats, work_seats, state from public.seat_requests where entity_id = $1", [
+      customer.id,
+    ]),
+  ).toEqual([{ device_seats: 3, shared_seats: 0, work_seats: 2, state: "waiting" }]);
 
   await sql("update public.seat_requests set state = 'declined', decided_at = now() where entity_id = $1", [
     customer.id,
@@ -105,13 +114,39 @@ test("a plan without Work asks only for device seats, and a company without a pl
   await expect(page.locator(".kpi").filter({ hasText: "Work seats" })).toContainText("Not in your plan");
   await page.getByRole("button", { name: "Request seats" }).click();
   const dialog = page.getByRole("dialog", { name: "Request seats" });
-  await expect(dialog.getByRole("textbox")).toHaveCount(1);
+  await expect(dialog.getByRole("textbox")).toHaveCount(2);
   await dialog.getByRole("button", { name: "Send request" }).click();
-  await expect(toast(page)).toHaveText("Request sent · 1 device seat");
+  await expect(toast(page)).toHaveText("Request sent · 1 shared device seat");
   await sql("update public.subscriptions set status = 'cancelled' where entity_id = $1", [customer.id]);
   await page.reload();
   await expect(main(page).getByText("Nothing here yet.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Request seats" })).toHaveCount(0);
+});
+
+test("shared devices have their own price and seats, and are asked for in a box of their own", async ({ page }) => {
+  const customer = await customerWithSeats();
+  await sql("update public.subscriptions set shared_seats = 2, shared_price = 200 where entity_id = $1", [customer.id]);
+  await sql("update public.devices set device_use = 'multi_user' where entity_id = $1 and sequence = 3", [customer.id]);
+  await customer.openAs(page, customer.owner, "/set-subscription");
+  const figure = (name: string) => page.locator(".kpi").filter({ hasText: name });
+  await expect(figure("Monitored device seats")).toContainText(/1\/2\s*₹450 per device · ₹900 a month/);
+  await expect(figure("Shared device seats")).toContainText(/2\/2\s*₹200 per device · ₹400 a month$/);
+  await expect(figure("Monthly total")).toContainText("₹1,750");
+
+  await page.getByRole("button", { name: "Request seats" }).click();
+  const dialog = page.getByRole("dialog", { name: "Request seats" });
+  await expect(dialog.getByLabel("Extra monitored device seats (₹450 / month each)")).toHaveValue("1");
+  await dialog.getByLabel("Extra shared device seats (₹200 / month each)").fill("4");
+  await dialog.getByRole("button", { name: "Send request" }).click();
+  await expect(toast(page)).toHaveText("Request sent · 1 monitored device seat and 4 shared device seats");
+  await expect(page.getByRole("row").filter({ hasText: "SR-01" })).toContainText(/Omana Test\s*1\s*4\s*0\s*Waiting/);
+
+  await page.goto("/mon-all-devices");
+  await expect(
+    page.getByText(
+      "1 of 2 monitored device seats used, ₹450 each, also when several people use the device · 2 of 2 shared device seats used, ₹200 each",
+    ),
+  ).toBeVisible();
 });
 
 test("All Devices says how many seats are used, and only the Super Admin can ask for more", async ({ page }) => {
@@ -125,7 +160,7 @@ test("All Devices says how many seats are used, and only the Super Admin can ask
   await expect(main(page).getByRole("button", { name: "Request seats" })).toBeVisible();
   await page.getByRole("button", { name: "Request more seats" }).click();
   await page.getByRole("button", { name: "Send request" }).click();
-  await expect(toast(page)).toHaveText("Request sent · 1 device and 0 Work seats");
+  await expect(toast(page)).toHaveText("Request sent · 1 shared device seat");
   await page.goto("/device-DEV-003");
   await expect(page.getByRole("button", { name: "Request more seats" })).toBeVisible();
 

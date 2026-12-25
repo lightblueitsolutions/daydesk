@@ -1,12 +1,12 @@
-import { shortDay } from "@/lib/formats";
+import { count, shortDay } from "@/lib/formats";
 import { shortMomentOf } from "@/lib/dates";
 import { Figures, type Figure } from "@/ui/figures";
 import { Icon } from "@/ui/icon";
 import { Badge, type Mark } from "@/ui/marks";
 import { PageHead, Panel } from "@/ui/page";
 import { EmptyState } from "@/ui/states";
-import { Table } from "@/ui/table";
-import { price, waitingWords, type SeatRequest, type Subscription } from "./plan";
+import { Table, type Column } from "@/ui/table";
+import { price, seatsTaken, waitingWords, type SeatRequest, type Subscription } from "./plan";
 import { RequestSeats } from "./request-seats";
 
 const plans = {
@@ -60,7 +60,7 @@ export function SubscriptionPage(props: { subscription: Subscription | null; now
                   cell: (request) => <span className="mono">{shortMomentOf(request.at, timeZone, new Date(now))}</span>,
                 },
                 { head: "By", cell: (request) => request.by },
-                { head: "Device seats", cell: (request) => request.device_seats, number: true },
+                ...deviceSeats(subscription),
                 { head: "Work seats", cell: (request) => request.work_seats, number: true },
                 {
                   head: "Status",
@@ -96,6 +96,15 @@ export function SubscriptionPage(props: { subscription: Subscription | null; now
   );
 }
 
+/** What was asked for. The kinds of device seats say nothing to a company without Monitoring. */
+const deviceSeats = ({ plan }: Subscription): Column<SeatRequest>[] =>
+  plan === "work"
+    ? [{ head: "Device seats", cell: ({ device_seats, shared_seats }) => device_seats + shared_seats, number: true }]
+    : [
+        { head: "Monitored device seats", cell: ({ device_seats }) => device_seats, number: true },
+        { head: "Shared device seats", cell: ({ shared_seats }) => shared_seats, number: true },
+      ];
+
 function Waiting({ devices }: { devices: number }) {
   const [howMany, what] = waitingWords(devices);
   return (
@@ -109,22 +118,40 @@ function Waiting({ devices }: { devices: number }) {
 }
 
 function figuresOf(subscription: Subscription, now: Date): Figure[] {
-  const { plan, device_seats, work_seats, paid_until, discount_percent } = subscription;
+  const { plan, device_seats, shared_seats, work_seats, paid_until, discount_percent } = subscription;
   const seats = (paid: number, each: number, one: string) =>
-    paid ? `${price(each, subscription)} per ${one} · ${price(paid * each, subscription)} a month` : "Not in your plan";
+    `${price(each, subscription)} per ${one} · ${paid ? `${price(paid * each, subscription)} a month` : "none in your plan"}`;
+  const taken = seatsTaken(subscription);
+  const devices: Figure[] =
+    plan === "work"
+      ? [{ label: "Device seats", icon: "screen", value: `${subscription.devices_used}/0`, note: "Not in your plan" }]
+      : [
+          {
+            label: "Monitored device seats",
+            icon: "screen",
+            value: `${taken.monitored}/${device_seats}`,
+            note: seats(device_seats, subscription.device_price, "device"),
+          },
+          {
+            label: "Shared device seats",
+            icon: "screen",
+            value: `${taken.shared}/${shared_seats}`,
+            note: [
+              seats(shared_seats, subscription.shared_price, "device"),
+              taken.moved > 0 && `${count(taken.moved, "shared device")} on monitored device seats`,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          },
+        ];
   return [
     { label: "Plan", icon: "receipt", value: plans[plan][0], note: plans[plan][1] },
-    {
-      label: "Device seats",
-      icon: "screen",
-      value: `${subscription.devices_used}/${device_seats}`,
-      note: seats(device_seats, subscription.device_price, "device"),
-    },
+    ...devices,
     {
       label: "Work seats",
       icon: "users",
       value: `${subscription.work_used}/${work_seats}`,
-      note: seats(work_seats, subscription.work_price, "user"),
+      note: plan === "monitoring" ? "Not in your plan" : seats(work_seats, subscription.work_price, "user"),
     },
     {
       label: "Monthly total",
