@@ -151,7 +151,7 @@ if ($Role -eq 'Open') {
 # ---- What Main and Tidy need: windows, the mouse and the keyboard
 
 $Host.UI.RawUI.WindowTitle = 'PC tests for DayDesk: runs the tests'
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Windows.Forms, System.Drawing
 Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes @'
 using System; using System.Runtime.InteropServices; using System.Text; using System.Windows.Automation;
 public static class Pc {
@@ -163,6 +163,9 @@ public static class Pc {
     [StructLayout(LayoutKind.Sequential)] struct Key { public ushort Code, Place; public uint Flags, Time; public IntPtr Extra; }
     [DllImport("user32.dll")] static extern uint SendInput(uint count, Input[] what, int size);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] public static extern uint GetDpiForSystem();
+    [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -214,7 +217,25 @@ public static class Pc {
         System.Threading.Thread.Sleep(60);
         Send(new Input { B = new Body { M = new Mouse { Flags = 4 } } });
     }
+    [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr window, ref Spot at);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint what, IntPtr keys, IntPtr at);
+    // A click told to the window at that place. With each message Windows notes where the mouse is, so it goes there first.
+    public static string Tell(int x, int y) {
+        SetCursorPos(x, y);
+        System.Threading.Thread.Sleep(250);
+        var at = new Spot { X = x, Y = y };
+        var window = WindowFromPoint(at);
+        ScreenToClient(window, ref at);
+        var place = (IntPtr)((at.Y << 16) | (at.X & 0xFFFF));
+        PostMessage(window, 0x200, IntPtr.Zero, place);
+        PostMessage(window, 0x201, (IntPtr)1, place);
+        System.Threading.Thread.Sleep(60);
+        PostMessage(window, 0x202, IntPtr.Zero, place);
+        return KindOf(window);
+    }
     public static string Title(IntPtr window) { var text = new StringBuilder(500); GetWindowText(window, text, 500); return text.ToString(); }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int longest);
+    public static string KindOf(IntPtr window) { var text = new StringBuilder(260); GetClassName(window, text, 260); return text.ToString(); }
     public static string TextOf(IntPtr notepad) {
         var text = new StringBuilder(20000);
         SendMessage(FindWindowEx(notepad, IntPtr.Zero, "Edit", null), 0x000D, (IntPtr)20000, text);
@@ -223,6 +244,8 @@ public static class Pc {
 }
 '@
 [Pc]::SetProcessDPIAware() | Out-Null
+# Places on the screen in real dots, also when Windows shows everything larger and that was changed after signing in.
+[Pc]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
 [Pc]::ReadWindows()
 # Not begun as a small one: Windows would then do the same to the window with the Stop button.
 [Pc]::ShowWindow([Pc]::GetConsoleWindow(), 6) | Out-Null
@@ -307,7 +330,9 @@ function Find-In([IntPtr] $Bar, [string] $Names) {
 }
 function Switch-Arrow {
     $arrow = Find-In (Get-Bar 'Shell_TrayWnd') '^(Notification Chevron|Show hidden icons|Hide)$'
-    if ($arrow) { Click-On $arrow; Start-Sleep -Milliseconds 700 }
+    if (-not $arrow) { return }
+    try { $arrow.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { Click-On $arrow }
+    Start-Sleep -Milliseconds 700
 }
 function Find-Sign {
     $name = '^DayDesk(: Private time is on)?$'
@@ -317,20 +342,36 @@ function Find-Sign {
         if (-not [Pc]::IsWindowVisible((Get-Bar 'NotifyIconOverflowWindow'))) { Switch-Arrow } else { Start-Sleep -Milliseconds 700 }
     }
 }
+# Other signs come and go, and then this one moves on.
+function Test-There($Sign) {
+    $box = $Sign.Current.BoundingRectangle
+    $at = New-Object System.Windows.Point ($box.X + $box.Width / 2), ($box.Y + $box.Height / 2)
+    try { [System.Windows.Automation.AutomationElement]::FromPoint($at).Current.Name -match '^DayDesk' } catch { $false }
+}
 function Open-Private {
-    foreach ($try in 1..3) {
+    $tried = New-Object Collections.ArrayList
+    # Windows lets no mouse of a program click while a window of an administrator is in front. A click can still be told to
+    # the taskbar.
+    $turn = 0
+    foreach ($way in 'told', 'clicked', 'told', 'clicked') {
+        $turn++
         $sign = Find-Sign
-        if ($sign) {
-            Click-On $sign
+        if (-not $sign) { $tried.Add('no sign found') | Out-Null }
+        else {
+            $isThere = $null -ne (Wait-For { Test-There $sign } 3)
+            $box = $sign.Current.BoundingRectangle
+            $front = [Pc]::GetForegroundWindow()
+            $tried.Add("$way at $([int]$box.X),$([int]$box.Y) of $([int]$box.Width)x$([int]$box.Height)$(if (-not $isThere) { ' (something else is there)' }), sizes $([Pc]::GetDpiForSystem()) and $([Pc]::GetDpiForWindow((Get-Bar 'Shell_TrayWnd'))), in front: $([Pc]::KindOf($front))") | Out-Null
+            if ($way -eq 'told') { $tried.Add("told to $([Pc]::Tell([int]($box.X + $box.Width / 2), [int]($box.Y + $box.Height / 2)))") | Out-Null } else { Click-On $sign }
             if (Wait-For { Get-Window 'DayDesk' } 6) {
                 Start-Sleep -Milliseconds 400
                 Press-Button (Get-Window 'DayDesk') 'Private time'
-                if (Wait-For { Get-Window 'Private time' } 8) { return Get-Window 'Private time' }
+                if (Wait-For { Get-Window 'Private time' } 8) { $script:opened = "$way, try $turn"; return Get-Window 'Private time' }
             }
         }
         Rest 1
     }
-    throw 'The menu of the DayDesk sign did not open.'
+    throw "The menu of the DayDesk sign did not open. Tried: $($tried -join '; ')."
 }
 function Test-Private {
     $sign = Find-Sign
@@ -374,6 +415,7 @@ function Close-Pads {
     Get-CimInstance Win32_Process -Filter "Name='notepad.exe'" | Where-Object { $_.CommandLine -like "*$Folder*" } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }
+function Get-Pages { Get-CimInstance Win32_PrintJob | Where-Object { $_.Document -like '*DayDesk print test*' -or $_.Document -like 'DayDesk small print *' } }
 # Gives back what could not be put back, in words for whoever is at the PC.
 function Clear-Up {
     $script:tidying = $true
@@ -382,6 +424,13 @@ function Clear-Up {
     $ended = try { Stop-Private } catch { $false }
     if (-not $ended) { 'PRIVATE TIME IS STILL ON. End it from the DayDesk sign near the clock.' }
     foreach ($do in { Close-Chrome }, { Close-Pads }) { try { & $do } catch { } }
+    if ($printed -or $Role -eq 'Tidy') {
+        try {
+            Get-Pages | Remove-CimInstance -ErrorAction SilentlyContinue
+            if (-not (Wait-For { -not (Get-Pages) } 15)) { 'A TEST PAGE IS STILL IN THE LIST OF A PRINTER. Open that printer in Windows, and cancel it.' }
+        }
+        catch { }
+    }
     if ((Test-RoutesKept) -or (Get-NetState) -eq 'off') {
         $watch = [Diagnostics.Stopwatch]::StartNew()
         while (((Test-RoutesKept) -or (Get-NetState) -eq 'off') -and $watch.Elapsed.TotalSeconds -lt 40) { Start-Sleep -Milliseconds 300 }
@@ -463,8 +512,32 @@ function Save-Picture([string] $Name) {
     $picture.Save("$Folder\pictures\$Name.png")
     $canvas.Dispose(); $picture.Dispose()
 }
+# What the last run on this PC passed with the same DayDesk isn't done again. Its lines stand on the Desktop, and
+# without that file everything is done.
+$onDesktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'DayDesk PC test results.txt'
+$minutes = [ordered]@{
+    'Reminder in Private time' = 12; 'Word on the screen' = 2; 'Blocked website' = 1; 'Warning' = 2; 'Question after a pause' = 5
+    'Print' = 2; 'Key count' = 4; 'No internet' = 17; 'No reminder after the end' = 1; 'Quiet mode' = 6
+}
+$passed = @{}
+function Read-Passed([string] $Version) {
+    if (-not (Test-Path $onDesktop)) { return }
+    $lines = @(Get-Content $onDesktop -Encoding UTF8)
+    $head = $lines -match "^DayDesk $([regex]::Escape($Version)), Windows " | Select-Object -First 1
+    if (-not $head) { return }
+    $day = ($head -split ', ')[-1]
+    foreach ($name in $minutes.Keys) {
+        $line = $lines -match "^[\d:]+ to [\d:]+ $name - (passed|done, look at the website)\. " | Select-Object -Last 1
+        if ($line) { $passed[$name] = if ($line -match ' \(on [^()]+\)$') { $line } else { "$line (on $day)" } }
+    }
+    # The second of these two looks at what the first one did.
+    if (-not $passed['No reminder after the end']) { $passed.Remove('Reminder in Private time') }
+    if (-not $passed['Reminder in Private time']) { $passed.Remove('No reminder after the end') }
+    if ($passed.Count -eq $minutes.Count) { $passed.Clear() }
+}
+function Test-ToDo([string] $Name) { (-not $Only -or $Name -match $Only) -and -not $passed[$Name] }
 function Step([string] $Name, [string] $Now, [scriptblock] $Do) {
-    if ($Only -and $Name -notmatch $Only) { return }
+    if (-not (Test-ToDo $Name)) { return }
     $sync.now = "Now: $Now"
     $from = Get-Date
     $result = 'passed'
@@ -547,30 +620,42 @@ function Test-Internet {
 $problem = $null
 try {
     [Pc]::SetThreadExecutionState([uint32]'0x80000003') | Out-Null
+    $entry = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\DayDeskDeviceManager' -ErrorAction SilentlyContinue
+    if ($entry) { Read-Passed $entry.DisplayVersion }
+    $toDo = @($minutes.Keys | Where-Object { Test-ToDo $_ })
+    # That step waits until 6 minutes after Private time, and others may fill them.
+    $between = ('Word on the screen', 'Blocked website', 'Warning', 'Question after a pause', 'Print', 'Key count', 'No internet' | Where-Object { $_ -in $toDo } | ForEach-Object { $minutes[$_] } | Measure-Object -Sum).Sum
+    $minutes['No reminder after the end'] = [Math]::Max(1, 6 - $between)
+    $long = ($toDo | Where-Object { $_ -ne 'Quiet mode' } | ForEach-Object { $minutes[$_] } | Measure-Object -Sum).Sum
+    $number = 1
     $sync.now = @(
-        'These tests use this PC''s mouse and keyboard by themselves, for about 45 minutes. After that they wait for one change on the website, and then take 6 minutes more.', ''
+        "These tests use this PC's mouse and keyboard by themselves, for about $long minutes.$(if ($toDo -contains 'Quiet mode') { ' After that they wait for one change on the website, and then take 6 minutes more.' })", ''
+        if ($passed.Count) { "Only what has not passed on this PC yet: $($toDo -join ', '). To do all of them again, first delete `"DayDesk PC test results`" on the Desktop.", '' }
         'Before you press Start:'
-        '1. Close everything private. DayDesk takes screenshots, as always.'
-        '2. On the website, the rules "Test Block", "Test Warning" and "Test word" are on.', ''
-        'After Start:'
-        '3. Windows asks once about "Windows PowerShell". Press Yes. It is for the test without internet.'
-        '4. Leave the PC alone.', ''
+        "$number. Close everything private. DayDesk takes screenshots, as always."
+        if ($toDo -match '^(Word|Blocked|Warning|No internet|Quiet)') { $number++; "$number. On the website, the rules `"Test Block`", `"Test Warning`" and `"Test word`" are on." }
+        '', 'After Start:'
+        if ($toDo -contains 'No internet') { $number++; "$number. Windows asks once about `"Windows PowerShell`". Press Yes. It is for the test without internet." }
+        $number++; "$number. Leave the PC alone.", ''
         'Stop ends the tests at any time, and puts everything back.') -join "`r`n"
     $drawing.BeginInvoke() | Out-Null
     while (-not $sync.start) { Test-Stop; Start-Sleep -Milliseconds 200 }
     if ($sync.stop) { throw 'Stopped' }
 
     $sync.now = 'Looking at DayDesk on this PC...'
-    $entry = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\DayDeskDeviceManager' -ErrorAction SilentlyContinue
     if (-not $entry) { throw 'DayDesk is not installed on this PC.' }
     $results.Add("DayDesk $($entry.DisplayVersion), Windows $([Environment]::OSVersion.Version), $((Get-Date).ToString('d MMM yyyy'))") | Out-Null
+    foreach ($name in $minutes.Keys) { if ($passed[$name]) { $results.Add($passed[$name]) | Out-Null } }
+    $begun = $true
     if ([Environment]::OSVersion.Version.Build -ge 22000) { throw 'These tests are for Windows 10. This PC has a newer Windows.' }
     if (-not $chrome) { throw 'Google Chrome is not on this PC.' }
     if (-not (Wait-For { Test-Sign } 20)) { throw 'There is no DayDesk sign near the clock. Is this person in Interactive mode, and is the notice confirmed?' }
     if (Test-Private) { throw 'Private time is on. End it first, and open the tests again.' }
     Close-Talk
-    try { Start-Process $shell -Verb RunAs -ArgumentList (Get-Call 'Net' $PID) -WindowStyle Minimized } catch { }
-    $mayCut = $null -ne (Wait-For { (Get-NetState) -eq 'on' } 30)
+    if (Test-ToDo 'No internet') {
+        try { Start-Process $shell -Verb RunAs -ArgumentList (Get-Call 'Net' $PID) -WindowStyle Minimized } catch { }
+        $mayCut = $null -ne (Wait-For { (Get-NetState) -eq 'on' } 30)
+    }
 
     Step 'Reminder in Private time' 'Private time and its reminder. About 12 minutes, most of it waiting.' {
         $window = Open-Private
@@ -612,7 +697,7 @@ try {
         if (-not (Wait-For { -not (Get-Window 'Private time') } 15)) { throw 'The window stayed after the end.' }
         if (Test-Private) { throw 'Private time is still on.' }
         $script:endedAt = Get-Date
-        "First reminder after $first seconds, and it went by itself. Typing went on. The second one stayed under the mouse, and its button ended Private time."
+        "First reminder after $first seconds, and it went by itself. Typing went on. The second one stayed under the mouse, and its button ended Private time. The sign: $opened."
     }
     if (-not (Stop-Private)) { throw 'Private time could not be ended. End it from the DayDesk sign.' }
 
@@ -667,47 +752,64 @@ try {
         Wait-For { -not (Get-Window 'Welcome back') } 10 | Out-Null
         'Asked when the mouse moved, and answered with Break.'
     }
-    Step 'Print' 'printing small pages to PDF files. No paper is used. 2 minutes.' {
-        $printer = 'Microsoft Print to PDF'
-        if (-not (Get-CimInstance Win32_Printer | Where-Object Name -eq $printer)) { throw "This PC has no printer '$printer'." }
-        $file = Join-Path $Folder 'DayDesk print test.txt'
-        $pdf = Join-Path $Folder 'print-test.pdf'
-        [IO.File]::WriteAllText($file, 'DayDesk print test 123')
-        Remove-Item $pdf -ErrorAction SilentlyContinue
-        Start-Process notepad.exe -ArgumentList '/pt', "`"$file`"", "`"$printer`""
-        # It belongs to Notepad's window, so it isn't among the windows of the desktop.
-        if (-not (Wait-For { [Pc]::Shows('Save Print Output As') } 40)) { throw 'Windows did not ask where to save the PDF.' }
-        Rest 1
-        $ask = [System.Windows.Automation.AutomationElement]::FromHandle([Pc]::Named('Save Print Output As'))
-        $edit = New-Object System.Windows.Automation.AndCondition(
-            (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)),
-            (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, '1001')))
-        $ask.FindFirst('Descendants', $edit).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($pdf)
-        Rest 1
-        Save-Picture 'print'
-        Press-Button $ask 'Save'
-        $took = Wait-For { (Test-Path $pdf) -and (Get-Item $pdf).Length -gt 500 } 120
-        if (-not $took) {
-            $queue = (@(Get-PrintJob -PrinterName $printer -ErrorAction SilentlyContinue | ForEach-Object { "$($_.JobStatus) $($_.Size)" }) -join ', ')
-            throw "No PDF was made in 2 minutes. $(if (Test-Path $pdf) { "The file has $((Get-Item $pdf).Length) bytes" } else { 'There is no file' }). In the printer's list: $(if ($queue) { $queue } else { 'nothing' })."
-        }
-        # Small pages right after each other, as at a counter: a printer is done with one before anybody looks.
-        foreach ($number in 1..8) {
-            $small = Join-Path $Folder "small-$number.pdf"
-            Remove-Item $small -ErrorAction SilentlyContinue
+    Step 'Print' 'printing small pages into files. No paper is used. 2 minutes.' {
+        # Printing into a file works with a printer of the PC itself, and then nothing comes out of it. One that others use
+        # too, that is off or paused, or that would ask something, such as a fax, is left alone.
+        $windows = 'Microsoft Print to PDF', 'Microsoft XPS Document Writer'
+        $own = @(Get-CimInstance Win32_Printer | Where-Object {
+                $_.Local -and -not $_.Network -and -not $_.Shared -and -not $_.WorkOffline -and $_.ExtendedPrinterStatus -notin 7, 8 -and -not ($_.PrinterState -band 1) -and
+                ($_.Name -in $windows -or ($_.PortName -match '^(USB|DOT4|LPT|COM)\d' -and $_.DriverName -notmatch 'fax')) })
+        $use = $own | Sort-Object { if ($_.Name -in $windows) { $windows.IndexOf($_.Name) } elseif ($_.Default) { 2 } else { 3 } } | Select-Object -First 1
+        if (-not $use) { throw 'This PC has no printer that these tests may use: its own, switched on, and not shared.' }
+        $printer = $use.Name
+        $toPdf = $printer -eq $windows[0]
+        $script:printed = $true
+        $kind = if ($toPdf) { 'pdf' } else { 'print' }
+        function Print-Page([string] $Name, [string] $To) {
+            Remove-Item $To -ErrorAction SilentlyContinue
             $job = New-Object System.Drawing.Printing.PrintDocument
             $job.PrintController = New-Object System.Drawing.Printing.StandardPrintController
             $job.PrinterSettings.PrinterName = $printer
             $job.PrinterSettings.PrintToFile = $true
-            $job.PrinterSettings.PrintFileName = $small
-            $job.DocumentName = "DayDesk small print $number"
-            $job.add_PrintPage({ param($from, $page) $page.Graphics.DrawString('DayDesk small print', (New-Object System.Drawing.Font 'Arial', 14), [System.Drawing.Brushes]::Black, 60, 60) })
+            $job.PrinterSettings.PrintFileName = $To
+            $job.DocumentName = $Name
+            $job.add_PrintPage({ param($from, $page) $page.Graphics.DrawString('DayDesk test page', (New-Object System.Drawing.Font 'Arial', 14), [System.Drawing.Brushes]::Black, 60, 60) })
             $job.Print()
             $job.Dispose()
         }
-        if (-not (Wait-For { @(Get-ChildItem $Folder -Filter 'small-*.pdf' | Where-Object Length -gt 500).Count -eq 8 } 60)) { throw 'The 8 small pages were not all printed.' }
+        $file = Join-Path $Folder 'DayDesk print test.txt'
+        $pdf = Join-Path $Folder "print-test.$kind"
+        if ($toPdf) {
+            [IO.File]::WriteAllText($file, 'DayDesk print test 123')
+            Remove-Item $pdf -ErrorAction SilentlyContinue
+            Start-Process notepad.exe -ArgumentList '/pt', "`"$file`"", "`"$printer`""
+            # It belongs to Notepad's window, so it isn't among the windows of the desktop.
+            if (-not (Wait-For { [Pc]::Shows('Save Print Output As') } 40)) { throw 'Windows did not ask where to save the PDF.' }
+            Rest 1
+            $ask = [System.Windows.Automation.AutomationElement]::FromHandle([Pc]::Named('Save Print Output As'))
+            $edit = New-Object System.Windows.Automation.AndCondition(
+                (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)),
+                (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, '1001')))
+            $ask.FindFirst('Descendants', $edit).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($pdf)
+            Rest 1
+            Save-Picture 'print'
+            Press-Button $ask 'Save'
+        }
+        else { Print-Page 'DayDesk print test' $pdf }
+        # Windows' printer for plain text makes a file of a few letters.
+        $least = if ($toPdf) { 500 } else { 0 }
+        $took = Wait-For { (Test-Path $pdf) -and (Get-Item $pdf).Length -gt $least } 120
+        if (-not $took) {
+            $queue = (@(Get-PrintJob -PrinterName $printer -ErrorAction SilentlyContinue | ForEach-Object { "$($_.JobStatus) $($_.Size)" }) -join ', ')
+            throw "Nothing was printed into the file in 2 minutes. $(if (Test-Path $pdf) { "The file has $((Get-Item $pdf).Length) bytes" } else { 'There is no file' }). In the printer's list: $(if ($queue) { $queue } else { 'nothing' })."
+        }
+        # Small pages right after each other, as at a counter: a printer is done with one before anybody looks.
+        foreach ($number in 1..8) {
+            Print-Page "DayDesk small print $number" (Join-Path $Folder "small-$number.$kind")
+        }
+        if (-not (Wait-For { @(Get-ChildItem $Folder -Filter "small-*.$kind" | Where-Object Length -gt $least).Count -eq 8 } 60)) { throw 'The 8 small pages were not all printed.' }
         Rest 10
-        "WEBSITE: Printed `"DayDesk print test`" from Notepad (the PDF was there after $took seconds), and `"DayDesk small print`" 1 to 8. The website must have all 9, each with 1 page and its picture."
+        "WEBSITE: Printed `"DayDesk print test`" $(if ($toPdf) { 'from Notepad to PDF' } else { 'into a file, with another printer of this PC, because it has none for PDF' }) (after $took seconds), and `"DayDesk small print`" 1 to 8. The website must have all 9, each with 1 page and its picture."
     }
     Step 'Key count' 'exactly 1,000 keys, in minutes of their own. 4 minutes.' {
         $pad = New-Pad 'keys'
@@ -760,7 +862,7 @@ try {
     }
 
     # ---- Quiet mode. The sign goes when the website's change has reached the PC.
-    if (-not $Only -or 'Quiet mode' -match $Only) {
+    if (Test-ToDo 'Quiet mode') {
         $sync.now = @(
             'WAITING FOR YOU. On your phone or Mac, on the website:'
             'gear icon, "User Master", find the person of this PC, "Edit", "Monitoring mode": "Background - for this person", "Save".', ''
@@ -795,6 +897,8 @@ try {
         Close-Chrome
         New-Pad 'quiet' | Out-Null
         $script:still = $true
+        # How long it took in the last run isn't known here, but never longer than this.
+        if (-not $pauseNeeded -and $passed['Question after a pause']) { $pauseNeeded = 380 }
         Rest $(if ($pauseNeeded) { $pauseNeeded } else { 85 })
         $script:still = $false
         [Pc]::Nudge(7, 3)
@@ -814,8 +918,8 @@ finally {
     if ($problem) { $results.Add($(if ($problem -eq 'Stopped') { 'Stopped by hand.' } else { "Ended early: $problem" })) | Out-Null }
     foreach ($one in $left) { $results.Add($one) | Out-Null }
     if ($quietAsked) { $results.Add('On the website, put the person back: User Master, "Edit", "Monitoring mode": "From role (Interactive)", "Save".') | Out-Null }
-    $file = Join-Path ([Environment]::GetFolderPath('Desktop')) 'DayDesk PC test results.txt'
-    $results | Out-File $file -Encoding utf8
+    # Closed before anything was done, the results of the last run stay as they are.
+    if ($begun -or -not (Test-Path $onDesktop)) { $results | Out-File $onDesktop -Encoding utf8 }
     ConvertTo-Json @($log) | Out-File (Join-Path $Folder 'steps.json') -Encoding utf8
     Set-Content $cleanFile ($left -join ' ')
     Show-Results

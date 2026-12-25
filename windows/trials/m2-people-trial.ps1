@@ -129,6 +129,8 @@ try {
     $checks['each confirmation has its own account'] = $notices.Count -eq 2 -and $notices[0].account -eq $mine -and $notices[1].account -eq $theirs
 
     # The second one works for a while.
+    # A minute of a PC goes to one account, the one that had most of it. So this begins in a minute of their own.
+    Start-Sleep -Seconds (61 - (Get-Date).Second)
     $workedFrom = [datetimeoffset]::UtcNow
     As-Second {
         Open-Program 'notepad.exe'
