@@ -14,6 +14,8 @@ internal sealed class SiteStandIn(string folder)
 
     private readonly Lock _gate = new();
     private readonly string _file = Path.Combine(folder, "kept.json");
+
+    // As earlier tests left it: 1 minute, and rules that are on. Afterwards those are off, and "Idle after" is 5.
     private readonly JsonObject _kept = File.Exists(Path.Combine(folder, "kept.json")) ? JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "kept.json")))!.AsObject() : new()
     {
         ["changes"] = 0,

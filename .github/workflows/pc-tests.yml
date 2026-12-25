@@ -4,7 +4,17 @@ name: PC tests
 # stopped in the middle. From main it is then put up for download under the tag "pc-tests".
 on:
   pull_request:
-    paths: ["windows/kit/**", ".github/workflows/pc-tests.yml"]
+    paths:
+      - windows/kit/**
+      - windows/tools/StandInServer/**
+      - .github/workflows/pc-tests.yml
+      # The pages on which the tests press what a person would press.
+      - src/frame/frame.tsx
+      - src/modules/defaults/page.tsx
+      - src/modules/devices/list.tsx
+      - src/modules/people/form.tsx
+      - src/modules/people/list.tsx
+      - src/modules/rules/list.tsx
   push:
     branches: [main]
     paths: ["windows/kit/**", ".github/workflows/pc-tests.yml"]

@@ -16,9 +16,15 @@ import { kept, listed, listen, names, read, type Kept } from "./state";
  * The pages of the site that the PC tests use, with the site's own parts and made-up data, for the trial of those tests
  * on a throwaway machine. If the site changes them, the trial shows whether the tests still find their way.
  */
-const signedIn = () => localStorage.getItem("signed-in");
-const signIn = () => {
-  localStorage.setItem("signed-in", "yes");
+const step = () => localStorage.getItem("signed-in");
+/** On the site too the second factor has an address of its own, and then the page that was asked for opens. */
+const goOn = (next: "code" | "yes") => {
+  localStorage.setItem("signed-in", next);
+  history.replaceState(null, "", next === "code" ? "/two-factor" : "/mon-all-devices");
+  location.reload();
+};
+const signOut = () => {
+  localStorage.removeItem("signed-in");
   location.reload();
 };
 
@@ -115,15 +121,22 @@ const pages: Record<string, (now: Kept) => ReactNode> = {
 
 function Site() {
   const now = useSyncExternalStore(listen, kept);
-  if (!signedIn())
+  if (step() !== "yes") {
+    const isCode = step() === "code";
     return (
       <main>
-        <h1>Sign in</h1>
-        <button type="button" onClick={signIn}>
-          Sign in
+        <h1>{isCode ? "Enter your code" : "Sign in"}</h1>
+        <button type="button" onClick={() => goOn(isCode ? "yes" : "code")}>
+          {isCode ? "Continue" : "Sign in"}
         </button>
+        {isCode && (
+          <button type="button" onClick={signOut}>
+            Sign out
+          </button>
+        )}
       </main>
     );
+  }
   return (
     <Frame
       home="/mon-home"
@@ -135,10 +148,7 @@ function Site() {
       timeZone="Asia/Kolkata"
       settings="/set-home"
       person={{ name: "Arjun Menon", shownAs: "Arjun", role: "Super Admin" }}
-      signOut={async () => {
-        localStorage.removeItem("signed-in");
-        location.reload();
-      }}
+      signOut={async () => signOut()}
     >
       {(pages[location.pathname] ?? pages["/mon-home"]!)(now)}
     </Frame>

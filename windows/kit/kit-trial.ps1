@@ -35,6 +35,10 @@ using System; using System.Runtime.InteropServices;
 public static class Hand {
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern void mouse_event(uint what, int x, int y, uint data, IntPtr extra);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string kind, string name);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr window, uint what, IntPtr a, IntPtr b, uint how, uint longest, out IntPtr answer);
+    // What Windows asks each window before it ends.
+    public static bool LetsWindowsEnd(string title) { IntPtr answer; return SendMessageTimeout(FindWindow(null, title), 0x11, IntPtr.Zero, IntPtr.Zero, 2, 5000, out answer) != IntPtr.Zero && answer == (IntPtr)1; }
     public static void ClickAt(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(200); mouse_event(2, 0, 0, 0, IntPtr.Zero); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
 }
 '@
@@ -98,22 +102,27 @@ function Start-Kit([string] $Only, [string[]] $Last, [string] $Press = 'Start') 
 # What a person does once, by hand. The made-up site asks for no password.
 function Sign-In {
     if ($null -eq (Wait-For { Test-Path "$folder\waiting.txt" } 120)) { Save-Screen 'no-sign-in.png'; throw 'The tests did not ask for the sign-in.' }
-    $came = Wait-For {
-        $window = Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'chrome.exe', 'msedge.exe' -and $_.CommandLine -like '*DayDesk-PC-tests\website*' -and $_.CommandLine -notlike '*--type=*' } |
-            ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue } | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-        $button = if ($window) {
-            $named = New-Object System.Windows.Automation.AndCondition(
-                (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Sign in')),
-                (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)))
-            [System.Windows.Automation.AutomationElement]::FromHandle($window.MainWindowHandle).FindFirst('Descendants', $named)
-        }
-        if (-not $button) { return $false }
-        $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-        return $true
-    } 60
-    Save-Screen 'signed-in.png'
-    if ($null -eq $came) { throw 'The website did not open for the sign-in.' }
+    # The page for a second factor has "Sign out" too, and nobody is signed in there yet.
+    foreach ($name in 'Sign in', 'Continue') {
+        $came = Wait-For {
+            $window = Get-SiteBrowser | Where-Object { $_.CommandLine -notlike '*--type=*' } |
+                ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue } | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+            $button = if ($window) {
+                $named = New-Object System.Windows.Automation.AndCondition(
+                    (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $name)),
+                    (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)))
+                [System.Windows.Automation.AutomationElement]::FromHandle($window.MainWindowHandle).FindFirst('Descendants', $named)
+            }
+            if (-not $button) { return $false }
+            if ($name -eq 'Continue') { Start-Sleep -Seconds 10 }
+            $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            return $true
+        } 60
+        Save-Screen "$name.png"
+        if ($null -eq $came) { throw "The website did not show `"$name`"." }
+    }
 }
+function Get-SiteBrowser { Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'chrome.exe', 'msedge.exe' -and $_.CommandLine -like '*DayDesk-PC-tests\website*' } }
 function Get-Website { Invoke-RestMethod "$siteAt/stand-in/site" }
 # Back as a company has it: nobody's mode is their own, 5 minutes, the test rules off, and other rules as they were.
 function Test-Website {
@@ -162,6 +171,8 @@ try {
         $facts.privateAfter = Wait-For { Test-Path "$folder\private.txt" } 90
         Start-Sleep -Seconds 5
         Save-Screen 'private.png'
+        if (Test-Path "$folder\signs.txt") { $facts.signsSeen = @(Get-Content "$folder\signs.txt") }
+        foreach ($title in 'PC tests for DayDesk', 'private - DayDesk test') { $checks["Windows may end while this is open: $title"] = [Hand]::LetsWindowsEnd($title) }
         Press-Button (Get-Window 'PC tests for DayDesk') 'Stop'
         $facts.stoppedAfter = Wait-For { Test-Finished } 60
         $facts.saidByStop = @(Get-Said)
@@ -193,7 +204,7 @@ try {
             Start-Kit 'Reminder in'
             $on = Wait-For { Test-Path "$folder\private.txt" } 90
             Start-Sleep -Seconds 5
-            $next = (Get-ItemProperty $atSignIn).'DayDesk PC tests, end Private time'
+            $next = (Get-ItemProperty $atSignIn).'DayDesk PC tests, put back'
             $facts["next $how"] = $next
             $ends = @((Get-Part 'Main').ProcessId; if ($how -ne 'alone') { Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match ' -Role Net|kit\.ps1" -Folder "[^"]*"\s+-Trial' } | ForEach-Object ProcessId })
             Stop-Process -Id $ends -Force
@@ -244,6 +255,22 @@ try {
             $checks["nothing is left when $closed is closed"] = -not $facts["left by $closed"]
             $checks["and every part ends after $closed is closed"] = if ($closed -eq 'Open') { -not (Get-Part '\w+') } else { Close-Kit }
         }
+
+        # The PC restarts while the website is changed: its window is gone then, and only words can help.
+        Start-Kit 'Quiet mode'
+        $facts.quietAfter = Wait-For { (Get-Website).mode.'Anjali Thomas' -eq 'background' } 300
+        $next = (Get-ItemProperty $atSignIn).'DayDesk PC tests, put back'
+        Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match ' -Role Main |kit\.ps1" -Folder "[^"]*"\s+-Trial' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+        Get-SiteBrowser | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        Start-Sleep -Seconds 2
+        Start-Process cmd.exe -ArgumentList "/c `"$next`"" -Wait
+        $facts.told = "$(Get-Content "$folder\told.txt" -ErrorAction SilentlyContinue)"
+        $checks['after a restart it says what to put back on the website'] = $null -ne $facts.quietAfter -and $facts.told -match 'User Master, Anjali Thomas, "Monitoring mode": "From role"\. Company Defaults, "Idle after": 5\. Rules: switch off'
+        $checks['and also on the Desktop'] = "$(Get-Said)" -match 'PUT THIS BACK'
+        Invoke-RestMethod "$siteAt/stand-in/site" -Method Post -Body '{"mode":{"Anjali Thomas":null}}' | Out-Null
+        Wait-For { Get-Sign } 180 | Out-Null
+        $facts.leftByRestart = Test-Left
+        $checks['nothing is left of that'] = -not $facts.leftByRestart
     }
     elseif ($Part -eq 'rest') {
         # Only these steps are left from the last run, on a PC that has no printer for PDF. It has one for paper, and three
@@ -319,6 +346,7 @@ try {
         $facts.finishedAfter = Wait-For { Test-Finished } 2400
         Start-Sleep -Seconds 2
         Save-Screen 'finished.png'
+        $facts.signsSeen = @(Get-Content "$folder\signs.txt" -ErrorAction SilentlyContinue)
         $steps = @(Get-Content "$folder\steps.json" -Raw | ConvertFrom-Json | ForEach-Object { $_ })
         $facts.steps = @($steps | ForEach-Object { "$($_.from) $($_.to) $($_.step): $($_.result). $($_.said)" })
         $checks['every step was done'] = $steps.Count -eq 14
@@ -336,6 +364,7 @@ try {
         $checks['without a restart it does not say that there was one'] = "$(Get-Said)" -match 'Lock and restart - NOT passed\. Windows was not restarted'
         $older = $note | ConvertFrom-Json
         $older.boot = ([datetime]$older.boot).AddDays(-1).ToString('o')
+        $older.locked = $true
         $older | ConvertTo-Json | Set-Content "$folder\after.json"
         Start-Process cmd.exe -ArgumentList "/c `"$next`"" -Wait
         $checks['after a restart it finds DayDesk at work'] = "$(@(Get-Said)[-1])" -match 'Lock and restart - done, look at the website'
