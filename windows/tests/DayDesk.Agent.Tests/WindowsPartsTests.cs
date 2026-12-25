@@ -27,6 +27,9 @@ public sealed class WindowsPartsTests
             var confirmed = 0;
             using var window = new NoticeWindow(
                 new NoticeOrder(1, Company, ownPc), () => confirmed++, name == "light" ? Look.Light : Look.Dark, scale, tallest: 760, readFirst: TimeSpan.Zero);
+            const int moreStyles = -20;
+            const nint onTop = 0x8;
+            Assert.Equal(onTop, GetWindowLong(window.Handle, moreStyles) & onTop);
             window.Show();
             Application.DoEvents();
             Save(window, $"notice-{name}-{scale.ToString(CultureInfo.InvariantCulture)}.png");
@@ -376,6 +379,9 @@ public sealed class WindowsPartsTests
         var message = Message.Create(window.Controls.OfType<Button>().First().Handle, kind, (nint)key, 0);
         window.Controls.OfType<Button>().First().PreProcessMessage(ref message);
     }
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern nint GetWindowLong(nint window, int what);
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern nint SendMessage(nint window, int message, nint first, nint second);

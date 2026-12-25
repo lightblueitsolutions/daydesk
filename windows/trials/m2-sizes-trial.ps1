@@ -54,6 +54,21 @@ public static class Sizes {
     }
     // 0 is 100%, 1 is 125%, 2 is 150%.
     public static void Step(int step) { var w = new Wanted { Step = step }; w.Of = Screen(-4, Marshal.SizeOf(typeof(Wanted))); DisplayConfigSetDeviceInfo(ref w); }
+    [StructLayout(LayoutKind.Sequential)] struct Spot { public int X, Y; }
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Spot at);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint which);
+    [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr window, int what);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, System.Text.StringBuilder name, int most);
+    // What lies over a window, in its middle or near a corner. Null when a person sees all of it.
+    public static string Over(IntPtr window, System.Windows.Rect at) {
+        foreach (var x in new[] { at.Left + 12, at.Left + at.Width / 2, at.Right - 12 }) foreach (var y in new[] { at.Top + 12, at.Top + at.Height / 2, at.Bottom - 12 }) {
+            var there = GetAncestor(WindowFromPoint(new Spot { X = (int)x, Y = (int)y }), 2);
+            if (there == window) continue;
+            var name = new System.Text.StringBuilder(200); GetClassNameW(there, name, 200);
+            return name + " at " + (int)x + "," + (int)y + ", always on top: " + ((GetWindowLongW(there, -20) & 8) != 0) + ", and this one: " + ((GetWindowLongW(window, -20) & 8) != 0);
+        }
+        return null;
+    }
     public static uint Dots() { return GetDpiForWindow(FindWindowW("Shell_TrayWnd", null)); }
 }
 '@
@@ -71,6 +86,7 @@ function Get-Faults($Window) {
     $room = [Sizes]::Room()
     $outside = { param($Part, $All) $Part.Left -lt $All.Left - 1 -or $Part.Top -lt $All.Top - 1 -or $Part.Right -gt $All.Right + 1 -or $Part.Bottom -gt $All.Bottom + 1 }
     $all = $Window.Current.BoundingRectangle
+    if ($over = [Sizes]::Over([IntPtr] $Window.Current.NativeWindowHandle, $all)) { "something lies over it: $over" }
     if (& $outside $all $room) { "it is at $all, and there is room at $room" }
     $parts = @($Window.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -and -not $_.Current.BoundingRectangle.IsEmpty })
     $hidden = @($parts | Where-Object { & $outside $_.Current.BoundingRectangle $all })
