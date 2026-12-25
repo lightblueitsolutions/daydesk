@@ -165,6 +165,34 @@ public sealed class ActivityTests : IDisposable
         Assert.Equal([(Asha.Fingerprint, "Microsoft Excel"), (Ravi.Fingerprint, "Google Chrome")], kept.Apps.Select(a => (a.Account, a.App)));
     }
 
+    // The first one leaves early in the minute, and neither has half of it.
+    [Theory]
+    [InlineData(22, 0, 16, 2, "Ravi", 32)]
+    [InlineData(22, 1, 16, 2, "Asha", 22)]
+    [InlineData(22, 0, 16, 0, null, 0)]
+    [InlineData(35, 0, 16, 2, "Asha", 0)]
+    public void Input_isnt_lost_because_someone_who_did_nothing_had_a_little_more_of_the_minute(
+        int first, int firstKeys, int second, int secondKeys, string? whose, int keys)
+    {
+        _recorder.SetFront(At(Asha));
+        Live(first, Asha, Excel, keys: firstKeys);
+        _recorder.SetFront(null);
+        Wait(58 - first - second);
+        _recorder.SetFront(new SignedIn(2, Ravi, InFront: true, IsLocked: false));
+        Live(second, Ravi, Site, keys: secondKeys);
+        _recorder.SetFront(null);
+        Wait(61);
+        var minutes = Kept().Minutes;
+        if (whose is null)
+        {
+            Assert.Empty(minutes);
+            return;
+        }
+
+        var account = whose == "Ravi" ? Ravi : Asha;
+        Assert.Equal(new MinuteRow(Start, account.Fingerprint, MinuteState.Active, keys, 0, false), Assert.Single(minutes));
+    }
+
     [Fact]
     public void Each_app_and_site_has_its_own_time()
     {

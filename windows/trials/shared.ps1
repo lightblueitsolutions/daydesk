@@ -3,7 +3,7 @@ $service = 'DayDeskDeviceManager'
 $listKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$service"
 $programFolder = "$env:ProgramFiles\DayDesk"
 $dataFolder = "$env:ProgramData\DayDesk"
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Windows.Forms, System.Drawing
 
 # Keys and clicks as Windows gets them from a keyboard and a mouse. SendKeys goes another way, on which nobody can count.
 Add-Type @'

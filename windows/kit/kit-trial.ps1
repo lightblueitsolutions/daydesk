@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)] [string] $Setup,
     [Parameter(Mandatory)] [string] $StandIn,
     [Parameter(Mandatory)] [string] $OutFolder,
-    [Parameter(Mandatory)] [ValidateSet('stopped', 'whole')] [string] $Part
+    [Parameter(Mandatory)] [ValidateSet('stopped', 'whole', 'rest')] [string] $Part
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\..\trials\shared.ps1"
@@ -50,30 +50,42 @@ function Get-Sign {
         Start-Sleep -Seconds 1
     }
 }
+# Signs come and go, and the others move then: once a click for this one went to the clock. So it is looked for until it
+# is what stands at its place.
 function Open-Private {
-    Get-Sign | Out-Null
-    foreach ($kind in 'Shell_TrayWnd', 'NotifyIconOverflowWindow') {
-        $of = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, $kind)
-        $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $of)
-        $sign = if ($bar) { $bar.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -match '^DayDesk(: Private time is on)?$' } | Select-Object -First 1 }
-        if ($sign) { break }
-    }
-    $box = $sign.Current.BoundingRectangle
-    [Hand]::ClickAt([int]($box.X + $box.Width / 2), [int]($box.Y + $box.Height / 2))
+    $script:at = $null
+    $isThere = Wait-For {
+        Get-Sign | Out-Null
+        foreach ($kind in 'Shell_TrayWnd', 'NotifyIconOverflowWindow') {
+            $of = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, $kind)
+            $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $of)
+            $sign = if ($bar) { $bar.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -match '^DayDesk(: Private time is on)?$' } | Select-Object -First 1 }
+            if ($sign) { break }
+        }
+        if (-not $sign) { return $false }
+        $box = $sign.Current.BoundingRectangle
+        $script:at = New-Object System.Windows.Point ($box.X + $box.Width / 2), ($box.Y + $box.Height / 2)
+        $what = [System.Windows.Automation.AutomationElement]::FromPoint($at).Current.Name
+        $facts.signs += @("$at $what")
+        $what -match '^DayDesk'
+    } 20
+    if ($null -eq $isThere) { Save-Screen 'no-sign.png'; throw "The DayDesk sign isn't at its place: $at" }
+    [Hand]::ClickAt([int]$at.X, [int]$at.Y)
     Start-Sleep -Milliseconds 500
     Press-Button (Get-OpenWindow 'DayDesk') 'Private time'
     Get-OpenWindow 'Private time'
 }
 # A folder of the last run would say that this one has got further than it has.
-function Start-Kit([string] $Only) {
+function Start-Kit([string] $Only, [string[]] $Last, [string] $Press = 'Start') {
     Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item $onDesktop -ErrorAction SilentlyContinue
+    if ($Last) { $Last | Out-File $onDesktop -Encoding utf8 }
     $just = if ($Only) { " -Only `"$Only`"" }
     $words = "/c `"`"$kit`" -Trial$just`""
     $script:open = Start-Process cmd.exe -ArgumentList $words -PassThru
     if ($null -eq (Wait-For { Get-Window 'PC tests for DayDesk' } 60)) { Save-Screen 'no-kit.png'; throw 'The small window of the tests did not come.' }
     Save-Screen "start-$Only.png"
-    Press-Button (Get-Window 'PC tests for DayDesk') 'Start'
+    Press-Button (Get-Window 'PC tests for DayDesk') $Press
 }
 function Get-Said { if (Test-Path $onDesktop) { [IO.File]::ReadAllLines($onDesktop) } }
 function Test-Finished { Test-Path "$folder\clean.txt" }
@@ -197,6 +209,48 @@ try {
             $checks["nothing is left when $closed is closed"] = -not $facts["left by $closed"]
             $checks["and every part ends after $closed is closed"] = if ($closed -eq 'Open') { -not (Get-Part '\w+') } else { Close-Kit }
         }
+    }
+    elseif ($Part -eq 'rest') {
+        # Only these steps are left from the last run, on a PC that has no printer for PDF. It has one for paper, and three
+        # that must be left alone: a shared one, which is the usual one, one in the network and a paused one.
+        $version = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\DayDeskDeviceManager').DisplayVersion
+        Get-Printer | Remove-Printer
+        Add-PrinterDriver -Name 'Generic / Text Only'
+        Add-Printer -Name 'Trial Paper' -DriverName 'Generic / Text Only' -PortName 'LPT1:'
+        Add-Printer -Name 'Trial Shared' -DriverName 'Generic / Text Only' -PortName 'LPT2:' -Shared -ShareName 'TrialShared'
+        Add-PrinterPort -Name 'IP_127.0.0.1' -PrinterHostAddress '127.0.0.1'
+        Add-Printer -Name 'Trial Network' -DriverName 'Generic / Text Only' -PortName 'IP_127.0.0.1'
+        Add-Printer -Name 'Trial Paused' -DriverName 'Generic / Text Only' -PortName 'LPT3:'
+        Get-CimInstance Win32_Printer -Filter "Name='Trial Paused'" | Invoke-CimMethod -MethodName Pause | Out-Null
+        (New-Object -ComObject WScript.Network).SetDefaultPrinter('Trial Shared')
+        $facts.printers = @(Get-CimInstance Win32_Printer | ForEach-Object { "$($_.Name): $($_.PortName), local $($_.Local), shared $($_.Shared), network $($_.Network), offline $($_.WorkOffline), usual $($_.Default), state $($_.ExtendedPrinterStatus)" })
+        $last = "DayDesk $version, Windows 10.0.19045.0, 25 Dec 2026", '02:47:52 to 02:48:14 Reminder in Private time - NOT passed. The menu did not open.'
+        foreach ($name in 'Word on the screen', 'Blocked website', 'Warning', 'Question after a pause', 'Key count', 'No internet', 'Quiet mode') {
+            $last += "02:50:00 to 02:51:00 $name - $(if ($name -match '^(Word|Key|No)') { 'done, look at the website' } else { 'passed' }). As in the last run."
+        }
+        $last += '02:52:38 to 02:52:39 Print - NOT passed. No printer.', '03:20:00 to 03:20:01 No reminder after the end - NOT passed. Not done.'
+        Start-Kit -Last $last -Press 'Close'
+        Wait-For { Test-Finished } 60 | Out-Null
+        $checks['closed before Start, it leaves the results of the last run'] = "$(Get-Said)" -eq "$last"
+        $checks['and it closes'] = Close-Kit
+        Start-Kit -Last $last
+        $facts.finishedAfter = Wait-For { Test-Finished } 1500
+        Save-Screen 'finished.png'
+        $facts.steps = @(Get-Content "$folder\steps.json" -Raw | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { "$($_.from) $($_.to) $($_.step): $($_.result). $($_.said)" })
+        $facts.onDesktop = @(Get-Said)
+        $checks['only what is left was done'] = $facts.steps.Count -eq 3 -and "$($facts.steps)" -match 'Reminder in Private time: passed.*Print: done, look at the website.*No reminder after the end: passed'
+        $checks['the sign was opened by a click that is told to the taskbar'] = "$($facts.steps)" -match 'The sign: told, '
+        $checks['nobody was asked about the internet'] = -not (Test-Path $netFolder)
+        $checks['the results of both runs are on the Desktop'] = @($facts.onDesktop -match 'As in the last run\. \(on 25 Dec 2026\)$').Count -eq 7 -and $facts.onDesktop.Count -eq 11
+        Copy-Item "$folder\pictures\*" $OutFolder -ErrorAction SilentlyContinue
+        $facts.leftAtTheEnd = Test-Left
+        $checks['everything is as it was'] = -not $facts.leftAtTheEnd
+        $checks['Close ends every part of it at the end'] = Close-Kit
+        Send-Now
+        $facts.prints = @(Get-Uploads 'prints')
+        $checks['all 9 prints arrived, each with one page and its picture'] = @($facts.prints | Where-Object { $_.pages -eq 1 -and $_.pageImages } | Group-Object document).Count -eq 9 -and $facts.prints.Count -eq 9
+        $checks['and all by the one printer that may be used'] = @($facts.prints | Where-Object printer -ne 'Trial Paper').Count -eq 0
+        $checks['no paper was printed'] = @(Get-CimInstance Win32_PrintJob).Count -eq 0
     }
     else {
         # From start to end. What someone does on the website in between is done here when it waits for it.
