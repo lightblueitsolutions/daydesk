@@ -10,15 +10,19 @@ exit /b
 # Tests the DayDesk Device Manager on the PC on which it is installed, in plain sight: it moves the mouse, types into
 # windows of its own, and says in a small window what it does. Stop ends it at any time. It asks for no password, PIN
 # or key, reads nothing that belongs to anyone, and sends nothing: DayDesk itself records what happens, as always.
-# What it changes for a while, it puts back: Private time that it began, and the way to the internet, for which Windows
-# asks once. Should the PC restart in the middle, the internet is back by itself, and Private time ends at the next sign-in.
+# On the website a person signs in by hand, in a browser window of these tests that keeps nothing once it is closed. There
+# the tests press what a person would press, and only in the made-up company Demo Exports.
+# What it changes for a while, it puts back: Private time that it began, those settings on the website, and the way to the
+# internet, for which Windows asks once. Should the PC restart in the middle, the internet is back by itself, and Private
+# time ends at the next sign-in. As the last test it locks the PC and restarts it, and looks once more after that.
 # The lines above are for Windows' command window, which hands the rest to PowerShell.
 param(
     [string] $Folder,
-    [ValidateSet('Open', 'Main', 'Net', 'NetCare', 'Tidy')] [string] $Role = 'Open',
+    [ValidateSet('Open', 'Main', 'Net', 'NetCare', 'Tidy', 'After')] [string] $Role = 'Open',
     [int] $Main,
-    # For GitHub's throwaway machine: no internet for less than a minute only, and pictures of each step.
+    # For GitHub's throwaway machine: no internet for less than a minute only, short work, no restart, and pictures of each step.
     [switch] $Trial,
+    [string] $Site = 'https://www.daydesk.in',
     # Only the steps whose name has this.
     [string] $Only
 )
@@ -33,12 +37,32 @@ $cleanFile = Join-Path $Folder 'clean.txt'
 $privateFile = Join-Path $Folder 'private-time.txt'
 $atSignIn = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
 $atSignInName = 'DayDesk PC tests, end Private time'
+# What must still be put back on the website, and what the last test needs to know after the restart.
+$siteFile = Join-Path $Folder 'website.json'
+$afterFile = Join-Path $Folder 'after.json'
+$afterName = 'DayDesk PC tests, after the restart'
+$onDesktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'DayDesk PC test results.txt'
+$listKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\DayDeskDeviceManager'
+$isEleven = [Environment]::OSVersion.Version.Build -ge 22000
 $shell = 'powershell.exe'
 function Get-Call([string] $As, [int] $Of, [string] $In = $Folder) {
     $call = "-NoProfile -ExecutionPolicy Bypass -File `"$In\kit.ps1`" -Folder `"$Folder`" -Role $As -Main $Of"
-    if ($Trial) { $call += ' -Trial' }
+    if ($Trial) { $call += " -Trial -Site `"$Site`"" }
     if ($Only) { $call += " -Only `"$Only`"" }
     return $call
+}
+function Get-Boot { (Get-CimInstance Win32_OperatingSystem).LastBootUpTime }
+# The program's two processes: the service and the helper of whoever is signed in. Windows tells these figures to everybody.
+function Get-Program {
+    $service = Get-CimInstance Win32_Service -Filter "Name='DayDeskDeviceManager'"
+    $all = @(Get-CimInstance Win32_Process -Filter "Name='DayDeskDeviceManager.exe'")
+    [pscustomobject]@{
+        At = Get-Date
+        ProcessId = $service.ProcessId
+        Started = ($all | Where-Object ProcessId -eq $service.ProcessId).CreationDate
+        Seconds = ($all | ForEach-Object { ($_.KernelModeTime + $_.UserModeTime) / 1e7 } | Measure-Object -Sum).Sum
+        Memory = [int](($all | Measure-Object PrivatePageCount -Sum).Sum / 1MB)
+    }
 }
 function Test-Runs([int] $Id) { $null -ne (Get-Process -Id $Id -ErrorAction SilentlyContinue) }
 
@@ -75,7 +99,7 @@ function Say-Net([string] $State) {
 
 if ($Role -eq 'Net') {
     $Host.UI.RawUI.WindowTitle = 'PC tests for DayDesk: internet off and on'
-    Write-Host 'This window switches the internet off for the test without internet, and on again. It closes by itself.'
+    Write-Host 'This window switches the internet off for the test without internet, and on again. For another test it ends DayDesk once, which then starts again by itself. It closes by itself.'
     New-Item -ItemType Directory -Force $netFolder | Out-Null
     Restore-Routes | Out-Null
     Copy-Item "$Folder\kit.ps1" "$netFolder\kit.ps1" -Force
@@ -84,9 +108,16 @@ if ($Role -eq 'Net') {
     try {
         while (Test-Runs $Main) {
             Start-Sleep -Milliseconds 300
-            # A number of seconds, never more than 20 minutes, or the word that it isn't needed any more. Nothing else can be asked for.
+            # A number of seconds, never more than 20 minutes, the word that DayDesk's program is to be ended once, or the word
+            # that this window isn't needed any more. Nothing else can be asked for.
             $asked = [string](Get-Content $netAsk -TotalCount 1 -ErrorAction SilentlyContinue)
             if ($asked -eq 'end') { break }
+            if ($asked -eq 'program') {
+                # What someone with an administrator's rights could do in Task Manager.
+                Remove-Item $netAsk -ErrorAction SilentlyContinue
+                Stop-Process -Id (Get-CimInstance Win32_Service -Filter "Name='DayDeskDeviceManager'").ProcessId -Force
+                continue
+            }
             $seconds = 0
             if (-not [int]::TryParse($asked, [ref] $seconds) -or $seconds -lt 5) { continue }
             $until = (Get-Date).AddSeconds([Math]::Min(1200, $seconds))
@@ -138,13 +169,13 @@ if ($Role -eq 'Open') {
         if ($left) { Write-Host $left; if (-not $Trial) { Read-Host 'Press Enter to go on' | Out-Null } } else { Write-Host 'Everything that the tests changed is put back.' }
     }
     # After a restart in the middle of the last run.
-    if (Test-Path $privateFile) { & $tidy }
-    Remove-Item $cleanFile, $netState, $netAsk -ErrorAction SilentlyContinue
+    if ((Test-Path $privateFile) -or (Test-Path $siteFile)) { & $tidy }
+    Remove-Item $cleanFile, $netState, $netAsk, $afterFile, $siteFile -ErrorAction SilentlyContinue
     Set-Content $netState 'none'
     $tests = Start-Process $shell -ArgumentList (Get-Call 'Main' $PID) -PassThru
     $tests.WaitForExit()
     if (-not (Test-Path $cleanFile)) { & $tidy; Write-Host 'The tests were closed before their end.'; if (-not $Trial) { Start-Sleep -Seconds 10 } }
-    if (-not $Trial -and -not (Test-Path $privateFile)) { Get-ChildItem $Folder -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue }
+    if (-not $Trial -and -not (Test-Path $privateFile) -and -not (Test-Path $afterFile)) { Get-ChildItem $Folder -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue }
     exit
 }
 
@@ -236,11 +267,13 @@ public static class Pc {
     public static string Title(IntPtr window) { var text = new StringBuilder(500); GetWindowText(window, text, 500); return text.ToString(); }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int longest);
     public static string KindOf(IntPtr window) { var text = new StringBuilder(260); GetClassName(window, text, 260); return text.ToString(); }
-    public static string TextOf(IntPtr notepad) {
+    // Of a window with one box.
+    public static string TextOf(IntPtr pad) {
         var text = new StringBuilder(20000);
-        SendMessage(FindWindowEx(notepad, IntPtr.Zero, "Edit", null), 0x000D, (IntPtr)20000, text);
+        SendMessage(FindWindowEx(pad, IntPtr.Zero, null, null), 0x000D, (IntPtr)20000, text);
         return text.ToString();
     }
+    [DllImport("user32.dll")] public static extern bool LockWorkStation();
 }
 '@
 [Pc]::SetProcessDPIAware() | Out-Null
@@ -253,13 +286,15 @@ if ($Role -eq 'Main') {
     $running = New-Object Threading.Mutex($false, 'Local\DayDesk-PC-tests-main')
     try { $running.WaitOne(0) | Out-Null } catch { }
 }
-$sync = [hashtable]::Synchronized(@{ stop = $false; start = $false; now = ''; next = ''; lines = ''; done = $false; closed = $false })
+$sync = [hashtable]::Synchronized(@{ stop = $false; start = $false; now = ''; next = ''; lines = ''; done = $false; closed = $false; pads = ''; pad = [IntPtr]::Zero })
 $tidying = $Role -eq 'Tidy'
 $still = $false
 $endedAt = $null
 $lateReminder = $null
 $pauseNeeded = $null
-$quietAsked = $false
+$hasSite = $false
+$siteProblem = 'Nobody signed in.'
+$restarts = $false
 $random = New-Object Random
 $heads = "DayDesk $([char]0xB7) Heads up"
 $pads = New-Object Collections.ArrayList
@@ -323,37 +358,51 @@ function Move-Away { [Pc]::SetCursorPos(620, 260) | Out-Null; [Pc]::Nudge(1, 0) 
 # The DayDesk sign near the clock. Windows keeps new signs behind its small arrow, and tells their names only while that is open.
 function Test-Sign { [Pc]::HasSign(@(Get-Process DayDeskDeviceManager -ErrorAction SilentlyContinue | ForEach-Object Id)) }
 function Get-Bar([string] $Kind) { [Pc]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, $Kind, $null) }
+# The place behind the small arrow is another window in Windows 11, which is always there and only sometimes on the screen.
+$moreSigns = if ($isEleven) { 'TopLevelWindowForOverflowXamlIsland' } else { 'NotifyIconOverflowWindow' }
+function Test-Shown([IntPtr] $Bar) {
+    if ($Bar -eq [IntPtr]::Zero -or -not [Pc]::IsWindowVisible($Bar)) { return $false }
+    try { -not $isEleven -or -not [System.Windows.Automation.AutomationElement]::FromHandle($Bar).Current.IsOffscreen } catch { $false }
+}
 function Find-In([IntPtr] $Bar, [string] $Names) {
-    if (-not [Pc]::IsWindowVisible($Bar)) { return }
+    if (-not (Test-Shown $Bar)) { return }
+    # The taskbar's own button of an open window has its name too, and is no sign.
     [System.Windows.Automation.AutomationElement]::FromHandle($Bar).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) |
-        Where-Object { $_.Current.Name -match $Names -and -not $_.Current.IsOffscreen } | Select-Object -First 1
+        Where-Object { $_.Current.Name -match $Names -and $_.Current.Name -notlike '*running window*' -and -not $_.Current.IsOffscreen } | Select-Object -First 1
 }
 function Switch-Arrow {
-    $arrow = Find-In (Get-Bar 'Shell_TrayWnd') '^(Notification Chevron|Show hidden icons|Hide)$'
+    $arrow = Find-In (Get-Bar 'Shell_TrayWnd') '^(Notification Chevron$|Show hidden icons|Hide)'
     if (-not $arrow) { return }
     try { $arrow.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { Click-On $arrow }
     Start-Sleep -Milliseconds 700
 }
 function Find-Sign {
-    $name = '^DayDesk(: Private time is on)?$'
+    $name = '^DayDesk(: Private time is on)?\s*$'
     foreach ($try in 1..4) {
-        foreach ($kind in 'Shell_TrayWnd', 'NotifyIconOverflowWindow') { if ($sign = Find-In (Get-Bar $kind) $name) { return $sign } }
+        foreach ($kind in 'Shell_TrayWnd', $moreSigns) { if ($sign = Find-In (Get-Bar $kind) $name) { return $sign } }
         if (-not (Test-Sign)) { return }
-        if (-not [Pc]::IsWindowVisible((Get-Bar 'NotifyIconOverflowWindow'))) { Switch-Arrow } else { Start-Sleep -Milliseconds 700 }
+        if (-not (Test-Shown (Get-Bar $moreSigns))) { Switch-Arrow } else { Start-Sleep -Milliseconds 700 }
     }
 }
 # Other signs come and go, and then this one moves on.
 function Test-There($Sign) {
     $box = $Sign.Current.BoundingRectangle
     $at = New-Object System.Windows.Point ($box.X + $box.Width / 2), ($box.Y + $box.Height / 2)
-    try { [System.Windows.Automation.AutomationElement]::FromPoint($at).Current.Name -match '^DayDesk' } catch { $false }
+    try {
+        $there = [System.Windows.Automation.AutomationElement]::FromPoint($at)
+        # In Windows 11 that is the picture on the sign.
+        $around = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($there)
+        $there.Current.Name -match '^DayDesk' -or ($around -and $around.Current.Name -match '^DayDesk')
+    }
+    catch { $false }
 }
 function Open-Private {
     $tried = New-Object Collections.ArrayList
     # Windows lets no mouse of a program click while a window of an administrator is in front. A click can still be told to
     # the taskbar.
     $turn = 0
-    foreach ($way in 'told', 'clicked', 'told', 'clicked') {
+    # The taskbar of Windows 11 takes only real clicks.
+    foreach ($way in $(if ($isEleven) { 'clicked', 'clicked', 'clicked', 'clicked' } else { 'told', 'clicked', 'told', 'clicked' })) {
         $turn++
         $sign = Find-Sign
         if (-not $sign) { $tried.Add('no sign found') | Out-Null }
@@ -379,8 +428,8 @@ function Test-Private {
         if (Test-Sign) { throw 'The name of the DayDesk sign could not be read.' }
         return $false
     }
-    $is = $sign.Current.Name -like '*Private time is on'
-    if ([Pc]::IsWindowVisible((Get-Bar 'NotifyIconOverflowWindow'))) { Switch-Arrow }
+    $is = $sign.Current.Name -match 'Private time is on\s*$'
+    if (Test-Shown (Get-Bar $moreSigns)) { Switch-Arrow }
     return $is
 }
 function Stop-Private {
@@ -406,14 +455,211 @@ function Stop-Private {
 }
 
 # Only windows that these tests opened are ever closed.
-$profileFolder = Join-Path $Folder 'chrome'
-function Close-Chrome {
-    Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -like "*$profileFolder*" } |
-        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-}
+# The window in which someone is signed in to the website has a folder of its own, and stays open longer.
+$profileFolder = Join-Path $Folder 'browser'
+$siteFolder = Join-Path $Folder 'website'
+function Get-Browsers([string] $In) { Get-CimInstance Win32_Process -Filter "Name='chrome.exe' or Name='msedge.exe'" | Where-Object { $_.CommandLine -like "*$In*" } }
+function Close-Browser([string] $In = $profileFolder) { Get-Browsers $In | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
+# Notepad only prints here.
 function Close-Pads {
+    $sync.pads = ''
     Get-CimInstance Win32_Process -Filter "Name='notepad.exe'" | Where-Object { $_.CommandLine -like "*$Folder*" } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
+$chrome = @("$env:ProgramFiles", "${env:ProgramFiles(x86)}", "$env:LOCALAPPDATA") | ForEach-Object { "$_\Google\Chrome\Application\chrome.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+$edge = @("${env:ProgramFiles(x86)}", "$env:ProgramFiles") | ForEach-Object { "$_\Microsoft\Edge\Application\msedge.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+$browser = if ($chrome) { $chrome } else { $edge }
+function Get-BrowserWindow([string] $In = $profileFolder) {
+    Get-Browsers $In | Where-Object { $_.CommandLine -notlike '*--type=*' } |
+        ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue } | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+}
+# Its own window for the website: nothing in it is kept once it is closed, and it tells other programs what it shows.
+$siteWindow = '--guest', '--force-renderer-accessibility'
+function Start-Browser([string] $Program, [string] $In, [string] $Address, [string[]] $More) {
+    Start-Process $Program -ArgumentList (@("--user-data-dir=`"$In`"", '--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble') + $More + $Address)
+}
+function Bring-Front([IntPtr] $Window, [int] $X, [int] $Y) {
+    foreach ($try in 1..3) {
+        if ([Pc]::GetForegroundWindow() -eq $Window) { return }
+        [Pc]::SetForegroundWindow($Window) | Out-Null
+        Start-Sleep -Milliseconds 300
+        if ([Pc]::GetForegroundWindow() -eq $Window) { return }
+        # Only on itself: another window at that place isn't touched.
+        if ([Pc]::IsAt($Window, $X, $Y)) { [Pc]::SetCursorPos($X, $Y) | Out-Null; [Pc]::Click() }
+        else { [Pc]::ShowWindow($Window, 6) | Out-Null; Start-Sleep -Milliseconds 300; [Pc]::ShowWindow($Window, 9) | Out-Null }
+        Start-Sleep -Milliseconds 400
+    }
+    throw 'Its window did not come to the front. Was someone at the PC?'
+}
+
+# ---- The website, in the browser window in which someone signed in. Only by the names that a person reads there too.
+
+function Get-Page([string] $Path) {
+    $window = Get-BrowserWindow $siteFolder
+    if (-not $window) { throw 'The window with the website was closed.' }
+    $kind = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Document)
+    foreach ($one in [System.Windows.Automation.AutomationElement]::FromHandle($window.MainWindowHandle).FindAll('Descendants', $kind)) {
+        $pattern = $null
+        if (-not $one.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref] $pattern)) { continue }
+        if ($pattern.Current.Value -like "$Site$Path*") { return $one }
+    }
+}
+function Find-All($In, [string] $Name) {
+    $named = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $Name)
+    @($In.FindAll('Descendants', $named))
+}
+# The one that can do this, such as the box and not the words beside it.
+function Find-Able($In, [string] $Name, $Pattern) {
+    foreach ($one in Find-All $In $Name) { $able = $null; if ($one.TryGetCurrentPattern($Pattern, [ref] $able)) { return $one } }
+}
+function Get-Shown($Thing) { $Thing.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
+# The made-up company, and no other: nobody's real settings are ever touched.
+function Test-Demo($Page) { @(Find-All $Page 'DEMO EXPORTS').Count + @(Find-All $Page 'DEMO EXPORTS PRIVATE LIMITED').Count -gt 0 }
+function Open-Page([string] $Path, [string] $Until) {
+    Start-Browser $browser $siteFolder "$Site$Path" $siteWindow
+    $script:page = $null
+    $came = Wait-For { $script:page = Get-Page $Path; $page -and (Test-Demo $page) -and (Find-All $page $Until) } 60
+    if (-not $came) { throw "The website's page $Path did not open. $(if ($page -and -not (Test-Demo $page)) { 'It is not that of Demo Exports.' })" }
+    Bring-Front (Get-BrowserWindow $siteFolder).MainWindowHandle 700 14
+    Rest 1
+    return $page
+}
+# The row around something in a table, if it has this too.
+function Get-Row($Thing, [scriptblock] $Has) {
+    $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
+    $around = $Thing
+    foreach ($step in 1..8) {
+        $around = $walker.GetParent($around)
+        if (-not $around -or $around.Current.ControlType -in [System.Windows.Automation.ControlType]::Table, [System.Windows.Automation.ControlType]::DataGrid, [System.Windows.Automation.ControlType]::Document) { return }
+        if (& $Has $around) { return $around }
+    }
+}
+function Get-Cells($Row) { @($Row.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition)) }
+# Whom the website has at this PC.
+function Find-Person {
+    $page = Open-Page '/mon-all-devices' $env:COMPUTERNAME
+    $wide = { param($row) (Get-Cells $row).Count -ge 8 }
+    $rows = @(Find-All $page $env:COMPUTERNAME | ForEach-Object { Get-Row $_ $wide } | Where-Object { $_ })
+    $heads = Find-All $page 'Who' | ForEach-Object { Get-Row $_ $wide } | Where-Object { $_ } | Select-Object -First 1
+    if (-not $rows -or -not $heads) { throw 'This PC was not found on the website.' }
+    $at = [array]::IndexOf(@(Get-Cells $heads | ForEach-Object { "$($_.Current.Name) $(Get-Texts $_)" -match '\bWho\b' }), $true)
+    # A PC that joined again stands there twice, with the same person.
+    $who = @($rows | ForEach-Object { $cell = (Get-Cells $_)[$at]; if ($cell.Current.Name) { $cell.Current.Name } else { (Get-Texts $cell) -replace ' \| .*$' } } | Sort-Object -Unique)
+    if ($who.Count -ne 1 -or $who[0] -in '', 'Unassigned', 'Credited to the device', ([string][char]0x2014) -or $who[0] -match '^\d+ accounts?$') { throw "The website has nobody at this PC, or more than one: $($who -join ', ')." }
+    return $who[0]
+}
+function Open-Person([string] $Name) {
+    $page = Open-Page '/set-users' $Name
+    $rows = @(Find-All $page $Name | ForEach-Object { Get-Row $_ { param($row) $null -ne (Find-Named $row 'Edit') } } | Where-Object { $_ })
+    if ($rows.Count -lt 1) { throw "There is no `"Edit`" for $Name." }
+    # The name can stand twice in one row, but never in two rows.
+    if (@($rows | ForEach-Object { $_.GetRuntimeId() -join '.' } | Sort-Object -Unique).Count -ne 1) { throw "Several people are called $Name." }
+    Press-Button $rows[0] 'Edit'
+    $script:box = $null
+    if (-not (Wait-For { $script:box = Find-Able (Get-Page '/set-users') 'Monitoring mode' ([System.Windows.Automation.ValuePattern]::Pattern); $null -ne $box } 30)) { throw "The form of $Name did not open." }
+    return $box
+}
+# F is "From role", I is "Interactive" and B is "Background". The list takes the first letter, as from a person.
+function Set-Mode([string] $Name, [string] $Letter) {
+    $box = Open-Person $Name
+    $was = Get-Shown $box
+    if (-not $was.StartsWith($Letter, 'OrdinalIgnoreCase')) {
+        $box.SetFocus()
+        Rest 0.5
+        if (-not [System.Windows.Automation.AutomationElement]::FocusedElement.Current.Name.StartsWith('Monitoring mode')) { throw 'The list "Monitoring mode" did not take the keyboard.' }
+        [Pc]::Press([int][char]$Letter)
+        if (-not (Wait-For { (Get-Shown $box).StartsWith($Letter, 'OrdinalIgnoreCase') } 5)) { throw "Monitoring mode stayed on `"$(Get-Shown $box)`"." }
+    }
+    $is = Get-Shown $box
+    Press-Button (Get-Page '/set-users') 'Save'
+    if (-not (Wait-For { -not (Find-Able (Get-Page '/set-users') 'Monitoring mode' ([System.Windows.Automation.ValuePattern]::Pattern)) } 30)) { throw 'The website did not save the monitoring mode.' }
+    return @($was, $is)
+}
+function Set-Rules([bool] $On) {
+    $toggle = [System.Windows.Automation.TogglePattern]::Pattern
+    $names = @((Get-Switches (Open-Page '/mon-rules' 'Rules')).Keys)
+    if (-not $names) { throw 'The website has no rule whose name begins with "Test".' }
+    foreach ($name in $names) {
+        if ((Get-Switches (Get-Page '/mon-rules'))[$name] -eq $On) { continue }
+        (Find-Able (Get-Page '/mon-rules') $name $toggle).GetCurrentPattern($toggle).Toggle()
+        if (-not (Wait-For { (Get-Switches (Get-Page '/mon-rules'))[$name] -eq $On } 15)) { throw "The switch `"$name`" did not turn." }
+        Rest 2
+    }
+    # What the page shows at once can still fail. Opened anew it shows what is saved.
+    $kept = Get-Switches (Open-Page '/mon-rules' 'Rules')
+    if (@($names | Where-Object { $kept[$_] -ne $On })) { throw 'The website did not save the rules.' }
+    return $names
+}
+function Get-Switches($Page) {
+    $of = @{}
+    $toggle = [System.Windows.Automation.TogglePattern]::Pattern
+    $able = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::IsTogglePatternAvailableProperty, $true)
+    foreach ($one in $Page.FindAll('Descendants', $able)) {
+        if ($one.Current.Name -cmatch '^Test .* on$') { $of[$one.Current.Name] = $one.GetCurrentPattern($toggle).Current.ToggleState -eq 'On' }
+    }
+    return $of
+}
+# Gives back what stood there.
+function Set-Idle([int] $Minutes) {
+    $name = 'Idle after, in minutes'
+    $value = [System.Windows.Automation.ValuePattern]::Pattern
+    $box = Find-Able (Open-Page '/set-company' $name) $name $value
+    $was = [int](Get-Shown $box)
+    if ($was -eq $Minutes) { return $was }
+    $box.SetFocus()
+    Rest 0.5
+    if ([System.Windows.Automation.AutomationElement]::FocusedElement.Current.Name -ne $name) { throw "The box `"$name`" did not take the keyboard." }
+    # End, away with what stands there, the number, Enter.
+    [Pc]::Press(0x23)
+    foreach ($time in 1..3) { [Pc]::Press(0x08) }
+    foreach ($digit in "$Minutes".ToCharArray()) { [Pc]::Press([int]$digit) }
+    [Pc]::Press(0x0D)
+    Rest 3
+    $now = Get-Shown (Find-Able (Open-Page '/set-company' $name) $name $value)
+    if ($now -ne "$Minutes") { throw "`"$name`" is $now on the website, not $Minutes." }
+    return $was
+}
+# Everything that the tests need there, noted before it is changed.
+function Set-Website {
+    $person = Find-Person
+    $keep = [ordered]@{ person = $person; mode = 'F'; idle = 5; changed = $true }
+    $keep | ConvertTo-Json | Set-Content $siteFile
+    $was = Set-Idle 1
+    # 1 is what these tests set, so it was left over. 5 is what a company begins with.
+    if ($was -ne 1) { $keep.idle = $was }
+    $keep | ConvertTo-Json | Set-Content $siteFile
+    ($was, $is) = Set-Mode $person 'F'
+    # Left over from an earlier test, Background isn't kept.
+    if ($was -like 'Interactive*') { $keep.mode = 'I' }
+    if ($is -notlike '*(Interactive)*') { Set-Mode $person 'I' | Out-Null }
+    $keep | ConvertTo-Json | Set-Content $siteFile
+    Set-Rules $true | Out-Null
+}
+function Restore-Website {
+    if (-not (Test-Path $siteFile)) { return $true }
+    $keep = Get-Content $siteFile -Raw | ConvertFrom-Json
+    foreach ($try in 1..2) {
+        try {
+            Set-Mode $keep.person $keep.mode | Out-Null
+            Set-Idle $keep.idle | Out-Null
+            Set-Rules $false | Out-Null
+            Remove-Item $siteFile
+            break
+        }
+        catch { if ("$_" -eq 'Stopped') { throw }; $script:siteProblem = "$_"; if (-not (Get-BrowserWindow $siteFolder)) { break }; Start-Sleep -Seconds 2 }
+    }
+    return -not (Test-Path $siteFile)
+}
+# Closed, a guest's window keeps nothing, so that nobody is signed in any more.
+function Close-Website {
+    try {
+        $out = Find-Able (Get-Page '/') 'Sign out' ([System.Windows.Automation.InvokePattern]::Pattern)
+        if ($out) { $out.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Seconds 3 }
+    }
+    catch { }
+    Close-Browser $siteFolder
+    Wait-For { -not (Get-Browsers $siteFolder) } 10 | Out-Null
+    Remove-Item $siteFolder -Recurse -Force -ErrorAction SilentlyContinue
 }
 function Get-Pages { Get-CimInstance Win32_PrintJob | Where-Object { $_.Document -like '*DayDesk print test*' -or $_.Document -like 'DayDesk small print *' } }
 # Gives back what could not be put back, in words for whoever is at the PC.
@@ -423,7 +669,13 @@ function Clear-Up {
     Remove-Item $netAsk -ErrorAction SilentlyContinue
     $ended = try { Stop-Private } catch { $false }
     if (-not $ended) { 'PRIVATE TIME IS STILL ON. End it from the DayDesk sign near the clock.' }
-    foreach ($do in { Close-Chrome }, { Close-Pads }) { try { & $do } catch { } }
+    if (Test-Path $siteFile) {
+        $isBack = try { Restore-Website } catch { $false }
+        if (-not $isBack) { "ON THE WEBSITE PUT THIS BACK: User Master, this PC's person, `"Monitoring mode`": `"From role`". Company Defaults, `"Idle after`": 5. Rules: switch off those that begin with `"Test`". ($siteProblem)" }
+        # It is said now, and nobody has to hear it twice.
+        Remove-Item $siteFile -ErrorAction SilentlyContinue
+    }
+    foreach ($do in { Close-Website }, { Close-Browser }, { Close-Pads }) { try { & $do } catch { } }
     if ($printed -or $Role -eq 'Tidy') {
         try {
             Get-Pages | Remove-CimInstance -ErrorAction SilentlyContinue
@@ -450,6 +702,35 @@ if ($Role -eq 'Tidy') {
         Read-Host "$left Then press Enter" | Out-Null
     }
     else { Get-ChildItem $Folder | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue }
+    exit
+}
+
+if ($Role -eq 'After') {
+    $before = Get-Content $afterFile -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+    if (-not $before) { exit }
+    [Pc]::ShowWindow([Pc]::GetConsoleWindow(), 9) | Out-Null
+    Write-Host 'The last test for DayDesk: whether it is back after the restart. Up to 5 minutes.'
+    $tidying = $true
+    $name = 'Lock and restart'
+    $result = 'done, look at the website'
+    $boot = Get-Boot
+    try {
+        if ($boot -le [datetime]$before.boot) { throw 'Windows was not restarted.' }
+        $signedIn = [int]((Get-Date) - $boot).TotalSeconds
+        if (-not (Wait-For { (Get-Program).ProcessId } 120)) { throw 'DayDesk does not run after the restart.' }
+        $started = [int]((Get-Program).Started - $boot).TotalSeconds
+        if (-not (Wait-For { Test-Sign } 180)) { throw 'DayDesk runs after the restart, but its sign is not there.' }
+        Rest 20
+        if ([Pc]::Shows('This PC is monitored') -or [Pc]::Shows('This computer is monitored')) { throw 'The monitoring notice came again.' }
+        if ((Get-ItemProperty $listKey).DisplayVersion -ne $before.version) { throw 'Another version of DayDesk runs now.' }
+        $said = "Locked at $(([datetime]$before.from).ToString('HH:mm')), restarted at $($boot.ToString('HH:mm')). DayDesk ran $started seconds after Windows began, $(if ($started -lt $signedIn) { 'before anybody was signed in' } else { 'after somebody was signed in' }), and its sign is there without a new notice. The website must have no screenshot while it was locked, and no alert that the program was stopped."
+    }
+    catch { ($result, $said) = ('NOT passed', "$_") }
+    $line = "$(([datetime]$before.from).ToString('HH:mm:ss')) to $((Get-Date).ToString('HH:mm:ss')) $name - $result. $said"
+    Add-Content $onDesktop $line -Encoding UTF8
+    Remove-Item $afterFile
+    Write-Host "`n$line`n`nThe tests are finished. All lines are on the Desktop, in `"DayDesk PC test results`"."
+    if (-not $Trial) { Read-Host 'Press Enter to close this' | Out-Null; Get-ChildItem $Folder | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue }
     exit
 }
 
@@ -488,7 +769,19 @@ $drawing.AddScript({
         $form.Add_FormClosing({ if ($sync.done) { $sync.closed = $true } else { $sync.stop = $true; $sync.start = $true; $_.Cancel = $true } })
         $tick = New-Object Windows.Forms.Timer
         $tick.Interval = 300
+        # The window to type in belongs to these tests, so that nobody's Notepad is ever touched.
+        $pad = New-Object Windows.Forms.Form
+        $pad.StartPosition = 'Manual'
+        $pad.SetBounds(392, 8, 620, 470)
+        $paper = New-Object Windows.Forms.TextBox
+        $paper.Multiline = $true; $paper.Dock = 'Fill'; $paper.ScrollBars = 'Vertical'; $paper.Font = New-Object Drawing.Font 'Consolas', 12
+        $pad.Controls.Add($paper)
+        $pad.Add_FormClosing({ if (-not $sync.done) { $_.Cancel = $true } })
         $tick.Add_Tick({
+                if ($pad.Text -ne $sync.pads -or $pad.Visible -ne [bool]$sync.pads) {
+                    $paper.Clear(); $pad.Text = $sync.pads
+                    if ($sync.pads) { $pad.WindowState = 'Normal'; $pad.Show(); $paper.Focus() | Out-Null; $sync.pad = $pad.Handle } else { $pad.Hide() }
+                }
                 $words = (@($sync.now, $sync.next, $sync.lines) | Where-Object { $_ }) -join "`r`n`r`n"
                 if ($text.Text -ne $words) { $text.Text = $words; $text.SelectionStart = $words.Length; $text.ScrollToCaret() }
                 if ($sync.done -and $button.Text -ne 'Close') { $button.Text = 'Close'; $button.Enabled = $true }
@@ -514,10 +807,10 @@ function Save-Picture([string] $Name) {
 }
 # What the last run on this PC passed with the same DayDesk isn't done again. Its lines stand on the Desktop, and
 # without that file everything is done.
-$onDesktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'DayDesk PC test results.txt'
 $minutes = [ordered]@{
-    'Reminder in Private time' = 12; 'Word on the screen' = 2; 'Blocked website' = 1; 'Warning' = 2; 'Question after a pause' = 5
-    'Print' = 2; 'Key count' = 4; 'No internet' = 17; 'No reminder after the end' = 1; 'Quiet mode' = 6
+    'Reminder in Private time' = 12; 'Word on the screen' = 2; 'Blocked website' = 1; 'Blocked website in Edge' = 1; 'Warning' = 2
+    'Question after a pause' = 5; 'Print' = 2; 'Key count' = 4; 'No internet' = 17; 'No reminder after the end' = 1
+    'Program ended' = 3; 'Quiet mode' = 9; 'Steady mouse' = 33; 'Long work' = 360; 'Lock and restart' = 8
 }
 $passed = @{}
 function Read-Passed([string] $Version) {
@@ -555,7 +848,7 @@ function Step([string] $Name, [string] $Now, [scriptblock] $Do) {
     $log.Add([ordered]@{ step = $Name; from = $from.ToString('HH:mm:ss'); to = (Get-Date).ToString('HH:mm:ss'); result = $result; said = $said }) | Out-Null
     $results.Add("$($from.ToString('HH:mm:ss')) to $((Get-Date).ToString('HH:mm:ss')) $Name - $result. $said") | Out-Null
     Show-Results
-    Close-Chrome
+    Close-Browser
     Close-Pads
     Close-Talk
 }
@@ -566,27 +859,13 @@ function Close-Talk {
         if ($window) { try { Press-Button $window $one[1]; Rest 0.5 } catch { if ("$_" -eq 'Stopped') { throw } } }
     }
 }
-function Bring-Front([IntPtr] $Window, [int] $X, [int] $Y) {
-    foreach ($try in 1..3) {
-        if ([Pc]::GetForegroundWindow() -eq $Window) { return }
-        [Pc]::SetForegroundWindow($Window) | Out-Null
-        Start-Sleep -Milliseconds 300
-        if ([Pc]::GetForegroundWindow() -eq $Window) { return }
-        # Only on itself: another window at that place isn't touched.
-        if ([Pc]::IsAt($Window, $X, $Y)) { [Pc]::SetCursorPos($X, $Y) | Out-Null; [Pc]::Click() }
-        else { [Pc]::ShowWindow($Window, 6) | Out-Null; Start-Sleep -Milliseconds 300; [Pc]::ShowWindow($Window, 9) | Out-Null }
-        Start-Sleep -Milliseconds 400
-    }
-    throw 'Its window did not come to the front. Was someone at the PC?'
-}
-# Beside the small window, and above the corner in which DayDesk's own windows come.
-function New-Pad([string] $Name, [string] $Text = '') {
-    $file = Join-Path $Folder "$Name.txt"
-    [IO.File]::WriteAllText($file, $Text)
-    $process = Start-Process notepad.exe -ArgumentList "`"$file`"" -PassThru
-    if (-not (Wait-For { $process.Refresh(); $process.MainWindowHandle -ne 0 } 20)) { throw 'Notepad did not open.' }
-    $pad = $process.MainWindowHandle
-    [Pc]::MoveWindow($pad, 392, 8, 620, 470, $true) | Out-Null
+# A window of these tests, beside the small one, and above the corner in which DayDesk's own windows come.
+function New-Pad([string] $Name) {
+    [IO.File]::WriteAllText((Join-Path $Folder "$Name.txt"), '')
+    $sync.pad = [IntPtr]::Zero
+    $sync.pads = "$Name - DayDesk test"
+    if (-not (Wait-For { $sync.pad -ne [IntPtr]::Zero } 20)) { throw 'The window to type in did not open.' }
+    $pad = [IntPtr]$sync.pad
     Bring-Front $pad 600 20
     return $pad
 }
@@ -599,18 +878,13 @@ function Write-Keys([IntPtr] $Pad, [string] $Text) {
         Start-Sleep -Milliseconds $random.Next(25, 90)
     }
 }
-$chrome = @("$env:ProgramFiles", "${env:ProgramFiles(x86)}", "$env:LOCALAPPDATA") | ForEach-Object { "$_\Google\Chrome\Application\chrome.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
-function Open-Site([string] $Address) {
-    Start-Process $chrome -ArgumentList "--user-data-dir=`"$profileFolder`"", '--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble', '--window-position=392,8', '--window-size=620,470', '--new-window', $Address
+function Open-Site([string] $Address, [string] $With = $browser) {
+    Start-Browser $With $profileFolder $Address '--window-position=392,8', '--window-size=620,470', '--new-window'
     # The window of these tests, never one that somebody else has open.
-    if (-not (Wait-For { $script:site = Get-ChromeWindow; $null -ne $site } 40)) { throw 'Chrome did not open.' }
-    Bring-Front $site.MainWindowHandle 600 20
+    if (-not (Wait-For { $script:tab = Get-BrowserWindow; $null -ne $script:tab } 40)) { throw 'The browser did not open.' }
+    Bring-Front $script:tab.MainWindowHandle 600 20
 }
-function Get-ChromeWindow {
-    Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -like "*$profileFolder*" -and $_.CommandLine -notlike '*--type=*' } |
-        ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue } | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-}
-function Get-ChromeTitle { if ($site) { [Pc]::Title($site.MainWindowHandle) } }
+function Get-SiteTitle { if ($script:tab) { [Pc]::Title($script:tab.MainWindowHandle) } }
 function Test-Internet {
     $client = New-Object Net.Sockets.TcpClient
     try { $asked = $client.BeginConnect('www.daydesk.in', 443, $null, $null); return $asked.AsyncWaitHandle.WaitOne(4000) -and $client.Connected }
@@ -620,23 +894,27 @@ function Test-Internet {
 $problem = $null
 try {
     [Pc]::SetThreadExecutionState([uint32]'0x80000003') | Out-Null
-    $entry = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\DayDeskDeviceManager' -ErrorAction SilentlyContinue
+    $entry = Get-ItemProperty $listKey -ErrorAction SilentlyContinue
     if ($entry) { Read-Passed $entry.DisplayVersion }
     $toDo = @($minutes.Keys | Where-Object { Test-ToDo $_ })
     # That step waits until 6 minutes after Private time, and others may fill them.
-    $between = ('Word on the screen', 'Blocked website', 'Warning', 'Question after a pause', 'Print', 'Key count', 'No internet' | Where-Object { $_ -in $toDo } | ForEach-Object { $minutes[$_] } | Measure-Object -Sum).Sum
+    $between = ('Word on the screen', 'Blocked website', 'Blocked website in Edge', 'Warning', 'Question after a pause', 'Print', 'Key count', 'No internet' | Where-Object { $_ -in $toDo } | ForEach-Object { $minutes[$_] } | Measure-Object -Sum).Sum
     $minutes['No reminder after the end'] = [Math]::Max(1, 6 - $between)
-    $long = ($toDo | Where-Object { $_ -ne 'Quiet mode' } | ForEach-Object { $minutes[$_] } | Measure-Object -Sum).Sum
+    $long = ($toDo | ForEach-Object { $minutes[$_] } | Measure-Object -Sum).Sum + 5
+    $long = if ($long -gt 90) { "$([Math]::Round($long / 60, 1)) hours" } else { "$long minutes" }
+    $needsSite = [bool]($toDo -match '^(Word|Blocked|Warning|Question|No internet|Quiet)')
+    $needsYes = [bool]($toDo -match '^(No internet|Program ended)')
     $number = 1
     $sync.now = @(
-        "These tests use this PC's mouse and keyboard by themselves, for about $long minutes.$(if ($toDo -contains 'Quiet mode') { ' After that they wait for one change on the website, and then take 6 minutes more.' })", ''
+        "These tests use this PC's mouse and keyboard by themselves, for about $long.", ''
         if ($passed.Count) { "Only what has not passed on this PC yet: $($toDo -join ', '). To do all of them again, first delete `"DayDesk PC test results`" on the Desktop.", '' }
         'Before you press Start:'
-        "$number. Close everything private. DayDesk takes screenshots, as always."
-        if ($toDo -match '^(Word|Blocked|Warning|No internet|Quiet)') { $number++; "$number. On the website, the rules `"Test Block`", `"Test Warning`" and `"Test word`" are on." }
+        "$number. Save your work, and close everything private. DayDesk takes screenshots, as always."
+        if ($toDo -contains 'Lock and restart') { 'At the very end the PC is locked and RESTARTS by itself.' }
         '', 'After Start:'
-        if ($toDo -contains 'No internet') { $number++; "$number. Windows asks once about `"Windows PowerShell`". Press Yes. It is for the test without internet." }
-        $number++; "$number. Leave the PC alone.", ''
+        if ($needsYes) { $number++; "$number. Windows asks once about `"Windows PowerShell`". Press Yes. It is for the test without internet." }
+        if ($needsSite) { $number++; "$number. The website opens in a window of these tests. Sign in there yourself, as an Admin of Demo Exports. The tests change its settings for this PC's person in that window, put them back, and sign out. They don't read or keep your password." }
+        $number++; "$number. Leave the PC alone, switched on and plugged in.", ''
         'Stop ends the tests at any time, and puts everything back.') -join "`r`n"
     $drawing.BeginInvoke() | Out-Null
     while (-not $sync.start) { Test-Stop; Start-Sleep -Milliseconds 200 }
@@ -647,15 +925,44 @@ try {
     $results.Add("DayDesk $($entry.DisplayVersion), Windows $([Environment]::OSVersion.Version), $((Get-Date).ToString('d MMM yyyy'))") | Out-Null
     foreach ($name in $minutes.Keys) { if ($passed[$name]) { $results.Add($passed[$name]) | Out-Null } }
     $begun = $true
-    if ([Environment]::OSVersion.Version.Build -ge 22000) { throw 'These tests are for Windows 10. This PC has a newer Windows.' }
-    if (-not $chrome) { throw 'Google Chrome is not on this PC.' }
-    if (-not (Wait-For { Test-Sign } 20)) { throw 'There is no DayDesk sign near the clock. Is this person in Interactive mode, and is the notice confirmed?' }
-    if (Test-Private) { throw 'Private time is on. End it first, and open the tests again.' }
-    Close-Talk
-    if (Test-ToDo 'No internet') {
+    if (-not $browser) { throw 'This PC has neither Google Chrome nor Microsoft Edge.' }
+    if ($needsYes) {
         try { Start-Process $shell -Verb RunAs -ArgumentList (Get-Call 'Net' $PID) -WindowStyle Minimized } catch { }
         $mayCut = $null -ne (Wait-For { (Get-NetState) -eq 'on' } 30)
     }
+    if ($needsSite) {
+        $sync.now = @(
+            'WAITING FOR YOU. In the window beside this one, sign in to DayDesk as an Admin of Demo Exports.', ''
+            'Then leave the PC alone: everything else goes by itself. If nobody signs in within 15 minutes, the tests go on without the website.') -join "`r`n"
+        Set-Content (Join-Path $Folder 'waiting.txt') 'sign-in'
+        $area = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+        Start-Browser $browser $siteFolder "$Site/mon-all-devices" ($siteWindow + '--window-position=0,0' + "--window-size=$($area.Width),$($area.Height)")
+        try {
+            # Whoever is signed in has this button on every page.
+            $isIn = Wait-For { $page = Get-Page '/'; $page -and (Find-All $page 'Sign out') } 900
+            if (-not $isIn) { throw 'Nobody signed in.' }
+            Rest 3
+            if (-not (Test-Demo (Get-Page '/'))) { throw 'That was not Demo Exports, so nothing was touched there.' }
+            $sync.now = 'Now: setting the website up for these tests. 1 minute.'
+            Set-Website
+            $hasSite = $true
+        }
+        catch {
+            if ("$_" -eq 'Stopped') { throw }
+            Save-Picture 'website'
+            $siteProblem = "$_"
+            $results.Add("The website was not used: $_") | Out-Null
+            Show-Results
+            if (Test-Path $siteFile) { Restore-Website | Out-Null }
+            if (-not (Test-Path $siteFile)) { Close-Website }
+        }
+        # The other tests work beside it.
+        $window = Get-BrowserWindow $siteFolder
+        if ($window) { [Pc]::ShowWindow($window.MainWindowHandle, 6) | Out-Null }
+    }
+    if (-not (Wait-For { Test-Sign } 100)) { throw 'There is no DayDesk sign near the clock. Is this person in Interactive mode, and is the notice confirmed?' }
+    if (Test-Private) { throw 'Private time is on. End it first, and open the tests again.' }
+    Close-Talk
 
     Step 'Reminder in Private time' 'Private time and its reminder. About 12 minutes, most of it waiting.' {
         $window = Open-Private
@@ -701,18 +1008,26 @@ try {
     }
     if (-not (Stop-Private)) { throw 'Private time could not be ended. End it from the DayDesk sign.' }
 
-    Step 'Word on the screen' 'a word that a rule looks for, in Notepad. 2 minutes.' {
+    Step 'Word on the screen' 'a word that a rule looks for. 2 minutes.' {
         $pad = New-Pad 'word'
         Write-Keys $pad ('day' + 'desk' + 'test ')
         Save-Picture 'word'
         Rest 90
-        'WEBSITE: Written. The website must have one alert of the rule "Test word", with a screenshot.'
+        'WEBSITE: Written. The website must have one alert of the rule for that word, with a screenshot.'
     }
     Step 'Blocked website' 'a website that the company blocks. 1 minute.' {
         Open-Site 'https://example.com/'
-        $took = Wait-For { (Get-ChromeTitle) -like 'Site blocked*' } 60
+        $took = Wait-For { (Get-SiteTitle) -like 'Site blocked*' } 60
         Save-Picture 'blocked'
-        if (-not $took) { throw "The site stayed open: $(Get-ChromeTitle). Is the rule Test Block on?" }
+        if (-not $took) { throw "The site stayed open: $(Get-SiteTitle). Is the rule Test Block on?" }
+        "DayDesk's page came after $took seconds."
+    }
+    Step 'Blocked website in Edge' 'the same in Microsoft Edge. 1 minute.' {
+        if (-not $edge) { throw 'Not done, because Microsoft Edge is not on this PC.' }
+        Open-Site 'https://example.com/' $edge
+        $took = Wait-For { (Get-SiteTitle) -like 'Site blocked*' } 60
+        Save-Picture 'blocked-edge'
+        if (-not $took) { throw "The site stayed open: $(Get-SiteTitle)." }
         "DayDesk's page came after $took seconds."
     }
     Step 'Warning' 'a website that brings a warning after a minute. 2 minutes.' {
@@ -779,7 +1094,9 @@ try {
         }
         $file = Join-Path $Folder 'DayDesk print test.txt'
         $pdf = Join-Path $Folder "print-test.$kind"
-        if ($toPdf) {
+        # The Notepad of Windows 11 is another program, and doesn't print by such a call.
+        $byNotepad = $toPdf -and -not $isEleven
+        if ($byNotepad) {
             [IO.File]::WriteAllText($file, 'DayDesk print test 123')
             Remove-Item $pdf -ErrorAction SilentlyContinue
             Start-Process notepad.exe -ArgumentList '/pt', "`"$file`"", "`"$printer`""
@@ -809,7 +1126,7 @@ try {
         }
         if (-not (Wait-For { @(Get-ChildItem $Folder -Filter "small-*.$kind" | Where-Object Length -gt $least).Count -eq 8 } 60)) { throw 'The 8 small pages were not all printed.' }
         Rest 10
-        "WEBSITE: Printed `"DayDesk print test`" $(if ($toPdf) { 'from Notepad to PDF' } else { 'into a file, with another printer of this PC, because it has none for PDF' }) (after $took seconds), and `"DayDesk small print`" 1 to 8. The website must have all 9, each with 1 page and its picture."
+        "WEBSITE: Printed `"DayDesk print test`" $(if ($byNotepad) { 'from Notepad to PDF' } elseif ($toPdf) { 'to PDF' } else { 'into a file, with another printer of this PC, because it has none for PDF' }) (after $took seconds), and `"DayDesk small print`" 1 to 8. The website must have all 9, each with 1 page and its picture."
     }
     Step 'Key count' 'exactly 1,000 keys, in minutes of their own. 4 minutes.' {
         $pad = New-Pad 'keys'
@@ -822,7 +1139,7 @@ try {
         $to = Get-Date
         $there = [Pc]::TextOf($pad).Length
         Rest (61 - (Get-Date).Second)
-        if ($there -ne 1000) { throw "Only $there letters are in Notepad." }
+        if ($there -ne 1000) { throw "Only $there letters are in the window." }
         "WEBSITE: 1,000 keys made by the kit, from $($from.ToString('HH:mm')) to $($to.ToString('HH:mm')). The website must show 1,000 for these minutes."
     }
     Step 'No internet' "the internet is off for $(if ($Trial) { 'a moment' } else { '17 minutes' }), and work goes on." {
@@ -835,22 +1152,27 @@ try {
         if (Test-Internet) { Remove-Item $netAsk; throw 'The internet stayed on.' }
         $pad = New-Pad 'offline'
         $blocked = $null
+        $titles = New-Object Collections.ArrayList
         while ((Get-NetState) -eq 'off') {
             if (((Get-Date) - $off).TotalSeconds -gt $long + 30) { throw 'The internet did not come back by itself. Restart the PC: then it is back.' }
             Write-Keys $pad 'work without internet '
             Rest $random.Next(8, 25)
             if ($null -eq $blocked -and ((Get-Date) - $off).TotalSeconds -gt $siteAfter) {
                 Open-Site 'https://example.com/'
-                $blocked = $null -ne (Wait-For { (Get-ChromeTitle) -like 'Site blocked*' } 60)
-                Close-Chrome
+                $blocked = $null -ne (Wait-For {
+                    $title = Get-SiteTitle
+                    if ($title -notin $titles) { $titles.Add($title) | Out-Null }
+                    $title -like 'Site blocked*'
+                } 60)
+                Save-Picture 'blocked-offline'
+                Close-Browser
                 Bring-Front $pad 600 20
             }
         }
         $on = Get-Date
-        Set-Content $netAsk 'end'
         if (-not (Wait-For { Test-Internet } 90)) { throw 'The internet did not come back by itself. Restart the PC.' }
         if (($on - $off).TotalSeconds -lt $long - [Math]::Min(30, $long / 10)) { throw "The internet was back after $([int]($on - $off).TotalSeconds) seconds already, so this wasn't tested." }
-        if (-not $blocked) { throw 'The blocked website did not get DayDesk''s page without internet.' }
+        if (-not $blocked) { throw "The blocked website did not get DayDesk's page without internet. Chrome showed: $($titles -join ', then ')." }
         "WEBSITE: Off from $($off.ToString('HH:mm:ss')) to $($on.ToString('HH:mm:ss')), and back by itself. The blocked website had its page without internet too. The work of that time must be on the website a few minutes later."
     }
     Step 'No reminder after the end' 'looking whether a reminder still comes.' {
@@ -861,40 +1183,44 @@ try {
         "None came in the $([int]((Get-Date) - $endedAt).TotalMinutes) minutes after the end."
     }
 
-    # ---- Quiet mode. The sign goes when the website's change has reached the PC.
-    if (Test-ToDo 'Quiet mode') {
-        $sync.now = @(
-            'WAITING FOR YOU. On your phone or Mac, on the website:'
-            'gear icon, "User Master", find the person of this PC, "Edit", "Monitoring mode": "Background - for this person", "Save".', ''
-            'The tests go on by themselves about a minute later. They wait for up to 8 hours. Leave the PC on.') -join "`r`n"
-        Set-Content (Join-Path $Folder 'waiting.txt') 'quiet'
-        $quietAsked = $true
-        $still = $true
-        $gone = 0
-        $watch = [Diagnostics.Stopwatch]::StartNew()
-        while ($gone -lt 3) {
-            if ($watch.Elapsed.TotalHours -gt 8) { throw 'Quiet mode was not switched on in 8 hours, so its test was not done.' }
-            Rest 4
-            $gone = if (Test-Sign) { 0 } else { $gone + 1 }
-        }
-        $still = $false
+    Step 'Program ended' 'DayDesk is ended once, as in Task Manager, and must come back by itself. 3 minutes.' {
+        if (-not $mayCut) { throw 'Not done, because Windows was not asked, or nobody pressed Yes.' }
+        $before = (Get-Program).ProcessId
+        Set-Content $netAsk 'program'
+        $back = Wait-For { $now = (Get-Program).ProcessId; $now -and $now -ne $before } 90
+        if (-not $back) { throw $(if ((Get-Program).ProcessId -eq $before) { 'DayDesk was not ended.' } else { 'DayDesk did not come back in 90 seconds.' }) }
+        $sign = Wait-For { Test-Sign } 90
+        if (-not $sign) { throw 'The DayDesk sign did not come back.' }
+        # What it was told is sent, and then work goes on being recorded.
+        Write-Keys (New-Pad 'ended') 'work goes on after that '
+        Rest 60
+        "WEBSITE: Ended at $((Get-Date).AddSeconds(-60).ToString('HH:mm')), and back after $back seconds. The website must have one alert for it, and work before and after."
     }
-    Step 'Quiet mode' 'Quiet mode: the same things, and nothing may show. 6 minutes.' {
+    if ($needsYes) { Set-Content $netAsk 'end' }
+
+    Step 'Quiet mode' 'Quiet mode: the same things, and nothing may show. 9 minutes.' {
+        if (-not $hasSite) { throw "Not done, because the website could not be used: $siteProblem" }
+        $person = (Get-Content $siteFile -Raw | ConvertFrom-Json).person
+        Set-Mode $person 'B' | Out-Null
+        [Pc]::ShowWindow((Get-BrowserWindow $siteFolder).MainWindowHandle, 6) | Out-Null
+        $gone = Wait-For { -not (Test-Sign) } 180
+        if (-not $gone) { throw 'The DayDesk sign was still there 3 minutes after Quiet mode was switched on.' }
+        Rest 10
         $names = 'DayDesk', $heads, 'Welcome back', 'Private time', 'Alert on your account'
         $seen = { $names | Where-Object { Get-Window $_ } }
         if (& $seen) { throw "A window of DayDesk is there: $(& $seen)" }
         Open-Site 'https://example.com/'
         # DayDesk empties the tab and says nothing.
-        $left = Wait-For { (Get-ChromeTitle) -like 'about:blank*' } 60
+        $left = Wait-For { (Get-SiteTitle) -like 'about:blank*' } 60
         Rest 5
-        $title = Get-ChromeTitle
+        $title = Get-SiteTitle
         Save-Picture 'quiet-site'
         if ($title -match 'blocked') { throw 'The page that names DayDesk came.' }
         if (-not $left -or $title -notlike 'about:blank*') { throw "The blocked website stayed open: $title" }
-        Close-Chrome
+        Close-Browser
         Open-Site 'https://www.youtube.com/'
         if (Wait-For $seen 110) { throw 'A warning came.' }
-        Close-Chrome
+        Close-Browser
         New-Pad 'quiet' | Out-Null
         $script:still = $true
         # How long it took in the last run isn't known here, but never longer than this.
@@ -905,33 +1231,101 @@ try {
         if (Wait-For $seen 15) { throw 'A window of DayDesk came after the pause.' }
         Save-Picture 'quiet'
         if (Test-Sign) { throw 'The DayDesk sign is back.' }
-        $listed = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\DayDeskDeviceManager'
+        $listed = Get-ItemProperty $listKey
         if ($listed.DisplayName -ne 'DayDesk Device Manager' -or $listed.PSObject.Properties['SystemComponent']) { throw 'Windows does not list DayDesk Device Manager.' }
         if ((Get-Service DayDeskDeviceManager).Status -ne 'Running') { throw 'The program does not run.' }
         $question = if ($pauseNeeded) { 'no question after a pause' } else { '(the question after a pause was not tested, because it did not come before either)' }
-        "No sign, no page, no warning and $question. The site was closed, and DayDesk Device Manager is still in Windows' list."
+        # And back again, as someone would who had chosen the wrong person.
+        Set-Mode $person 'I' | Out-Null
+        [Pc]::ShowWindow((Get-BrowserWindow $siteFolder).MainWindowHandle, 6) | Out-Null
+        $back = Wait-For { Test-Sign } 180
+        if (-not $back) { throw 'The sign did not come back in 3 minutes after Quiet mode was switched off.' }
+        "The sign went $gone seconds after it was chosen on the website, and came back $back seconds after the end. No page, no warning and $question. The site was closed, and DayDesk Device Manager was still in Windows' list."
     }
+    if ($hasSite) {
+        $sync.now = 'Now: putting the settings on the website back. 1 minute.'
+        $isBack = Restore-Website
+        if ($isBack) { $results.Add('The settings on the website are put back, and nobody is signed in there any more.') | Out-Null; Show-Results; Close-Website }
+    }
+
+    Step 'Steady mouse' 'the mouse moves every 30 seconds and nobody types, as with a gadget that pretends to work. 33 minutes.' {
+        $script:still = $true
+        # A key ends what DayDesk looks for, so nothing is typed from here on.
+        New-Pad 'steady' | Out-Null
+        $from = Get-Date
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        foreach ($time in 1..$(if ($Trial) { 4 } else { 64 })) {
+            while ($watch.Elapsed.TotalSeconds -lt $time * 30) { Test-Stop; Start-Sleep -Milliseconds ([Math]::Max(1, [Math]::Min(100, $time * 30000 - $watch.ElapsedMilliseconds))) }
+            [Pc]::Nudge($(if ($time % 2) { 4 } else { -4 }), 0)
+        }
+        "WEBSITE: From $($from.ToString('HH:mm')) to $((Get-Date).ToString('HH:mm')) the mouse moved every 30 seconds. The website must have one flag for input that is too regular, with a gap of 30 seconds, and none for the key count before."
+    }
+    Step 'Long work' "work as on a normal day, for $(if ($Trial) { 'a moment' } else { '6 hours' }). DayDesk must run through, and stay small." {
+        $from = Get-Date
+        $until = $from.AddMinutes($(if ($Trial) { 3 } else { 360 }))
+        $pages = 'https://en.wikipedia.org/wiki/Bill_of_lading', 'https://en.wikipedia.org/wiki/Packing_list', 'https://en.wikipedia.org/wiki/Incoterms', 'https://en.wikipedia.org/wiki/Freight_transport'
+        $lines = 'the shipment leaves the port on monday ', 'please send the packing list again ', 'the invoice is ready and the buyer has it ', 'two boxes are missing in the warehouse '
+        $first = Get-Program
+        $looks = New-Object Collections.ArrayList
+        while ((Get-Date) -lt $until) {
+            $pad = New-Pad 'long'
+            foreach ($line in 1..$random.Next(2, 6)) { Write-Keys $pad $lines[$random.Next($lines.Count)]; Rest $random.Next(5, 40) }
+            if ($random.Next(3) -eq 0) { Open-Site $pages[$random.Next($pages.Count)]; Rest $random.Next(20, 90); Close-Browser }
+            Close-Talk
+            $looks.Add((Get-Program)) | Out-Null
+        }
+        $last = $looks[$looks.Count - 1]
+        $hours = [Math]::Max(0.01, ($last.At - $first.At).TotalHours)
+        # Of the whole processor, as Task Manager shows it.
+        $share = [Math]::Round(100 * ($last.Seconds - $first.Seconds) / ($hours * 3600 * [Environment]::ProcessorCount), 1)
+        $most = ($looks | Measure-Object Memory -Maximum).Maximum
+        $numbers = "It used $share% of the processor. Memory: $($first.Memory) MB at the start, $($last.Memory) MB at the end, $most MB at most."
+        $new = @($looks | ForEach-Object { $_.Started } | Sort-Object -Unique).Count - 1
+        $errors = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2; StartTime = $from } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'DayDesk' -or $_.ProviderName -match 'DayDesk' })
+        if ($new -gt 0 -or $looks.Started -ne $first.Started) { throw "DayDesk started anew $([Math]::Max(1, $new)) times. $numbers" }
+        if ($errors) { throw "Windows wrote down $($errors.Count) errors of DayDesk, the first at $($errors[-1].TimeCreated.ToString('HH:mm')). $numbers" }
+        if ($last.Memory -gt 2 * $first.Memory + 200) { throw "DayDesk's memory grew. $numbers" }
+        "WEBSITE: Work from $($from.ToString('HH:mm')) to $((Get-Date).ToString('HH:mm')), and DayDesk ran through without an error. $numbers The website must have this time without a gap."
+    }
+    # The last one goes on after everything is put back, below.
+    $restarts = Test-ToDo 'Lock and restart'
 }
 catch { $problem = "$_" }
 finally {
     $left = @(Clear-Up)
     if ($problem) { $results.Add($(if ($problem -eq 'Stopped') { 'Stopped by hand.' } else { "Ended early: $problem" })) | Out-Null }
     foreach ($one in $left) { $results.Add($one) | Out-Null }
-    if ($quietAsked) { $results.Add('On the website, put the person back: User Master, "Edit", "Monitoring mode": "From role (Interactive)", "Save".') | Out-Null }
     # Closed before anything was done, the results of the last run stay as they are.
     if ($begun -or -not (Test-Path $onDesktop)) { $results | Out-File $onDesktop -Encoding utf8 }
+    if ($restarts -and -not $problem -and -not $left) {
+        # Written first: after the restart nobody else knows what was before it.
+        [ordered]@{ boot = (Get-Boot).ToString('o'); from = (Get-Date).ToString('o'); version = $entry.DisplayVersion } | ConvertTo-Json | Set-Content $afterFile
+        Copy-Item (Join-Path $Folder 'kit.ps1') (Join-Path $Folder 'after.cmd') -Force
+        if (-not (Test-Path $atSignIn)) { New-Item $atSignIn | Out-Null }
+        Set-ItemProperty $atSignIn -Name $afterName -Value "`"$(Join-Path $Folder 'after.cmd')`" -Role After$(if ($Trial) { ' -Trial' })"
+    }
     ConvertTo-Json @($log) | Out-File (Join-Path $Folder 'steps.json') -Encoding utf8
     Set-Content $cleanFile ($left -join ' ')
     Show-Results
     $sync.next = ''
     $sync.now = "DayDesk PC tests finished. $(if ($left) { $left -join ' ' } else { 'What they changed on this PC is put back.' })" + ' These lines are also on the Desktop, in "DayDesk PC test results".'
+    if ((Test-Path $afterFile) -and -not $Trial) {
+        # Nobody's PIN is asked for or kept. Windows itself may open the last person's session again behind the lock.
+        $sync.now = 'Now: the PC is locked for 4 minutes, and then it restarts. When you are back, sign in as always: the last line is then on the Desktop.'
+        [Pc]::LockWorkStation() | Out-Null
+        $locked = [Diagnostics.Stopwatch]::StartNew()
+        while ($locked.Elapsed.TotalSeconds -lt 240 -and -not $sync.stop -and (Test-Runs $Main)) { Start-Sleep -Milliseconds 300 }
+        if ($locked.Elapsed.TotalSeconds -lt 240) { Remove-Item $afterFile; Remove-ItemProperty $atSignIn -Name $afterName -ErrorAction SilentlyContinue; $sync.now = 'Stopped before the restart.' }
+        # Without force: a program with unsaved work holds it back, and nothing is lost.
+        else { shutdown.exe /g /t 0; Start-Sleep -Seconds 120; $sync.now = 'Windows has not restarted. A program with unsaved work may hold it back. Restart the PC by hand.' }
+    }
     $sync.done = $true
     # The window stays, so that a screenshot of DayDesk has it too.
     # Without the black window it goes too, unless something is left that someone must read.
     while (-not $sync.closed -and ($left -or (Test-Runs $Main))) { Start-Sleep -Milliseconds 300 }
     [Pc]::SetThreadExecutionState([uint32]'0x80000000') | Out-Null
     # When the black window was closed, nobody else is there to take this folder away.
-    if (-not $Trial -and -not (Test-Runs $Main) -and -not $left) { Get-ChildItem $Folder | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue }
+    if (-not $Trial -and -not (Test-Runs $Main) -and -not $left -and -not (Test-Path $afterFile)) { Get-ChildItem $Folder | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue }
     # The small window has a thread of its own, which would hold this program open.
     [Environment]::Exit(0)
 }

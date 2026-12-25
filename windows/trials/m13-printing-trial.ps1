@@ -68,7 +68,9 @@ try {
     $checks['nine words in ten are read'] = $facts.readWords -ge [Math]::Floor($words.Count * 0.9)
     $checks['a clip comes with its text'] = $null -ne (Wait-For { @(Get-Done $two).Count } 90)
     $checks['and it can be searched'] = ([string] @(Get-Done $two)[0].text).Contains('shipping')
-    $checks['each line once'] = @(([string] @(Get-Done $two)[0].text).Split("`n") | Group-Object | Where-Object Count -gt 1).Count -eq 0
+    # Exactly, as the program does it: Group-Object takes a small and a capital letter for the same.
+    $lines = [string[]] ([string] @(Get-Done $two)[0].text).Split("`n")
+    $checks['each line once'] = [Collections.Generic.HashSet[string]]::new($lines).Count -eq $lines.Count
 
     # Print jobs, with Notepad in front.
     # Windows 11 has two programs of that name, and only one of them has the window.

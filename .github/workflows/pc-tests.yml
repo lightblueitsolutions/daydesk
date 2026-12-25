@@ -1,7 +1,7 @@
 name: PC tests
 
-# The file with which a real Windows 10 PC tests DayDesk by itself (windows/kit). It is tried here first, on a throwaway
-# machine, also stopped in the middle. From main it is then put up for download under the tag "pc-tests".
+# The file with which a real PC tests DayDesk by itself (windows/kit). It is tried here first, on throwaway machines, also
+# stopped in the middle. From main it is then put up for download under the tag "pc-tests".
 on:
   pull_request:
     paths: ["windows/kit/**", ".github/workflows/pc-tests.yml"]
@@ -17,29 +17,55 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  trial:
-    name: Trial of the PC tests (${{ matrix.part }})
-    runs-on: windows-2022
-    timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      matrix: { part: [stopped, whole, rest] }
+  build:
+    name: Build for the PC tests
+    runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
         with: { global-json-file: windows/global.json }
-      - name: Build the installer and the stand-in server
+      - uses: actions/setup-node@v6
+        with: { node-version: 26, cache: npm }
+      - name: Build the installer, the stand-in server and the site's pages
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          dotnet publish src/DayDesk.Agent -c Release -o "$env:RUNNER_TEMP/setup" -p:RestoreLockedMode=true
-          dotnet publish tools/StandInServer -c Release -o "$env:RUNNER_TEMP/stand-in" -p:RestoreLockedMode=true
-        working-directory: windows
+          dotnet publish windows/src/DayDesk.Agent -c Release -o "$env:RUNNER_TEMP/built/setup" -p:RestoreLockedMode=true
+          dotnet publish windows/tools/StandInServer -c Release -o "$env:RUNNER_TEMP/built/stand-in" -p:RestoreLockedMode=true
+          npm ci --ignore-scripts
+          npx vite build -c windows/kit/site/vite.config.ts --outDir "$env:RUNNER_TEMP/built/site"
+      - uses: actions/upload-artifact@v6
+        with: { name: pc-tests, path: "${{ runner.temp }}/built", retention-days: 1 }
+
+  # Windows Server 2022 has the taskbar and the Notepad of Windows 10, which GitHub doesn't have.
+  trial:
+    name: Trial of the PC tests (${{ matrix.part }}, ${{ matrix.on }})
+    needs: build
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [stopped, whole, rest, other]
+        on: [windows-2022, windows-11-arm]
+        # Which printer may be used is the same question on both.
+        exclude: [{ part: rest, on: windows-11-arm }]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with: { name: pc-tests, path: "${{ runner.temp }}" }
+      - name: The first questions of Windows 11
+        if: matrix.on == 'windows-11-arm'
+        shell: powershell
+        run: windows/trials/first-day.ps1 -OutFolder "$env:RUNNER_TEMP\trial\first-day"
       - name: Trial
         shell: powershell
         run: |
           $folder = "$env:RUNNER_TEMP\trial\kit"
+          New-Item -ItemType Directory -Force $folder | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\site" $folder -Recurse
           windows/kit/kit-trial.ps1 -Setup "$env:RUNNER_TEMP\setup\DayDeskDeviceManager.exe" -StandIn "$env:RUNNER_TEMP\stand-in\StandInServer.exe" -OutFolder $folder -Part ${{ matrix.part }}
           $result = Get-Content "$folder\result.json" -Raw
           Write-Output $result
@@ -65,5 +91,5 @@ jobs:
       # Never "latest": that one is the Windows program, which the site fetches.
       - run: |
           gh release view pc-tests >/dev/null 2>&1 || gh release create pc-tests --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "PC tests" --notes "One file that tests DayDesk by itself on a Windows 10 PC on which it is installed. It runs in plain sight, has a Stop button, and puts back what it changes."
+            --title "PC tests" --notes "One file that tests DayDesk by itself on a PC with Windows 10 or 11 on which it is installed. It runs in plain sight, has a Stop button, and puts back what it changes."
           gh release upload pc-tests windows/kit/DayDesk-PC-tests.cmd --clobber
