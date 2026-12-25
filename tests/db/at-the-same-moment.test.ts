@@ -631,3 +631,33 @@ it("two flags about one person at the same moment both count in their risk score
     await pool.query("delete from public.risk_scores where person_id = $1", [person]);
   }
 });
+
+it("one person who signs in on two devices at the same moment gets in on both", async () => {
+  const login = `(select l from public.user_logins l join public.users u on u.id = l.user_id
+    where u.entity_id = ${demo} order by u.user_number limit 1)`;
+  const [{ name, person }] = (
+    await pool.query(
+      `select 'sign-in:' || app.scrambled((${login}).username) as name, 'sign-in:' || (${login}).user_id as person`,
+    )
+  ).rows;
+  try {
+    // They lie the other way round than sign_in_start takes them.
+    for (const key of [person, name])
+      await pool.query("insert into app.limits (key) values ($1) on conflict do nothing", [key]);
+    await together(async (signsIn, starts, waits) => {
+      const count = (key: string) => starts("select app.hit($1, 3, '10 minutes', '15 minutes')", [key]);
+      // What sign_in_start does on the second device, while the first one is in and forgets the tries.
+      await count(name);
+      const forgets = signsIn(`select app.forget_tries(${login})`);
+      await waits();
+      await count(person);
+      await starts("commit");
+      await forgets;
+      await signsIn("commit");
+    });
+    const left = "select count(*)::int as left from app.limits where key = any ($1)";
+    expect((await pool.query(left, [[name, person]])).rows).toEqual([{ left: 0 }]);
+  } finally {
+    await pool.query("delete from app.limits where key = any ($1)", [[name, person]]);
+  }
+});
