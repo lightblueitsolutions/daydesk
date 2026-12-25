@@ -46,7 +46,7 @@ internal sealed partial class HelperApp : ApplicationContext
         _clips = new ClipMaker(news => TellAsync(new HelperReport(Clip: news)), last);
         _live = new LiveView(Tell);
         _copies = new SpoolAnswers(TellAsync);
-        _printing = new Printing(_watcher.AppInFront, TellAsync, _copies.AskAsync);
+        _printing = new Printing(_watcher.AppInFront, TellAsync, _copies.AskAsync, _watcher.PrintedAs);
         _clipboard = new ClipboardWatch(Tell);
         _scans = new ScanWatch(Tell);
         _tray = new Tray(isOn => Tell(new HelperReport(Private: isOn)), () => Follow(_orders));
@@ -105,11 +105,13 @@ internal sealed partial class HelperApp : ApplicationContext
                 _onScreenThread.BeginInvoke(() => Follow(orders));
             }
         }
-        catch (Exception problem) when (problem is IOException or TimeoutException or InvalidDataException or ObjectDisposedException)
+        catch (Exception problem)
         {
-            // Without the service there is nothing to do here. A new one starts a new helper.
+            // Without the service there is nothing to do here, however it went. A new one starts a new helper.
+            Trace.WriteLine($"The pipe to the service ended: {problem.GetType().Name}");
         }
 
+        EndSoon();
         _live.Dispose();
         _onScreenThread.BeginInvoke(() =>
         {
@@ -128,6 +130,16 @@ internal sealed partial class HelperApp : ApplicationContext
             ExitThread();
         });
     }
+
+    /// <summary>
+    /// A helper that stays without its service keeps the program's file open, and the program can't be removed then. So it
+    /// ends even when one of its parts hangs. The service itself waits 3 seconds at most.
+    /// </summary>
+    private static void EndSoon() => new Thread(() =>
+    {
+        Thread.Sleep(TimeSpan.FromSeconds(10));
+        Process.GetCurrentProcess().Kill();
+    }) { IsBackground = true, Name = "The end" }.Start();
 
     private void Follow(HelperOrders orders)
     {

@@ -71,8 +71,9 @@ try {
     $checks['each line once'] = @(([string] @(Get-Done $two)[0].text).Split("`n") | Group-Object | Where-Object Count -gt 1).Count -eq 0
 
     # Print jobs, with Notepad in front.
-    $notepad = Get-Process notepad | Select-Object -First 1
-    (New-Object -ComObject WScript.Shell).AppActivate($notepad.Id) | Out-Null
+    # Windows 11 has two programs of that name, and only one of them has the window.
+    $notepad = Get-Process notepad | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+    $facts.inFront = Wait-For { (New-Object -ComObject WScript.Shell).AppActivate($notepad.Id) } 20
     Start-Sleep -Seconds 2
     Out-Printed 'Shipping bill SB-77120' 3
     $facts.printAfter = Wait-For { @(Get-Print 'Shipping bill SB-77120').Count } 90
@@ -108,6 +109,34 @@ try {
     $checks['what is printed comes out whole'] = $null -ne (Wait-For { @(& $sizes | Where-Object { $_ -lt 500 }).Count -eq 0 } 60)
     $facts.printed = (& $sizes) -join ' '
     $checks['and each is told with its page'] = $null -ne (Wait-For { @($printed | Where-Object { @(Get-Print (Split-Path -Leaf $_) | Where-Object { $_.pageImages }).Count -eq 1 }).Count -eq 6 } 90)
+
+    if ([Environment]::OSVersion.Version.Build -ge 22000 -and (Get-AppxPackage Microsoft.WindowsNotepad)) {
+        # Windows 11's Notepad calls a note by its first words. They are typed text, which is never kept.
+        (New-Object -ComObject WScript.Network).SetDefaultPrinter($printer)
+        $shell = New-Object -ComObject WScript.Shell
+        $before = @(Get-Uploads 'prints').Count
+        $facts.noteInFront = Wait-For { $shell.AppActivate($notepad.Id) } 20
+        Start-Sleep -Seconds 1
+        $shell.SendKeys('^n')
+        Start-Sleep -Seconds 3
+        $shell.SendKeys('Dear buyer of rice')
+        Start-Sleep -Seconds 2
+        $facts.titleOfNote = [string] (Get-Process -Id $notepad.Id).MainWindowTitle
+        $shell.SendKeys('^p')
+        Start-Sleep -Seconds 8
+        Save-Screen 'print-a-note.png'
+        $shell.SendKeys('{ENTER}')
+        $names = @()
+        $facts.notePrinted = Wait-For {
+            $script:names += @(Get-PrintJob -PrinterName $printer | ForEach-Object { $_.DocumentName })
+            @(Get-Uploads 'prints').Count -gt $before
+        } 90
+        $facts.nameOfTheNote = @($script:names | Select-Object -Unique) -join ' | '
+        Save-Screen 'printed-a-note.png'
+        $facts.toldOfTheNote = @(Get-Uploads 'prints' | Select-Object -Skip $before)
+        $checks['a printed note is told'] = $null -ne $facts.notePrinted
+        $checks['without its first words'] = -not (@(Get-Uploads 'prints') | Where-Object { "$($_.document)" -match 'Dear buyer' }) -and @($facts.toldOfTheNote)[0].document -eq '*Untitled - Notepad'
+    }
 
     # With recording off nothing is noted.
     Set-Answer -Version 2 -Record $false

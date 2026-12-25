@@ -1,0 +1,87 @@
+name: Windows 11
+
+# The trials of checks.yml once more, on GitHub's free machine with Windows 11: before each release of the Windows program,
+# and on pull requests that change it. It has an Arm processor and runs the program as such PCs do, by emulation. The
+# installer is built elsewhere, as for a release.
+on:
+  workflow_call:
+    inputs:
+      commit: { type: string, required: true }
+  pull_request:
+    paths:
+      [
+        "windows/src/**",
+        "windows/trials/**",
+        "windows/tools/**",
+        "windows/Directory.*",
+        "windows/global.json",
+        ".github/workflows/windows-11.yml",
+      ]
+
+permissions:
+  contents: read
+
+# A new push to a pull request ends its older run. A release is never ended.
+concurrency:
+  group: windows-11-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Installer for the trials
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with: { ref: "${{ inputs.commit }}" }
+      - uses: actions/setup-dotnet@v5
+        with: { global-json-file: windows/global.json }
+      - name: Build the installers and the stand-in server
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet publish src/DayDesk.Agent -c Release -o "$env:RUNNER_TEMP/built/setup" -p:RestoreLockedMode=true
+          dotnet publish src/DayDesk.Agent -c Release -o "$env:RUNNER_TEMP/built/setup-newer" -p:RestoreLockedMode=true -p:Version=0.2.0
+          dotnet publish tools/StandInServer -c Release -o "$env:RUNNER_TEMP/built/stand-in" -p:RestoreLockedMode=true
+        working-directory: windows
+      - uses: actions/upload-artifact@v6
+        with: { name: windows-11-installer, path: "${{ runner.temp }}/built", retention-days: 1 }
+
+  trials:
+    name: Windows 11 (${{ matrix.trials }})
+    needs: build
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        trials:
+          [
+            "m1-install,m2-notice,m5-pictures,m14-logs",
+            "m6-live,m7-removal,m16-alerts",
+            "m13-printing,m3-activity",
+            "m9-update",
+            "m18-rules",
+            "m2-sizes",
+            "m2-people",
+          ]
+    steps:
+      - uses: actions/checkout@v6
+        with: { ref: "${{ inputs.commit }}" }
+      - uses: actions/download-artifact@v7
+        with: { name: windows-11-installer, path: "${{ runner.temp }}" }
+      - name: The questions of a new PC's first day
+        shell: powershell
+        run: windows/trials/first-day.ps1 -OutFolder "$env:RUNNER_TEMP\trial\first-day"
+      - name: Trials
+        shell: powershell
+        run: windows/trials/run.ps1 -Trials ('${{ matrix.trials }}' -split ',')
+      - name: Pictures as text
+        if: always()
+        shell: powershell
+        run: windows/trials/show-pictures.ps1
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          { name: "windows-11-trials-${{ strategy.job-index }}", path: "${{ runner.temp }}/trial", retention-days: 7 }

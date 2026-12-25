@@ -74,16 +74,21 @@ Windows 10 Pro, joined to the live site as DEV-031 (PC-031 until 25 December) of
 | 24 December 2026 | 0.1.5 | Key presses: 804 in 7 minutes, in line with the text that was entered. An exact count of 1,000 is still to be done. |
 | 24 December 2026 | 0.1.5 | Live view: moving video on another computer, and it ended when the viewer closed it. |
 | 24 December 2026 | 0.1.5 | A rule that blocks a website: DayDesk's page showed within 40 seconds of saving the rule, with one alert. Switched off, the site opened again within about a minute. |
-| 24 December 2026 | 0.1.5 | A rule that warns: its window showed after the minute that the rule gives, with one alert. "This is for work" is still to be tried. |
+| 24 December 2026 | 0.1.5 | A rule that warns: its window showed after the minute that the rule gives, with one alert. "This is for work" passed later, see 0.1.17. |
 | 24 December 2026 | 0.1.5 | The question after a pause: asked when the person was back, and the answer is on the site under the right person. The minutes are idle from the start of the pause. |
 | 24 December 2026 | 0.1.5 | Private time of 13 minutes: no app, key, click, screenshot or failed sign-in was captured in it, a live view was refused, and it went on past the limit, with one alert. |
 | 24 December 2026 | 0.1.10 | Installed over 0.1.5: the same device. In Private time, Close hides the window and Private time stays on; End private time ends it at once. |
 | 24 December 2026 | 0.1.10 | Failed sign-ins: three wrong PINs gave three records and one alert. Nearly five hours with Chrome in use gave none that was false. A wrong password is still to be tried. |
 | 24 December 2026 | 0.1.10 | A dispute sent from the window of an alert on the device: it is on the site under the right person, and the alert says that it is disputed. |
+| 25 December 2026 | 0.1.17 | Done by the PC tests in `windows/kit`: exactly 1,000 key presses were 1,000 on the site, and none of it was taken for a machine. |
+| 25 December 2026 | 0.1.17 | 17 minutes without internet: every minute of work arrived a minute after it was back, the screenshots within five, nothing twice, and a blocked website stayed blocked meanwhile. |
+| 25 December 2026 | 0.1.17 | A word on the screen fired its rule, with a screenshot a second later. "This is for work" and its reason reached the alert. |
 
 ## Still to be tested on a real device
 
-`windows/kit/DayDesk-PC-tests.cmd` does several of these on a Windows 10 device by itself: the reminder in Private time, a word on the screen, a blocked site, a warning, the question after a pause, a print to PDF, 1,000 keys, 17 minutes without internet, and Quiet mode. It is tried on GitHub's machine whenever it changes. What only the website can tell is looked up there afterwards.
+Each version is tried before its release on GitHub's machines, with Windows Server 2025 and with Windows 11. The PC tests are tried on Windows Server 2022, which looks and works like Windows 10, whenever they change. These are virtual machines, so what needs a real device, a real screen or a real day stays in this list.
+
+`windows/kit/DayDesk-PC-tests.cmd` does several of these on a Windows 10 device by itself: the reminder in Private time, a word on the screen, a blocked site, a warning, the question after a pause, a print to PDF, 1,000 keys, 17 minutes without internet, and Quiet mode. What only the website can tell is looked up there afterwards.
 
 - M1: after Cancel key, that device stops recording within a minute, and DayDesk is uninstalled there without a code.
 - M1: a stop on that device appears on One device, with one alert.
@@ -97,14 +102,11 @@ Windows 10 Pro, joined to the live site as DEV-031 (PC-031 until 25 December) of
 - M2: a new Windows account on a multi-user device shows as "Not matched" on the site, with one alert.
 - M2: on an employee-owned device the private account sends nothing at all.
 - M2: One device shows the device's real hardware, with the size of its screens in inches and the kind of its disks. GitHub's machine is a virtual one and has neither.
-- M2: two people signed in to Windows at once, and switching between them, each with a notice of their own. GitHub's machine has only one signed-in account.
-- M2: the notice on a screen set to 125% or 150%, and on two screens.
+- M2: switching between two people at the device itself, with Windows' own lock screen. That each gets a notice of their own, and that only the one at the device is recorded, is tried on GitHub's machine before each release.
+- M2: the notice on two screens. On a small screen, and at 125% and 150%, it is tried on GitHub's machine before each release.
 - M2: a device that ran version 0.1.12 or later, was reset and is installed again shows the device ID that it had, and One device names its earlier number and who had it. Hardware inventory shows Desktop or Laptop and the computer's UUID.
 - M3: a private browser window shows its app, and its site if Windows allows it, without a title.
 - M3: a figure on the site matches an hour that a person timed by hand, and arrives within 5 minutes.
-- M3: work done without internet arrives when it is back.
-- M4: 1,000 key presses typed on the device show as 1,000 on the site, and nowhere is it kept which keys they were.
-- M3: an app from the Microsoft Store shows by its own name. GitHub's machine has none.
 - M4: clicks and minutes with the mouse match a count by hand, also with a touchpad and with a key held down.
 - M5: a new screenshot frequency, blur and off each reach the device within a minute of saving, and hold for the right account on a multi-user device.
 - M5: a screenshot of each screen appears on the site within 5 minutes, sharp, at the right time and under the right person, on devices with one and with two screens.
@@ -156,7 +158,7 @@ Windows 10 Pro, joined to the live site as DEV-031 (PC-031 until 25 December) of
 - M14: Private time pauses copied text, USB, scans, the network and location too. It stays on after a lock and after a restart, until the person ends it. Its window closes by its Close button, and by itself after End private time.
 - M14: once its window is closed, a reminder comes every 5 minutes while Private time is on, above the taskbar. Whoever is typing goes on typing. It goes by itself after 20 seconds, its button ends Private time, and after that it never comes.
 - M14: while Private time is on, the website shows the red notice to that person within a minute, a timer waits, and Start is refused. After the end the notice goes and the timer goes on.
-- M14: the DayDesk sign, its menu and the Private time window look right on Windows 10, on one screen and on two, and at 125% and 150%.
+- M14: the DayDesk sign, its menu and the Private time window look right on Windows 10, on one screen and on two, and at 125% and 150%. On Windows Server 2025 and Windows 11 their place and size are tried before each release.
 - M14: after the program is removed, Windows writes down the same sign-ins as before it was installed.
 - M14: on an employee's own device no USB, scan, network or sign-in is sent, and the clipboard only from the work account.
 - M16: an alert about an Interactive person shows once on their device within a minute or two, with its box for a dispute, and the dispute reaches the site. Someone else at that device never sees it.
@@ -165,7 +167,7 @@ Windows 10 Pro, joined to the live site as DEV-031 (PC-031 until 25 December) of
 - M16: a device that is pulled from the network in work hours raises "Device silent" after 15 minutes, and none when it is shut down after the shift.
 - M17: a site used for the rule's minutes gives a picture, a clip and an alert. A shorter visit gives none, and neither does the same site during Private time.
 - M17: a word on the screen fires its rule within 5 minutes, and its clip shows the half minute before. The word itself is in no alert, email or notification.
-- M17: the warning shows over a full-screen window, "This is for work" reaches the alert, and in Background mode no warning shows.
+- M17: the warning shows over a full-screen window, and in Background mode no warning shows.
 - M17: "Lock the device" locks Windows, and nothing that was open is lost.
 - M17: a rule for outside shift hours stays quiet during the shift, also after the device's clock was changed.
 - M17: a rule that fires without internet does its part on the device, and is on the site after the internet is back.
@@ -191,7 +193,7 @@ Windows 10 Pro, joined to the live site as DEV-031 (PC-031 until 25 December) of
 ## Needed before the pilot
 
 - In Supabase, under Authentication: switch off new sign-ups, and ask for passwords of at least 8 characters with capital letters, small letters and digits. A sign-up made around DayDesk opens nothing, and its own forms already ask for such a password; this is a second lock. Also switch on "IP address forwarding" under Rate Limits, so that people at different companies don't share one limit.
-- Windows 11 test, needed before the pilot. Windows builds and tests run on one Windows 10 device until then.
+- Windows 11 test on a real device, needed before the pilot. Until then each version is tried on GitHub's machine with Windows 11 before its release, and by hand on one Windows 10 device.
 - The Windows program signed with a certificate.
 - The owner's own console sign-in, tried from start to finish on the live site once emails are sent.
 - The mailbox that customers write to, support@daydesk.in, checked by sending a message to it. The locked page points there.

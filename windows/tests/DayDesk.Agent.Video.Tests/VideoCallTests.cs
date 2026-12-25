@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Sockets;
 using DayDesk.Agent.Core;
 using DayDesk.Agent.Video;
 using SIPSorcery.Net;
@@ -188,11 +189,31 @@ public sealed class VideoCallTests : IDisposable
         await Until(() => call.IsConnected);
     }
 
+    /// <summary>Windows keeps some ports for itself, and other ones each time, so one is only good when it has just worked.</summary>
+    private static int FreePort()
+    {
+        while (true)
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            try
+            {
+                using var other = new UdpClient(new IPEndPoint(IPAddress.Loopback, port));
+                return port;
+            }
+            catch (SocketException)
+            {
+                // Taken for the other kind.
+            }
+        }
+    }
+
     /// <summary>The first answer of a process takes longer to write than the relay needs, so each later one counts.</summary>
     [Fact]
     public async Task Each_answer_names_the_address_at_the_relay_too()
     {
-        var port = Random.Shared.Next(20_000, 60_000);
+        var port = FreePort();
 #pragma warning disable SIPSORCERY001 // It may change in a later version. Here it only plays the relay.
         using var relay = new TurnServer(new TurnServerConfig
         {

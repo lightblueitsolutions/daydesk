@@ -52,9 +52,10 @@ internal class Popup : Form
         {
             const int onTop = 0x00000008; // WS_EX_TOPMOST
             var made = base.CreateParams;
-            if (ShowWithoutActivation)
+            if (ShowWithoutActivation || TopMost)
             {
-                // Windows Forms' own TopMost would take the keyboard all the same.
+                // From the first moment. Windows Forms' own TopMost asks for it later. That takes the keyboard also where it
+                // shouldn't, and Windows refuses it to a program that nobody has just clicked on, so the window came up behind others.
                 made.ExStyle |= onTop;
             }
 

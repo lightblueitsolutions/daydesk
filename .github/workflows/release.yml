@@ -1,7 +1,7 @@
 name: Release the Windows program
 
-# After every check passed on main, and only when the program changed since its last release. "Download installer" on
-# All PCs gives the newest release (src/lib/program.ts).
+# After every check passed on main, and only when the program changed since its last release. First the trials run on
+# Windows 11 too. "Download installer" on All PCs gives the newest release (src/lib/program.ts).
 on:
   workflow_run:
     workflows: [Checks]
@@ -11,26 +11,25 @@ on:
 permissions:
   contents: read
 
+# One at a time. When several wait, the newest goes, and it has what the others have. A run that releases nothing stays
+# out of that row, or it would push a waiting one out.
+concurrency:
+  group: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && 'release' || github.run_id }}
+
 jobs:
-  release:
-    name: Release
+  look:
+    name: See whether the program changed
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
-    runs-on: windows-latest
-    timeout-minutes: 20
-    # One at a time. When several wait, the newest goes, and it has what the others have.
-    concurrency: release
-    permissions:
-      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.look.outputs.changed }}
     env:
-      GH_TOKEN: ${{ github.token }}
       COMMIT: ${{ github.event.workflow_run.head_sha }}
-      VERSION: 0.1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v6
         with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0 }
-      - name: See whether the program changed
-        id: look
-        shell: bash
+      - id: look
         run: |
           last=$(git tag --list 'windows-v*' --sort=-version:refname | head -1)
           if [ -n "$last" ] && git merge-base --is-ancestor "$COMMIT" "$last"; then
@@ -40,11 +39,40 @@ jobs:
           else
             echo "changed=yes" >> "$GITHUB_OUTPUT"
           fi
+
+  windows-11:
+    name: Trials
+    needs: look
+    if: needs.look.outputs.changed
+    uses: ./.github/workflows/windows-11.yml
+    with: { commit: "${{ github.event.workflow_run.head_sha }}" }
+
+  release:
+    name: Release
+    needs: windows-11
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      COMMIT: ${{ github.event.workflow_run.head_sha }}
+      VERSION: 0.1.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v6
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0 }
+      # When an older run is started once more, a newer version may be out.
+      - name: See that no newer version is out
+        shell: bash
+        run: |
+          last=$(git tag --list 'windows-v*' --sort=-version:refname | head -1)
+          if [ -n "$last" ] && git merge-base --is-ancestor "$COMMIT" "$last"; then
+            echo "$last has this commit already."
+            exit 1
+          fi
       - uses: actions/setup-dotnet@v5
-        if: steps.look.outputs.changed
         with: { global-json-file: windows/global.json }
       - name: Build and release
-        if: steps.look.outputs.changed
         shell: pwsh
         # Here dotnet finds global.json, and so the same tools as in the checks.
         working-directory: windows
