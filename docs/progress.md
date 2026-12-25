@@ -86,9 +86,11 @@ Windows 10 Pro, joined to the live site as DEV-031 (PC-031 until 25 December) of
 
 ## Still to be tested on a real device
 
-Each version is tried before its release on GitHub's machines, with Windows Server 2025 and with Windows 11. The PC tests are tried on Windows Server 2022, which looks and works like Windows 10, whenever they change. These are virtual machines, so what needs a real device, a real screen or a real day stays in this list.
+Each version is tried before its release on GitHub's machines, with Windows Server 2025 and with Windows 11. The PC tests are tried on Windows Server 2022, which looks and works like Windows 10, and on Windows 11, whenever they change. These are virtual machines, so what needs a real device, a real screen or a real day stays in this list.
 
-`windows/kit/DayDesk-PC-tests.cmd` does several of these on a Windows 10 device by itself: the reminder in Private time, a word on the screen, a blocked site, a warning, the question after a pause, prints into a file (no paper), 1,000 keys, 17 minutes without internet, and Quiet mode. Opened again with the same version of DayDesk, it does only what has not passed yet. What only the website can tell is looked up there afterwards.
+`windows/kit/DayDesk-PC-tests.cmd` does most of these by itself on a device with Windows 10 or 11, in about 8 hours. A person opens it, answers Windows' question, signs in to Demo Exports once and leaves the device alone. It sets up the website, puts it back, and does the reminder in Private time, a word on the screen, a blocked site in Chrome and in Edge, a warning, the question after a pause, prints into a file (no paper), 1,000 keys, 17 minutes without internet, the program ended by force, Quiet mode, a steady mouse, 6 hours of work with the program's share of the processor and memory, the lock, and a restart. Opened again with the same version of DayDesk, it does only what has not passed yet. What only the website can tell is looked up there afterwards.
+
+It can't stand in for a real USB stick, a cable that is pulled out, paper from a printer, or a person's own hands on the keyboard and the mouse. Those stay in this list until a person has done them. On GitHub's machines its long tests are shortened, and the lock, the restart, signing in to the real website and the website's own settings are not tried there.
 
 - M1: after Cancel key, that device stops recording within a minute, and DayDesk is uninstalled there without a code.
 - M1: a stop on that device appears on One device, with one alert.
