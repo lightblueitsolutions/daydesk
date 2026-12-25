@@ -74,7 +74,7 @@ function Get-Sign {
 }
 # Signs come and go, and the others move then: once a click for this one went to the clock. So it is looked for until it
 # is what stands at its place.
-function Open-Private {
+function Click-Sign {
     $script:at = $null
     $isThere = Wait-For {
         Get-Sign | Out-Null
@@ -95,6 +95,15 @@ function Open-Private {
     } 20
     if ($null -eq $isThere) { Save-Screen 'no-sign.png'; throw "The DayDesk sign isn't at its place: $at" }
     [Hand]::ClickAt([int]$at.X, [int]$at.Y)
+}
+# Windows shows a new sign beside its arrow and moves it behind that a little later. Once it did so between the look and the
+# click, and the click went to the arrow.
+function Open-Private {
+    foreach ($try in 1..3) {
+        Click-Sign
+        if ($null -ne (Wait-For { Get-Window 'DayDesk' } 6)) { break }
+        $facts.signs += @('no menu')
+    }
     Start-Sleep -Milliseconds 500
     Press-Button (Get-OpenWindow 'DayDesk') 'Private time'
     Get-OpenWindow 'Private time'
