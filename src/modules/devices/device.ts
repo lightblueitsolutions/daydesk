@@ -145,9 +145,25 @@ export const devicesOnAPage = 50;
 
 /** What a device can be given. */
 export type Choices = {
+  /**
+   * Whether a seat for a monitored device is free, and whether any seat is. Not told in the minutes before the database knows
+   * two kinds.
+   */
+  seatFree?: { monitored: boolean; any: boolean };
   people: { id: string; number: string; name: string; monitored: boolean; mode: Mode }[];
   areas: { id: string; name: string }[];
 };
+
+/** What an Admin is told before saving a use for which no seat is free. The database decides it the same way (`app.seat_for`). */
+export function noSeatWords(device: Pick<DevicePage, "seat" | "use">, use: string, free?: Choices["seatFree"]) {
+  const hasOne = device.seat === "ok";
+  const shared = use === "shared";
+  const keepsIt = hasOne && (shared || device.use !== "shared");
+  const waitsAlready = device.seat === "waiting" && use === device.use;
+  if (!free || keepsIt || waitsAlready) return;
+  if ((shared || free.monitored) && (hasOne || free.any)) return;
+  return `No ${shared ? "" : "monitored "}device seat is free. This device will wait for one and record nothing until then.`;
+}
 
 export const backToAllDevices = { href: "/mon-all-devices", label: "All Devices" };
 

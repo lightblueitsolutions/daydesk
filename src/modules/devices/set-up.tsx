@@ -11,6 +11,7 @@ import {
   formWords,
   longestDescription,
   modeWords,
+  noSeatWords,
   ownershipWords,
   tellApart,
   usedAs,
@@ -180,7 +181,8 @@ function SetUp({ device, choices, onClose }: { device: DevicePage; choices: Choi
   const [use, setUse] = useState<string>(device.use ?? "personal");
   const [ownership, setOwnership] = useState<string>(device.ownership ?? "company");
   const becomesPrivate = ownership === "employee" && device.ownership !== "employee";
-  const lost = [
+  const told = [
+    noSeatWords(device, use, choices.seatFree),
     becomesPrivate &&
       (device.accounts.length > 0 || device.hardware) &&
       "The other Windows accounts and the hardware details of this device will be deleted.",
@@ -254,7 +256,7 @@ function SetUp({ device, choices, onClose }: { device: DevicePage; choices: Choi
         />
       </div>
       <div role="status">
-        {lost.map((words) => (
+        {told.map((words) => (
           <p key={words} className="note" style={{ marginBottom: 8 }}>
             {words}
           </p>

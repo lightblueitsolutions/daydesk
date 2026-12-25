@@ -395,6 +395,36 @@ test("an Admin sets a new device up for a person, and then for several", async (
   await expect(page.getByRole("row", { name: /DEV-001/ })).toContainText("1 account");
 });
 
+test("an Admin is told before a device gets a use for which no seat is free", async ({ page, request }) => {
+  const customer = await newCustomer();
+  const admin = await customer.add("admin");
+  await customer.add("employee", { firstName: "Karthik" });
+  await payFor(customer.id, 1);
+  await sql("update public.subscriptions set device_seats = 0, shared_seats = 1 where entity_id = $1", [customer.id]);
+  await joinDevice(request, customer.id, "COUNTER-01");
+  await signIn(page, admin.username);
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
+  await page.goto("/device-DEV-001");
+  await page.getByRole("button", { name: "Set up now" }).click();
+  const setUp = page.getByRole("dialog", { name: "Set up DEV-001" });
+  const noSeat = setUp.getByRole("status").getByText("No monitored device seat is free.");
+  await expect(noSeat).toBeVisible();
+  await setUp.getByLabel("Used by").selectOption("Shared");
+  await expect(noSeat).toHaveCount(0);
+  await setUp.getByLabel("Area").selectOption({ index: 1 });
+  await setUp.getByRole("button", { name: "Save" }).click();
+  await expect(setUp).toBeHidden();
+  await expect(page.getByText("Waiting for seat.")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Edit set-up" }).click();
+  await setUp.getByLabel("Used by").selectOption("One person");
+  await expect(noSeat).toBeVisible();
+  await setUp.getByLabel("Person").selectOption("Karthik Test");
+  await setUp.getByRole("button", { name: "Save" }).click();
+  await expect(setUp).toBeHidden();
+  await expect(page.getByText("Waiting for seat.", { exact: true })).toBeVisible();
+});
+
 test("on an employee's own device the other Windows accounts are forgotten", async ({ page, request }) => {
   const customer = await newCustomer();
   const owner = await customer.add("super_admin");

@@ -36,6 +36,8 @@ export const isKind = (asked: string | null): asked is AuditKind => kinds.some((
 const factNames = ({ area, team, task }: Words): Record<string, string> => ({
   area: area.One,
   default_mode: "Default mode",
+  device_price: "Price for a monitored device",
+  device_seats: "Monitored device seats",
   device_use: "Used by",
   use: "Used by",
   employee_id: "Employee ID",
@@ -45,6 +47,8 @@ const factNames = ({ area, team, task }: Words): Record<string, string> => ({
   must_change: "Must change it at first sign-in",
   private_time_allowed: "Private time",
   scope: "Viewing scope",
+  shared_price: "Price for a shared device",
+  shared_seats: "Shared device seats",
   task_check_on: `${task.One}-vs-activity check`,
   teams: team.Many,
   title: "Designation",

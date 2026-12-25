@@ -448,7 +448,7 @@ Every device, one panel per location.
 - **Filters:** All, One person, Several people, Shared, Unassigned, Waiting for seat, Offline.
 - **Table "One table per location":** Device, Name, Area, Use, Ownership, Who, Status, Last seen (always with its day), Version.
 - **Pop-up "Download the DayDesk program":** Or send a per-person install link (multi-user devices) (pick from the list): The link ties the Windows account it is installed under to that person. Buttons: Copy per-person link, Download installer.
-- **Pop-up "Request seats":** Extra device seats (list price / month each) (number); Extra Work seats (list price / month each) (number). Buttons: Send request.
+- **Pop-up "Request seats":** Extra monitored device seats (price / month each) (number): Used by one person or several people; Extra shared device seats (price / month each) (number): Only for devices set up as Shared; Extra Work seats (list price / month each) (number). Buttons: Send request.
 - Chips filter by use (One person, Several people, Shared), Unassigned, Waiting for seat and Offline.
 - "Download installer": the company installer, or a per-person install link for multi-user devices.
 - A device waiting for a seat captures nothing; a banner says how many and links to Request seats.
@@ -469,7 +469,7 @@ Set-up, health, hardware, network and latest captures of one device.
 - **Pop-up "Set up a device":** Used by (one of: One person, Several people, Shared): One person: that person. Several people: one Windows account per person. Shared: credited to the device; Ownership (one of: Company-owned, Employee-owned): Employee-owned captures only the chosen work accounts; Person (one-person devices) (pick from the list); Area (Shared and multi-user devices) (pick from the list): A one-person device takes its person's location and area; Work Windows accounts (Employee-owned) (text): Comma-separated. Buttons: Save.
 - **Pop-up "Details of a device":** Device name (text, such as DEV-003 or LAB-01, at most 12 letters, digits and hyphens, with at least one letter): A link with the earlier name still leads here, until another device gets that name. The device ID never changes; Description (text, at most 120 characters): Where it stands or what it is for, in your own words; Desktop or laptop (one of: As detected, with what was detected, Desktop, Laptop; on an employee-owned device Not set, Desktop, Laptop). Buttons: Save. For whoever manages devices.
 - **Pop-up "Match a Windows account":** Person (pick from the list). Buttons: Save.
-- Edit set-up: Used by (One person, Several people, Shared) and Ownership (Company-owned, Employee-owned). Fields that don't apply to the choice are hidden.
+- Edit set-up: Used by (One person, Several people, Shared) and Ownership (Company-owned, Employee-owned). Fields that don't apply to the choice are hidden. When no seat of the right kind is free, the pop-up says before saving that the device will wait and record nothing.
 - Multi-user: each Windows account is matched to one person. An unmatched account shows "Not matched" and a Match button. The same person twice on one device is refused.
 - Employee-owned: only the work Windows account is captured, only its Windows name and Windows version are listed under hardware, and a line says so.
 - The device ID and the computer's UUID are shown on this page only. The search finds a device by its device ID, by its description, which it shows, and by a number that it had before.
@@ -848,8 +848,8 @@ Plan, seats, monthly total, seat requests and what happens if an invoice is unpa
 
 - **Address:** `set-subscription`. **Who:** Super Admin. **Stories:** A6, J7.
 - **Top right:** Request seats.
-- **Figures:** Plan, device seats, Work seats, Monthly total.
-- **Table "Seat requests":** Request, When, By, device seats, Work seats, Status.
+- **Figures:** Plan, monitored device seats, shared device seats, Work seats, Monthly total. With a Work plan the two kinds of device seats are one figure, "Not in your plan".
+- **Table "Seat requests":** Request, When, By, monitored devices, shared devices, Work seats, Status.
 - **Empty:** "Nothing here yet." **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S52 · Location Master
@@ -1250,7 +1250,7 @@ A channel switched off for the company sends nothing, whatever each event says. 
 | Alert raised | Roles set on the alert; "Manager" means the reporting manager | On | On | Off |
 | Request to remove DayDesk from a device | Super Admin, Admin | On | On | Off |
 | Daily summary | Managers who switch it on | Off | On | Off |
-| All seats are used | Super Admin | On | On | Off |
+| All seats are used (a device waits for a seat) | Super Admin | On | On | Off |
 | Task assigned to you | The person | On | Off | Off |
 | Task due tomorrow | The person | On | Off | Off |
 | Task passed its estimate | The reporting manager | On | Off | Off |

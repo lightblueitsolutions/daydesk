@@ -152,7 +152,7 @@ The organisation, device and person on each row are filled in **by the server** 
 | Table | What it holds |
 |---|---|
 | `entities` | One row per customer: name, 10-digit Organisation ID, support contact, regional defaults, status, and the date and name of who confirmed the lawful basis for monitoring in writing |
-| `subscriptions` | One row per term: plan, start, end, seats for devices and Work users, price, status |
+| `subscriptions` | One row per term: plan, start, end, seats for monitored devices, shared devices and Work users, a price for each, status |
 | `payments` | Date, amount, currency, reference, status. Never card or bank numbers |
 | `usage_events` | Daily totals per customer: devices reporting, storage used, live-view minutes |
 | `seat_requests` | Requested, approved or refused seats |
@@ -372,7 +372,7 @@ Each is worked out **once per request**, not once per row (§13.2). Each table i
 |---|---|
 | Customers | Exactly the §24.6 columns: name, Organisation ID, status, plan, term, end date, payments, subscriber since |
 | Usage (exception, Q7) | Totals only: seats used and paid, devices reporting, storage, live-view hours, program versions. No names, no activity |
-| Actions | Create customer, approve seats, record payment, lock or unlock, publish banner, pause a program rollout, set the list prices and the lowest custom price (empty at first: no warning) |
+| Actions | Create customer, approve seats, record payment, lock or unlock, publish banner, pause a program rollout, set the list prices (monitored device, shared device, Work user) and the lowest custom prices (empty at first: no warning; an empty price for shared devices is the one for monitored devices) |
 | Console activity | Who did what in the console |
 
 5. Every action needs a fresh second step within the last 5 minutes.

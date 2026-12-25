@@ -342,6 +342,7 @@ const people = [...new Set([...demoDevices.map(({ person }) => person), "Anjali 
   (name) => name !== null,
 );
 export const demoChoices = {
+  seatFree: { monitored: true, any: true },
   people: people.map((name) => ({ id: name, number: "", name, monitored: true, mode: "background" as const })),
   areas: [...new Set(demoDevices.map(({ location, area }) => `${location} › ${area}`))].map((name) => ({
     id: name,

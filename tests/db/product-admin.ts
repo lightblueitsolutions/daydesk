@@ -36,6 +36,7 @@ export const newCustomer = {
   short_name: "Lakeview",
   plan: "both",
   device_seats: 10,
+  shared_seats: 0,
   work_seats: 5,
   price: "custom",
   device_price: 450,

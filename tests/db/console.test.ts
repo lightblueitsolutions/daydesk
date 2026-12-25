@@ -627,8 +627,10 @@ describe("creating a customer", () => {
 
       const prices = {
         device_list_price: 600,
+        shared_list_price: null,
         work_list_price: 120,
         device_lowest_price: 400,
+        shared_lowest_price: null,
         work_lowest_price: 80,
         yearly_discount_percent: 10,
         support_name: "DayDesk support",
@@ -707,6 +709,7 @@ describe("subscriptions and payments", () => {
       const plan = {
         plan: "monitoring",
         device_seats: 12,
+        shared_seats: 0,
         work_seats: 0,
         price: "custom",
         device_price: 480,
@@ -760,15 +763,17 @@ describe("subscriptions and payments", () => {
       admin.session,
       {
         device_list_price: 600,
+        shared_list_price: null,
         work_list_price: 120,
         device_lowest_price: 400,
+        shared_lowest_price: null,
         work_lowest_price: 80,
         yearly_discount_percent: 10,
         support_name: "DayDesk support",
         support_email: "support@daydesk.in",
       },
     ]);
-  const listed = { plan: "both", device_seats: 50, work_seats: 5, price: "list" };
+  const listed = { plan: "both", device_seats: 50, shared_seats: 0, work_seats: 5, price: "list" };
 
   it("a changed plan also counts for a term that was renewed early", async () => {
     await withBoth(async (query, admin, a) => {
@@ -950,7 +955,9 @@ describe("the console's pages", () => {
       expect(usage.rows[0]).toEqual({
         name: "Customer A",
         devices_used: 2,
+        shared_seats_used: 0,
         device_seats: 10,
+        shared_seats: 0,
         work_used: 7,
         work_seats: 20,
         devices_reporting: 1,

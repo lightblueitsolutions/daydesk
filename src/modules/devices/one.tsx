@@ -96,7 +96,7 @@ export function OneDevice({ device, when, choices, requestSeats, logs, history }
       <div className="stack">
         {device.seat === "waiting" && (
           <Banner icon="warning" action={requestSeats}>
-            <b>Waiting for seat.</b> Installed beyond paid seats; this device captures nothing until a seat is free.
+            <b>Waiting for seat.</b> No seat of its kind is free; this device captures nothing until one is.
           </Banner>
         )}
         {device.removedAt && device.keyCancelled && (

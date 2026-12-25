@@ -171,6 +171,9 @@ export async function usagePage(visit: SignedIn) {
     name: string;
     devices_used: number;
     device_seats: number;
+    /** Seats that only a shared device can take. Not told in the minutes before the database knows them. */
+    shared_seats_used?: number;
+    shared_seats?: number;
     work_used: number;
     work_seats: number;
     devices_reporting: number;
@@ -184,13 +187,21 @@ export async function usagePage(visit: SignedIn) {
     { page: pageNumber(visit.query) },
   );
   const cells = (row: Omit<Row, "name" | "versions">) => [
-    `${row.devices_used} of ${row.device_seats}`,
+    `${row.devices_used - (row.shared_seats_used ?? 0)} of ${row.device_seats}`,
+    `${row.shared_seats_used ?? 0} of ${row.shared_seats ?? 0}`,
     `${row.work_used} of ${row.work_seats}`,
     row.devices_reporting,
     size(row.storage_bytes),
     hours(row.live_view_minutes),
   ];
-  const columns = ["Device seats used", "Work seats used", "Devices reporting", "Storage", "Live view this month"];
+  const columns = [
+    "Monitored device seats used",
+    "Shared device seats used",
+    "Work seats used",
+    "Devices reporting",
+    "Storage",
+    "Live view this month",
+  ];
   return inside(visit, {
     title: "Usage",
     body: html`<p>
@@ -216,13 +227,15 @@ export async function usagePage(visit: SignedIn) {
 type Settings = Record<string, string | number | null>;
 const amountHint = "Leave it empty until it is decided.";
 const priceBoxes = [
-  ["device_list_price", "List price for one device a month", amountHint],
+  ["device_list_price", "List price for one monitored device a month", amountHint],
+  ["shared_list_price", "List price for one shared device a month", "Empty: the same as a monitored device."],
   ["work_list_price", "List price for one Work user a month", amountHint],
   [
     "device_lowest_price",
-    "Lowest custom price for one device a month",
+    "Lowest custom price for one monitored device a month",
     "Below it, the console warns you. Empty: no warning.",
   ],
+  ["shared_lowest_price", "Lowest custom price for one shared device a month", "The same for a shared device."],
   ["work_lowest_price", "Lowest custom price for one Work user a month", "The same for a Work user."],
   ["yearly_discount_percent", "Discount for 12 months or more, in percent", "For list prices only."],
 ] as const;
@@ -237,13 +250,20 @@ export async function pricesPage(visit: SignedIn, answers: Answers = {}) {
         In ${now.currency}, without tax. A change is for new customers and changed plans. It never changes a plan that
         is already running.
       </p>
+      <p>
+        A monitored device is used by one person or by several people, whoever owns it. A shared device is one that its
+        company set up as Shared.
+      </p>
       ${form("/prices", "Save", [
-        priceBoxes.map(([name, label, hint]) =>
-          box(
-            { name, label, hint, value: now[name], digits: true, optional: name !== "yearly_discount_percent" },
-            answers,
+        // Not a price that the database doesn't know yet, in the minutes of a release: it would drop it without a word.
+        priceBoxes
+          .filter(([name]) => name in now)
+          .map(([name, label, hint]) =>
+            box(
+              { name, label, hint, value: now[name], digits: true, optional: name !== "yearly_discount_percent" },
+              answers,
+            ),
           ),
-        ),
         box({ name: "support_name", label: "DayDesk's support name", value: now.support_name }, answers),
         box(
           { name: "support_email", label: "DayDesk's support email", type: "email", value: now.support_email },

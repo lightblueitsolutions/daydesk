@@ -114,8 +114,10 @@ const planProblems = {
   plan: "Choose a plan.",
   price: "Choose a price.",
   device_seats: seatProblem,
+  shared_seats: seatProblem,
   work_seats: seatProblem,
   device_price: priceProblem,
+  shared_price: priceProblem,
   work_price: priceProblem,
 };
 const noListPrice = "There is no list price yet. Set it on the Prices page, or choose a custom price.";
@@ -123,9 +125,11 @@ const noListPrice = "There is no list price yet. Set it on the Prices page, or c
 type Term = {
   plan: Plan;
   device_seats: number;
+  shared_seats: number;
   work_seats: number;
   price: "list" | "custom";
   device_price: number;
+  shared_price: number;
   work_price: number;
   discount_percent: number;
   currency: string;
@@ -133,18 +137,45 @@ type Term = {
   term_end: string;
 };
 
-const planBoxes = (answers: Answers, now?: Term) => [
+/** How many devices have a seat or wait for one, and how many of them are shared. */
+type InUse = { devices_used: number; shared_used: number; devices_waiting: number; shared_waiting: number };
+
+/** What a customer has set up, beside the box in which too low a number would stop some of it. */
+function setUpNow(inUse?: InUse) {
+  if (!inUse) return { monitored: "", shared: "" };
+  const shared = inUse.shared_used + inUse.shared_waiting;
+  return {
+    monitored: ` Set up now: ${inUse.devices_used + inUse.devices_waiting - shared}.`,
+    shared: ` Set up now: ${shared}.`,
+  };
+}
+
+/** In the minutes before the database knows seats for shared devices, it would drop what is typed for them without a word. */
+const knowsShared = (now?: Term) => now?.shared_seats !== undefined || !now;
+
+const planBoxes = (answers: Answers, now?: Term, inUse?: InUse) => [
   box({ name: "plan", label: "Plan", options: listed(planNames), value: now?.plan ?? "both" }, answers),
   box(
     {
       name: "device_seats",
-      label: "Device seats",
+      label: "Monitored device seats",
       digits: true,
       value: now?.device_seats,
-      hint: "0 when the plan is Work.",
+      hint: `For devices used by one person or several people. 0 when the plan is Work.${setUpNow(inUse).monitored}`,
     },
     answers,
   ),
+  knowsShared(now) &&
+    box(
+      {
+        name: "shared_seats",
+        label: "Shared device seats",
+        digits: true,
+        value: now?.shared_seats ?? 0,
+        hint: `Only for devices set up as Shared. When these are full, a shared device takes a free monitored seat.${setUpNow(inUse).shared}`,
+      },
+      answers,
+    ),
   box(
     {
       name: "work_seats",
@@ -170,7 +201,7 @@ const planBoxes = (answers: Answers, now?: Term) => [
   box(
     {
       name: "device_price",
-      label: "Price for one device a month",
+      label: "Price for one monitored device a month",
       digits: true,
       value: now?.device_price,
       hint: "For a custom price only.",
@@ -178,6 +209,19 @@ const planBoxes = (answers: Answers, now?: Term) => [
     },
     answers,
   ),
+  knowsShared(now) &&
+    box(
+      {
+        name: "shared_price",
+        label: "Price for one shared device a month",
+        digits: true,
+        // Only one of its own stands here. The same price goes on following the one for a monitored device.
+        value: now?.shared_price === now?.device_price ? undefined : now?.shared_price,
+        hint: "For a custom price only. Empty: the same as a monitored device.",
+        optional: true,
+      },
+      answers,
+    ),
   box(
     {
       name: "work_price",
@@ -312,6 +356,7 @@ type Customer = {
   basis_confirmed_on: string | null;
   term: Term | null;
   terms: Term[];
+  in_use?: InUse;
   payments: Payment[];
 };
 
@@ -374,7 +419,7 @@ export async function customerPage(visit: SignedIn, answers: Answers = {}) {
         <dd>${day(customer.basis_confirmed_on)}</dd>
       </dl>
       <h2>Changes</h2>
-      ${term && part("plan", "Change the plan", "Save plan", (typed) => planBoxes(typed, term))}
+      ${term && part("plan", "Change the plan", "Save plan", (typed) => planBoxes(typed, term, customer.in_use))}
       ${
         term &&
         part("renew", "Renew", "Renew", (typed) => [
@@ -425,10 +470,13 @@ export async function customerPage(visit: SignedIn, answers: Answers = {}) {
   });
 }
 
-/** Such as "12 device seats at ₹450.00, 5 Work seats at ₹90.00". */
+/** Such as "12 monitored device seats at ₹450.00, 5 Work seats at ₹90.00". */
 const seats = (term: Term) =>
   [
-    term.device_seats > 0 && `${count(term.device_seats, "device seat")} at ${money(term.device_price, term.currency)}`,
+    term.device_seats > 0 &&
+      `${count(term.device_seats, "monitored device seat")} at ${money(term.device_price, term.currency)}`,
+    term.shared_seats > 0 &&
+      `${count(term.shared_seats, "shared device seat")} at ${money(term.shared_price, term.currency)}`,
     term.work_seats > 0 && `${count(term.work_seats, "Work seat")} at ${money(term.work_price, term.currency)}`,
   ]
     .filter(Boolean)
