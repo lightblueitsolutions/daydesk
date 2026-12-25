@@ -92,6 +92,8 @@ export async function largeCompany() {
          case when n = 0 and day_no < 4 then null else t.at end, 'instant' ${each(2, "3 hours")}`,
       `audit_log (entity_id, created_at, actor_id, actor_name, action, target_kind, target_id, detail, via)
        select s.entity_id, t.at, s.person_id, 'Someone', 'Device changed', 'device', s.device_id, 'Note ' || n, 'screen' ${each(8, "1 hour")}`,
+      `ai_activity (entity_id, created_at, person_id, app_name, tool, kind, result)
+       select s.entity_id, t.at, s.person_id, 'Desk Helper', 'list_tasks', 'viewed', 'done' ${each(16, "30 minutes")}`,
     ])
       await query(`insert into public.${row}`);
 

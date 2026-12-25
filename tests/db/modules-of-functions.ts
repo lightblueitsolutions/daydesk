@@ -198,6 +198,7 @@ export const functionsOf = {
     "ai_allow",
     "ai_asks",
     "ai_disconnect",
+    "ai_figures",
     "ai_mine",
     "ai_settings",
     "ai_switch",

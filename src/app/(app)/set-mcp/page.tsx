@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { dateIn } from "@/modules/activity/day";
 import { ActivityList } from "@/modules/ai/activity-list";
 import { connectorAddress } from "@/modules/ai/address";
-import { getActivity, getAiSettings } from "@/modules/ai/data";
+import { getActivity, getAiFigures, getAiSettings } from "@/modules/ai/data";
 import { ConnectorHead, ConnectorSettings } from "@/modules/ai/settings";
 import type { Me } from "@/modules/me/data";
 import { openSettings } from "@/modules/settings/server";
@@ -26,14 +26,22 @@ export default async function ConnectorPage() {
 }
 
 async function Settings({ me, mayChange }: { me: Me; mayChange: boolean }) {
-  const [settings, activity, sent] = await Promise.all([
+  const [settings, activity, figures, sent] = await Promise.all([
     getAiSettings(),
     me.super_admin ? getActivity(true, { show: "all" }) : undefined,
+    me.super_admin ? getAiFigures(true) : null,
     headers(),
   ]);
   return (
     <div className="stack">
-      <ConnectorSettings {...settings} link={connectorAddress(sent)} timeZone={me.time_zone} mayChange={mayChange} />
+      <ConnectorSettings
+        {...settings}
+        figures={figures}
+        hasOwn={me.may_have_ai}
+        link={connectorAddress(sent)}
+        timeZone={me.time_zone}
+        mayChange={mayChange}
+      />
       {activity && (
         <ActivityList
           everyone
