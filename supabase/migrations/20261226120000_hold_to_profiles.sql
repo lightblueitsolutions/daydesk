@@ -240,9 +240,9 @@ create or replace function app.is_for_device(rule rules, device devices)
 AS $function$
   select case rule.type when 'web' then true when 'word' then true when 'idle' then true when 'hours' then true
     when 'profile' then app.holds_now(rule) and app.holds_to_profiles(device)
-    -- As with those logs: nothing about the whole of someone's own device.
-    when 'usb' then device.ownership = 'company'
-    when 'signin' then device.ownership = 'company' and device.device_use <> 'shared'
+    -- As with those logs: nothing about the whole of a device that has private accounts.
+    when 'usb' then not device.only_selected
+    when 'signin' then not device.only_selected and device.device_use <> 'shared'
     when 'clip' then (select e.clipboard_since is not null from public.entities e where e.id = rule.entity_id)
     else false end;
 $function$;
@@ -719,7 +719,7 @@ begin
   return refused;
 end $function$;
 
-create or replace function public.device_check_in(device_key text, settings_version integer, program_version text, device_clock timestamp with time zone, account jsonb DEFAULT NULL::jsonb, unsent_since timestamp with time zone DEFAULT NULL::timestamp with time zone)
+create or replace function public.device_check_in(device_key text, settings_version integer, program_version text, device_clock timestamp with time zone, account jsonb DEFAULT NULL::jsonb, unsent_since timestamp with time zone DEFAULT NULL::timestamp with time zone, tells_owner boolean DEFAULT NULL::boolean)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -735,12 +735,15 @@ begin
   if device_clock is null or coalesce(char_length(trim(program_version)), 0) not between 1 and 40 then
     raise exception 'invalid';
   end if;
-  account_now := app.account_in_use(device, case when app.may_record(device) then account end);
+  -- What may be recorded can depend on the program, so on the one that asks now.
   device.program_version := trim(device_check_in.program_version);
+  device.tells_owner := coalesce(device_check_in.tells_owner, false);
+  account_now := app.account_in_use(device, case when app.may_record(device) then account end);
   settings_now := app.device_settings(device);
   update public.devices p set
     last_seen_at = now(),
     program_version = trim(device_check_in.program_version),
+    tells_owner = coalesce(device_check_in.tells_owner, false),
     -- A clock can be thousands of years wrong. Ten years either way says enough.
     clock_offset_seconds = greatest(-315360000, least(315360000, extract(epoch from device_clock - clock_timestamp())))::int,
     unsent_since = case when device_check_in.unsent_since is not null then
@@ -946,7 +949,7 @@ begin
     'too_old', (select count(*) from public.devices p where p.id = any (devices) and not app.holds_to_profiles(p)),
     'background', (select count(*) from unnest(people) u where app.mode_of(u) = 'background'),
     'offline', to_jsonb(offline[1:3]), 'offline_count', cardinality(offline),
-    'employee_owned', (select count(*) from public.devices p where p.id = any (devices) and p.ownership = 'employee'),
+    'only_selected', (select count(*) from public.devices p where p.id = any (devices) and p.only_selected),
     'no_manager', (select count(*) from public.users u where u.id = any (people) and not exists (
       select from public.users m where m.id = u.reporting_manager_id and m.status = 'active')),
     'would_have_fired', case when checked is not null then app.would_have_fired(me.entity_id,

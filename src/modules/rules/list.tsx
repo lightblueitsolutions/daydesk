@@ -181,8 +181,8 @@ export function Rules({ page, timeZone }: { page: RulesPage; timeZone: string })
           />
         </Panel>
         <p className="note">
-          Background mode: &quot;Warn&quot; and &quot;Notify the employee&quot; are skipped silently. Employee-owned
-          devices: actions run only inside the work account.
+          Background mode: &quot;Warn&quot; and &quot;Notify the employee&quot; are skipped silently. Devices with
+          private accounts, such as Employee-owned ones: actions run only inside the work account.
         </p>
       </div>
     </>

@@ -4,15 +4,19 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
-import { FormPopup, SelectField, TextField } from "@/ui/form";
+import { FormPopup, SelectField, TextField, TickBox } from "@/ui/form";
 import { answerSameDevice, cancelKey, matchAccount, saveDeviceDetails, saveDeviceSetUp } from "./actions";
 import {
   formChoices,
   formWords,
   longestDescription,
   modeWords,
-  noSeatWords,
+  monitoredChoices,
+  monitoredWords,
+  onlySelected,
   ownershipWords,
+  setUpNotes,
+  shortName,
   tellApart,
   usedAs,
   type Account,
@@ -26,7 +30,7 @@ const nobody = { value: "", label: "— none —" };
 
 const editButton = "edit-set-up";
 
-/** Opens the pop-up in which an Admin says how a device is used, whose it is and who works on it. */
+/** Opens the pop-up in which an Admin says whose a device is, who uses it, and which of its Windows accounts are monitored. */
 export function SetUpButton({ device, choices }: { device: DevicePage; choices: Choices }) {
   const [open, setOpen] = useState(false);
   return (
@@ -180,16 +184,12 @@ function SetUp({ device, choices, onClose }: { device: DevicePage; choices: Choi
   const { location, area } = useTerms();
   const [use, setUse] = useState<string>(device.use ?? "personal");
   const [ownership, setOwnership] = useState<string>(device.ownership ?? "company");
-  const becomesPrivate = ownership === "employee" && device.ownership !== "employee";
-  const told = [
-    noSeatWords(device, use, choices.seatFree),
-    becomesPrivate &&
-      (device.accounts.length > 0 || device.hardware) &&
-      "The other Windows accounts and the hardware details of this device will be deleted.",
-    use !== "multi_user" &&
-      device.accounts.some(({ person }) => person) &&
-      "Its Windows accounts will no longer be matched to people.",
-  ].filter((words) => typeof words === "string");
+  const [wanted, setWanted] = useState(onlySelected(device) ? "selected" : "all");
+  const offered = monitoredChoices(ownership, use);
+  // The other two answers can leave only one choice. What was wanted before is back once they allow it again.
+  const monitored = offered.find((one) => one === wanted) ?? offered[0]!;
+  const selected = monitored === "selected";
+  const told = setUpNotes(device, { use, ownership, monitored }, choices.seatFree);
   return (
     <FormPopup
       title={`Set up ${device.number}`}
@@ -198,8 +198,16 @@ function SetUp({ device, choices, onClose }: { device: DevicePage; choices: Choi
       done="Saved · reaches the device within 1 minute"
       onClose={onClose}
     >
-      <input type="hidden" name="was" value={device.ownership ?? ""} />
+      <input type="hidden" name="was" value={device.ownership ? (onlySelected(device) ? "selected" : "all") : ""} />
       <div className="grid g2">
+        <SelectField
+          name="ownership"
+          label="Ownership"
+          hint="Who owns the device. The notice on it says so."
+          options={options(ownershipWords)}
+          value={ownership}
+          onChange={(event) => setOwnership(event.target.value)}
+        />
         <SelectField
           name="use"
           label="Used by"
@@ -207,14 +215,6 @@ function SetUp({ device, choices, onClose }: { device: DevicePage; choices: Choi
           options={options(usedAs)}
           value={use}
           onChange={(event) => setUse(event.target.value)}
-        />
-        <SelectField
-          name="ownership"
-          label="Ownership"
-          hint="Employee-owned captures only the chosen work accounts."
-          options={options(ownershipWords)}
-          value={ownership}
-          onChange={(event) => setOwnership(event.target.value)}
         />
       </div>
       {/* What doesn't apply is only hidden, so it is still there when the choice changes back. */}
@@ -241,18 +241,47 @@ function SetUp({ device, choices, onClose }: { device: DevicePage; choices: Choi
           defaultValue={device.areaId ?? ""}
         />
       </div>
-      <div hidden={ownership !== "employee"}>
+      <SelectField
+        name="monitored"
+        label="Monitored accounts"
+        hint={
+          selected
+            ? `Nothing is recorded in any other account, not even its name.${ownership === "employee" ? " An employee's own device never has all its accounts monitored." : ""}`
+            : `Every Windows account on this device, also one that is made later.${use === "shared" ? " A shared device of the company always has all of them monitored." : ""}`
+        }
+        options={offered.map((value) => ({ value, label: monitoredWords[value] }))}
+        value={monitored}
+        onChange={(event) => setWanted(event.target.value)}
+      />
+      <div hidden={!selected}>
+        {device.accounts.length > 0 && (
+          <fieldset className="plain" style={{ marginBottom: 12 }}>
+            <legend className="small muted" style={{ marginBottom: 4 }}>
+              Windows accounts to monitor
+            </legend>
+            <div className="stack" style={{ gap: 8 }}>
+              {device.accounts.map(({ id, name, work, person }) => (
+                <TickBox
+                  key={id}
+                  name={`account-${id}`}
+                  label={shortName(name, device.accounts)}
+                  defaultChecked={work || (!onlySelected(device) && person !== null)}
+                />
+              ))}
+            </div>
+          </fieldset>
+        )}
         <TextField
           name="accounts"
-          label="Work Windows accounts"
-          hint={`Comma-separated.${device.ownership === "employee" ? " An account that you take out is deleted here." : ""}`}
+          label="Add accounts by name"
+          hint={
+            device.accounts.length > 0
+              ? "Only for accounts that aren't in the list above. Comma-separated."
+              : "The names as Windows has them. Comma-separated."
+          }
           placeholder="e.g. ravi.work"
           autoCapitalize="none"
           spellCheck={false}
-          defaultValue={device.accounts
-            .filter(({ work }) => work)
-            .map(({ name }) => name)
-            .join(", ")}
         />
       </div>
       <div role="status">

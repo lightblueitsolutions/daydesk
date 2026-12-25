@@ -43,7 +43,8 @@ public sealed record AgentSettings(
     AccountRules? OtherAccounts = null,
     bool Clipboard = false,
     int? PrivateMinutes = null,
-    int? IdleAfterMinutes = null)
+    int? IdleAfterMinutes = null,
+    string? Owner = null)
 {
     private static readonly AccountRules Nothing = new(Record: false);
 
@@ -52,7 +53,15 @@ public sealed record AgentSettings(
     public AccountRules For(WindowsAccount account) =>
         !Record ? Nothing : Named(account) ?? OtherAccounts ?? Nothing;
 
-    /// <summary>On an employee's own PC the site hears of the chosen work accounts, and of no other.</summary>
+    /// <summary>
+    /// The site says whose PC it is only where the company's PC has private accounts too. Everywhere else it follows from
+    /// WholePcSignals, as it did before there were such PCs.
+    /// </summary>
+    public bool HasPrivateAccounts => Owner == "company" && !WholePcSignals;
+
+    public bool IsOwnPc => !WholePcSignals && !HasPrivateAccounts;
+
+    /// <summary>Where only chosen accounts are monitored, the site hears of those and of no other.</summary>
     public bool MayName(WindowsAccount account) => Record && (WholePcSignals || Named(account) is not null);
 
     private NamedAccountRules? Named(WindowsAccount account) =>

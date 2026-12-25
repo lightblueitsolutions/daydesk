@@ -17,6 +17,12 @@ const ourSentences = (prototype: Page) =>
       const last = row.lastElementChild!;
       if (last.textContent === "—") last.firstElementChild!.textContent = "Never";
     });
+    // A company's own device can have private accounts too (docs/decision-log.md, 25 December 2026).
+    for (const note of document.querySelectorAll("main .note"))
+      note.textContent = note.textContent!.replace(
+        /Employee-owned \w+:/,
+        "Devices with private accounts, such as Employee-owned ones:",
+      );
   }, says);
 
 /** The numbers come from the server, which a scene doesn't have. */

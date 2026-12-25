@@ -788,3 +788,66 @@ it("a program that is seen for the first time counts as used from then on", () =
     );
     expect(Date.now() - seen!.since.getTime()).toBeLessThan(600_000);
   }));
+
+describe("a device with private accounts", () => {
+  const [work, family] = ["LAPTOP\\asha.work", "LAPTOP\\family"];
+  const signIn = (query: Query, name: string) =>
+    as(query, null, async () => {
+      const [row] = await query<{ reply: Reply & { settings: { accounts: Row[] } } }>(
+        `select public.device_check_in(device_key => $1, settings_version => null, program_version => $3, device_clock => now(),
+           account => $2, tells_owner => true) as reply`,
+        [keyOf(orgA, "employee"), JSON.stringify({ name, fingerprint: printOf(name) }), able],
+      );
+      return row!.reply;
+    });
+
+  // Owned by the company or by the employee, with only the work account monitored.
+  for (const owner of ["company", "employee"])
+    it(`judges, asks and lists only for the selected account, when it is the ${owner}'s`, () =>
+      atWork(async (query, a) => {
+        // Yesterday counts as well.
+        const changes = Object.entries(company).map(([name, verdict]) => ({ name, verdict }));
+        await put(query, a.people.admin, "company", { changes });
+        const made = await rule(query, a, { block: true });
+        const trial = await rule(query, a, { block: true, trial: true });
+        await asked(
+          query,
+          a.people.admin,
+          `public.device_assign(device_id => $1, device_use => 'personal', ownership => $2, person_id => $3, area_id => null,
+             work_accounts => $4, monitored_accounts => 'selected')`,
+          [a.devices.employee, owner, a.people.employee.id, ["asha.work"]],
+        );
+        await query(
+          // As if it had been set up so for a month.
+          `with old as (delete from public.device_assignments where device_id = $1 and ends_at is not null)
+             update public.device_assignments set starts_at = now() - interval '30 days' where device_id = $1 and ends_at is null`,
+          [a.devices.employee],
+        );
+        const { settings, profile_version } = await signIn(query, work);
+        expect(settings.accounts).toMatchObject([{ name: work, rules: [{ id: made.id, type: "profile" }] }]);
+        expect(settings.otherAccounts).toEqual({ record: false });
+        expect(await held(query, everything, "employee", work)).not.toEqual([]);
+
+        // The version says something of the lists, and nothing of who is there.
+        expect((await signIn(query, family)).profile_version).toBe(profile_version);
+        expect(await judge(query, [{ app: "Solitaire" }], "employee", family)).toEqual({ version: "", answers: [] });
+        // Even if a program sent it all the same.
+        expect(await ask(query, made, "Never Seen", {}, "employee", family)).toHaveLength(2);
+        await upload(query, "employee", {
+          apps: [
+            piece("10:00", "10:05", "Solitaire", { account: printOf(family) }),
+            piece("11:00", "11:05", "Chess", { account: printOf(work) }),
+          ],
+        });
+        expect(await requests(query, a.people.admin)).toEqual([]);
+        expect(await alerts(query, a)).toEqual([]);
+        const names = "select t.name from app.rule_trials t where t.rule_id = $1";
+        expect(await query(names, [trial.id])).toEqual([{ name: "Chess" }]);
+        expect(await query("select from app.apps_seen where entity_id = $1 and name = 'Never Seen'", [a.id])).toEqual(
+          [],
+        );
+
+        expect(await ask(query, made, "Never Seen", {}, "employee", work)).toEqual([]);
+        expect(await requests(query, a.people.admin)).toMatchObject([{ name: "Never Seen", state: "waiting" }]);
+      }));
+});

@@ -24,7 +24,16 @@ import { AllowCard } from "@/modules/ai/allow";
 import { MyAssistant } from "@/modules/ai/my-assistant";
 import { ConnectorHead, ConnectorSettings } from "@/modules/ai/settings";
 import { Teams } from "../teams";
-import { demoChoices, demoHistory, demoNow, demoDevice, demoDeviceList, noDevices, oldHistory } from "../devices";
+import {
+  demoChoices,
+  demoHistory,
+  privateLaptop,
+  demoNow,
+  demoDevice,
+  demoDeviceList,
+  noDevices,
+  oldHistory,
+} from "../devices";
 import { demoDay, demoPeople, demoPeriod, demoPersonDay, demoTyped, nothingTyped, onlyClicked } from "../activity";
 import { DayPicker } from "@/modules/activity/day-picker";
 import { backToPeople } from "@/modules/activity/day";
@@ -1160,6 +1169,7 @@ const scenes: Record<string, Scene> = {
   "device-multi-own": oneDevice("DEV-018"),
   "device-shared": oneDevice("DEV-023"),
   "device-own": oneDevice("DEV-025"),
+  "device-private": oneDevice("DEV-002", demoHistory("DEV-002"), privateLaptop),
   "device-unassigned": oneDevice("DEV-028"),
   "device-waiting": oneDevice("DEV-029"),
   insights: insights(<InsightsPage {...demoInsights} page={1} today={demoDay.today} />),

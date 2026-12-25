@@ -11,7 +11,12 @@
     "reply": { "deviceKey": "demo-device-key" }
   },
   "checkIn": {
-    "request": { "settingsVersion": 0, "programVersion": "0.1.0", "pcClock": "2026-12-22T11:52:00.1234567+05:30" },
+    "request": {
+      "settingsVersion": 0,
+      "programVersion": "0.1.0",
+      "pcClock": "2026-12-22T11:52:00.1234567+05:30",
+      "tellsOwner": true
+    },
     "reply": {
       "serverTime": "2026-12-22T06:10:00.123456+00:00",
       "wakeChannel": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
@@ -23,6 +28,30 @@
       "wakeChannel": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
       "wakeAddress": "wss://wake.example/realtime/v1/websocket?apikey=made-up",
       "settings": null
+    },
+    "settingsWithPrivateAccounts": {
+      "version": 3,
+      "record": true,
+      "idleAfterMinutes": 5,
+      "company": "Demo Exports Private Limited",
+      "noticeVersion": 2,
+      "clipboard": false,
+      "privateMinutes": 60,
+      "wholePcSignals": false,
+      "owner": "company",
+      "accounts": [
+        {
+          "name": "asha.work",
+          "fingerprint": null,
+          "record": true,
+          "mode": "interactive",
+          "privateTime": true,
+          "screenshots": null
+        }
+      ],
+      "otherAccounts": {
+        "record": false
+      }
     },
     "replyWithAnUpdate": {
       "serverTime": "2026-12-22T06:12:00.123456+00:00",

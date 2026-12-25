@@ -275,8 +275,12 @@ public sealed class PrintingTests : IDisposable
         // A newer notice, or the one for an own PC, says something else than what they read.
         _store.NoticesConfirmed[Asha.Fingerprint] = new NoticeRead(0, IsOwnPc: false);
         Assert.False(_loop.MayNoteSignIns);
-        _store.NoticesConfirmed[Asha.Fingerprint] = new NoticeRead(1, IsOwnPc: true);
-        Assert.False(_loop.MayNoteSignIns);
+        foreach (var other in new[] { new NoticeRead(1, IsOwnPc: true), new NoticeRead(1, IsOwnPc: false, HasPrivateAccounts: true) })
+        {
+            _store.NoticesConfirmed[Asha.Fingerprint] = other;
+            Assert.False(_loop.MayNoteSignIns);
+        }
+
         _store.NoticesConfirmed[Asha.Fingerprint] = new NoticeRead(1, IsOwnPc: false);
         Assert.True(_loop.MayNoteSignIns);
 

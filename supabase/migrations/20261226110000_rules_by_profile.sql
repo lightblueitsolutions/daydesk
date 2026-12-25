@@ -778,7 +778,7 @@ begin
     'shared', (select count(*) from public.devices p where p.id = any (devices) and p.device_use = 'shared'),
     'background', (select count(*) from unnest(people) u where app.mode_of(u) = 'background'),
     'offline', to_jsonb(offline[1:3]), 'offline_count', cardinality(offline),
-    'employee_owned', (select count(*) from public.devices p where p.id = any (devices) and p.ownership = 'employee'),
+    'only_selected', (select count(*) from public.devices p where p.id = any (devices) and p.only_selected),
     'no_manager', (select count(*) from public.users u where u.id = any (people) and not exists (
       select from public.users m where m.id = u.reporting_manager_id and m.status = 'active')),
     'would_have_fired', case when checked is not null then app.would_have_fired(me.entity_id,

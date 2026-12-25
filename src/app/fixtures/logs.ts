@@ -298,9 +298,9 @@ export const demoSignIns = log<SignIns>(
 export const oddSignIns = log<SignIns>({ ...note("22T09:14", null, "DEV-022"), account: null, attempts: 41 });
 export const noSignIns = log<SignIns>();
 
-/** What the prototype's page of one device shows. Nothing of a device that records nothing, or that is the employee's own. */
+/** What the prototype's page of one device shows. Nothing of a device that records nothing, or that has private accounts. */
 export const demoDeviceLogs = (device: string): DeviceLogs => ({
-  network: ["DEV-025", "DEV-028", "DEV-029"].includes(device) ? [] : connectionsOf(device),
+  network: ["DEV-002", "DEV-025", "DEV-028", "DEV-029"].includes(device) ? [] : connectionsOf(device),
   recent: [
     ...demoPrints.rows
       .filter((row) => row.device === device)

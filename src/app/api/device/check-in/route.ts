@@ -22,6 +22,8 @@ export const POST = deviceEntrance({
     device_clock: message.pcClock,
     account: message.account,
     unsent_since: message.unsentSince,
+    // Older programs don't say it. Their notice can't tell whose device it is.
+    ...(message.tellsOwner !== undefined && { tells_owner: message.tellsOwner }),
   }),
   reply: async (result) => ({
     serverTime: result.server_time,

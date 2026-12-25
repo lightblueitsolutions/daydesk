@@ -226,7 +226,8 @@ export type RulePreview = {
   /** The first few of them. */
   offline: string[];
   offline_count: number;
-  employee_owned: number;
+  /** Devices on which only the selected Windows accounts are monitored. */
+  only_selected: number;
   no_manager: number;
   /** Nothing where only the device could have said. */
   would_have_fired: number | null;

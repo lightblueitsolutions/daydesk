@@ -76,6 +76,18 @@ async function openPrototypePage(browser: Browser, address: string, options: { t
       value.textContent = each ? "Per account" : waiting ? "—" : "Not confirmed yet";
       mode.nextElementSibling!.after(notice, value);
     }
+    // Which accounts are monitored is a question of its own, for every device (docs/decision-log.md, 25 December 2026).
+    const chosen = facts.get("Work accounts");
+    const names = chosen?.nextElementSibling;
+    const monitored = names?.innerHTML ?? (location.hash === "#pc-DEV-028" ? "—" : "All, also new ones");
+    facts
+      .get("Ownership")
+      ?.nextElementSibling!.insertAdjacentHTML(
+        "afterend",
+        `<dt>Monitored accounts</dt><dd class="${names ? "mono" : ""}">${monitored}</dd>`,
+      );
+    names?.remove();
+    chosen?.remove();
     const fact = (before: string, name: string, value: string, mono = false) => {
       const place = facts.get(before);
       place?.insertAdjacentHTML("beforebegin", `<dt>${name}</dt><dd class="${mono ? "mono" : ""}">${value}</dd>`);
@@ -225,6 +237,7 @@ test("a phone shows each device as a card, and nothing is cut off", async ({ pag
     "device-clock",
     "device-multi",
     "device-own",
+    "device-private",
     "device-unassigned",
     "device-maybe",
     "device-before",
@@ -268,6 +281,24 @@ test("One device says who used it, from when to when, also before it was removed
       .locator(".stack .scroll")
       .evaluateAll((all) => all.filter((of) => of.scrollWidth > of.clientWidth).length),
   ).toBe(0);
+});
+
+test("a company's laptop with private accounts says who owns it, what is monitored and what isn't", async ({
+  page,
+}) => {
+  await openScene(page, "device-private", "light", desktop);
+  const setUp = page.locator(".card", { has: page.getByRole("heading", { name: "Set-up", exact: true }) });
+  await expect(setUp).toContainText("Company-owned");
+  await expect(setUp).toContainText(/Monitored accounts\s*DEMOEXP\\rahul\.v/);
+  await expect(setUp).toContainText("Every other account is private: nothing is recorded in it.");
+  await expect(page.getByText("Not collected on a device with private accounts.")).toBeVisible();
+  await expect(page.getByText("OptiPlex").or(page.getByText("ThinkPad")).first()).toBeVisible();
+  await expect(page.getByText("Waiting for an update.")).toBeVisible();
+  await page.getByRole("button", { name: "Edit set-up" }).click();
+  const popup = page.getByRole("dialog");
+  await expect(popup.getByLabel("Monitored accounts")).toHaveValue("selected");
+  await expect(popup.getByLabel("rahul.v")).toBeChecked();
+  await expectEasyToUse(page, "Edit set-up");
 });
 
 test("One device says plainly what it doesn't have", async ({ page }) => {

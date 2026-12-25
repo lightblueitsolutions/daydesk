@@ -57,6 +57,7 @@ const device = (number: string, windowsName: string, person: string): Device => 
   seat: "ok",
   use: "personal",
   ownership: "company",
+  onlySelected: false,
   person,
   location: "Head Office",
   area: "Sales",

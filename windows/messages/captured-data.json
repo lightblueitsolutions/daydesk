@@ -13,7 +13,8 @@
         "name": "DEMO-PC-01\\asha",
         "fingerprint": "6b7bf5d7c3f8a7a0f4a9d2a2e0c4b1f6d8e3c5a7b9d1f2e4c6a8b0d2f4e6a8c0"
       },
-      "unsentSince": "2026-12-22T05:10:00+00:00"
+      "unsentSince": "2026-12-22T05:10:00+00:00",
+      "tellsOwner": true
     },
     "reply": {
       "serverTime": "2026-12-22T06:22:00.123456+00:00",
