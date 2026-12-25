@@ -150,6 +150,9 @@ function setUpNow(inUse?: InUse) {
   };
 }
 
+/** In the minutes before the database knows seats for shared devices, it would drop what is typed for them without a word. */
+const knowsShared = (now?: Term) => now?.shared_seats !== undefined || !now;
+
 const planBoxes = (answers: Answers, now?: Term, inUse?: InUse) => [
   box({ name: "plan", label: "Plan", options: listed(planNames), value: now?.plan ?? "both" }, answers),
   box(
@@ -162,16 +165,17 @@ const planBoxes = (answers: Answers, now?: Term, inUse?: InUse) => [
     },
     answers,
   ),
-  box(
-    {
-      name: "shared_seats",
-      label: "Shared device seats",
-      digits: true,
-      value: now?.shared_seats ?? 0,
-      hint: `Only for devices set up as Shared. When these are full, a shared device takes a free monitored seat.${setUpNow(inUse).shared}`,
-    },
-    answers,
-  ),
+  knowsShared(now) &&
+    box(
+      {
+        name: "shared_seats",
+        label: "Shared device seats",
+        digits: true,
+        value: now?.shared_seats ?? 0,
+        hint: `Only for devices set up as Shared. When these are full, a shared device takes a free monitored seat.${setUpNow(inUse).shared}`,
+      },
+      answers,
+    ),
   box(
     {
       name: "work_seats",
@@ -205,17 +209,19 @@ const planBoxes = (answers: Answers, now?: Term, inUse?: InUse) => [
     },
     answers,
   ),
-  box(
-    {
-      name: "shared_price",
-      label: "Price for one shared device a month",
-      digits: true,
-      value: now?.shared_price,
-      hint: "For a custom price only. Empty: the same as a monitored device.",
-      optional: true,
-    },
-    answers,
-  ),
+  knowsShared(now) &&
+    box(
+      {
+        name: "shared_price",
+        label: "Price for one shared device a month",
+        digits: true,
+        // Only one of its own stands here. The same price goes on following the one for a monitored device.
+        value: now?.shared_price === now?.device_price ? undefined : now?.shared_price,
+        hint: "For a custom price only. Empty: the same as a monitored device.",
+        optional: true,
+      },
+      answers,
+    ),
   box(
     {
       name: "work_price",

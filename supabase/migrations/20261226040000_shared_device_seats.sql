@@ -4,6 +4,22 @@
 -- `device_seats` and `device_price` go on as the seats and the price for monitored devices. Such a seat fits a shared device
 -- too, so every plan of before keeps its seats, its price and its devices as they are.
 
+set local lock_timeout = '20s';
+
+-- The site and the devices go on meanwhile. These tables are taken in one moment, or none, so that nobody waits in a circle.
+do $$
+begin
+  for turn in 1..600 loop
+    begin
+      lock table public.platform_settings, public.subscriptions, public.seat_requests, public.devices in access exclusive mode nowait;
+      return;
+    exception when lock_not_available then
+      perform pg_sleep(0.1);
+    end;
+  end loop;
+  raise exception 'The tables were busy for a minute';
+end $$;
+
 alter table public.platform_settings
   -- Empty: a shared device costs as much as any other.
   add column shared_list_price numeric(12, 2) check (shared_list_price >= 0),
@@ -34,6 +50,7 @@ AS $function$
 $function$;
 revoke all on function app.shared_price(public.subscriptions) from public, anon, authenticated, service_role;
 
+-- Those that wait count also while the plan is without Monitoring: they wait for it.
 create function app.seats_in_use(customer uuid)
  RETURNS jsonb
  LANGUAGE sql
@@ -43,8 +60,8 @@ AS $function$
   select jsonb_build_object(
     'devices_used', count(*) filter (where p.seat_state = 'ok'),
     'shared_used', count(*) filter (where p.seat_state = 'ok' and p.device_use = 'shared'),
-    'devices_waiting', count(*) filter (where p.seat_state = 'waiting' and app.has_bought(customer, 'monitoring')),
-    'shared_waiting', count(*) filter (where p.seat_state = 'waiting' and p.device_use = 'shared' and app.has_bought(customer, 'monitoring')))
+    'devices_waiting', count(*) filter (where p.seat_state = 'waiting'),
+    'shared_waiting', count(*) filter (where p.seat_state = 'waiting' and p.device_use = 'shared'))
   from public.devices p where p.entity_id = customer;
 $function$;
 revoke all on function app.seats_in_use(uuid) from public, anon, authenticated, service_role;
@@ -81,6 +98,78 @@ begin
   return case when (new_use = 'shared' or free.monitored > 0) and (has_one or free.of_all > 0) then 'ok' else 'waiting' end;
 end $function$;
 revoke all on function app.seat_for(public.devices, text) from public, anon, authenticated, service_role;
+
+-- The earlier one, in contact again after all.
+create or replace function app.came_back(device devices)
+ RETURNS devices
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  had public.device_assignments;
+  place public.areas;
+  earlier text;
+  later public.devices;
+  free record;
+  fits boolean;
+begin
+  perform app.hold_seats(device.entity_id);
+  -- Its number, if that went to another device. The later one of the two that were taken for the same gives it back.
+  if device.number_is = 'lost' then
+    earlier := (select n.number from app.former_device_numbers n where n.device_id = device.id order by n.until_at desc, n.id desc limit 1);
+    perform app.free_device_number(device.entity_id, earlier);
+    select * into later from public.devices p where p.entity_id = device.entity_id and p.machine_id = device.machine_id
+      and p.sequence > device.sequence and p.number = earlier;
+    update public.devices p set number = app.next_device_number(device.entity_id), number_is = 'given' where p.id = later.id;
+    if exists (select from public.devices o where o.entity_id = device.entity_id and o.number = earlier) then
+      earlier := app.next_device_number(device.entity_id);
+    end if;
+    update public.devices p set number = earlier, number_is = coalesce(later.number_is, 'given') where p.id = device.id returning * into device;
+  end if;
+  select * into had from public.device_assignments a where a.entity_id = device.entity_id and a.device_id = device.id and a.account_id is null
+    order by a.starts_at desc limit 1;
+  -- A one-person device stands where its person does, also when they have moved since.
+  select a.* into place from public.areas a join public.locations l on l.entity_id = a.entity_id and l.id = a.location_id and l.is_active
+    where a.entity_id = device.entity_id and a.is_active and a.id = case when had.person_id is null then had.area_id
+      else (select u.area_id from public.users u where u.entity_id = device.entity_id and u.id = had.person_id and u.status <> 'deactivated') end;
+  -- Someone may have taken it off everybody before, and then nobody gets it back.
+  if place.id is null or had.ends_at not in (device.last_seen_at, device.removed_at) then
+    update public.devices p set removed_at = null where p.id = device.id;
+    update public.devices p set machine_id = null, not_machine_id = device.machine_id
+      where p.entity_id = device.entity_id and p.machine_id = device.machine_id and p.sequence > device.sequence;
+  else
+    -- It had a seat, and gets one back before the later one, which waits if there is none for both. It waits itself when only
+    -- a seat of the other kind is left, or none, so that no third device has to stop.
+    select f.monitored + count(p.id) filter (where p.device_use <> 'shared') as monitored, f.of_all + count(p.id) as of_all into free
+      from app.free_seats(device.entity_id) f left join public.devices p on p.entity_id = device.entity_id
+        and p.machine_id = device.machine_id and p.sequence > device.sequence and p.seat_state = 'ok'
+      group by f.monitored, f.of_all;
+    fits := (had.device_use = 'shared' or free.monitored > 0) and free.of_all > 0;
+    update public.devices p set
+        seat_state = case when p.id = device.id then case when fits then 'ok' else 'waiting' end
+          when p.seat_state = 'ok' and fits then 'waiting' else p.seat_state end,
+        removed_at = case when p.id <> device.id then p.removed_at end,
+        machine_id = case when p.id = device.id then p.machine_id end,
+        not_machine_id = case when p.id = device.id then p.not_machine_id else device.machine_id end,
+        device_use = case when p.id = device.id then had.device_use else p.device_use end,
+        ownership = case when p.id = device.id then had.ownership else p.ownership end,
+        person_id = case when p.id = device.id then had.person_id else p.person_id end,
+        location_id = case when p.id = device.id then place.location_id else p.location_id end,
+        area_id = case when p.id = device.id then place.id else p.area_id end
+      where p.entity_id = device.entity_id and p.machine_id = device.machine_id and p.sequence >= device.sequence;
+    update public.device_accounts c set person_id = a.person_id from public.device_assignments a join public.users u on u.id = a.person_id
+      where c.device_id = device.id and a.entity_id = device.entity_id and a.device_id = device.id and a.account_id = c.id
+        and a.ends_at in (device.last_seen_at, device.removed_at) and u.status <> 'deactivated';
+    -- What it kept while it was out of contact goes to whoever had it.
+    update public.device_assignments a set starts_at = greatest(had.ends_at, (select max(e.ends_at) from public.device_assignments e
+        where e.entity_id = a.entity_id and e.device_id = a.device_id and e.account_id is not distinct from a.account_id))
+      where a.entity_id = device.entity_id and a.device_id = device.id and a.ends_at is null;
+  end if;
+  select * into device from public.devices p where p.id = device.id;
+  perform app.write_audit(device.entity_id, null, 'Device is another one', 'device', device.id, null, null,
+    device.number || ' is in contact again, so it goes on as it was', 'system');
+  return device;
+end $function$;
 
 -- A device that keeps its seat but needs the other kind from now on makes room for one that waits.
 create trigger seat_kind_changed after update of device_use on public.devices for each row
@@ -661,7 +750,8 @@ begin
         'by', concat_ws(' ', u.first_name, u.last_name), 'device_seats', r.device_seats, 'shared_seats', r.shared_seats,
         'work_seats', r.work_seats, 'state', r.state) order by r.sequence desc), '[]')
       from (select * from public.seat_requests where entity_id = customer order by sequence desc limit 50) r
-      join public.users u on u.id = r.requested_by)) || app.seats_in_use(customer);
+      join public.users u on u.id = r.requested_by)) || app.seats_in_use(customer)
+    || case when term.plan = 'work' then '{"devices_waiting": 0, "shared_waiting": 0}' else '{}'::jsonb end;
 end $function$;
 
 create function public.seats_request(request_id uuid, device_seats integer, work_seats integer, shared_seats integer DEFAULT 0)

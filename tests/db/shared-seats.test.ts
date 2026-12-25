@@ -385,6 +385,23 @@ describe("two prices", () => {
       expect(usage.totals).toMatchObject(counted);
     });
   });
+
+  it("without Monitoring the company isn't told that devices wait, and the console still counts them", async () => {
+    await withBoth(async (query, a, admin) => {
+      await query(
+        "update public.subscriptions set plan = 'work', device_seats = 0, shared_seats = 0, work_seats = 20 where entity_id = $1",
+        [a.id],
+      );
+      const waiting = { devices_used: 0, shared_used: 0, devices_waiting: 2, shared_waiting: 1 };
+      expect(await ask(query, "console_customer($1, $2)", [admin.session, a.id])).toMatchObject({ in_use: waiting });
+      const page = await as(
+        query,
+        a.people.owner.signIn,
+        async () => (await query<{ page: Row }>("select public.subscription() as page"))[0]!.page,
+      );
+      expect(page).toMatchObject({ devices_used: 0, shared_used: 0, devices_waiting: 0, shared_waiting: 0 });
+    });
+  });
 });
 
 describe("asking for seats for shared devices", () => {

@@ -255,12 +255,15 @@ export async function pricesPage(visit: SignedIn, answers: Answers = {}) {
         company set up as Shared.
       </p>
       ${form("/prices", "Save", [
-        priceBoxes.map(([name, label, hint]) =>
-          box(
-            { name, label, hint, value: now[name], digits: true, optional: name !== "yearly_discount_percent" },
-            answers,
+        // Not a price that the database doesn't know yet, in the minutes of a release: it would drop it without a word.
+        priceBoxes
+          .filter(([name]) => name in now)
+          .map(([name, label, hint]) =>
+            box(
+              { name, label, hint, value: now[name], digits: true, optional: name !== "yearly_discount_percent" },
+              answers,
+            ),
           ),
-        ),
         box({ name: "support_name", label: "DayDesk's support name", value: now.support_name }, answers),
         box(
           { name: "support_email", label: "DayDesk's support email", type: "email", value: now.support_email },

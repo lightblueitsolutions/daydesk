@@ -398,7 +398,8 @@ test.describe("customers", () => {
       "For devices used by one person or several people. 0 when the plan is Work. Set up now: 1.",
     );
     await expect(plan).toContainText("a shared device takes a free monitored seat. Set up now: 2.");
-    await expect(plan.getByLabel("Price for one shared device a month")).toHaveValue("450");
+    // It has no price of its own yet, so it costs as much as the others.
+    await expect(plan.getByLabel("Price for one shared device a month")).toHaveValue("");
     await plan.getByLabel("Monitored device seats").fill("10");
     await plan.getByLabel("Shared device seats").fill("2");
     await plan.getByLabel("Price for one shared device a month").fill("200");
