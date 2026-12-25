@@ -131,6 +131,7 @@ function Test-Website {
     -not $now.mode.'Anjali Thomas' -and $now.idle -eq 5 -and -not $now.rules.'Test Block' -and -not $now.rules.'Test Warning' -and -not $now.rules.'Test word' -and $now.rules.'Somebody''s own rule'
 }
 function Get-Said { if (Test-Path $onDesktop) { [IO.File]::ReadAllLines($onDesktop) } }
+function Save-Signs { if (Test-Path "$folder\signs.txt") { $facts.signsSeen = [IO.File]::ReadAllLines("$folder\signs.txt") } }
 function Test-Finished { Test-Path "$folder\clean.txt" }
 function Close-Kit {
     $window = Get-Window 'PC tests for DayDesk'
@@ -171,7 +172,7 @@ try {
         $facts.privateAfter = Wait-For { Test-Path "$folder\private.txt" } 90
         Start-Sleep -Seconds 5
         Save-Screen 'private.png'
-        if (Test-Path "$folder\signs.txt") { $facts.signsSeen = @(Get-Content "$folder\signs.txt") }
+        Save-Signs
         foreach ($title in 'PC tests for DayDesk', 'private - DayDesk test') { $checks["Windows may end while this is open: $title"] = [Hand]::LetsWindowsEnd($title) }
         Press-Button (Get-Window 'PC tests for DayDesk') 'Stop'
         $facts.stoppedAfter = Wait-For { Test-Finished } 60
@@ -323,6 +324,7 @@ try {
         Start-Kit 'Quiet mode'
         $facts.finishedAfter = Wait-For { Test-Finished } 400
         Save-Screen 'other.png'
+        Save-Signs
         $facts.said = @(Get-Said)
         $checks['another company is not touched'] = (& $saved) -eq $before -and "$($facts.said)" -match 'not Demo Exports, so nothing was touched'
         $checks['and Quiet mode is not called tested'] = "$($facts.said)" -match 'Quiet mode - NOT passed\. Not done'
@@ -346,7 +348,7 @@ try {
         $facts.finishedAfter = Wait-For { Test-Finished } 2400
         Start-Sleep -Seconds 2
         Save-Screen 'finished.png'
-        $facts.signsSeen = @(Get-Content "$folder\signs.txt" -ErrorAction SilentlyContinue)
+        Save-Signs
         $steps = @(Get-Content "$folder\steps.json" -Raw | ConvertFrom-Json | ForEach-Object { $_ })
         $facts.steps = @($steps | ForEach-Object { "$($_.from) $($_.to) $($_.step): $($_.result). $($_.said)" })
         $checks['every step was done'] = $steps.Count -eq 14

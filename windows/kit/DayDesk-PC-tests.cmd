@@ -435,7 +435,8 @@ function Move-Away { [Pc]::SetCursorPos(620, 260) | Out-Null; [Pc]::Nudge(1, 0) 
 
 # The DayDesk sign near the clock. Windows keeps new signs behind its small arrow, and tells their names only while that is open.
 function Test-Sign { [Pc]::HasSign(@(Get-Process DayDeskDeviceManager -ErrorAction SilentlyContinue | ForEach-Object Id)) }
-function Get-Bar([string] $Kind) { [Pc]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, $Kind, $null) }
+# Its title, which Windows 11 gives it, is none of our business: "$null" would ask for one without a title.
+function Get-Bar([string] $Kind) { [Pc]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, $Kind, [NullString]::Value) }
 # The place behind the small arrow is another window in Windows 11, which is always there and only sometimes on the screen.
 $moreSigns = if ($isEleven) { 'TopLevelWindowForOverflowXamlIsland' } else { 'NotifyIconOverflowWindow' }
 function Test-Shown([IntPtr] $Bar) {
