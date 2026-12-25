@@ -12,6 +12,7 @@ internal sealed partial class Front
     /// <summary>Compare is asked twice a second. A browser that has just begun shows its box only after a while.</summary>
     private const int EnoughLooks = 90;
     private const int MostWindows = 200;
+    private static readonly TimeSpan JustBefore = TimeSpan.FromSeconds(3);
 
     private readonly Browsers _browsers = new();
     private readonly ConcurrentDictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
@@ -20,9 +21,14 @@ internal sealed partial class Front
     private readonly Dictionary<nint, int> _withoutBox = [];
     private HashSet<string> _registered = [];
     private long? _registeredAt;
+    private volatile Seen? _lastSeen;
 
-    /// <summary>Only the program's name. It takes no time, so it can be asked at the very moment that something happens.</summary>
-    public string? AppNow() => ProgramInFront(out _) is { } program ? _names.GetOrAdd(program, NameOf) : null;
+    /// <summary>
+    /// Only the program's name. It takes no time, so it can be asked at the very moment that something happens. While one
+    /// window closes and the next one comes, nothing is in front: then it is the one that was there just before.
+    /// </summary>
+    public string? AppNow() => ProgramInFront(out _) is { } program ? _names.GetOrAdd(program, NameOf)
+        : _lastSeen is { } last && Stopwatch.GetElapsedTime(last.At) < JustBefore ? last.App : null;
 
     /// <summary>
     /// What runs in this Windows account: each program as people know it, and by its file. Only what is known to move or
@@ -60,6 +66,7 @@ internal sealed partial class Front
         }
 
         var name = _names.GetOrAdd(program, NameOf);
+        _lastSeen = new Seen(name, Stopwatch.GetTimestamp());
         var windowClass = ClassOf(window);
         var title = windowClass is "Progman" or "WorkerW" or "Shell_TrayWnd" ? null : TitleOf(window);
         if (Browsers.KindOf(file, windowClass) is not { } kind)
@@ -172,17 +179,14 @@ internal sealed partial class Front
     {
         try
         {
-            if (FileVersionInfo.GetVersionInfo(program).FileDescription?.Trim() is { Length: > 0 } name)
-            {
-                return name;
-            }
+            var about = FileVersionInfo.GetVersionInfo(program);
+            return ProgramName.Of(about.FileDescription, about.ProductName, Path.GetFileName(program));
         }
         catch (FileNotFoundException)
         {
             // Some programs of the Store can't be looked at. Their file's name is what is left.
+            return Path.GetFileNameWithoutExtension(program);
         }
-
-        return Path.GetFileNameWithoutExtension(program);
     }
 
     internal static unsafe string TitleOf(nint window)
@@ -240,6 +244,8 @@ internal sealed partial class Front
             CloseHandle(handle);
         }
     }
+
+    private sealed record Seen(string App, long At);
 
     [LibraryImport("user32.dll")]
     internal static partial nint GetForegroundWindow();

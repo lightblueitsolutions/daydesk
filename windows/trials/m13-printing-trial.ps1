@@ -71,8 +71,9 @@ try {
     $checks['each line once'] = @(([string] @(Get-Done $two)[0].text).Split("`n") | Group-Object | Where-Object Count -gt 1).Count -eq 0
 
     # Print jobs, with Notepad in front.
-    $notepad = Get-Process notepad | Select-Object -First 1
-    (New-Object -ComObject WScript.Shell).AppActivate($notepad.Id) | Out-Null
+    # Windows 11 has two programs of that name, and only one of them has the window.
+    $notepad = Get-Process notepad | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+    $facts.inFront = (New-Object -ComObject WScript.Shell).AppActivate($notepad.Id)
     Start-Sleep -Seconds 2
     Out-Printed 'Shipping bill SB-77120' 3
     $facts.printAfter = Wait-For { @(Get-Print 'Shipping bill SB-77120').Count } 90

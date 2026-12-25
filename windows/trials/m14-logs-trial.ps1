@@ -16,38 +16,13 @@ $logon = '{0CCE9215-69AE-11D9-BED3-505054503030}'
 Add-Type @'
 using System; using System.Runtime.InteropServices; using System.Threading;
 public static class Person {
-    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
-    [DllImport("user32.dll")] static extern void mouse_event(uint what, int x, int y, int data, IntPtr extra);
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool LogonUser(string name, string place, string password, int type, int provider, out IntPtr token);
-    public static void ClickAt(double x, double y) { SetCursorPos((int)x, (int)y); Thread.Sleep(200); mouse_event(2, 0, 0, 0, IntPtr.Zero); Thread.Sleep(50); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
     public static bool FailsToSignIn(string name) { IntPtr token; return !LogonUser(name, ".", "not the password", 2, 0, out token); }
 }
 '@
 function Get-Noted { (auditpol /get /subcategory:$logon /r | ConvertFrom-Csv).'Inclusion Setting' }
-function Click-On($Thing) { $box = $Thing.Current.BoundingRectangle; [Person]::ClickAt($box.X + $box.Width / 2, $box.Y + $box.Height / 2) }
-# The button of an open window in the taskbar is named by its program too, and is no sign.
-function Find-Named($In, [string] $Start) {
-    $In.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) |
-        Where-Object { $_.Current.Name -like "$Start*" -and $_.Current.Name -notlike '*running window*' } | Select-Object -First 1
-}
-function Get-Top([string] $Class) {
-    $named = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, $Class)
-    [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $named)
-}
-# Windows keeps new signs behind its small arrow.
-function Get-Sign {
-    $bar = Get-Top 'Shell_TrayWnd'
-    if ($sign = Find-Named $bar 'DayDesk') { return $sign }
-    $more = Get-Top 'TopLevelWindowForOverflowXamlIsland'
-    if (-not $more -or $more.Current.IsOffscreen) {
-        if ($arrow = Find-Named $bar 'Show Hidden Icons') { Click-On $arrow }
-        Start-Sleep -Seconds 1
-        $more = Get-Top 'TopLevelWindowForOverflowXamlIsland'
-    }
-    if ($more) { return Find-Named $more 'DayDesk' }
-}
 function Open-Private {
     Wait-For { $script:sign = Get-Sign; $null -ne $sign } 20 | Out-Null
     if (-not $sign) { throw 'There is no DayDesk sign in the taskbar.' }

@@ -36,7 +36,7 @@ try {
     New-Item -ItemType Directory -Force $web | Out-Null
     Set-Content (Join-Path $web 'shop.html') '<title>Shoe shop</title><h1>A made-up shop</h1>'
     Set-Content (Join-Path $web 'prices.html') '<title>Orders</title><h1>Export price list 4417</h1>'
-    $pages = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--directory', "`"$web`"" -PassThru -WindowStyle Hidden
+    $pages = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--bind', '127.0.0.1', '--directory', "`"$web`"" -PassThru -WindowStyle Hidden
     # The shop is at 127.0.0.1. What stands for DayDesk is at localhost, and is never blocked.
     Set-Answer -Version 1 -Record $true -Interactive -Screenshots @{ everyMinutes = 60; blur = $false } -Rules @(
         @{ id = $rules.site; type = 'web'; minutes = 0; sites = @('127.0.0.1'); do = @{ block = $true } }
@@ -99,7 +99,13 @@ try {
     $facts.warning = @(Get-WindowTexts $warning)
     $checks['the warning has its words'] = ($facts.warning -join '|') -match "This isn't allowed here at this time under your company's rules\." -and ($facts.warning -join '|') -match 'OK, closing it'
     Press-Button $warning 'This is for work'
-    Start-Sleep -Seconds 1
+    $reason = Get-OpenWindow 'Why is this for work?'
+    # Nobody types before the cursor is in the box. On a slow machine that took more than a second once, and the first word was lost.
+    $ready = Wait-For {
+        $at = [System.Windows.Automation.AutomationElement]::FocusedElement
+        $at -and $at.Current.ProcessId -eq $reason.Current.ProcessId -and $at.Current.ControlType -in [System.Windows.Automation.ControlType]::Edit, [System.Windows.Automation.ControlType]::Document
+    } 15
+    if ($null -eq $ready) { throw 'The box for the reason never had the cursor.' }
     [System.Windows.Forms.SendKeys]::SendWait('For the buyer')
     Start-Sleep -Milliseconds 500
     Save-Screen 'warning-reason.png'
@@ -112,26 +118,45 @@ try {
     Wait-For { @(Get-Fires 'copy').Count } 100 | Out-Null
     $checks['words that are copied fire, and are not in what is said of it'] = @(Get-Fires 'copy').Count -eq 1 -and -not @(Get-Fires 'copy')[0].what
 
-    # Unsaved work is never lost.
+    # Unsaved work is never lost. Notepad asks before it closes, but on Windows 11 it closes at once and keeps what was typed
+    # by itself. So there a small program of the trial's own does the asking.
+    $asks = 'notepad'
+    $asksName = 'Notepad'
+    if ((Get-CimInstance Win32_OperatingSystem).Caption -match 'Windows 11') {
+        $asks = 'unsaved-letter'
+        $asksName = 'Unsaved Letter'
+        Add-Type -OutputType WindowsApplication -OutputAssembly "$OutFolder\$asks.exe" -ReferencedAssemblies System.Windows.Forms, System.Drawing @'
+using System; using System.Windows.Forms;
+[assembly: System.Reflection.AssemblyTitle("Unsaved Letter")]
+static class UnsavedLetter {
+    [STAThread] static void Main() {
+        var window = new Form { Text = "Unsaved Letter", Width = 500, Height = 300 };
+        window.Controls.Add(new TextBox { Multiline = true, Dock = DockStyle.Fill });
+        window.FormClosing += (s, e) => e.Cancel = MessageBox.Show(window, "Do you want to save the changes?", "Unsaved Letter", MessageBoxButtons.YesNoCancel) == DialogResult.Cancel;
+        Application.Run(window);
+    }
+}
+'@
+    }
     Set-Answer -Version 2 -Record $true -Interactive -Screenshots @{ everyMinutes = 60; blur = $false }
     Wait-ForSettings 2
     Start-Process charmap.exe
     Start-Sleep -Seconds 5
     $checks['when the rule goes, the app opens again'] = @(Get-Process charmap -ErrorAction SilentlyContinue).Count -eq 1
     Stop-Process -Name charmap
-    Start-Process notepad.exe
-    Start-Sleep -Seconds 3
+    Start-Process $(if ($asks -eq 'notepad') { 'notepad.exe' } else { "$OutFolder\$asks.exe" })
+    $facts.asksInFront = Wait-For { (Get-Title) -like "*$asksName" } 30
     [System.Windows.Forms.SendKeys]::SendWait('Not saved yet')
     Set-Answer -Version 3 -Record $true -Interactive -Screenshots @{ everyMinutes = 60; blur = $false } -Rules @(
         @{ id = $rules.site; type = 'web'; minutes = 0; sites = @('127.0.0.1'); do = @{ block = $true } }
-        @{ id = $rules.open; type = 'web'; minutes = 0; app = 'Notepad'; do = @{ block = $true } })
+        @{ id = $rules.open; type = 'web'; minutes = 0; app = $asksName; do = @{ block = $true } })
     $facts.askedIn = Wait-For { Get-Window 'DayDesk' } 130
     Save-Screen 'app-unsaved.png'
     Wait-For { @(Get-Fires 'open').Count } 150 | Out-Null
-    $facts.notepad = @(Get-Process notepad -ErrorAction SilentlyContinue).Count
+    $facts.stillOpen = @(Get-Process $asks -ErrorAction SilentlyContinue).Count
     $checks['an app is never ended by force, and the site hears that it is open'] =
-        $facts.notepad -ge 1 -and @(Get-Fires 'open').Count -eq 1 -and @(Get-Fires 'open')[0].block -eq 'failed'
-    Stop-Process -Name notepad -ErrorAction SilentlyContinue
+        $facts.stillOpen -ge 1 -and @(Get-Fires 'open').Count -eq 1 -and @(Get-Fires 'open')[0].block -eq 'failed'
+    Stop-Process -Name $asks -ErrorAction SilentlyContinue
 
     # Background mode: the same without a word on the PC. One site closes only after a minute, and then stays closed.
     $slow = $env:COMPUTERNAME.ToLowerInvariant()
@@ -151,7 +176,12 @@ try {
     Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force
     foreach ($time in 1, 2) {
         Start-Process $chrome -ArgumentList ($common + "--user-data-dir=$env:TEMP\one" + "http://${slow}:8099/prices.html")
-        Wait-For { (Get-Title) -like 'Orders*' } 20 | Out-Null
+        # Chrome is open already, and its window may stay behind another one. The minute counts from when it is in front.
+        $facts["seen-$time"] = Wait-For {
+            if ((Get-Title) -like 'Orders*' -or ($time -eq 2 -and (Get-Title) -like '*Google Chrome')) { return $true }
+            (New-Object -ComObject WScript.Shell).AppActivate((Get-Process chrome | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).Id) | Out-Null
+            return $false
+        } 40
         $facts["later-$time"] = Wait-For { (Get-Title) -notlike 'Orders*' } 100
         # The site hears of one try a minute for each rule (docs/device-messages.md), so the next one comes after it.
         if ($time -eq 1) { Start-Sleep -Seconds 65 }

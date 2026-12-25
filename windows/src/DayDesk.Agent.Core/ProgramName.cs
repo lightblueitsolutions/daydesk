@@ -1,0 +1,24 @@
+namespace DayDesk.Agent.Core;
+
+/// <summary>What a program is called: "Microsoft Excel", not "EXCEL.EXE".</summary>
+public static class ProgramName
+{
+    private const string Ending = ".exe";
+
+    /// <param name="description">What the program says that it is.</param>
+    /// <param name="product">What it says that it belongs to.</param>
+    /// <param name="file">Its file, without the folder.</param>
+    public static string Of(string? description, string? product, string file)
+    {
+        if (IsName(description))
+        {
+            return description!.Trim();
+        }
+
+        // Windows 11's own apps, such as Notepad and Paint, say only their file's name there, and what they are called as their product.
+        return !string.IsNullOrWhiteSpace(description) && IsName(product) && !product!.Contains("Windows", StringComparison.OrdinalIgnoreCase)
+            ? product.Trim() : Path.GetFileNameWithoutExtension(file);
+    }
+
+    private static bool IsName(string? text) => !string.IsNullOrWhiteSpace(text) && !text.TrimEnd().EndsWith(Ending, StringComparison.OrdinalIgnoreCase);
+}

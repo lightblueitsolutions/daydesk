@@ -53,7 +53,7 @@ try {
     Set-Content (Join-Path $web 'bill.html') '<title>Shipping bill 77120</title><h1>A made-up page</h1>'
     # A private visit goes to a page with a title of its own, so that title must not turn up anywhere.
     Set-Content (Join-Path $web 'quiet.html') '<title>Kept to myself</title><h1>Another made-up page</h1>'
-    $pages = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--directory', "`"$web`"" -PassThru -WindowStyle Hidden
+    $pages = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--bind', '127.0.0.1', '--directory', "`"$web`"" -PassThru -WindowStyle Hidden
     Start-Process $Setup -ArgumentList '--quiet', '--code', 'DEMO-ENROL-CODE', '--server', 'http://localhost:5080' -Wait
     Wait-For { Get-Window $title } 60 | Out-Null
 
@@ -67,7 +67,7 @@ try {
     Wait-For { @(Get-Uploads 'notices').Count -gt 0 } 20 | Out-Null
     Start-Sleep -Seconds 3
 
-    $notepad = Get-Process notepad | Select-Object -First 1
+    $notepad = Get-Process notepad | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
     [Hands]::SetForegroundWindow($notepad.MainWindowHandle) | Out-Null
     $place = (Get-Window $notepad.MainWindowTitle).Current.BoundingRectangle
     [Hands]::SetCursorPos($place.Left + $place.Width / 2, $place.Top + $place.Height / 2) | Out-Null
@@ -100,6 +100,15 @@ try {
         $pictures++
         Save-Screen "browser-$pictures.png"
     }
+    # Apps from the Store. Only Windows 11 has them here.
+    $hasStore = (Get-CimInstance Win32_OperatingSystem).Caption -match 'Windows 11'
+    if ($hasStore) {
+        foreach ($app in 'calc.exe', 'mspaint.exe') {
+            Start-Process $app
+            Start-Sleep -Seconds 15
+            Save-Screen "store-$app.png"
+        }
+    }
     Send-Now
 
     $facts.keys = Get-Total 'keys'
@@ -110,6 +119,9 @@ try {
     $checks['each minute comes once'] = @($facts.minutes | Group-Object at | Where-Object Count -gt 1).Count -eq 0 -and $facts.minutes.Count -ge 1
     $facts.apps = @(Get-Uploads 'apps' | ForEach-Object { "$($_.from.Substring(11, 8)) $($_.to.Substring(11, 8)) $($_.app) | $($_.title) | $($_.address) | $($_.privateWindow)" })
     $checks['Notepad is there with its title'] = @(Get-App 'Notepad' $false | Where-Object { $_.title -match 'Notepad' }).Count -ge 1
+    if ($hasStore) {
+        foreach ($app in 'Calculator', 'Paint') { $checks["$app from the Store shows by its own name"] = @(Get-App $app $false).Count -ge 1 }
+    }
     foreach ($browser in 'Google Chrome', 'Microsoft Edge', 'Firefox') {
         $checks["$browser shows the page and its address"] =
             @(Get-App $browser $false | Where-Object { $_.title -match 'Shipping bill' -and $_.address -match 'localhost:8099/bill.html\?bill=77120' }).Count -ge 1
