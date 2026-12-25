@@ -22,6 +22,7 @@ internal sealed partial class Front
     private HashSet<string> _registered = [];
     private long? _registeredAt;
     private volatile Seen? _lastSeen;
+    private volatile string? _newNotepad;
 
     /// <summary>
     /// Only the program's name. It takes no time, so it can be asked at the very moment that something happens. While one
@@ -189,6 +190,9 @@ internal sealed partial class Front
     private static bool IsFrame(string? program) =>
         Path.GetFileNameWithoutExtension(program ?? string.Empty).Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>What is kept of the name of something that was printed.</summary>
+    public string? PrintedAs(string? document) => WindowTitle.OfPrinted(_newNotepad, document);
+
     private string KnownAs(string program, int process)
     {
         if (_names.TryGetValue(program, out var known))
@@ -197,6 +201,11 @@ internal sealed partial class Front
         }
 
         var name = NameOf(program, process, out var isSure);
+        if (WindowTitle.IsNewNotepad(program))
+        {
+            _newNotepad = name;
+        }
+
         return isSure ? _names.GetOrAdd(program, name) : name;
     }
 

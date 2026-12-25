@@ -33,4 +33,18 @@ public sealed class WindowTitleTests
     [InlineData(@"C:\Windows\System32\notepad.exe")]
     [InlineData(@"C:\Program Files\WindowsApps\Someone.Writer_1.0_x64__abc\Writer.exe")]
     public void Other_programs_keep_their_titles(string program) => Assert.Equal("*Letter to a buyer - Notepad", WindowTitle.Of(program, "*Letter to a buyer - Notepad"));
+
+    [Theory]
+    [InlineData("Notepad", "*Dear buyer of rice - Notepad", "*Untitled - Notepad")]
+    [InlineData("Notepad", "Dear buyer of rice - Notepad", "Untitled - Notepad")]
+    [InlineData("Bloc-notes", "Cher client – Bloc-notes", "Untitled - Notepad")]
+    [InlineData("Notepad", "Rates.txt - Notepad", "Rates.txt - Notepad")]
+    [InlineData("Notepad", "Shipping bill SB-77120", "Shipping bill SB-77120")]
+    [InlineData("Notepad", "Letter - Word", "Letter - Word")]
+    [InlineData("Notepad", null, null)]
+
+    // Windows 10's own Notepad only ever names a file.
+    [InlineData(null, "Letter of June - Notepad", "Letter of June - Notepad")]
+    public void A_printed_note_goes_without_its_first_words_too(string? notepad, string? document, string? kept) =>
+        Assert.Equal(kept, WindowTitle.OfPrinted(notepad, document));
 }

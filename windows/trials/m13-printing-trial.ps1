@@ -135,7 +135,7 @@ try {
         Save-Screen 'printed-a-note.png'
         $facts.toldOfTheNote = @(Get-Uploads 'prints' | Select-Object -Skip $before)
         $checks['a printed note is told'] = $null -ne $facts.notePrinted
-        $checks['without its first words'] = -not (@(Get-Uploads 'prints') | Where-Object { "$($_.document)" -match 'Dear buyer' })
+        $checks['without its first words'] = -not (@(Get-Uploads 'prints') | Where-Object { "$($_.document)" -match 'Dear buyer' }) -and @($facts.toldOfTheNote)[0].document -eq '*Untitled - Notepad'
     }
 
     # With recording off nothing is noted.

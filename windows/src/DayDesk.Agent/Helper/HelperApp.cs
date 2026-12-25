@@ -46,7 +46,7 @@ internal sealed partial class HelperApp : ApplicationContext
         _clips = new ClipMaker(news => TellAsync(new HelperReport(Clip: news)), last);
         _live = new LiveView(Tell);
         _copies = new SpoolAnswers(TellAsync);
-        _printing = new Printing(_watcher.AppInFront, TellAsync, _copies.AskAsync);
+        _printing = new Printing(_watcher.AppInFront, TellAsync, _copies.AskAsync, _watcher.PrintedAs);
         _clipboard = new ClipboardWatch(Tell);
         _scans = new ScanWatch(Tell);
         _tray = new Tray(isOn => Tell(new HelperReport(Private: isOn)), () => Follow(_orders));
