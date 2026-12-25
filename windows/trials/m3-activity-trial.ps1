@@ -89,7 +89,8 @@ try {
         Wait-For { (Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).ProcessName -eq $file } 40 | Out-Null
         # And its page. Firefox once needed 21 seconds before it had one.
         Wait-For { (Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).MainWindowTitle -match 'Shipping bill|Kept to myself' } 40 | Out-Null
-        Start-Sleep -Seconds 12
+        # Firefox on Windows 11 for Arm once needed more than 14 seconds until it said that its first window is a private one.
+        Start-Sleep -Seconds $(if ($file -eq 'firefox') { 30 } else { 12 })
         $pictures++
         Save-Screen "browser-$pictures.png"
     }
@@ -153,6 +154,10 @@ try {
     $checks['nowhere is it kept which keys they were'] = -not (Get-ChildItem $log, "$dataFolder\program.log" -ErrorAction SilentlyContinue | Select-String -Pattern 'abcdef')
 
     # This comes last, because nobody can unlock this machine again. M5's rule is tried here for that reason.
+    # GitHub's machine signs in by itself, and on Windows 11 it also takes its own lock away again at once. An office PC doesn't.
+    $signIn = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+    $facts.signsInByItself = @('AutoAdminLogon', 'ForceAutoLogon' | ForEach-Object { "$_ $((Get-ItemProperty $signIn -ErrorAction SilentlyContinue).$_)" })
+    foreach ($name in 'AutoAdminLogon', 'ForceAutoLogon') { Set-ItemProperty $signIn $name '0' }
     $facts.lock = @("before: $(Get-LockFacts)")
     $facts.locks = [Hands]::LockWorkStation()
     $facts.lockedAfter = Wait-For { Get-Process LogonUI -ErrorAction SilentlyContinue } 20
