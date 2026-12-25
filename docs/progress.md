@@ -88,7 +88,7 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 
 Each version is tried before its release on GitHub's machines, with Windows Server 2025 and with Windows 11. The PC tests are tried on Windows Server 2022, which looks and works like Windows 10, whenever they change. These are virtual machines, so what needs a real device, a real screen or a real day stays in this list.
 
-`windows/kit/DayDesk-PC-tests.cmd` does several of these on a Windows 10 PC by itself: the reminder in Private time, a word on the screen, a blocked site, a warning, the question after a pause, a print to PDF, 1,000 keys, 17 minutes without internet, and Quiet mode. What only the website can tell is looked up there afterwards.
+`windows/kit/DayDesk-PC-tests.cmd` does several of these on a Windows 10 PC by itself: the reminder in Private time, a word on the screen, a blocked site, a warning, the question after a pause, prints into a file (no paper), 1,000 keys, 17 minutes without internet, and Quiet mode. Opened again with the same version of DayDesk, it does only what has not passed yet. What only the website can tell is looked up there afterwards.
 
 - M1: after Cancel key, that PC stops recording within a minute, and DayDesk is uninstalled there without a code.
 - M1: a stop on that PC appears on One PC, with one alert.

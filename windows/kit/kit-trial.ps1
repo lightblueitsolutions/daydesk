@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)] [string] $Setup,
     [Parameter(Mandatory)] [string] $StandIn,
     [Parameter(Mandatory)] [string] $OutFolder,
-    [Parameter(Mandatory)] [ValidateSet('stopped', 'whole')] [string] $Part
+    [Parameter(Mandatory)] [ValidateSet('stopped', 'whole', 'rest')] [string] $Part
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\..\trials\shared.ps1"
@@ -65,9 +65,10 @@ function Open-Private {
     Get-OpenWindow 'Private time'
 }
 # A folder of the last run would say that this one has got further than it has.
-function Start-Kit([string] $Only) {
+function Start-Kit([string] $Only, [string[]] $Last) {
     Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item $onDesktop -ErrorAction SilentlyContinue
+    if ($Last) { $Last | Out-File $onDesktop -Encoding utf8 }
     $just = if ($Only) { " -Only `"$Only`"" }
     $words = "/c `"`"$kit`" -Trial$just`""
     $script:open = Start-Process cmd.exe -ArgumentList $words -PassThru
@@ -197,6 +198,34 @@ try {
             $checks["nothing is left when $closed is closed"] = -not $facts["left by $closed"]
             $checks["and every part ends after $closed is closed"] = if ($closed -eq 'Open') { -not (Get-Part '\w+') } else { Close-Kit }
         }
+    }
+    elseif ($Part -eq 'rest') {
+        # Only two steps are left from the last run, on a PC that has no printer for PDF, only one for paper.
+        $version = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\DayDeskDeviceManager').DisplayVersion
+        Get-Printer | Remove-Printer
+        Add-PrinterDriver -Name 'Generic / Text Only'
+        Add-Printer -Name 'Trial Paper' -DriverName 'Generic / Text Only' -PortName 'LPT1:'
+        $last = "DayDesk $version, Windows 10.0.19045.0, 25 Dec 2026", '02:47:52 to 02:48:14 Reminder in Private time - NOT passed. The menu did not open.'
+        foreach ($name in 'Word on the screen', 'Blocked website', 'Warning', 'Question after a pause', 'Key count', 'No internet', 'Quiet mode') {
+            $last += "02:50:00 to 02:51:00 $name - $(if ($name -match '^(Word|Key|No)') { 'done, look at the website' } else { 'passed' }). As in the last run."
+        }
+        $last += '02:52:38 to 02:52:39 Print - NOT passed. No printer.', '03:20:00 to 03:20:01 No reminder after the end - NOT passed. Not done.'
+        Start-Kit -Last $last
+        $facts.finishedAfter = Wait-For { Test-Finished } 1500
+        Save-Screen 'finished.png'
+        $facts.steps = @(Get-Content "$folder\steps.json" -Raw | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { "$($_.from) $($_.to) $($_.step): $($_.result). $($_.said)" })
+        $facts.onDesktop = @(Get-Said)
+        $checks['only what is left was done'] = $facts.steps.Count -eq 3 -and "$($facts.steps)" -match 'Reminder in Private time: passed.*Print: done, look at the website.*No reminder after the end: passed'
+        $checks['nobody was asked about the internet'] = -not (Test-Path $netFolder)
+        $checks['the results of both runs are on the Desktop'] = @($facts.onDesktop -match 'As in the last run').Count -eq 7 -and $facts.onDesktop.Count -eq 11
+        Copy-Item "$folder\pictures\*" $OutFolder -ErrorAction SilentlyContinue
+        $facts.leftAtTheEnd = Test-Left
+        $checks['everything is as it was'] = -not $facts.leftAtTheEnd
+        $checks['Close ends every part of it at the end'] = Close-Kit
+        Send-Now
+        $facts.prints = @(Get-Uploads 'prints')
+        $checks['all 9 prints arrived, each with one page and its picture'] = @($facts.prints | Where-Object { $_.pages -eq 1 -and $_.pageImages } | Group-Object document).Count -eq 9 -and $facts.prints.Count -eq 9
+        $checks['no paper was printed'] = @(Get-PrintJob -PrinterName 'Trial Paper').Count -eq 0
     }
     else {
         # From start to end. What someone does on the website in between is done here when it waits for it.
