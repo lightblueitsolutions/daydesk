@@ -126,9 +126,10 @@ public static class Mouse {
 '@
 function Click-On($Thing) { $box = $Thing.Current.BoundingRectangle; [Mouse]::ClickAt($box.X + $box.Width / 2, $box.Y + $box.Height / 2) }
 # The button of an open window in the taskbar is named by its program too, and is no sign.
+# Neither are the words that Windows 11 shows under the mouse, which come before what they are about.
 function Find-Named($In, [string] $Start) {
     $In.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) |
-        Where-Object { $_.Current.Name -like "$Start*" -and $_.Current.Name -notlike '*running window*' } | Select-Object -First 1
+        Where-Object { $_.Current.Name -like "$Start*" -and $_.Current.Name -notlike '*running window*' -and $_.Current.ControlType -notin [System.Windows.Automation.ControlType]::ToolTip, [System.Windows.Automation.ControlType]::Text } | Select-Object -First 1
 }
 function Get-Top([string] $Class) {
     $named = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, $Class)

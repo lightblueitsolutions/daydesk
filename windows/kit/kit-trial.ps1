@@ -1,10 +1,11 @@
 # Trial of the PC tests in DayDesk-PC-tests.cmd: stopped and closed in the middle, and then from start to end. For a
-# throwaway machine with Windows Server 2022 only, whose taskbar and Notepad are those of Windows 10.
+# throwaway machine only: Windows Server 2022, whose taskbar and Notepad are those of Windows 10, or Windows 11. The
+# website's own pages stand in the folder "site" of OutFolder (windows/kit/site).
 param(
     [Parameter(Mandatory)] [string] $Setup,
     [Parameter(Mandatory)] [string] $StandIn,
     [Parameter(Mandatory)] [string] $OutFolder,
-    [Parameter(Mandatory)] [ValidateSet('stopped', 'whole', 'rest')] [string] $Part
+    [Parameter(Mandatory)] [ValidateSet('stopped', 'whole', 'rest', 'other')] [string] $Part
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\..\trials\shared.ps1"
@@ -18,6 +19,10 @@ $folder = "$env:LOCALAPPDATA\DayDesk-PC-tests"
 $netFolder = "$env:ProgramFiles\DayDesk-PC-tests"
 $atSignIn = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
 $onDesktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'DayDesk PC test results.txt'
+$isEleven = [Environment]::OSVersion.Version.Build -ge 22000
+$bars = 'Shell_TrayWnd', $(if ($isEleven) { 'TopLevelWindowForOverflowXamlIsland' } else { 'NotifyIconOverflowWindow' })
+$signName = '^(DayDesk )?DayDesk(: Private time is on)?\s*$'
+$siteAt = 'http://localhost:5080'
 $rules = [ordered]@{ site = [guid]::NewGuid(); video = [guid]::NewGuid(); word = [guid]::NewGuid() }
 $told = @(
     @{ id = $rules.site; type = 'web'; minutes = 0; sites = @('example.com'); do = @{ block = $true } }
@@ -30,6 +35,10 @@ using System; using System.Runtime.InteropServices;
 public static class Hand {
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern void mouse_event(uint what, int x, int y, uint data, IntPtr extra);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string kind, string name);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr window, uint what, IntPtr a, IntPtr b, uint how, uint longest, out IntPtr answer);
+    // What Windows asks each window before it ends.
+    public static bool LetsWindowsEnd(string title) { IntPtr answer; return SendMessageTimeout(FindWindow(null, title), 0x11, IntPtr.Zero, IntPtr.Zero, 2, 5000, out answer) != IntPtr.Zero && answer == (IntPtr)1; }
     public static void ClickAt(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(200); mouse_event(2, 0, 0, 0, IntPtr.Zero); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
 }
 '@
@@ -37,17 +46,30 @@ function Get-Part([string] $Role) { Get-CimInstance Win32_Process -Filter "Name=
 function Get-Routes { @(Get-NetRoute -PolicyStore ActiveStore | Where-Object { $_.DestinationPrefix -in '0.0.0.0/0', '::/0' } | ForEach-Object { "$($_.DestinationPrefix) $($_.InterfaceIndex) $($_.NextHop) $($_.RouteMetric)" } | Sort-Object) -join '; ' }
 function Test-Site { try { $c = New-Object Net.Sockets.TcpClient; $c.BeginConnect('example.com', 443, $null, $null).AsyncWaitHandle.WaitOne(5000) -and $c.Connected } catch { $false } finally { $c.Close() } }
 # Behind Windows' small arrow a sign has no name until that is open. Only for when the tests aren't at work.
+function Read-Sign {
+    $names = foreach ($kind in $bars) {
+        $bar = Get-Top $kind
+        if ($bar -and -not $bar.Current.IsOffscreen) { Get-WindowTexts $bar | Where-Object { $_ -match $signName } }
+    }
+    if ($names) { "$(@($names)[0])".Trim() }
+}
 function Get-Sign {
-    foreach ($try in 1, 2) {
-        $names = foreach ($kind in 'Shell_TrayWnd', 'NotifyIconOverflowWindow') {
-            $of = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, $kind)
-            $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $of)
-            if ($bar) { Get-WindowTexts $bar | Where-Object { $_ -match '^DayDesk(: Private time is on)?$' } }
+    foreach ($try in 1..$(if ($isEleven) { 5 } else { 2 })) {
+        if ($name = Read-Sign) { return $name }
+        if ($isEleven) {
+            if ($arrow = Find-Named (Get-Top 'Shell_TrayWnd') 'Show Hidden Icons') { Click-On $arrow }
+            # A slow machine takes its time to open them, and one more click before that closes them again.
+            Wait-For { Read-Sign } 5 | Out-Null
+            if ($name = Read-Sign) { return $name }
+            continue
         }
-        if ($names) { return @($names)[0] }
         $of = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Shell_TrayWnd')
         Press-Button ([System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $of)) 'Notification Chevron'
         Start-Sleep -Seconds 1
+    }
+    if ($isEleven) {
+        Save-Screen 'no-sign.png'
+        $facts.noSign = @(foreach ($kind in $bars) { if ($bar = Get-Top $kind) { "$kind, out of sight: $($bar.Current.IsOffscreen): $(@(Get-WindowTexts $bar) -join ' | ')" } })
     }
 }
 # Signs come and go, and the others move then: once a click for this one went to the clock. So it is looked for until it
@@ -56,18 +78,20 @@ function Open-Private {
     $script:at = $null
     $isThere = Wait-For {
         Get-Sign | Out-Null
-        foreach ($kind in 'Shell_TrayWnd', 'NotifyIconOverflowWindow') {
-            $of = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, $kind)
-            $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $of)
-            $sign = if ($bar) { $bar.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -match '^DayDesk(: Private time is on)?$' } | Select-Object -First 1 }
+        foreach ($kind in $bars) {
+            $bar = Get-Top $kind
+            $sign = if ($bar) { $bar.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -match $signName } | Select-Object -First 1 }
             if ($sign) { break }
         }
         if (-not $sign) { return $false }
         $box = $sign.Current.BoundingRectangle
         $script:at = New-Object System.Windows.Point ($box.X + $box.Width / 2), ($box.Y + $box.Height / 2)
-        $what = [System.Windows.Automation.AutomationElement]::FromPoint($at).Current.Name
+        $there = [System.Windows.Automation.AutomationElement]::FromPoint($at)
+        $around = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($there)
+        $what = if ($isEleven -and $around -and $around.Current.Name -match '^DayDesk') { $around.Current.Name } else { $there.Current.Name }
         $facts.signs += @("$at $what")
-        $what -match '^DayDesk'
+        # Windows 11 sometimes knows only the place in which all of them stand.
+        $what -match '^DayDesk' -or ($isEleven -and $what -eq 'System tray overflow window.')
     } 20
     if ($null -eq $isThere) { Save-Screen 'no-sign.png'; throw "The DayDesk sign isn't at its place: $at" }
     [Hand]::ClickAt([int]$at.X, [int]$at.Y)
@@ -81,19 +105,61 @@ function Start-Kit([string] $Only, [string[]] $Last, [string] $Press = 'Start') 
     Remove-Item $onDesktop -ErrorAction SilentlyContinue
     if ($Last) { $Last | Out-File $onDesktop -Encoding utf8 }
     $just = if ($Only) { " -Only `"$Only`"" }
-    $words = "/c `"`"$kit`" -Trial$just`""
+    $words = "/c `"`"$kit`" -Trial -Site $siteAt$just`""
     $script:open = Start-Process cmd.exe -ArgumentList $words -PassThru
     if ($null -eq (Wait-For { Get-Window 'PC tests for DayDesk' } 60)) { Save-Screen 'no-kit.png'; throw 'The small window of the tests did not come.' }
     Save-Screen "start-$Only.png"
+    $written = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::IsTextPatternAvailableProperty, $true)
+    Wait-For {
+        $script:saidBefore = "$((Get-Window 'PC tests for DayDesk').FindAll('Descendants', $written) | ForEach-Object { $_.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(-1) })"
+        $saidBefore -match 'Before you press Start'
+    } 20 | Out-Null
     Press-Button (Get-Window 'PC tests for DayDesk') $Press
+    # Without one of these steps nobody has to sign in.
+    if ($Press -eq 'Start' -and -not $Last -and $Only -notmatch 'Reminder') { Sign-In }
+}
+# What a person does once, by hand. The made-up site asks for no password.
+function Sign-In {
+    if ($null -eq (Wait-For { Test-Path "$folder\waiting.txt" } 120)) { Save-Screen 'no-sign-in.png'; throw 'The tests did not ask for the sign-in.' }
+    # The page for a second factor has "Sign out" too, and nobody is signed in there yet.
+    foreach ($name in 'Sign in', 'Continue') {
+        $came = Wait-For {
+            $window = Get-SiteBrowser | Where-Object { $_.CommandLine -notlike '*--type=*' } |
+                ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue } | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+            $button = if ($window) {
+                $named = New-Object System.Windows.Automation.AndCondition(
+                    (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $name)),
+                    (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)))
+                [System.Windows.Automation.AutomationElement]::FromHandle($window.MainWindowHandle).FindFirst('Descendants', $named)
+            }
+            if (-not $button) { return $false }
+            if ($name -eq 'Continue') { Start-Sleep -Seconds 10 }
+            $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            return $true
+        } 60
+        Save-Screen "$name.png"
+        if ($null -eq $came) { throw "The website did not show `"$name`"." }
+    }
+}
+function Get-SiteBrowser { Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'chrome.exe', 'msedge.exe' -and $_.CommandLine -like '*DayDesk-PC-tests\website*' } }
+function Get-Website { Invoke-RestMethod "$siteAt/stand-in/site" }
+# Back as a company has it: nobody's mode is their own, 5 minutes, the test rules off, and other rules as they were.
+function Test-Website {
+    $now = Get-Website
+    $facts.website += @($now | ConvertTo-Json -Compress)
+    -not $now.mode.'Anjali Thomas' -and $now.idle -eq 5 -and -not $now.rules.'Test Block' -and -not $now.rules.'Test Warning' -and -not $now.rules.'Test word' -and $now.rules.'Somebody''s own rule'
 }
 function Get-Said { if (Test-Path $onDesktop) { [IO.File]::ReadAllLines($onDesktop) } }
+# What the tests noted of the taskbar and of the browser.
+function Save-Notes { foreach ($name in 'signs', 'browser') { if (Test-Path "$folder\$name.txt") { $facts["$name seen"] = [IO.File]::ReadAllLines("$folder\$name.txt") } } }
 function Test-Finished { Test-Path "$folder\clean.txt" }
 function Close-Kit {
     $window = Get-Window 'PC tests for DayDesk'
     if ($window) { Wait-For { (Get-WindowTexts (Get-Window 'PC tests for DayDesk')) -contains 'Close' } 20 | Out-Null; Press-Button (Get-Window 'PC tests for DayDesk') 'Close' }
     $null -ne (Wait-For { $open.HasExited -and -not (Get-Part '\w+') } 60)
 }
+$openedByWindows = Join-Path $OutFolder 'opened-by-windows.txt'
+$somebodyElse = "cmd.exe /c echo opened> `"$openedByWindows`""
 function Test-Left([string] $Sign = 'DayDesk') {
     @(
         if ((Get-Routes) -ne $routes) { "routes: $(Get-Routes)" }
@@ -101,9 +167,11 @@ function Test-Left([string] $Sign = 'DayDesk') {
         if (($there = ("$(Get-Sign)".Trim())) -ne $Sign) { "sign: $there" }
         if (Test-Path "$folder\private-time.txt") { 'private-time.txt' }
         if ((Get-Item $atSignIn).Property -match 'DayDesk') { 'what runs at the next sign-in' }
+        # Windows 11 opens these minutes after the sign-in, also those that came meanwhile. Then it wasn't the tests.
+        if (Test-Path $openedByWindows) { Remove-Item $openedByWindows; Set-ItemProperty $atSignIn -Name 'Somebody else' -Value $somebodyElse }
         if ((Get-Item $atSignIn).Property -notcontains 'Somebody else') { "what another program had for the next sign-in is gone" }
         if (Test-Path "$netFolder\routes.xml") { 'routes.xml' }
-        Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'notepad.exe', 'chrome.exe' -and $_.CommandLine -like '*DayDesk-PC-tests*' } | ForEach-Object { $_.Name }
+        Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'notepad.exe', 'chrome.exe', 'msedge.exe' -and $_.CommandLine -like '*DayDesk-PC-tests*' } | ForEach-Object { $_.Name }
     ) -join ', '
 }
 
@@ -118,7 +186,7 @@ try {
     Wait-For { Get-Sign } 30 | Out-Null
     $routes = Get-Routes
     if (-not (Test-Path $atSignIn)) { New-Item $atSignIn | Out-Null }
-    Set-ItemProperty $atSignIn -Name 'Somebody else' -Value 'cmd.exe /c exit'
+    Set-ItemProperty $atSignIn -Name 'Somebody else' -Value $somebodyElse
     $facts.routes = $routes
 
     if ($Part -eq 'stopped') {
@@ -128,6 +196,8 @@ try {
         $facts.privateAfter = Wait-For { Test-Path "$folder\private.txt" } 90
         Start-Sleep -Seconds 5
         Save-Screen 'private.png'
+        Save-Notes
+        foreach ($title in 'PC tests for DayDesk', 'private - DayDesk test') { $checks["Windows may end while this is open: $title"] = [Hand]::LetsWindowsEnd($title) }
         Press-Button (Get-Window 'PC tests for DayDesk') 'Stop'
         $facts.stoppedAfter = Wait-For { Test-Finished } 60
         $facts.saidByStop = @(Get-Said)
@@ -159,7 +229,7 @@ try {
             Start-Kit 'Reminder in'
             $on = Wait-For { Test-Path "$folder\private.txt" } 90
             Start-Sleep -Seconds 5
-            $next = (Get-ItemProperty $atSignIn).'DayDesk PC tests, end Private time'
+            $next = (Get-ItemProperty $atSignIn).'DayDesk PC tests, put back'
             $facts["next $how"] = $next
             $ends = @((Get-Part 'Main').ProcessId; if ($how -ne 'alone') { Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match ' -Role Net|kit\.ps1" -Folder "[^"]*"\s+-Trial' } | ForEach-Object ProcessId })
             Stop-Process -Id $ends -Force
@@ -183,9 +253,12 @@ try {
         # that together with what looks after it. Only then the internet stays off, and the tests have to say so.
         foreach ($closed in 'Main', 'Open', 'Net', 'Net and NetCare') {
             Start-Kit 'No internet'
-            $off = Wait-For { (Get-Content "$folder\net-state.txt" -ErrorAction SilentlyContinue) -eq 'off' } 120
+            # Before that the tests set the website up.
+            $off = Wait-For { (Get-Content "$folder\net-state.txt" -ErrorAction SilentlyContinue) -eq 'off' } 300
             $facts["off after $closed"] = $off
             $gone = -not (Get-Routes)
+            $now = Get-Website
+            $changed = $now.idle -eq 1 -and $now.rules.'Test Block'
             if ($closed -eq 'Open') { Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'kit\.ps1" -Folder "[^"]*"\s+-Trial' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force } }
             else { $ends = @($closed -split ' and ' | ForEach-Object { (Get-Part $_).ProcessId } | Sort-Object); Stop-Process -Id $ends -Force }
             if ($closed -eq 'Net and NetCare') {
@@ -200,15 +273,37 @@ try {
             }
             if ($closed -ne 'Open') { Wait-For { Test-Finished } 400 | Out-Null } else { Wait-For { -not (Get-Part '\w+') } 90 | Out-Null }
             $facts["said by $closed"] = @(Get-Said)
+            Save-Notes
             if ($closed -like 'Net*') { $checks["it isn't called tested when $closed is closed"] = "$($facts["said by $closed"])" -match 'No internet - NOT passed' }
             if ($closed -eq 'Net and NetCare') {
                 $checks['it says when the internet is still off'] = "$($facts["said by $closed"])" -match 'Restart the PC' -and "$($facts["said by $closed"])" -notmatch 'is put back'
                 Remove-Item $netFolder -Recurse -Force
             }
             $facts["left by $closed"] = Test-Left
+            $checks["the website is put back when $closed is closed"] = $changed -and (Test-Website)
             $checks["nothing is left when $closed is closed"] = -not $facts["left by $closed"]
             $checks["and every part ends after $closed is closed"] = if ($closed -eq 'Open') { -not (Get-Part '\w+') } else { Close-Kit }
         }
+
+        # The PC restarts while the website is changed: its window is gone then, and only words can help.
+        Start-Kit 'Quiet mode'
+        $facts.quietAfter = Wait-For { (Get-Website).mode.'Anjali Thomas' -eq 'background' } 300
+        $next = (Get-ItemProperty $atSignIn).'DayDesk PC tests, put back'
+        # Windows 11 opens that minutes after the sign-in now and then, when the tests are at work already.
+        Remove-ItemProperty $atSignIn -Name 'DayDesk PC tests, put back'
+        Start-Process cmd.exe -ArgumentList "/c `"$next`"" -Wait
+        $checks['what Windows opens late at a sign-in leaves the tests alone'] = (Get-ItemProperty $atSignIn).'DayDesk PC tests, put back' -eq $next -and @(Get-SiteBrowser).Count -gt 0 -and $null -ne (Get-Part 'Main') -and (Get-Website).mode.'Anjali Thomas' -eq 'background'
+        Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match ' -Role Main |kit\.ps1" -Folder "[^"]*"\s+-Trial' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+        Get-SiteBrowser | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        Start-Sleep -Seconds 2
+        Start-Process cmd.exe -ArgumentList "/c `"$next`"" -Wait
+        $facts.told = "$(Get-Content "$folder\told.txt" -ErrorAction SilentlyContinue)"
+        $checks['after a restart it says what to put back on the website'] = $null -ne $facts.quietAfter -and $facts.told -match 'User Master, Anjali Thomas, "Monitoring mode": "From role"\. Company Defaults, "Idle after": 5\. Rules: switch off'
+        $checks['and also on the Desktop'] = "$(Get-Said)" -match 'PUT THIS BACK'
+        Invoke-RestMethod "$siteAt/stand-in/site" -Method Post -Body '{"mode":{"Anjali Thomas":null}}' | Out-Null
+        Wait-For { Get-Sign } 180 | Out-Null
+        $facts.leftByRestart = Test-Left
+        $checks['nothing is left of that'] = -not $facts.leftByRestart
     }
     elseif ($Part -eq 'rest') {
         # Only these steps are left from the last run, on a PC that has no printer for PDF. It has one for paper, and three
@@ -224,11 +319,20 @@ try {
         Get-CimInstance Win32_Printer -Filter "Name='Trial Paused'" | Invoke-CimMethod -MethodName Pause | Out-Null
         (New-Object -ComObject WScript.Network).SetDefaultPrinter('Trial Shared')
         $facts.printers = @(Get-CimInstance Win32_Printer | ForEach-Object { "$($_.Name): $($_.PortName), local $($_.Local), shared $($_.Shared), network $($_.Network), offline $($_.WorkOffline), usual $($_.Default), state $($_.ExtendedPrinterStatus)" })
-        $last = "DayDesk $version, Windows 10.0.19045.0, 25 Dec 2026", '02:47:52 to 02:48:14 Reminder in Private time - NOT passed. The menu did not open.'
-        foreach ($name in 'Word on the screen', 'Blocked website', 'Warning', 'Question after a pause', 'Key count', 'No internet', 'Quiet mode') {
-            $last += "02:50:00 to 02:51:00 $name - $(if ($name -match '^(Word|Key|No)') { 'done, look at the website' } else { 'passed' }). As in the last run."
+        $last = "DayDesk $version, Windows $([Environment]::OSVersion.Version) on $env:COMPUTERNAME, 25 Dec 2026", '02:47:52 to 02:48:14 Reminder in Private time - NOT passed. The menu did not open.'
+        $before = 'Word on the screen', 'Blocked website', 'Blocked website in Edge', 'Warning', 'Question after a pause', 'Key count', 'No internet', 'Program ended', 'Quiet mode', 'Steady mouse', 'Long work', 'Lock and restart'
+        foreach ($name in $before) {
+            $last += "02:50:00 to 02:51:00 $name - $(if ($name -match '^(Word|Key|No|Program|Steady|Long|Lock)') { 'done, look at the website' } else { 'passed' }). As in the last run."
         }
         $last += '02:52:38 to 02:52:39 Print - NOT passed. No printer.', '03:20:00 to 03:20:01 No reminder after the end - NOT passed. Not done.'
+        # Two PCs of one person can share a Desktop. What passed on the other one says nothing about this one.
+        foreach ($pc in $env:COMPUTERNAME, 'SOMEBODY-ELSE') {
+            Start-Kit -Last ($last -replace " on $env:COMPUTERNAME,", " on $pc,") -Press 'Close'
+            $facts["words before Start for $pc"] = $saidBefore
+            Wait-For { Test-Finished } 60 | Out-Null
+            Close-Kit | Out-Null
+        }
+        $checks['only results of this PC count'] = $facts["words before Start for $env:COMPUTERNAME"] -match 'Only what has not passed on this PC yet: Reminder' -and $facts['words before Start for SOMEBODY-ELSE'] -notmatch 'Only what'
         Start-Kit -Last $last -Press 'Close'
         Wait-For { Test-Finished } 60 | Out-Null
         $checks['closed before Start, it leaves the results of the last run'] = "$(Get-Said)" -eq "$last"
@@ -241,7 +345,7 @@ try {
         $checks['only what is left was done'] = $facts.steps.Count -eq 3 -and "$($facts.steps)" -match 'Reminder in Private time: passed.*Print: done, look at the website.*No reminder after the end: passed'
         $checks['the sign was opened by a click that is told to the taskbar'] = "$($facts.steps)" -match 'The sign: told, '
         $checks['nobody was asked about the internet'] = -not (Test-Path $netFolder)
-        $checks['the results of both runs are on the Desktop'] = @($facts.onDesktop -match 'As in the last run\. \(on 25 Dec 2026\)$').Count -eq 7 -and $facts.onDesktop.Count -eq 11
+        $checks['the results of both runs are on the Desktop'] = @($facts.onDesktop -match 'As in the last run\. \(on 25 Dec 2026\)$').Count -eq $before.Count -and $facts.onDesktop.Count -eq $before.Count + 4
         Copy-Item "$folder\pictures\*" $OutFolder -ErrorAction SilentlyContinue
         $facts.leftAtTheEnd = Test-Left
         $checks['everything is as it was'] = -not $facts.leftAtTheEnd
@@ -252,35 +356,68 @@ try {
         $checks['and all by the one printer that may be used'] = @($facts.prints | Where-Object printer -ne 'Trial Paper').Count -eq 0
         $checks['no paper was printed'] = @(Get-CimInstance Win32_PrintJob).Count -eq 0
     }
+    elseif ($Part -eq 'other') {
+        # Someone signs in to a real company by mistake. Nothing of it may be touched.
+        Invoke-RestMethod "$siteAt/stand-in/site" -Method Post -Body (@{ company = 'Trial Exports Private Limited' } | ConvertTo-Json) | Out-Null
+        $saved = { @(Get-Content $log -Encoding UTF8 | ConvertFrom-Json | Where-Object path -eq '/stand-in/site').Count }
+        $before = & $saved
+        Start-Kit 'Quiet mode'
+        $facts.finishedAfter = Wait-For { Test-Finished } 400
+        Save-Screen 'other.png'
+        Save-Notes
+        $facts.said = @(Get-Said)
+        $checks['another company is not touched'] = (& $saved) -eq $before -and "$($facts.said)" -match 'not Demo Exports, so nothing was touched'
+        $checks['and Quiet mode is not called tested'] = "$($facts.said)" -match 'Quiet mode - NOT passed\. Not done'
+        $facts.left = Test-Left
+        $checks['nothing is left of it'] = -not $facts.left
+        $checks['and it closes'] = Close-Kit
+    }
     else {
-        # From start to end. What someone does on the website in between is done here when it waits for it.
+        # From start to end, with nobody at the machine after the sign-in.
         $begun = (Get-Date).ToUniversalTime()
         Start-Kit
         # GitHub gives a machine up that is without internet for some minutes, so here it is off for 45 seconds only. What
         # stands for the website is off from the key count on, and DayDesk is without it for as long as it needs to notice.
-        $here = { (Test-Path "$folder\waiting.txt") -or (Test-Finished) }
+        $here = { Test-Finished }
         Wait-For { (Test-Path "$folder\keys.txt") -or (& $here) } 2100 | Out-Null
         Stop-Process -Id $server.Id
         Wait-For { (Get-Content "$folder\net-state.txt" -ErrorAction SilentlyContinue) -eq 'off' -or (& $here) } 420 | Out-Null
         Save-Screen 'at-the-cut.png'
         Wait-For { (Get-Content "$folder\net-state.txt" -ErrorAction SilentlyContinue) -ne 'off' } 120 | Out-Null
         Start-StandIn $StandIn $answers -KeepLog
-        $facts.waitsAfter = Wait-For { (Test-Path "$folder\waiting.txt") -or (Test-Finished) } 900
-        Save-Screen 'waits.png'
-        Set-Answer -Version 2 -Record $true -Screenshots $pictures -Rules $told -IdleAfter 1
-        $facts.finishedAfter = Wait-For { Test-Finished } 900
+        $facts.finishedAfter = Wait-For { Test-Finished } 2400
         Start-Sleep -Seconds 2
         Save-Screen 'finished.png'
+        Save-Notes
         $steps = @(Get-Content "$folder\steps.json" -Raw | ConvertFrom-Json | ForEach-Object { $_ })
         $facts.steps = @($steps | ForEach-Object { "$($_.from) $($_.to) $($_.step): $($_.result). $($_.said)" })
-        $checks['all ten steps were done'] = $steps.Count -eq 10
-        foreach ($step in $steps) { $checks["$($step.step): $($step.said)"] = $step.result -eq $(if ($step.step -in 'Word on the screen', 'Print', 'Key count', 'No internet') { 'done, look at the website' } else { 'passed' }) }
-        $facts.leftAtTheEnd = Test-Left -Sign ''
-        $checks['everything is as it was'] = -not $facts.leftAtTheEnd
-        $facts.onDesktop = @(Get-Said)
-        $checks['the results are on the Desktop'] = $facts.onDesktop.Count -ge 10
+        $checks['every step was done'] = $steps.Count -eq 14
+        foreach ($step in $steps) { $checks["$($step.step): $($step.said)"] = $step.result -eq $(if ($step.step -in 'Word on the screen', 'Print', 'Key count', 'No internet', 'Program ended', 'Steady mouse', 'Long work') { 'done, look at the website' } else { 'passed' }) }
+        $checks['the website is put back'] = Test-Website
         Copy-Item "$folder\pictures\*" $OutFolder -ErrorAction SilentlyContinue
         $checks['Close ends every part of it at the end'] = Close-Kit
+
+        # This machine can't be restarted. What Windows opens at the next sign-in is opened here, first as it is, and then with
+        # a note that says the tests were on an earlier day, as after a restart.
+        $next = (Get-ItemProperty $atSignIn).'DayDesk PC tests, after the restart'
+        $facts.next = $next
+        $note = [IO.File]::ReadAllText("$folder\after.json")
+        $facts.restart = $note
+        $checks['Windows would have restarted, and it could be called off'] = ($note | ConvertFrom-Json).answer -eq 0 -and ($note | ConvertFrom-Json).calledOff
+        Start-Process cmd.exe -ArgumentList "/c `"$next`"" -Wait
+        $checks['without a restart it does not say that there was one'] = "$(Get-Said)" -match 'Lock and restart - NOT passed\. Windows was not restarted'
+        $older = $note | ConvertFrom-Json
+        $older.boot = ([datetime]$older.boot).AddDays(-1).ToString('o')
+        $older.locked = $true
+        $older | ConvertTo-Json | Set-Content "$folder\after.json"
+        Start-Process cmd.exe -ArgumentList "/c `"$next`"" -Wait
+        $checks['after a restart it finds DayDesk at work'] = "$(@(Get-Said)[-1])" -match 'Lock and restart - done, look at the website'
+        # As Windows does it.
+        Remove-ItemProperty $atSignIn -Name 'DayDesk PC tests, after the restart'
+        $facts.leftAtTheEnd = Test-Left
+        $checks['everything is as it was'] = -not $facts.leftAtTheEnd
+        $facts.onDesktop = @(Get-Said)
+        $checks['the results are on the Desktop'] = $facts.onDesktop.Count -ge 17
 
         # What the website would have of it.
         Send-Now
@@ -306,12 +443,13 @@ try {
         $facts.keyMinutes = @(Get-Uploads 'minutes' | Where-Object { ([datetimeoffset]$_.at).UtcDateTime -ge $first -and ([datetimeoffset]$_.at).UtcDateTime -le $last } | ForEach-Object { "$($_.at) $($_.keys)" })
         $facts.keys = (Get-Uploads 'minutes' | Where-Object { ([datetimeoffset]$_.at).UtcDateTime -ge $first -and ([datetimeoffset]$_.at).UtcDateTime -le $last } | Measure-Object keys -Sum).Sum
         $checks['1,000 keys are 1,000 in the minutes that it names'] = $facts.keys -eq 1000
-        $checks['nothing of it looks like tampering'] = @(Get-Uploads 'events' | Where-Object kind -eq 'tamper').Count -eq 0
+        $checks['only the end of the program looks like tampering'] = @(Get-Uploads 'events' | Where-Object kind -eq 'tamper').Count -eq 1
     }
 }
 catch {
     $checks["stopped early: $_ $($_.ScriptStackTrace)"] = $false
     Save-Screen 'stopped.png'
+    Save-Notes
     $facts.saidAtTheEnd = @(Get-Said)
 }
 finally {

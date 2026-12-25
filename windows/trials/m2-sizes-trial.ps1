@@ -152,6 +152,8 @@ try {
         Press-Button $menu 'Private time'
         $private = Get-OpenWindow 'Private time'
         Start-Sleep -Milliseconds 500
+        # The place with the hidden signs, from which the menu was opened, fades away in its own time.
+        Wait-For { -not [Sizes]::Over([IntPtr] $private.Current.NativeWindowHandle, $private.Current.BoundingRectangle) } 5 | Out-Null
         Save-Screen "private-$height-$percent.png"
         $facts["private $size"] = @(Get-Faults $private)
         $checks["the Private time window is whole on $size"] = -not $facts["private $size"]

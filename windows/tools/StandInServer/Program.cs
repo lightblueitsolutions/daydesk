@@ -4,6 +4,7 @@
 // the PC is Unassigned. Pictures and clips are kept in the folder "files" beside the log file.
 // A newer version of the program stands in the folder "programs" beside the log file, such as 0.2.0.exe. With
 // "silentFor": "0.2.0" in the answers file, that version gets no answer to its check-ins.
+// The site's own pages for the PC tests (windows/kit/site) stand in the folder "site" beside the log file.
 // The page /viewer watches the PC live, as the site's page does. What it saw stands in the log as /viewer/said.
 using System.Globalization;
 using System.Net;
@@ -23,6 +24,7 @@ var done = new HashSet<string>();
 var writing = new SemaphoreSlim(1, 1);
 var live = new LiveStandIn(port);
 var removal = new RemovalStandIn();
+var site = new SiteStandIn(Path.Combine(Path.GetDirectoryName(files)!, "site"));
 
 using var listener = new HttpListener();
 listener.Prefixes.Add($"http://localhost:{port}/");
@@ -41,7 +43,7 @@ async Task AnswerAsync(HttpListenerContext context)
         return;
     }
 
-    if (await live.HandleAsync(context, WriteAsync))
+    if (await live.HandleAsync(context, WriteAsync) || await site.HandleAsync(context, WriteAsync))
     {
         return;
     }
@@ -205,6 +207,7 @@ JsonNode? SettingsFor(int? held)
     var settings = Answers() is { } told
         ? told["settings"]!.DeepClone()
         : new JsonObject { ["version"] = 1, ["record"] = false };
+    site.Change(settings);
     return (int?)settings["version"] == held ? null : settings;
 }
 
