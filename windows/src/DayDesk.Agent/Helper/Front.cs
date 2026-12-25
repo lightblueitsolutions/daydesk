@@ -27,7 +27,7 @@ internal sealed partial class Front
     /// Only the program's name. It takes no time, so it can be asked at the very moment that something happens. While one
     /// window closes and the next one comes, nothing is in front: then it is the one that was there just before.
     /// </summary>
-    public string? AppNow() => ProgramInFront(out var window) is { } program ? _names.GetOrAdd(program, NameOf)
+    public string? AppNow() => ProgramInFront(out var window) is { } program ? NameOf(program, ProcessOf(window))
         : window == 0 && _lastSeen is { } last && Stopwatch.GetElapsedTime(last.At) < JustBefore ? last.App : null;
 
     /// <summary>
@@ -44,7 +44,7 @@ internal sealed partial class Front
             {
                 if (one.SessionId == session && ProgramOf(one.Id) is { } program)
                 {
-                    yield return _names.GetOrAdd(program, NameOf);
+                    yield return NameOf(program, one.Id);
                     yield return Path.GetFileNameWithoutExtension(program);
                 }
             }
@@ -65,10 +65,10 @@ internal sealed partial class Front
             return null;
         }
 
-        var name = _names.GetOrAdd(program, NameOf);
+        var name = NameOf(program, ProcessOf(window));
         _lastSeen = new Seen(name, Stopwatch.GetTimestamp());
         var windowClass = ClassOf(window);
-        var title = windowClass is "Progman" or "WorkerW" or "Shell_TrayWnd" ? null : TitleOf(window);
+        var title = windowClass is "Progman" or "WorkerW" or "Shell_TrayWnd" ? null : WindowTitle.Of(program, TitleOf(window));
         if (Browsers.KindOf(file, windowClass) is not { } kind)
         {
             return new FrontWindow(name, title);
@@ -94,7 +94,7 @@ internal sealed partial class Front
 
         // The question of an add-in can stand before the window of another program, which isn't meant.
         main = main != 0 && ProcessOf(main) == process ? main : window;
-        var here = new InFront(main, process, file, _names.GetOrAdd(program, NameOf), null, BrowserSight.None, CanClose: IsWindowEnabled(main));
+        var here = new InFront(main, process, file, NameOf(program, process), null, BrowserSight.None, CanClose: IsWindowEnabled(main));
         if (Browsers.KindOf(file, windowClass) is not { } kind)
         {
             // Firefox and its kin open with a small window that has no bars yet.
@@ -153,9 +153,8 @@ internal sealed partial class Front
             return null;
         }
 
-        // Apps from the Store stand in a frame that belongs to Windows.
-        return IsFrame(window)
-            ? InsideOf(window) is var inside and not 0 ? ProgramOf(inside) ?? program : program : program;
+        // Apps from the Store stand in a frame that belongs to Windows. For a moment it is there without its app.
+        return !IsFrame(window) ? program : InsideOf(window) is var inside and not 0 ? ProgramOf(inside) ?? program : null;
     }
 
     /// <summary>The program in front as Windows counts them, or 0. Of an app from the Store it is the app, not its frame.</summary>
@@ -174,18 +173,22 @@ internal sealed partial class Front
     private static bool IsFrame(nint window) =>
         Path.GetFileNameWithoutExtension(ProgramOf(window) ?? string.Empty).Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase);
 
+    private string NameOf(string program, int process) => _names.GetOrAdd(program, static (path, id) => Named(path, id), process);
+
     /// <summary>As people know it: "Microsoft Excel", not "EXCEL.EXE".</summary>
-    internal static string NameOf(string program)
+    internal static string NameOf(string program) => Named(program, process: 0);
+
+    private static string Named(string program, int process)
     {
         try
         {
             var about = FileVersionInfo.GetVersionInfo(program);
-            return ProgramName.Of(about.FileDescription, about.ProductName, Path.GetFileName(program));
+            return ProgramName.Of(about.FileDescription, StoreApp.NameOf(process), about.ProductName, Path.GetFileName(program));
         }
         catch (FileNotFoundException)
         {
             // Some programs of the Store can't be looked at. Their file's name is what is left.
-            return Path.GetFileNameWithoutExtension(program);
+            return ProgramName.Of(null, StoreApp.NameOf(process), null, Path.GetFileName(program));
         }
     }
 

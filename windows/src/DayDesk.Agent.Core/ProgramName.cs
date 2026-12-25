@@ -6,16 +6,22 @@ public static class ProgramName
     private const string Ending = ".exe";
 
     /// <param name="description">What the program says that it is.</param>
+    /// <param name="inStore">What the Store and the Start menu call it, for an app from there.</param>
     /// <param name="product">What it says that it belongs to.</param>
     /// <param name="file">Its file, without the folder.</param>
-    public static string Of(string? description, string? product, string file)
+    public static string Of(string? description, string? inStore, string? product, string file)
     {
         if (IsName(description))
         {
             return description!.Trim();
         }
 
-        // Windows 11's own apps, such as Notepad and Paint, say only their file's name there, and what they are called as their product.
+        // Windows 11's own apps say only their file's name there, as Notepad and Paint do, or nothing, as Calculator does.
+        if (IsName(inStore))
+        {
+            return inStore!.Trim();
+        }
+
         return !string.IsNullOrWhiteSpace(description) && IsName(product) && !product!.Contains("Windows", StringComparison.OrdinalIgnoreCase)
             ? product.Trim() : Path.GetFileNameWithoutExtension(file);
     }

@@ -63,7 +63,8 @@ jobs:
             "m13-printing,m3-activity",
             "m9-update",
             "m18-rules",
-            "m2-sizes,m2-people",
+            "m2-sizes",
+            "m2-people",
           ]
     steps:
       - uses: actions/checkout@v6

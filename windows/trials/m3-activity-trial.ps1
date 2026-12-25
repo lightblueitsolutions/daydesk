@@ -105,7 +105,11 @@ try {
     if ($hasStore) {
         foreach ($app in 'Calculator', 'Paint') {
             Start-Process $(if ($app -eq 'Paint') { 'mspaint.exe' } else { 'calc.exe' })
-            $facts["$app in front"] = Wait-For { (New-Object -ComObject WScript.Shell).AppActivate($app) } 60
+            $facts["$app in front"] = Wait-For {
+                if ((Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).MainWindowTitle -match $app) { return $true }
+                (New-Object -ComObject WScript.Shell).AppActivate($app) | Out-Null
+                return $false
+            } 60
             Start-Sleep -Seconds 10
             Save-Screen "store-$app.png"
         }
@@ -121,6 +125,7 @@ try {
     $facts.apps = @(Get-Uploads 'apps' | ForEach-Object { "$($_.from.Substring(11, 8)) $($_.to.Substring(11, 8)) $($_.app) | $($_.title) | $($_.address) | $($_.privateWindow)" })
     $checks['Notepad is there with its title'] = @(Get-App 'Notepad' $false | Where-Object { $_.title -match 'Notepad' }).Count -ge 1
     if ($hasStore) {
+        $checks['Windows own frame is never named'] = @($facts.apps | Where-Object { $_ -match 'Application Frame Host' }).Count -eq 0
         foreach ($app in 'Calculator', 'Paint') { $checks["$app from the Store shows by its own name"] = @(Get-App $app $false).Count -ge 1 }
     }
     foreach ($browser in 'Google Chrome', 'Microsoft Edge', 'Firefox') {
@@ -137,16 +142,19 @@ try {
     $checks['no two apps at the same time'] = $overlaps -eq 0
     $parts = @($facts.minutes | ForEach-Object { $_.PSObject.Properties.Name } | Sort-Object -Unique) -join ' '
     $checks["a minute has its counts and nothing else: $parts"] = $parts -eq 'account at clicks keys mouse state'
-    # The letters were typed in the order of the alphabet, so any trace of them would show.
+    # The letters were typed in the order of the alphabet, so any trace of them would show. Notepad of Windows 11 puts them
+    # into its title.
     $checks['nowhere is it kept which keys they were'] = -not (Get-ChildItem $log, "$dataFolder\program.log" -ErrorAction SilentlyContinue | Select-String -Pattern 'abcdef')
 
     # This comes last, because nobody can unlock this machine again. M5's rule is tried here for that reason.
-    [Hands]::LockWorkStation() | Out-Null
+    $facts.locks = [Hands]::LockWorkStation()
+    $facts.lockedAfter = Wait-For { Get-Process LogonUI -ErrorAction SilentlyContinue } 20
     Start-Sleep -Seconds 3
     Set-Answer -Version 2 -Record $true -Screenshots @{ everyMinutes = 5; blur = $false } -Commands @(@{ name = 'capture_now'; id = [guid]::NewGuid(); screen = 1 })
     Start-Sleep -Seconds 125
     Send-Now
     $checks['a locked screen is a locked minute'] = @(Get-Uploads 'minutes' | Where-Object { $_.state -eq 'locked' -and $_.keys -eq 0 }).Count -ge 1
+    $facts.afterTheLock = @(Get-Uploads 'minutes' | Select-Object -Last 4 | ForEach-Object { "$($_.at) $($_.state) $($_.keys)" }) + @(Get-Messages 'check-in' | Select-Object -Last 3 | ForEach-Object { "check-in $($_.at) $($_.body.settingsVersion)" }) + @(Get-Messages 'upload-link' | ForEach-Object { "picture $($_.at) $($_.body.reason)" })
     $checks['no picture is taken of a locked screen'] = @(Get-Messages 'check-in' | Where-Object { $_.body.settingsVersion -eq 2 }).Count -ge 1 -and @(Get-Messages 'upload-link').Count -eq 0
 }
 catch {

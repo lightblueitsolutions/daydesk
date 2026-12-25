@@ -12,7 +12,7 @@ $answers = Join-Path $OutFolder 'answers.json'
 $company = 'Trial Company Private Limited'
 $title = 'This PC is monitored'
 
-Add-Type -ReferencedAssemblies WindowsBase @'
+Add-Type -ReferencedAssemblies WindowsBase, System.Drawing @'
 using System; using System.Runtime.InteropServices;
 // The size of everything on the first screen, as Windows' own Settings change it.
 public static class Sizes {
@@ -35,6 +35,8 @@ public static class Sizes {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string kind, string name);
     [StructLayout(LayoutKind.Sequential)] struct Edges { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] static extern bool SystemParametersInfoW(int which, int none, ref Edges edges, int flags);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int which);
+    public static System.Drawing.Size Whole() { return new System.Drawing.Size(GetSystemMetrics(0), GetSystemMetrics(1)); }
     // The screen without the taskbar.
     public static System.Windows.Rect Room() { var e = new Edges(); SystemParametersInfoW(48, 0, ref e, 0); return new System.Windows.Rect(e.Left, e.Top, e.Right - e.Left, e.Bottom - e.Top); }
     static Of Screen(int type, int size) {
@@ -55,6 +57,14 @@ public static class Sizes {
     public static uint Dots() { return GetDpiForWindow(FindWindowW("Shell_TrayWnd", null)); }
 }
 '@
+# The other trials' one remembers the first size of the screen.
+function Save-Screen([string] $Name) {
+    $picture = New-Object Drawing.Bitmap ([Sizes]::Whole().Width), ([Sizes]::Whole().Height)
+    $canvas = [Drawing.Graphics]::FromImage($picture)
+    $canvas.CopyFromScreen(0, 0, 0, 0, $picture.Size)
+    $picture.Save((Join-Path $OutFolder $Name))
+    $canvas.Dispose(); $picture.Dispose()
+}
 # What is wrong with a window: a part of it out of sight, a word outside of the window, or two buttons over each other.
 function Get-Faults($Window) {
     if ($null -eq $Window) { return 'it did not come' }
@@ -64,7 +74,7 @@ function Get-Faults($Window) {
     if (& $outside $all $room) { "it is at $all, and there is room at $room" }
     $parts = @($Window.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -and -not $_.Current.BoundingRectangle.IsEmpty })
     foreach ($part in $parts) { if (& $outside $part.Current.BoundingRectangle $all) { "'$($part.Current.Name)' is outside of it" } }
-    $buttons = @($parts | Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button })
+    $buttons = @($parts | Where-Object { $_.Current.ControlType -in [System.Windows.Automation.ControlType]::Button, [System.Windows.Automation.ControlType]::MenuItem })
     if (-not $buttons) { 'it has no button' }
     for ($one = 0; $one -lt $buttons.Count; $one++) {
         for ($two = $one + 1; $two -lt $buttons.Count; $two++) {
@@ -78,7 +88,6 @@ try {
     if (Get-Service $service -ErrorAction SilentlyContinue) { throw 'DayDesk is already on this machine.' }
     [Sizes]::SeeDots()
     Set-Answer -Version 1 -Record $true -Interactive
-    Start-StandIn $StandIn $answers
     $widths = @()
     foreach ($at in @(1366, 768, 100), @(1920, 1080, 100), @(1920, 1080, 125), @(1920, 1080, 150)) {
         ($width, $height, $percent) = $at
@@ -86,7 +95,11 @@ try {
         if (-not [Sizes]::Resolution($width, $height)) { throw "The screen can't be $size." }
         [Sizes]::Step(($percent - 100) / 25)
         $checks["Windows is $size"] = $null -ne (Wait-For { [Sizes]::Dots() -eq 96 * $percent / 100 } 20)
+        # A new one each time: a PC whose program was removed has no key any more.
+        if ($server) { Stop-Process -Id $server.Id; $server.WaitForExit() }
+        Start-StandIn $StandIn $answers
         Start-Process $Setup -ArgumentList '--quiet', '--code', 'DEMO-ENROL-CODE', '--server', 'http://localhost:5080' -Wait
+        Wait-For { Get-Window $title } 60 | Out-Null
         $notice = Get-OpenWindow $title
         Start-Sleep -Seconds 1
         Save-Screen "notice-$height-$percent.png"
