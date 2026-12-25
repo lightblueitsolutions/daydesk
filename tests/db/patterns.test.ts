@@ -553,7 +553,7 @@ describe("the other flags, after the day is closed", () => {
       await usual(query, a, 6 + back, 1 + back);
       const [group] = await query<{ id: string }>(
         `insert into public.productivity_groups (entity_id, verdict) values ($1, 'unproductive')
-         on conflict (entity_id, team_id, verdict) do update set verdict = excluded.verdict returning id`,
+         on conflict (entity_id, list_id, verdict) do update set verdict = excluded.verdict returning id`,
         [a.id],
       );
       await query(
