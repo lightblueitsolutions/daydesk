@@ -24,6 +24,7 @@ const below = (href: string, title: string): Place => {
 const placesFor = ({ location, project, task }: Words): Partial<Record<(typeof appPages)[number], Place>> => ({
   "/me-profile": { trail: [], title: "My profile", menu: "module" },
   "/me-ai": { trail: [], title: "AI Assistant", menu: "module" },
+  "/me-support": { trail: [], title: "Support", menu: "module" },
   "/me-day": { trail: [], title: "My Day", menu: "module" },
   // The same pages from both modules.
   "/me-alerts": { trail: [], title: "My alerts and disputes", menu: "module" },

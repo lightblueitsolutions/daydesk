@@ -58,7 +58,7 @@ type Props = {
   timeZone: string;
 };
 
-/** One profile in four blocks, with what it says beside them (S81). The company's own list has no name and is for
+/** One profile in four blocks, with what it says beside them (S82). The company's own list has no name and is for
  * everyone, so it has two. */
 export function ProfileEditor({ page, choices, others, timeZone }: Props) {
   const { may_change, categories } = page;

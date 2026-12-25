@@ -29,7 +29,7 @@
       ['messages', 'Messages', 'mail', 'Wording, who is told what, and AI connections', ['set-templates', 'set-notifications', 'set-mcp']],
       ['data', 'Data', 'layers', 'Set-up, import, how long data is kept, who changed what', ['set-checklist', 'set-import', 'set-retention', 'set-audit']]
     ],
-    me: [['me', 'Me', 'user', '', ['me-day', 'me-alerts', 'me-profile']]]
+    me: [['me', 'Me', 'user', '', ['me-day', 'me-alerts', 'me-profile', 'me-support']]]
   };
   /* The line under each page. */
   const SAYS = {
@@ -43,7 +43,7 @@
     'work-projects': 'Every project and its state', 'work-tasks': 'Every task in one list', 'work-recurring': 'Tasks that come back',
     'work-timesheets': 'Weeks to send or approve', 'work-eod': 'What each person did today', 'work-untagged': 'Work time with no task', 'work-check': 'Does the activity match the task', 'work-estimates': 'Planned hours and real hours',
     'work-clients': 'Who you work for', 'work-budgets': 'Money and hours left',
-    'me-day': 'Your own hours and activity', 'me-alerts': 'Alerts about you, and your answers', 'me-profile': 'Your details and password',
+    'me-day': 'Your own hours and activity', 'me-alerts': 'Alerts about you, and your answers', 'me-profile': 'Your details and password', 'me-support': 'Ask DayDesk for help',
     'set-home': 'Everything on one page',
     /* As the live site says it. */
     'set-org': 'Name, Organisation ID, GSTIN, sites and handover', 'set-locations': 'Locations and the areas inside them',

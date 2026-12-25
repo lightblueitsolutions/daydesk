@@ -626,7 +626,8 @@ button.stage {
 
 /* A link inside a sentence is told apart by more than its colour. */
 .page-head p a,
-.ban .small a {
+.ban .small a,
+.problem a {
   text-decoration: underline;
 }
 

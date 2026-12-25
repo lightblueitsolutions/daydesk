@@ -16,7 +16,7 @@ Changelog: v1.3 (23 Dec 2026): public edition. Wording about Background mode fol
 
 ## 1. How to use this document
 
-1. This document says what is on every screen a customer's people see: 81 screens, the windows on the employee's device, and the extra sign-in screens the standard needs.
+1. This document says what is on every screen a customer's people see: 82 screens, the windows on the employee's device, and the extra sign-in screens the standard needs.
 2. **Looks:** the frozen prototype wins. Copy it; don't redraw it (04-architecture.md section 23).
 3. **Behaviour:** this document wins over the PRD only where section 18 lists a change. Everything else follows 01-prd.md section 7.
 4. **Not in the list below:** the Product Admin Console. It is a separate, plain site with its own sign-in (standard §24, 04-architecture.md section 7). Stories A1, A7, A8 and B8 live there. It isn't linked from any customer screen.
@@ -76,7 +76,7 @@ A page of one record lights its list: One location lights By location, One proje
 
 | Both | Pages |
 |---|---|
-| Me | My Day, My alerts and disputes (count of new), My profile, AI Assistant |
+| Me | My Day, My alerts and disputes (count of new), My profile, AI Assistant, Support |
 
 Reports, Me and Settings are the **same pages** from both modules. Only the menu around them stays in the module the person came from.
 
@@ -271,7 +271,8 @@ Rules for every new text or screen:
 | S78 | Account locked | `locked` | Before sign-in and system pages | Everyone in a locked company | J7 |
 | S79 | Page not found | `notfound` | Before sign-in and system pages | Everyone | — |
 | S80 | By location | `mon-places` | Monitor: devices and logs | Everyone except Employee | D4 |
-| S81 | One productivity profile | `profile-<ID>` | Settings: Monitoring | Everyone except Employee | D11 |
+| S81 | Support | `me-support` | Me (same pages from both modules) | Everyone | — |
+| S82 | One productivity profile | `profile-<ID>` | Settings: Monitoring | Everyone except Employee | D11 |
 
 "Everyone" always means "everyone the role table allows, and only for the people and devices in their scope". Story codes are from 01-prd.md section 6.
 
@@ -787,6 +788,17 @@ Own details and sign-in choices. User ID never changes; username can.
 - **Panel "Sign-in":** Two-factor (switch): Optional for your role; Backup codes (Show codes): Use one if you lose your phone; Email notifications for tasks (switch): Assigned, @mention, due soon; Browser notifications (switch): Task alerts in the browser if you allow them.
 - **Empty:** "Nothing here yet." **Error:** "Couldn't load this page." with a "Try again" button.
 
+#### S81 · Support
+
+A form that writes to DayDesk's help desk. It leaves as an email to the support address of the console's Product settings (support@daydesk.in), where it becomes a ticket. DayDesk keeps nothing of it and shows no status.
+
+- **Address:** `me-support`. **Who:** Everyone. **Stories:** —. The owner asked for it on 25 Dec 2026.
+- **Line on top:** "The answer comes to your email inbox, meera@…, not inside DayDesk." After sending, until the person leaves the page: "Sent to DayDesk support." before it. Short message: "Sent. The answer comes to your email inbox".
+- **Panel "Write to DayDesk support":** Organisation ID (can't be changed): Filled in for you. It can't be changed; Answer goes to (the person's email address, can't be changed): Your email address in DayDesk. If it's wrong, ask your company's Super Admin to change it (a Super Admin sees only the first sentence); Subject (text, 3 to 120 letters); Content (long text, 10 to 5,000 letters): What you did, what you expected and what happened. Leave out passwords and codes. Under it: "DayDesk adds your name, User ID, role, company, browser and system (such as Windows), and nothing else." Button: Send.
+- **The email** always has the same layout. Subject: "[DayDesk]" and the person's subject. Text: SUPPORT REQUEST; "Send the answer to meera@…, never to a no-reply address."; Product, Organisation ID, Company, Name, User ID, Role, Email, Browser (and system); Subject; Content. What DayDesk knows comes from the sign-in, never from the form, and nothing about the person's work or their company's devices is added. An answer to it goes to the person.
+- **When it can't be sent,** the boxes keep what was typed, and the page says why: "Couldn't send it. Your words are still here. Try again."; "You've tried 10 times in a day, and that is the most. Your words are still here: send them tomorrow."; "DayDesk can't send more requests today. Your words are still here." (80% of the day's emails are used, and the rest is kept for codes); "This account has a made-up email address, so an answer couldn't reach you." After each: "You can also write to support@daydesk.in yourself.", unless DayDesk couldn't look the address up. When the session has ended: "You're signed out. Copy your words, then sign in again." with a link.
+- **Error:** "Couldn't load this page." with a "Try again" button.
+
 #### S44 · Search results
 
 Opened with Enter in the top bar or Ctrl K. Shows only what the person may see. Employees get tasks only.
@@ -939,14 +951,14 @@ Every profile of the company: what is in it, whom it is for, and how many people
 - **Address:** `mon-profiles`. **Who:** Everyone except Employee. Admins and Super Admins change it. **Stories:** D11.
 - **Top right:** Download a sheet, Upload a sheet, New profile.
 - **Figures:** Profiles; Apps and websites marked; Used, but on no list; Shared devices without a profile.
-- **Table "Profiles":** Profile, Applies to, What is in it, Covers, Updated. A row opens the profile (S81).
+- **Table "Profiles":** Profile, Applies to, What is in it, Covers, Updated. A row opens the profile (S82).
 - **Panel "Which profile decides?":** Person or device, App or website, Show. The answer names the profile and the entry, and a table says for each list that counts there why it counts and what it says. Only for who may change profiles.
 - **Table "Used, but on no list":** App or website, Used for, By, Group, for the last 30 days. Above it: Mark them on (which list), Counts (from when), Search. Choosing a group saves at once. Only for who may change profiles.
 - **Pop-up "Download a sheet":** Start with (an empty sheet, or one of the templates). The Excel file explains its columns and lists the names that can stand under "Applies to".
 - **Pop-up "Upload a sheet":** Spreadsheet (.xlsx or .csv) (file); From when it counts. One sheet fills any number of profiles and makes those that are new. A row without a profile goes on the company list. It says what was saved, and for each row that couldn't be read why: "Row 4: the group is "Good". Write Productive, Neutral or Unproductive." It never takes anything off a list.
 - **Empty:** the company list alone, with "Nothing yet". **Error:** "Couldn't load this page." with a "Try again" button.
 
-#### S81 · One productivity profile
+#### S82 · One productivity profile
 
 Set up like a rule (S71): numbered blocks, and beside them one sentence that says what the profile does. Nothing changes before it is saved.
 
@@ -1600,7 +1612,7 @@ None blocks the build.
 | Item | Result |
 |---|---|
 | Every role's journeys listed | MET (section 5) |
-| Every screen listed | MET (81 screens, 13 extra from the standard, device windows) |
+| Every screen listed | MET (82 screens, 13 extra from the standard, device windows) |
 | All 98 version 1 stories placed | MET (section 7; B5 and C13 in section 12; J9 in section 11; A1, A7, A8 and B8 in the console) |
 | Four states per screen | MET (sections 4 and 7) |
 | Design frozen | MET in the prototype, version `1797927072-f0de`, approved by the owner on 22 Dec 2026 |
