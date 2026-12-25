@@ -21,7 +21,7 @@ $atSignIn = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
 $onDesktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'DayDesk PC test results.txt'
 $isEleven = [Environment]::OSVersion.Version.Build -ge 22000
 $bars = 'Shell_TrayWnd', $(if ($isEleven) { 'TopLevelWindowForOverflowXamlIsland' } else { 'NotifyIconOverflowWindow' })
-$signName = '^DayDesk(: Private time is on)?\s*$'
+$signName = '^(DayDesk )?DayDesk(: Private time is on)?\s*$'
 $siteAt = 'http://localhost:5080'
 $rules = [ordered]@{ site = [guid]::NewGuid(); video = [guid]::NewGuid(); word = [guid]::NewGuid() }
 $told = @(

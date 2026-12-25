@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pc-tests-${{ github.ref }}
+  group: pc-tests-${{ github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

@@ -466,7 +466,8 @@ function Switch-Arrow {
     Start-Sleep -Milliseconds 700
 }
 function Find-Sign {
-    $name = '^DayDesk(: Private time is on)?\s*$'
+    # Windows 11 puts the program's name before it when the two differ.
+    $name = '^(DayDesk )?DayDesk(: Private time is on)?\s*$'
     foreach ($try in 1..4) {
         foreach ($kind in 'Shell_TrayWnd', $moreSigns) { if ($sign = Find-In (Get-Bar $kind) $name) { return $sign } }
         if (-not (Test-Sign)) { return }
@@ -606,7 +607,12 @@ function Get-Page([string] $Path) {
 function Save-Browser([string] $What) {
     if (-not $Trial) { return }
     $told = Get-Browsers $siteFolder | Where-Object { $_.CommandLine -notlike '*--type=*' } | ForEach-Object { "$($_.ProcessId) window $((Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).MainWindowHandle)" }
-    Add-Content (Join-Path $Folder 'browser.txt') "$((Get-Date).ToString('HH:mm:ss')) ${What}: $($told -join ', ')"
+    if (-not $told) {
+        $told = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-3) } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'chrome|msedge' } |
+                ForEach-Object { "$($_.TimeCreated.ToString('HH:mm:ss')) $($_.Message -replace '\s+', ' ')" })
+        $told += @(Get-ChildItem $siteFolder -Recurse -Filter *.dmp -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LastWriteTime.ToString('HH:mm:ss')) $($_.Name)" })
+    }
+    [IO.File]::AppendAllText((Join-Path $Folder 'browser.txt'), "$((Get-Date).ToString('HH:mm:ss')) ${What}: $($told -join ', ')`r`n")
 }
 # The pages from before. If that fails they only stay open.
 function Close-OldPages {
@@ -632,10 +638,12 @@ function Test-Demo($Page) { @(Find-All $Page 'DEMO EXPORTS').Count + @(Find-All 
 function Open-Page([string] $Path, [string] $Until) {
     $script:opening++
     $script:mark = "?kit=$opening"
+    Save-Browser "opening $Path$mark"
     Start-Browser $browser $siteFolder "$Site$Path$mark" $siteWindow
     $script:page = $null
     $came = Wait-For { $script:page = Get-Page $Path; $page -and (Test-Demo $page) -and (Find-All $page $Until) } 60
     if (-not $came) { throw "The website's page $Path did not open. $(if ($page -and -not (Test-Demo $page)) { 'It is not that of Demo Exports.' })" }
+    Save-Browser "opened $Path$mark"
     Close-OldPages
     Bring-Front (Get-BrowserWindow $siteFolder).MainWindowHandle 700 14
     Rest 1
