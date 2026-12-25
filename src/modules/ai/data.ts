@@ -21,7 +21,7 @@ export type Figures = {
   /** The most used one first. */
   tools: { tool: string; times: number }[];
   may_change: boolean;
-  sees_sheets: boolean;
+  sees_others: boolean;
 };
 /** One's own use, or everyone's for the Super Admin. */
 export const getAiFigures = async (everyone: boolean) => run<Figures>(await asPerson(), "ai_figures", { everyone });

@@ -32,7 +32,7 @@ export default async function AssistantPage({ searchParams }: PageProps<"/me-ai"
     has: me.modules,
     rights: me.rights,
     works: !!work,
-    sheets: figures.sees_sheets,
+    others: figures.sees_others,
     changes: figures.may_change,
     reports: choices?.reports ?? [],
   };

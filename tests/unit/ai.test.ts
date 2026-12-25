@@ -202,6 +202,12 @@ describe("the AI apps on the page", () => {
     ["Visual Studio Code", "vscode"],
     ["Gemini CLI MCP Client", "gemini-cli"],
     ["Gemini", "gemini"],
+    ["Gemini MCP Client", "gemini"],
+    ["Mistral Vibe", "mistral"],
+    ["Le Chat", "mistral"],
+    ["Google Chat", "other"],
+    ["Simple Chat", "other"],
+    ["Vibe Kanban", "other"],
     ["Desk Helper", "other"],
     ["", "other"],
   ])("%s is known as %s", (called, id) => expect(appOf(called).id).toBe(id));
@@ -212,7 +218,7 @@ describe("what the page suggests to ask", () => {
     has: { monitoring: true, work: true },
     rights: ["monitoring.view", "alerts.view", "reports.view"],
     works: true,
-    sheets: true,
+    others: true,
     changes: true,
     reports: [...reportNames],
   };
@@ -236,12 +242,15 @@ describe("what the page suggests to ask", () => {
   });
   it("leaves out what this person would be refused", () => {
     expect(uses({ changes: false }).filter((tool) => /^(add|change|start|stop)_/.test(tool))).toEqual([]);
-    expect(uses({ works: false }).filter((tool) => /task|work|project|timer|comment/.test(tool))).toEqual(
-      ["working_now"].filter((tool) => uses({ works: false }).includes(tool as never)),
+    expect(uses({ works: false }).filter((tool) => /task|my_work|project|timer|comment|timesheet/.test(tool))).toEqual(
+      [],
     );
-    expect(ids({ sheets: false })).not.toContain("sheets");
-    expect(ids({ reports: ["worked"] })).toContain("compare");
-    expect(ids({ reports: ["worked"] })).not.toContain("budgets");
+    // Whoever sees only themselves is asked nothing about others, even with the rights for it.
+    expect(ids({ others: false }).sort()).toEqual(
+      ["plan", "overdue", "project", "catch-up", "own-notes", "move", "update", "timer"].sort(),
+    );
+    expect(ids({ reports: ["productivity"] })).toContain("compare");
+    expect(ids({ reports: ["productivity"] })).not.toContain("budgets");
     expect(
       uses({ rights: [], reports: [] }).filter((tool) => /people|person|working|alerts|report/.test(tool)),
     ).toEqual([]);

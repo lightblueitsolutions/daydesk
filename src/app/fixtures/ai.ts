@@ -99,7 +99,7 @@ export const demoFigures: Figures = {
     { tool: "list_alerts", times: 9 },
   ],
   may_change: true,
-  sees_sheets: true,
+  sees_others: true,
 };
 export const noFigures: Figures = {
   ...demoFigures,
@@ -110,9 +110,9 @@ export const demoAllowed: Allowed = {
   has: { monitoring: true, work: true },
   rights: ["monitoring.view", "alerts.view", "reports.view"],
   works: true,
-  sheets: true,
+  others: true,
   changes: true,
   reports: [...reportNames],
 };
 /** An Employee with a Work login only. */
-export const littleAllowed: Allowed = { ...demoAllowed, rights: [], sheets: false, reports: [] };
+export const littleAllowed: Allowed = { ...demoAllowed, rights: [], others: false, reports: [] };

@@ -11,8 +11,8 @@ export type Allowed = {
   rights: string[];
   /** They have a Work login. */
   works: boolean;
-  /** They may open other people's timesheets. */
-  sheets: boolean;
+  /** Their role is one that looks after others. An Employee sees only their own day, whatever else their role allows. */
+  others: boolean;
   /** Their role may change something. */
   changes: boolean;
   /** The reports that they may open. */
@@ -27,13 +27,16 @@ const needs: Partial<Record<ToolName, string>> = {
   run_report: "reports.view",
 };
 
+/** What a question about others is answered with. */
+const aboutOthers: ToolName[] = ["working_now", "people_on_day", "person_on_day", "list_alerts", "run_report"];
+
 /** The tools that do something for this person. An assistant sees the others too, and is refused. */
-export const toolsOf = (words: Words, { has, rights, works, sheets, changes, reports }: Allowed) =>
+export const toolsOf = (words: Words, { has, rights, works, others, changes, reports }: Allowed) =>
   toolsFor(words, has).filter(
     ({ name, of, changes: writes }) =>
       (!needs[name] || rights.includes(needs[name])) &&
       (of !== "work" || works) &&
-      (name !== "list_timesheets" || sheets) &&
+      (name !== "list_timesheets" || others) &&
       (!writes || changes) &&
       (name !== "run_report" || reports.length > 0),
   );
@@ -52,7 +55,7 @@ export const abilities = (words: Words, reports: number): Record<ToolName, strin
     working_now: `Who is active, idle or away at each ${location.one}`,
     people_on_day: "Everyone's working time on one day",
     person_on_day: "When someone worked, and with which apps and sites",
-    list_alerts: "New and reviewed alerts about people and devices",
+    list_alerts: "New, disputed and resolved alerts about people and devices",
     run_report: `Any of your ${reports} reports, over up to a year`,
     add_task: "With a person, a due day, a priority and an estimate",
     change_task: "Its name, status, person, days, priority or estimate",
@@ -137,9 +140,9 @@ const allIdeas = ({ task, project, location }: Words): Idea[] => [
     group: "people",
     icon: "compare",
     title: "This week against last week",
-    say: "Compare worked and idle time per person in DayDesk for this week and last week. Put the biggest changes first.",
+    say: "Compare worked and productive time per person in DayDesk for this week and last week. Put the biggest changes first.",
     uses: ["run_report"],
-    reports: ["worked"],
+    reports: ["productivity"],
   },
   {
     id: "person",
@@ -197,7 +200,7 @@ const allIdeas = ({ task, project, location }: Words): Idea[] => [
     title: "One page for the week",
     say: "Write one page about last week from DayDesk for our management: attendance, hours worked, productivity, and what needs attention.",
     uses: ["run_report"],
-    reports: ["attendance", "worked", "productivity"],
+    reports: ["attendance", "productivity"],
   },
   {
     id: "estimates",
@@ -221,8 +224,8 @@ const allIdeas = ({ task, project, location }: Words): Idea[] => [
     id: "prints",
     group: "reports",
     icon: "layers",
-    title: "Printing last month",
-    say: "Run the print report in DayDesk for last month. Who printed the most pages, and which documents were the longest?",
+    title: "Yesterday's printing",
+    say: "Run the print report in DayDesk for yesterday. Which were the five largest jobs, and who printed them?",
     uses: ["run_report"],
     reports: ["prints"],
   },
@@ -231,7 +234,7 @@ const allIdeas = ({ task, project, location }: Words): Idea[] => [
     group: "change",
     icon: "plus",
     title: `Notes into ${task.many}`,
-    say: `Turn these notes into DayDesk ${task.many} with a person and a due day each. Show me the list before you add anything: [paste your notes]`,
+    say: `Turn these notes into DayDesk ${task.many} with a person and a due day each. Show me the list, and whom you couldn't find, before you add anything: [paste your notes]`,
     uses: ["add_task", "people_on_day"],
   },
   {
@@ -275,6 +278,7 @@ export function ideasFor(words: Words, allowed: Allowed): (Idea & { with: string
     .filter(
       ({ uses, reports = [] }) =>
         uses.every((tool) => mine.includes(tool)) &&
+        (allowed.others || !uses.some((tool) => aboutOthers.includes(tool))) &&
         reports.every(
           (name) => allowed.reports.includes(name) && reportModules[name].every((module) => allowed.has[module]),
         ),

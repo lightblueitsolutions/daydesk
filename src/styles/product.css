@@ -668,6 +668,9 @@ button.stage {
   background: var(--shell);
   color: var(--shell-ink);
 }
+.ai-start:not(:has(> div + div)) {
+  grid-template-columns: minmax(0, 1fr);
+}
 .ai-start > div {
   padding: var(--space-5);
 }
@@ -871,6 +874,9 @@ button.stage {
 .ai-can {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+.ai-can:not(:has(> :nth-child(3))) {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
 }
 .ai-can section {
   padding: 14px;

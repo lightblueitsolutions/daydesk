@@ -786,6 +786,7 @@ describe("AI Activity and the settings page", () => {
         stopped: number;
         people: number;
         may_change: boolean;
+        sees_others: boolean;
         last_used_at: string | null;
         days: { day: string; viewed: number; changed: number; stopped: number }[];
         tools: { tool: string; times: number }[];
@@ -818,7 +819,7 @@ describe("AI Activity and the settings page", () => {
       await add(b, b.people.owner, `${last} 00:00:05+05:30`, "working_now");
 
       const own = await figures(owner);
-      expect(own).toMatchObject({ viewed: 2, changed: 1, stopped: 1, people: 1, may_change: true });
+      expect(own).toMatchObject({ viewed: 2, changed: 1, stopped: 1, people: 1, may_change: true, sees_others: true });
       expect(own.days[0]).toEqual({ day: first, viewed: 1, changed: 0, stopped: 0 });
       expect(own.days.at(-1)).toEqual({ day: last, viewed: 1, changed: 1, stopped: 1 });
       expect(own.tools).toEqual([
@@ -833,7 +834,21 @@ describe("AI Activity and the settings page", () => {
       });
       for (const person of [admin, manager, employee])
         expect(await refused(query, person, "public.ai_figures(true)")).toBe("forbidden");
-      expect((await figures(auditor)).may_change).toBe(false);
+      expect(await figures(auditor)).toMatchObject({ may_change: false, sees_others: true });
+      expect(await figures(employee)).toMatchObject({ may_change: true, sees_others: false });
+
+      // Somewhere else the same moments fall on other days: 00:00 in India is the day before in London.
+      await query(
+        "update public.locations set time_zone = 'Europe/London' where id = (select home_location_id from public.users where id = $1)",
+        [manager.id],
+      );
+      const [away] = await query<{ day: string }>(
+        `select ((created_at at time zone 'Europe/London')::date)::text as day from public.ai_activity where person_id = $1`,
+        [manager.id],
+      );
+      const theirs = await figures(manager);
+      expect(theirs.days.filter(({ stopped }) => stopped).map(({ day }) => day)).toEqual([away!.day]);
+      expect(theirs.days).toHaveLength(30);
     }));
 
   it("a file of everyone's activity is for the Super Admin, and the audit trail has it", () =>

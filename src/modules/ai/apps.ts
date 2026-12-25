@@ -62,7 +62,7 @@ export const aiApps: AiApp[] = [
     name: "ChatGPT",
     mark: "Ch",
     kind: "Chat app",
-    plan: "Business, Enterprise and Edu: everything. Pro: it can look things up, but change nothing.",
+    plan: "Business, Enterprise and Edu, when an admin or owner adds it or allows you to. Pro: it can look things up, but change nothing.",
     know: "Only in the browser, not in the phone app.",
     steps: [
       "Open chatgpt.com/plugins.",
@@ -111,7 +111,7 @@ export const aiApps: AiApp[] = [
     ],
     at: "https://gemini.google.com",
     help: "https://support.google.com/gemini/answer/17209137",
-    introduces: /gemini(?!.*cli)/i,
+    introduces: /gemini(?!.*\bcli\b)/i,
   },
   {
     id: "grok",
@@ -157,7 +157,7 @@ export const aiApps: AiApp[] = [
       allow,
     ],
     help: "https://docs.mistral.ai/vibe/work/web/connectors/mcp-connectors",
-    introduces: /mistral|le ?chat|vibe/i,
+    introduces: /mistral|\ble ?chat\b/i,
   },
   {
     id: "copilot",
@@ -218,9 +218,9 @@ export const aiApps: AiApp[] = [
     plan: "Its help page names no plan.",
     know: "It has to run on your own computer, because the sign-in comes back to it there.",
     steps: ["Paste the command below into your terminal.", "Start gemini and type /mcp auth daydesk.", allow],
-    paste: (link) => `gemini mcp add --transport http daydesk ${link}`,
+    paste: (link) => `gemini mcp add --scope user --transport http daydesk ${link}`,
     help: "https://geminicli.com/docs/tools/mcp-server.md",
-    introduces: /gemini.*cli/i,
+    introduces: /gemini.*\bcli\b/i,
   },
   {
     id: "other",

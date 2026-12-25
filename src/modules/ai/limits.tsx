@@ -71,7 +71,8 @@ const lasts: [Mark, string, string[]][] = [
     [
       "You don't use it for 30 days",
       "You or your Super Admin disconnect it, or AI access is switched off",
-      "Your password changes, your role loses AI assistants, or your account is deactivated",
+      "Your password is changed or has to be, or your two-factor sign-in is reset",
+      "Your role loses AI assistants, or your account is deactivated",
     ],
   ],
 ];
@@ -95,8 +96,8 @@ export const Lasting = () => (
       ))}
     </div>
     <p className="note" style={{ marginTop: 12 }}>
-      It also stops while your company&apos;s DayDesk is locked or ended, and when your role starts to ask for a second
-      step at sign-in that you didn&apos;t have when you connected. Then connect it once more.
+      It also stops while your company&apos;s DayDesk is locked. And when you or your role start to use a second step at
+      sign-in, an assistant that was connected without it has to be connected once more.
     </p>
   </Panel>
 );
