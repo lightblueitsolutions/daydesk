@@ -819,7 +819,7 @@ function Summary(props: { rule: RuleWords; counted: boolean; children: ReactNode
 }
 
 function warningsOf(known: RulePreview, actions: Actions) {
-  const { people, background, offline_count: offline, employee_owned: own, no_manager } = known;
+  const { people, background, offline_count: offline, only_selected: some, no_manager } = known;
   // A block that fails is never passed over.
   const fallsBack =
     actions.block && !actions.email_manager && !actions.push_manager && !actions.push_users && !actions.email_to;
@@ -830,7 +830,8 @@ function warningsOf(known: RulePreview, actions: Actions) {
       `${background} of ${people} people are in Background mode. They won't see the warning or notice.`,
     offline > 0 &&
       `${offline} ${offline === 1 ? "device is" : "devices are"} offline and will get this rule when ${offline === 1 ? "it reconnects" : "they reconnect"}.`,
-    own > 0 && `${own} Employee-owned ${own === 1 ? "device" : "devices"}: actions run only inside the work account.`,
+    some > 0 &&
+      `${some} ${some === 1 ? "device" : "devices"} with private accounts: actions run only inside the work account.`,
     fallsBack && "If it can't be blocked, their reporting manager is told at once.",
     tellsManager &&
       no_manager > 0 &&

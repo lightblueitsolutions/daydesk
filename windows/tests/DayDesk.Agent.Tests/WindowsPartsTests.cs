@@ -20,13 +20,14 @@ public sealed class WindowsPartsTests
     [InlineData("light", 1f, false)]
     [InlineData("dark", 1f, false)]
     [InlineData("light", 1.25f, true)]
-    public void The_notice_shows_all_its_words_and_no_button_but_the_one(string name, float scale, bool ownPc)
+    [InlineData("light", 1.5f, false, true)]
+    public void The_notice_shows_all_its_words_and_no_button_but_the_one(string name, float scale, bool ownPc, bool privateToo = false)
     {
         OnScreenThread(() =>
         {
             var confirmed = 0;
             using var window = new NoticeWindow(
-                new NoticeOrder(1, Company, ownPc), () => confirmed++, name == "light" ? Look.Light : Look.Dark, scale, tallest: 760, readFirst: TimeSpan.Zero);
+                new NoticeOrder(1, Company, ownPc, privateToo), () => confirmed++, name == "light" ? Look.Light : Look.Dark, scale, tallest: 760, readFirst: TimeSpan.Zero);
             const int moreStyles = -20;
             const nint onTop = 0x8;
             Assert.Equal(onTop, GetWindowLong(window.Handle, moreStyles) & onTop);

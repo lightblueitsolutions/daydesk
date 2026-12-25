@@ -155,6 +155,9 @@ export const attacks: Attack[] = [
     call: "device_assign('{devices}', 'personal', 'employee', '{users}', null, array[(select name from public.device_accounts where id = '{device_accounts}')])",
   },
   {
+    call: "device_assign('{devices}', 'personal', 'company', '{users}', null, null, 'selected', array['{device_accounts}'::uuid])",
+  },
+  {
     call: "device_account_match('{device_accounts}', '{users}')",
     first: [
       "update public.devices set device_use = 'multi_user', person_id = null where entity_id = $1 and device_use = 'personal'",

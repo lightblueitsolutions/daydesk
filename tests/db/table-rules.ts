@@ -175,7 +175,7 @@ const openToSignedIn = [
   "now_board(uuid,integer)",
   "org_chart()",
   "device_account_match(uuid,uuid)",
-  "device_assign(uuid,text,text,uuid,uuid,text[])",
+  "device_assign(uuid,text,text,uuid,uuid,text[],text,uuid[])",
   "device_choices()",
   "device_describe(uuid,text,text,text)",
   "device_history(text)",

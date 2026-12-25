@@ -29,26 +29,32 @@ export async function saveDeviceSetUp(device: { id: string; number: string }, ty
   const [use, ownership] = [words(typed, "use"), words(typed, "ownership")];
   const person = use === "personal" ? words(typed, "person") : "";
   const area = use === "personal" ? "" : words(typed, "area");
+  const selected = words(typed, "monitored") === "selected";
+  const ticked = [...typed.keys()]
+    .filter((name) => name.startsWith("account-"))
+    .map((name) => name.slice("account-".length));
   const accounts = words(typed, "accounts")
     .split(",")
     .map((name) => name.trim())
     .filter(Boolean);
   if (use === "personal" && !person) return { ok: false, ...noPerson };
   if (use !== "personal" && !area) return { ok: false, ...noArea };
-  if (ownership === "employee" && !accounts.length)
-    return { ok: false, fields: { accounts: "Choose at least one work account." } };
+  if (selected && !accounts.length && !ticked.length)
+    return { ok: false, fields: { accounts: "Tick or type at least one account." } };
   const values = {
     device_id: device.id,
     device_use: use,
     ownership,
     person_id: person || null,
     area_id: area || null,
-    work_accounts: ownership === "employee" ? accounts : null,
+    work_accounts: selected ? accounts : null,
+    monitored_accounts: selected ? "selected" : "all",
+    known_accounts: selected ? ticked : null,
   };
   const saved = await change<Saved>(`/device-${device.number}`, "device_assign", values, refusals);
   if (!saved.ok) return saved;
   if (saved.answer.warning) return quiet;
-  return ownership === "employee" && words(typed, "was") !== "employee"
+  return selected && words(typed, "was") === "all"
     ? { ok: true, done: "Saved · capture on other accounts stopped at once" }
     : { ok: true };
 }

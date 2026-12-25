@@ -8,9 +8,12 @@ import {
   hardwareWords,
   isOnline,
   lastSeen,
+  monitoredChoices,
+  monitoredFact,
   noticeInAccount,
   noticeOf,
   noSeatWords,
+  setUpNotes,
   shortName,
   tellApart,
   startOfDay,
@@ -37,6 +40,7 @@ const device = (change: Partial<Device> = {}): Device => ({
   seat: "ok",
   use: "personal",
   ownership: "company",
+  onlySelected: false,
   person: "Asha Test",
   location: "Head Office",
   area: "Sales",
@@ -220,44 +224,46 @@ describe("the hardware in words", () => {
   });
 });
 
+const account = (change: Partial<Account> = {}): Account => ({
+  id: "account",
+  name: "someone",
+  work: false,
+  personId: null,
+  person: null,
+  mode: null,
+  ownMode: false,
+  monitored: null,
+  inUse: false,
+  noticeAt: null,
+  ...change,
+});
+const page = (change: Partial<DevicePage> = {}): DevicePage => ({
+  ...device(),
+  areaId: null,
+  personId: "person",
+  personNumber: "40000000",
+  personMonitored: true,
+  mode: "background",
+  signedIn: null,
+  stopsToday: 0,
+  deviceNumber: "4820193756102284",
+  joinedAt: "2026-12-01T09:00:00+05:30",
+  removedAt: null,
+  keyCancelled: false,
+  installedAgain: false,
+  isNow: null,
+  maybe: null,
+  unsentSince: null,
+  tellsOwner: true,
+  noticeAt: null,
+  accounts: [],
+  hardware: null,
+  screenshots: null,
+  ...change,
+});
+
 describe("the monitoring notice of a device", () => {
   const confirmed = "2026-12-21T09:12:00+05:30";
-  const account = (change: Partial<Account> = {}): Account => ({
-    id: "account",
-    name: "someone",
-    work: false,
-    personId: null,
-    person: null,
-    mode: null,
-    ownMode: false,
-    monitored: null,
-    inUse: false,
-    noticeAt: null,
-    ...change,
-  });
-  const page = (change: Partial<DevicePage> = {}): DevicePage => ({
-    ...device(),
-    areaId: null,
-    personId: "person",
-    personNumber: "40000000",
-    personMonitored: true,
-    mode: "background",
-    signedIn: null,
-    stopsToday: 0,
-    deviceNumber: "4820193756102284",
-    joinedAt: "2026-12-01T09:00:00+05:30",
-    removedAt: null,
-    keyCancelled: false,
-    installedAgain: false,
-    isNow: null,
-    maybe: null,
-    unsentSince: null,
-    noticeAt: null,
-    accounts: [],
-    hardware: null,
-    screenshots: null,
-    ...change,
-  });
   it("is confirmed or not for the person of a one-person device, and not due for one who isn't monitored", () => {
     expect(noticeOf(page(), at)).toBe("Not confirmed yet");
     expect(noticeOf(page({ noticeAt: confirmed }), at)).toBe("Confirmed 21 Dec 09:12");
@@ -270,11 +276,11 @@ describe("the monitoring notice of a device", () => {
     expect(shared(account({ noticeAt: confirmed }))).toBe("Confirmed 21 Dec 09:12");
     expect(shared(account({ noticeAt: confirmed }), account())).toBe("Confirmed in 1 of 2 accounts");
   });
-  it("is asked for in an unmatched account of the company's device, not on an employee's own", () => {
+  it("is asked for in an unmatched account where all are monitored, not where only the selected ones are", () => {
     const multi = page({ use: "multi_user" });
     expect(noticeOf(multi, at)).toBe("Per account");
     expect(noticeInAccount(multi, account(), at)).toBe("Not confirmed yet");
-    expect(noticeInAccount({ ...multi, ownership: "employee" }, account(), at)).toBe("—");
+    expect(noticeInAccount({ ...multi, onlySelected: true }, account(), at)).toBe("—");
     expect(noticeInAccount(multi, account({ monitored: false }), at)).toBe("—");
   });
 });
@@ -331,5 +337,74 @@ describe("what an Admin is told before a use for which no seat is free", () => {
     expect(noSeatWords({ seat: "waiting", use: "shared" }, "shared", full)).toBeUndefined();
     expect(noSeatWords({ seat: "waiting", use: "personal" }, "personal")).toBeUndefined();
     expect(noSeatWords({ seat: "unassigned", use: null }, "personal")).toBeUndefined();
+  });
+});
+
+describe("whose device it is, who uses it, and which accounts are monitored", () => {
+  it("never offers all accounts of an employee's own device, nor only some of a shared one of the company", () => {
+    for (const use of ["personal", "multi_user", "shared"])
+      expect(monitoredChoices("employee", use)).toEqual(["selected"]);
+    for (const use of ["personal", "multi_user"]) expect(monitoredChoices("company", use)).toEqual(["all", "selected"]);
+    expect(monitoredChoices("company", "shared")).toEqual(["all"]);
+  });
+
+  it("says on the page which accounts are monitored", () => {
+    const [one, two] = [account({ name: "HOME\\asha.work", work: true }), account({ name: "night", work: true })];
+    expect(monitoredFact(page({ use: null, ownership: null }))).toEqual({ all: false, names: [] });
+    expect(monitoredFact(page())).toEqual({ all: true, names: [] });
+    expect(monitoredFact(page({ onlySelected: true, accounts: [one, two] }))).toEqual({
+      all: false,
+      names: ["HOME\\asha.work", "night"],
+    });
+    // In the minutes before the database knows of it.
+    const { onlySelected: _, ...before } = page({ ownership: "employee", accounts: [one] });
+    expect(monitoredFact(before)).toEqual({ all: false, names: ["HOME\\asha.work"] });
+  });
+
+  describe("what an Admin is told before saving", () => {
+    const hardware = { windows: "Windows 11" } as Hardware;
+    const laptop = page({
+      accounts: [account({ name: "asha" }), account({ name: "family" })],
+      hardware,
+      tellsOwner: true,
+    });
+    const told = (change: Partial<Parameters<typeof setUpNotes>[1]>, was = laptop) =>
+      setUpNotes(was, { use: "personal", ownership: "company", monitored: "all", ...change });
+    const deleted = "An account without a tick is deleted here, with its name. What was recorded in it before stays.";
+    const whole =
+      "USB devices, printing, network, failed sign-ins and its position won't be recorded on this device any more, because they belong to the whole computer.";
+
+    it("nothing when nothing changes", () => {
+      expect(told({})).toEqual([]);
+    });
+    it("what goes when only some accounts are monitored from now on", () => {
+      expect(told({ monitored: "selected" })).toEqual([deleted, whole]);
+      expect(told({ monitored: "selected" }, page({ tellsOwner: true }))).toEqual([whole]);
+    });
+    it("that the hardware goes too when the device is the employee's own", () => {
+      expect(told({ ownership: "employee", monitored: "selected" })).toEqual([
+        deleted,
+        "Its hardware details are deleted, except the Windows version.",
+        whole,
+      ]);
+    });
+    it("that accounts are private no more when all are monitored", () => {
+      expect(told({}, { ...laptop, onlySelected: true })).toEqual([
+        "Every account is monitored from then on, also those that were private until now. Each one sees the notice first.",
+      ]);
+    });
+    it("that a program which is too old for it records nothing", () => {
+      const old = { ...laptop, tellsOwner: false };
+      const waits = "DayDesk on this device is too old for private accounts. It records nothing until it is updated.";
+      expect(told({ monitored: "selected" }, old)).toContain(waits);
+      expect(told({ monitored: "selected" }, { ...old, onlySelected: true })).toContain(waits);
+      expect(told({}, old)).not.toContain(waits);
+      expect(told({ ownership: "employee", monitored: "selected" }, old)).not.toContain(waits);
+    });
+    it("that its accounts lose their people", () => {
+      const matched = page({ use: "multi_user", accounts: [account({ person: "Asha" })] });
+      expect(told({ use: "multi_user" }, matched)).toEqual([]);
+      expect(told({ use: "shared" }, matched)).toEqual(["Its Windows accounts will no longer be matched to people."]);
+    });
   });
 });

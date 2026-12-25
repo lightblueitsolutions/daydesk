@@ -3,11 +3,24 @@ namespace DayDesk.Agent.Core;
 /// <summary>That the person using this Windows account confirmed the monitoring notice.</summary>
 public sealed record NoticeConfirmation(Guid Id, string Account, int Version, DateTimeOffset At);
 
-/// <summary>What the notice needs to know. Company is the customer's own name, from its own record.</summary>
-public sealed record NoticeOrder(int Version, string Company, bool IsOwnPc);
+/// <summary>
+/// What the notice needs to know. Company is the customer's own name, from its own record. HasPrivateAccounts is for a PC of
+/// the company on which only chosen accounts are monitored. On an employee's own PC that is always so.
+/// </summary>
+public sealed record NoticeOrder(int Version, string Company, bool IsOwnPc, bool HasPrivateAccounts = false);
 
-/// <summary>Which words someone confirmed. Those for an employee's own PC promise more, so they don't hold for a company's PC.</summary>
-public sealed record NoticeRead(int Version, bool IsOwnPc);
+/// <summary>
+/// Which words someone confirmed. There are three notices, and none of them holds for another. What was kept before there were
+/// private accounts on a company's PC has no word of them.
+/// </summary>
+public sealed record NoticeRead(int Version, bool IsOwnPc, bool HasPrivateAccounts = false)
+{
+    public static NoticeRead Of(NoticeOrder shown) => new(shown.Version, shown.IsOwnPc, shown.HasPrivateAccounts);
+
+    /// <summary>The same notice, or a later version of it.</summary>
+    public bool Covers(NoticeOrder notice) =>
+        Version >= notice.Version && IsOwnPc == notice.IsOwnPc && HasPrivateAccounts == notice.HasPrivateAccounts;
+}
 
 /// <summary>
 /// The words of the monitoring notice (06-build-plan.md DC-3, DC-5 and DC-7). Whoever changes them
@@ -21,15 +34,22 @@ public static class NoticeWords
     public static string Opening(NoticeOrder notice) => notice.IsOwnPc
         ? $"{notice.Company} monitors its work on this computer with DayDesk. The computer is your own, so this holds only for the "
             + "Windows accounts that were chosen for work, such as the one you are using now. Your other accounts are not monitored."
-        : $"This computer belongs to {notice.Company}, which monitors it for work with DayDesk.";
+        : notice.HasPrivateAccounts
+        ? $"This computer belongs to {notice.Company}, which monitors it with DayDesk, but only in the Windows accounts that were chosen "
+            + "for work, such as the one you are using now. The other accounts are private: nothing is recorded in them."
+        : $"This computer belongs to {notice.Company}, which monitors it for work with DayDesk, in every Windows account.";
 
     public static string ListOpening(NoticeOrder notice) => $"Depending on the settings of {notice.Company}, DayDesk records:";
 
     /// <summary>
     /// Everything that DayDesk can record, also what a company has switched off or a later version of the
-    /// program brings. What belongs to the whole PC isn't taken from an employee's own.
+    /// program brings. What happens on the whole PC isn't noted where some accounts are private. What the
+    /// PC is made of isn't taken from an employee's own.
     /// </summary>
-    public static IReadOnlyList<string> Recorded(NoticeOrder notice) => notice.IsOwnPc ? InTheAccount : [.. InTheAccount, .. OnTheWholePc];
+    public static IReadOnlyList<string> Recorded(NoticeOrder notice) =>
+        notice.IsOwnPc ? InTheAccount
+        : notice.HasPrivateAccounts ? [.. InTheAccount, .. OfTheComputer]
+        : [.. InTheAccount, .. OnTheWholePc, .. OfTheComputer];
 
     private static readonly string[] InTheAccount =
     [
@@ -46,6 +66,10 @@ public static class NoticeWords
         "What you print, with an image of the pages where the printer allows it, and what you scan",
         "USB devices that are plugged in or removed, and sign-ins to Windows that fail",
         "Which network the computer uses, when it has no internet, and roughly where it is",
+    ];
+
+    private static readonly string[] OfTheComputer =
+    [
         "What the computer is made of, and its own number (UUID)",
         "Codes made from the serial numbers of the computer and of its network card, so that the same computer is recognised if DayDesk is installed on it again",
     ];

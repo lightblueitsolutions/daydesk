@@ -31,7 +31,7 @@ The company's code, an id for this request, the device's name, the Windows versi
 
 **Fingerprint of an account:** SHA-256 of the account's Windows security number (the SID, as text, UTF-8), 64 small letters and digits. The SID itself is never sent. It stays the same when the account is renamed.
 
-On an employee's own device the site forgets every account that isn't a chosen work account. A work account is recognised by its name (the part after `\`, in any capitals) the first time it checks in, and by its fingerprint from then on.
+On a device with private accounts (an employee's own, or a company's on which only selected accounts are monitored) the site forgets every account that isn't a selected one. A work account is recognised by its name (the part after `\`, in any capitals) the first time it checks in, and by its fingerprint from then on.
 
 ### Waking the device
 
@@ -49,7 +49,8 @@ On an employee's own device the site forgets every account that isn't a chosen w
 | `noticeVersion` | The number of the notice's text. An account that has not confirmed this number sees the notice before anything is captured. 1 for programs before 0.1.12, 2 from then on, because the new text also names `uuid` and the parts of `identity`, see "Hardware" |
 | `clipboard` | Whether the company logs what is copied. False: read nothing of the clipboard |
 | `privateMinutes` | How much Private time a day the company allows, for the window about it. More than this tells the manager and never ends it |
-| `wholePcSignals` | False on an employee's own device: capture nothing that isn't tied to one Windows account, such as printing, scans, USB, network or failed sign-ins |
+| `wholePcSignals` | False on a device with private accounts: capture nothing that isn't tied to one Windows account, such as printing, scans, USB, network or failed sign-ins |
+| `owner` | `company` on a company's device with private accounts, otherwise left out. Without it, `wholePcSignals` false means that the device is the employee's own. It decides which of the three notices is shown, and whether the hardware is sent. Programs before 0.1.35 don't know it and would show the wrong notice, so such a device gets `record` false until its program is newer |
 | `accounts` | What to do in each account that is named here. A `fingerprint` that is empty belongs to a work account that hasn't checked in yet; compare its name |
 | `otherAccounts` | What to do in every other account |
 
@@ -147,7 +148,7 @@ All parts but `batchId` and `events` may be left out. At most 120 batches an hou
 
 **Sending again is safe.** Something that arrives twice is saved once, as it was the first time. So send a minute only when it is over.
 
-**The reply** names what can't be saved: `refused` has ids (of events, apps, notices, print jobs and the other logs), and `refusedMinutes` has the `at` of minutes, as it was sent. It is left out when it is empty. The site refuses what happened while the device wasn't set up, in a private account of an employee's own device, or for a person who isn't monitored.
+**The reply** names what can't be saved: `refused` has ids (of events, apps, notices, print jobs and the other logs), and `refusedMinutes` has the `at` of minutes, as it was sent. It is left out when it is empty. The site refuses what happened while the device wasn't set up, in a private account, or for a person who isn't monitored.
 
 ### A minute
 
@@ -177,7 +178,7 @@ Nothing is noted while the screen is locked or during Private time. The site dro
 
 ### Hardware
 
-`windows` (such as `Windows 11 Pro 23H2`), `make`, `model`, `processor`, `memoryMb`, `disks` (`gb`, `kind`), `graphics`, `displays` (`inches`, `width`, `height`). On an employee's own device send only `windows`; the site keeps nothing else.
+`windows` (such as `Windows 11 Pro 23H2`), `make`, `model`, `processor`, `memoryMb`, `disks` (`gb`, `kind`), `graphics`, `displays` (`inches`, `width`, `height`). On an employee's own device send only `windows`; the site keeps nothing else. On a company's device with private accounts send all of it, but only while a selected account is in use.
 
 From 0.1.12 on also:
 
@@ -209,7 +210,7 @@ The site compares only devices of one customer, and it keeps each fingerprint mi
 | `app` | The program it was printed from, named as in `apps` |
 | `pageImages` | True when this printer's driver lets the program make an image of each page. False is shown on the site as "Page image not available for this printer." |
 
-Printing belongs to the whole device, so nothing is sent from an employee's own device, and nothing from Private time. The site refuses both. It also throws a print job away, with its page images, when a minute sent later says that it was Private time.
+Printing belongs to the whole device, so nothing is sent from a device with private accounts, and nothing from Private time. The site refuses both. It also throws a print job away, with its page images, when a minute sent later says that it was Private time.
 
 ### The other logs
 
@@ -228,7 +229,7 @@ Every entry has an `id` of its own, the same each time it is sent, and `account`
 
 **What goes on** (a connection or a Private time) is sent when it begins, without `to`, and once more with the same `id` and its `to` when it ends. After a restart the program ends a connection that was open, at the last moment that it knows of. A connection that goes on after Private time is sent as a new one, with a new `id`, that begins with the first full minute after Private time: the site refuses what begins in a minute with some Private time in it.
 
-**The clipboard** is read only while the setting `clipboard` is true. Leave out what an app marks as not to be recorded, as password managers do (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` 0). The site refuses anything copied before the company switched it on. On an employee's own device this is the only one of the first five lists that is sent, and only from the work account.
+**The clipboard** is read only while the setting `clipboard` is true. Leave out what an app marks as not to be recorded, as password managers do (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` 0). The site refuses anything copied before the company switched it on. On a device with private accounts this is the only one of the first five lists that is sent, and only from the work account.
 
 **A failed sign-in** is sent with `name` only when the device knows an account of that name. People type passwords into the name's box, so an unknown name is left out, and the site shows "Unknown account". On a shared device the site refuses them all.
 

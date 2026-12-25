@@ -130,7 +130,7 @@ public sealed class AgentLoop(
     /// <summary>Where this PC hears that it should check in now, or null while it doesn't know.</summary>
     public WakeChannel? Wake { get; private set; }
 
-    /// <summary>An employee's own PC may play sound from an account that isn't for work, so that one is never listened to.</summary>
+    /// <summary>A PC with private accounts may play sound from one of them, so it is never listened to.</summary>
     public bool MayHear => store.Settings is { WholePcSignals: true };
 
     /// <summary>The PC's key was cancelled, so it belongs to no company now.</summary>
@@ -191,9 +191,8 @@ public sealed class AgentLoop(
                 return null;
             }
 
-            var notice = new NoticeOrder(settings.NoticeVersion, settings.Company, IsOwnPc: !settings.WholePcSignals);
-            var told = store.NoticesConfirmed.GetValueOrDefault(session.Account.Fingerprint) is { } read
-                && read.Version >= notice.Version && read.IsOwnPc == notice.IsOwnPc;
+            var notice = new NoticeOrder(settings.NoticeVersion, settings.Company, settings.IsOwnPc, settings.HasPrivateAccounts);
+            var told = store.NoticesConfirmed.GetValueOrDefault(session.Account.Fingerprint)?.Covers(notice) == true;
             return new HelperOrders(
                 Capture: told && session is { InFront: true, IsLocked: false } && IsPrivate?.Invoke(session.Account) != true,
                 Notice: told ? null : notice,
@@ -211,7 +210,7 @@ public sealed class AgentLoop(
                 return false;
             }
 
-            store.NoticesConfirmed[account.Fingerprint] = new NoticeRead(shown.Version, shown.IsOwnPc);
+            store.NoticesConfirmed[account.Fingerprint] = NoticeRead.Of(shown);
             store.WaitingNotices.Add(new NoticeConfirmation(Guid.NewGuid(), account.Fingerprint, shown.Version, Clock.ServerNow()));
             store.Save();
             return true;
@@ -220,7 +219,7 @@ public sealed class AgentLoop(
 
     /// <summary>
     /// Whether what the whole PC does is noted while this account is in use, such as printing, also when the person has
-    /// just locked it. On an employee's own PC it never is.
+    /// just locked it. Where some accounts are private it never is.
     /// </summary>
     public bool MayNotePc(WindowsAccount account)
     {
@@ -255,7 +254,7 @@ public sealed class AgentLoop(
             lock (_gate)
             {
                 return MayRecord && store.Settings is { WholePcSignals: true } settings
-                    && store.NoticesConfirmed.Values.Any(n => n.Version >= settings.NoticeVersion && !n.IsOwnPc);
+                    && store.NoticesConfirmed.Values.Any(n => n.Version >= settings.NoticeVersion && n is { IsOwnPc: false, HasPrivateAccounts: false });
             }
         }
     }
@@ -951,12 +950,13 @@ public sealed class AgentLoop(
     /// <summary>Once after each start, and when it changed. A PC that isn't set up keeps it to itself.</summary>
     private HardwareFacts? HardwareToSend()
     {
-        if (!MayRecord || Hardware is not { } hardware)
+        // On a company's PC with private accounts nothing is said while one of those is in use.
+        if (!MayRecord || Hardware is not { } hardware || (store.Settings!.HasPrivateAccounts && AccountToName() is null))
         {
             return null;
         }
 
-        var toSend = store.Settings!.WholePcSignals ? hardware : hardware.WindowsOnly();
+        var toSend = store.Settings.IsOwnPc ? hardware.WindowsOnly() : hardware;
         return JsonSerializer.Serialize(toSend, Wire.Json) == _hardwareSent ? null : toSend;
     }
 }

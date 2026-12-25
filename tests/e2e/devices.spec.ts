@@ -6,7 +6,7 @@ import { fileStore, testCronSecret } from "./stand-ins";
 import { menuGroup, menuLink } from "./menu";
 
 /** A device as the Windows program behaves, through the site's own addresses. */
-async function joinDevice(request: APIRequestContext, customer: string, pcName: string) {
+async function joinDevice(request: APIRequestContext, customer: string, pcName: string, programVersion = "0.1.0") {
   const code = randomUUID();
   await sql("update public.enrolment_codes set cancelled_at = now() where entity_id = $1 and cancelled_at is null", [
     customer,
@@ -21,7 +21,7 @@ async function joinDevice(request: APIRequestContext, customer: string, pcName: 
       enrolmentCode: code,
       pcName,
       windowsVersion: "10.0.19045",
-      programVersion: "0.1.0",
+      programVersion,
     },
   });
   expect(joined.status()).toBe(200);
@@ -33,11 +33,11 @@ async function joinDevice(request: APIRequestContext, customer: string, pcName: 
         name: windowsAccount,
         fingerprint: createHash("sha256").update(windowsAccount).digest("hex"),
       };
-      const data = { settingsVersion: 0, programVersion: "0.1.0", pcClock, account };
+      const data = { settingsVersion: 0, programVersion, pcClock, account };
       expect((await request.post("/api/device/check-in", { headers, data })).status()).toBe(200);
     },
     isRefused: async () => {
-      const data = { settingsVersion: 0, programVersion: "0.1.0", pcClock: new Date().toISOString() };
+      const data = { settingsVersion: 0, programVersion, pcClock: new Date().toISOString() };
       return (await request.post("/api/device/check-in", { headers, data })).status() === 401;
     },
     stopped: async (times: number) => {
@@ -343,7 +343,7 @@ test("an Admin sets a new device up for a person, and then for several", async (
   // Only what belongs to the choice shows.
   await expect(setUp.getByLabel("Person")).toBeVisible();
   await expect(setUp.getByLabel("Area")).toBeHidden();
-  await expect(setUp.getByLabel("Work Windows accounts")).toBeHidden();
+  await expect(setUp.getByLabel("Add accounts by name")).toBeHidden();
   await setUp.getByRole("button", { name: "Save" }).click();
   await expect(setUp.getByText("Couldn't save. A one-person device needs a person.")).toBeVisible();
   await expect(setUp.getByLabel("Person")).toBeFocused();
@@ -442,10 +442,12 @@ test("on an employee's own device the other Windows accounts are forgotten", asy
   const setUp = page.getByRole("dialog", { name: "Set up DEV-001" });
   await setUp.getByLabel("Person").selectOption("Neha Test (not monitored)");
   await setUp.getByLabel("Ownership").selectOption("Employee-owned");
-  await expect(setUp.getByText("The other Windows accounts and the hardware details")).toBeVisible();
+  // All accounts of an employee's own device are never offered.
+  await expect(setUp.getByLabel("Monitored accounts").locator("option")).toHaveText(["Selected accounts only"]);
+  await expect(setUp.getByText("An account without a tick is deleted here, with its name.")).toBeVisible();
   await setUp.getByRole("button", { name: "Save" }).click();
-  await expect(setUp.getByText("Choose at least one work account.")).toBeVisible();
-  await setUp.getByLabel("Work Windows accounts").fill("neha.work");
+  await expect(setUp.getByText("Tick or type at least one account.")).toBeVisible();
+  await setUp.getByLabel("Add accounts by name").fill("neha.work");
   await setUp.getByRole("button", { name: "Save" }).click();
   await expect(page.locator(".toast.on")).toHaveText(
     "Saved. This person is not monitored, so nothing is recorded for them.",
@@ -454,6 +456,73 @@ test("on an employee's own device the other Windows accounts are forgotten", asy
   await expect(page.getByText("neha.work")).toBeVisible();
   await expect(page.getByText("family")).toHaveCount(0);
   await expect(page.getByText("Nothing else is collected on an employee-owned device.")).toHaveCount(0);
+});
+
+test("a company's laptop with private accounts: only the ticked account is monitored", async ({ page, request }) => {
+  const customer = await newCustomer();
+  const owner = await customer.add("super_admin");
+  const employee = await customer.add("employee", { firstName: "Neha" });
+  await payFor(customer.id, 1);
+  const device = await joinDevice(request, customer.id, "SALES-LAPTOP", "0.1.99");
+  await setUpFor(customer.id, employee.id);
+  await device.checkIn(0, "SALES-LAPTOP\\family");
+  await device.checkIn(0, "SALES-LAPTOP\\neha");
+  await signIn(page, owner.username);
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
+  await page.goto("/device-DEV-001");
+  const facts = page.locator("section", { has: page.getByRole("heading", { name: "Set-up" }) });
+  await expect(facts).toContainText("All, also new ones");
+  await page.getByRole("button", { name: "Edit set-up" }).click();
+  const setUp = page.getByRole("dialog", { name: "Set up DEV-001" });
+
+  // The company's own shared device is for work alone.
+  await setUp.getByLabel("Used by").selectOption("Shared");
+  await expect(setUp.getByLabel("Monitored accounts").locator("option")).toHaveText(["All accounts"]);
+  await setUp.getByLabel("Used by").selectOption("One person");
+  await setUp.getByLabel("Monitored accounts").selectOption("Selected accounts only");
+  await expect(setUp.getByText("USB devices, printing, network, failed sign-ins")).toBeVisible();
+  await setUp.getByLabel("neha", { exact: true }).check();
+  await setUp.getByRole("button", { name: "Save" }).click();
+  await expect(page.locator(".toast.on")).toHaveText("Saved · capture on other accounts stopped at once");
+  await expect(facts).toContainText("Company-owned");
+  await expect(facts).toContainText("SALES-LAPTOP\\neha");
+  await expect(page.getByText("family")).toHaveCount(0);
+
+  // A private account is in use now. Nobody learns which one.
+  await device.checkIn(0, "SALES-LAPTOP\\family");
+  await page.reload();
+  await expect(page.getByText("Not in work account").first()).toBeVisible();
+  await expect(page.getByText("family")).toHaveCount(0);
+
+  // What is ticked now stands there again, and can go back to all accounts.
+  await page.getByRole("button", { name: "Edit set-up" }).click();
+  await expect(setUp.getByLabel("neha", { exact: true })).toBeChecked();
+  await setUp.getByLabel("Monitored accounts").selectOption("All accounts");
+  await expect(setUp.getByLabel("neha", { exact: true })).toBeHidden();
+  await expect(setUp.getByText("also those that were private until now")).toBeVisible();
+  await setUp.getByRole("button", { name: "Save" }).click();
+  await expect(setUp).toBeHidden();
+  await expect(facts).toContainText("All, also new ones");
+});
+
+test("a device whose program is too old for private accounts says that it waits", async ({ page, request }) => {
+  const customer = await newCustomer();
+  const owner = await customer.add("super_admin");
+  await payFor(customer.id, 1);
+  const device = await joinDevice(request, customer.id, "OLD-LAPTOP");
+  await setUpFor(customer.id, owner.id);
+  await device.checkIn(0, "OLD-LAPTOP\\meera");
+  await signIn(page, owner.username);
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
+  await page.goto("/device-DEV-001");
+  await page.getByRole("button", { name: "Edit set-up" }).click();
+  const setUp = page.getByRole("dialog", { name: "Set up DEV-001" });
+  await setUp.getByLabel("Monitored accounts").selectOption("Selected accounts only");
+  await expect(setUp.getByText("DayDesk on this device is too old for private accounts.")).toBeVisible();
+  await setUp.getByLabel("meera", { exact: true }).check();
+  await setUp.getByRole("button", { name: "Save" }).click();
+  await expect(setUp).toBeHidden();
+  await expect(page.getByText("Waiting for an update.")).toBeVisible();
 });
 
 test("a Manager sees a device of their people, without the buttons that change it", async ({ page, request }) => {

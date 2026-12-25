@@ -113,7 +113,7 @@ Scope: Super Admin and Admin = whole company. Manager and View Only = their team
 6. **Role** and **viewing scope:** what a person can do, and where.
 
 **Devices**
-7. **Device:** has a use (one person, several people or shared) and an ownership (Company-owned or Employee-owned). A one-person device takes its person's location and Area; Shared and multi-user devices have their own.
+7. **Device:** has a use (one person, several people or shared), an ownership (Company-owned or Employee-owned) and monitored accounts (all, or selected ones only). A one-person device takes its person's location and Area; Shared and multi-user devices have their own.
 8. **Windows account link:** on a multi-user device, each Windows account is tied to one person, with that person's mode.
 9. **Device details:** hardware inventory, program version, last seen, network connection history, location snapshot every X hours.
 
@@ -150,20 +150,24 @@ Every device has **two settings** (A4, owner 21 Dec 2026):
 | **Multi-user device** | Several people, each with their own Windows account, one at a time | Each Windows account is tied to one person and counts for them; only the account in use counts (A17); each person has their own mode | Its own location and Area |
 | **Shared device** | Used by anyone; not tied to a person | Counts for the device only (F089) | Its own location and Area |
 
-**Setting 2 — Ownership (which Windows accounts are watched)**
+**Setting 2 — Ownership (whose device it is)**
 
-| Ownership | What is captured |
-|---|---|
-| **Company-owned** | Every Windows account on the device. The device page shows which Windows user is signed in, as information only. On a multi-user device an unknown account shows as "Unmatched" and can raise an alert |
-| **Employee-owned (BYOD: bring your own device; same in India)** | Only the Windows account(s) chosen as work accounts, and only while a work account is in use. Every DayDesk feature applies inside the work account (activity, screenshots, live view, recordings, rules, print, clipboard, USB, network, location, failed sign-ins), as far as Stage 3 proves each can be limited to that account alone; any feature that can't be limited is switched off on these devices. Other accounts are never captured, listed or named; the device shows "Not in work account" like offline. Machine-wide data (hardware inventory beyond device name and Windows version, installed-apps list) is never collected (A4, owner 21 Dec 2026) |
+Company-owned, or Employee-owned (BYOD: bring your own device; same in India). The notice on the device says which. A company's device tells the company what it is made of; from an employee's own nothing of the hardware is kept beyond the device name and the Windows version.
+
+**Setting 3 — Monitored accounts (which Windows accounts are watched)**
+
+| Monitored accounts | What is captured | Where it can be chosen |
+|---|---|---|
+| **All accounts** | Every Windows account on the device, also one that is made later. The device page shows which Windows user is signed in, as information only. On a multi-user device an unknown account shows as "Not matched" and can raise an alert | Company-owned only. Always so on a shared device of the company |
+| **Selected accounts only** | Only the chosen work accounts, one or more, and only while one of them is in use. Other accounts are private: they are never captured, listed or named, and no alert tells of them; the device shows "Not in work account" like offline. What belongs to the whole computer (USB, printing, network, location, failed sign-ins, live sound) is switched off, also while a work account is in use | Company-owned with One person or Several people. Always so on an Employee-owned device |
 
 Examples of the combinations:
-1. One person + Company-owned: a laptop the company gives one employee.
+1. One person + Company-owned: a laptop the company gives one employee. With "Selected accounts only" they may use it privately too, in an account of its own.
 2. One person + Employee-owned: an employee's own device with a separate work account.
 3. Shared + Company-owned: a reception device; everything on it is tracked for the device.
 4. Shared + Employee-owned: an employee's own device with one work account that five colleagues share for small tasks; only that account is tracked, for the device, not for any person.
 5. Multi-user + Company-owned: one company device where several people each have their own account.
-6. Multi-user + Employee-owned: allowed; only the matched work accounts are captured, other accounts are ignored silently.
+6. Multi-user + Employee-owned: allowed; only the matched work accounts are captured, other accounts are ignored silently. The same holds for a multi-user device of the company with "Selected accounts only".
 
 Rules that apply to all types:
 
@@ -199,7 +203,7 @@ A user story is one feature from the user's side. **Must** = version 1. **Later*
 | # | Story | Tag | From |
 |---|---|---|---|
 | B1 | As an Admin, I download one installer with my company built in; new devices appear as Unassigned | Must | F182 |
-| B2 | As an Admin, I set who uses each device (One person, Several people, Shared) and ownership (Company-owned, Employee-owned with chosen work accounts), Area and person, and change them later without reinstalling | Must | F094, Q17, A4 |
+| B2 | As an Admin, I set who uses each device (One person, Several people, Shared), ownership (Company-owned, Employee-owned), which Windows accounts are monitored (all, or selected ones only), Area and person, and change them later without reinstalling | Must | F094, Q17, A4 |
 | B3 | As an Admin, on a multi-user device each Windows account is tied to one person with its own mode (method decided in Feasibility: per-person install link or matching) | Must | Q18, Q19 |
 | B4 | As an Admin, I set a default mode on each role; when creating or editing a person I keep the role's mode or change it for that person only; it can be switched both ways remotely; never per team | Must | F090, A6 |
 | B5 | As an Admin, Background mode doesn't interrupt the person: no icon, no pop-up, nothing in the taskbar. The program is still listed and disclosed (06-build-plan.md DC-1 to DC-3) | Must | F219, F047 |
@@ -362,7 +366,7 @@ How to read this: **Normal** = the steps when all goes well. **Edge** = unusual 
 | # | Normal | Edge | Failure screen |
 |---|---|---|---|
 | B1 | Admin downloads the company installer → installs on a device → device shows on the device list as Unassigned within 2 minutes | No internet during install → install completes, device appears when online; Unassigned device captures only health and tamper events (R9) | Device list: "No devices yet. Download the program and install it on a device." |
-| B2 | Admin opens a device → picks who uses it and its ownership → for Employee-owned, the work Windows account(s) are chosen (method from Stage 3, same as Multi-user) → Area and person → saved; change any time with no reinstall | Switching Company-owned → Employee-owned stops capture on other accounts at once; company-owned one-person device reassigned → past data stays with the old person | "Couldn't save. A one-person device needs a person." |
+| B2 | Admin opens a device → picks its ownership, who uses it and which Windows accounts are monitored → for selected accounts, ticks the ones that DayDesk has seen or types a name → Area and person → saved; change any time with no reinstall | Switching Company-owned → Employee-owned stops capture on other accounts at once; company-owned one-person device reassigned → past data stays with the old person | "Couldn't save. A one-person device needs a person." |
 | B3 | Multi-user device: each Windows account is tied to one person (method from Feasibility); each gets their own mode; one person can be tied on many devices | Two accounts signed in with Switch user → only the account in use counts (A17); new Windows account appears → "Unmatched", captures as unmatched, alert fires; same person tied twice on one device → blocked | "This Windows account is not matched to anyone yet." |
 | B4 | Admin sets the mode on a role, or on one person → reaches the device within 1 minute when online | Person moved to a new role → takes the new role's mode unless their own mode was changed; device offline → applies when it reconnects | "Mode change waiting: device offline since 10:42." |
 | B5 | Background mode: no icon, window, pop-up, tray or taskbar item; always listed in the Windows Programs list as "DayDesk Device Manager" (06-build-plan.md DC-1) | Antivirus flags it → code signing and allow-list steps (DC-4) | Only the one-time notice (DC-3) |
@@ -622,6 +626,7 @@ No payment gateway. No Google or Microsoft sync.
 | 21 Dec 2026 | One scope-picker component for both rules and per-person viewing scope | Same choices in both places; less to build and learn | Two pickers |
 | 21 Dec 2026 | Console address follows §24: product.admin.console.daydesk.in | Standard v8.1 | admin.daydesk.in (F206) |
 | 25 Dec 2026 | A shared device has its own price, apart from a monitored device; the Work price stays | Owner, 25 Dec | One price per device however it is used |
+| 25 Dec 2026 | Who owns a device and which of its Windows accounts are monitored are two settings. An employee's own device never has all its accounts monitored; on a company's device with private accounts nothing at all is recorded in those | Owner, 25 Dec: complete privacy for private accounts, also on a company's laptop | Ownership alone deciding it |
 
 ## 14. Open questions
 

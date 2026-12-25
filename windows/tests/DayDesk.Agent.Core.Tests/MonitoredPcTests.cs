@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DayDesk.Agent.Core;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
@@ -36,6 +37,9 @@ public sealed class MonitoredPcTests
 
     private static AgentSettings OwnPc(params NamedAccountRules[] accounts) => new(
         2, Record: true, Company, NoticeVersion: 1, WholePcSignals: false, accounts, Off);
+
+    /// <summary>The company's laptop, on which every account that wasn't chosen is private.</summary>
+    private static AgentSettings PrivateToo(params NamedAccountRules[] accounts) => OwnPc(accounts) with { Owner = "company" };
 
     private static SignedIn InFront(WindowsAccount account) => new(1, account, InFront: true, IsLocked: false);
 
@@ -241,6 +245,43 @@ public sealed class MonitoredPcTests
         Assert.True(agent.ConfirmNotice(Asha, Shown));
     }
 
+    [Fact]
+    public async Task Each_of_the_three_notices_is_read_for_itself()
+    {
+        var chosen = new NamedAccountRules("asha", null, Record: true);
+        var ofTheCompany = Shown with { HasPrivateAccounts = true };
+        var version = 2;
+        foreach (var (settings, notice) in new[]
+        {
+            (CompanyPc(), Shown), (PrivateToo(chosen), ofTheCompany), (OwnPc(chosen), Shown with { IsOwnPc = true }),
+            (PrivateToo(chosen), ofTheCompany), (CompanyPc(), Shown),
+        })
+        {
+            var agent = await AgentWith(settings with { Version = version++ }, Asha);
+            Assert.Equal(new HelperOrders(Capture: false, notice), agent.OrdersFor(InFront(Asha)));
+            Assert.True(agent.ConfirmNotice(Asha, notice));
+            Assert.Null(agent.OrdersFor(InFront(Asha))!.Notice);
+        }
+    }
+
+    /// <summary>Confirmed with a program from before there were three. It knew two of them, and nobody is asked again.</summary>
+    [Fact]
+    public async Task What_was_confirmed_before_still_holds()
+    {
+        const string company = """{"version":1,"isOwnPc":false}""", own = """{"version":1,"isOwnPc":true}""";
+        var chosen = new NamedAccountRules("asha", null, Record: true);
+        foreach (var (read, settings, holds) in new[]
+        {
+            (company, CompanyPc(), true), (own, OwnPc(chosen), true), (company, PrivateToo(chosen), false), (own, PrivateToo(chosen), false),
+        })
+        {
+            _store.NoticesConfirmed[Asha.Fingerprint] = JsonSerializer.Deserialize<NoticeRead>(read, Wire.Json)!;
+            _store.Save();
+            var agent = await AgentWith(settings);
+            Assert.Equal(holds, agent.OrdersFor(InFront(Asha))!.Notice is null);
+        }
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -282,6 +323,20 @@ public sealed class MonitoredPcTests
 
         // AD-13: nothing about the whole PC when it is the employee's own.
         Assert.DoesNotContain(NoticeWords.Recorded(own), line => new[] { "print", "USB", "network" }.Any(line.Contains));
+
+        // Which accounts, in each of them.
+        Assert.Contains("every Windows account", NoticeWords.Opening(notice), StringComparison.Ordinal);
+        var some = notice with { HasPrivateAccounts = true };
+        Assert.StartsWith($"This computer belongs to {Company}", NoticeWords.Opening(some), StringComparison.Ordinal);
+        Assert.Contains("only in the Windows accounts that were chosen for work", NoticeWords.Opening(some), StringComparison.Ordinal);
+        Assert.Contains("The other accounts are private", NoticeWords.Opening(some), StringComparison.Ordinal);
+        Assert.DoesNotContain("your own", NoticeWords.Opening(some), StringComparison.Ordinal);
+
+        // The company knows what its own computer is made of. Of the rest, only what is done in the account.
+        Assert.DoesNotContain(NoticeWords.Recorded(some), line => new[] { "print", "USB", "Which network", "sign-ins" }.Any(line.Contains));
+        Assert.Contains(NoticeWords.Recorded(some), line => line.Contains("made of", StringComparison.Ordinal));
+        Assert.Contains(NoticeWords.Recorded(some), line => line.Contains("serial numbers", StringComparison.Ordinal));
+        Assert.Equal(NoticeWords.Recorded(own).Count + 2, NoticeWords.Recorded(some).Count);
     }
 
     // ---- whose account
@@ -317,6 +372,31 @@ public sealed class MonitoredPcTests
         Assert.All(_server.CheckIns, c => Assert.Null(c.Account));
         Assert.Null(agent.OrdersFor(InFront(Ravi)));
         Assert.True(agent.OrdersFor(InFront(Asha))!.Notice!.IsOwnPc);
+    }
+
+    [Fact]
+    public async Task On_a_companys_pc_a_private_account_is_as_private_as_on_an_own_one()
+    {
+        var agent = await AgentWith(PrivateToo(new NamedAccountRules("asha", null, Record: true)), Ravi);
+        agent.Hardware = new HardwareFacts("Windows 11 Pro 24H2", Make: "Dell");
+        await agent.RunOnceAsync(CancellationToken.None);
+
+        Assert.All(_server.CheckIns, c => Assert.Null(c.Account));
+        Assert.Null(agent.OrdersFor(InFront(Ravi)));
+        Assert.Null(agent.RulesForNobody);
+        Assert.Equal(LiveRefusal.Person, agent.WhyNotShown(InFront(Ravi)));
+
+        // Nothing at all is sent meanwhile, not even that something in the computer changed.
+        Assert.Empty(HardwareSent);
+
+        // In the chosen account it is the company's computer, but not what belongs to every account of it.
+        agent.AccountInUse = Asha;
+        await agent.RunOnceAsync(CancellationToken.None);
+        Assert.True(agent.ConfirmNotice(Asha, Shown with { HasPrivateAccounts = true }));
+        await agent.RunOnceAsync(CancellationToken.None);
+        Assert.Equal("Dell", Assert.Single(HardwareSent).Make);
+        Assert.False(agent.MayNotePc(Asha) || agent.MayNotePrinting(Asha) || agent.MayNoteSignIns || agent.MayHear);
+        Assert.True(agent.OrdersFor(InFront(Asha))!.Capture);
     }
 
     [Theory]

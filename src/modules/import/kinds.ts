@@ -166,7 +166,7 @@ export function aboutKinds(
           head: "Work accounts",
           also: ["work account"],
           about:
-            "Only for an employee's own device: the Windows accounts that are for work, with a comma between them. Empty: as they are now.",
+            "Only where some Windows accounts are private: the ones to monitor, with a comma between them. All others are private then. Needed for an employee's own device. Empty: as they are now.",
           example: "asha.office",
         },
       ],
