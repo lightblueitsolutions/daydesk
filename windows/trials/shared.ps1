@@ -5,6 +5,35 @@ $programFolder = "$env:ProgramFiles\DayDesk"
 $dataFolder = "$env:ProgramData\DayDesk"
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 
+# Keys and clicks as Windows gets them from a keyboard and a mouse. SendKeys goes another way, on which nobody can count.
+Add-Type @'
+using System; using System.Runtime.InteropServices; using System.Threading;
+public static class Hands {
+    [StructLayout(LayoutKind.Sequential)] struct Input { public int Kind; public Body B; }
+    [StructLayout(LayoutKind.Explicit)] struct Body { [FieldOffset(0)] public Mouse M; [FieldOffset(0)] public Key K; }
+    [StructLayout(LayoutKind.Sequential)] struct Mouse { public int X, Y; public uint Data, Flags, Time; public IntPtr Extra; }
+    [StructLayout(LayoutKind.Sequential)] struct Key { public ushort Code, Place; public uint Flags, Time; public IntPtr Extra; }
+    [DllImport("user32.dll")] static extern uint SendInput(uint count, Input[] what, int size);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool LockWorkStation();
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
+    public static int InFront() { int process; GetWindowThreadProcessId(GetForegroundWindow(), out process); return process; }
+    static void Send(Input one) { SendInput(1, new[] { one }, Marshal.SizeOf(typeof(Input))); }
+    static void Press(ushort key, bool up) { Send(new Input { Kind = 1, B = new Body { K = new Key { Code = key, Flags = up ? 2u : 0u } } }); }
+    // Each letter in turn. "held" says how often Windows repeats it before it goes up.
+    public static void Type(int presses, int held) {
+        for (int i = 0; i < presses; i++) { ushort key = (ushort)(0x41 + i % 26); for (int r = 0; r <= held; r++) Press(key, false); Press(key, true); Thread.Sleep(5); }
+    }
+    public static void Shift() { Press(0x10, false); Press(0x10, true); }
+    public static void Click(int times) {
+        for (int i = 0; i < times; i++) { Send(new Input { B = new Body { M = new Mouse { Flags = 2 } } }); Send(new Input { B = new Body { M = new Mouse { Flags = 4 } } }); Thread.Sleep(20); }
+    }
+    public static void Move() { Send(new Input { B = new Body { M = new Mouse { X = 3, Y = 3, Flags = 1 } } }); }
+}
+'@
+
 function Wait-For([scriptblock] $Test, [int] $Seconds) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     while ($watch.Elapsed.TotalSeconds -lt $Seconds) {

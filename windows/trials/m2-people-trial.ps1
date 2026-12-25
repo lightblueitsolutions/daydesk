@@ -117,7 +117,7 @@ try {
         Start-Process notepad.exe
         if ($null -eq (Wait-For { (New-Object -ComObject WScript.Shell).AppActivate('Untitled - Notepad') } 40)) { throw 'Notepad did not come.' }
         Start-Sleep -Seconds 2
-        [System.Windows.Forms.SendKeys]::SendWait('orders of the second person')
+        [Hands]::Type(27, 0)
         Start-Sleep -Seconds 100
         Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process
     } 150 | Out-Null
