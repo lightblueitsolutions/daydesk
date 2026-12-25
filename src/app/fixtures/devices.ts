@@ -60,7 +60,7 @@ const different: Record<string, Partial<Device>> = {
 /** Made-up device IDs: 16 digits without a pattern, the same each time. Nothing while a device isn't set up. */
 const deviceOf = (number: string) => {
   let digits = "";
-  for (let rest = Number(number.slice(3)) * 7919 + 104729; digits.length < 16; rest = (rest * 48271) % 2147483647)
+  for (let rest = Number(number.slice("DEV-".length)) * 7919 + 104729; digits.length < 16; rest = (rest * 48271) % 2147483647)
     digits += (rest % 9000) + 1000;
   return digits;
 };
