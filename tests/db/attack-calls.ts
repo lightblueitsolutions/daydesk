@@ -28,6 +28,7 @@ const scopes = [
   `[{"side": "include", "kind": "same_area", "target_id": "{areas}", "location_ids": ["{locations}"]}]`,
   `[{"side": "include", "kind": "all", "target_id": null}, {"side": "exclude", "kind": "person", "target_id": "{users}"}]`,
 ];
+const ofDevice = `[{"side": "include", "kind": "device", "target_id": "{devices}"}]`;
 const rule = (scope: string, actions = `{"shot1": true}`) =>
   `{"name": "Shopping", "type": "web", "trigger": {"what": "youtube.com", "minutes": 2}, "scope": ${scope}, "valid_mode": "always", "actions": ${actions}}`;
 const person = `"first_name": "Lakshmi", "last_name": "Rao", "preferred_name": "", "username": "lakshmi.rao", "email": "lakshmi@example.com", "mobile": "", "employee_id": "T-77", "title": "Clerk", "role_id": "{roles}", "manager_id": "{managers}", "area_id": "{areas}", "has_work_login": false`;
@@ -221,33 +222,21 @@ export const attacks: Attack[] = [
   { call: "shift_save('{shifts}', '{teams}', 'Day', '09:00', '17:00', 10)" },
   { call: "shift_save(null, '{teams}', 'Day', '09:00', '17:00', 10)" },
   { call: "shift_remove('{shifts}')" },
-  { call: "profile_page('{teams}', 1)" },
-  { call: "profile_start('{teams}')" },
+  { call: "profile_read('{productivity_profiles}')" },
   {
-    call: "profile_save('{teams}', 'app', 'Tally', 'productive')",
-    first: [
-      "insert into public.productivity_groups (entity_id, team_id, verdict) select $1, id, 'productive' from public.teams where entity_id = $1",
-    ],
+    call: `profile_put('{productivity_profiles}', '{"changes": [{"name": "Tally", "verdict": "productive"}]}', 'all')`,
   },
-  { call: "profile_import('{teams}', '[]')" },
-  { call: "profile_page('{productivity_profiles}', 1)" },
-  { call: "profile_save('{productivity_profiles}', 'app', 'Tally', 'productive')" },
-  { call: "profile_import('{productivity_profiles}', '[]', true)" },
-  {
-    call: "profile_remove('{productivity_profiles}', 'app', 'Tally')",
-    first: [
-      `with own as (insert into public.productivity_groups (entity_id, profile_id, verdict)
-         select $1, id, 'productive' from public.productivity_profiles where entity_id = $1 returning entity_id, id)
-       insert into public.productivity_items (entity_id, group_id, kind, name) select entity_id, id, 'app', 'Tally' from own`,
-    ],
-  },
-  { call: "profile_create('Another', '{productivity_profiles}', '[]')" },
-  { call: "profile_create('Another', '{teams}', '[]')" },
-  { call: "profile_rename('{productivity_profiles}', 'Another')" },
+  ...scopes.map((scope) => ({ call: `profile_put('new', '{"name": "Another", "scope": ${scope}}')` })),
+  { call: `profile_put('new', '{"name": "Another", "scope": ${ofDevice}}')` },
+  ...scopes.map((scope) => ({ call: `profile_preview('${scope}')` })),
+  { call: `profile_preview('${ofDevice}')` },
   { call: "profile_end('{productivity_profiles}')" },
-  { call: "profile_people('{productivity_profiles}')" },
-  { call: "profile_people_save('{productivity_profiles}', '{{users}}', '{}')" },
-  { call: "profile_people_save('{productivity_profiles}', '{}', '{{users}}')" },
+  {
+    // The sheet names things by their names, so this one asks for the short name of a device, which has to be one's own.
+    call: `profiles_upload('[{"row": 1, "profile": "Another", "covers": "device: {devices:number}", "name": "Tally", "group": "neutral"}]')`,
+  },
+  { call: "profile_decides('{users}', null, 'Tally')" },
+  { call: "profile_decides(null, '{devices}', 'Tally')" },
   { call: `target_save('{"for": "person", "who": "{users}", "worked": "40"}')` },
   { call: `target_save('{"for": "team", "who": "{teams}", "worked": "40"}')` },
 

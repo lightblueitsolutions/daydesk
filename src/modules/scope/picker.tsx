@@ -20,7 +20,10 @@ export type ScopeChoices = {
   places: Pick<Place, "id" | "name" | "city" | "areas">[];
   teams: Pick<Team, "id" | "name" | "locations">[];
   people: { id: string; name: string; user_number: string; location: string; area: string }[];
+  /** Only for something that can be for a device too, such as a productivity profile. */
+  devices?: { id: string; number: string; more: string }[];
 };
+type Preview = (items: ScopeItem[]) => Promise<ScopePreview | undefined>;
 
 type Props = {
   /** The box it fills in the form around it. */
@@ -33,6 +36,9 @@ type Props = {
   counted: boolean;
   /** For rules: counts monitored people only. */
   monitored?: boolean;
+  /** Counts in a way of its own, for something that can be for a device too. */
+  preview?: Preview;
+  onCounted?: (preview?: ScopePreview) => void;
   /** Outside a form: what is picked now, and whether something is ticked and not added yet. */
   onChange?: (items: ScopeItem[]) => void;
   onWaiting?: (waiting: boolean) => void;
@@ -44,6 +50,7 @@ const icons: Record<Kind, IconName> = {
   area: "layers",
   same_area: "layers",
   team: "users",
+  device: "screen",
   person: "user",
 };
 
@@ -136,7 +143,15 @@ export function ScopePicker(props: Props) {
         {waiting && <input type="hidden" name={`${name}_waiting`} value={adding} />}
         {side("include")}
         {side("exclude")}
-        {counted && <Covered items={items} note={note} monitored={monitored} />}
+        {counted && (
+          <Covered
+            items={items}
+            note={note}
+            monitored={monitored}
+            preview={props.preview}
+            onCounted={props.onCounted}
+          />
+        )}
       </div>
       {mistake && (
         <p className="small problem" role="alert" style={{ marginTop: 6 }}>
@@ -148,7 +163,8 @@ export function ScopePicker(props: Props) {
 }
 
 /** How many people and devices that is, and who they are. */
-function Covered({ items, note, monitored }: { items: ScopeItem[]; note?: string; monitored: boolean }) {
+function Covered(props: Pick<Props, "note" | "preview" | "onCounted"> & { items: ScopeItem[]; monitored: boolean }) {
+  const { items, note, monitored, preview, onCounted } = props;
   const nobody = !items.some((item) => item.side === "include");
   const asked = JSON.stringify(itemsToSend(items));
   const [answer, setAnswer] = useState<{ asked: string; preview?: ScopePreview }>();
@@ -156,13 +172,17 @@ function Covered({ items, note, monitored }: { items: ScopeItem[]; note?: string
   useEffect(() => {
     if (nobody) return;
     let late = false;
-    void previewScope(JSON.parse(asked), monitored)
+    void (preview ? preview(JSON.parse(asked)) : previewScope(JSON.parse(asked), monitored))
       .catch(() => undefined)
-      .then((preview) => late || setAnswer({ asked, preview }));
+      .then((preview) => {
+        if (late) return;
+        setAnswer({ asked, preview });
+        onCounted?.(preview);
+      });
     return () => {
       late = true;
     };
-  }, [asked, nobody, monitored]);
+  }, [asked, nobody, monitored, preview, onCounted]);
 
   const known = nobody ? { people: [], devices: 0 } : answer?.asked === asked ? answer.preview : undefined;
   const people = known?.people ?? [];
@@ -231,12 +251,25 @@ function Adder(props: {
   onAdd: (picked: ScopeItem[]) => void;
   onCancel: () => void;
 }) {
-  const { places, teams, people } = props.choices;
+  const { places, teams, people, devices } = props.choices;
   const { location, area, team } = useTerms();
   const [tab, setTab] = useState<Kind>(props.side === "include" ? "all" : "location");
   const [picked, setPicked] = useState<Choice[]>([]);
   const [asked, setAsked] = useState("");
 
+  const find = asked.trim().toLowerCase();
+  const search = (label: string) => (
+    <input
+      className="inp"
+      placeholder={label}
+      aria-label={label}
+      style={{ marginBottom: 6 }}
+      value={asked}
+      onChange={(event) => setAsked(event.target.value)}
+      // Enter would send the form around it.
+      onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
+    />
+  );
   const lists: Record<Kind, () => Heading[]> = {
     all: () => [{ heading: "", choices: [{ key: "all", label: "Whole company", item: pick("all", null, null) }] }],
     location: () => [
@@ -289,8 +322,15 @@ function Adder(props: {
         })),
       },
     ],
+    device: () => [
+      {
+        heading: "",
+        choices: (devices ?? [])
+          .filter(({ number, more }) => `${number} ${more}`.toLowerCase().includes(find))
+          .map(({ id, number, more }) => ({ key: id, label: number, more, item: pick("device", id, number) })),
+      },
+    ],
     person: () => {
-      const find = asked.trim().toLowerCase();
       return [
         {
           heading: "",
@@ -308,18 +348,8 @@ function Adder(props: {
   };
   const before: Partial<Record<Kind, ReactNode>> = {
     all: <p className="small">Everyone, now and in future, in every {location.one}.</p>,
-    person: (
-      <input
-        className="inp"
-        placeholder="Search name or User ID"
-        aria-label="Search name or User ID"
-        style={{ marginBottom: 6 }}
-        value={asked}
-        onChange={(event) => setAsked(event.target.value)}
-        // Enter would send the form around it.
-        onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
-      />
-    ),
+    device: search("Search device name"),
+    person: search("Search name or User ID"),
   };
   const after: Partial<Record<Kind, string>> = {
     same_area: `Tick the ${location.many} where this ${area.one} should count. One label is made per ${area.one}.`,
@@ -330,6 +360,7 @@ function Adder(props: {
     ["area", area.Many],
     ["same_area", `Same ${area.one} in several`],
     ["team", team.Many],
+    ...(devices ? [["device", "Devices"] as [Kind, string]] : []),
     ["person", "People"],
   ];
 
@@ -364,7 +395,10 @@ function Adder(props: {
               type="button"
               className={kind === tab ? "on" : undefined}
               aria-pressed={kind === tab}
-              onClick={() => setTab(kind)}
+              onClick={() => {
+                setTab(kind);
+                setAsked("");
+              }}
             >
               {words}
             </button>
