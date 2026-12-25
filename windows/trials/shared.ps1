@@ -165,7 +165,7 @@ function Remove-Program {
     )
 }
 # What the stand-in server answers to a check-in, and what it was sent.
-function Set-Answer([int] $Version, [bool] $Record, $Screenshots = $null, $Commands = @(), [switch] $Interactive, $Rules = $null, [int] $IdleAfter = 5, [string] $OnlyAccount) {
+function Set-Answer([int] $Version, [bool] $Record, $Screenshots = $null, $Commands = @(), [switch] $Interactive, $Rules = $null, [int] $IdleAfter = 5, [string] $OnlyAccount, $Judge = $null) {
     $settings = @{ version = $Version; record = $Record }
     if ($Record) {
         $settings += @{
@@ -182,7 +182,10 @@ function Set-Answer([int] $Version, [bool] $Record, $Screenshots = $null, $Comma
             $settings.otherAccounts = @{ record = $false }
         }
     }
-    @{ settings = $settings; commands = @($Commands) } | ConvertTo-Json -Depth 8 | Out-File $answers -Encoding ascii
+    $all = @{ settings = $settings; commands = @($Commands) }
+    # What the productivity profile there says: a version, and an answer for each app and site that is held back.
+    if ($Judge) { $all.judge = $Judge }
+    $all | ConvertTo-Json -Depth 8 | Out-File $answers -Encoding ascii
 }
 # Without the questions that Firefox asks the first time.
 function New-FirefoxProfile {

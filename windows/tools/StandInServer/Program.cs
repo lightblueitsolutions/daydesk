@@ -88,7 +88,9 @@ async Task AnswerAsync(HttpListenerContext context)
             ["commands"] = Commands((string?)body?["programVersion"]),
             ["wakeChannel"] = LiveStandIn.Channel,
             ["wakeAddress"] = live.WakeAddress,
+            ["profileVersion"] = Answers()?["judge"]?["version"]?.DeepClone(),
         },
+        "/api/device/judge" => Judge(body!),
         "/api/device/live-answer" => live.Take(body!),
         "/api/device/live-pictures" => live.PlacesFor(body!),
         "/api/device/uninstall-request" when allowed => removal.Request(body!),
@@ -201,6 +203,20 @@ JsonArray Commands(string? programVersion)
 }
 
 JsonNode? Answers() => answers is not null && File.Exists(answers) ? JsonNode.Parse(File.ReadAllText(answers)) : null;
+
+// As the site does: only what is held back has an answer, and a site is without its www.
+JsonObject Judge(JsonNode body)
+{
+    static string Key(JsonNode? of) => of?["site"] is { } site
+        ? "site " + (((string)site!).StartsWith("www.", StringComparison.Ordinal) ? ((string)site!)[4..] : (string)site!) : $"app {of?["app"]}".ToUpperInvariant();
+    var asked = body["items"]!.AsArray().Select(Key).ToHashSet();
+    var said = Answers()?["judge"];
+    return new JsonObject
+    {
+        ["version"] = (string?)said?["version"] ?? string.Empty,
+        ["answers"] = new JsonArray([.. (said?["answers"]?.AsArray() ?? []).Where(a => asked.Contains(Key(a))).Select(a => a!.DeepClone())]),
+    };
+}
 
 JsonNode? SettingsFor(int? held)
 {
