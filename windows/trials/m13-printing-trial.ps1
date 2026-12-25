@@ -73,7 +73,7 @@ try {
     # Print jobs, with Notepad in front.
     # Windows 11 has two programs of that name, and only one of them has the window.
     $notepad = Get-Process notepad | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-    $facts.inFront = (New-Object -ComObject WScript.Shell).AppActivate($notepad.Id)
+    $facts.inFront = Wait-For { (New-Object -ComObject WScript.Shell).AppActivate($notepad.Id) } 20
     Start-Sleep -Seconds 2
     Out-Printed 'Shipping bill SB-77120' 3
     $facts.printAfter = Wait-For { @(Get-Print 'Shipping bill SB-77120').Count } 90

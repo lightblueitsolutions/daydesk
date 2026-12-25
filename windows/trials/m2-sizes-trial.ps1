@@ -33,8 +33,10 @@ public static class Sizes {
     [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr how);
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string kind, string name);
-    [DllImport("user32.dll")] static extern int GetSystemMetrics(int which);
-    public static System.Windows.Rect Screen() { return new System.Windows.Rect(0, 0, GetSystemMetrics(0), GetSystemMetrics(1)); }
+    [StructLayout(LayoutKind.Sequential)] struct Edges { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern bool SystemParametersInfoW(int which, int none, ref Edges edges, int flags);
+    // The screen without the taskbar.
+    public static System.Windows.Rect Room() { var e = new Edges(); SystemParametersInfoW(48, 0, ref e, 0); return new System.Windows.Rect(e.Left, e.Top, e.Right - e.Left, e.Bottom - e.Top); }
     static Of Screen(int type, int size) {
         uint paths, modes; GetDisplayConfigBufferSizes(2, out paths, out modes);
         var pathList = new byte[paths * 72]; var modeList = new byte[modes * 64];
@@ -56,10 +58,10 @@ public static class Sizes {
 # What is wrong with a window: a part of it out of sight, a word outside of the window, or two buttons over each other.
 function Get-Faults($Window) {
     if ($null -eq $Window) { return 'it did not come' }
-    $room = [Sizes]::Screen()
+    $room = [Sizes]::Room()
     $outside = { param($Part, $All) $Part.Left -lt $All.Left - 1 -or $Part.Top -lt $All.Top - 1 -or $Part.Right -gt $All.Right + 1 -or $Part.Bottom -gt $All.Bottom + 1 }
     $all = $Window.Current.BoundingRectangle
-    if (& $outside $all $room) { "it is at $all, and the screen is $room" }
+    if (& $outside $all $room) { "it is at $all, and there is room at $room" }
     $parts = @($Window.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -and -not $_.Current.BoundingRectangle.IsEmpty })
     foreach ($part in $parts) { if (& $outside $part.Current.BoundingRectangle $all) { "'$($part.Current.Name)' is outside of it" } }
     $buttons = @($parts | Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button })

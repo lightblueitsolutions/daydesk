@@ -89,9 +89,9 @@ Windows 10 Pro, joined to the live site as PC-031 of Demo Exports. A milestone i
 
 ## Still to be tested on a real PC
 
-Each version is tried before its release on GitHub's machines, with Windows Server 2025 and with Windows 11, and the PC tests on Windows Server 2022, which looks and works like Windows 10. These are virtual machines, so what needs a real device, a real screen or a real day stays in this list.
+Each version is tried before its release on GitHub's machines, with Windows Server 2025 and with Windows 11. The PC tests are tried on Windows Server 2022, which looks and works like Windows 10, whenever they change. These are virtual machines, so what needs a real device, a real screen or a real day stays in this list.
 
-`windows/kit/DayDesk-PC-tests.cmd` does several of these on a Windows 10 PC by itself: the reminder in Private time, a word on the screen, a blocked site, a warning, the question after a pause, a print to PDF, 1,000 keys, 17 minutes without internet, and Quiet mode. It is tried on GitHub's machine whenever it changes. What only the website can tell is looked up there afterwards.
+`windows/kit/DayDesk-PC-tests.cmd` does several of these on a Windows 10 PC by itself: the reminder in Private time, a word on the screen, a blocked site, a warning, the question after a pause, a print to PDF, 1,000 keys, 17 minutes without internet, and Quiet mode. What only the website can tell is looked up there afterwards.
 
 - M1: after Cancel key, that PC stops recording within a minute, and DayDesk is uninstalled there without a code.
 - M1: a stop on that PC appears on One PC, with one alert.
@@ -161,7 +161,7 @@ Each version is tried before its release on GitHub's machines, with Windows Serv
 - M14: Private time pauses copied text, USB, scans, the network and location too. It stays on after a lock and after a restart, until the person ends it. Its window closes by its Close button, and by itself after End private time.
 - M14: once its window is closed, a reminder comes every 5 minutes while Private time is on, above the taskbar. Whoever is typing goes on typing. It goes by itself after 20 seconds, its button ends Private time, and after that it never comes.
 - M14: while Private time is on, the website shows the red notice to that person within a minute, a timer waits, and Start is refused. After the end the notice goes and the timer goes on.
-- M14: the DayDesk sign, its menu and the Private time window look right on Windows 10, on one screen and on two. At 125% and 150% they are tried on GitHub's machine before each release.
+- M14: the DayDesk sign, its menu and the Private time window look right on Windows 10, on one screen and on two, and at 125% and 150%. On Windows Server 2025 and Windows 11 their place and size are tried before each release.
 - M14: after the program is removed, Windows writes down the same sign-ins as before it was installed.
 - M14: on an employee's own PC no USB, scan, network or sign-in is sent, and the clipboard only from the work account.
 - M16: an alert about an Interactive person shows once on their PC within a minute or two, with its box for a dispute, and the dispute reaches the site. Someone else at that PC never sees it.
@@ -169,7 +169,7 @@ Each version is tried before its release on GitHub's machines, with Windows Serv
 - M16: in Background mode none of these windows appears, and the monitoring notice was still shown once.
 - M16: a PC that is pulled from the network in work hours raises "PC silent" after 15 minutes, and none when it is shut down after the shift.
 - M17: a site used for the rule's minutes gives a picture, a clip and an alert. A shorter visit gives none, and neither does the same site during Private time.
-- M17: the clip of a rule for a word on the screen shows the half minute before. The word itself is in no alert, email or notification.
+- M17: a word on the screen fires its rule within 5 minutes, and its clip shows the half minute before. The word itself is in no alert, email or notification.
 - M17: the warning shows over a full-screen window, and in Background mode no warning shows.
 - M17: "Lock the PC" locks Windows, and nothing that was open is lost.
 - M17: a rule for outside shift hours stays quiet during the shift, also after the PC's clock was changed.

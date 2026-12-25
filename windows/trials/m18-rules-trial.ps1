@@ -159,7 +159,8 @@ static class UnsavedLetter {
     Stop-Process -Name $asks -ErrorAction SilentlyContinue
 
     # Background mode: the same without a word on the PC. One site closes only after a minute, and then stays closed.
-    $slow = $env:COMPUTERNAME.ToLowerInvariant()
+    $slow = 'slow.test'
+    Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`r`n127.0.0.1 $slow"
     Set-Answer -Version 4 -Record $true -Screenshots @{ everyMinutes = 60; blur = $false } -Rules @(
         @{ id = $rules.site; type = 'web'; minutes = 0; sites = @('127.0.0.1'); do = @{ block = $true; warn = $true } }
         @{ id = $rules.later; type = 'web'; minutes = 1; sites = @($slow); do = @{ block = $true } })
@@ -182,13 +183,20 @@ static class UnsavedLetter {
             (New-Object -ComObject WScript.Shell).AppActivate((Get-Process chrome | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).Id) | Out-Null
             return $false
         } 40
-        $facts["later-$time"] = Wait-For { (Get-Title) -notlike 'Orders*' } 100
-        # The site hears of one try a minute for each rule (docs/device-messages.md), so the next one comes after it.
-        if ($time -eq 1) { Start-Sleep -Seconds 65 }
+        if ($time -eq 1) {
+            $facts['later-1'] = Wait-For { (Get-Title) -notlike 'Orders*' } 100
+            # The site hears of one try a minute for each rule (docs/device-messages.md), so the next one comes after it.
+            Start-Sleep -Seconds 65
+        }
+        else {
+            # If its minute began again, the page would still be there.
+            Start-Sleep -Seconds 25
+            $facts.secondVisit = Get-Title
+        }
     }
     Wait-For { @(Get-Fires 'later').Count -ge 2 } 150 | Out-Null
     $facts.later = @(Get-Fires 'later' | ForEach-Object block)
-    $checks['a site closes when its minute is over, and stays closed'] = ($facts.later -join ' ') -eq 'done again' -and $facts['later-1'] -gt 40 -and $facts['later-2'] -lt 30
+    $checks['a site closes when its minute is over, and stays closed'] = ($facts.later -join ' ') -eq 'done again' -and $facts['later-1'] -gt 40 -and $facts.secondVisit -and $facts.secondVisit -notlike 'Orders*'
 
     # Without the site there is a page of the program's own.
     Set-Answer -Version 5 -Record $true -Interactive -Screenshots @{ everyMinutes = 60; blur = $false } -Rules @(

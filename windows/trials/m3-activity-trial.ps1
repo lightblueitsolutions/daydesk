@@ -103,9 +103,10 @@ try {
     # Apps from the Store. Only Windows 11 has them here.
     $hasStore = (Get-CimInstance Win32_OperatingSystem).Caption -match 'Windows 11'
     if ($hasStore) {
-        foreach ($app in 'calc.exe', 'mspaint.exe') {
-            Start-Process $app
-            Start-Sleep -Seconds 15
+        foreach ($app in 'Calculator', 'Paint') {
+            Start-Process $(if ($app -eq 'Paint') { 'mspaint.exe' } else { 'calc.exe' })
+            $facts["$app in front"] = Wait-For { (New-Object -ComObject WScript.Shell).AppActivate($app) } 60
+            Start-Sleep -Seconds 10
             Save-Screen "store-$app.png"
         }
     }

@@ -105,7 +105,7 @@ try {
     $checks['the second person gets a notice of their own'] = $null -ne $facts.secondsToNotice -and @(Get-Uploads 'notices').Count -eq 1
     $checks['each has a helper with their own rights'] = @(Get-HelperOf $second).Count -eq 1 -and @(Get-HelperOf $env:USERNAME).Count -eq 1
     As-Second { Start-Process charmap.exe; Start-Sleep -Seconds 8; Get-Process charmap | Stop-Process } | Out-Null
-    $checks['nothing of the second is kept before they confirm it'] = @(Get-ChildItem "$dataFolder" -Recurse -File | Where-Object Name -match $theirs).Count -eq 0
+    $confirmedAt = [datetimeoffset]::UtcNow
     As-Second { Press-Button (Get-OpenWindow $title) 'I have read this' } | Out-Null
     Wait-For { @(Get-Uploads 'notices').Count -eq 2 } 20 | Out-Null
     $notices = @(Get-Uploads 'notices')
@@ -114,8 +114,9 @@ try {
     # The second one works for a while.
     $workedFrom = [datetimeoffset]::UtcNow
     As-Second {
-        $pad = Start-Process notepad.exe -PassThru
-        Start-Sleep -Seconds 4
+        Start-Process notepad.exe
+        if ($null -eq (Wait-For { (New-Object -ComObject WScript.Shell).AppActivate('Untitled - Notepad') } 40)) { throw 'Notepad did not come.' }
+        Start-Sleep -Seconds 2
         [System.Windows.Forms.SendKeys]::SendWait('orders of the second person')
         Start-Sleep -Seconds 100
         Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process
@@ -138,6 +139,7 @@ try {
         -not ($facts.tries.stops -or $facts.tries.ends -or $facts.tries.lists -or $facts.tries.reads -or $facts.tries.deletes) -and (Get-Service $service).Status -eq 'Running'
 
     # Back to the first one.
+    $workedTo = [datetimeoffset]::UtcNow
     Switch-To $env:USERNAME
     $backAt = [datetimeoffset]::UtcNow
     Start-Process charmap.exe
@@ -148,8 +150,12 @@ try {
     $minutes = @(Get-Uploads 'minutes')
     $facts.apps = @($apps | ForEach-Object { "$($_.account.Substring(0, 6)) $($_.app) $($_.from) $($_.to)" })
     $facts.keys = @($minutes | Group-Object account | ForEach-Object { "$($_.Name.Substring(0, 6)) $(($_.Group | Measure-Object keys -Sum).Sum)" })
-    $between = @($apps | Where-Object { [datetimeoffset] $_.from -ge $workedFrom -and [datetimeoffset] $_.to -le $backAt })
-    $checks['what the second one did is under the second one'] = @($between | Where-Object { $_.account -eq $theirs -and $_.app -match 'Notepad' }).Count -ge 1 -and @($apps | Where-Object { $_.account -eq $mine -and $_.app -match 'Notepad' }).Count -eq 0
+    # What was open before the confirmation, or was told of a moment before it, is nowhere.
+    $checks['nothing of the second one comes from before they confirmed it'] = @($apps | Where-Object { $_.account -eq $theirs -and ($_.app -match 'Character Map' -or [datetimeoffset] $_.from -lt $confirmedAt) }).Count -eq 0 -and
+        @($minutes | Where-Object { $_.account -eq $theirs -and [datetimeoffset] $_.at -lt $confirmedAt.AddMinutes(-1) }).Count -eq 0
+    $between = @($apps | Where-Object { [datetimeoffset] $_.to -gt $workedFrom -and [datetimeoffset] $_.from -lt $workedTo })
+    $checks['what the second one did is under the second one'] = @($between | Where-Object { $_.account -eq $theirs -and $_.app -match 'Notepad' }).Count -ge 1
+    $checks['nothing is noted of the first one meanwhile'] = @($between | Where-Object account -eq $mine).Count -eq 0
     $checks['and after the change it is the first one again'] = @($apps | Where-Object { [datetimeoffset] $_.to -gt $backAt.AddSeconds(10) -and $_.account -eq $mine -and $_.app -match 'Character Map' }).Count -ge 1 -and
         @($apps | Where-Object { [datetimeoffset] $_.from -gt $backAt -and $_.account -eq $theirs }).Count -eq 0
     $checks['the keys are counted for whoever pressed them'] = ($minutes | Where-Object account -eq $theirs | Measure-Object keys -Sum).Sum -eq 27 -and
@@ -189,7 +195,7 @@ catch {
 finally {
     $ErrorActionPreference = 'Continue'
     Copy-Item "$dataFolder\program.log" $OutFolder -ErrorAction SilentlyContinue
-    if ($session = Get-SessionOf $env:USERNAME) { Switch-To $env:USERNAME }
+    try { if (Get-SessionOf $env:USERNAME) { Switch-To $env:USERNAME } } catch { $facts.notBack = "$_" }
     if ($session = Get-SessionOf $second) { logoff.exe $session }
     if ($far) { Stop-Process -Id $far.Id -ErrorAction SilentlyContinue }
     if ($signsInBefore) { Set-ItemProperty $winlogon AutoAdminLogon $signsInBefore }

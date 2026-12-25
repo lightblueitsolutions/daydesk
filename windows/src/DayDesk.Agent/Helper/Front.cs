@@ -27,8 +27,8 @@ internal sealed partial class Front
     /// Only the program's name. It takes no time, so it can be asked at the very moment that something happens. While one
     /// window closes and the next one comes, nothing is in front: then it is the one that was there just before.
     /// </summary>
-    public string? AppNow() => ProgramInFront(out _) is { } program ? _names.GetOrAdd(program, NameOf)
-        : _lastSeen is { } last && Stopwatch.GetElapsedTime(last.At) < JustBefore ? last.App : null;
+    public string? AppNow() => ProgramInFront(out var window) is { } program ? _names.GetOrAdd(program, NameOf)
+        : window == 0 && _lastSeen is { } last && Stopwatch.GetElapsedTime(last.At) < JustBefore ? last.App : null;
 
     /// <summary>
     /// What runs in this Windows account: each program as people know it, and by its file. Only what is known to move or
