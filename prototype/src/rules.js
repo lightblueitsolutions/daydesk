@@ -132,10 +132,10 @@ const trigForm = () => { const t = ED.type; if (!t) return `<p class="small mute
     offline: () => field('mins', 'Silent for (minutes, during shift)', '15', 'number', 'width:260px'),
     pattern: () => `${field('mins', 'Mismatch lasts at least (minutes)', '10', 'number', 'width:260px')}<p class="small muted">Compares typing speed, rhythm and mouse use with the usual person. Personal and Multi-user PCs only; Shared PCs are skipped.</p>`,
     tamper: () => `<div class="row">${['Stopped', 'Blocked by antivirus or firewall', 'Removal attempted'].map(k => `<label class="chip ${(ED.trig.kinds || []).includes(k) ? 'on' : ''}"><input type="checkbox" hidden data-act="ed-kind" data-v="${k}" ${(ED.trig.kinds || []).includes(k) ? 'checked' : ''}>${k}</label>`).join('')}</div><p class="small muted">Screenshots and recordings can't run while DayDesk is stopped; notify actions still send.</p>`,
-    clip: () => `${field('what', 'Word or number', 'Price list', 'text', 'width:320px')}${S.cfg.clipboard ? '' : `<div class="ban" style="margin-top:8px">${mk('warning')}<span class="small">Clipboard logging is off for the company, so this rule won't fire until it is switched on (Rule Settings › Company Defaults).</span></div>`}` })[t](); };
+    clip: () => `${field('what', 'Word or number', 'Price list', 'text', 'width:320px')}${S.cfg.clipboard ? '' : `<div class="ban" style="margin-top:8px">${mk('warning')}<span class="small">Clipboard logging is off for the company, so this rule won't fire until it is switched on (Settings › Company Defaults).</span></div>`}` })[t](); };
 const block = (n, title, body, sub = '') => `<section class="card rblock"><div class="ch"><h2 class="card-title"><span class="rnum">${n}</span>${title}</h2>${sub ? `<span class="small muted">${sub}</span>` : ''}</div><div class="cb">${body}</div></section>`;
 const canPush = p => p.active && (p.work || !!p.email);
-const actOff = k => k === 'loc' && !S.cfg.location ? 'Location snapshots are switched off for the company (Rule Settings › Company Defaults).'
+const actOff = k => k === 'loc' && !S.cfg.location ? 'Location snapshots are switched off for the company (Settings › Company Defaults).'
   : k === 'block' && ED.type && ED.type !== 'web' ? 'Blocking works only with "Website or app used".'
   : k.startsWith('push') && !chOn('push') ? 'Push notifications are off for the company (Template Master › Channels).'
   : k.startsWith('em') && !chOn('email') ? 'Email is off for the company (Template Master › Channels).'

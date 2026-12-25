@@ -14,7 +14,6 @@ import { getPrivateTime } from "@/modules/private-time/data";
 import { countDevicesToSettle } from "@/modules/devices/data";
 import { mayOpenDevices } from "@/modules/devices/device";
 import { countSchedules } from "@/modules/reports/data";
-import { getPlacesMenu } from "@/modules/overview/data";
 import { summaryPage } from "@/modules/overview/overview";
 import { signOut } from "@/modules/sign-in/actions";
 import {
@@ -28,23 +27,21 @@ import {
 } from "@/modules/sign-in/addresses";
 import { getWorkMenu } from "@/modules/work/data";
 import { WordsProvider } from "@/modules/words/context";
-import { getMyCompany, getWords } from "@/modules/company/mine";
+import { getWords } from "@/modules/company/mine";
 
 // Every page behind the sign-in waits for the person it belongs to.
 export const instant = false;
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const [me, host, jar, messages, company, words, work, bell, privateTimes, places] = await Promise.all([
+  const [me, host, jar, messages, words, work, bell, privateTimes] = await Promise.all([
     getMe(),
     siteHost(),
     cookies(),
     getNotices(),
-    getMyCompany(),
     getWords(),
     getWorkMenu(),
     getBell(),
     getPrivateTime(),
-    getMe().then(({ rights }) => (mayOpenDevices(rights) ? getPlacesMenu() : [])),
   ]);
   const mayMonitor = me.rights.includes("monitoring.view");
   const seesDevices = mayOpenDevices(me.rights);
@@ -116,15 +113,11 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             profile: "/me-profile",
           }}
           rights={me.rights}
-          fullName={company.name}
           reminders={reminders}
           announcements={{ messages, closed: (jar.get("closed-banners")?.value ?? "").split(",") }}
-          username={me.username}
-          userNumber={me.user_number}
           monitors={mayMonitor}
           // Not waited for: the page must not hang on a number in the menu.
           devicesToSettle={seesDevices ? countDevicesToSettle() : undefined}
-          places={places}
           myDay={me.my_day}
           mayHaveAi={me.may_have_ai}
           alerts={me.my_day || me.rights.includes("alerts.view") ? countAlerts() : undefined}

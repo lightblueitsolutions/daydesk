@@ -1,6 +1,7 @@
 import { expect, test, type Browser } from "./test";
 import { expectSamePicture, expectSameWords, openPrototype, openScene, type Theme } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
+import { menuParts } from "./menu";
 
 const desktop = { width: 1280, height: 2100 };
 const phone = { width: 360, height: 740 };
@@ -56,7 +57,7 @@ for (const theme of ["light", "dark"] as const) {
         await expectSamePicture(page, prototype, {
           page: "main.content",
           // The prototype gives reports a menu of their own. Here they stand in the menus of both modules.
-          ...(sidebar && { sidebar: ".tree", "top bar": "header.topbar" }),
+          ...(sidebar && { ...menuParts, "top bar": "header.topbar" }),
         });
         await expectSameWords(page, prototype, "main.content :is(h1, h2, th, td, .page-head p, .card p, label, .ts)");
       });

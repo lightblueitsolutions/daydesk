@@ -1,5 +1,6 @@
 import { StrictMode, useSyncExternalStore, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { appMenu, type MenuFacts } from "@/frame/app-menu";
 import { Frame } from "@/frame/frame";
 import type { Defaults } from "@/modules/defaults/defaults";
 import { CompanyDefaults } from "@/modules/defaults/page";
@@ -7,7 +8,9 @@ import type { Device } from "@/modules/devices/device";
 import { DeviceList } from "@/modules/devices/list";
 import { Users } from "@/modules/people/list";
 import { Rules } from "@/modules/rules/list";
+import { rightRows } from "@/modules/roles/rights";
 import type { ListedRule } from "@/modules/rules/rules";
+import { productWords } from "@/modules/words/words";
 import "@/styles/index.css";
 import { Toaster } from "@/ui/toast";
 import { kept, listed, listen, names, read, type Kept } from "./state";
@@ -123,6 +126,18 @@ const pages: Record<string, (now: Kept) => ReactNode> = {
   "/set-company": ({ idle }) => <CompanyDefaults defaults={{ ...defaults, idle_after: idle }} mayChange />,
 };
 
+/** What a Super Admin has, so that the menu has every word that the tests can meet there. */
+const facts: MenuFacts = {
+  modules: [
+    { key: "mon", label: "Monitor", icon: "screen", href: "/mon-home" },
+    { key: "work", label: "Work", icon: "board", href: "/work-home" },
+  ],
+  module: "mon",
+  has: { monitoring: true, work: true },
+  rights: rightRows.flatMap(({ steps }) => steps.flatMap(({ rights }) => rights)),
+  alerts: { new: 3, mine: 0 },
+};
+
 function Site() {
   const now = useSyncExternalStore(listen, kept);
   if (step() !== "yes") {
@@ -145,10 +160,10 @@ function Site() {
     <Frame
       home="/mon-home"
       company={now.company}
-      modules={[{ key: "mon", label: "Monitor", icon: "screen", href: "/mon-home" }]}
-      module="mon"
-      menu={{ key: "mon", title: "Monitoring", note: "", sections: [] }}
-      place={{ trail: ["Monitoring"], title: "Page" }}
+      modules={facts.modules}
+      module={facts.module}
+      menu={appMenu(location.pathname.startsWith("/set-") ? "settings" : "mon", facts, productWords)}
+      place={{ trail: ["Monitoring"], title: "Page", link: location.pathname }}
       timeZone="Asia/Kolkata"
       settings="/set-home"
       person={{ name: "Arjun Menon", shownAs: "Arjun", role: "Super Admin" }}

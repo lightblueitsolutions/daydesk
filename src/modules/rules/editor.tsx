@@ -516,8 +516,8 @@ function TriggerForm(props: {
           />
           {!company.clipboard && (
             <Warning>
-              Clipboard logging is off for the company, so this rule won&apos;t fire until it is switched on (Rule
-              Settings › Company Defaults).
+              Clipboard logging is off for the company, so this rule won&apos;t fire until it is switched on (Settings ›
+              Company Defaults).
             </Warning>
           )}
         </>
@@ -631,7 +631,7 @@ function Validity({ rule, change }: { rule: RuleWords; change: Change }) {
 function whyNot(name: ActionName, type: RuleType | undefined, { location, channels }: Company) {
   if (name === "loc" && !location)
     // words-ok: snapshots of where the device is
-    return "Location snapshots are switched off for the company (Rule Settings › Company Defaults).";
+    return "Location snapshots are switched off for the company (Settings › Company Defaults).";
   if (name === "block" && type && type !== "web") return 'Blocking works only with "Website or app used".';
   if (name.startsWith("push") && !channels.push)
     return "Push notifications are off for the company (Template Master › Channels).";

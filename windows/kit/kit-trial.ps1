@@ -145,6 +145,8 @@ function Close-Kit {
     if ($window) { Wait-For { (Get-WindowTexts (Get-Window 'PC tests for DayDesk')) -contains 'Close' } 20 | Out-Null; Press-Button (Get-Window 'PC tests for DayDesk') 'Close' }
     $null -ne (Wait-For { $open.HasExited -and -not (Get-Part '\w+') } 60)
 }
+$openedByWindows = Join-Path $OutFolder 'opened-by-windows.txt'
+$somebodyElse = "cmd.exe /c echo opened> `"$openedByWindows`""
 function Test-Left([string] $Sign = 'DayDesk') {
     @(
         if ((Get-Routes) -ne $routes) { "routes: $(Get-Routes)" }
@@ -152,6 +154,8 @@ function Test-Left([string] $Sign = 'DayDesk') {
         if (($there = ("$(Get-Sign)".Trim())) -ne $Sign) { "sign: $there" }
         if (Test-Path "$folder\private-time.txt") { 'private-time.txt' }
         if ((Get-Item $atSignIn).Property -match 'DayDesk') { 'what runs at the next sign-in' }
+        # Windows 11 opens these minutes after the sign-in, also those that came meanwhile. Then it wasn't the tests.
+        if (Test-Path $openedByWindows) { Remove-Item $openedByWindows; Set-ItemProperty $atSignIn -Name 'Somebody else' -Value $somebodyElse }
         if ((Get-Item $atSignIn).Property -notcontains 'Somebody else') { "what another program had for the next sign-in is gone" }
         if (Test-Path "$netFolder\routes.xml") { 'routes.xml' }
         Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'notepad.exe', 'chrome.exe', 'msedge.exe' -and $_.CommandLine -like '*DayDesk-PC-tests*' } | ForEach-Object { $_.Name }
@@ -169,7 +173,7 @@ try {
     Wait-For { Get-Sign } 30 | Out-Null
     $routes = Get-Routes
     if (-not (Test-Path $atSignIn)) { New-Item $atSignIn | Out-Null }
-    Set-ItemProperty $atSignIn -Name 'Somebody else' -Value 'cmd.exe /c exit'
+    Set-ItemProperty $atSignIn -Name 'Somebody else' -Value $somebodyElse
     $facts.routes = $routes
 
     if ($Part -eq 'stopped') {
@@ -236,7 +240,8 @@ try {
         # that together with what looks after it. Only then the internet stays off, and the tests have to say so.
         foreach ($closed in 'Main', 'Open', 'Net', 'Net and NetCare') {
             Start-Kit 'No internet'
-            $off = Wait-For { (Get-Content "$folder\net-state.txt" -ErrorAction SilentlyContinue) -eq 'off' } 120
+            # Before that the tests set the website up.
+            $off = Wait-For { (Get-Content "$folder\net-state.txt" -ErrorAction SilentlyContinue) -eq 'off' } 300
             $facts["off after $closed"] = $off
             $gone = -not (Get-Routes)
             $now = Get-Website

@@ -223,8 +223,10 @@ static class UnsavedLetter {
     $checks['the picture of a rule names what it is for'] = @(Get-Messages 'upload-link' | Where-Object { $_.body.reason -eq 'rule' -and $_.body.fire -eq @(Get-Fires 'app')[0].id }).Count -eq 1
     $clips = @(Get-Messages 'clip-link')
     $facts.clips = @($clips | ForEach-Object body)
-    # A minute, and the half minute before the words were read.
-    $checks['so does its clip, which opens with the half minute before'] = $clips.Count -eq 1 -and $clips[0].body.fire -eq @(Get-Fires 'word')[0].id -and $clips[0].body.screen -eq 1 -and $clips[0].body.seconds -ge 80
+    # A minute, and the half minute before the words were read. On a slow machine their page can be out of sight for a minute
+    # and come back, and that is another fire with a clip of its own.
+    $checks['so does its clip, which opens with the half minute before'] = $clips.Count -ge 1 -and $clips.Count -le @(Get-Fires 'word').Count -and @($clips.body.fire | Sort-Object -Unique).Count -eq $clips.Count -and
+        -not @($clips.body.fire | Where-Object { $_ -notin @(Get-Fires 'word').id }) -and $clips[0].body.fire -eq @(Get-Fires 'word')[0].id -and $clips[0].body.screen -eq 1 -and $clips[0].body.seconds -ge 80
     $checks['the words themselves are nowhere, nor is the reason in the log'] = -not ($facts.fires | ConvertTo-Json | Select-String -Pattern 'recipe|price') -and
         -not (Select-String -Path "$dataFolder\program.log" -Pattern 'recipe|price|buyer')
 

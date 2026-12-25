@@ -2,6 +2,7 @@ import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
 import { as, newProject, newTask, office, press, toast, type Added } from "./office";
 import { box, sql } from "./people";
+import { menuLink } from "./menu";
 
 const bar = (page: Page) => page.locator(".runbar").filter({ visible: true });
 const line = (page: Page, title: string) => page.locator("main tr").filter({ visible: true, hasText: title });
@@ -49,7 +50,7 @@ test("a person times one task at a time, on every page and in every tab", async 
   await expect(bar(page).locator(".tm")).toHaveText(/^01:33:/);
   // Moving on inside the site doesn't set the clock back.
   await expect(bar(page).locator(".tm")).toHaveText(/^01:33:(0[4-9]|[1-5]\d)$/);
-  await page.locator(".tree").getByRole("link", { name: "All tasks" }).click();
+  await menuLink(page, "All tasks").click();
   await page.waitForURL("**/work-tasks");
   const clocks = () =>
     page.evaluate(() => {

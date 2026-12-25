@@ -4,6 +4,7 @@ import { appPages, recordPages } from "@/modules/sign-in/addresses";
 import { prototypeNow } from "../pictures/compare";
 import { openAsDemoPerson, sql } from "./people";
 import { deadButtons, notCards, tooSmall, tooWide, widths } from "./phone";
+import { wholeMenu } from "./menu";
 
 // Every page of the product at the three widths (06-build-plan.md M29, 03-screens.md section 11).
 const height = 740;
@@ -103,7 +104,7 @@ for (const [username, role] of [
       await open(page, address);
       await expect(page.locator("main h1", { hasText: "Page not found" }), address).toHaveCount(0);
       await expectFits(page, address);
-      for (const link of await linksOn(page, ".side")) seen.add(link.split("?")[0]!);
+      for (const link of await wholeMenu(page)) seen.add(link.split("?")[0]!);
       links.push(...(await linksOn(page)));
     }
     expect(seen.size).toBeGreaterThan(4);

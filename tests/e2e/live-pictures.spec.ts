@@ -9,6 +9,7 @@ import {
 } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
 import { expectOneList } from "./phone";
+import { menuParts } from "./menu";
 
 const desktop = { width: 1280, height: 1100 };
 const phone = { width: 360, height: 740 };
@@ -38,7 +39,7 @@ for (const theme of ["light", "dark"] as const) {
       await openScene(page, "live", theme, desktop);
       await expectEasyToUse(page, "Live view");
       await withoutPictures([page, prototype]);
-      await expectSamePicture(page, prototype, { page: "main.content", sidebar: ".tree", "top bar": "header.topbar" });
+      await expectSamePicture(page, prototype, { page: "main.content", ...menuParts, "top bar": "header.topbar" });
       await expectSameWords(page, prototype, "main.content :is(h1, .page-head p, .tag, .btn, .chip, .tile, .legend)");
     });
 

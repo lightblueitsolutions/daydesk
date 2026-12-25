@@ -15,6 +15,7 @@ import {
   sql,
 } from "./people";
 import { previewPort } from "./stand-ins";
+import { menuGroup, menuLink } from "./menu";
 
 const neutral = "If this account can reset its password, a code has been sent.";
 
@@ -35,7 +36,7 @@ test.describe("signing in", () => {
     expect(ours.length).toBeGreaterThan(0);
     expect(ours.every((cookie) => cookie.httpOnly && cookie.sameSite === "Lax")).toBe(true);
 
-    await page.locator(".rail").getByRole("button", { name: "Sign out" }).click();
+    await page.locator(".side").getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL("/sign-in");
     expect(
       await sql("select ended_at is not null as ended from public.sessions where user_id = $1", [person.id]),
@@ -179,8 +180,9 @@ test.describe("both sites", () => {
     const customer = await newCustomer();
     const areas = page.getByRole("navigation", { name: "Areas" });
     await signIn(page, (await customer.add("employee")).username);
-    await expect(areas.getByRole("link", { name: "Work" })).toBeVisible();
-    await expect(areas.getByRole("link", { name: "Monitor" })).toHaveCount(0);
+    await expect(menuLink(page, "My Work")).toBeVisible();
+    await expect(areas).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Monitor/ })).toHaveCount(0);
     await page.context().clearCookies();
     await signIn(page, (await customer.add("manager")).username);
     await expect(areas.getByRole("link", { name: "Work" })).toBeVisible();
@@ -211,9 +213,7 @@ test.describe("both sites", () => {
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
       await expect(page).toHaveURL(`${site}/work-my`);
       await expect(page.locator(".toast.on")).toHaveText("Signed in as Bindu Test");
-      await expect(page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Monitor" })).toHaveCount(
-        0,
-      );
+      await expect(page.getByRole("link", { name: /Monitor/ })).toHaveCount(0);
     }
   });
 
@@ -241,13 +241,13 @@ test.describe("both sites", () => {
     await expect(page).toHaveURL("/work-home");
     await openedLast(page, "work");
     // A page of neither changes nothing, and signing out doesn't forget it.
-    await page.locator(".tree").getByRole("link", { name: "Standard reports" }).click();
+    await menuGroup(page, "Reports").click();
     await expect(page).toHaveURL("/rep-list");
     await page.goto("/set-home");
-    const back = page.locator(".tree").getByRole("link", { name: "Back to Work" });
+    const back = page.getByRole("link", { name: "Back to Work" });
     await expect(back).toHaveAttribute("href", "/work-home");
     await page.goto("/me-profile");
-    await page.locator(".rail").getByRole("button", { name: "Sign out" }).click();
+    await page.locator(".side").getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL("/sign-in");
     await signIn(page, person.username);
     await expect(page).toHaveURL("/work-home");

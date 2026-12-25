@@ -293,15 +293,11 @@ button.cb:disabled {
   .tabs button,
   .inp,
   .viewas,
-  .locsel select,
-  .tree summary,
-  .tree nav a,
-  .tree .sub a {
+  .locsel select {
     min-height: 44px;
   }
   .btn,
   .viewas,
-  .rail .brand,
   .chip,
   .seg button,
   .tabs button {

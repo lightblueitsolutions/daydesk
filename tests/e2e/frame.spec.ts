@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
+import { menuGroup, menuLink } from "./menu";
 import { tooSmall } from "./phone";
 
 const phone = { width: 360, height: 740 };
@@ -35,9 +36,7 @@ test("every menu link can be reached and opened with a keyboard alone", async ({
     page.evaluate(() => {
       const element = document.activeElement as HTMLElement;
       return {
-        tag: element.tagName,
-        open: (element.parentElement as HTMLDetailsElement | null)?.open,
-        link: element.closest(".rail, .tree") ? element.getAttribute("href") : null,
+        link: element.closest(".side") ? element.getAttribute("href") : null,
         ring: getComputedStyle(element).outlineStyle,
         done: Boolean(element.closest("main")),
       };
@@ -47,23 +46,26 @@ test("every menu link can be reached and opened with a keyboard alone", async ({
     await page.keyboard.press("Tab");
     const now = await focused();
     if (now.done) break;
-    if (now.tag === "SUMMARY" && !now.open) await page.keyboard.press("Enter");
     if (now.link) {
       expect(now.ring, `${now.link} shows where the keyboard is`).toBe("solid");
       reached.add(now.link);
     }
   }
-  const all = await page
-    .locator(".rail a, .tree a")
-    .evaluateAll((links) => links.map((link) => link.getAttribute("href")!));
-  expect(all.length).toBeGreaterThan(40);
+  const all = await page.locator(".side a").evaluateAll((links) => links.map((link) => link.getAttribute("href")!));
+  // The logo, eight buttons in the bar, two modules, and the four pages of the open group.
+  expect(all).toHaveLength(15);
   expect([...reached].sort()).toEqual([...new Set(all)].sort());
 });
 
 test("the page the person is on is marked in the menu", async ({ page }) => {
   await visit(page, "/fixtures/teams");
-  await expect(page.locator('.tree [aria-current="page"]')).toHaveText("Teams");
-  await expect(page.locator('.rail [aria-current="true"]')).toHaveText("Monitor");
+  await expect(page.locator('.m-list [aria-current="page"] b')).toHaveText("Teams");
+  await expect(page.locator('.m-bar [aria-current="true"]')).toHaveText("People");
+  await expect(page.locator(".m-head")).toHaveText("Settings · People");
+  await visit(page, "/fixtures/tasks");
+  await expect(page.locator('.m-list [aria-current="page"] b')).toHaveText("All tasks");
+  await expect(page.locator('.m-bar [aria-current="true"]')).toHaveText("Projects");
+  await expect(page.locator('.m-modules [aria-current="true"]')).toHaveText("Work");
 });
 
 test("light or dark view follows the device, then the person's choice, and is remembered", async ({ page }) => {
@@ -71,20 +73,21 @@ test("light or dark view follows the device, then the person's choice, and is re
   await page.emulateMedia({ colorScheme: "dark" });
   await visit(page, "/fixtures/not-found");
   expect(await view()).toBe("dark");
-  await page.getByRole("button", { name: "Switch light or dark" }).click();
+  await page.getByRole("button", { name: "Light view" }).click();
   expect(await view()).toBe("light");
   await expect(toast(page)).toHaveText("Light view");
+  await expect(page.getByRole("button", { name: "Dark view" })).toBeVisible();
   await page.goto("/no-such-page");
   expect(await view()).toBe("light");
 });
 
-test("a menu group stays as the person left it", async ({ page }) => {
-  await visit(page, "/fixtures/not-found");
-  const group = page.locator(".tree details").filter({ hasText: "Overview" }).first();
-  await expect(group).toHaveAttribute("open", "");
-  await group.locator("summary").click();
-  await page.reload();
-  await expect(group).not.toHaveAttribute("open", "");
+test("a group says what waits in it, and leads to its first page", async ({ page }) => {
+  await visit(page, "/fixtures/work");
+  await expect(menuGroup(page, "Time").locator(".m-count")).toHaveText("18");
+  // Nine projects are nine projects: nothing waits.
+  await expect(menuGroup(page, "Projects").locator(".m-count")).toHaveCount(0);
+  await menuGroup(page, "Projects").click();
+  await expect(page).toHaveURL("/sign-in?next=%2Fwork-projects");
 });
 
 test("Ctrl K goes to search, and Enter opens the results", async ({ page }) => {
@@ -113,12 +116,12 @@ test("the clock ticks in the chosen location's time zone", async ({ page }) => {
 
 test("Refresh asks for fresh data and keeps the page as it was", async ({ page }) => {
   await visit(page, "/fixtures/not-found");
-  await page.locator(".tree details").filter({ hasText: "Screens" }).first().locator("summary").click();
+  await page.getByRole("searchbox", { name: "Search" }).fill("Half a na");
   const asked = page.waitForRequest((request) => request.url().includes("/fixtures/not-found"));
   await page.getByRole("button", { name: "Refresh" }).click();
   await asked;
   await expect(toast(page)).toHaveText("Refreshed");
-  await expect(page.locator(".tree details").filter({ hasText: "Screens" }).first()).not.toHaveAttribute("open", "");
+  await expect(page.getByRole("searchbox", { name: "Search" })).toHaveValue("Half a na");
 });
 
 for (const [what, act] of [
@@ -393,7 +396,7 @@ test("a screen that fails says so, and Try again brings it back", async ({ page 
   await visit(page, "/fixtures/crash");
   const problem = page.getByRole("alert").filter({ hasText: "Couldn't load this page." });
   await expect(problem).toContainText("We've logged it for support.");
-  await expect(page.locator(".rail")).toBeVisible();
+  await expect(page.locator(".m-bar")).toBeVisible();
   await problem.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByText("Loaded after trying again")).toBeVisible();
 });
@@ -433,6 +436,29 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Open menu" }).click();
     await menu.getByRole("link", { name: "Settings" }).click();
     await expect(link).toBeHidden();
+  });
+
+  test("a tap on a group shows its pages, and the menu stays until one is chosen", async ({ page }) => {
+    await visit(page, "/fixtures/not-found");
+    const title = page.locator(".m-head");
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await expect(title).toHaveText("Overview");
+    await menuGroup(page, "Logs").click();
+    await expect(title).toHaveText("Logs");
+    await expect(page).toHaveURL("/fixtures/not-found");
+    await menuGroup(page, "Me").click();
+    await expect(title).toHaveText("Me");
+    await menuGroup(page, "Devices").click();
+    await menuLink(page, "Uninstall requests").click();
+    await expect(page).toHaveURL("/sign-in?next=%2Fmon-uninstall");
+
+    await visit(page, "/fixtures/teams");
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await expect(title).toHaveText("Settings · People");
+    await menuGroup(page, "Data").click();
+    await expect(title).toHaveText("Settings · Data");
+    await menuLink(page, "Audit Trail").click();
+    await expect(page).toHaveURL("/sign-in?next=%2Fset-audit");
   });
 
   test("the menu works with a keyboard", async ({ page }) => {

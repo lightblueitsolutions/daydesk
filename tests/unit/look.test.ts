@@ -8,6 +8,7 @@ test.each([
   ["tokens.css", "tokens.css"],
   ["console.css", "console.css"],
   ["app.css", "additions.css"],
+  ["menu.css", "menu.css"],
 ])("the prototype's %s is copied unchanged", (from, to) => {
   expect(read(`src/styles/${to}`)).toBe(read(`prototype/src/${from}`));
 });
@@ -18,7 +19,7 @@ test("the icons are the prototype's icons", () => {
 });
 
 test("no colour is written anywhere else", () => {
-  const copied = ["src/styles/tokens.css", "src/styles/console.css", "src/styles/additions.css"];
+  const copied = ["src/styles/tokens.css", "src/styles/console.css", "src/styles/additions.css", "src/styles/menu.css"];
   // The logo's own colours, drawn by the prototype.
   const logo = ["src/ui/logo.tsx", "src/app/icon.svg"];
   // The admin console has none of the product's look (04-architecture.md section 7): black on white, grey lines, and red

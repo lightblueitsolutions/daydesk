@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "./test";
 import { at, hash, newDevice, tell } from "./made-up-device";
 import { box, expectColumns, newCustomer, signIn, sql, whereItIsMidday } from "./people";
+import { expectEasyToUse } from "./easy-to-use";
+import { menuGroup, menuLink } from "./menu";
 
-const link = (page: Page, name: string) => page.locator(".tree").getByRole("link", { name, exact: true });
 // The page before stays in the document, hidden, so "main" alone finds two.
 const main = (page: Page) => page.getByRole("main");
 const row = (page: Page, name: string) => page.getByRole("row", { name: new RegExp(name) });
@@ -129,7 +130,7 @@ test("the board finds news by itself, and says when it can't", async ({ page }) 
   await whereItIsMidday(customer);
   await page.clock.install();
   await signIn(page, owner.username);
-  await link(page, "Working now").click();
+  await menuLink(page, "Working now").click();
   await expect(page.getByText("Nobody has started yet today.")).toBeVisible();
   await checkIn();
   await worked(Date.now() - 5 * 60_000, 5);
@@ -175,20 +176,29 @@ test("a location shows its areas and devices, and one outside the scope says so"
     [customer.id],
   );
   await signIn(page, owner.username);
-  await page.locator(".tree summary", { hasText: "By location" }).click();
-  await page.locator(".tree summary", { hasText: "Head Office" }).click();
-  await link(page, "Sales (1)").click();
+  await menuGroup(page, "Devices").click();
+  await expect(page).toHaveURL("/mon-all-devices");
+  await menuLink(page, "By location").click();
+  await expect(page).toHaveURL("/mon-places");
+  await expect(page.locator(".topbar")).toContainText("By location");
+  const card = (name: string) =>
+    main(page)
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name }) });
+  await expect(card("Head Office").getByRole("link")).toHaveText(["All areas1", "Sales1"]);
+  await expect(card("Warehouse").getByRole("link")).toHaveText(["All areas0", "Stores0"]);
+  await expectEasyToUse(page, "By location");
+  await card("Head Office").getByRole("link", { name: "Sales" }).click();
   await expect(page).toHaveURL(/\/area-[0-9a-f-]{36}$/);
   await expect(page.locator(".topbar")).toContainText("Sales");
-  await expect(link(page, "Sales (1)")).toHaveAttribute("aria-current", "page");
+  await expect(menuLink(page, "By location")).toHaveAttribute("aria-current", "page");
   await main(page)
     .getByRole("link", { name: /DEV-001/ })
     .click();
   await expect(page).toHaveURL("/device-DEV-001");
 
-  await page.locator(".tree summary", { hasText: "Warehouse" }).click();
-  const warehouse = page.locator(".tree details", { hasText: "Stores (0)" }).last();
-  await warehouse.getByRole("link", { name: "All areas" }).click();
+  await menuLink(page, "By location").click();
+  await card("Warehouse").getByRole("link", { name: "All areas" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Warehouse" })).toBeVisible();
   await expect(page.getByText("No devices here yet.")).toBeVisible();
 
@@ -208,7 +218,8 @@ test("My Day is in the menu of someone in Interactive mode, and gone when that i
   await checkIn();
   await worked(Date.parse(at("10:00")), 30);
   await signIn(page, asha.username);
-  await link(page, "My Day").click();
+  await menuGroup(page, "Me").click();
+  await expect(menuLink(page, "My Day")).toHaveAttribute("aria-current", "page");
   await expect(page.getByText("No activity today yet.")).toBeVisible();
   await expect(page.locator("tbody tr").last().getByRole("cell")).toHaveText([
     /^\w{3} \d+ \w{3}$/,
@@ -223,8 +234,8 @@ test("My Day is in the menu of someone in Interactive mode, and gone when that i
   // Nothing is said about it: the page is simply not there for them.
   await page.goto("/me-day");
   await expect(page).toHaveURL("/work-my");
-  await expect(link(page, "My Day")).toHaveCount(0);
-  for (const address of ["/mon-home", "/mon-now"]) {
+  await expect(menuGroup(page, "Me")).toHaveAttribute("href", "/me-profile");
+  for (const address of ["/mon-home", "/mon-now", "/mon-places"]) {
     await page.goto(address);
     await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   }

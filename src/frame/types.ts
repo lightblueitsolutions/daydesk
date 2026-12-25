@@ -1,17 +1,31 @@
 import type { IconName } from "@/ui/icon";
-import type { Mark } from "@/ui/marks";
 import type { PrivateTimes } from "@/modules/private-time/private-time";
 
-export type MenuLink = { href: string; label: string; icon: IconName; count?: number | Promise<number> };
+export type MenuLink = {
+  href: string;
+  label: string;
+  /** One line that says what the page is for. */
+  about: string;
+  icon: IconName;
+  /** How many wait for the person. */
+  count?: number | Promise<number>;
+  /** The number only says how many there are. Nothing waits. */
+  total?: boolean;
+};
 
-/** A place or a project: its mark says how it is doing. */
-export type MenuRecord = { href: string; label: string } & ({ icon: IconName } | { mark: Mark });
+/** A button of the bar, and the pages that it shows. It has one page at least. */
+export type MenuGroup = { key: string; label: string; icon: IconName; about?: string; links: MenuLink[] };
 
-export type MenuSection = { label: string; closed?: boolean } & (
-  { links: MenuLink[] } | { groups: { label: string; total: number; records: MenuRecord[] }[] }
-);
-
-export type Menu = { key: string; title: string; note: string; sections: MenuSection[] };
+export type Menu = {
+  title: string;
+  groups: MenuGroup[];
+  /** The person's own pages. */
+  me: MenuGroup;
+  /** They stand at the top of the bar, for someone who mostly comes for them. */
+  meFirst: boolean;
+  /** Given inside Settings: the way back to the module, and the page with all settings. */
+  settings?: { back?: FrameProps["modules"][number]; all: MenuLink };
+};
 
 export type Notice = {
   id: string;

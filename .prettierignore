@@ -7,3 +7,4 @@ windows/**/packages.lock.json
 src/styles/tokens.css
 src/styles/console.css
 src/styles/additions.css
+src/styles/menu.css

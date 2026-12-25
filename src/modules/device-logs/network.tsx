@@ -57,6 +57,7 @@ export const connectionColumns = (clock: (moment: string, row: Connection) => st
   {
     head: "Used by",
     cell: ({ person, use }) => twoLines(person ?? "—", use && `${kindOfUse[use]} device`),
+    wrap: true,
   },
   { head: "Start", cell: (row) => <Moment words={clock(row.at, row)} /> },
   {

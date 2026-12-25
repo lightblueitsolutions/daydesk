@@ -6,9 +6,10 @@ import { newDevice } from "./made-up-device";
 import { as, newProject, newTask, office, press, row, toast } from "./office";
 import { box, flip, sql } from "./people";
 import { timed, used } from "./worked";
+import { menuGroup, menuLink } from "./menu";
 
 const line = (page: Page, words: string | RegExp) => page.locator("main tr").filter({ visible: true, hasText: words });
-const menu = (page: Page) => page.locator(".tree");
+const menu = (page: Page) => page.locator(".m-pages");
 
 async function officeWithWork(browser: Parameters<typeof as>[0]) {
   const people = await office();
@@ -69,7 +70,7 @@ test("a week is filled in, sent, rejected with a reason, sent again and approved
   await expect(page.getByRole("button", { name: /^Edit/ })).toHaveCount(0);
 
   const theirs = await as(browser, manager, "/work-timesheets");
-  await expect(menu(theirs).getByRole("link", { name: /Timesheets/ })).toContainText("1");
+  await expect(menuLink(theirs, "Timesheets").locator(".m-count")).toContainText("1");
   await expect(theirs.getByRole("tab", { name: "To approve" })).toHaveAttribute("aria-selected", "true");
   await expect(line(theirs, "Kiran Test")).toContainText("21.8");
   await expectEasyToUse(theirs, "Timesheets to approve");
@@ -95,7 +96,8 @@ test("a week is filled in, sent, rejected with a reason, sent again and approved
   await press(theirs, "Approve all submitted");
   await toast(theirs, "1 timesheet approved");
   await expect(line(theirs, "Kiran Test")).toContainText("Approved");
-  await expect(menu(theirs).getByRole("link", { name: "Timesheets", exact: true })).toBeVisible();
+  await expect(menuLink(theirs, "Timesheets")).toBeVisible();
+  await expect(menuLink(theirs, "Timesheets").locator(".m-count")).toHaveCount(0);
 
   const { name, file: excel } = await fetched(theirs, "Download");
   expect(name).toMatch(/^timesheets-\d{4}-\d\d-\d\d-to-\d{4}-\d\d-\d\d\.xlsx$/);
@@ -121,7 +123,7 @@ test("a week is filled in, sent, rejected with a reason, sent again and approved
     [employee.id],
   );
   await theirs.goto("/work-timesheets");
-  await expect(menu(theirs).getByRole("link", { name: /Timesheets/ })).toContainText("1");
+  await expect(menuLink(theirs, "Timesheets").locator(".m-count")).toContainText("1");
   await theirs.getByText("Also waiting:").getByRole("link").click();
   await expect(line(theirs, "Kiran Test")).toContainText("Submitted");
   await expect(theirs.getByText("Also waiting:")).toHaveCount(0);
@@ -206,6 +208,8 @@ test("worked time without a timer gets the task that it belongs to", async ({ br
   await sql("update public.users set mode_override = 'background' where id = $1", [employee.id]);
   await theirs.goto("/work-untagged");
   await expect(theirs).toHaveURL(/work-my$/);
+  await menuGroup(theirs, "Time").click();
+  await expect(theirs).toHaveURL("/work-timesheets");
   await expect(menu(theirs)).not.toContainText("Untagged time");
   await expect(menu(theirs)).toContainText("Timesheets");
 });
@@ -244,6 +248,8 @@ test("a daily report reaches the manager, until the company switches it off", as
   await toast(boss, "Saved");
   await page.goto("/work-eod");
   await expect(page).toHaveURL(/work-my$/);
+  await menuGroup(page, "Time").click();
+  await expect(menuLink(page, "Timesheets")).toBeVisible();
   await expect(menu(page)).not.toContainText("Daily report");
   const said = await sql("select detail from public.audit_log where entity_id = $1 and action = 'Daily report sent'", [
     customer.id,

@@ -8,6 +8,7 @@ import {
   type Theme,
 } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
+import { menuParts } from "./menu";
 
 const desktop = { width: 1280, height: 1500 };
 const phone = { width: 360, height: 740 };
@@ -38,7 +39,7 @@ for (const theme of ["light", "dark"] as const) {
       const prototype = await openPrototypePage(browser, "mon-people", { theme });
       await openScene(page, "people", theme, desktop);
       await expectEasyToUse(page, "People");
-      await expectSamePicture(page, prototype, { page: "main.content", sidebar: ".tree", "top bar": "header.topbar" });
+      await expectSamePicture(page, prototype, { page: "main.content", ...menuParts, "top bar": "header.topbar" });
       await expectSameWords(page, prototype, "main.content :is(h1, h2, th, td, .ban)");
     });
 
@@ -55,7 +56,7 @@ for (const theme of ["light", "dark"] as const) {
       const prototype = await openPrototypePage(browser, "mon-input", { theme });
       await openScene(page, "typing", theme, desktop);
       await expectEasyToUse(page, "Typing and mouse");
-      await expectSamePicture(page, prototype, { page: "main.content", sidebar: ".tree", "top bar": "header.topbar" });
+      await expectSamePicture(page, prototype, { page: "main.content", ...menuParts, "top bar": "header.topbar" });
       await expectSameWords(page, prototype, "main.content :is(h1, h2, th, td, .page-head, .hrow)");
     });
 

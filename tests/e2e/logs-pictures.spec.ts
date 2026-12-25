@@ -1,11 +1,12 @@
 import { expect, test } from "./test";
 import { expectSamePicture, expectSameWords, openPrototype, openScene } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
+import { menuParts } from "./menu";
 
 const desktop = { width: 1280, height: 900 };
 const tall = { width: 1280, height: 1600 };
 const phone = { width: 360, height: 740 };
-const whole = { page: "main.content", sidebar: ".tree", "top bar": "header.topbar" };
+const whole = { page: "main.content", ...menuParts, "top bar": "header.topbar" };
 
 for (const theme of ["light", "dark"] as const) {
   test.describe(`${theme} view matches the prototype`, () => {
@@ -85,7 +86,7 @@ for (const theme of ["light", "dark"] as const) {
       const prototype = await openPrototype(browser, "mon-network", { theme, viewport: tall });
       await openScene(page, "network", theme, tall);
       await expectEasyToUse(page, "Network");
-      await expectSamePicture(page, prototype, { sidebar: ".tree", "top bar": "header.topbar" });
+      await expectSamePicture(page, prototype, { ...menuParts, "top bar": "header.topbar" });
       await expectSameWords(page, prototype, "main.content :is(h1, .page-head p)");
     });
 

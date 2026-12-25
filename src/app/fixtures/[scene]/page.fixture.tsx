@@ -226,6 +226,7 @@ import {
   demoArea,
   demoMyDay,
   demoPlace,
+  demoPlaces,
   demoSummary,
   demoWorkingNow,
   emptyMyDay,
@@ -239,6 +240,7 @@ import { BoardHead, WorkingNow } from "@/modules/overview/board";
 import { MyDay, MyDayHead } from "@/modules/overview/my-day";
 import type { Board, MyDay as Days, Place as OnePlace, Summary } from "@/modules/overview/overview";
 import { NoAccess, PlaceHead, PlacePage } from "@/modules/overview/place";
+import { Places, PlacesHead } from "@/modules/overview/places";
 import { SummaryHead, SummaryPage } from "@/modules/overview/summary";
 import { DownloadButton } from "@/modules/reports/download";
 import { ReportFilters } from "@/modules/reports/filters";
@@ -297,7 +299,7 @@ type Scene = Pick<FrameProps, "module" | "place" | "privateTimes" | "logsTime"> 
 const locationMaster = (state: ReactNode): Scene => ({
   module: "mon",
   menu: "settings",
-  place: { trail: ["Settings", "Master Settings"], title: "Location Master", link: "/set-locations" },
+  place: { trail: ["Settings", "Company"], title: "Location Master", link: "/set-locations" },
   page: (
     <>
       {locationHead}
@@ -339,7 +341,7 @@ const oneDevice = (number: string, history = demoHistory(number), more: Partial<
 const support = (until?: string): Scene => ({
   module: "mon",
   menu: "settings",
-  place: { trail: ["Settings", "Rule Settings", "General"], title: "Support Access", link: "/set-support" },
+  place: { trail: ["Settings", "People"], title: "Support Access", link: "/set-support" },
   page: (
     <>
       <SupportHead />
@@ -352,7 +354,7 @@ const indianTime = { timeZone: "Asia/Kolkata", today: "2026-12-22" };
 const connector = (state: ReactNode): Scene => ({
   module: "mon",
   menu: "settings",
-  place: { trail: ["Settings", "Rule Settings", "General"], title: "AI Connector (MCP)", link: "/set-mcp" },
+  place: { trail: ["Settings", "Messages"], title: "AI Connector (MCP)", link: "/set-mcp" },
   page: (
     <>
       <ConnectorHead />
@@ -527,7 +529,7 @@ const textResults = (found: Found, sees = true) =>
 const deliveryLog = (list: ComponentProps<typeof DeliveryLog>["list"]): Scene => ({
   module: "mon",
   menu: "settings",
-  place: { trail: ["Settings", "Master Settings"], title: "Template Master", link: "/set-templates" },
+  place: { trail: ["Settings", "Messages"], title: "Template Master", link: "/set-templates" },
   page: (
     <>
       <PageHead title="Template Master" description={aboutTemplates(productWords, true)} />
@@ -631,10 +633,10 @@ const myAlerts = (alerts: MyAlert[]): Scene => ({
 const alertRules = (rules: AlertRulesPage, maySetNotifications = true): Scene => ({
   module: "mon",
   menu: "settings",
-  place: { trail: ["Settings", "Rule Settings", "Monitoring"], title: "Alert Rules", link: "/mon-alertrules" },
+  place: { trail: ["Settings", "Monitoring"], title: "Alert Rules", link: "/mon-alertrules" },
   page: <AlertRules {...rules} maySetNotifications={maySetNotifications} />,
 });
-const rulesTrail = ["Settings", "Rule Settings", "Monitoring"];
+const rulesTrail = ["Settings", "Monitoring"];
 const ruleList = (page: RulesPage | ReactNode): Scene => ({
   module: "mon",
   menu: "settings",
@@ -651,13 +653,13 @@ const ruleList = (page: RulesPage | ReactNode): Scene => ({
 const oneRule = (page: RulePage): Scene => ({
   module: "mon",
   menu: "settings",
-  place: { trail: ["Settings", "Rule Settings", "Rules"], title: "Rule", link: "/mon-rules" },
+  place: { trail: ["Settings", "Monitoring", "Rules"], title: "Rule", link: "/mon-rules" },
   page: <RuleEditor page={page} choices={{ places: [], teams: [], people: [] }} />,
 });
 const ruleMessage = (settings: EventSettings): Scene => ({
   module: "mon",
   menu: "settings",
-  place: { trail: ["Settings", "Template Master"], title: "Template", link: "/set-templates" },
+  place: { trail: ["Settings", "Messages", "Template Master"], title: "Template", link: "/set-templates" },
   page: <OneMessage settings={settings} company={demoCompany} channels={{ push: true, email: true, sms: false }} />,
 });
 const uninstallList = (requests: UninstallRequests, mayApprove = true) =>
@@ -724,8 +726,8 @@ const schedules = (list: SchedulesPage | ReactNode): Scene => ({
 });
 const importing = (first?: Step, state?: ReactNode): Scene => ({
   module: "mon",
-  menu: "mon",
-  place: { trail: [], title: "Import from spreadsheet", link: "/set-import" },
+  menu: "settings",
+  place: { trail: ["Settings", "Data"], title: "Import from spreadsheet", link: "/set-import" },
   page: (
     <>
       <ImportHead />
@@ -773,10 +775,21 @@ const board = (page: Board | ReactNode): Scene => ({
     </>
   ),
 });
+const byLocation = (page: ReactNode): Scene => ({
+  module: "mon",
+  menu: "mon",
+  place: { trail: [], title: "By location", link: "/mon-places" },
+  page: (
+    <>
+      <PlacesHead />
+      {page}
+    </>
+  ),
+});
 const onePlace = (page: OnePlace | ReactNode, title = "Head Office", link = "/loc-ho"): Scene => ({
   module: "mon",
   menu: "mon",
-  place: { trail: ["Places"], title, link },
+  place: { trail: ["Places"], title, link: "/mon-places" },
   page: isData<OnePlace>(page, "areas") ? <PlacePage place={page} when={demoNow} page={1} path={link} /> : page,
 });
 const myDay = (page: Days | ReactNode): Scene => ({
@@ -845,7 +858,7 @@ const allTasks = (state: ReactNode, failed = false): Scene => ({
 const project = (page: ReactNode, title = demoProject.name): Scene => ({
   module: "work",
   menu: "work",
-  place: { trail: ["Projects"], title, link: "/project-P001" },
+  place: { trail: ["Projects"], title, link: "/work-projects" },
   page,
 });
 
@@ -909,7 +922,7 @@ const ratesOf = (list: RatesPage | undefined, state?: ReactNode): Scene => ({
   module: "mon",
   menu: "settings",
   place: {
-    trail: ["Settings", "Master Settings", "Work"],
+    trail: ["Settings", "Work"],
     title: "Rates and Currencies",
     link: "/work-rates",
   },
@@ -969,7 +982,7 @@ const reportsOf = (list: ReportsPage | undefined, state?: ReactNode) => {
 const templates = (list?: TemplatesPage, state?: ReactNode) =>
   workPage(
     "Templates",
-    "/work-templates",
+    "/work-projects",
     <>
       <TemplatesHead types={workChoices.types} />
       {state}
@@ -989,7 +1002,7 @@ const ownFields = (state: ReactNode): Scene => ({
   module: "mon",
   menu: "settings",
   place: {
-    trail: ["Settings", "Master Settings", "Work"],
+    trail: ["Settings", "Work"],
     title: "Fields, Task Types and Skills",
     link: "/work-fields",
   },
@@ -1041,7 +1054,7 @@ const scenes: Record<string, Scene> = {
   subscription: {
     module: "mon",
     menu: "settings",
-    place: { trail: ["Settings", "Master Settings"], title: "Subscription", link: "/set-subscription" },
+    place: { trail: ["Settings", "Company"], title: "Subscription", link: "/set-subscription" },
     page: <SubscriptionPage subscription={demoSubscription} {...demoNow} />,
   },
   support: support(),
@@ -1151,6 +1164,10 @@ const scenes: Record<string, Scene> = {
   "now-loading": board(<LoadingState />),
   "now-empty": board(nobodyNow),
   "now-error": board(<FailedState text="Live board paused: reconnecting." />),
+  places: byLocation(<Places places={demoPlaces} />),
+  "places-empty": byLocation(<Places places={[]} />),
+  "places-loading": byLocation(<LoadingState />),
+  "places-error": byLocation(<FailedState />),
   place: onePlace(demoPlace),
   "place-area": onePlace(demoArea, "Sales", "/area-ho-sales"),
   "place-odd": onePlace(oddPlace),
@@ -1289,7 +1306,7 @@ const scenes: Record<string, Scene> = {
   teams: {
     module: "mon",
     menu: "settings",
-    place: { trail: ["Settings", "Master Settings"], title: "Teams", link: "/set-teams" },
+    place: { trail: ["Settings", "People"], title: "Teams", link: "/set-teams" },
     page: <Teams create={createTeam} />,
   },
   work: workHome(<Home home={demoHome} choices={workChoices} />, demoHome.projects),

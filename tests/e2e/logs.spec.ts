@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
+import { menuGroup, menuLink } from "./menu";
 import { at, hash, newDevice, picture, send, take, tell } from "./made-up-device";
 import { newCustomer, signIn, sql } from "./people";
 
@@ -35,7 +36,8 @@ test("text on a screenshot is found, and opens the picture with the words marked
   await take(device, "10:10:10", {}, "Packing list");
   await take(device, "10:15:10");
   await as(owner);
-  await page.getByRole("link", { name: "Screen text" }).click();
+  await menuGroup(page, "Screens").click();
+  await menuLink(page, "Screen text").click();
   const box = page.getByRole("searchbox", { name: "Search screen text" });
   await box.fill("nothing like it");
   await box.press("Enter");
