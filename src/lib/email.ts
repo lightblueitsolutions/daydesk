@@ -2,7 +2,14 @@ import "server-only";
 
 import { pasted } from "./pasted";
 
-export type Email = { to: { email: string; name: string }; subject: string; text: string };
+type Reader = { email: string; name: string };
+export type Email = {
+  to: Reader;
+  subject: string;
+  text: string;
+  /** Who gets the answer. Without it nobody does: the sender is an address that takes none. */
+  replyTo?: Reader;
+};
 
 const escaped = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -75,7 +82,7 @@ export const isMadeUp = (address: string) => address.endsWith(".example");
  * The one place that sends email (04-architecture.md section 6.1). It tries twice, unless something else does that.
  * Errors never name the person.
  */
-export async function sendEmail({ to, subject, text }: Email, { once = false } = {}) {
+export async function sendEmail({ to, subject, text, replyTo }: Email, { once = false } = {}) {
   if (isMadeUp(to.email)) return;
   const ready = account();
   if (!ready) throw new Error("Email isn't set up yet");
@@ -83,6 +90,7 @@ export async function sendEmail({ to, subject, text }: Email, { once = false } =
   const body = JSON.stringify({
     from: sender,
     to: [{ email_address: { address: to.email, name: to.name } }],
+    ...(replyTo && { reply_to: [{ address: replyTo.email, name: replyTo.name }] }),
     subject,
     textbody: text,
     htmlbody: asPage(text),

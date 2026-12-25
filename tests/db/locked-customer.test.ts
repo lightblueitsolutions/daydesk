@@ -24,6 +24,7 @@ it("closes every table to everyone in a locked customer, the Super Admin too, an
       ["public.device_describe($1, 'DEV-001', 'Front desk', null)", [a.devices.employee]],
       ["public.enrolment_code_renew()", []],
       ["public.username_change('someone.new')", []],
+      ["public.support_ask()", []],
     ] as const) {
       const refused = await as(query, a.people.owner.signIn, () => refusal(query, `select ${does}`, [...values]));
       expect(refused, does).toMatch(/^forbidden/);

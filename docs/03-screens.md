@@ -16,7 +16,7 @@ Changelog: v1.3 (23 Dec 2026): public edition. Wording about Background mode fol
 
 ## 1. How to use this document
 
-1. This document says what is on every screen a customer's people see: 80 screens, the windows on the employee's device, and the extra sign-in screens the standard needs.
+1. This document says what is on every screen a customer's people see: 81 screens, the windows on the employee's device, and the extra sign-in screens the standard needs.
 2. **Looks:** the frozen prototype wins. Copy it; don't redraw it (04-architecture.md section 23).
 3. **Behaviour:** this document wins over the PRD only where section 18 lists a change. Everything else follows 01-prd.md section 7.
 4. **Not in the list below:** the Product Admin Console. It is a separate, plain site with its own sign-in (standard §24, 04-architecture.md section 7). Stories A1, A7, A8 and B8 live there. It isn't linked from any customer screen.
@@ -76,7 +76,7 @@ A page of one record lights its list: One location lights By location, One proje
 
 | Both | Pages |
 |---|---|
-| Me | My Day, My alerts and disputes (count of new), My profile, AI Assistant |
+| Me | My Day, My alerts and disputes (count of new), My profile, AI Assistant, Support |
 
 Reports, Me and Settings are the **same pages** from both modules. Only the menu around them stays in the module the person came from.
 
@@ -271,6 +271,7 @@ Rules for every new text or screen:
 | S78 | Account locked | `locked` | Before sign-in and system pages | Everyone in a locked company | J7 |
 | S79 | Page not found | `notfound` | Before sign-in and system pages | Everyone | — |
 | S80 | By location | `mon-places` | Monitor: devices and logs | Everyone except Employee | D4 |
+| S81 | Support | `me-support` | Me (same pages from both modules) | Everyone | — |
 
 "Everyone" always means "everyone the role table allows, and only for the people and devices in their scope". Story codes are from 01-prd.md section 6.
 
@@ -786,6 +787,17 @@ Own details and sign-in choices. User ID never changes; username can.
 - **Panel "Account":** Username (text): Must be unique across DayDesk.
 - **Panel "Sign-in":** Two-factor (switch): Optional for your role; Backup codes (Show codes): Use one if you lose your phone; Email notifications for tasks (switch): Assigned, @mention, due soon; Browser notifications (switch): Task alerts in the browser if you allow them.
 - **Empty:** "Nothing here yet." **Error:** "Couldn't load this page." with a "Try again" button.
+
+#### S81 · Support
+
+A form that writes to DayDesk's help desk. It leaves as an email to the support address of the console's Product settings (support@daydesk.in), where it becomes a ticket. DayDesk keeps nothing of it and shows no status.
+
+- **Address:** `me-support`. **Who:** Everyone. **Stories:** —. The owner asked for it on 25 Dec 2026.
+- **Line on top:** "The answer comes to your email inbox, meera@…, not inside DayDesk." After sending, until the person leaves the page: "Sent to DayDesk support." before it. Short message: "Sent. The answer comes to your email inbox".
+- **Panel "Write to DayDesk support":** Organisation ID (can't be changed): Filled in for you. It can't be changed; Answer goes to (the person's email address, can't be changed): Your email address in DayDesk. If it's wrong, ask your company's Super Admin to change it (a Super Admin sees only the first sentence); Subject (text, 3 to 120 letters); Content (long text, 10 to 5,000 letters): What you did, what you expected and what happened. Leave out passwords and codes. Under it: "DayDesk adds your name, User ID, role, company, browser and system (such as Windows), and nothing else." Button: Send.
+- **The email** always has the same layout. Subject: "[DayDesk]" and the person's subject. Text: SUPPORT REQUEST; "Send the answer to meera@…, never to a no-reply address."; Product, Organisation ID, Company, Name, User ID, Role, Email, Browser (and system); Subject; Content. What DayDesk knows comes from the sign-in, never from the form, and nothing about the person's work or their company's devices is added. An answer to it goes to the person.
+- **When it can't be sent,** the boxes keep what was typed, and the page says why: "Couldn't send it. Your words are still here. Try again."; "You've tried 10 times in a day, and that is the most. Your words are still here: send them tomorrow."; "DayDesk can't send more requests today. Your words are still here." (80% of the day's emails are used, and the rest is kept for codes); "This account has a made-up email address, so an answer couldn't reach you." After each: "You can also write to support@daydesk.in yourself.", unless DayDesk couldn't look the address up. When the session has ended: "You're signed out. Copy your words, then sign in again." with a link.
+- **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S44 · Search results
 
@@ -1591,7 +1603,7 @@ None blocks the build.
 | Item | Result |
 |---|---|
 | Every role's journeys listed | MET (section 5) |
-| Every screen listed | MET (80 screens, 13 extra from the standard, device windows) |
+| Every screen listed | MET (81 screens, 13 extra from the standard, device windows) |
 | All 98 version 1 stories placed | MET (section 7; B5 and C13 in section 12; J9 in section 11; A1, A7, A8 and B8 in the console) |
 | Four states per screen | MET (sections 4 and 7) |
 | Design frozen | MET in the prototype, version `1797927072-f0de`, approved by the owner on 22 Dec 2026 |

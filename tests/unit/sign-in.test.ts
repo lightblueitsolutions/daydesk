@@ -234,6 +234,15 @@ describe("sending an email", () => {
     });
   });
 
+  it("names who gets the answer, when that isn't the sender", async () => {
+    ready();
+    const send = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", send);
+    await sendEmail({ ...letter, replyTo: { email: "meera@mail.test", name: "Meera" } });
+    const [, request] = send.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(request.body)).reply_to).toEqual([{ address: "meera@mail.test", name: "Meera" }]);
+  });
+
   const sentWith = async (settings: Record<string, string>) => {
     ready();
     for (const [name, value] of Object.entries(settings)) vi.stubEnv(name, value);
