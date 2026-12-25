@@ -146,7 +146,7 @@ public sealed class SpoolCopies(TimeProvider time)
         var isAgain = _kept.Remove(path) || madeAt is null || (_made.TryGetValue(path, out var before) && before == madeAt);
         _made[path] = madeAt ?? default;
         Say($"take {Path.GetFileName(path)} {bytes.Length} {DocumentOf(bytes)} old={isOld} again={isAgain} made={madeAt:ss.fff}");
-        _copies.Add(new Copy(path, bytes, time.GetTimestamp()) { LastLength = bytes.Length, IsOld = isOld, Changed = time.GetTimestamp(), ChangedAt = now, IsAgain = isAgain, BeganAt = isAgain ? now : madeAt!.Value });
+        _copies.Add(new Copy(path, bytes, time.GetTimestamp()) { LastLength = bytes.Length, IsOld = isOld, Changed = time.GetTimestamp(), SeenAt = now, ChangedAt = now, IsAgain = isAgain, BeganAt = isAgain ? now : madeAt!.Value });
         Forget();
     }
 
@@ -210,7 +210,7 @@ public sealed class SpoolCopies(TimeProvider time)
     public byte[]? Find(SpoolWish wish, JobTime? when = null, long until = long.MaxValue)
     {
         Forget();
-        var ofThatName = _copies.Where(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document && c.Changed <= until && when?.Has(c.BeganAt, c.IsAgain, c.ChangedAt) != false).ToList();
+        var ofThatName = _copies.Where(c => wish.Document is not null && DocumentOf(c.Bytes) == wish.Document && c.Changed <= until && when?.Has(c.BeganAt, c.IsAgain, c.SeenAt, c.ChangedAt) != false).ToList();
         if (when is not null)
         {
             if (ofThatName.Count > 1)
@@ -342,7 +342,10 @@ public sealed class SpoolCopies(TimeProvider time)
         /// <summary>Whether Windows used a file again that it had.</summary>
         public bool IsAgain { get; init; }
 
-        /// <summary>When what is in it was seen first, by the clock and by the time that runs.</summary>
+        /// <summary>When something was seen in it first.</summary>
+        public DateTime SeenAt { get; init; }
+
+        /// <summary>When what is in it now was seen first, by the clock and by the time that runs.</summary>
         public DateTime ChangedAt { get; set; }
 
         public long Changed { get; set; }

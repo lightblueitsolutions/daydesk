@@ -503,6 +503,58 @@ public sealed class SpoolCopiesTests
         Assert.Null(_copies.Find(new SpoolWish(Guid.NewGuid(), "Receipt", 0, TimeSpan.Zero), first));
     }
 
+    /// <summary>
+    /// On a PC that is busy all over, Windows makes the file, gets its next turn 3 to 4 seconds later, writes down then when
+    /// the job came, and only after that what is printed. Seen with 3 of about 5,000 receipts.
+    /// </summary>
+    [Fact]
+    public void A_job_has_the_file_that_was_made_seconds_before_it_when_Windows_lost_its_turn_in_between()
+    {
+        var made = Now;
+        _time.Advance(TimeSpan.FromSeconds(3.9));
+        var came = Now;
+        _time.Advance(TimeSpan.FromMilliseconds(20));
+        See(One, Uncut(Named("Receipt", 1916)), made);
+        See(One, Named("Receipt", 1916), made);
+        Assert.Equal(Named("Receipt", 1916), FindAt("Receipt", 64_692, came));
+    }
+
+    [Fact]
+    public void A_file_with_something_in_it_before_the_job_came_is_another_ones()
+    {
+        var made = Now;
+        _time.Advance(TimeSpan.FromSeconds(1));
+        See(One, Uncut(Named("Receipt", 1916)), made);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        var came = Now;
+        See(One, Named("Receipt", 1916), made);
+        Assert.Null(FindAt("Receipt", 1916, came));
+    }
+
+    [Fact]
+    public void A_file_that_was_made_long_before_the_job_is_another_ones()
+    {
+        var made = Now;
+        _time.Advance(TimeSpan.FromSeconds(16));
+        See(One, Named("Receipt", 1916), made);
+        Assert.Null(FindAt("Receipt", 1916, Now));
+    }
+
+    /// <summary>Of the first one no file was seen, and the next one's was there before the first one came.</summary>
+    [Fact]
+    public void Of_two_jobs_that_lost_their_turn_none_gets_the_page_of_the_other()
+    {
+        var made = Now;
+        _time.Advance(TimeSpan.FromSeconds(3));
+        var first = Now;
+        _time.Advance(TimeSpan.FromMilliseconds(200));
+        var second = Now;
+        _time.Advance(TimeSpan.FromMilliseconds(20));
+        See(One, Named("Receipt", 1916), made);
+        Assert.Null(FindAt("Receipt", 1916, first, second));
+        Assert.Null(_copies.Find(new SpoolWish(Guid.NewGuid(), "Receipt", 1916, TimeSpan.Zero), new JobTime(second, first)));
+    }
+
     /// <summary>In a file that is used again a page can be seen late, when the next job of its name has come.</summary>
     [Theory]
     [InlineData(45)]

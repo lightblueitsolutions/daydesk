@@ -3,10 +3,13 @@ namespace DayDesk.Agent.Core;
 /// <summary>
 /// When a print job came, and the ones of the same name before and after it. Windows makes a job's file 2 to 37 milliseconds
 /// before it writes down when the job came, as measured with 3,100 receipts on a busy PC. So the file says which job it is.
+/// About one time in 1,500 on a PC that is busy all over it loses its turn in between, and that takes 3 to 4 seconds.
 /// </summary>
 public sealed record JobTime(DateTime SentAt, DateTime? PreviousAt = null, DateTime? NextAt = null)
 {
     private static readonly TimeSpan MadeAheadAtMost = TimeSpan.FromMilliseconds(250);
+
+    private static readonly TimeSpan LostTurnAtMost = TimeSpan.FromSeconds(15);
 
     /// <summary>Windows' clock doesn't move at each look.</summary>
     private static readonly TimeSpan SameMoment = TimeSpan.FromMilliseconds(20);
@@ -34,9 +37,10 @@ public sealed record JobTime(DateTime SentAt, DateTime? PreviousAt = null, DateT
 
     /// <summary>Whether a file of this job's name is its own: it began with it, and all of it was there before the next one came.</summary>
     /// <param name="beganAt">When the file was made, or when something was seen again in a file that is used again.</param>
-    /// <param name="changedAt">When what is in it was seen first.</param>
-    public bool Has(DateTime beganAt, bool isUsedAgain, DateTime changedAt) =>
+    /// <param name="seenAt">When something was seen in it first. Windows writes only after it has written down when the job came.</param>
+    /// <param name="changedAt">When what is in it now was seen first.</param>
+    public bool Has(DateTime beganAt, bool isUsedAgain, DateTime seenAt, DateTime changedAt) =>
         !(changedAt >= NextAt - SameMoment) && (isUsedAgain
             ? beganAt >= SentAt - SameMoment && beganAt <= SentAt + WrittenLater && !(beganAt <= PreviousAt + SeenLate)
-            : !IsBefore(beganAt) && beganAt <= SentAt + SameMoment && !(beganAt <= PreviousAt + SameMoment));
+            : (!IsBefore(beganAt) || (beganAt >= SentAt - LostTurnAtMost && seenAt >= SentAt)) && beganAt <= SentAt + SameMoment && !(beganAt <= PreviousAt + SameMoment));
 }
