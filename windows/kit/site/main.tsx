@@ -45,6 +45,10 @@ const defaults: Defaults = {
 const device = (number: string, windowsName: string, person: string): Device => ({
   id: number,
   number,
+  type: "computer",
+  system: "windows",
+  formSet: null,
+  description: null,
   windowsName,
   programVersion: "0.1.31",
   seat: "ok",

@@ -1,6 +1,6 @@
 name: Try a restart
 
-# Only for finding out, and not for main: whether Windows restarts without force while it is locked.
+# Only for finding out, and not for main: whether Windows restarts without force while it is locked, when it was asked before.
 on:
   push:
     branches: [claude/project-thread-cbf1j3]
@@ -23,11 +23,26 @@ jobs:
         run: |
           $signIn = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
           foreach ($name in 'AutoAdminLogon', 'ForceAutoLogon') { Set-ItemProperty $signIn $name '0' }
-          Add-Type 'using System.Runtime.InteropServices; public static class Lock { [DllImport("user32.dll")] public static extern bool LockWorkStation(); }'
+          Add-Type @'
+          using System; using System.Runtime.InteropServices;
+          public static class Lock {
+              [DllImport("user32.dll")] public static extern bool LockWorkStation();
+              [StructLayout(LayoutKind.Sequential, Pack = 4)] struct Right { public int Count; public long Id; public int On; }
+              [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, int access, out IntPtr token);
+              [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool LookupPrivilegeValue(string system, string name, out long id);
+              [DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr token, bool none, ref Right right, int size, IntPtr old, IntPtr needed);
+              [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+              [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int InitiateShutdown(string computer, string words, int seconds, int how, uint why);
+              public static int Restart(int seconds, string words) {
+                  IntPtr token; var right = new Right { Count = 1, On = 2 };
+                  if (!OpenProcessToken(GetCurrentProcess(), 0x28, out token) || !LookupPrivilegeValue(null, "SeShutdownPrivilege", out right.Id)) return Marshal.GetLastWin32Error();
+                  AdjustTokenPrivileges(token, false, ref right, 0, IntPtr.Zero, IntPtr.Zero);
+                  return InitiateShutdown(null, words, seconds, 0x84, 0x80000000);
+              }
+          }
+          '@
+          "answer: $([Lock]::Restart(60, 'The tests for DayDesk restart this PC.'))"
+          Start-Sleep -Seconds 5
           "asked for the lock: $([Lock]::LockWorkStation())"
-          Start-Sleep -Seconds 40
-          "locked: $($null -ne (Get-Process LogonUI -ErrorAction SilentlyContinue)), session $((Get-Process -Id $PID).SessionId), LogonUI in $((Get-Process LogonUI -ErrorAction SilentlyContinue).SessionId)"
-          $answer = (cmd.exe /c 'shutdown.exe /g /t 0 2>&1') -join ' '
-          "answer: '$answer', code $LASTEXITCODE"
-          Start-Sleep -Seconds 180
-          'NOT RESTARTED after 3 minutes'
+          foreach ($time in 1..24) { Start-Sleep -Seconds 10; "$((Get-Date).ToString('HH:mm:ss')) locked: $($null -ne (Get-Process LogonUI -ErrorAction SilentlyContinue))" }
+          'NOT RESTARTED after 4 minutes'
