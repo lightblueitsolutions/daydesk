@@ -504,8 +504,8 @@ public sealed class SpoolCopiesTests
     }
 
     /// <summary>
-    /// On a PC that is busy all over, Windows makes the file, gets its next turn 3 to 4 seconds later, writes down then when
-    /// the job came, and only after that what is printed. Seen with 3 of about 5,000 receipts.
+    /// On a PC that is busy all over, Windows makes the file, gets its next turn seconds later, writes down then when
+    /// the job came, and only after that what is printed. Seen with 12 of about 5,800 receipts.
     /// </summary>
     [Fact]
     public void A_job_has_the_file_that_was_made_seconds_before_it_when_Windows_lost_its_turn_in_between()

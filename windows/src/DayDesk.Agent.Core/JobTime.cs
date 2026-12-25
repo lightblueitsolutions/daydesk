@@ -3,11 +3,11 @@ namespace DayDesk.Agent.Core;
 /// <summary>
 /// When a print job came, and the ones of the same name before and after it. Windows makes a job's file 2 to 37 milliseconds
 /// before it writes down when the job came, as measured with 3,100 receipts on a busy PC. So the file says which job it is.
-/// About one time in 1,500 on a PC that is busy all over it loses its turn in between, and that takes 3 to 4 seconds.
+/// About one time in 500 on a PC that is busy all over it loses its turn in between, for up to 4.7 seconds.
 /// </summary>
 public sealed record JobTime(DateTime SentAt, DateTime? PreviousAt = null, DateTime? NextAt = null)
 {
-    /// <summary>The longest that was seen is 3.9 seconds.</summary>
+    /// <summary>The longest that was seen, among 5,800 receipts, is 4.7 seconds.</summary>
     public static readonly TimeSpan LostTurnAtMost = TimeSpan.FromSeconds(6);
 
     private static readonly TimeSpan MadeAheadAtMost = TimeSpan.FromMilliseconds(250);
