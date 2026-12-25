@@ -84,11 +84,11 @@ try {
         @($edge, ($common + "--user-data-dir=$env:TEMP\two" + '--inprivate' + $quiet)), @($edge, ($common + "--user-data-dir=$env:TEMP\two" + $url)),
         @($firefox, @('-profile', $fresh, '-private-window', $quiet)), @($firefox, @('-profile', $fresh, $url)))) {
         Start-Process $visit[0] -ArgumentList $visit[1]
-        # A browser that starts for the first time takes its time. The visit counts from when its window is there.
+        # A browser that starts for the first time takes its time, Firefox once almost a minute. The visit counts from when its window is there.
         $file = [IO.Path]::GetFileNameWithoutExtension($visit[0])
-        Wait-For { (Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).ProcessName -eq $file } 40 | Out-Null
+        Wait-For { (Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).ProcessName -eq $file } 120 | Out-Null
         # And its page. Firefox once needed 21 seconds before it had one.
-        Wait-For { (Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).MainWindowTitle -match 'Shipping bill|Kept to myself' } 40 | Out-Null
+        Wait-For { (Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).MainWindowTitle -match 'Shipping bill|Kept to myself' } 120 | Out-Null
         # Firefox on Windows 11 for Arm once needed more than 14 seconds until it said that its first window is a private one.
         Start-Sleep -Seconds $(if ($file -eq 'firefox') { 30 } else { 12 })
         $pictures++
