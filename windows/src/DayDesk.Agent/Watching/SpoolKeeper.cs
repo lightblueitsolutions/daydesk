@@ -59,7 +59,6 @@ internal sealed partial class SpoolKeeper : IDisposable
     {
         _isAlone = isAlone ?? (() => Sessions.Now().Count <= 1 && PrintQueue.IsAnyShared() == false);
         new Thread(Watch) { IsBackground = true, Name = "Print news", Priority = ThreadPriority.AboveNormal }.Start();
-        new Thread(Witness) { IsBackground = true, Name = "Witness" }.Start();
         new Thread(LookAtFiles) { IsBackground = true, Name = "Print files", Priority = ThreadPriority.AboveNormal }.Start();
     }
 
@@ -508,7 +507,6 @@ internal sealed partial class SpoolKeeper : IDisposable
     /// <summary>Until that folder isn't looked at any more.</summary>
     private void LookWhile(string folder, nint files, Signal signal)
     {
-        var last = Stopwatch.GetTimestamp();
         var isQuick = false;
         try
         {
@@ -539,13 +537,8 @@ internal sealed partial class SpoolKeeper : IDisposable
                     }
                 }
 
-                var woke = Stopwatch.GetElapsedTime(last).TotalMilliseconds;
-                var gate = Stopwatch.GetTimestamp();
                 lock (_gate)
                 {
-                    var got = Stopwatch.GetElapsedTime(gate).TotalMilliseconds;
-                    using var tell = new Tell(ago, woke, got);
-                    last = Stopwatch.GetTimestamp();
                     if (_watchedFor is null || _folder?.Path != folder)
                     {
                         return;
@@ -563,42 +556,6 @@ internal sealed partial class SpoolKeeper : IDisposable
             if (isQuick)
             {
                 _ = TimeEndPeriod(1);
-            }
-        }
-    }
-
-    private sealed class Tell(TimeSpan ago, double woke, double got) : IDisposable
-    {
-        private readonly long _at = Stopwatch.GetTimestamp();
-
-        public void Dispose()
-        {
-            var took = Stopwatch.GetElapsedTime(_at).TotalMilliseconds;
-            if ((ago < OftenFor && woke > 15) || got > 10 || took > 10 || ago >= QuietFor)
-            {
-                SpoolCopies.Say($"look heard={ago.TotalMilliseconds:0} since={woke:0} gate={got:0} took={took:0}");
-            }
-        }
-    }
-
-    [DllImport("kernel32.dll")]
-    private static extern nint GetCurrentThread();
-
-    [DllImport("kernel32.dll")]
-    private static extern bool SetThreadPriority(nint thread, int priority);
-
-    /// <summary>Whether a thread of the highest kind would have had its turn.</summary>
-    private void Witness()
-    {
-        SetThreadPriority(GetCurrentThread(), 15);
-        while (!_isOver)
-        {
-            var at = Stopwatch.GetTimestamp();
-            Thread.Sleep(5);
-            var gap = Stopwatch.GetElapsedTime(at).TotalMilliseconds;
-            if (gap > 40)
-            {
-                SpoolCopies.Say($"witness {gap:0}");
             }
         }
     }
