@@ -84,6 +84,7 @@ Windows 10 Pro, joined to the live site as DEV-031 (PC-031 until 25 December) of
 | 25 December 2026 | 0.1.17 | Done by the PC tests: the reminder in Private time came after 301 seconds and went by itself, typing went on, the second one stayed under the mouse, and its button ended Private time. The site had no key, click, program or screenshot of those minutes. No reminder came in the 5 minutes after the end. |
 | 25 December 2026 | 0.1.17 | 17 minutes without internet: every minute of work arrived a minute after it was back, the screenshots within five, nothing twice, and a blocked website stayed blocked meanwhile. |
 | 25 December 2026 | 0.1.17 | A word on the screen fired its rule, with a screenshot a second later. "This is for work" and its reason reached the alert. |
+| 25 December 2026 | 0.1.17 | Done by the PC tests: Quiet mode for 9 minutes had no sign, page, warning or question after a pause. A blocked site was still closed, and DayDesk Device Manager stayed in Windows' list of programs. |
 
 ## Still to be tested on a real device
 
