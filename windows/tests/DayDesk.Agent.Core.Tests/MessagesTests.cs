@@ -60,6 +60,27 @@ public sealed class MessagesTests
     }
 
     [Fact]
+    public void What_a_profile_says_is_asked_and_read_as_the_site_does()
+    {
+        var all = Captured["judge"]!;
+        AssertWritten<JudgeRequest>("judge", Captured);
+        var reply = Read<JudgeReply>("judge", "reply", Captured);
+        Assert.Equal(("5f0d6c1e8a7b4c39a1e2d3f4b5c6d7e8", 2), (reply.Version, reply.Answers!.Count));
+        Assert.Equal(("Stamp Album", null, ProfileAnswer.Ask, null), (reply.Answers[0].App, reply.Answers[0].Site, reply.Answers[0].Answer, reply.Answers[0].State));
+        Assert.Equal(("shop.example", ProfileAnswer.Block), (reply.Answers[1].Site, reply.Answers[1].Answer));
+        Assert.Equal("waiting", all["replyAfterIt"].Deserialize<ProfileAnswer[]>(Wire.Json)![1].State);
+        var rule = all["inTheSettings"].Deserialize<PcRule>(Wire.Json)!;
+        Assert.Equal((PcRule.Profile, 0, new RuleDo(Block: true, Ask: true)), (rule.Type, rule.Minutes, rule.Do));
+        Assert.Equal(rule.Id, reply.Answers[0].Rule);
+        AssertSame(all["ruleFires"]!, all["ruleFires"].Deserialize<RuleFire[]>(Wire.Json)!);
+        AssertSame(all["ruleAnswers"]!, all["ruleAnswers"].Deserialize<RuleAnswer[]>(Wire.Json)!);
+        Assert.Equal(BlockResult.Ask, JsonSerializer.Deserialize<BlockResult>("\"ask\"", Wire.Json));
+    }
+
+    private static void AssertSame<T>(JsonNode asWritten, T read) =>
+        Assert.True(JsonNode.DeepEquals(asWritten, JsonSerializer.SerializeToNode(read, Wire.Json)), JsonSerializer.Serialize(read, Wire.Json));
+
+    [Fact]
     public void An_update_is_read_and_its_file_asked_for_as_the_site_says_it()
     {
         var reply = Read<CheckInReply>("checkIn", "replyWithAnUpdate");

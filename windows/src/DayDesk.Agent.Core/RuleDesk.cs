@@ -5,9 +5,10 @@ namespace DayDesk.Agent.Core;
 /// internet too. In Private time nothing fires and nothing is counted, but what is blocked stays blocked.
 /// </summary>
 /// <param name="zoneOf">Windows' own time zone for a name such as Asia/Kolkata, or null when it isn't known.</param>
-public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox, Func<string, TimeZoneInfo?> zoneOf)
+public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox, Func<string, TimeZoneInfo?> zoneOf, ProfileDesk? profiles = null)
 {
     private const int LongestWhat = 60;
+    private const int LongestName = 120;
     private const int LongestNote = 200;
 
     /// <summary>The site takes 300 in an hour from one PC.</summary>
@@ -33,13 +34,14 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
     /// <summary>"Until midnight" is never further away. What was noted by a wrong clock may say so.</summary>
     private static readonly TimeSpan LongestBlock = TimeSpan.FromHours(25);
     private static readonly TimeSpan CleanEvery = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan ForgetNameAfter = TimeSpan.FromDays(1);
 
     private readonly Lock _gate = new();
     private readonly RuleMemory _memory = ReadMemory(outbox);
-    private readonly Dictionary<(Guid Rule, string? Account), State> _states = [];
+    private readonly Dictionary<(Guid Rule, string? Account, ProfileName? Name), State> _states = [];
     private readonly List<Pending> _pending = [];
     private readonly Queue<long> _firedAt = [];
-    private readonly Queue<(WindowsAccount Account, Guid Fire)> _warned = [];
+    private readonly Queue<(WindowsAccount Account, Guid Fire, ProfileName? Asks)> _warned = [];
     private readonly HashSet<Guid> _done = [];
     private readonly Dictionary<string, TimeZoneInfo> _zones = [];
     private readonly List<(string Name, ActivityPart Part)> _notWritten = [];
@@ -51,6 +53,7 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
     private AccountRules? _rules;
     private bool _isPrivate;
     private FrontWindow? _window;
+    private ProfileName? _named;
     private long _inputAt = time.GetTimestamp();
     private long? _tickAt;
     private long? _sampleAt;
@@ -82,7 +85,7 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
                 }
 
                 _inputAt = time.GetTimestamp();
-                _window = null;
+                (_window, _named) = (null, null);
                 (_orders, _isPrivate) = (null, isPrivate);
                 if (isPrivate)
                 {
@@ -92,6 +95,8 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
             }
 
             (_front, _rules) = (person, rules);
+            var goesByProfile = Rules.Any(r => r.Type == PcRule.Profile);
+            profiles?.SetFront(person?.Account, mayAsk: goesByProfile && !isPrivate, isOver: rules?.Record == true && !goesByProfile);
             _orders = Orders();
         }
     }
@@ -101,6 +106,7 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
         lock (_gate)
         {
             _asked = asked;
+            profiles?.Follow(asked);
         }
     }
 
@@ -137,7 +143,7 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
             }
 
             _sampleAt = time.GetTimestamp();
-            _window = sample.Window;
+            (_window, _named) = (sample.Window, sample.Named);
             var hasInput = sample.Keys > 0 || sample.Clicks > 0 || sample.Mouse;
             if (hasInput)
             {
@@ -149,6 +155,10 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
                 if (rule.Type == PcRule.Web)
                 {
                     Visit(rule);
+                }
+                else if (rule.Type == PcRule.Profile)
+                {
+                    VisitName(rule);
                 }
                 else if (hasInput && rule.Type == PcRule.Idle)
                 {
@@ -240,8 +250,8 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
     {
         lock (_gate)
         {
-            if (!MayFire(account) || Rules.FirstOrDefault(r => r.Id == news.Rule && r is { Type: PcRule.Web, Do.Block: true }) is not { } rule
-                || Words.Clean(news.What, LongestWhat) is not { } what)
+            if (!MayFire(account) || Rules.FirstOrDefault(r => r.Id == news.Rule && r is { Type: PcRule.Web or PcRule.Profile, Do.Block: true }) is not { } rule
+                || Words.Clean(news.What, rule.Type == PcRule.Profile && news.Result != BlockResult.Unseen ? LongestName : LongestWhat) is not { } what)
             {
                 return;
             }
@@ -256,21 +266,22 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
                 return;
             }
 
-            if (_pending.Find(p => p.Fire.Rule == rule.Id) is { } first)
+            var name = rule.Type == PcRule.Profile ? new ProfileName(what, news.IsSite) : null;
+            if (_pending.Find(p => p.Fire.Rule == rule.Id && p.Name == name) is { } first)
             {
                 Finish(first, news.Result);
                 return;
             }
 
             // Each try once a minute. That it is open after all is news of its own.
-            var state = StateOf(rule);
+            var state = StateOf(rule, name);
             if (state.TriedAt is { } last && time.GetElapsedTime(last) < OneTry && (news.Result != BlockResult.Failed || state.Tried == BlockResult.Failed))
             {
                 return;
             }
 
             (state.TriedAt, state.Tried) = (time.GetTimestamp(), news.Result);
-            Fire(rule, what, news.Result == BlockResult.Done && rule.Minutes > 0 ? BlockResult.Again : news.Result);
+            Fire(rule, what, news.Result == BlockResult.Done && rule.Minutes > 0 ? BlockResult.Again : news.Result, name: name);
         }
     }
 
@@ -278,16 +289,18 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
     {
         lock (_gate)
         {
-            if (!_warned.Contains((account, answer.Fire)))
+            // One firing can bring a warning and the window about the profile.
+            if (_warned.Where(w => w.Account == account && w.Fire == answer.Fire && w.Asks is not null == answer.Ask).ToList() is not [var shown, ..])
             {
                 return;
             }
 
-            var others = _warned.Where(w => w != (account, answer.Fire)).ToList();
+            var others = _warned.Where(w => w != shown).ToList();
             _warned.Clear();
             others.ForEach(_warned.Enqueue);
             // It has no time in it, so there is none to put right.
-            Write(Outbox.NewName(Now()), new RuleNews(Answers: [new RuleAnswer(Guid.NewGuid(), account.Fingerprint, answer.Fire, Words.Clean(answer.Note, LongestNote))]), null);
+            Write(Outbox.NewName(Now()), new RuleNews(Answers: [new RuleAnswer(
+                Guid.NewGuid(), account.Fingerprint, answer.Fire, Words.Clean(answer.Note, LongestNote), answer.Ask ? true : null, IsSite(shown.Asks))]), null);
         }
     }
 
@@ -318,13 +331,18 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
             foreach (var late in _pending.Where(p => time.GetElapsedTime(p.Since) > BlockTakes).ToList())
             {
                 // The helper only judges what is in front. Who went elsewhere meanwhile finds it closed when they come back.
-                Finish(late, IsInFront(late.Fire.Rule) ? BlockResult.Failed : BlockResult.Done);
+                Finish(late, IsInFront(late) ? BlockResult.Failed : BlockResult.Done);
             }
 
             if (clock.Base.IsSure && !(_cleanedAt is { } cleaned && time.GetElapsedTime(cleaned) < CleanEvery))
             {
                 _cleanedAt = time.GetTimestamp();
                 Try(() => outbox.Clean(Now()));
+                foreach (var old in _states.Where(s => s.Key.Name is not null && IsLongAgo(s.Value.SeenAt) && IsLongAgo(s.Value.TriedAt)).Select(s => s.Key).ToList())
+                {
+                    _states.Remove(old);
+                }
+
                 foreach (var wrong in _memory.BlockedUntil.Where(b => b.Value - Now() > LongestBlock).Select(b => b.Key).ToList())
                 {
                     _memory.BlockedUntil.Remove(wrong);
@@ -340,9 +358,9 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
                 }
             }
 
-            if (_orders is { } now && (now.Warn is not null || now.Lock is not null) && time.GetElapsedTime(_orderedAt) >= OrderHolds)
+            if (_orders is { } now && (now.Warn is not null || now.Lock is not null || now.Ask is not null) && time.GetElapsedTime(_orderedAt) >= OrderHolds)
             {
-                _orders = now with { Warn = null, Lock = null };
+                _orders = now with { Warn = null, Lock = null, Ask = null };
             }
 
             _orders = Orders();
@@ -358,9 +376,11 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
 
     private DateTimeOffset Now() => clock.Base.Now(time);
 
-    private State StateOf(PcRule rule)
+    private bool IsLongAgo(long? at) => at is not { } then || time.GetElapsedTime(then) >= ForgetNameAfter;
+
+    private State StateOf(PcRule rule, ProfileName? name = null)
     {
-        var key = (rule.Id, _front?.Account.Fingerprint);
+        var key = (rule.Id, _front?.Account.Fingerprint, name);
         return _states.TryGetValue(key, out var state) ? state : _states[key] = new State();
     }
 
@@ -376,8 +396,8 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
         }
     }
 
-    private bool IsInFront(Guid id) =>
-        _sampleAt is { } last && time.GetElapsedTime(last) < LongestGap && Rules.FirstOrDefault(r => r.Id == id)?.Target.Find(_window?.App, _window?.Address) is not null;
+    private bool IsInFront(Pending one) => _sampleAt is { } last && time.GetElapsedTime(last) < LongestGap && (one.Name is { } name
+        ? _named == name : Rules.FirstOrDefault(r => r.Id == one.Fire.Rule)?.Target.Find(_window?.App, _window?.Address) is not null);
 
     private void Visit(PcRule rule)
     {
@@ -413,6 +433,55 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
         Fire(rule, what, waits: rule.Do.Block);
     }
 
+    /// <summary>The app or the site in front, for a rule that goes by a profile. Each name counts by itself.</summary>
+    private void VisitName(PcRule rule)
+    {
+        if (_named is not { } name || !Holds(rule))
+        {
+            return;
+        }
+
+        profiles?.Seen(name);
+        if (profiles?.Of(rule.Id, name) is not { } answer)
+        {
+            return;
+        }
+
+        var closes = rule.Do.Block && answer.Answer == ProfileAnswer.Block;
+        if (closes && IsDue(rule, name))
+        {
+            return;
+        }
+
+        var state = StateOf(rule, name);
+        if (state.SeenAt is { } last && time.GetElapsedTime(last) >= VisitGap)
+        {
+            (state.Since, state.HasFired) = (null, false);
+        }
+
+        state.SeenAt = time.GetTimestamp();
+        state.Since ??= state.SeenAt;
+        if (state.HasFired || (!IsDue(rule, name) && time.GetElapsedTime(state.Since.Value) < TimeSpan.FromMinutes(rule.Minutes ?? 0)))
+        {
+            return;
+        }
+
+        state.HasFired = true;
+        if (!IsDue(rule, name))
+        {
+            _memory.BlockedUntil[BlockKeyOf(rule, name)] = MidnightAfter(rule, Now());
+            NoteGuess(rule, BlockKeyOf(rule, name));
+            Remember();
+        }
+
+        if (closes)
+        {
+            (state.TriedAt, state.Tried) = (time.GetTimestamp(), null);
+        }
+
+        Fire(rule, name.Name, closes ? null : BlockResult.Ask, waits: closes, name: name);
+    }
+
     private void Remember()
     {
         foreach (var over in _memory.BlockedUntil.Where(b => b.Value <= Now()).Select(b => b.Key).ToList())
@@ -433,10 +502,16 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
     private bool IsBlocked(PcRule rule) =>
         rule.Do.Block && (rule.Minutes is null or 0 || (_memory.BlockedUntil.TryGetValue(BlockKeyOf(rule), out var until) && Now() < until));
 
+    /// <summary>Whether the minutes of a rule by a profile are used up for this name, until midnight. Without minutes they always are.</summary>
+    private bool IsDue(PcRule rule, ProfileName name) =>
+        rule.Minutes is null or 0 || (_memory.BlockedUntil.TryGetValue(BlockKeyOf(rule, name), out var until) && Now() < until);
+
     private string KeyOf(PcRule rule) => $"{rule.Id} {_front?.Account.Fingerprint}";
 
     /// <summary>With what was used up: when that changes, it begins anew.</summary>
     private string BlockKeyOf(PcRule rule) => $"{KeyOf(rule)} {rule.Minutes} {rule.App}{string.Join(' ', rule.Sites ?? [])}";
+
+    private string BlockKeyOf(PcRule rule, ProfileName name) => $"{KeyOf(rule)} {rule.Minutes} {(name.IsSite ? "site" : "app")} {name.Name.ToLowerInvariant()}";
 
     private DateTimeOffset MidnightAfter(PcRule rule, DateTimeOffset at)
     {
@@ -477,7 +552,7 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
             : from >= to && here.TimeOfDay < to ? DateOnly.FromDateTime(here).AddDays(-1) : null;
     }
 
-    private void Fire(PcRule rule, string? what = null, BlockResult? block = null, bool waits = false)
+    private void Fire(PcRule rule, string? what = null, BlockResult? block = null, bool waits = false, ProfileName? name = null)
     {
         while (_firedAt.TryPeek(out var first) && time.GetElapsedTime(first) > TimeSpan.FromHours(1))
         {
@@ -490,11 +565,11 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
         }
 
         _firedAt.Enqueue(time.GetTimestamp());
-        var fire = new RuleFire(Guid.NewGuid(), rule.Id, _front?.Account.Fingerprint, Now(), what, block);
+        var fire = new RuleFire(Guid.NewGuid(), rule.Id, _front?.Account.Fingerprint, Now(), what, block, block == BlockResult.Unseen ? null : IsSite(name));
         var part = Outbox.NewName(fire.At);
         if (waits)
         {
-            _pending.Add(new Pending(fire, part, Guess(), time.GetTimestamp()));
+            _pending.Add(new Pending(fire, part, Guess(), time.GetTimestamp(), name));
         }
         else
         {
@@ -504,6 +579,39 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
         if (_front is { } person && block != BlockResult.Unseen)
         {
             Do(person.Account, fire.Id, rule.Do, what, part, rule.Type == PcRule.Word ? SecondsBeforeWords : 0);
+        }
+
+        if (block is not null)
+        {
+            Ask(rule, fire.Id, name, block.Value);
+        }
+    }
+
+    private static bool? IsSite(ProfileName? name) => name?.IsSite == true ? true : null;
+
+    /// <summary>The window "Not on your profile", once it is known how it went.</summary>
+    private void Ask(PcRule rule, Guid fire, ProfileName? name, BlockResult result)
+    {
+        if (name is null || _front is not { } person || _isPrivate || !rule.Do.Ask || result == BlockResult.Unseen)
+        {
+            return;
+        }
+
+        NoteShown(person.Account, fire, name);
+        _orderedAt = time.GetTimestamp();
+        // Only a shared device has this window in Background mode.
+        _orders = (_orders ?? new RuleOrders()) with
+        {
+            Ask = new AskOrder(fire, name, result is BlockResult.Done or BlockResult.Again, IsShared: _rules?.Mode != AccountMode.Interactive),
+        };
+    }
+
+    private void NoteShown(WindowsAccount account, Guid fire, ProfileName? asks)
+    {
+        _warned.Enqueue((account, fire, asks));
+        while (_warned.Count > MostWarnings)
+        {
+            _warned.Dequeue();
         }
     }
 
@@ -517,11 +625,7 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
         var warn = what.Warn && _rules?.Mode == AccountMode.Interactive;
         if (warn)
         {
-            _warned.Enqueue((account, fire));
-            while (_warned.Count > MostWarnings)
-            {
-                _warned.Dequeue();
-            }
+            NoteShown(account, fire, asks: null);
         }
 
         if (warn || what.Lock)
@@ -535,12 +639,12 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
     private void Finish(Pending pending, BlockResult result)
     {
         _pending.Remove(pending);
-        if (Rules.FirstOrDefault(r => r.Id == pending.Fire.Rule) is { } rule)
-        {
-            StateOf(rule).Tried = result;
-        }
-
         Write(pending.Part, new RuleNews(Fires: [pending.Fire with { Block = result }]), pending.Guess);
+        if (_front?.Account.Fingerprint == pending.Fire.Account && Rules.FirstOrDefault(r => r.Id == pending.Fire.Rule) is { } rule)
+        {
+            StateOf(rule, pending.Name).Tried = result;
+            Ask(rule, pending.Fire.Id, pending.Name, result);
+        }
     }
 
     private void DoWhatTheSiteJudged()
@@ -565,8 +669,21 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
         }
 
         var blocks = new List<BlockOrder>();
-        foreach (var rule in Rules.Where(r => r is { Type: PcRule.Web, Do.Block: true } && Holds(r, window: false)))
+        foreach (var rule in Rules.Where(r => r is { Type: PcRule.Web or PcRule.Profile, Do.Block: true } && Holds(r, window: false)))
         {
+            if (rule.Type == PcRule.Profile)
+            {
+                var names = (profiles?.Blocked(rule.Id) ?? []).Where(n => IsDue(rule, n)).ToList();
+                var isFirst = !blocks.Exists(b => b.TellsUnseen);
+                if (names.Count > 0 || isFirst)
+                {
+                    blocks.Add(new BlockOrder(
+                        rule.Id, new RuleTarget(Names: names), rule.WhenApp, _rules!.Mode == AccountMode.Interactive, isFirst, IsOpenYet: names.Count == 0, HasOwnWindow: rule.Do.Ask));
+                }
+
+                continue;
+            }
+
             // In a browser that hides its site the minutes of a rule never pass, so that is told before it is blocked too.
             var tells = string.IsNullOrEmpty(rule.App) && !blocks.Exists(b => b.TellsUnseen);
             if (IsBlocked(rule) || tells)
@@ -578,7 +695,7 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
         var words = _isPrivate ? [] : Rules
             .Where(r => r is { Type: PcRule.Word, Words.Length: > 0 } && Holds(r) && (r.In is null || r.In.Any(i => i.Find(_window?.App, _window?.Address) is not null)))
             .Select(r => new WordOrder(r.Id, r.Words!, r.In, HoldsPictures: r.Do.Record > 0)).ToList();
-        if (blocks.Count + words.Count == 0 && _orders is null or { Warn: null, Lock: null })
+        if (blocks.Count + words.Count == 0 && _orders is null or { Warn: null, Lock: null, Ask: null })
         {
             return null;
         }
@@ -588,7 +705,7 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
             return now;
         }
 
-        return new RuleOrders(blocks.Count > 0 ? blocks : null, words.Count > 0 ? words : null, _orders?.Warn, _orders?.Lock);
+        return new RuleOrders(blocks.Count > 0 ? blocks : null, words.Count > 0 ? words : null, _orders?.Warn, _orders?.Lock, Ask: _orders?.Ask);
     }
 
     private TimeGuess? Guess() => clock.Base.IsSure ? null : clock.Guess;
@@ -611,13 +728,13 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
         for (var i = 0; i < _pending.Count; i++)
         {
             _pending[i] = _pending[i].Guess is null ? _pending[i]
-                : new Pending(_pending[i].Fire with { At = _pending[i].Fire.At + by }, _pending[i].Part, null, _pending[i].Since);
+                : new Pending(_pending[i].Fire with { At = _pending[i].Fire.At + by }, _pending[i].Part, null, _pending[i].Since, _pending[i].Name);
         }
 
         Try(() => outbox.LearnTime(clock.Guess, clock.Offset, clock.GuessedStart + by));
         foreach (var (rule, key, at) in _guessed)
         {
-            if (rule.Type == PcRule.Web)
+            if (rule.Type is PcRule.Web or PcRule.Profile)
             {
                 _memory.BlockedUntil[key] = MidnightAfter(rule, at + by);
             }
@@ -692,7 +809,7 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
     }
 
     /// <summary>A rule that fired, and whose block still goes on.</summary>
-    private sealed class Pending(RuleFire fire, string part, TimeGuess? guess, long since)
+    private sealed class Pending(RuleFire fire, string part, TimeGuess? guess, long since, ProfileName? name)
     {
         public RuleFire Fire => fire;
 
@@ -701,5 +818,8 @@ public sealed class RuleDesk(TimeProvider time, ServerClock clock, Outbox outbox
         public TimeGuess? Guess => guess;
 
         public long Since => since;
+
+        /// <summary>For a rule by a profile: which of its names it was.</summary>
+        public ProfileName? Name => name;
     }
 }

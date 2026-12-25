@@ -51,7 +51,8 @@ public sealed partial record FrontWindow(string App, string? Title = null, strin
 }
 
 /// <summary>What the helper saw in about one second. Window is null when nothing is in front.</summary>
-public sealed record Sample(int Keys, int Clicks, bool Mouse, FrontWindow? Window);
+/// <param name="Named">What a productivity profile could say something about, or null.</param>
+public sealed record Sample(int Keys, int Clicks, bool Mouse, FrontWindow? Window, ProfileName? Named = null);
 
 /// <summary>That the times were guessed: in which run of the program, and how far ahead it took the PC's clock to be.</summary>
 public sealed record TimeGuess(Guid Run, TimeSpan ClockOffset);

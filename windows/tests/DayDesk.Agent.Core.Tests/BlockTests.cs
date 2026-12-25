@@ -49,13 +49,13 @@ public sealed class BlockTests
     public void A_blocked_site_is_sent_away_and_told_once_it_is_gone()
     {
         Assert.Null(Look(Chrome, Shop));
-        Assert.Equal(new BlockAct(BlockStep.SendAway, 1, Shop, "shop.example"), Look(InShop, Shop));
+        Assert.Equal(new BlockAct(BlockStep.SendAway, 1, Shop, new ProfileName("shop.example", IsSite: true)), Look(InShop, Shop));
         Assert.Null(Look(InShop, Shop));
         Assert.Empty(_news);
         Assert.Null(Look(Chrome with { Address = null }, Shop));
         Assert.Empty(_news);
         Assert.Null(Look(Chrome with { Address = "monitor.daydesk.in/blocked?site=shop.example" }, Shop));
-        Assert.Equal([new BlockNews(Shop.Rule, "shop.example", BlockResult.Done)], _news);
+        Assert.Equal([new BlockNews(Shop.Rule, "shop.example", BlockResult.Done, IsSite: true)], _news);
 
         // Someone tries it again.
         Assert.NotNull(Look(InShop, Shop));
@@ -134,7 +134,7 @@ public sealed class BlockTests
     [Fact]
     public void A_blocked_app_is_asked_once_and_told_when_it_has_closed()
     {
-        Assert.Equal(new BlockAct(BlockStep.Close, 2, Cards, "Microsoft Solitaire Collection"), Look(Solitaire, Cards));
+        Assert.Equal(new BlockAct(BlockStep.Close, 2, Cards, new ProfileName("Microsoft Solitaire Collection")), Look(Solitaire, Cards));
 
         // Its own question about unsaved work is another window of the same program.
         Assert.Empty(Look(30, Solitaire with { Window = 3 }, Cards));
@@ -215,6 +215,48 @@ public sealed class BlockTests
         Assert.Equal("NordVPN", _news[^1].What);
         Look(10, new InFront(2, 8, "NordVPN", "NordVPN", null, BrowserSight.None), Cards);
         Assert.Equal(3, _news.Count);
+    }
+
+    // ---- by exact names, as a profile gives them
+
+    [Fact]
+    public void A_name_from_a_profile_is_that_app_or_that_site_and_no_other()
+    {
+        var held = Shop with { Target = new RuleTarget(Names: [new("shop.example", IsSite: true), new("Solitaire")]) };
+        Assert.Empty(Look(5, Solitaire, held));
+        Assert.Empty(Look(5, InShop with { Address = "https://old.shop.example/" }, held));
+        Assert.Empty(Look(5, new InFront(2, 200, "x", "shop.example", null, BrowserSight.None), held));
+        Assert.Equal(new BlockAct(BlockStep.Close, 2, held, new ProfileName("Solitaire")), Look(Solitaire with { App = "SOLITAIRE" }, held));
+        Assert.Equal(new BlockAct(BlockStep.SendAway, 1, held, new ProfileName("shop.example", IsSite: true)), Look(InShop, held));
+        Look(Chrome, held);
+        Assert.Equal([new BlockNews(held.Rule, "shop.example", BlockResult.Done, IsSite: true)], _news);
+    }
+
+    [Fact]
+    public void A_longer_list_of_names_does_not_forget_the_site_that_is_being_closed()
+    {
+        BlockOrder held(params string[] sites) => Shop with { Target = new RuleTarget(Names: [.. sites.Select(s => new ProfileName(s, IsSite: true))]) };
+        Assert.NotNull(Look(InShop, held("shop.example")));
+        Assert.Null(Look(InShop, held("games.example", "shop.example")));
+        Look(Chrome, held("games.example", "shop.example"));
+        Assert.Equal(BlockResult.Done, Assert.Single(_news).Result);
+
+        // Someone allowed it meanwhile, so it isn't sent away any more.
+        Assert.NotNull(Look(InShop, held("games.example", "shop.example")));
+        Assert.Empty(Look(10, InShop, held("games.example")));
+        Assert.Single(_news);
+    }
+
+    [Fact]
+    public void What_someone_closes_themselves_is_closed_once_and_nobody_is_told()
+    {
+        var own = new BlockOrder(Guid.NewGuid(), new RuleTarget(Names: [new("shop.example", IsSite: true), new("Microsoft Solitaire Collection")]), null, false, false, IsOnce: true);
+        Assert.Equal(BlockStep.SendAway, Look(InShop, own)?.Step);
+        Look(Chrome, own);
+        Assert.Equal(BlockStep.Close, Look(Solitaire, own)?.Step);
+        _open.Remove(2);
+        Look(Chrome, own);
+        Assert.Empty(_news);
     }
 
     [Theory]

@@ -31,7 +31,22 @@ public enum BlockStep
     Close,
 }
 
-public sealed record BlockAct(BlockStep Step, long Window, BlockOrder Order, string What);
+/// <summary>Whatever a rule says, a PC has to stay usable. DayDesk itself is among them.</summary>
+public static class WindowsParts
+{
+    private static readonly HashSet<string> Files = new(
+        [
+            "explorer", "SystemSettings", "Taskmgr", "LogonUI", "LockApp", "ApplicationFrameHost", "ShellExperienceHost", "ShellHost",
+            "StartMenuExperienceHost", "SearchHost", "SearchApp", "SearchUI", "TextInputHost", "consent", "CredentialUIBroker", "winlogon", "dwm",
+            "sihost", "ctfmon", "SecHealthUI", "SecurityHealthSystray", "SecurityHealthHost", "control", "mmc", "msiexec", "TiWorker",
+            "UserAccountControlSettings", "Utilman", "osk", "Magnify", "Narrator", "DayDesk",
+        ],
+        StringComparer.OrdinalIgnoreCase);
+
+    public static bool IsOne(string file) => Files.Contains(file);
+}
+
+public sealed record BlockAct(BlockStep Step, long Window, BlockOrder Order, ProfileName What);
 
 /// <summary>
 /// Compares the window in front with what is blocked, says what to do about it, and tells how it went
@@ -47,16 +62,6 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
     private static readonly TimeSpan LaterTry = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan AppHas = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan LookForEnded = TimeSpan.FromSeconds(5);
-
-    /// <summary>Whatever a rule says, a PC has to stay usable.</summary>
-    private static readonly HashSet<string> OfWindows = new(
-        [
-            "explorer", "SystemSettings", "Taskmgr", "LogonUI", "LockApp", "ApplicationFrameHost", "ShellExperienceHost", "ShellHost",
-            "StartMenuExperienceHost", "SearchHost", "SearchApp", "SearchUI", "TextInputHost", "consent", "CredentialUIBroker", "winlogon", "dwm",
-            "sihost", "ctfmon", "SecHealthUI", "SecurityHealthSystray", "SecurityHealthHost", "control", "mmc", "msiexec", "TiWorker",
-            "UserAccountControlSettings", "Utilman", "osk", "Magnify", "Narrator", "DayDesk",
-        ],
-        StringComparer.OrdinalIgnoreCase);
 
     private readonly string _host = new Uri(server).Host;
     private readonly Dictionary<int, AppAsk> _apps = [];
@@ -83,11 +88,11 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
                 continue;
             }
 
-            if (block.Target.App is { Length: > 0 })
+            if (!what.IsSite)
             {
                 if (!_apps.TryGetValue(front.Process, out var ask) || (ask.WasAway && time.GetElapsedTime(ask.At) >= AppHas))
                 {
-                    _apps[front.Process] = ask = new AppAsk(front.Window, block, what, time.GetTimestamp()) { IsTold = !tells };
+                    _apps[front.Process] = ask = new AppAsk(front.Window, block, what, time.GetTimestamp()) { IsTold = !tells || block.IsOnce };
                 }
 
                 if (ask.WasAsked || !front.CanClose)
@@ -99,7 +104,7 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
                 return new BlockAct(BlockStep.Close, front.Window, block, what);
             }
 
-            _site = new SiteTry(front.Window, block, what) { TriedAt = time.GetTimestamp(), Tries = 1, IsTold = !tells };
+            _site = new SiteTry(front.Window, block, what) { TriedAt = time.GetTimestamp(), Tries = 1, IsTold = !tells || block.IsOnce };
             return new BlockAct(BlockStep.SendAway, front.Window, block, what);
         }
 
@@ -121,7 +126,7 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
             if (!ask.IsTold)
             {
                 ask.IsTold = true;
-                tell(new BlockNews(ask.Order.Rule, ask.What, isGone ? BlockResult.Done : BlockResult.Failed));
+                tell(new BlockNews(ask.Order.Rule, ask.What.Name, isGone ? BlockResult.Done : BlockResult.Failed));
             }
 
             if (isGone)
@@ -139,7 +144,7 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
         }
 
         site.IsTold |= !tells;
-        if (!blocks.Any(b => !b.IsOpenYet && b.Rule == site.Order.Rule && b.Target == site.Order.Target))
+        if (!blocks.Any(b => !b.IsOpenYet && b.Rule == site.Order.Rule && (b.Target == site.Order.Target || b.Target.Names?.Contains(site.What) == true)))
         {
             _site = null;
             return null;
@@ -175,7 +180,7 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
         if (!site.IsTold)
         {
             site.IsTold = true;
-            tell(new BlockNews(site.Order.Rule, site.What, result));
+            tell(new BlockNews(site.Order.Rule, site.What.Name, result, IsSite: true));
         }
     }
 
@@ -196,18 +201,17 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
 
     private static bool Holds(BlockOrder block, InFront front) => block.WhenApp is null || block.WhenApp.Find(front.App, front.Address) is not null;
 
-    private string? WhatIs(BlockOrder block, InFront front) =>
-        block.Target.App is { Length: > 0 }
-            ? front.Process == ownProcess || OfWindows.Contains(front.File) ? null : block.Target.Find(front.App, null)
-            : new RuleTarget([_host, "daydesk.in"]).Find(null, front.Address) is not null ? null : block.Target.Find(null, front.Address);
+    private ProfileName? WhatIs(BlockOrder block, InFront front) => block.Target.What(front.App, front.Address) is not { } what ? null
+        : what.IsSite ? new RuleTarget([_host, "daydesk.in"]).Find(null, front.Address) is null ? what : null
+        : front.Process == ownProcess || WindowsParts.IsOne(front.File) ? null : what;
 
-    private sealed class SiteTry(long window, BlockOrder order, string what)
+    private sealed class SiteTry(long window, BlockOrder order, ProfileName what)
     {
         public long Window => window;
 
         public BlockOrder Order => order;
 
-        public string What => what;
+        public ProfileName What => what;
 
         public long TriedAt { get; set; }
 
@@ -216,13 +220,13 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
         public bool IsTold { get; set; }
     }
 
-    private sealed class AppAsk(long window, BlockOrder order, string what, long at)
+    private sealed class AppAsk(long window, BlockOrder order, ProfileName what, long at)
     {
         public long Window => window;
 
         public BlockOrder Order => order;
 
-        public string What => what;
+        public ProfileName What => what;
 
         public long At => at;
 

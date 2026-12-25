@@ -27,13 +27,15 @@ public sealed record CheckInRequest(
 /// <summary>Settings is null when nothing changed, and Commands when there is nothing to do.</summary>
 /// <param name="WakeChannel">Only the site and this PC know the name, so ToString never shows it.</param>
 /// <param name="WakeAddress">Where that channel is, with the key that every browser has too.</param>
+/// <param name="ProfileVersion">Changes with what the productivity profile there says. Only while a rule goes by it.</param>
 public sealed record CheckInReply(
     DateTimeOffset ServerTime,
     AgentSettings? Settings,
     IReadOnlyList<AgentCommand>? Commands = null,
     string? WakeChannel = null,
     string? WakeAddress = null,
-    bool? TimerRunning = null)
+    bool? TimerRunning = null,
+    string? ProfileVersion = null)
 {
     public override string ToString() => $"CheckInReply {{ ServerTime = {ServerTime:O} }}";
 }
@@ -82,7 +84,7 @@ public sealed record RelayServer(IReadOnlyList<string> Urls, string? Username = 
 /// </summary>
 /// <param name="At">When it was heard, on the PC's own stopwatch.</param>
 /// <param name="TimerRunning">Whether this person's task timer runs, or null when no rule needs to know.</param>
-public sealed record Asked(IReadOnlyList<AgentCommand> Commands, WindowsAccount? Of, long At, bool? TimerRunning = null)
+public sealed record Asked(IReadOnlyList<AgentCommand> Commands, WindowsAccount? Of, long At, bool? TimerRunning = null, string? ProfileVersion = null)
 {
     public static readonly Asked Nothing = new([], null, 0);
 }
@@ -250,6 +252,9 @@ public interface IServerConnection
     Task<MediaDoneReply> MediaDoneAsync(string deviceKey, MediaDoneRequest request, CancellationToken cancel);
 
     Task<LiveReply> LiveAnswerAsync(string deviceKey, LiveAnswer answer, CancellationToken cancel);
+
+    /// <summary>What the productivity profile there says of apps and sites.</summary>
+    Task<JudgeReply> JudgeAsync(string deviceKey, JudgeRequest request, CancellationToken cancel);
 
     Task<LivePicturesReply> LivePicturesAsync(string deviceKey, LivePicturesRequest request, CancellationToken cancel);
 

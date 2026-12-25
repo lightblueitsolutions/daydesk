@@ -512,7 +512,7 @@ public sealed class AgentLoop(
             store.Settings = reply.Settings ?? store.Settings;
 
             // After the settings, so that nobody carries a command out by older ones.
-            Asked = new Asked(reply.Commands ?? [], account, asked, reply.TimerRunning);
+            Asked = new Asked(reply.Commands ?? [], account, asked, reply.TimerRunning, reply.ProfileVersion);
             if (Asked.Commands.FirstOrDefault(c => c.Name == AgentCommand.Uninstall) is { } approved)
             {
                 store.Removal ??= approved.Id;

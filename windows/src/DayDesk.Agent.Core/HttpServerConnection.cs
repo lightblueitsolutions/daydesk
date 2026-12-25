@@ -59,6 +59,9 @@ public sealed class HttpServerConnection : IServerConnection, IDisposable
     public async Task<LiveReply> LiveAnswerAsync(string deviceKey, LiveAnswer answer, CancellationToken cancel) =>
         await PostAsync<LiveReply>("api/device/live-answer", deviceKey, answer, cancel).ConfigureAwait(false);
 
+    public async Task<JudgeReply> JudgeAsync(string deviceKey, JudgeRequest request, CancellationToken cancel) =>
+        await PostAsync<JudgeReply>("api/device/judge", deviceKey, request, cancel).ConfigureAwait(false);
+
     public async Task<LivePicturesReply> LivePicturesAsync(string deviceKey, LivePicturesRequest request, CancellationToken cancel) =>
         await PostAsync<LivePicturesReply>("api/device/live-pictures", deviceKey, request, cancel).ConfigureAwait(false);
 
