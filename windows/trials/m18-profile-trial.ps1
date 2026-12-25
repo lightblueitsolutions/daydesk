@@ -80,7 +80,7 @@ try {
     $facts.closedAgainIn = Wait-For { (Get-Running 'charmap') -eq 0 -and (Get-Window $held) } 30
     $facts.againAfter = $sinceClosed.Elapsed.TotalSeconds
     $checks['opened again at once it closes with its window again'] = $null -ne $facts.closedAgainIn
-    if ($facts.closedAgainIn) { Press-Button (Get-OpenWindow $held) 'OK' }
+    if ($null -ne $facts.closedAgainIn) { Press-Button (Get-OpenWindow $held) 'OK' }
     # What comes right after a fire that has just been sent goes with the next ones, 75 seconds later (RulesWait).
     Wait-For { @(Get-Uploads 'ruleAnswers').Count } 100 | Out-Null
     $facts.answers = @(Get-Uploads 'ruleAnswers')
@@ -141,7 +141,7 @@ try {
     Open-Program 'notepad.exe'
     $facts.askedAgainIn = Wait-For { Get-Window $held } 30
     $checks['once it was closed the window comes again'] = $null -ne $facts.askedAgainIn
-    if ($facts.askedAgainIn) { Press-Button (Get-OpenWindow $held) 'Close it' }
+    if ($null -ne $facts.askedAgainIn) { Press-Button (Get-OpenWindow $held) 'Close it' }
     $facts.noteLeft = Wait-For { -not (Get-Process notepad -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }) } 20
     $checks['Close it closes the app'] = $null -ne $facts.noteLeft
     Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
