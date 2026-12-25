@@ -189,7 +189,7 @@ internal sealed unsafe partial class ScanWatch : IDisposable
             var path = new string(name, 0, length);
             if (onlyOwnPrograms || IsForScanning(path))
             {
-                return IsForScanning(path) ? Front.NameOf(path) : null;
+                return IsForScanning(path) ? Front.NameOf(path, process) : null;
             }
 
             var parts = stackalloc nint[1024];
@@ -202,7 +202,7 @@ internal sealed unsafe partial class ScanWatch : IDisposable
             {
                 if (PartsForScanning.Contains(new string(name, 0, GetModuleBaseName(handle, parts[i], name, 260))))
                 {
-                    return length > 0 ? Front.NameOf(path) : null;
+                    return length > 0 ? Front.NameOf(path, process) : null;
                 }
             }
 

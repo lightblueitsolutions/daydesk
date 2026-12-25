@@ -6,12 +6,15 @@ namespace DayDesk.Agent.Helper;
 internal static partial class StoreApp
 {
     /// <summary>What the Start menu calls the app that this program belongs to. Null for a program that isn't from the Store.</summary>
-    public static unsafe string? NameOf(int process)
+    /// <param name="isSure">False when Windows gave no answer this time, for example because the program has just ended.</param>
+    public static unsafe string? NameOf(int process, out bool isSure)
     {
+        const int fromNoStore = 15703; // APPMODEL_ERROR_NO_APPLICATION
         const uint onlyItsName = 0x1000;
         const int longest = 200;
         const int asPeopleSeeIt = 0;
         var handle = process == 0 ? 0 : OpenProcess(onlyItsName, inherit: false, process);
+        isSure = false;
         if (handle == 0)
         {
             return null;
@@ -21,8 +24,9 @@ internal static partial class StoreApp
         try
         {
             var length = longest;
-            if (GetApplicationUserModelId(handle, ref length, id) != 0)
+            if (GetApplicationUserModelId(handle, ref length, id) is not 0 and var answer)
             {
+                isSure = answer == fromNoStore;
                 return null;
             }
         }
@@ -45,6 +49,7 @@ internal static partial class StoreApp
 
             try
             {
+                isSure = true;
                 return Marshal.PtrToStringUni(name);
             }
             finally

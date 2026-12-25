@@ -77,6 +77,7 @@ try {
     [Hands]::Shift()
     [Hands]::Click(25)
     Start-Sleep -Seconds 3
+    $facts.titleOfNotepad = [string] (Get-Process -Id $notepad.Id).MainWindowTitle
 
     $url = 'http://localhost:8099/bill.html?bill=77120'
     $quiet = 'http://localhost:8099/quiet.html'
@@ -100,6 +101,16 @@ try {
         $pictures++
         Save-Screen "browser-$pictures.png"
     }
+    # A note that is saved goes by its file.
+    $saved = Join-Path $OutFolder 'Packing list 77120.txt'
+    Set-Content $saved 'Two boxes'
+    Start-Process notepad.exe -ArgumentList "`"$saved`""
+    $facts.savedInFront = Wait-For {
+        if ((Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).MainWindowTitle -match 'Packing list') { return $true }
+        (New-Object -ComObject WScript.Shell).AppActivate('Packing list 77120') | Out-Null
+        return $false
+    } 40
+    Start-Sleep -Seconds 8
     # Apps from the Store. Only Windows 11 has them here.
     $hasStore = (Get-CimInstance Win32_OperatingSystem).Caption -match 'Windows 11'
     if ($hasStore) {
@@ -124,7 +135,10 @@ try {
     $checks['each minute comes once'] = @($facts.minutes | Group-Object at | Where-Object Count -gt 1).Count -eq 0 -and $facts.minutes.Count -ge 1
     $facts.apps = @(Get-Uploads 'apps' | ForEach-Object { "$($_.from.Substring(11, 8)) $($_.to.Substring(11, 8)) $($_.app) | $($_.title) | $($_.address) | $($_.privateWindow)" })
     $checks['Notepad is there with its title'] = @(Get-App 'Notepad' $false | Where-Object { $_.title -match 'Notepad' }).Count -ge 1
+    $checks['a saved note has its file as its title'] = @(Get-App 'Notepad' $false | Where-Object { $_.title -match '^Packing list 77120(\.txt)? - Notepad$' }).Count -ge 1
     if ($hasStore) {
+        # Notepad of Windows 11 puts what was typed into its title.
+        $checks['the title of a note without its first words'] = $facts.titleOfNotepad -match 'abc' -and @(Get-App 'Notepad' $false | Where-Object { $_.title -eq '*Untitled - Notepad' }).Count -ge 1
         $checks['Windows own frame is never named'] = @($facts.apps | Where-Object { $_ -match 'Application Frame Host' }).Count -eq 0
         foreach ($app in 'Calculator', 'Paint') { $checks["$app from the Store shows by its own name"] = @(Get-App $app $false).Count -ge 1 }
     }

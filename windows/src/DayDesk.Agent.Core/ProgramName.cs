@@ -11,20 +11,21 @@ public static class ProgramName
     /// <param name="file">Its file, without the folder.</param>
     public static string Of(string? description, string? inStore, string? product, string file)
     {
-        if (IsName(description))
+        if (IsKnown(description))
         {
             return description!.Trim();
         }
 
         // Windows 11's own apps say only their file's name there, as Notepad and Paint do, or nothing, as Calculator does.
-        if (IsName(inStore))
+        if (IsKnown(inStore))
         {
             return inStore!.Trim();
         }
 
-        return !string.IsNullOrWhiteSpace(description) && IsName(product) && !product!.Contains("Windows", StringComparison.OrdinalIgnoreCase)
+        return !string.IsNullOrWhiteSpace(description) && IsKnown(product) && !product!.Contains("Windows", StringComparison.OrdinalIgnoreCase)
             ? product.Trim() : Path.GetFileNameWithoutExtension(file);
     }
 
-    private static bool IsName(string? text) => !string.IsNullOrWhiteSpace(text) && !text.TrimEnd().EndsWith(Ending, StringComparison.OrdinalIgnoreCase);
+    /// <summary>Whether what a program says of itself is a name, and not its file or nothing.</summary>
+    public static bool IsKnown(string? text) => !string.IsNullOrWhiteSpace(text) && !text.TrimEnd().EndsWith(Ending, StringComparison.OrdinalIgnoreCase);
 }

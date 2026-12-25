@@ -15,6 +15,16 @@ public sealed class WindowTitleTests
     [InlineData("Orders 2026.txt - Notepad", "Orders 2026.txt - Notepad")]
     [InlineData("*rates.CSV - Notepad", "*rates.CSV - Notepad")]
     [InlineData("Notepad", "Notepad")]
+
+    // Another language, and a title that was cut off or has no app in it.
+    [InlineData("*mera pehla sandesh – Bloc-notes", "*Untitled - Notepad")]
+    [InlineData("liste.txt – Bloc-notes", "liste.txt - Notepad")]
+    [InlineData("*dear buyer", "*Untitled - Notepad")]
+    [InlineData("list.txt", "Untitled - Notepad")]
+    [InlineData("* - ", "*Untitled - Notepad")]
+
+    // No file can be called that.
+    [InlineData("*see C:\\x: is it \"ok\"? rates.csv - Notepad", "*Untitled - Notepad")]
     [InlineData("", "")]
     [InlineData(null, null)]
     public void The_first_words_of_a_note_are_not_kept(string? title, string? kept) => Assert.Equal(kept, WindowTitle.Of(New, title));

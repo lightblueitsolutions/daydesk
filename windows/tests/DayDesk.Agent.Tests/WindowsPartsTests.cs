@@ -214,8 +214,8 @@ public sealed class WindowsPartsTests
     [Fact]
     public void A_program_is_called_by_the_name_that_people_know()
     {
-        Assert.Equal("Notepad", Front.NameOf(Path.Combine(Environment.SystemDirectory, "notepad.exe")));
-        Assert.Equal("nowhere", Front.NameOf(@"C:\none\nowhere.exe"));
+        Assert.Equal("Notepad", Front.NameOf(Path.Combine(Environment.SystemDirectory, "notepad.exe"), 0));
+        Assert.Equal("nowhere", Front.NameOf(@"C:\none\nowhere.exe", 0));
     }
 
     [Fact]
