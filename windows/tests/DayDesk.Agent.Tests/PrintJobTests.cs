@@ -156,17 +156,7 @@ public sealed class PrintJobTests : IDisposable
     [Fact]
     public async Task The_first_job_has_its_page_also_in_a_file_that_Windows_kept()
     {
-        var folder = Directory.CreateTempSubdirectory("daydesk-test-").FullName;
-        for (var number = 1; number <= 3; number++)
-        {
-            var file = Path.Combine(folder, $"page {number}.pdf");
-            Print("Before", "Microsoft Print to PDF", file);
-            await Until(() => File.Exists(file) && new FileInfo(file).Length > 500);
-        }
-
-        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
-        static string Files() => string.Join(", ", new DirectoryInfo(Path.Combine(Environment.SystemDirectory, "spool", "PRINTERS")).GetFiles().Select(f => $"{f.Name} {f.Length}"));
-        var before = Files();
+        var before = await LeaveAnEmptyFile();
         using var spool = new SpoolKeeper(isAlone: () => false);
         var given = new ConcurrentQueue<byte[]>();
         using var printing = Follow(spool, (_, _, page) => given.Enqueue(page));
@@ -179,7 +169,7 @@ public sealed class PrintJobTests : IDisposable
         }
 
         await Until(() => given.Count == 4);
-        Assert.True(given.Count == 4 && given.All(p => p.Length > 0), $"Before: {before}. Pages: {string.Join(", ", given.Select(p => p.Length))}. {spool.Problem} Now: {Files()}. Copies left: {string.Join("; ", spool.Describe())}");
+        Assert.True(given.Count == 4 && given.All(p => p.Length > 0), $"Before: {before}. Pages: {string.Join(", ", given.Select(p => p.Length))}. {spool.Problem} Copies left: {string.Join("; ", spool.Describe())}");
     }
 
     /// <summary>What was still on its way to the printer when Private time ended stays private, also when the next job has its name.</summary>
@@ -210,9 +200,62 @@ public sealed class PrintJobTests : IDisposable
 
         await Until(() => given.Count > rounds);
         var pages = given.Select(g => g.Page).Where(p => p.Length > 0).ToList();
-        Assert.True(pages.TrueForAll(p => p.AsSpan().SequenceEqual(right)), string.Join(", ", given.Select(g => $"{g.Page.Length} {g.Page.AsSpan().SequenceEqual(right)}")));
+        Assert.True(pages.TrueForAll(p => p.AsSpan().SequenceEqual(right)), string.Join(", ", given.Select(g => $"{g.Page.Length} {Difference(right, g.Page)}")));
         Assert.True(pages.Count > rounds / 2, $"{pages.Count} of {given.Count}");
     }
+
+    /// <summary>A job that began in Private time and is still being written afterwards, in a file that is empty until then.</summary>
+    [Fact]
+    public async Task A_page_that_comes_after_Private_time_in_a_job_from_it_is_never_given()
+    {
+        using var spool = new SpoolKeeper(isAlone: () => true);
+        var given = new ConcurrentQueue<byte[]>();
+        using var printing = Follow(spool, (_, _, page) => given.Enqueue(page));
+        (printing.IsOn, spool.For) = (true, Me);
+        await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Print("Letter", text: "Mine at work");
+        await Until(() => given.Count == 1);
+        var right = given.First();
+        Assert.NotEmpty(right);
+
+        (printing.IsOn, spool.For) = (false, null);
+        await LeaveAnEmptyFile();
+        var began = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slow = Task.Run(() => Print("Letter", text: "Mine only!!!", before: () =>
+        {
+            began.SetResult();
+            Thread.Sleep(3000);
+        }), TestContext.Current.CancellationToken);
+        await began.Task;
+        (printing.IsOn, spool.For) = (true, Me);
+        await slow;
+        await Task.Delay(2000, TestContext.Current.CancellationToken);
+        Print("Letter", text: "Mine at work");
+        await Until(() => given.Count(p => p.AsSpan().SequenceEqual(right)) == 2);
+        await Task.Delay(2000, TestContext.Current.CancellationToken);
+        var pages = given.Where(p => p.Length > 0).Select(p => p.AsSpan().SequenceEqual(right)).ToList();
+        Assert.True(pages is [true, true], $"{string.Join(", ", given.Select(p => $"{p.Length} {Difference(right, p)}"))} {spool.Problem} Copies left: {string.Join("; ", spool.Describe())}");
+    }
+
+    /// <summary>Prints to PDF, after which Windows keeps the file of that job for the next one.</summary>
+    private static async Task<string> LeaveAnEmptyFile()
+    {
+        var folder = Directory.CreateTempSubdirectory("daydesk-test-").FullName;
+        for (var number = 1; number <= 3; number++)
+        {
+            var file = Path.Combine(folder, $"page {number}.pdf");
+            Print("Before", "Microsoft Print to PDF", file);
+            await Until(() => File.Exists(file) && new FileInfo(file).Length > 500);
+        }
+
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        var kept = new DirectoryInfo(Path.Combine(Environment.SystemDirectory, "spool", "PRINTERS")).GetFiles("*.SPL").Select(f => $"{f.Name} {f.Length}").ToList();
+        Assert.True(kept.Exists(f => f.EndsWith(" 0", StringComparison.Ordinal)), $"Windows kept no empty file, only: {string.Join(", ", kept)}");
+        return string.Join(", ", kept);
+    }
+
+    private static string Difference(byte[] one, byte[] other) =>
+        string.Join(" ", Enumerable.Range(0, Math.Min(one.Length, other.Length)).Where(i => one[i] != other[i]).Take(12).Select(i => $"{i}:{one[i]:X2}/{other[i]:X2}"));
 
     private static async Task Until(Func<bool> isSo)
     {
@@ -304,7 +347,7 @@ public sealed class PrintJobTests : IDisposable
             $"Told: {told.Count}, with a page {told.Count(t => t.PageImages)}. {string.Join(" | ", problems.Distinct())} {spool.Problem} Asked: {string.Join("; ", asked)}. Copies left: {string.Join("; ", spool.Describe())}");
     }
 
-    private static void Print(string name, string printer = Quick, string? file = null, int lines = 1, string? text = null)
+    private static void Print(string name, string printer = Quick, string? file = null, int lines = 1, string? text = null, Action? before = null)
     {
         using var job = new PrintDocument { DocumentName = name, PrintController = new StandardPrintController() };
         job.PrinterSettings.PrinterName = printer;
@@ -315,6 +358,7 @@ public sealed class PrintJobTests : IDisposable
 
         job.PrintPage += (_, page) =>
         {
+            before?.Invoke();
             using var font = new Font("Arial", 14);
             for (var line = 0; line < lines; line++)
             {

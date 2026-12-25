@@ -155,10 +155,12 @@ public sealed class SpoolCopies(TimeProvider time)
     /// <summary>
     /// No job of before is left in Windows. It keeps some empty files for the next jobs, so what comes in those now is new.
     /// </summary>
-    public void NoJobIsLeft()
+    /// <returns>Whether there is no doubt about any file now. One that couldn't be read is asked about again.</returns>
+    public bool NoJobIsLeft()
     {
         _kept.UnionWith(_emptyBefore.Except(_unread));
         _emptyBefore.IntersectWith(_unread);
+        return _emptyBefore.Count == 0;
     }
 
     /// <summary>What is there now is from before: from Private time, or from someone else.</summary>

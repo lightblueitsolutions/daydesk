@@ -487,7 +487,7 @@ public sealed class SpoolCopiesTests
         Assert.Null(JobTime.Of(came, [came.AddMilliseconds(45)]));
     }
 
-    /// <summary>Windows makes the file a little before it writes down when the job came, on a busy PC up to 18 ms as measured.</summary>
+    /// <summary>Windows makes the file a little before it writes down when the job came, on a busy PC up to 37 ms as measured.</summary>
     [Fact]
     public void A_job_has_the_file_that_was_made_just_before_it()
     {

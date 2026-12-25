@@ -50,6 +50,26 @@ internal static partial class Sessions
         return [.. found.Select(f => f.Person with { InFront = f.Person.Session == front })];
     }
 
+    /// <summary>Whether anyone is signed in from afar, or behind the one at the PC. Also when Windows can't say.</summary>
+    public static bool IsAnyoneElsewhere()
+    {
+        var console = (int)WTSGetActiveConsoleSessionId();
+        if (!WTSEnumerateSessions(0, 0, 1, out var list, out var count))
+        {
+            return true;
+        }
+
+        try
+        {
+            return Enumerable.Range(0, count).Select(i => Marshal.PtrToStructure<SessionRow>(list + (i * Marshal.SizeOf<SessionRow>())))
+                .Any(row => row.Id != 0 && row.Id != console && row.State is (StateActive or StateDisconnected));
+        }
+        finally
+        {
+            WTSFreeMemory(list);
+        }
+    }
+
     /// <summary>The Windows sign-in of that session, without administrator rights. Null when nobody is signed in there.</summary>
     public static SafeAccessTokenHandle? TokenOf(int session)
     {

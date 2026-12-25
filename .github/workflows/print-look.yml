@@ -1,0 +1,40 @@
+# Temporary: whether a file that Windows kept is why the first page is missed. Goes before this branch is merged.
+name: Look at quick prints
+on:
+  push:
+    branches: [claude/project-thread-cbf1j3]
+    paths: [".github/workflows/print-look.yml"]
+permissions:
+  contents: read
+jobs:
+  look:
+    name: Look (${{ matrix.how }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { how: after, os: windows-2025 }
+          - { how: after, os: windows-2022 }
+          - { how: all, os: windows-2025 }
+          - { how: all, os: windows-2022 }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with: { global-json-file: windows/global.json }
+      - shell: pwsh
+        run: |
+          cd windows
+          if ('${{ matrix.how }}' -eq 'before') {
+            $p = "$pwd/src/DayDesk.Agent/Watching/SpoolKeeper.cs"; $t = [IO.File]::ReadAllText($p)
+            if (-not $t.Contains('isClear = isClear || IsNoJobLeft();')) { throw 'not found' }
+            [IO.File]::WriteAllText($p, $t.Replace('isClear = isClear || IsNoJobLeft();', 'isClear = isClear || (_isOver && IsNoJobLeft());'))
+          }
+          dotnet build tests/DayDesk.Agent.Tests
+          $filter = if ('${{ matrix.how }}' -eq 'all') { @() } else { @('--filter-method', '*that_Windows_kept*', '--filter-method', '*Private_time*') }
+          foreach ($i in 1..$(if ($filter) { 4 } else { 2 })) {
+            $said = dotnet test --project tests/DayDesk.Agent.Tests --no-build @filter 2>&1 | Out-String -Width 4000
+            foreach ($m in [regex]::Matches($said, '(?m)^.*(failed |\d:[0-9A-F]{2}/|856|Before: |Of \d+, missing|total: |failed: |error).*$')) { $l = $m.Value.Trim(); "LOOK run $i $($l.Substring(0, [Math]::Min(1500, $l.Length)))" }
+          }
+          exit 0
