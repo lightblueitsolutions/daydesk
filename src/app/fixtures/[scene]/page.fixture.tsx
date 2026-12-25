@@ -10,21 +10,34 @@ import { DemoFrame } from "../demo-frame";
 import { FailedState } from "../failed-state";
 import {
   demoAiActivity,
-  demoAiRoles,
-  demoAssistants,
   demoAiLinks,
+  demoAiRoles,
+  demoAllowed,
+  demoAssistants,
+  demoFigures,
   demoLink,
+  littleAllowed,
   noAiActivity,
+  noFigures,
   oddAiActivity,
-  oddAsks,
   oddAiLinks,
+  oddAsks,
 } from "../ai";
 import { ActivityList } from "@/modules/ai/activity-list";
 import { AllowCard } from "@/modules/ai/allow";
 import { MyAssistant } from "@/modules/ai/my-assistant";
 import { ConnectorHead, ConnectorSettings } from "@/modules/ai/settings";
 import { Teams } from "../teams";
-import { demoChoices, demoHistory, demoNow, demoDevice, demoDeviceList, noDevices, oldHistory } from "../devices";
+import {
+  demoChoices,
+  demoHistory,
+  privateLaptop,
+  demoNow,
+  demoDevice,
+  demoDeviceList,
+  noDevices,
+  oldHistory,
+} from "../devices";
 import { demoDay, demoPeople, demoPeriod, demoPersonDay, demoTyped, nothingTyped, onlyClicked } from "../activity";
 import { DayPicker } from "@/modules/activity/day-picker";
 import { backToPeople } from "@/modules/activity/day";
@@ -388,6 +401,8 @@ const connectorOf = (connections: typeof demoAiLinks | null, activity = demoAiAc
         {...{ connections, ...indianTime }}
         roles={demoAiRoles}
         people={connections?.length ?? 3}
+        figures={connections && (connections.length ? demoFigures : noFigures)}
+        hasOwn
         link={demoLink}
         mayChange
       />
@@ -411,6 +426,8 @@ const myAssistant = (changes: Partial<ComponentProps<typeof MyAssistant>> = {}):
       connections={demoAssistants}
       link={demoLink}
       activity={{ ...demoAiActivity, rows: demoAiActivity.rows.filter(({ app }) => app === "Claude") }}
+      figures={demoFigures}
+      allowed={demoAllowed}
       {...indianTime}
       {...changes}
     />
@@ -1111,8 +1128,8 @@ const scenes: Record<string, Scene> = {
   "ai-connector-loading": connector(<LoadingState />),
   "ai-connector-error": connector(<FailedState />),
   "ai-mine": myAssistant(),
-  "ai-mine-off": myAssistant({ isOn: false, connections: [], activity: noAiActivity }),
-  "ai-mine-new": myAssistant({ connections: [], activity: noAiActivity }),
+  "ai-mine-off": myAssistant({ isOn: false, connections: [], activity: noAiActivity, figures: noFigures }),
+  "ai-mine-new": myAssistant({ connections: [], activity: noAiActivity, figures: noFigures, allowed: littleAllowed }),
   "ai-mine-odd": myAssistant({ connections: oddAiLinks, activity: oddAiActivity }),
   "ai-allow": allowing(),
   "ai-allow-odd": allowing(oddAsks),
@@ -1146,6 +1163,7 @@ const scenes: Record<string, Scene> = {
   "device-multi-own": oneDevice("DEV-018"),
   "device-shared": oneDevice("DEV-023"),
   "device-own": oneDevice("DEV-025"),
+  "device-private": oneDevice("DEV-002", demoHistory("DEV-002"), privateLaptop),
   "device-unassigned": oneDevice("DEV-028"),
   "device-waiting": oneDevice("DEV-029"),
   insights: insights(<InsightsPage {...demoInsights} page={1} today={demoDay.today} />),

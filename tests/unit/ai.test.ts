@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { abilities, ideaGroups, ideasFor, never, toolsOf, type Allowed } from "@/modules/ai/abilities";
 import { toolNames, whatOf } from "@/modules/ai/activity";
 import { connectorAddress, siteOrigin } from "@/modules/ai/address";
 import { whereTo } from "@/modules/ai/allow";
+import { aiApps, appOf, readOn } from "@/modules/ai/apps";
 import { aboutSignIn, challengeOf, isForUs, isReturnAddress } from "@/modules/ai/oauth";
 import { toolsFor, whyNot } from "@/modules/ai/tools";
 import { entryRow } from "@/modules/audit/entry";
+import { reportNames } from "@/modules/reports/reports";
 import { isAppPage, safeNext, signInPage } from "@/modules/sign-in/addresses";
 import { ownWords, productWords } from "@/modules/words/words";
+import { iconPaths } from "@/ui/icon-paths";
 
 vi.mock("@/modules/ai/actions", () => ({}));
 afterEach(() => void vi.unstubAllEnvs());
@@ -161,6 +165,112 @@ describe("the tools", () => {
     expect(whyNot("invalid: assignee")).toBe('"assignee" can\'t be used like this. Check it and try again.');
     expect(whyNot("invalid", "due_on")).toContain('"due_on"');
     expect(whyNot("something_new")).toBe("DayDesk refused this: something_new.");
+  });
+});
+
+describe("the AI apps on the page", () => {
+  const link = "https://www.daydesk.in/connect-ai";
+  it("have steps that lead to Allow, a plan and a page of their own maker", () => {
+    expect(readOn).toMatch(/^2026-\d{2}-\d{2}$/);
+    expect(new Set(aiApps.map(({ id }) => id)).size).toBe(aiApps.length);
+    for (const { id, plan, steps, help } of aiApps) {
+      expect(plan, id).toMatch(/\.$/);
+      expect(steps.length, id).toBeGreaterThan(1);
+      expect(steps.join(" "), id).toContain("press Allow");
+      for (const step of steps) expect(step, id).toMatch(/\.$/);
+      if (id !== "other") expect(help, id).toMatch(/^https:\/\/[a-z.]+\//);
+    }
+  });
+  it("are called tried only when they connected to the live site", () => {
+    expect(aiApps.filter(({ tried }) => tried).map(({ id }) => id)).toEqual(["claude", "cursor"]);
+  });
+  it("get the link that the page shows", () => {
+    for (const { id, paste } of aiApps) if (paste) expect(paste(link), id).toMatch(new RegExp(` ${link}$`));
+    const opens = aiApps.flatMap((app) => (app.opens ? [new URL(app.opens.href(link))] : []));
+    expect(opens).toHaveLength(1);
+    expect(opens[0]!.protocol).toBe("cursor:");
+    expect(JSON.parse(atob(opens[0]!.searchParams.get("config")!))).toEqual({ url: link });
+  });
+  it.each([
+    ["Claude", "claude"],
+    ["Claude Code (daydesk)", "claude-code"],
+    ["claude-ai", "claude"],
+    ["Cursor", "cursor"],
+    ["Grok Build", "cursor"],
+    ["Grok", "grok"],
+    ["ChatGPT", "chatgpt"],
+    ["Visual Studio Code", "vscode"],
+    ["Gemini CLI MCP Client", "gemini-cli"],
+    ["Gemini", "gemini"],
+    ["Gemini MCP Client", "gemini"],
+    ["Mistral Vibe", "mistral"],
+    ["Le Chat", "mistral"],
+    ["Google Chat", "other"],
+    ["Simple Chat", "other"],
+    ["Vibe Kanban", "other"],
+    ["Desk Helper", "other"],
+    ["", "other"],
+  ])("%s is known as %s", (called, id) => expect(appOf(called).id).toBe(id));
+});
+
+describe("what the page suggests to ask", () => {
+  const everything: Allowed = {
+    has: { monitoring: true, work: true },
+    rights: ["monitoring.view", "alerts.view", "reports.view"],
+    works: true,
+    others: true,
+    changes: true,
+    reports: [...reportNames],
+  };
+  const ids = (changes: Partial<Allowed> = {}) =>
+    ideasFor(productWords, { ...everything, ...changes }).map(({ id }) => id);
+  const uses = (changes: Partial<Allowed>) =>
+    ideasFor(productWords, { ...everything, ...changes }).flatMap(({ uses }) => uses);
+
+  it("covers every group, names DayDesk, and needs nothing that isn't there", () => {
+    const ideas = ideasFor(productWords, everything);
+    expect(ideas.length).toBeGreaterThanOrEqual(20);
+    expect(new Set(ideas.map(({ id }) => id)).size).toBe(ideas.length);
+    expect([...new Set(ideas.map(({ group }) => group))]).toEqual(ideaGroups.map(([group]) => group));
+    for (const { id, say, uses, reports, icon } of ideas) {
+      expect(say, id).toContain("DayDesk");
+      expect(Object.keys(iconPaths), id).toContain(icon);
+      expect(uses.includes("run_report"), id).toBe(!!reports);
+      // Whatever adds or moves several things asks first.
+      if (["notes", "own-notes", "move"].includes(id)) expect(say, id).toMatch(/before you (add|change)/);
+    }
+  });
+  it("leaves out what this person would be refused", () => {
+    expect(uses({ changes: false }).filter((tool) => /^(add|change|start|stop)_/.test(tool))).toEqual([]);
+    expect(uses({ works: false }).filter((tool) => /task|my_work|project|timer|comment|timesheet/.test(tool))).toEqual(
+      [],
+    );
+    // Whoever sees only themselves is asked nothing about others, even with the rights for it.
+    expect(ids({ others: false }).sort()).toEqual(
+      ["plan", "overdue", "project", "catch-up", "own-notes", "move", "update", "timer"].sort(),
+    );
+    expect(ids({ reports: ["productivity"] })).toContain("compare");
+    expect(ids({ reports: ["productivity"] })).not.toContain("budgets");
+    expect(
+      uses({ rights: [], reports: [] }).filter((tool) => /people|person|working|alerts|report/.test(tool)),
+    ).toEqual([]);
+    // Without anyone else to give a job to, the notes become the person's own.
+    expect(ids()).not.toContain("own-notes");
+    expect(ids({ rights: [], reports: [] })).toContain("own-notes");
+  });
+  it("speaks only of the modules that the company has bought, in its own words", () => {
+    const said = (allowed: Allowed, words = productWords) =>
+      [
+        ...ideasFor(words, allowed).flatMap(({ title, say, with: tools }) => [title, say, ...tools]),
+        ...never(allowed.has),
+        ...toolsOf(words, allowed).map(({ name }) => abilities(words, allowed.reports.length)[name]),
+      ].join(" ");
+    const monitor = said({ ...everything, has: { monitoring: true, work: false }, works: false });
+    expect(monitor).not.toMatch(/\b(tasks?|projects?|timers?|timesheets?|budgets?|estimated?)\b/i);
+    const work = said({ ...everything, has: { monitoring: false, work: true }, rights: ["reports.view"] });
+    expect(work).not.toMatch(/\b(idle|devices?|screenshots?|alerts?|websites?|printed|my day)\b/i);
+    const own = said(everything, ownWords([{ word: "task", singular: "Job", plural: "Jobs" }]));
+    expect(own).not.toMatch(/\btasks?\b/i);
   });
 });
 

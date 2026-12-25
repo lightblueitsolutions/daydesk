@@ -85,6 +85,7 @@ const demoDevices = listed
     seat: "ok",
     use,
     ownership,
+    onlySelected: ownership === "employee",
     person,
     location,
     area,
@@ -219,6 +220,15 @@ const pages: Record<string, Partial<DevicePage>> = {
   "DEV-029": { hardware: hp },
 };
 
+/** A company's laptop on which one account is for work, and the others are private. Its program has yet to be updated. */
+export const privateLaptop: Partial<DevicePage> = {
+  onlySelected: true,
+  tellsOwner: false,
+  hardware: lenovo,
+  personNumber: "40128600",
+  accounts: accounts(true, ["DEMOEXP\\rahul.v", null, true]),
+};
+
 /** As Demo Exports has them for the devices that a scene shows. */
 function shotsOf({ number, use, location }: Device): DevicePage["screenshots"] {
   const plain = { blur: false, off: false };
@@ -247,6 +257,7 @@ export function demoDevice(number: string): DevicePage {
     isNow: null,
     maybe: null,
     unsentSince: null,
+    tellsOwner: true,
     noticeAt: null,
     accounts: [],
     hardware: null,

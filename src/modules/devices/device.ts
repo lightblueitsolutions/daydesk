@@ -37,6 +37,8 @@ export type Device = {
   seat: "ok" | "waiting" | "unassigned";
   use: "personal" | "multi_user" | "shared" | null;
   ownership: "company" | "employee" | null;
+  /** Only the selected Windows accounts are monitored. Missing in the minutes before the database knows of it. */
+  onlySelected?: boolean;
   person: string | null;
   location: string | null;
   area: string | null;
@@ -103,6 +105,8 @@ export type DevicePage = Device & {
   maybe: string | null;
   /** The time of the oldest thing that it still keeps. */
   unsentSince: string | null;
+  /** Its program can say in its notice whose device it is. A company's device with private accounts waits for one that can. */
+  tellsOwner?: boolean;
   accounts: Account[];
   hardware: Hardware | null;
   /** Empty until the device is set up, when its person isn't monitored, and for people who may not see the settings. */
@@ -163,6 +167,69 @@ export function noSeatWords(device: Pick<DevicePage, "seat" | "use">, use: strin
   if (!free || keepsIt || waitsAlready) return;
   if ((shared || free.monitored) && (hasOne || free.any)) return;
   return `No ${shared ? "" : "monitored "}device seat is free. This device will wait for one and record nothing until then.`;
+}
+
+export const monitoredWords = { all: "All accounts", selected: "Selected accounts only" };
+type Monitored = keyof typeof monitoredWords;
+
+/** What can be monitored follows from the two other answers. The database holds to the same (`device_assign`). */
+export function monitoredChoices(ownership: string, use: string): Monitored[] {
+  if (ownership === "employee") return ["selected"];
+  return use === "shared" ? ["all"] : ["all", "selected"];
+}
+
+/**
+ * What a set-up says of it, or null to leave it as it is. The page can be older than what someone else chose since, so only
+ * one that showed private accounts can open them.
+ */
+export const monitoredToSave = (chosen: string, was: string): Monitored | null =>
+  chosen === "selected" || (chosen === "all" && was === "selected") ? chosen : null;
+
+/** Every account that isn't selected is private: nothing of it is recorded, listed or named. */
+export const onlySelected = (device: Pick<Device, "ownership" | "onlySelected">) =>
+  device.onlySelected ?? device.ownership === "employee";
+
+/** All accounts, or the names of the selected ones. */
+export const monitoredFact = (device: Pick<DevicePage, "ownership" | "onlySelected" | "accounts">) => ({
+  all: device.ownership !== null && !onlySelected(device),
+  names: onlySelected(device) ? device.accounts.filter(({ work }) => work).map(({ name }) => name) : [],
+});
+
+/** A company's device with private accounts records nothing until its program can say whose device it is. */
+export const waitsForUpdate = (device: Pick<DevicePage, "ownership" | "onlySelected" | "tellsOwner">) =>
+  device.ownership === "company" && onlySelected(device) && device.tellsOwner === false;
+
+/** What an Admin is told before saving a set-up: what it deletes, and what is recorded no more or again. */
+export function setUpNotes(
+  device: Pick<DevicePage, "seat" | "use" | "ownership" | "onlySelected" | "tellsOwner" | "accounts" | "hardware">,
+  to: { use: string; ownership: string; monitored: string },
+  free?: Choices["seatFree"],
+) {
+  const selected = to.monitored === "selected";
+  const wasSelected = onlySelected(device);
+  return [
+    noSeatWords(device, to.use, free),
+    selected &&
+      device.accounts.length > 0 &&
+      "An account without a tick is deleted here, with its name. What was recorded in it before stays.",
+    to.ownership === "employee" &&
+      device.ownership !== "employee" &&
+      device.hardware &&
+      "Its hardware details are deleted, except the Windows version.",
+    selected &&
+      !wasSelected &&
+      "USB devices, printing, scans, network, failed sign-ins, its position and the sound of live view aren't recorded on this device, because they belong to the whole computer.",
+    !selected &&
+      wasSelected &&
+      "Every account is monitored from then on, also those that were private until now. Each one sees the notice first.",
+    selected &&
+      to.ownership === "company" &&
+      device.tellsOwner === false &&
+      "DayDesk on this device is too old for private accounts. It records nothing until it is updated.",
+    to.use !== "multi_user" &&
+      device.accounts.some(({ person }) => person) &&
+      "Its Windows accounts will no longer be matched to people.",
+  ].filter((words) => typeof words === "string");
 }
 
 export const backToAllDevices = { href: "/mon-all-devices", label: "All Devices" };
@@ -356,6 +423,6 @@ export function noticeOf(device: DevicePage, when: When) {
   return `Confirmed in ${device.accounts.filter(({ noticeAt }) => noticeAt).length} of ${device.accounts.length} accounts`;
 }
 
-/** On an employee's own device nothing is recorded in an account that nobody is matched to, so nobody is asked there. */
+/** Where only the selected accounts are monitored, nothing is recorded in one that nobody is matched to, so nobody is asked there. */
 export const noticeInAccount = (device: DevicePage, { monitored, noticeAt }: Account, when: When) =>
-  notice(device.seat === "ok" && (monitored ?? device.ownership === "company"), noticeAt, when);
+  notice(device.seat === "ok" && (monitored ?? !onlySelected(device)), noticeAt, when);

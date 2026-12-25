@@ -2,18 +2,22 @@
 
 import { useOptimistic, useState } from "react";
 import { momentOf } from "@/lib/dates";
-import { count } from "@/lib/formats";
+import { count, grouped } from "@/lib/formats";
 import { Button, ButtonLink } from "@/ui/button";
 import { FormPopup, SettingRow, Switch } from "@/ui/form";
-import { Badge } from "@/ui/marks";
-import { Facts, PageHead, Panel } from "@/ui/page";
+import { PageHead, Panel } from "@/ui/page";
 import { useSaving } from "@/ui/saving";
+import type { Allowed } from "./abilities";
 import { disconnect, switchMyAi } from "./actions";
-import { assistantPage } from "./address";
 import type { Connection } from "./activity";
 import { ActivityList } from "./activity-list";
-import { CopyLink } from "./copy";
-import type { ActivityPage } from "./data";
+import { assistantPage } from "./address";
+import { ConnectApps } from "./connect";
+import type { ActivityPage, Figures } from "./data";
+import { Ideas } from "./ideas";
+import { CanDo, Lasting } from "./limits";
+import { Start } from "./start";
+import { UseCharts, UseFigures } from "./usage";
 
 type Props = {
   isOn: boolean;
@@ -22,12 +26,16 @@ type Props = {
   activity: ActivityPage;
   timeZone: string;
   today: string;
+  figures: Figures;
+  /** What decides which questions and tools the page shows. */
+  allowed: Allowed;
   /** The assistant whose activity was asked for. */
   chosen?: string;
 };
 
-/** The person's own assistants: the switch, how to connect one, those that are connected and what they did. */
-export function MyAssistant({ isOn, connections, link, activity, timeZone, today, chosen }: Props) {
+/** The person's own assistants: the switch, those that are connected, how to connect one, what to ask and what they did. */
+export function MyAssistant(props: Props) {
+  const { isOn, connections, link, activity, figures, allowed, timeZone, today, chosen } = props;
   const [on, show] = useOptimistic(isOn);
   const [saving, save] = useSaving();
   const [asking, ask] = useState<"off" | "all" | Connection>();
@@ -45,82 +53,49 @@ export function MyAssistant({ isOn, connections, link, activity, timeZone, today
         description="Connect your own AI assistant. It sees only what you can see, and every call is written down."
       />
       <div className="stack">
-        <Panel title="AI access">
-          <SettingRow
-            title="Let my AI assistant use DayDesk"
-            detail={
-              on
-                ? "On. Switch off to disconnect every assistant at once."
-                : "Off. Nothing can connect until you switch it on."
+        <Start isOn={isOn} on={on} link={link} allowed={allowed}>
+          <Switch
+            label="AI access"
+            checked={on}
+            disabled={saving}
+            onChange={({ target }) => (target.checked || !many ? turn(target.checked) : ask("off"))}
+          />
+        </Start>
+        {isOn && <UseFigures figures={figures} timeZone={timeZone} connected={grouped(many)} />}
+        {on && isOn && many > 0 && (
+          <Panel
+            title="Connected assistants"
+            actions={
+              <Button small look="danger" disabled={saving} onClick={() => ask("all")}>
+                Disconnect all
+              </Button>
             }
           >
-            <Switch
-              label="AI access"
-              checked={on}
-              disabled={saving}
-              onChange={({ target }) => (target.checked || !many ? turn(target.checked) : ask("off"))}
-            />
-          </SettingRow>
-        </Panel>
-        {on && isOn && (
-          <>
-            <Panel
-              title="Connect an assistant"
-              actions={
-                <Badge kind={many ? "success" : "offline"}>
-                  {many ? `${count(many, "assistant", "assistants")} connected` : "Not connected yet"}
-                </Badge>
-              }
-            >
-              <Facts
-                facts={[
-                  [
-                    "Link",
-                    <span key="link" className="row">
-                      <span className="mono">{link}</span> <CopyLink link={link} />
-                    </span>,
-                  ],
-                ]}
-              />
-              <ol className="small" style={{ margin: "12px 0 0", paddingLeft: 20, lineHeight: "22px" }}>
-                <li>Copy the link above.</li>
-                <li>In your AI app, open its settings and find Connectors, sometimes called MCP servers.</li>
-                <li>Add a custom connector, name it DayDesk and paste the link.</li>
-                <li>Your AI app opens DayDesk. Sign in and press Allow.</li>
-                <li>Ask it something, such as &quot;What is due this week in DayDesk?&quot;</li>
-              </ol>
-            </Panel>
-            {many > 0 && (
-              <Panel
-                title="Connected assistants"
-                actions={
-                  <Button small look="danger" disabled={saving} onClick={() => ask("all")}>
-                    Disconnect all
-                  </Button>
-                }
+            {connections.map((one) => (
+              <SettingRow
+                key={one.id}
+                title={one.app}
+                detail={`Connected ${momentOf(one.connected_at, timeZone)} · ${
+                  one.used_at ? `last used ${momentOf(one.used_at, timeZone)}` : "not used yet"
+                } · ${count(one.actions, "action", "actions")} in the last 7 days`}
               >
-                {connections.map((one) => (
-                  <SettingRow
-                    key={one.id}
-                    title={one.app}
-                    detail={`Connected ${momentOf(one.connected_at, timeZone)} · ${
-                      one.used_at ? `last used ${momentOf(one.used_at, timeZone)}` : "not used yet"
-                    } · ${count(one.actions, "action", "actions")} in the last 7 days`}
-                  >
-                    <span className="row">
-                      <ButtonLink small href={`${assistantPage}?assistant=${one.id}#activity`}>
-                        View activity
-                      </ButtonLink>
-                      <Button small disabled={saving} onClick={() => ask(one)}>
-                        Disconnect
-                      </Button>
-                    </span>
-                  </SettingRow>
-                ))}
-              </Panel>
-            )}
-          </>
+                <span className="row">
+                  <ButtonLink small href={`${assistantPage}?assistant=${one.id}#activity`}>
+                    View activity
+                  </ButtonLink>
+                  <Button small disabled={saving} onClick={() => ask(one)}>
+                    Disconnect
+                  </Button>
+                </span>
+              </SettingRow>
+            ))}
+          </Panel>
         )}
+        <ConnectApps connections={connections} link={link} on={on && isOn} />
+        <Ideas allowed={allowed} />
+        <UseCharts figures={figures} />
+        <CanDo allowed={allowed} />
+        <Lasting />
         <div id="activity">
           <ActivityList
             key={chosen}

@@ -326,6 +326,30 @@ describe("the device ID of a device", () => {
     });
   });
 
+  it("comes back with its private accounts, which the later one doesn't have", async () => {
+    await withDevices(async (query, a) => {
+      const { admin, employee } = a.people;
+      await joinedAgo(query, a.devices.employee, "3 days");
+      await tellOf(query, "employee", "box 1");
+      await asked(query, admin, "public.device_assign($1, 'personal', 'company', $2, null, $3, 'selected')", [
+        a.devices.employee,
+        employee.id,
+        ["asha.work"],
+      ]);
+      await seen(query, a.devices.employee, "2 days");
+      await query("delete from public.device_assignments where device_id = $1 and ends_at is not null", [
+        a.devices.employee,
+      ]);
+      await query("update public.device_assignments set starts_at = now() - interval '3 days' where device_id = $1", [
+        a.devices.employee,
+      ]);
+      const twin = await install(query, "TWIN", identity("box 1"));
+      expect(await pageOf(query, admin, await numberOf(query, twin.id))).toMatchObject({ onlySelected: false });
+      await checkIn(query, keyOf(orgA, "employee"));
+      expect(await pageOf(query, admin, "DEV-001")).toMatchObject({ ownership: "company", onlySelected: true });
+    });
+  });
+
   it("comes back and waits when only the other kind of seat is left, so that no third device stops", async () => {
     await withDevices(async (query, a) => {
       const { admin } = a.people;

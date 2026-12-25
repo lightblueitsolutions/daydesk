@@ -127,9 +127,10 @@ The organisation, device and person on each row are filled in **by the server** 
 
 ### 3.5 Which Windows accounts are recorded
 
-1. **Company-owned device:** every account.
-2. **Employee-owned device:** only the chosen work accounts. Other accounts are never recorded, listed or named.
-3. **Safe default:** signals that belong to the whole device (USB, network, location, printing, failed sign-ins) stay **off** on employee-owned devices until spike #3's report shows which can be limited to the work account.
+1. **Company-owned device:** every account, or only the selected ones when it may be used privately too. A shared device of the company has every account monitored.
+2. **Employee-owned device:** only the selected work accounts, never all.
+   Where only selected accounts are monitored, the other ones are private: never recorded, listed or named.
+3. **Safe default:** signals that belong to the whole device (USB, network, location, printing, failed sign-ins) stay **off** on every device with private accounts until spike #3's report shows which can be limited to the work account.
 4. **Private time** stops recording on the device itself. Nothing is captured and then hidden.
 
 ### 3.6 Waking a device for live view (AD-25)
@@ -186,7 +187,7 @@ The organisation, device and person on each row are filled in **by the server** 
 | Table | What it holds |
 |---|---|
 | `devices` | Name, type, description, use, ownership, person, location, Area, seat status, last seen, version, clock difference |
-| `device_accounts` | Windows accounts tied to people on multi-user devices, and the chosen work accounts on employee-owned devices |
+| `device_accounts` | Windows accounts tied to people on multi-user devices, and the selected accounts where only those are monitored |
 | `device_assignments` | Who had the device and from when to when, so past data stays with the right person |
 | `enrolment_codes`, `device_keys` | Fingerprints, issued, cancelled, last used |
 | `device_hardware` | The kind of device, its UUID, processor, memory, disks, displays, and when they changed |
@@ -583,7 +584,7 @@ Types are in plain form. "→" means it points to that table. Every table also h
 | `user_logins` | `user_id`, `auth_user_id`, `username` (unique in the product, lowercase), `email` (unique in the product), `password_set_by`, `force_password_reset`, `two_factor_on`, `two_factor_locked` |
 | `roles` | `name`, `base` (super_admin / admin / manager / employee / view_only), `default_mode`, `two_factor` (off / optional / mandatory), `remember_days`, `ai_allowed`, `is_locked` |
 | `scope_items` | `scope_set_id`, `side` (include / exclude), `kind` (all / location / area / same_area / team / person), `target_id`, `location_ids` (for same_area) |
-| `devices` | `number` (DEV-001…, or the company's own, at most 12), `sequence` (the turn in which it joined, never changes), `wake_channel` (random, never shown to any user), `type` (computer / mobile_phone), `system` (windows / mac / android / ios), `form` (desktop / laptop, only when an Admin chose), `description`, `windows_name`, `device_use` (personal / multi_user / shared), `ownership` (company / employee), `person_id`, `location_id`, `area_id`, `seat_state` (ok / waiting / unassigned), `program_version`, `last_seen_at`, `clock_offset_seconds`, `settings_version` |
+| `devices` | `number` (DEV-001…, or the company's own, at most 12), `sequence` (the turn in which it joined, never changes), `wake_channel` (random, never shown to any user), `type` (computer / mobile_phone), `system` (windows / mac / android / ios), `form` (desktop / laptop, only when an Admin chose), `description`, `windows_name`, `device_use` (personal / multi_user / shared), `ownership` (company / employee), `private_accounts` (only of a company's device that isn't shared), `only_selected` (follows from the last two and can't be written), `person_id`, `location_id`, `area_id`, `seat_state` (ok / waiting / unassigned), `program_version`, `last_seen_at`, `clock_offset_seconds`, `settings_version` |
 | `device_accounts` | `device_id`, `account_fingerprint`, `label`, `person_id`, `is_work_account`. Unique: one person once per device |
 | `device_keys` | `device_id`, `key_hash`, `issued_at`, `cancelled_at`, `cancelled_by`, `last_used_at` |
 | `activity_minutes` | `device_id`, `person_id`, `location_id`, `area_id`, `minute_at`, `state` (active / idle / private / locked), `keys`, `clicks`, `mouse_active`. Unique: device + minute + person |
@@ -785,7 +786,7 @@ All 98 version 1 stories. "Screen" is the page name in the prototype source. The
 | A10 | Export all company data | `set-export` | export_jobs | export_start |
 | A11 | 24-hour support access | `set-support` | support_access | support_access_open, media_link |
 | B1 | Company installer; Unassigned devices | `mon-all-devices` | enrolment_codes, device_keys, devices | device_enrol |
-| B2 | Use and ownership | `device-DEV-011` | Devices, device_assignments, device_accounts | device_assign |
+| B2 | Use, ownership and monitored accounts | `device-DEV-011` | Devices, device_assignments, device_accounts | device_assign |
 | B3 | Multi-user device accounts | `device-DEV-019` | device_accounts | device_account_match |
 | B4 | Mode by role, changed per person | `set-roles` | roles, users | role_save, user_set_mode |
 | B5 | Quiet mode: no pop-ups, but listed and disclosed (DC-1 to DC-3) | `demo-device` | users, roles | device_check_in |

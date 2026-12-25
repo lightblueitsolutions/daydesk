@@ -146,6 +146,9 @@ public sealed class MessagesTests
 
         Assert.Equal((2, true, "Entrance Test", 2, true), (settings.Version, settings.Record, settings.Company, settings.NoticeVersion, settings.WholePcSignals));
         Assert.Equal(5, settings.IdleAfterMinutes);
+        Assert.Null(settings.Owner);
+        var withPrivateAccounts = Read<AgentSettings>("checkIn", "settingsWithPrivateAccounts");
+        Assert.Equal((true, false, "company"), (withPrivateAccounts.Record, withPrivateAccounts.WholePcSignals, withPrivateAccounts.Owner));
         Assert.Equal(new AccountRules(Record: true, AccountMode.Background, Screenshots: new ScreenshotRules(15, Blur: false)), settings.OtherAccounts);
         var named = JsonSerializer.Deserialize<NamedAccountRules>(
             """{"name":"asha","fingerprint":null,"record":true,"mode":"interactive","privateTime":true,"screenshots":null}""", Wire.Json);

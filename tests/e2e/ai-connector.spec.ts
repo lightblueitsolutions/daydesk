@@ -17,6 +17,11 @@ const switchOn = (person: { id: string }) =>
   sql("update public.user_logins set ai_on = true where user_id = $1", [person.id]);
 const activityOf = (person: { id: string }) =>
   sql("select tool, about, result from public.ai_activity where person_id = $1 order by created_at", [person.id]);
+const figure = (page: Page, label: string) =>
+  main(page)
+    .locator(".kpi")
+    .filter({ has: page.locator(".label").getByText(label, { exact: true }) })
+    .locator(".metric");
 const popup = (page: Page, name: string) => page.getByRole("dialog").getByRole("button", { name, exact: true });
 
 test("a person switches it on, connects their assistant, and it works as they do until they end it", async ({
@@ -38,6 +43,8 @@ test("a person switches it on, connects their assistant, and it works as they do
   await expect(heading(page, "AI Assistant")).toBeVisible();
   await expect(main(page)).toContainText("Off. Nothing can connect until you switch it on.");
   await expect(main(page)).not.toContainText("/connect-ai");
+  await expect(main(page)).toContainText("Switch AI access on first.");
+  await expect(main(page).locator(".kpis")).toHaveCount(0);
   await expectEasyToUse(page, "AI Assistant, off");
 
   // While it is off, an app is told so.
@@ -52,7 +59,26 @@ test("a person switches it on, connects their assistant, and it works as they do
   await toast(page, "AI access on");
   await expect(main(page)).toContainText(link);
   await expect(main(page)).toContainText("Not connected yet");
+  await expect(figure(page, "Used in 30 days")).toHaveText("0 times");
   await expectEasyToUse(page, "AI Assistant, on");
+
+  // The steps of the chosen app, with the link filled in where the app takes it.
+  const guide = main(page).locator(".ai-guide");
+  await expect(guide).toContainText("Connect Claude");
+  await page.getByRole("button", { name: /^Cursor/ }).click();
+  await expect(page.getByRole("button", { name: /^Cursor/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(guide).toContainText("Connect Cursor");
+  const opens = new URL((await guide.getByRole("link", { name: "Add to Cursor" }).getAttribute("href"))!);
+  expect(JSON.parse(atob(opens.searchParams.get("config")!))).toEqual({ url: link });
+  await page.getByRole("button", { name: /^Claude Code/ }).click();
+  await expect(guide).toContainText(`claude mcp add --scope user --transport http daydesk ${link}`);
+
+  // Questions of one kind, and one of them copied as it stands.
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Get things done", exact: true }).click();
+  await page.getByRole("button", { name: "Copy: Write an update" }).click();
+  await toast(page, "Copied. Fill in the part in brackets.");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Add a comment to task \[P001-TSK-001\]/);
 
   await page.goto(asks);
   await expect(heading(page, "Connect Desk Helper to DayDesk")).toBeVisible();
@@ -74,6 +100,15 @@ test("a person switches it on, connects their assistant, and it works as they do
 
   await page.goto("/me-ai");
   await expect(main(page)).toContainText("1 assistant connected");
+  await expect(page.getByRole("button", { name: /^Another app/ })).toContainText("Connected");
+  await expect(figure(page, "Used in 30 days")).toHaveText("4 times");
+  await expect(figure(page, "Looked up")).toHaveText("2");
+  await expect(figure(page, "Changed")).toHaveText("1");
+  await expect(main(page)).toContainText("1 more refused or didn't work");
+  await expect(main(page).locator(".ai-days .c").last()).toHaveAttribute(
+    "aria-label",
+    /Looked up 2, Changed 1, Refused or didn't work 1$/,
+  );
   const line = main(page).locator(".setrow").filter({ hasText: "Desk Helper" });
   await expect(line).toContainText("4 actions in the last 7 days");
   await line.getByRole("link", { name: "View activity" }).click();
@@ -331,6 +366,8 @@ test("the Super Admin allows it by role, sees every assistant and what it did, a
   await expect(
     main(page).locator(".card").filter({ hasText: "AI activity" }).locator("tbody tr").first(),
   ).toContainText("My work");
+  await expect(figure(page, "Looked up")).toHaveText("1");
+  await expect(main(page)).toContainText("Used by 1 person in 30 days");
   await expectEasyToUse(page, "AI Connector");
   const { name, file } = await fetched(page, "Download", "xlsx");
   expect(name).toMatch(/^AI-?activity|ai-activity/i);
@@ -341,6 +378,9 @@ test("the Super Admin allows it by role, sees every assistant and what it did, a
   await expect(main(admins).locator("dd").nth(2)).toHaveText("1 person");
   await expect(main(admins)).not.toContainText("Mira Test");
   await expect(main(admins)).not.toContainText("AI activity");
+  await expect(main(admins).locator(".kpis")).toHaveCount(0);
+  // Their role hasn't got it, so the page with the steps isn't theirs either.
+  await expect(main(admins).getByRole("link", { name: "Open AI Assistant" })).toHaveCount(0);
   expect(
     (await admins.request.get("/report/ai-activity/download?format=xlsx")).headers()["content-type"],
   ).not.toContain("sheet");

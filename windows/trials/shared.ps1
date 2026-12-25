@@ -165,7 +165,7 @@ function Remove-Program {
     )
 }
 # What the stand-in server answers to a check-in, and what it was sent.
-function Set-Answer([int] $Version, [bool] $Record, $Screenshots = $null, $Commands = @(), [switch] $Interactive, $Rules = $null, [int] $IdleAfter = 5) {
+function Set-Answer([int] $Version, [bool] $Record, $Screenshots = $null, $Commands = @(), [switch] $Interactive, $Rules = $null, [int] $IdleAfter = 5, [string] $OnlyAccount) {
     $settings = @{ version = $Version; record = $Record }
     if ($Record) {
         $settings += @{
@@ -174,6 +174,13 @@ function Set-Answer([int] $Version, [bool] $Record, $Screenshots = $null, $Comma
             otherAccounts = @{ record = $true; mode = if ($Interactive) { 'interactive' } else { 'background' }; privateTime = [bool]$Interactive; screenshots = $Screenshots }
         }
         if ($Rules) { $settings.otherAccounts.rules = @($Rules) }
+        # A company's computer on which the one account with this fingerprint is monitored, and the others are private.
+        if ($OnlyAccount) {
+            $settings.owner = 'company'
+            $settings.wholePcSignals = $false
+            $settings.accounts = @($settings.otherAccounts + @{ name = 'work'; fingerprint = $OnlyAccount })
+            $settings.otherAccounts = @{ record = $false }
+        }
     }
     @{ settings = $settings; commands = @($Commands) } | ConvertTo-Json -Depth 8 | Out-File $answers -Encoding ascii
 }

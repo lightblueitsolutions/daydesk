@@ -367,7 +367,7 @@ Timeline and totals for one person and one day.
 - **Table "Last 7 days":** Day, Worked, Productive.
 - **Tab "Screen", table:** Day, Worked, Prod..
 - Screen, Keyboard and Mouse tabs change what the timeline shows. Several devices: one timeline, with the device named on hover.
-- Apps and websites lists each app or full web address, its group and time. Employee-owned device: only the work Windows account.
+- Apps and websites lists each app or full web address, its group and time. A device with private accounts: only the work Windows accounts.
 - "Screenshots" opens Screenshots already set to this person and day; hidden without that right.
 - Gaps show "Not captured" or "No data: device offline", never zero.
 - **Empty:** "No activity for this day." **Error:** "Couldn't load this person's day." with a "Try again" button.
@@ -467,12 +467,13 @@ Set-up, health, hardware, network and latest captures of one device.
 - **Table "This device joined before":** Device, Name, Joined, Ended, Last seen. Only when it did.
 - **Table "Network connections":** Connection, Used by, Start, End, Duration, with a button to all of them on Network.
 - **Table "Recent captures":** When, What.
-- **Details shown:** Used by, Ownership, Location, Area, Credited to, Signed in now, Mode, Notice, Joined, Screenshots, Status, Last seen, Program, Clock, Offline store, Tamper events, Device name (its number, such as DEV-003), Device ID, Computer's UUID ("Not available" when it has none), Description, Device type (Computer), Desktop or laptop (what the program detects, such as Laptop, or "Unknown"; "set by an Admin" when one chose), Make, model, CPU, RAM, Disks, GPU, Displays, Operating system.
-- **Pop-up "Set up a device":** Used by (one of: One person, Several people, Shared): One person: that person. Several people: one Windows account per person. Shared: credited to the device; Ownership (one of: Company-owned, Employee-owned): Employee-owned captures only the chosen work accounts; Person (one-person devices) (pick from the list); Area (Shared and multi-user devices) (pick from the list): A one-person device takes its person's location and area; Work Windows accounts (Employee-owned) (text): Comma-separated. Buttons: Save.
+- **Details shown:** Used by, Ownership, Monitored accounts, Location, Area, Credited to, Signed in now, Mode, Notice, Joined, Screenshots, Status, Last seen, Program, Clock, Offline store, Tamper events, Device name (its number, such as DEV-003), Device ID, Computer's UUID ("Not available" when it has none), Description, Device type (Computer), Desktop or laptop (what the program detects, such as Laptop, or "Unknown"; "set by an Admin" when one chose), Make, model, CPU, RAM, Disks, GPU, Displays, Operating system.
+- **Pop-up "Set up a device":** Ownership (one of: Company-owned, Employee-owned): Who owns the device. The notice on it says so; Used by (one of: One person, Several people, Shared): One person: that person. Several people: one Windows account per person. Shared: credited to the device; Person (one-person devices) (pick from the list); Area (Shared and multi-user devices) (pick from the list): A one-person device takes its person's location and area; Monitored accounts (one of: All accounts, Selected accounts only); Windows accounts to monitor (Selected accounts only) (ticks): those that DayDesk has seen on the device; Add accounts by name (Selected accounts only) (text): Comma-separated. Buttons: Save.
 - **Pop-up "Details of a device":** Device name (text, such as DEV-003 or LAB-01, at most 12 letters, digits and hyphens, with at least one letter): A link with the earlier name still leads here, until another device gets that name. The device ID never changes; Description (text, at most 120 characters): Where it stands or what it is for, in your own words; Desktop or laptop (one of: As detected, with what was detected, Desktop, Laptop; on an employee-owned device Not set, Desktop, Laptop). Buttons: Save. For whoever manages devices.
 - **Pop-up "Match a Windows account":** Person (pick from the list). Buttons: Save.
-- Edit set-up: Used by (One person, Several people, Shared) and Ownership (Company-owned, Employee-owned). Fields that don't apply to the choice are hidden. When no seat of the right kind is free, the pop-up says before saving that the device will wait and record nothing.
+- Edit set-up asks three things: Ownership (Company-owned, Employee-owned), Used by (One person, Several people, Shared) and Monitored accounts. An Employee-owned device offers only "Selected accounts only", and a shared device of the company only "All accounts". Fields that don't apply to the choice are hidden. Before saving, the pop-up says what is deleted (accounts without a tick, hardware details of a device that becomes the employee's own), what is recorded no more, and when a device's program is too old for private accounts, which then records nothing until it is updated. When no seat of the right kind is free, the pop-up says before saving that the device will wait and record nothing.
 - Multi-user: each Windows account is matched to one person. An unmatched account shows "Not matched" and a Match button. The same person twice on one device is refused.
+- Selected accounts only, on a company's device: the page names them, says that every other account is private, and lists the hardware as usual. Network connections and the other logs of the whole computer stay empty.
 - Employee-owned: only the work Windows account is captured, only its Windows name and Windows version are listed under hardware, and a line says so.
 - The device ID and the computer's UUID are shown on this page only. The search finds a device by its device ID, by its description, which it shows, and by a number that it had before.
 - A device that comes back after a reset and a new install gets its number and its device ID back. The page of the time before goes on as DEV-004-OLD, says "DayDesk was installed on this device again", links to the new one, and leaves All Devices.
@@ -1042,6 +1043,8 @@ Which roles may connect their own AI assistant, and the address to use.
 
 - **Address:** `set-mcp`. **Who:** Super Admin, Admin. **Stories:** J8.
 - **Details shown:** Server, Sign-in, Connected now.
+- **For the Super Admin:** everyone's use in the last 30 days, everyone's connected assistants, all AI activity.
+- **The person's own page, AI Assistant (`me-ai`, menu group Me):** for whoever's role has it. From top to bottom: the switch, the link and four questions to begin with; the use of the last 30 days; the connected assistants; 12 AI apps with the steps for each; questions to copy; a chart of the use; what an assistant can look up, change and never do; when a connection ends; the AI activity. It suggests only questions that this person's role, modules and logins can answer.
 - **Empty:** "Nothing here yet." **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S68 · Support Access
@@ -1205,7 +1208,7 @@ Example from the owner: push and email to the reporting manager, plus a screensh
 1. Missing parts are listed together under "Can't save yet", each naming its block.
 2. Saved: "Rule saved · active on devices within 1 minute". Some devices offline: "Rule saved, but 6 devices are offline and will get it when they reconnect."
 3. A rule that tells someone gets its own message in Template Master at once, marked New until someone saves its wording.
-4. Warnings in the panel: people in Background mode who won't see a warning; offline devices; employee-owned devices, where actions run only inside the work account; people with no reporting manager, whose messages go to the Admins in the app only.
+4. Warnings in the panel: people in Background mode who won't see a warning; offline devices; devices with private accounts, where actions run only inside the work account; people with no reporting manager, whose messages go to the Admins in the app only.
 5. Delete asks once. Alerts it already raised stay.
 6. Roles that can view but not edit see the same page with everything locked and no Save.
 

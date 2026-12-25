@@ -352,7 +352,7 @@ describe("whom a rule covers", () => {
         background: 0,
         offline: ["DEV-001"],
         offline_count: 1,
-        employee_owned: 0,
+        only_selected: 0,
         no_manager: 0,
         would_have_fired: null,
       });

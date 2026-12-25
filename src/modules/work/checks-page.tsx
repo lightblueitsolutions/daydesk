@@ -141,8 +141,8 @@ export function Checks({ look, found, timeZone }: { look: Look; found: ChecksPag
       {noList && <p className="note">{noList}</p>}
       <p className="note">
         {/* words-ok: "off-task" is what the check calls it */}
-        Private time inside a timer shows as Private, not off-task. On employee-owned devices only the work account
-        counts. Results stay with Work data after the activity behind them reaches its retention limit.
+        Private time inside a timer shows as Private, not off-task. On a device with private accounts only the work
+        account counts. Results stay with Work data after the activity behind them reaches its retention limit.
       </p>
     </div>
   );

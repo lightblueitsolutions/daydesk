@@ -19,7 +19,7 @@ const productWide = [
 /** Functions a visitor who hasn't signed in may run. Each one is explained in docs/security-review.md. */
 const openToVisitors = [
   "ai_use(text,text,jsonb)",
-  "device_check_in(text,integer,text,timestamp with time zone,jsonb,timestamp with time zone)",
+  "device_check_in(text,integer,text,timestamp with time zone,jsonb,timestamp with time zone,boolean)",
   "device_clip_link(text,uuid,timestamp with time zone,text,integer,integer,integer,uuid)",
   "device_enrol(uuid,text,text,text,text,jsonb)",
   "device_live_answer(text,uuid,text,integer,text,text)",
@@ -62,6 +62,7 @@ const openToSignedIn = [
   "ai_allow(uuid,text,text)",
   "ai_asks(uuid,text)",
   "ai_disconnect(uuid,boolean)",
+  "ai_figures(boolean)",
   "ai_mine()",
   "ai_settings()",
   "ai_switch(boolean)",
@@ -175,7 +176,7 @@ const openToSignedIn = [
   "now_board(uuid,integer)",
   "org_chart()",
   "device_account_match(uuid,uuid)",
-  "device_assign(uuid,text,text,uuid,uuid,text[])",
+  "device_assign(uuid,text,text,uuid,uuid,text[],text,uuid[])",
   "device_choices()",
   "device_describe(uuid,text,text,text)",
   "device_history(text)",
