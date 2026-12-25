@@ -366,6 +366,7 @@ try {
         $facts.finishedAfter = Wait-For { Test-Finished } 1500
         Save-Screen 'finished.png'
         $facts.steps = @(Get-Content "$folder\steps.json" -Raw | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { "$($_.from) $($_.to) $($_.step): $($_.result). $($_.said)" })
+        $facts.howTheSignOpened = @(Get-Content "$folder\signs.txt" -ErrorAction SilentlyContinue)
         $facts.onDesktop = @(Get-Said)
         $checks['only what is left was done'] = $facts.steps.Count -eq 3 -and "$($facts.steps)" -match 'Reminder in Private time: passed.*Print: done, look at the website.*No reminder after the end: passed'
         $checks['the sign was opened by a click that is told to the taskbar'] = "$($facts.steps)" -match 'The sign: told, '
