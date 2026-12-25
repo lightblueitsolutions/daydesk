@@ -1,5 +1,6 @@
 "use client";
 
+import { useLayoutEffect, useState } from "react";
 import { FormProblem, PageForm, SendButton, TextArea, TextField } from "@/ui/form";
 import { StatusMark } from "@/ui/marks";
 import { Panel } from "@/ui/page";
@@ -8,7 +9,7 @@ import { sendRequest, type RequestAnswer } from "./request-action";
 const locked = { background: "var(--surface-sunken)" };
 
 /** Writes to DayDesk's help desk. The two boxes on top only show what the server fills in by itself. */
-export function RequestForm({ orgId, email }: { orgId: string; email: string }) {
+export function RequestForm({ orgId, email, superAdmin }: { orgId: string; email: string; superAdmin: boolean }) {
   return (
     <PageForm<RequestAnswer> action={sendRequest} first={{}} head={(answer) => <Note {...{ answer, email }} />}>
       {(answer) => (
@@ -29,7 +30,11 @@ export function RequestForm({ orgId, email }: { orgId: string; email: string }) 
               value={email}
               readOnly
               style={locked}
-              hint="Your email address in DayDesk. If it's wrong, ask whoever manages users in your company"
+              hint={
+                superAdmin
+                  ? "Your email address in DayDesk"
+                  : "Your email address in DayDesk. If it's wrong, ask your company's Super Admin to change it"
+              }
             />
           </div>
           <TextField name="subject" label="Subject" autoComplete="off" />
@@ -40,10 +45,16 @@ export function RequestForm({ orgId, email }: { orgId: string; email: string }) 
             hint="What you did, what you expected and what happened. Leave out passwords and codes"
           />
           <p className="note" style={{ marginBottom: 12 }}>
-            DayDesk adds your name, User ID, role, company and browser, and nothing else.
+            DayDesk adds your name, User ID, role, company, browser and system (such as Windows), and nothing else.
           </p>
           <FormProblem>
             {answer.problem}
+            {answer.problem && answer.signIn && (
+              <>
+                {" "}
+                <a href={answer.signIn}>Sign in</a>
+              </>
+            )}
             {answer.problem && answer.writeTo && (
               <>
                 {" "}
@@ -59,7 +70,10 @@ export function RequestForm({ orgId, email }: { orgId: string; email: string }) 
 }
 
 function Note({ answer, email }: { answer: RequestAnswer; email: string }) {
-  const sent = answer.sent && !answer.problem;
+  const [seen, setSeen] = useState<RequestAnswer>();
+  // Next.js keeps the page out of sight for whoever comes back to it. "Sent" would then stand above a new request.
+  useLayoutEffect(() => () => setSeen(answer), [answer]);
+  const sent = answer.sent && !answer.problem && answer !== seen;
   return (
     <div className="ban info" role="status">
       {sent && <StatusMark kind="success" />}

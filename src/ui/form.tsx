@@ -281,9 +281,12 @@ export function PageForm<A extends FormAnswer>(props: {
     });
   };
   const answered = useEffectEvent(() => props.before?.answered());
+  const told = useRef<A | null>(null);
   useEffect(() => {
     answered();
-    if (answer.done) showToast(answer.done);
+    // Next.js runs this again when someone comes back to a page that it kept. Nothing was sent then.
+    if (answer.done && told.current !== answer) showToast(answer.done);
+    told.current = answer;
     form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
   }, [answer]);
   return (

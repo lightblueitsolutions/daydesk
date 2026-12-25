@@ -227,9 +227,9 @@ route('me-support', { area: 'me', title: 'Support', ok: () => !!me(), right: 'Su
   f: () => { const p = me(), locked = (label, name, value, hint, cls = '') => fld(label, `<input class="inp ${cls}" name="${name}" value="${esc(value)}" readonly style="background:var(--surface-sunken)">`, hint);
     return { head: pageHead({ title: 'Support', desc: 'Something in DayDesk doesn\'t work, or you have a question about it? Write to DayDesk support here.' }),
       body: `<div class="stack"><div class="ban info"><span class="sp">The answer comes to your email inbox, <b>${esc(p.email || '—')}</b>, not inside DayDesk.</span></div>
-      ${panel('Write to DayDesk support', `<div class="grid g2">${locked('Organisation ID', 'org', D.org.orgId, 'Filled in for you. It can\'t be changed', 'mono')}${locked('Answer goes to', 'mail', p.email || '—', 'Your email address in DayDesk. If it\'s wrong, ask whoever manages users in your company')}</div>
+      ${panel('Write to DayDesk support', `<div class="grid g2">${locked('Organisation ID', 'org', D.org.orgId, 'Filled in for you. It can\'t be changed', 'mono')}${locked('Answer goes to', 'mail', p.email || '—', 'Your email address in DayDesk. If it\'s wrong, ask your company\'s Super Admin to change it')}</div>
       ${fld('Subject', inp('subject'))}${fld('Content', '<textarea class="inp" name="content" rows="8"></textarea>', 'What you did, what you expected and what happened. Leave out passwords and codes')}
-      <p class="note" style="margin-bottom:12px">DayDesk adds your name, User ID, role, company and browser, and nothing else.</p><p class="small"></p>${btn('Send', 'support-send', { cls: 'pri' })}`)}</div>` }; } });
+      <p class="note" style="margin-bottom:12px">DayDesk adds your name, User ID, role, company, browser and system (such as Windows), and nothing else.</p><p class="small"></p>${btn('Send', 'support-send', { cls: 'pri' })}`)}</div>` }; } });
 ACT['support-send'] = () => { rerender(); toast('Sent. The answer comes to your email inbox'); };
 
 /* ---------- search and not found ---------- */

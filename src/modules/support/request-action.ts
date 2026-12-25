@@ -1,7 +1,6 @@
 "use server";
 
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { asPerson, run, sessionEnded } from "@/lib/database/clients";
 import { isMadeUp } from "@/lib/email";
 import { getMe } from "@/modules/me/data";
@@ -16,10 +15,13 @@ export type RequestAnswer = FormAnswer & {
   sent?: boolean;
   /** DayDesk's own address, for when the page can't send it. */
   writeTo?: string;
+  /** Where the session, which has ended, begins again. */
+  signIn?: string;
 };
 
 const refusals: Record<string, string> = {
-  too_many_tries: "You've sent 10 requests in a day, and more can go tomorrow. Your words are still here.",
+  too_many_tries:
+    "You've tried 10 times in a day, and that is the most. Your words are still here: send them tomorrow.",
   day_is_full: "DayDesk can't send more requests today. Your words are still here.",
 };
 
@@ -30,10 +32,11 @@ export async function sendRequest(_last: RequestAnswer, form: FormData): Promise
   if (fields) return { fields, typed };
   let writeTo: string | undefined;
   try {
-    const me = await getMe();
+    // This one refuses when the session has ended. The next would leave the page, and what was typed.
     const { to, refused } = await run<{ to: string; refused: string | null }>(await asPerson(), "support_ask");
     writeTo = to;
     if (refused) return { problem: refusals[refused], writeTo, typed };
+    const me = await getMe();
     if (isMadeUp(me.email))
       return {
         problem: "This account has a made-up email address, so an answer couldn't reach you.",
@@ -44,7 +47,12 @@ export async function sendRequest(_last: RequestAnswer, form: FormData): Promise
     await sendNow({ to: { email: to, name: "DayDesk support" }, ...supportEmail(me, from, typed) });
     return { sent: true, done: "Sent. The answer comes to your email inbox" };
   } catch (error) {
-    if (sessionEnded(error)) redirect(await wayBack(supportPage));
+    if (sessionEnded(error))
+      return {
+        problem: "You're signed out. Copy your words, then sign in again.",
+        signIn: await wayBack(supportPage).catch(() => "/sign-in"),
+        typed,
+      };
     return { ...failed(error, "Couldn't send it. Your words are still here. Try again.", typed), writeTo };
   }
 }

@@ -789,14 +789,14 @@ Own details and sign-in choices. User ID never changes; username can.
 
 #### S81 · Support
 
-A form that writes to DayDesk's help desk. It leaves as one email to the support address of the console's Product settings (support@daydesk.in), where it becomes a ticket. DayDesk keeps nothing of it and shows no status.
+A form that writes to DayDesk's help desk. It leaves as an email to the support address of the console's Product settings (support@daydesk.in), where it becomes a ticket. DayDesk keeps nothing of it and shows no status.
 
 - **Address:** `me-support`. **Who:** Everyone. **Stories:** —. The owner asked for it on 25 Dec 2026.
-- **Line on top:** "The answer comes to your email inbox, meera@…, not inside DayDesk." After sending: "Sent to DayDesk support." before it.
-- **Panel "Write to DayDesk support":** Organisation ID (filled in, can't be changed): Filled in for you. It can't be changed; Answer goes to (the person's email address, can't be changed); Subject (text, 3 to 120 letters); Content (long text, 10 to 5,000 letters): What you did, what you expected and what happened. Leave out passwords and codes. Button: Send.
-- **The email** always has the same layout. Subject: "[DayDesk]" and the person's subject. Text: SUPPORT REQUEST; Product, Organisation ID, Company, Name, User ID, Role, Reply to, Sent from (browser and kind of device); Subject; Content. What DayDesk knows comes from the sign-in, never from the form, and nothing about the person's work or devices is added. An answer to it goes to the person.
-- **Limits:** 10 a day for each person. None once 80% of the day's emails are used, because the rest is kept for codes.
-- **When it can't be sent:** "Couldn't send it. Your words are still here. Try again. You can also write to support@daydesk.in yourself." The boxes keep what was typed. **Error:** "Couldn't load this page." with a "Try again" button.
+- **Line on top:** "The answer comes to your email inbox, meera@…, not inside DayDesk." After sending, until the person leaves the page: "Sent to DayDesk support." before it. Short message: "Sent. The answer comes to your email inbox".
+- **Panel "Write to DayDesk support":** Organisation ID (can't be changed): Filled in for you. It can't be changed; Answer goes to (the person's email address, can't be changed): Your email address in DayDesk. If it's wrong, ask your company's Super Admin to change it (a Super Admin sees only the first sentence); Subject (text, 3 to 120 letters); Content (long text, 10 to 5,000 letters): What you did, what you expected and what happened. Leave out passwords and codes. Under it: "DayDesk adds your name, User ID, role, company, browser and system (such as Windows), and nothing else." Button: Send.
+- **The email** always has the same layout. Subject: "[DayDesk]" and the person's subject. Text: SUPPORT REQUEST; Product, Organisation ID, Company, Name, User ID, Role, Reply to, Browser (and system); Subject; Content. What DayDesk knows comes from the sign-in, never from the form, and nothing about the person's work or their company's devices is added. An answer to it goes to the person.
+- **When it can't be sent,** the boxes keep what was typed, and the page says why: "Couldn't send it. Your words are still here. Try again."; "You've tried 10 times in a day, and that is the most. Your words are still here: send them tomorrow."; "DayDesk can't send more requests today. Your words are still here." (80% of the day's emails are used, and the rest is kept for codes); "This account has a made-up email address, so an answer couldn't reach you." After each: "You can also write to support@daydesk.in yourself.", unless DayDesk couldn't look the address up. When the session has ended: "You're signed out. Copy your words, then sign in again." with a link.
+- **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S44 · Search results
 

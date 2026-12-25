@@ -39,7 +39,7 @@ export function supportEmail(
     "User ID": me.user_number,
     Role: me.role,
     "Reply to": me.email,
-    "Sent from": `${from.browser}, ${from.device}`,
+    Browser: `${from.browser} on ${from.device}`,
   };
   return {
     subject: `[DayDesk] ${about}`,

@@ -28,7 +28,7 @@ describe("the email of a support request", () => {
           "User ID: 40128391",
           "Role: Manager",
           "Reply to: meera@mail.test",
-          "Sent from: Edge, Windows",
+          "Browser: Edge on Windows",
         ].join("\n"),
         "Subject: The report stays empty",
         "Content:\nI opened Reports.",

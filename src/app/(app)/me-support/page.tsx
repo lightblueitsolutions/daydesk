@@ -15,7 +15,7 @@ export default async function SupportRequestPage() {
         description="Something in DayDesk doesn't work, or you have a question about it? Write to DayDesk support here."
       />
       <div className="stack">
-        <RequestForm orgId={me.org_id} email={me.email} />
+        <RequestForm orgId={me.org_id} email={me.email} superAdmin={me.super_admin} />
       </div>
     </>
   );

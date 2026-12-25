@@ -73,7 +73,7 @@ test("an employee writes to DayDesk support, and the email says who they are and
         `User ID: ${person!.user_number}`,
         "Role: Employee",
         `Reply to: ${employee.email}`,
-        "Sent from: Chrome, Windows",
+        "Browser: Chrome on Windows",
       ].join("\n"),
       "Subject: The list stays empty",
       "Content:\nI opened My Work.",
@@ -115,9 +115,42 @@ test("when it can't be sent, the words stay and the page says where else to writ
   await write();
   await expect(box(page, "Subject")).toHaveValue("");
   await write();
-  await expect(problem(page)).toContainText("You've sent 10 requests in a day, and more can go tomorrow.");
+  await expect(problem(page)).toContainText(
+    "You've tried 10 times in a day, and that is the most. Your words are still here: send them tomorrow.",
+  );
   await kept();
   expect(await requestsOf(owner.email)).toHaveLength(2);
+});
+
+test("whoever comes back to the page finds an empty form that says nothing about the last request", async ({
+  browser,
+}) => {
+  const page = await as(browser, await (await newCustomer()).add("employee"), "/me-support");
+  await box(page, "Subject").fill("The list stays empty");
+  await box(page, "Content").fill("I opened My Work and nothing came.");
+  await press(page, "Send");
+  await toast(page, "Sent. The answer comes to your email inbox");
+  await expect(note(page)).toContainText("Sent to DayDesk support.");
+  await menuLink(page, "My profile").click();
+  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.locator(".toast.on")).toHaveCount(0);
+  await menuLink(page, "Support").click();
+  await expect(page.getByRole("heading", { name: "Support", exact: true })).toBeVisible();
+  await expect(note(page)).toHaveText(/^The answer comes to your email inbox/);
+  await expect(page.locator(".toast.on")).toHaveCount(0);
+});
+
+test("someone who was signed out meanwhile keeps their words, and finds the way back", async ({ browser }) => {
+  const employee = await (await newCustomer()).add("employee");
+  const page = await as(browser, employee, "/me-support");
+  await box(page, "Subject").fill("The list stays empty");
+  await box(page, "Content").fill("I opened My Work and nothing came.");
+  await sql("update public.sessions set ended_at = now() where user_id = $1", [employee.id]);
+  await press(page, "Send");
+  await expect(problem(page)).toContainText("You're signed out. Copy your words, then sign in again.");
+  await expect(box(page, "Content")).toHaveValue("I opened My Work and nothing came.");
+  await expect(problem(page).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", /sign-in.*me-support/);
+  expect(await requestsOf(employee.email)).toEqual([]);
 });
 
 test("the demo company's people have made-up addresses, so nothing leaves", async ({ page }) => {
