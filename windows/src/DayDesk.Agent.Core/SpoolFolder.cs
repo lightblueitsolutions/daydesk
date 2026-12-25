@@ -17,6 +17,8 @@ public sealed class SpoolFolder(string folder, SpoolCopies copies, Func<SafeFile
 
     private readonly Dictionary<string, Kept> _open = [];
 
+    private string? _there;
+
     public string Path => folder;
 
     /// <param name="isLast">Someone waits for a file: what is there now is wanted, also when it could grow.</param>
@@ -29,6 +31,13 @@ public sealed class SpoolFolder(string folder, SpoolCopies copies, Func<SafeFile
         }
 
         copies.OnlyThere(paths);
+        var there = string.Join(",", paths.Select(System.IO.Path.GetFileName));
+        if (there != _there)
+        {
+            SpoolCopies.Say($"there [{there}] last={isLast}");
+            _there = there;
+        }
+
         foreach (var path in paths)
         {
             try
@@ -66,6 +75,7 @@ public sealed class SpoolFolder(string folder, SpoolCopies copies, Func<SafeFile
             catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
             {
                 // It went away just now, or nobody may read it.
+                SpoolCopies.Say($"cannot read {System.IO.Path.GetFileName(path)} {problem.GetType().Name} {problem.HResult:X8}");
                 Finish(path);
                 copies.CantRead(path);
             }

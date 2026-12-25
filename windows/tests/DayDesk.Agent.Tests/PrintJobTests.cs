@@ -100,6 +100,12 @@ public sealed class PrintJobTests : IDisposable
         }
 
         await over.CancelAsync();
+        SpoolCopies.Say("end");
+        foreach (var line in SpoolCopies.Probe)
+        {
+            Console.WriteLine("PROBE " + line);
+        }
+
         var wanted = Enumerable.Range(1, all).Select(n => $"Receipt {n}").ToList();
         var missing = wanted.Except(told.Select(t => t.Document)).ToList();
         var bare = told.Where(t => !t.PageImages).Select(t => t.Document).ToList();

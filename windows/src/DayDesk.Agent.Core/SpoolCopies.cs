@@ -26,6 +26,10 @@ public sealed record SpoolAnswer(Guid Job, long Place = 0, int Length = 0);
 /// </summary>
 public sealed class SpoolCopies(TimeProvider time)
 {
+    public static readonly System.Collections.Concurrent.ConcurrentQueue<string> Probe = new();
+
+    public static void Say(string what) => Probe.Enqueue($"{DateTime.UtcNow:mm:ss.fff} {what}");
+
     /// <summary>A file of this size is read at each look, because it can change without growing.</summary>
     private const int Small = 1 << 18;
     private const int OftenSame = 100;
@@ -141,6 +145,7 @@ public sealed class SpoolCopies(TimeProvider time)
         var now = time.GetUtcNow().UtcDateTime;
         var isAgain = _kept.Remove(path) || madeAt is null || (_made.TryGetValue(path, out var before) && before == madeAt);
         _made[path] = madeAt ?? default;
+        Say($"take {Path.GetFileName(path)} {bytes.Length} {DocumentOf(bytes)} old={isOld} again={isAgain} made={madeAt:ss.fff}");
         _copies.Add(new Copy(path, bytes, time.GetTimestamp()) { LastLength = bytes.Length, IsOld = isOld, Changed = time.GetTimestamp(), ChangedAt = now, IsAgain = isAgain, BeganAt = isAgain ? now : madeAt!.Value });
         Forget();
     }
