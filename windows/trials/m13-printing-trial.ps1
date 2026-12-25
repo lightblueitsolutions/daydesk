@@ -118,7 +118,9 @@ try {
         $facts.noteInFront = Wait-For { $shell.AppActivate($notepad.Id) } 20
         Start-Sleep -Seconds 1
         $shell.SendKeys('^n')
-        Start-Sleep -Seconds 3
+        # On a slow machine the new note takes longer, and what is typed meanwhile lands in the letter.
+        $facts.newNoteAfter = Wait-For { (Get-Process -Id $notepad.Id).MainWindowTitle -notmatch 'letter' } 30
+        Start-Sleep -Seconds 1
         $shell.SendKeys('Dear buyer of rice')
         Start-Sleep -Seconds 2
         $facts.titleOfNote = [string] (Get-Process -Id $notepad.Id).MainWindowTitle

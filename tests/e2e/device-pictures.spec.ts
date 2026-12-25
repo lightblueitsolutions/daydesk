@@ -89,7 +89,11 @@ async function openPrototypePage(browser: Browser, address: string, options: { t
     const hardware = all(".card").find((panel) => /^Hardware inventory/.test(panel.textContent!.trim()));
     const listed = hardware?.querySelector(".kv");
     if (uuid) listed!.insertAdjacentHTML("afterbegin", `<dt>Computer's UUID</dt><dd class="mono">${uuid}</dd>`);
-    if (listed) listed.insertAdjacentHTML("afterbegin", ourId);
+    // The prototype calls the name that Windows has "Device name". That is what DEV-003 is called now.
+    const inWindows = facts.get("Device name");
+    if (inWindows) inWindows.textContent = "Windows name";
+    const name = `<dt>Device name</dt><dd class="mono">${number}</dd>`;
+    if (listed) listed.insertAdjacentHTML("afterbegin", name + ourId);
     fact("Screenshots", "Joined", "02 Nov 2026, 10:12", true);
     const kind = (more = "") => `<dt>Device type</dt><dd>Computer</dd>${more}`;
     const described = "<dt>Description</dt><dd>—</dd>";
@@ -100,7 +104,7 @@ async function openPrototypePage(browser: Browser, address: string, options: { t
         .get("Make, model")!
         .insertAdjacentHTML("beforebegin", described + kind(`<dt>Desktop or laptop</dt><dd>${form}</dd>`));
     else if (listed && system) {
-      listed.querySelector("dd")!.insertAdjacentHTML("afterend", described);
+      listed.querySelectorAll("dd")[1]!.insertAdjacentHTML("afterend", described);
       system.insertAdjacentHTML("beforebegin", kind());
     }
     const details = document.createElement("button");
