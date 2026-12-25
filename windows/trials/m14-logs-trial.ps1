@@ -84,12 +84,17 @@ try {
     if ($open = Get-Window 'Private time') { Press-Button $open 'Close' }
     [System.Windows.Forms.Cursor]::Position = New-Object Drawing.Point 5, 5
     $other = Get-Process notepad | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-    [Person]::SetForegroundWindow($other.MainWindowHandle) | Out-Null
-    $before = [Person]::GetForegroundWindow()
+    # While one window closes and another comes, nothing or the closing one is in front. So this waits for the one that counts.
+    $before = $other.MainWindowHandle
+    $inFront = Wait-For { [Person]::SetForegroundWindow($before) | Out-Null; (New-Object -ComObject WScript.Shell).AppActivate($other.Id) | Out-Null; [Person]::GetForegroundWindow() -eq $before } 20
+    if ($null -eq $inFront) { throw 'The other program did not come to the front.' }
     Wait-For { Get-Window 'Private time' } 330 | Out-Null
     $facts.remindedAfter = [math]::Round(((Get-Date) - $restarted).TotalSeconds)
     Start-Sleep -Seconds 1
-    $checks['the reminder does not take the keyboard'] = $before -ne [IntPtr]::Zero -and [Person]::GetForegroundWindow() -eq $before
+    $after = [Person]::GetForegroundWindow()
+    $facts.inFrontAtReminder = @([System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition) |
+        Where-Object { $_.Current.NativeWindowHandle -eq $after.ToInt32() } | ForEach-Object { $_.Current.Name })
+    $checks['the reminder does not take the keyboard'] = $before -ne [IntPtr]::Zero -and $after -eq $before
     $facts.reminder = Get-WindowTexts (Get-OpenWindow 'Private time')
     Save-Screen 'private-reminder.png'
     $checks['after 5 minutes a reminder says that Private time is on'] = $facts.remindedAfter -ge 295 -and $facts.remindedAfter -le 330 -and
