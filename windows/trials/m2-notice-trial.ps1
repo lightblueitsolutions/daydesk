@@ -85,6 +85,29 @@ try {
     $facts.secondsToEnd = Wait-For { -not (Get-Helper) } 90
     $checks['the helper ends when the PC may no longer record'] = $null -ne $facts.secondsToEnd
     $checks['that is not reported as tampering'] = @(Get-Uploads 'events').Count -eq 1
+
+    # The company keeps the other accounts of this computer private from now on. That is another notice.
+    Set-Answer -Version 4 -Record $true -OnlyAccount $print
+    $facts.secondsToPrivateNotice = Wait-For { Get-Window $title } 90
+    $window = Get-Window $title
+    $checks['with private accounts the notice comes again'] = $null -ne $window
+    Start-Sleep -Seconds 1
+    Save-Screen 'notice-private.png'
+    $facts.privateNotice = (Get-WindowTexts $window) -join "`n"
+    $checks['it says that the other accounts are private'] = $facts.privateNotice -match 'The other accounts are private' -and
+        $facts.privateNotice -match [regex]::Escape($company) -and $facts.privateNotice -notmatch 'USB'
+    Press-Button $window 'I have read this'
+    Wait-For { @(Get-Uploads 'notices').Count -eq 2 } 20 | Out-Null
+    $checks['it is confirmed once more'] = @(Get-Uploads 'notices').Count -eq 2 -and -not (Get-Window $title)
+
+    # Now this account is one of the private ones.
+    Set-Answer -Version 5 -Record $true -OnlyAccount ('f' * 64)
+    $checks['in a private account nothing runs'] = $null -ne (Wait-For { -not (Get-Helper) } 90)
+    $before = @(Get-Messages 'check-in').Count
+    Wait-For { @(Get-Messages 'check-in').Count -ge $before + 2 } 150 | Out-Null
+    $later = @(Get-Messages 'check-in' | Select-Object -Skip $before)
+    $checks['and the company does not hear of it'] = $later.Count -ge 2 -and -not ($later | Where-Object { $_.body.account }) -and
+        -not (Get-Window $title) -and @(Get-Uploads 'events').Count -eq 1
 }
 catch {
     $checks["stopped early: $_ $($_.ScriptStackTrace)"] = $false

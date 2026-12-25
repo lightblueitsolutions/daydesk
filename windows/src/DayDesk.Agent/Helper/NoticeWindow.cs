@@ -28,7 +28,7 @@ internal sealed class NoticeWindow : Popup
             AddText(line, before: 4, isPoint: true);
         }
 
-        AddText(NoticeWords.LiveView, before: 10);
+        AddText(NoticeWords.LiveView(notice), before: 10);
         AddText(NoticeWords.Responsible(notice), before: 10);
         AddText(NoticeWords.Listed, before: 10, colour: Look.InkMuted);
         var button = AddButton(NoticeWords.Confirm, primary: true, Confirm);

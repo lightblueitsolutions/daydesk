@@ -24,9 +24,11 @@ import {
   isOnline,
   lastSeen,
   modeWords,
+  monitoredFact,
   momentWords,
   noticeInAccount,
   noticeOf,
+  onlySelected,
   ownershipWords,
   shortName,
   stateOf,
@@ -34,6 +36,7 @@ import {
   systemWords,
   typeWords,
   usedAs,
+  waitsForUpdate,
   kindOfUse,
   type Choices,
   type DeviceHistory,
@@ -145,6 +148,12 @@ export function OneDevice({ device, when, choices, requestSeats, logs, history }
             <b>{device.person} is not monitored.</b> This device records for nobody until that changes.
           </Banner>
         )}
+        {waitsForUpdate(device) && device.seat === "ok" && (
+          <Banner icon="warning">
+            <b>Waiting for an update.</b> DayDesk on this device is too old for private accounts, so it records nothing
+            until it is updated.
+          </Banner>
+        )}
         {days > 0 && !device.removedAt && (
           <Banner icon="clock" info>
             Offline {count(days, "day")}.{device.seat !== "waiting" && " Data will upload when it reconnects."}
@@ -153,8 +162,8 @@ export function OneDevice({ device, when, choices, requestSeats, logs, history }
         {clockOff > 0 && <Banner icon="clock">Clock is {clockOff} minutes off. Times shown use server time.</Banner>}
         {device.doing === "not_in_account" && isOnline(device, when) && (
           <Banner icon="eye-off" info>
-            Not in work account. Like offline: other Windows accounts on this employee-owned device are never captured,
-            listed or named.
+            Not in work account. Like offline: other Windows accounts on this{" "}
+            {device.ownership === "employee" ? "employee-owned device" : "device"} are never captured, listed or named.
           </Banner>
         )}
         <div className="grid g3">
@@ -164,6 +173,12 @@ export function OneDevice({ device, when, choices, requestSeats, logs, history }
               <p className="note" style={{ marginTop: 8 }}>
                 Machine-wide data (hardware beyond device name and Windows version, installed apps) is never collected
                 on employee-owned devices.
+              </p>
+            )}
+            {device.ownership === "company" && onlySelected(device) && (
+              <p className="note" style={{ marginTop: 8 }}>
+                Every other account is private: nothing is recorded in it. USB devices, printing, network, failed
+                sign-ins and its position are never recorded on this device.
               </p>
             )}
           </Panel>
@@ -210,7 +225,13 @@ export function OneDevice({ device, when, choices, requestSeats, logs, history }
           <Table
             rows={logs.network}
             rowKey={({ id }) => id}
-            empty={device.ownership === "employee" ? "Not collected on an employee-owned device." : "Nothing here yet."}
+            empty={
+              device.ownership === "employee"
+                ? "Not collected on an employee-owned device."
+                : onlySelected(device)
+                  ? "Not collected on a device with private accounts."
+                  : "Nothing here yet."
+            }
             columns={connectionColumns((moment) => momentOf(moment, when.timeZone))}
           />
         </Panel>
@@ -236,10 +257,16 @@ type Fact = [name: string, value: ReactNode, mono?: boolean];
 
 function setUp(device: DevicePage, when: When, { location, area }: Words): Fact[] {
   const { use, ownership } = device;
+  const monitored = monitoredFact(device);
   const mode = device.personMonitored === false ? "Not monitored" : device.mode && `${modeWords[device.mode]} (person)`;
   return [
     ["Used by", use ? usedAs[use] : "—"],
     ["Ownership", ownership ? ownershipWords[ownership] : "—"],
+    [
+      "Monitored accounts",
+      monitored.all ? "All, also new ones" : monitored.names.join(", ") || "—",
+      monitored.names.length > 0,
+    ],
     [location.One, device.location ?? "—"],
     [
       area.One,
@@ -260,25 +287,20 @@ function setUp(device: DevicePage, when: When, { location, area }: Words): Fact[
         (device.person ?? "—")
       ),
     ],
-    ownership === "employee"
-      ? [
-          "Work accounts",
-          device.accounts
-            .filter(({ work }) => work)
-            .map(({ name }) => name)
-            .join(", ") || "—",
-          true,
-        ]
+    ...(ownership === "employee"
+      ? []
       : [
-          "Signed in now",
-          <>
-            {(isOnline(device, when) && device.signedIn) || "—"}{" "}
-            <span className="subtle" style={{ fontFamily: "var(--font-sans)" }}>
-              (information only)
-            </span>
-          </>,
-          true,
-        ],
+          [
+            "Signed in now",
+            <>
+              {(isOnline(device, when) && device.signedIn) || "—"}{" "}
+              <span className="subtle" style={{ fontFamily: "var(--font-sans)" }}>
+                (information only)
+              </span>
+            </>,
+            true,
+          ] as Fact,
+        ]),
     ["Mode", use === "shared" ? "Behaves like Background" : use === "multi_user" ? "Per account" : (mode ?? "—")],
     ["Notice", noticeOf(device, when)],
     ["Joined", momentOf(device.joinedAt, when.timeZone), true],
@@ -425,8 +447,8 @@ function Accounts({ device, when, choices }: { device: DevicePage; when: When; c
       />
       <p className="note" style={{ padding: "8px 12px" }}>
         Only the account in use counts (accounts left signed in behind it are ignored).{" "}
-        {device.ownership === "employee"
-          ? "Employee-owned: only the matched work accounts are captured; other accounts are ignored."
+        {onlySelected(device)
+          ? `${device.ownership === "employee" ? "Employee-owned: only" : "Only"} the matched work accounts are captured; other accounts are ignored.`
           : "An unknown account shows as Not matched and raises an alert."}
       </p>
     </Panel>

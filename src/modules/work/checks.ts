@@ -14,7 +14,7 @@ export type CheckLine = {
   minutes: number;
   tier: "not_allowed" | "allowed_not_expected" | "expected" | "private" | "stopped";
   state: "open" | "accepted_once" | "added_to_list" | "fine";
-  /** Seen in the work account of the employee's own device. */
+  /** Seen in a work account of a device that has private accounts too, such as the employee's own. */
   is_work_account: boolean;
   decided_by: string | null;
   /** Whether this person may put it on the expected list of its task. Only on the page of the check. */
