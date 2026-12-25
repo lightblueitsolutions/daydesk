@@ -289,6 +289,21 @@ public static class Pc {
         return text.ToString();
     }
     [DllImport("user32.dll")] public static extern bool LockWorkStation();
+    [StructLayout(LayoutKind.Sequential, Pack = 4)] struct Right { public int Count; public long Id; public int On; }
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, int access, out IntPtr token);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool LookupPrivilegeValue(string system, string name, out long id);
+    [DllImport("advapi32.dll")] static extern bool AdjustTokenPrivileges(IntPtr token, bool none, ref Right right, int size, IntPtr old, IntPtr needed);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int InitiateShutdown(string computer, string words, int seconds, int how, uint why);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern bool AbortSystemShutdown(string computer);
+    // A planned restart that opens the person's programs again, without force. 0 when Windows takes it, or else why not.
+    public static int AskRestart(int seconds, string words) {
+        IntPtr token; var right = new Right { Count = 1, On = 2 };
+        if (!OpenProcessToken(GetCurrentProcess(), 0x28, out token) || !LookupPrivilegeValue(null, "SeShutdownPrivilege", out right.Id)) return Marshal.GetLastWin32Error();
+        AdjustTokenPrivileges(token, false, ref right, 0, IntPtr.Zero, IntPtr.Zero);
+        return InitiateShutdown(null, words, seconds, 0x84, 0x80000000);
+    }
+    public static bool CallRestartOff() { return AbortSystemShutdown(null); }
 }
 '@
 # The printers and what waits in them, asked of the print service itself. Windows' other way, through WMI, answers with an
@@ -481,7 +496,8 @@ function Test-There($Sign) {
     $at = New-Object System.Windows.Point ($box.X + $box.Width / 2), ($box.Y + $box.Height / 2)
     try {
         $there = [System.Windows.Automation.AutomationElement]::FromPoint($at)
-        # In Windows 11 that is the picture on the sign.
+        # In Windows 11 that is the picture on the sign, or only the place in which all of them stand.
+        if ($isEleven -and $there.Current.Name -eq 'System tray overflow window.') { return $true }
         $around = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($there)
         $there.Current.Name -match '^DayDesk' -or ($around -and $around.Current.Name -match '^DayDesk')
     }
@@ -1512,21 +1528,38 @@ finally {
     Set-Content $cleanFile ($left -join ' ')
     Show-Results
     $sync.now = "DayDesk PC tests finished. $(if ($left) { $left -join ' ' } else { 'What they changed on this PC is put back.' })" + ' These lines are also on the Desktop, in "DayDesk PC test results".'
-    if ((Test-Path $afterFile) -and -not $Trial) {
+    if (Test-Path $afterFile) {
         # Nobody's PIN is asked for or kept. Windows itself may open the last person's session again behind the lock.
-        $sync.now = 'Now: the PC is locked for 4 minutes, and then it restarts. When you are back, sign in as always: the last line is then on the Desktop.'
-        [Pc]::LockWorkStation() | Out-Null
-        $locked = [Diagnostics.Stopwatch]::StartNew()
-        while (-not $after.locked -and $locked.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 500; $after.locked = Test-Locked }
-        $after | ConvertTo-Json | Set-Content $afterFile
-        while ($locked.Elapsed.TotalSeconds -lt 240 -and -not $sync.stop -and (Test-Runs $Main)) { Start-Sleep -Milliseconds 300 }
-        if ($locked.Elapsed.TotalSeconds -lt 240) { Remove-Item $afterFile; Remove-ItemProperty $atSignIn -Name $afterName -ErrorAction SilentlyContinue; $sync.now = 'Stopped before the restart.' }
-        # Without force: a program with unsaved work holds it back, and nothing is lost.
+        $finished = $sync.now
+        $sync.now = 'Now: the PC is locked for 4 minutes, and then it RESTARTS. When you are back, sign in as always: the last line is then on the Desktop.'
+        # Asked for before the lock, because Windows takes it from nobody while the PC is locked. Without force: a program
+        # with unsaved work holds it back, and nothing is lost.
+        $answer = [Pc]::AskRestart(240, 'The last of the tests for DayDesk restarts this PC.')
+        $asked = [Diagnostics.Stopwatch]::StartNew()
+        if ($Trial) {
+            # GitHub's machine would be gone.
+            $after.answer = $answer
+            $after.calledOff = [Pc]::CallRestartOff()
+            $after | ConvertTo-Json | Set-Content $afterFile
+            $sync.now = $finished
+        }
         else {
-            $answer = (cmd.exe /c 'shutdown.exe /g /t 0 2>&1') -join ' '
-            Start-Sleep -Seconds 120
-            $sync.now = "Windows has not restarted. $(if ($answer) { "It says: $answer" } else { 'A program with unsaved work may hold it back.' }) Restart the PC by hand, and sign in: the last line comes then."
-            try { Add-Content $onDesktop $sync.now -Encoding UTF8 } catch { }
+            $why = if ($answer) { "Windows did not take the restart: $(([ComponentModel.Win32Exception]$answer).Message)" }
+            if (-not $why) {
+                [Pc]::LockWorkStation() | Out-Null
+                while (-not $after.locked -and $asked.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 500; $after.locked = Test-Locked }
+                $after | ConvertTo-Json | Set-Content $afterFile
+                while ($asked.Elapsed.TotalSeconds -lt 230 -and -not $sync.stop -and (Test-Runs $Main)) { Start-Sleep -Milliseconds 300 }
+                if ($asked.Elapsed.TotalSeconds -lt 230) { [Pc]::CallRestartOff() | Out-Null; $why = 'Stopped before the restart.' }
+            }
+            if ($why) {
+                Remove-Item $afterFile
+                Remove-ItemProperty $atSignIn -Name $afterName -ErrorAction SilentlyContinue
+                $results.Add("$((Get-Date).ToString('HH:mm:ss')) to $((Get-Date).ToString('HH:mm:ss')) Lock and restart - NOT passed. $why") | Out-Null
+                Show-Results
+                $sync.now = "$finished The PC was not restarted."
+            }
+            else { Start-Sleep -Seconds 180; $sync.now = 'Windows has not restarted. A program with unsaved work may hold it back. Restart the PC by hand, and sign in: the last line comes then.' }
         }
     }
     $sync.done = $true

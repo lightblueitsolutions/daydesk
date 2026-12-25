@@ -77,7 +77,8 @@ function Open-Private {
         $around = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($there)
         $what = if ($isEleven -and $around -and $around.Current.Name -match '^DayDesk') { $around.Current.Name } else { $there.Current.Name }
         $facts.signs += @("$at $what")
-        $what -match '^DayDesk'
+        # Windows 11 sometimes knows only the place in which all of them stand.
+        $what -match '^DayDesk' -or ($isEleven -and $what -eq 'System tray overflow window.')
     } 20
     if ($null -eq $isThere) { Save-Screen 'no-sign.png'; throw "The DayDesk sign isn't at its place: $at" }
     [Hand]::ClickAt([int]$at.X, [int]$at.Y)
@@ -376,6 +377,8 @@ try {
         $next = (Get-ItemProperty $atSignIn).'DayDesk PC tests, after the restart'
         $facts.next = $next
         $note = Get-Content "$folder\after.json" -Raw
+        $facts.restart = $note
+        $checks['Windows would have restarted, and it could be called off'] = ($note | ConvertFrom-Json).answer -eq 0 -and ($note | ConvertFrom-Json).calledOff
         Start-Process cmd.exe -ArgumentList "/c `"$next`"" -Wait
         $checks['without a restart it does not say that there was one'] = "$(Get-Said)" -match 'Lock and restart - NOT passed\. Windows was not restarted'
         $older = $note | ConvertFrom-Json
