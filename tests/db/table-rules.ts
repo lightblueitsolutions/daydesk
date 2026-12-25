@@ -256,7 +256,7 @@ const openToSignedIn = [
   "screen_text_search(text,integer)",
   "screenshot_blur(uuid,text)",
   "search_all(text)",
-  "seats_request(uuid,integer,integer)",
+  "seats_request(uuid,integer,integer,integer)",
   "second_step_skip()",
   "self_report_save(text,text,text,date)",
   "session_check()",
