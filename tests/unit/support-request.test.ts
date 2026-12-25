@@ -20,6 +20,7 @@ describe("the email of a support request", () => {
     expect(text).toBe(
       [
         "SUPPORT REQUEST",
+        "Send the answer to meera@mail.test, never to a no-reply address.",
         [
           "Product: DayDesk",
           "Organisation ID: ORG-204817",
@@ -27,7 +28,7 @@ describe("the email of a support request", () => {
           "Name: Meera Nair",
           "User ID: 40128391",
           "Role: Manager",
-          "Reply to: meera@mail.test",
+          "Email: meera@mail.test",
           "Browser: Edge on Windows",
         ].join("\n"),
         "Subject: The report stays empty",

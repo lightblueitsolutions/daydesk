@@ -38,13 +38,15 @@ export function supportEmail(
     Name: me.name,
     "User ID": me.user_number,
     Role: me.role,
-    "Reply to": me.email,
+    Email: me.email,
     Browser: `${from.browser} on ${from.device}`,
   };
   return {
     subject: `[DayDesk] ${about}`,
     text: [
       "SUPPORT REQUEST",
+      // For whoever answers: a help desk that doesn't go by Reply-To shows DayDesk's own address as the customer's.
+      `Send the answer to ${oneLine(me.email)}, never to a no-reply address.`,
       Object.entries(facts)
         .map(([name, fact]) => `${name}: ${oneLine(fact)}`)
         .join("\n"),

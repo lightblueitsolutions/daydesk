@@ -65,6 +65,7 @@ test("an employee writes to DayDesk support, and the email says who they are and
   expect(email!.text).toBe(
     [
       "SUPPORT REQUEST",
+      `Send the answer to ${employee.email}, never to a no-reply address.`,
       [
         "Product: DayDesk",
         `Organisation ID: ${orgId}`,
@@ -72,7 +73,7 @@ test("an employee writes to DayDesk support, and the email says who they are and
         "Name: Kiran Test",
         `User ID: ${person!.user_number}`,
         "Role: Employee",
-        `Reply to: ${employee.email}`,
+        `Email: ${employee.email}`,
         "Browser: Chrome on Windows",
       ].join("\n"),
       "Subject: The list stays empty",
