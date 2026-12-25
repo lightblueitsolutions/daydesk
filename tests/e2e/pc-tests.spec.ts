@@ -34,7 +34,7 @@ test("the pages have the names by which the PC tests find their way", async ({ p
   expect(page.url()).toMatch(/\/set-users\?kit=2$/);
 
   await page.goto("/set-company?kit=3");
-  await expect(page.getByRole("textbox", { name: "Idle after, in minutes" })).toHaveValue(/^\d+$/);
+  await expect(page.getByRole("spinbutton", { name: "Idle after, in minutes" })).toHaveValue(/^\d+$/);
   expect(page.url()).toMatch(/\/set-company\?kit=3$/);
 
   await page.goto("/mon-rules?kit=4");
