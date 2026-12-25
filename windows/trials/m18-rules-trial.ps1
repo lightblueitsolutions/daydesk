@@ -233,7 +233,7 @@ static class UnsavedLetter {
     $checks['so does its clip, which opens with the half minute before'] = $clips.Count -ge 1 -and $clips.Count -le @(Get-Fires 'word').Count -and @($clips.body.fire | Sort-Object -Unique).Count -eq $clips.Count -and
         -not @($clips.body.fire | Where-Object { $_ -notin @(Get-Fires 'word').id }) -and $clips[0].body.fire -eq @(Get-Fires 'word')[0].id -and $clips[0].body.screen -eq 1 -and $clips[0].body.seconds -ge 80
     $checks['the words themselves are nowhere, nor is the reason in the log'] = -not ($facts.fires | ConvertTo-Json | Select-String -Pattern 'recipe|price') -and
-        -not (Select-String -Path "$dataFolder\program.log" -Pattern 'recipe|price|buyer')
+        -not (Get-ChildItem "$dataFolder\program.log" -ErrorAction SilentlyContinue | Select-String -Pattern 'recipe|price|buyer')
 
     # The last one, because nobody can unlock this machine again.
     $lock = [guid]::NewGuid()
