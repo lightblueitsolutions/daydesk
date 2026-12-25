@@ -73,7 +73,16 @@ function Get-Faults($Window) {
     $all = $Window.Current.BoundingRectangle
     if (& $outside $all $room) { "it is at $all, and there is room at $room" }
     $parts = @($Window.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -and -not $_.Current.BoundingRectangle.IsEmpty })
-    foreach ($part in $parts) { if (& $outside $part.Current.BoundingRectangle $all) { "'$($part.Current.Name)' is outside of it" } }
+    $hidden = @($parts | Where-Object { & $outside $_.Current.BoundingRectangle $all })
+    # A text that is longer than the screen moves with the page keys. Its buttons never do.
+    if ($hidden -and -not ($hidden | Where-Object { $_.Current.ControlType -in [System.Windows.Automation.ControlType]::Button, [System.Windows.Automation.ControlType]::MenuItem })) {
+        $script:moved += "$($Window.Current.Name): $($hidden.Count)"
+        $Window.SetFocus()
+        1..5 | ForEach-Object { [System.Windows.Forms.SendKeys]::SendWait('{PGDN}'); Start-Sleep -Milliseconds 200 }
+        Save-Screen "moved-$($script:moved.Count).png"
+        $hidden = @($hidden | Where-Object { & $outside $_.Current.BoundingRectangle $all })
+    }
+    foreach ($part in $hidden) { "'$($part.Current.Name)' is outside of it" }
     $buttons = @($parts | Where-Object { $_.Current.ControlType -in [System.Windows.Automation.ControlType]::Button, [System.Windows.Automation.ControlType]::MenuItem })
     if (-not $buttons) { 'it has no button' }
     for ($one = 0; $one -lt $buttons.Count; $one++) {
@@ -89,6 +98,7 @@ try {
     [Sizes]::SeeDots()
     Set-Answer -Version 1 -Record $true -Interactive
     $widths = @()
+    $moved = @()
     foreach ($at in @(1366, 768, 100), @(1920, 1080, 100), @(1920, 1080, 125), @(1920, 1080, 150)) {
         ($width, $height, $percent) = $at
         $size = "$width by $height at $percent%"
@@ -101,7 +111,7 @@ try {
         Start-Process $Setup -ArgumentList '--quiet', '--code', 'DEMO-ENROL-CODE', '--server', 'http://localhost:5080' -Wait
         Wait-For { Get-Window $title } 60 | Out-Null
         $notice = Get-OpenWindow $title
-        Start-Sleep -Seconds 1
+        Start-Sleep -Seconds 4
         Save-Screen "notice-$height-$percent.png"
         $widths += $notice.Current.BoundingRectangle.Width
         $facts["notice $size"] = @(Get-Faults $notice)
@@ -126,6 +136,7 @@ try {
         if ($left) { throw "After $size something stayed behind: $left" }
     }
     $facts.widths = $widths
+    $facts.moved = $moved
     $checks['the notice grows with everything else'] = [Math]::Abs($widths[2] / $widths[1] - 1.25) -lt 0.06 -and [Math]::Abs($widths[3] / $widths[1] - 1.5) -lt 0.06
 }
 catch {
