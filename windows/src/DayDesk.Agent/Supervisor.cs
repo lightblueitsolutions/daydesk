@@ -199,7 +199,7 @@ internal sealed class Supervisor(AgentLoop loop, Recorder recorder, CaptureDesk 
         // Private time pauses the recording, not what the company blocks.
         if (orders.Notice is null && person is { InFront: true, IsLocked: false } && rulesOfPc.OrdersFor(person.Account) is { } rules)
         {
-            orders = orders with { Rules = rules with { Site = server, IsOnline = loop.IsOnline } };
+            orders = orders with { Rules = rules with { Site = server, IsOnline = loop.IsOnline, Company = loop.Company } };
         }
 
         if (orders.Tray && person.InFront)

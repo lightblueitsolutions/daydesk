@@ -459,6 +459,48 @@ public sealed class ProfileTests : IDisposable
         Assert.Null(Now!.Ask);
     }
 
+    // ---- the window: when it needn't come again
+
+    [Fact]
+    public void A_window_that_was_answered_comes_again_only_after_that_app_or_site_was_closed()
+    {
+        HashSet<long> open = [1, 2, 3];
+        var answered = new AnsweredNames(_time, open.Contains);
+        Assert.True(answered.MayShow(Album));
+        answered.See(Album, 1);
+        Assert.True(answered.MayShow(Album));
+        answered.Answer(Album);
+        Assert.False(answered.MayShow(new ProfileName("stamp album")));
+        Assert.True(answered.MayShow(Tally));
+        // A second window of the same app is no new visit.
+        answered.See(Album, 2);
+        _time.Advance(TimeSpan.FromHours(3));
+        answered.See(Album, 2);
+        Assert.False(answered.MayShow(Album));
+        open.Remove(1);
+        Assert.True(answered.MayShow(Album));
+        open.Add(1);
+        Assert.True(answered.MayShow(Album));
+
+        answered.See(Shop, 3);
+        answered.Answer(Shop);
+        _time.Advance(TimeSpan.FromMinutes(9));
+        answered.See(null, 3);
+        answered.See(Shop, 3);
+        _time.Advance(TimeSpan.FromMinutes(9));
+        Assert.False(answered.MayShow(Shop));
+        // Nobody can see that a tab was closed, so a site that was out of sight for ten minutes counts as closed.
+        _time.Advance(TimeSpan.FromMinutes(1));
+        answered.See(Shop, 3);
+        Assert.True(answered.MayShow(Shop));
+    }
+
+    [Theory]
+    [InlineData(false, "isn't on your productivity profile at Demo Exports Private Limited.")]
+    [InlineData(true, "isn't on the productivity profile of this computer at Demo Exports Private Limited.")]
+    public void The_window_names_the_company_and_on_a_shared_device_the_computer(bool isShared, string words) =>
+        Assert.Equal(" " + words, RuleWords.NotOnProfile("Demo Exports Private Limited", isShared));
+
     // ---- ask
 
     [Fact]

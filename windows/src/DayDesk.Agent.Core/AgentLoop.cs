@@ -87,6 +87,9 @@ public sealed class AgentLoop(
     /// <summary>The rules that count while nobody is signed in, or null when nothing of this PC may be noted then.</summary>
     public AccountRules? RulesForNobody => MayNoteSignIns ? store.Settings?.OtherAccounts : null;
 
+    /// <summary>As the notice names it.</summary>
+    public string? Company => store.Settings?.Company;
+
     /// <summary>The removal that was approved, or null.</summary>
     public Guid? Removal => store.Removal;
 

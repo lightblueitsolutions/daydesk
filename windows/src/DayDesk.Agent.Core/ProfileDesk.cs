@@ -309,3 +309,68 @@ public sealed class ProfileDesk(TimeProvider time, Outbox outbox, string server)
         }
     }
 }
+
+/// <summary>
+/// For the window "Not on your profile": once it was answered, it doesn't come again until that app or site was closed.
+/// </summary>
+/// <param name="isOpen">Whether this window is still there.</param>
+public sealed class AnsweredNames(TimeProvider time, Func<long, bool> isOpen)
+{
+    private const int MostNames = 500;
+
+    /// <summary>Nobody can see that a tab was closed. A site that wasn't in front for so long counts as closed.</summary>
+    private static readonly TimeSpan OutOfSight = TimeSpan.FromMinutes(10);
+
+    private readonly Lock _gate = new();
+    private readonly Dictionary<ProfileName, (long Window, long At)> _seen = [];
+    private readonly Dictionary<ProfileName, long> _answeredIn = [];
+
+    /// <summary>Call it about once a second with what is in front.</summary>
+    public void See(ProfileName? name, long window)
+    {
+        if (name is null)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (name.IsSite && _seen.TryGetValue(name, out var last) && time.GetElapsedTime(last.At) >= OutOfSight)
+            {
+                _answeredIn.Remove(name);
+            }
+
+            if (_seen.Count >= MostNames && !_seen.ContainsKey(name))
+            {
+                _seen.Remove(_seen.MinBy(s => s.Value.At).Key);
+            }
+
+            _seen[name] = (window, time.GetTimestamp());
+        }
+    }
+
+    public void Answer(ProfileName name)
+    {
+        lock (_gate)
+        {
+            if (_seen.TryGetValue(name, out var last))
+            {
+                _answeredIn[name] = last.Window;
+            }
+        }
+    }
+
+    public bool MayShow(ProfileName name)
+    {
+        lock (_gate)
+        {
+            if (_answeredIn.TryGetValue(name, out var window) && isOpen(window))
+            {
+                return false;
+            }
+
+            _answeredIn.Remove(name);
+            return true;
+        }
+    }
+}

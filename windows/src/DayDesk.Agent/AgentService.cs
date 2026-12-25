@@ -12,6 +12,7 @@ internal sealed class AgentService : ServiceBase
     private readonly Pacer _heartbeat = new(TimeProvider.System);
     private readonly Pacer _sending = new(TimeProvider.System);
     private readonly Pacer _saying = new(TimeProvider.System, shortest: TimeSpan.FromMilliseconds(200));
+    private readonly Pacer _judging = new(TimeProvider.System);
     private readonly Pacer _updating = new(TimeProvider.System);
     private readonly Pacer _showing = new(TimeProvider.System, shortest: TimeSpan.FromMilliseconds(200));
     private AgentLoop? _loop;
@@ -54,7 +55,9 @@ internal sealed class AgentService : ServiceBase
         var recorder = _recorder = new Recorder(TimeProvider.System, loop.Clock, outbox);
         var pictures = new MediaBox(Folders.Pictures, store.OutboxKey);
         var desk = new CaptureDesk(TimeProvider.System, loop.Clock, pictures);
-        var rules = new RuleDesk(TimeProvider.System, loop.Clock, ruleNews, TimeZones.Of) { Capture = desk.Ask, Said = _heartbeat.Nudge };
+        var server = _server;
+        var profiles = new ProfileDesk(TimeProvider.System, ruleNews, store.Server ?? Folders.DefaultServer) { Wanted = _judging.Nudge };
+        var rules = new RuleDesk(TimeProvider.System, loop.Clock, ruleNews, TimeZones.Of, profiles) { Capture = desk.Ask, Said = _heartbeat.Nudge };
         var talk = new AlertDesk(TimeProvider.System, loop.Clock, ruleNews)
         {
             Said = () =>
@@ -116,6 +119,7 @@ internal sealed class AgentService : ServiceBase
             Task.Run(() => _sending.RunAsync(stop => SendAsync(loop, sender, pictures, stop), _stop.Token)),
             Task.Run(() => _saying.RunAsync(stop => LiveAsync(shower.SayAsync, stop), _stop.Token)),
             Task.Run(() => _showing.RunAsync(stop => LiveAsync(shower.ShowAsync, stop), _stop.Token)),
+            Task.Run(() => _judging.RunAsync(stop => JudgeAsync(profiles, server, loop, stop), _stop.Token)),
             Task.Run(() => _updating.RunAsync(stop => UpdateAsync(update, stop), _stop.Token)),
             Task.Run(() => wake.RunAsync(_stop.Token)),
             Task.Run(() => watch.RunAsync(_stop.Token)),
@@ -184,6 +188,24 @@ internal sealed class AgentService : ServiceBase
         {
             // The next round says it.
         }
+    }
+
+    private static async Task<TimeSpan> JudgeAsync(ProfileDesk profiles, HttpServerConnection server, AgentLoop loop, CancellationToken stop)
+    {
+        try
+        {
+            return await profiles.RunOnceAsync(server, loop.KeyInUse, stop).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // The program is stopping.
+        }
+        catch (Exception problem)
+        {
+            Log.Write($"A profile could not be asked: {problem.GetType().Name}");
+        }
+
+        return TimeSpan.FromMinutes(1);
     }
 
     private static async Task<TimeSpan> UpdateAsync(UpdateDesk update, CancellationToken stop)

@@ -9,14 +9,15 @@ internal sealed class Watcher : IDisposable
     private readonly SteadyWatch _steady;
     private readonly InputCounter _input;
     private readonly Front _front;
+    private readonly AnsweredNames _answered;
     private readonly System.Threading.Timer _eachSecond;
     private int _isLooking;
     private volatile bool _isOn;
 
     /// <summary>Make it on the thread of the windows: Windows tells that thread about the keyboard and the mouse.</summary>
-    public Watcher(Front front, Action<HelperReport> tell)
+    public Watcher(Front front, AnsweredNames answered, Action<HelperReport> tell)
     {
-        (_front, _tell) = (front, tell);
+        (_front, _answered, _tell) = (front, answered, tell);
         _steady = new SteadyWatch(news => tell(new HelperReport(Steady: news)), front.Running);
         _input = new InputCounter(_steady);
         _eachSecond = new System.Threading.Timer(_ => Look());
@@ -65,12 +66,13 @@ internal sealed class Watcher : IDisposable
 
         try
         {
-            var window = _front.Now();
+            var (window, named, main) = _front.Look();
+            _answered.See(named, main);
             var input = _input.Take();
             if (_isOn)
             {
                 _steady.Look(InputCounter.Now(), window?.App);
-                _tell(new HelperReport(Seen: new Sample(input.Keys, input.Clicks, input.Mouse, window)));
+                _tell(new HelperReport(Seen: new Sample(input.Keys, input.Clicks, input.Mouse, window, named)));
             }
         }
         catch (Exception)

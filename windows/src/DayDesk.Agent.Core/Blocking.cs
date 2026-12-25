@@ -292,11 +292,23 @@ public static class RuleWords
     public const string AskManager = "If you need it for your work, ask your manager.";
     public const string Ok = "OK";
 
+    public const string ProfileTitle = "Not on your profile";
+    public const string ProfileTitleHere = "Not on the profile";
+    public const string WhyNeeded = "Why do you need it? (optional)";
+    public const string ClosedByProfile = "It was closed, because your company allows only what is on the profile.";
+    public const string AskForIt = "Ask for it";
+    public const string CloseIt = "Close it";
+
     public const string UnderTheRules = " at this time under your company's rules.";
 
     public static string NotAllowedHere(string? what) => $"{what ?? "This"} isn't allowed here";
 
     public static string NotAllowed(string? what) => NotAllowedHere(what) + UnderTheRules;
+
+    /// <summary>What follows after the name of the app or the site.</summary>
+    /// <param name="isShared">Nobody in particular is at this computer.</param>
+    public static string NotOnProfile(string? company, bool isShared) =>
+        $" isn't on {(isShared ? "the productivity profile of this computer" : "your productivity profile")}{(company is null ? "" : $" at {company}")}.";
 
     public static string AskedToClose(string app) => $"DayDesk runs on this computer for your company, and asked {app} to close.";
 }

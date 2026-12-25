@@ -19,8 +19,8 @@ internal sealed partial class Front
 
     /// <summary>How often a browser's window was in front without an address box. Only Compare uses it.</summary>
     private readonly Dictionary<nint, int> _withoutBox = [];
-    private HashSet<string> _registered = [];
-    private long? _registeredAt;
+    private volatile HashSet<string>? _registered;
+    private long _registeredAt;
     private volatile Seen? _lastSeen;
     private volatile string? _newNotepad;
 
@@ -53,17 +53,20 @@ internal sealed partial class Front
     }
 
     /// <summary>Null when nothing is in front, for example on Windows' own secure screen.</summary>
-    public FrontWindow? Now()
+    public FrontWindow? Now() => Look().Window;
+
+    /// <summary>The same, with what a productivity profile could say something about, and its main window.</summary>
+    public (FrontWindow? Window, ProfileName? Named, long Main) Look()
     {
         if (ProgramInFront(out var window, out var process, out _) is not { } program)
         {
-            return null;
+            return default;
         }
 
         var file = Path.GetFileNameWithoutExtension(program);
         if (file.Equals("LockApp", StringComparison.OrdinalIgnoreCase))
         {
-            return null;
+            return default;
         }
 
         var name = KnownAs(program, process);
@@ -72,12 +75,15 @@ internal sealed partial class Front
         var title = windowClass is "Progman" or "WorkerW" or "Shell_TrayWnd" ? null : WindowTitle.Of(program, TitleOf(window));
         if (Browsers.KindOf(file, windowClass) is not { } kind)
         {
-            return new FrontWindow(name, title);
+            // A browser that shows no site is nothing that a profile knows.
+            return (new FrontWindow(name, title), HidesSites(file, windowClass) ? null : ProfileName.Of(file, name, isBrowser: false, null), MainOf(window, process));
         }
 
         // Until it is known for sure that the window isn't private, its title stays out.
         var page = _browsers.Ask(window, kind, title);
-        return new FrontWindow(name, page?.IsPrivate == false ? title : null, page?.Address, page?.IsPrivate == true);
+        return (
+            new FrontWindow(name, page?.IsPrivate == false ? title : null, page?.Address, page?.IsPrivate == true),
+            ProfileName.Of(file, name, isBrowser: true, page?.Address), MainOf(window, process));
     }
 
     /// <summary>The window in front, to compare it with what is blocked. For one caller at a time.</summary>
@@ -88,19 +94,13 @@ internal sealed partial class Front
             return null;
         }
 
-        const uint mainWindow = 3;
         var file = Path.GetFileNameWithoutExtension(program);
         var windowClass = ClassOf(window);
-        var main = GetAncestor(window, mainWindow);
-
-        // The question of an add-in can stand before the window of another program, which isn't meant.
-        main = main != 0 && ProcessOf(main) == process ? main : window;
+        var main = MainOf(window, process);
         var here = new InFront(main, process, file, KnownAs(program, process), null, BrowserSight.None, CanClose: IsWindowEnabled(main));
         if (Browsers.KindOf(file, windowClass) is not { } kind)
         {
-            // Firefox and its kin open with a small window that has no bars yet.
-            var isOfFirefox = windowClass.StartsWith("Mozilla", StringComparison.Ordinal) || file.Equals("firefox", StringComparison.OrdinalIgnoreCase);
-            return here with { Sight = !isOfFirefox && IsRegistered(file) ? BrowserSight.Hides : BrowserSight.None };
+            return here with { Sight = !IsOfFirefox(file, windowClass) && IsRegistered(file) ? BrowserSight.Hides : BrowserSight.None };
         }
 
         if (_browsers.Ask(window, kind, TitleOf(window)) is not { } page || main != window)
@@ -118,19 +118,37 @@ internal sealed partial class Front
         return here with { Address = page.Address, IsEmpty = page.IsEmpty, Sight = looks > EnoughLooks ? BrowserSight.Hides : BrowserSight.Reads };
     }
 
+    private bool HidesSites(string file, string windowClass) => IsOfFirefox(file, windowClass) || IsRegistered(file);
+
+    /// <summary>Firefox and its kin open with a small window that has no bars yet.</summary>
+    private static bool IsOfFirefox(string file, string windowClass) =>
+        windowClass.StartsWith("Mozilla", StringComparison.Ordinal) || file.Equals("firefox", StringComparison.OrdinalIgnoreCase);
+
+    private static nint MainOf(nint window, int process)
+    {
+        const uint mainWindow = 3;
+        var main = GetAncestor(window, mainWindow);
+
+        // The question of an add-in can stand before the window of another program, which isn't meant.
+        return main != 0 && ProcessOf(main) == process ? main : window;
+    }
+
+    internal static bool IsOpen(long window) => IsWindow((nint)window) && IsWindowVisible((nint)window);
+
     public void SendAway(nint window, string address) => _browsers.Open(window, address);
 
     /// <summary>Windows keeps a list of the browsers that were installed.</summary>
     private bool IsRegistered(string file)
     {
         const int readAgainMs = 600_000;
-        if (_registeredAt is not { } at || Environment.TickCount64 - at > readAgainMs)
+        var known = _registered;
+        if (known is null || Environment.TickCount64 - Interlocked.Read(ref _registeredAt) > readAgainMs)
         {
-            _registeredAt = Environment.TickCount64;
-            _registered = [.. new[] { Registry.LocalMachine, Registry.CurrentUser }.SelectMany(BrowsersIn)];
+            Interlocked.Exchange(ref _registeredAt, Environment.TickCount64);
+            _registered = known = [.. new[] { Registry.LocalMachine, Registry.CurrentUser }.SelectMany(BrowsersIn)];
         }
 
-        return _registered.Contains(file.ToUpperInvariant());
+        return known.Contains(file.ToUpperInvariant());
 
         static IEnumerable<string> BrowsersIn(RegistryKey root)
         {
@@ -298,6 +316,14 @@ internal sealed partial class Front
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool IsWindowEnabled(nint window);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsWindow(nint window);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsWindowVisible(nint window);
 
     [LibraryImport("user32.dll")]
     private static partial nint GetAncestor(nint window, uint which);
