@@ -20,7 +20,7 @@ public sealed class WindowsPartsTests
     [InlineData("light", 1f, false)]
     [InlineData("dark", 1f, false)]
     [InlineData("light", 1.25f, true)]
-    [InlineData("light", 1.5f, false, true)]
+    [InlineData("light", 1f, false, true)]
     public void The_notice_shows_all_its_words_and_no_button_but_the_one(string name, float scale, bool ownPc, bool privateToo = false)
     {
         OnScreenThread(() =>
@@ -33,7 +33,7 @@ public sealed class WindowsPartsTests
             Assert.Equal(onTop, GetWindowLong(window.Handle, moreStyles) & onTop);
             window.Show();
             Application.DoEvents();
-            Save(window, $"notice-{name}-{scale.ToString(CultureInfo.InvariantCulture)}.png");
+            Save(window, $"notice-{(privateToo ? "private-" : "")}{name}-{scale.ToString(CultureInfo.InvariantCulture)}.png");
 
             var texts = string.Join('\n', Everything(window).OfType<Label>().Select(l => l.Text));
             Assert.Contains(Company, texts, StringComparison.Ordinal);
@@ -61,15 +61,16 @@ public sealed class WindowsPartsTests
     [InlineData(1f, 640)]
     [InlineData(1.5f, 640)]
     [InlineData(2f, 700)]
-    public void On_a_small_screen_the_text_moves_and_the_button_stays_in_sight(float scale, int tallest)
+    [InlineData(1.5f, 760, true)]
+    public void On_a_small_screen_the_text_moves_and_the_button_stays_in_sight(float scale, int tallest, bool privateToo = false)
     {
         OnScreenThread(() =>
         {
             var company = string.Join(' ', Enumerable.Repeat("Trial Company", 9))[..120];
-            using var window = new NoticeWindow(new NoticeOrder(1, company, false), () => { }, Look.Light, scale, tallest, TimeSpan.Zero);
+            using var window = new NoticeWindow(new NoticeOrder(1, company, false, privateToo), () => { }, Look.Light, scale, tallest, TimeSpan.Zero);
             window.Show();
             Application.DoEvents();
-            Save(window, $"notice-small-{scale.ToString(CultureInfo.InvariantCulture)}.png");
+            Save(window, $"notice-small-{(privateToo ? "private-" : "")}{scale.ToString(CultureInfo.InvariantCulture)}.png");
 
             Assert.InRange(window.Height, 1, tallest);
             Assert.True(window.ClientRectangle.Contains(Assert.Single(window.Controls.OfType<Button>()).Bounds));
