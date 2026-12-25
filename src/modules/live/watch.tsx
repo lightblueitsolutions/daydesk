@@ -2,50 +2,56 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { RelayServer } from "@/lib/relay";
-import type { When } from "@/modules/pcs/pc";
+import type { When } from "@/modules/devices/device";
 import { showToast } from "@/ui/toast";
 import { sendOffer, showScreen, startRecording, stopRecording, takeShot } from "./actions";
-import { endedWords, shotsOffWords, type LiveLook, type View, type WallPc } from "./live";
+import { endedWords, shotsOffWords, type LiveLook, type View, type WallDevice } from "./live";
 import { openVideo, type Video } from "./video";
 import { reach, useViews } from "./views";
 import { FourWindow, OneWindow } from "./window";
 
 type Props = { when: When; onOver: () => void; onGone: () => void };
 
-/** Up to 4 PCs, each as a fresh screenshot every few seconds. */
+/** Up to 4 devices, each as a fresh screenshot every few seconds. */
 export function WatchFour({
-  pcs,
+  devices,
   when,
   onOpen,
   onOver,
   onGone,
-}: Props & { pcs: WallPc[]; onOpen: (pc: WallPc) => void }) {
-  const live = useViews({ pcs, wall: true, onOver, onGone });
+}: Props & { devices: WallDevice[]; onOpen: (device: WallDevice) => void }) {
+  const live = useViews({ devices, wall: true, onOver, onGone });
   return (
     <FourWindow
       when={when}
       left={live.left}
       onKeep={() => void live.keep(false)}
       onClose={() => live.over()}
-      onOpen={(pc) => {
+      onOpen={(device) => {
         live.leave();
-        onOpen(pc);
+        onOpen(device);
       }}
-      pcs={pcs.map((pc) => {
-        const view = live.views.find(({ pcId }) => pcId === pc.id);
+      devices={devices.map((device) => {
+        const view = live.views.find(({ deviceId }) => deviceId === device.id);
         const look = live.looks.find(({ id }) => id === view?.id);
         // Someone can leave in the moment between the wall and this window.
-        if (live.views.length && !view) return { pc, note: `${pc.number} can't be watched right now.` };
-        if (!look) return { pc };
-        if (look.ended !== undefined) return { pc, note: endedWords(look.ended, pc.number) };
-        return { pc, picture: look.pictures[0] };
+        if (live.views.length && !view) return { device, note: `${device.number} can't be watched right now.` };
+        if (!look) return { device };
+        if (look.ended !== undefined) return { device, note: endedWords(look.ended, device.number) };
+        return { device, picture: look.pictures[0] };
       })}
     />
   );
 }
 
-/** One PC as video, or as fresh screenshots when video can't connect. */
-export function WatchOne({ pc, when, onBack, onOver, onGone }: Props & { pc: WallPc; onBack?: () => void }) {
+/** One device as video, or as fresh screenshots when video can't connect. */
+export function WatchOne({
+  device,
+  when,
+  onBack,
+  onOver,
+  onGone,
+}: Props & { device: WallDevice; onBack?: () => void }) {
   const [screen, setScreen] = useState(1);
   const [stream, setStream] = useState<MediaStream>();
   const [failed, setFailed] = useState(false);
@@ -55,14 +61,14 @@ export function WatchOne({ pc, when, onBack, onOver, onGone }: Props & { pc: Wal
   const [shots, setShots] = useState({ asked: 0, lost: 0 });
   const video = useRef<Video>(undefined);
   const servers = useRef<RelayServer[]>([]);
-  /** What the site and the PC have to show, and whether they are being told now. */
+  /** What the site and the device have to show, and whether they are being told now. */
   const showing = useRef(1);
   const hasFailed = useRef(false);
   const asVideo = () => showing.current > 0 && !hasFailed.current;
   const telling = useRef(0);
 
   const live = useViews({
-    pcs: [pc],
+    devices: [device],
     wall: false,
     onOver,
     onGone,
@@ -129,14 +135,14 @@ export function WatchOne({ pc, when, onBack, onOver, onGone }: Props & { pc: Wal
     if (view && !telling.current && (now.video !== asVideo() || now.screen !== showing.current)) void askStills(view);
     if (now.answer) void video.current?.take(now.answer, now.answerNo);
     if (now.recording !== null || !waits) {
-      // It can end by itself, after 10 minutes or when the PC stops it.
+      // It can end by itself, after 10 minutes or when the device stops it.
       if (clip && now.recording === null) showToast("The recording has ended. It appears under Recordings.");
       setClip(now.recording ?? undefined);
     }
     if (shots.asked && !now.shotsWaiting) {
       showToast(
         now.shotsLost > shots.lost
-          ? "The PC didn't send the screenshot. Try again."
+          ? "The device didn't send the screenshot. Try again."
           : "Screenshot saved to the timeline and logged",
       );
       setShots({ asked: 0, lost: now.shotsLost });
@@ -193,7 +199,7 @@ export function WatchOne({ pc, when, onBack, onOver, onGone }: Props & { pc: Wal
 
   return (
     <OneWindow
-      pc={pc}
+      device={device}
       when={when}
       left={live.left}
       onKeep={() => void keep()}
@@ -205,14 +211,14 @@ export function WatchOne({ pc, when, onBack, onOver, onGone }: Props & { pc: Wal
           onBack();
         })
       }
-      screens={view?.screens ?? pc.screens}
+      screens={view?.screens ?? device.screens}
       screen={screen}
       onScreen={(next) => void choose(next)}
       stream={stream}
       failed={failed}
       pictures={look?.pictures ?? []}
       muted={muted}
-      onMute={() => (view?.sound && stream ? setMuted(!muted) : showToast("Sound not available on this PC."))}
+      onMute={() => (view?.sound && stream ? setMuted(!muted) : showToast("Sound not available on this device."))}
       shot={{ waits: !view || waits === "shot" || shots.asked > 0, take: () => void shoot() }}
       recording={{ on: Boolean(clip), waits: !view || waits === "clip", change: () => void record() }}
     />

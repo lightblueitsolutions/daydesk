@@ -173,7 +173,7 @@ test("a forgotten timer stops by itself, and the manager puts the time right", a
   expect((await request.get("/api/timer")).status()).toBe(401);
 });
 
-test("a manager says whether timers pause while the PC is idle, and Background mode never reads of it", async ({
+test("a manager says whether timers pause while the device is idle, and Background mode never reads of it", async ({
   browser,
 }) => {
   const { employee, page } = await withTasks(browser);

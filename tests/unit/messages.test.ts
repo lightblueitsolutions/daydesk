@@ -63,8 +63,8 @@ describe("placeholders", () => {
   });
   it("that an event doesn't have are named, each once", () => {
     const event = messageEvents(productWords).find(({ key }) => key === "task.assigned")!;
-    const typed = { title: "{{task_name}} {{pc_name}}", body: "{{Task}} {{ pc_name }} {{user_name}} {{}}" };
-    expect(unknownIn(event, typed)).toEqual(["pc_name", "Task", ""]);
+    const typed = { title: "{{task_name}} {{device_name}}", body: "{{Task}} {{ device_name }} {{user_name}} {{}}" };
+    expect(unknownIn(event, typed)).toEqual(["device_name", "Task", ""]);
   });
   it("count towards the length of an SMS", () => {
     expect(smsSize("a".repeat(160))).toBe("160 characters · 1 SMS");
@@ -74,29 +74,29 @@ describe("placeholders", () => {
   });
 });
 
-const asked = { number: "SR-02", company: "Test Traders", pc_seats: 1, work_seats: 0 };
+const asked = { number: "SR-02", company: "Test Traders", device_seats: 1, work_seats: 0 };
 const late = { number: "INV-7", amount: 16500, currency: "INR", overdue_days: 4 };
-const tried = { pc: "PC-020", approver: "40128338", sent_to: "Divya Nair", offline: null };
+const tried = { device: "DEV-020", approver: "40128338", sent_to: "Divya Nair", offline: null };
 
 const emails: [string, string, object, string, string[]][] = [
   [
     "seat_waiting",
     "seat.limit_reached",
-    { pc: "PC-004" },
-    "PC-004 is waiting for a seat",
-    ["All the PC seats that Test Traders pays for are in use", "records nothing until a seat is free"],
+    { device: "DEV-004" },
+    "DEV-004 is waiting for a seat",
+    ["All the device seats that Test Traders pays for are in use", "records nothing until a seat is free"],
   ],
   [
     "seats_approved",
     "seat.request_decided",
     asked,
     "Your seat request SR-02 is approved",
-    ["You have 1 more PC seat from now.", "The invoice comes separately."],
+    ["You have 1 more device seat from now.", "The invoice comes separately."],
   ],
   [
     "seats_declined",
     "seat.request_decided",
-    { ...asked, pc_seats: 0, work_seats: 4 },
+    { ...asked, device_seats: 0, work_seats: 4 },
     "Your seat request SR-02 was declined",
     ["Your request for 4 Work seats was declined, so nothing changed.", "contact DayDesk support"],
   ],
@@ -125,22 +125,22 @@ const emails: [string, string, object, string, string[]][] = [
     "uninstall_tried",
     "uninstall.requested",
     tried,
-    "Someone tried to remove DayDesk from PC-020",
-    ["at PC-020 of Test Traders", "User ID 40128338.", "It stays on that PC unless Divya Nair approves"],
+    "Someone tried to remove DayDesk from DEV-020",
+    ["at DEV-020 of Test Traders", "User ID 40128338.", "It stays on that device unless Divya Nair approves"],
   ],
   [
     "uninstall_tried",
     "uninstall.requested",
     { ...tried, approver: "", sent_to: null },
-    "Someone tried to remove DayDesk from PC-020",
+    "Someone tried to remove DayDesk from DEV-020",
     ["tried to remove DayDesk.", "It wasn't approved."],
   ],
   [
     "uninstall_tried",
     "uninstall.requested",
     { ...tried, sent_to: null, offline: "yes" },
-    "Someone tried to remove DayDesk from PC-020",
-    ["The PC was offline at that time"],
+    "Someone tried to remove DayDesk from DEV-020",
+    ["The device was offline at that time"],
   ],
   [
     "two_factor_required",
@@ -159,9 +159,9 @@ const emails: [string, string, object, string, string[]][] = [
   [
     "alert_raised",
     "alert.raised",
-    { type: "failed_signins", at: "2026-12-22T03:44:00Z", pc: "PC-022", count: 3 },
-    "Failed PC sign-ins: PC-022",
-    ["3 failed sign-ins on PC-022"],
+    { type: "failed_signins", at: "2026-12-22T03:44:00Z", device: "DEV-022", count: 3 },
+    "Failed device sign-ins: DEV-022",
+    ["3 failed sign-ins on DEV-022"],
   ],
   [
     "alerts_digest",
@@ -188,7 +188,7 @@ const emails: [string, string, object, string, string[]][] = [
   [
     "alerts_digest",
     "digest.alerts",
-    { count: 60, alerts: [{ type: "tamper", at, pc: "PC-016", count: 1 }] },
+    { count: 60, alerts: [{ type: "tamper", at, device: "DEV-016", count: 1 }] },
     "60 alerts today",
     ["and 59 more"],
   ],
@@ -291,14 +291,14 @@ describe("an email of the queue", () => {
 
 describe("an email to DayDesk's own admins", () => {
   it("asks for a decision about seats", () => {
-    const email = adminEmail(waiting("seats_requested", null, { ...asked, pc_seats: 3, work_seats: 1 }));
+    const email = adminEmail(waiting("seats_requested", null, { ...asked, device_seats: 3, work_seats: 1 }));
     expect(email.subject).toBe("Test Traders asks for more seats: SR-02");
-    expect(email.text).toContain("asks for 3 PC seats and 1 Work seat");
+    expect(email.text).toContain("asks for 3 device seats and 1 Work seat");
   });
   it("says that an update was stopped", () => {
     const email = adminEmail(waiting("rollout_stopped", null, { version: "0.3.0", bad: 2, given: 40 }));
     expect(email.subject).toBe("Update 0.3.0 was stopped");
-    expect(email.text).toContain("2 of the 40 PCs that were given version 0.3.0");
+    expect(email.text).toContain("2 of the 40 devices that were given version 0.3.0");
   });
 });
 
@@ -329,11 +329,11 @@ describe("an alert in words", () => {
     [{ type: "over_break", detail: { over: "lunch", took: 62, policy: 45 } }, "Lunch break 62 minutes (policy 45)"],
     [{ type: "over_break", detail: { over: "total", took: 80, policy: 60 } }, "Breaks 80 minutes in all (policy 60)"],
     [{ type: "over_break", detail: { over: "short", took: 4, policy: 2 } }, "4 short breaks (policy 2)"],
-    [{ type: "tamper", pc: "PC-016", count: 3 }, "The program on PC-016 was stopped 3 times"],
-    [{ type: "tamper", pc: "PC-016", count: 1 }, "The program on PC-016 was stopped"],
-    [{ type: "unmatched_account", pc: "PC-019" }, "A Windows account on PC-019 isn't matched to anyone"],
-    [{ type: "seat_waiting", pc: "PC-029" }, "PC-029 waits for a seat and records nothing"],
-    [{ type: "uninstall", pc: "PC-020", count: 1 }, "Someone tried to remove DayDesk from PC-020"],
+    [{ type: "tamper", device: "DEV-016", count: 3 }, "The program on DEV-016 was stopped 3 times"],
+    [{ type: "tamper", device: "DEV-016", count: 1 }, "The program on DEV-016 was stopped"],
+    [{ type: "unmatched_account", device: "DEV-019" }, "A Windows account on DEV-019 isn't matched to anyone"],
+    [{ type: "seat_waiting", device: "DEV-029" }, "DEV-029 waits for a seat and records nothing"],
+    [{ type: "uninstall", device: "DEV-020", count: 1 }, "Someone tried to remove DayDesk from DEV-020"],
     [
       { type: "over_estimate", task: "P004-TSK-019", detail: { estimate_min: 540 } },
       "P004-TSK-019 is over its estimate of 9h",
@@ -367,9 +367,9 @@ describe("the bell", () => {
       { from: "2026-12-29T20:00:00Z" },
       ["Set up two-factor sign-in", "Your role needs it by 30 Dec 2026"],
     ],
-    ["seat_waiting", { pc: "PC-004" }, ["PC-004 waits for a seat", "It records nothing until a seat is free"]],
-    ["seats_approved", asked, ["Seat request SR-02 approved", "1 more PC seat"]],
-    ["seats_declined", asked, ["Seat request SR-02 declined", "1 PC seat"]],
+    ["seat_waiting", { device: "DEV-004" }, ["DEV-004 waits for a seat", "It records nothing until a seat is free"]],
+    ["seats_approved", asked, ["Seat request SR-02 approved", "1 more device seat"]],
+    ["seats_declined", asked, ["Seat request SR-02 declined", "1 device seat"]],
     [
       "invoice_reminder",
       { ...late, days_left: 3 },

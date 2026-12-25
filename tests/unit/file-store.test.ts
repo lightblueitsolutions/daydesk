@@ -67,9 +67,9 @@ describe("the file store", () => {
   });
 
   it("gives links for 5 minutes, with the key that can't delete", () => {
-    const view = new URL(viewLink("customer/pc/2026-12/name.jpg"));
+    const view = new URL(viewLink("customer/device/2026-12/name.jpg"));
     expect(view.origin + view.pathname).toBe(
-      "https://account.r2.cloudflarestorage.com/files/customer/pc/2026-12/name.jpg",
+      "https://account.r2.cloudflarestorage.com/files/customer/device/2026-12/name.jpg",
     );
     expect(view.searchParams.get("X-Amz-Expires")).toBe("300");
     expect(view.searchParams.get("X-Amz-Credential")).toMatch(/^opens\/\d{8}\/auto\/s3\/aws4_request$/);

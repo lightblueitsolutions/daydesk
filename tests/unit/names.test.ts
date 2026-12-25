@@ -17,6 +17,10 @@ test("a function is called by the name and with the values that the database kno
     "pc_history",
     { pc_number: "PC-001" },
   ]);
+  expect(askedAs("network_log", { page: 1, device_number: null }, "old")).toEqual([
+    "network_log",
+    { page: 1, pc_number: null },
+  ]);
   expect(askedAs("record_start", { device: "DEV-001", seconds: 30 }, "old")).toEqual([
     "record_start",
     { pc: "PC-001", seconds: 30 },
@@ -102,29 +106,38 @@ test("while the database changes its names the question is asked again, and noth
   const look = vi.fn().mockImplementationOnce(says("42501")).mockImplementation(says("PGRST202"));
   vi.stubGlobal("fetch", look);
   const ask = vi.fn(async (name: string) => (name === "device_page" ? { data: { device: 1 } } : { code: "PGRST202" }));
-  const asked = inItsNames("pc_page", {}, ask, (answer) => ("code" in answer ? answer.code : undefined));
+  const asked = inItsNames("device_page", {}, ask, (answer) => ("code" in answer ? answer.code : undefined));
   await vi.runAllTimersAsync();
   const { answer, own, refusal } = await asked;
-  expect(["device_use", "username", "invalid: device_seats", "forbidden"].map(refusal)).toEqual([
-    "pc_use",
-    "username",
-    "invalid: pc_seats",
-    "forbidden",
-  ]);
-  expect(own((answer as { data: unknown }).data)).toEqual({ pc: 1 });
+  expect(own((answer as { data: unknown }).data)).toEqual({ device: 1 });
+  expect(refusal("device_use")).toBe("device_use");
   expect(ask.mock.calls.map(([name]) => name)).toEqual(["pc_page", "device_page"]);
   // The new names are for good: no more looking.
-  await inItsNames("pc_page", {}, ask, () => undefined);
+  await inItsNames("device_page", {}, ask, () => undefined);
   expect(look).toHaveBeenCalledTimes(2);
   vi.useRealTimers();
 });
 
-test("an alert for the screen of a PC gets its words, and everything else for the program stays", async () => {
-  vi.stubGlobal("fetch", says("PGRST202"));
+test("a database that still has the old names is asked with them, and its answers and refusals come back in the new ones", async () => {
+  vi.stubGlobal("fetch", vi.fn(says("42501")));
+  const ask = vi.fn(async () => ({ data: { pc: 1 } }));
+  const { answer, own, refusal } = await inItsNames("device_page", { device_number: "PC-001" }, ask, () => undefined);
+  expect(ask.mock.calls).toEqual([["pc_page", { pc_number: "PC-001" }]]);
+  expect(own(answer.data)).toEqual({ device: 1 });
+  expect(["pc_use", "username", "invalid: pc_seats", "forbidden"].map(refusal)).toEqual([
+    "device_use",
+    "username",
+    "invalid: device_seats",
+    "forbidden",
+  ]);
+});
+
+test("an alert for the screen of a device gets its words, and everything else for the program stays", async () => {
+  vi.stubGlobal("fetch", says("42501"));
   const data = {
-    settings: { wholePcSignals: true, device: 1 },
+    settings: { wholePcSignals: true, pc: 1 },
     commands: [
-      { name: "alert", type: "device_silent", device: "DEV-001" },
+      { name: "alert", type: "pc_silent", pc: "PC-001" },
       { name: "block", device: "SanDisk" },
     ],
   };
@@ -137,22 +150,22 @@ test("an alert for the screen of a PC gets its words, and everything else for th
   );
   expect(own(data)).toEqual({
     ...data,
-    commands: [{ name: "alert", type: "pc_silent", pc: "PC-001" }, data.commands[1]],
+    commands: [{ name: "alert", type: "device_silent", device: "DEV-001" }, data.commands[1]],
   });
 });
 
 test("an answer that says nothing about the names isn't taken for one, and everyone shares one look", async () => {
-  const look = vi.fn().mockImplementationOnce(says("57014")).mockImplementation(says("42883"));
+  const look = vi.fn().mockImplementationOnce(says("57014")).mockImplementation(says("42501"));
   vi.stubGlobal("fetch", look);
   const ask = vi.fn(async () => ({}));
-  await Promise.all([1, 2, 3].map(() => inItsNames("pc_page", {}, ask, () => undefined)));
-  expect(ask.mock.calls).toEqual([1, 2, 3].map(() => ["device_page", {}]));
+  await Promise.all([1, 2, 3].map(() => inItsNames("device_page", {}, ask, () => undefined)));
+  expect(ask.mock.calls).toEqual([1, 2, 3].map(() => ["pc_page", {}]));
   expect(look).toHaveBeenCalledTimes(2);
 });
 
 test("without an answer about the names the site goes on with its own", async () => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
   const ask = vi.fn(async () => ({}));
-  await inItsNames("pc_page", { pc_number: "PC-001" }, ask, () => undefined);
-  expect(ask).toHaveBeenCalledWith("pc_page", { pc_number: "PC-001" });
+  await inItsNames("device_page", { device_number: "PC-001" }, ask, () => undefined);
+  expect(ask).toHaveBeenCalledWith("device_page", { device_number: "PC-001" });
 });

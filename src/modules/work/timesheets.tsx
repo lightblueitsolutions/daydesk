@@ -39,7 +39,7 @@ import { clearDay, decideSheets, saveDay, submitSheet } from "./reconcile-action
 import { WorkHead } from "./timer-parts";
 import { onAPage } from "./work";
 
-/** `measured` is for those whose time also comes from a PC, or who read about others. */
+/** `measured` is for those whose time also comes from a device, or who read about others. */
 export function TimesheetsHead({ look, measured, file }: { look?: SheetLook; measured?: boolean; file?: boolean }) {
   const { task } = useTerms();
   return (

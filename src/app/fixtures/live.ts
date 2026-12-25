@@ -1,8 +1,8 @@
-import type { Wall, WallPc } from "@/modules/live/live";
-import { demoPcList } from "./pcs";
+import type { Wall, WallDevice } from "@/modules/live/live";
+import { demoDeviceList } from "./devices";
 import { small } from "./shots";
 
-/** What is in front on each PC in the prototype. */
+/** What is in front on each device in the prototype. */
 const inFront = [
   ["Microsoft Outlook", "Visitor log", "001 023 026"],
   ["Microsoft Outlook", "Inbox · Enquiry from Gulf Harbour Foods", "002 006 007 010"],
@@ -16,25 +16,25 @@ const inFront = [
   ["Microsoft Excel", "Courier register.xlsx", "030"],
 ] as const;
 
-/** The first person of each PC with more than one. */
-const first: Record<string, string> = { "PC-018": "Sanjay Patil", "PC-019": "Anjali Thomas" };
-const twoScreens = ["PC-002", "PC-004", "PC-007", "PC-017", "PC-024"];
+/** The first person of each device with more than one. */
+const first: Record<string, string> = { "DEV-018": "Sanjay Patil", "DEV-019": "Anjali Thomas" };
+const twoScreens = ["DEV-002", "DEV-004", "DEV-007", "DEV-017", "DEV-024"];
 
 const onTheWall = inFront
-  .flatMap(([name, title, numbers]) => numbers.split(" ").map((number) => ({ number: `PC-${number}`, name, title })))
+  .flatMap(([name, title, numbers]) => numbers.split(" ").map((number) => ({ number: `DEV-${number}`, name, title })))
   .sort((a, b) => a.number.localeCompare(b.number))
-  .map(({ number, name, title }): WallPc => {
-    const pc = demoPcList.places.flatMap(({ pcs }) => pcs).find((one) => one.number === number)!;
+  .map(({ number, name, title }): WallDevice => {
+    const device = demoDeviceList.places.flatMap(({ devices }) => devices).find((one) => one.number === number)!;
     return {
-      ...pc,
+      ...device,
       seat: "ok",
       screens: twoScreens.includes(number) ? 2 : 1,
-      who: first[number] ?? pc.person,
-      mayWatch: pc.doing !== "not_in_account",
+      who: first[number] ?? device.person,
+      mayWatch: device.doing !== "not_in_account",
       notMonitored: false,
       shotsOff: false,
       shot: {
-        at: number === "PC-012" ? pc.lastSeenAt! : "2026-12-22T11:40:00+05:30",
+        at: number === "DEV-012" ? device.lastSeenAt! : "2026-12-22T11:40:00+05:30",
         small,
         blurred: false,
         app: { name, title },
@@ -49,16 +49,22 @@ export const demoWall: Wall = {
   places: ["Head Office", "Port Office", "Warehouse", "Mumbai Branch"].map((name) => ({ id: name, name })),
   all: onTheWall.length,
   found: onTheWall.length,
-  pcs: onTheWall,
+  devices: onTheWall,
 };
-const [one, two, three, four, , , , , , , , off] = onTheWall as [WallPc, WallPc, WallPc, WallPc, ...WallPc[]];
-/** What the prototype doesn't show: a PC without a picture, one that the reader may not watch now, someone who
+const [one, two, three, four, , , , , , , , off] = onTheWall as [
+  WallDevice,
+  WallDevice,
+  WallDevice,
+  WallDevice,
+  ...WallDevice[],
+];
+/** What the prototype doesn't show: a device without a picture, one that the reader may not watch now, someone who
  * isn't monitored, blur, and a second page. */
 export const oddWall: Wall = {
   ...demoWall,
   open: 25,
   found: 60,
-  pcs: [
+  devices: [
     { ...one, shot: null },
     { ...two, mayWatch: false },
     { ...three, shot: { ...three.shot!, blurred: true, app: null } },
@@ -66,5 +72,5 @@ export const oddWall: Wall = {
     { ...off!, shot: null },
   ],
 };
-export const noWall: Wall = { open: 0, mayOpenShots: true, places: [], all: 0, found: 0, pcs: [] };
+export const noWall: Wall = { open: 0, mayOpenShots: true, places: [], all: 0, found: 0, devices: [] };
 export const demoFour = onTheWall.slice(0, 4);

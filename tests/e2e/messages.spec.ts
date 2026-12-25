@@ -135,9 +135,9 @@ test("an Admin rewords a message and switches channels, and everyone gets those 
   await expectEasyToUse(page, "One message");
 
   await test.step("a placeholder that this event doesn't have is refused and named", async () => {
-    await box(page, "Subject").fill("New: {{task_name}} {{pc_name}}");
+    await box(page, "Subject").fill("New: {{task_name}} {{device_name}}");
     await press(page, "Save");
-    await expect(page.getByRole("dialog")).toContainText("{{pc_name}} is not a placeholder for this event.");
+    await expect(page.getByRole("dialog")).toContainText("{{device_name}} is not a placeholder for this event.");
     await press(page, "OK");
   });
 

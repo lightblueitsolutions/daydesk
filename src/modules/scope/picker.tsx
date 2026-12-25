@@ -147,7 +147,7 @@ export function ScopePicker(props: Props) {
   );
 }
 
-/** How many people and PCs that is, and who they are. */
+/** How many people and devices that is, and who they are. */
 function Covered({ items, note, monitored }: { items: ScopeItem[]; note?: string; monitored: boolean }) {
   const nobody = !items.some((item) => item.side === "include");
   const asked = JSON.stringify(itemsToSend(items));
@@ -164,7 +164,7 @@ function Covered({ items, note, monitored }: { items: ScopeItem[]; note?: string
     };
   }, [asked, nobody, monitored]);
 
-  const known = nobody ? { people: [], pcs: 0 } : answer?.asked === asked ? answer.preview : undefined;
+  const known = nobody ? { people: [], devices: 0 } : answer?.asked === asked ? answer.preview : undefined;
   const people = known?.people ?? [];
   const { monitoring } = useModules();
   return (
@@ -178,7 +178,7 @@ function Covered({ items, note, monitored }: { items: ScopeItem[]; note?: string
               {monitoring && (
                 <>
                   {" "}
-                  on <span className="mono">{known.pcs}</span> {known.pcs === 1 ? "PC" : "PCs"}
+                  on <span className="mono">{known.devices}</span> {known.devices === 1 ? "device" : "devices"}
                 </>
               )}
             </>

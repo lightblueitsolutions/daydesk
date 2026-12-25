@@ -42,8 +42,8 @@ export async function saveRule(id: string | null, name: string, rule: RuleWords)
   return {
     ok: true,
     done: offline
-      ? `Rule saved, but ${count(offline, "PC is", "PCs are")} offline and will get it when ${offline === 1 ? "it reconnects" : "they reconnect"}.`
-      : "Rule saved · active on PCs within 1 minute",
+      ? `Rule saved, but ${count(offline, "device is", "devices are")} offline and will get it when ${offline === 1 ? "it reconnects" : "they reconnect"}.`
+      : "Rule saved · active on devices within 1 minute",
   };
 }
 

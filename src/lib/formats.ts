@@ -39,7 +39,7 @@ export function span(minutes: number) {
   return hours < 48 ? duration(minutes) : `${count(Math.floor(hours / 24), "day")} ${hours % 24}h`;
 }
 
-/** 1 PC, 4 PCs. The word for several is given when it isn't the word for one and an s. */
+/** 1 device, 4 devices. The word for several is given when it isn't the word for one and an s. */
 export const count = (number: number, one: string, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
 
 /** 56544 as "56,544", and 156544 as "1,56,544". */

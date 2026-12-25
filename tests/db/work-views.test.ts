@@ -288,21 +288,21 @@ describe("the page a person starts on", () => {
 });
 
 describe("search", () => {
-  type Found = Record<"people" | "pcs" | "tasks", { found: number; listed: Row[] } | null>;
+  type Found = Record<"people" | "devices" | "tasks", { found: number; listed: Row[] } | null>;
   const search = (query: Query, person: Person, words: string) =>
     asked<Found>(query, person, "public.search_all($1)", [words]);
 
-  it("finds people, PCs and tasks by name and by number", async () => {
+  it("finds people, devices and tasks by name and by number", async () => {
     await start(async (query, a: Customer) => {
       const { admin } = a.people;
       expect(await search(query, admin, " COUNT the ")).toMatchObject({
         people: { found: 0, listed: [] },
-        pcs: { found: 0, listed: [] },
+        devices: { found: 0, listed: [] },
         tasks: { found: 1, listed: [{ code: "P001-TSK-001", title: "Count the boxes" }] },
       });
       expect((await search(query, admin, "tsk-001")).tasks!.found).toBe(1);
       expect((await search(query, admin, "employee t")).people!.listed).toMatchObject([{ name: "employee Test" }]);
-      expect((await search(query, admin, "PC-")).pcs!.found).toBeGreaterThan(0);
+      expect((await search(query, admin, "DEV-")).devices!.found).toBeGreaterThan(0);
       // Letters that mean something in a pattern mean themselves.
       expect((await search(query, admin, "%")).tasks!.found).toBe(0);
       expect((await search(query, admin, "  ")).people!.found).toBe(0);
@@ -334,7 +334,7 @@ describe("search", () => {
       expect(await search(query, outsider, "P001-TSK-001")).toEqual(nothing);
       expect((await search(query, employee, "Count")).tasks!.found).toBe(1);
       // An Employee gets tasks only.
-      expect(await search(query, employee, "Test")).toMatchObject({ people: null, pcs: null });
+      expect(await search(query, employee, "Test")).toMatchObject({ people: null, devices: null });
       const seen = (await search(query, lead, "Test")).people!.listed.map((one) => one.name);
       expect(seen).toEqual(["employee Test", "lead Test"]);
       expect((await search(query, b.people.admin, "Count")).tasks!.found).toBe(1);

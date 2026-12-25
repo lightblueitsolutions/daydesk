@@ -11,8 +11,8 @@ import { ModulesProvider } from "@/modules/me/modules";
 import { getBell } from "@/modules/notices/bell-data";
 import { getNotices } from "@/modules/notices/data";
 import { getPrivateTime } from "@/modules/private-time/data";
-import { countPcsToSettle } from "@/modules/pcs/data";
-import { mayOpenPcs } from "@/modules/pcs/pc";
+import { countDevicesToSettle } from "@/modules/devices/data";
+import { mayOpenDevices } from "@/modules/devices/device";
 import { countSchedules } from "@/modules/reports/data";
 import { getPlacesMenu } from "@/modules/overview/data";
 import { summaryPage } from "@/modules/overview/overview";
@@ -44,10 +44,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     getWorkMenu(),
     getBell(),
     getPrivateTime(),
-    getMe().then(({ rights }) => (mayOpenPcs(rights) ? getPlacesMenu() : [])),
+    getMe().then(({ rights }) => (mayOpenDevices(rights) ? getPlacesMenu() : [])),
   ]);
   const mayMonitor = me.rights.includes("monitoring.view");
-  const seesPcs = mayOpenPcs(me.rights);
+  const seesDevices = mayOpenDevices(me.rights);
   const modules: FrameProps["modules"] = [
     ...(mayMonitor
       ? [
@@ -123,7 +123,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           userNumber={me.user_number}
           monitors={mayMonitor}
           // Not waited for: the page must not hang on a number in the menu.
-          pcsToSettle={seesPcs ? countPcsToSettle() : undefined}
+          devicesToSettle={seesDevices ? countDevicesToSettle() : undefined}
           places={places}
           myDay={me.my_day}
           mayHaveAi={me.may_have_ai}

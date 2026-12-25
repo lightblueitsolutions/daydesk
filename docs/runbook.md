@@ -86,7 +86,7 @@ After five failed tries, sign-in stops for 30 minutes and every Product Admin ge
 ## Answer a seat request
 
 1. Console, **Seat requests**. Press **Approve** or **Decline** and type a code from the authenticator app if it asks.
-2. Approved seats count at once, and PCs that waited start recording within a minute. Make the invoice outside DayDesk, then add it under the customer.
+2. Approved seats count at once, and devices that waited start recording within a minute. Make the invoice outside DayDesk, then add it under the customer.
 
 ## Show a banner
 
@@ -95,8 +95,8 @@ After five failed tries, sign-in stops for 30 minutes and every Product Admin ge
 
 ## Send out a new version of the Windows program
 
-1. Console, **Program updates**. Type the version and the SHA-256 of its installer, and start it. Both are in the file `program.json` of the newest release on GitHub. Take the newest one: the file store keeps it, the one before, and the one that PCs are getting. 5% of the PCs get it first.
-2. After a day without problems it goes to all PCs by itself. If more than 2% of the updated PCs stop or go silent, it stops by itself and every Product Admin gets an email.
+1. Console, **Program updates**. Type the version and the SHA-256 of its installer, and start it. Both are in the file `program.json` of the newest release on GitHub. Take the newest one: the file store keeps it, the one before, and the one that devices are getting. 5% of the devices get it first.
+2. After a day without problems it goes to all devices by itself. If more than 2% of the updated devices stop or go silent, it stops by itself and every Product Admin gets an email.
 3. **Pause** holds it at any time. **Resume on 5%** starts the day without problems again. After a real fault, send out a new version instead.
 
 ## Help a customer with a screenshot or recording
@@ -114,7 +114,7 @@ After five failed tries, sign-in stops for 30 minutes and every Product Admin ge
 Claude looks in Sentry at 00:00, 08:00 and 16:00 India time (**Actions**, **Errors of the live site**; **Run workflow** does it at once). Each new error gets an issue with the label `sentry-autofix`, and Claude writes a change with a test for it.
 
 1. A small change to an ordinary page goes live by itself once every check has passed. The issue closes.
-2. Anything else waits: signing in, permissions, money, deletion, messages, PCs, the database, or a change of many files. GitHub sends the owner a message. Ask Claude in the project to look at the change with you.
+2. Anything else waits: signing in, permissions, money, deletion, messages, devices, the database, or a change of many files. GitHub sends the owner a message. Ask Claude in the project to look at the change with you.
 3. The issue is public, so it holds only the error's number, its kind and the file. What the error said stays in Sentry.
 4. To stop all this, open **Actions**, **Errors of the live site**, **⋯**, **Disable workflow**.
 

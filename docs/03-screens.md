@@ -16,7 +16,7 @@ Changelog: v1.3 (23 Dec 2026): public edition. Wording about Background mode fol
 
 ## 1. How to use this document
 
-1. This document says what is on every screen a customer's people see: 79 screens, the windows on the employee's PC, and the extra sign-in screens the standard needs.
+1. This document says what is on every screen a customer's people see: 79 screens, the windows on the employee's device, and the extra sign-in screens the standard needs.
 2. **Looks:** the frozen prototype wins. Copy it; don't redraw it (04-architecture.md section 23).
 3. **Behaviour:** this document wins over the PRD only where section 18 lists a change. Everything else follows 01-prd.md section 7.
 4. **Not in the list below:** the Product Admin Console. It is a separate, plain site with its own sign-in (standard §24, 04-architecture.md section 7). Stories A1, A7, A8 and B8 live there. It isn't linked from any customer screen.
@@ -54,7 +54,7 @@ Each group opens and closes; the choice is remembered. A link shows only if the 
 | Overview | Yesterday's summary, Working now, Alerts (count of new), Live view |
 | People | People, Anomalies and risk, Targets, Typing and mouse |
 | Screens | Screenshots, Recordings, Screen text |
-| PCs | All PCs (count needing attention), Uninstall requests |
+| Devices | All Devices (count needing attention), Uninstall requests |
 | By location | One link per location, each opening to its areas |
 | Other logs | Print jobs; Scans, USB, clipboard; Network; Location snapshots; Failed sign-ins |
 | Reports | Standard reports, Scheduled emails, Weekly scorecard |
@@ -76,7 +76,7 @@ Reports, Account and Settings are the **same pages** from both modules. Only the
 ### 3.3 Top bar (48 px, dark), left to right
 
 1. Company short name, then where you are (for example Settings › Rule Settings › Rules).
-2. Search. "Search people, PCs, tasks" for people who can open Monitor; "Search tasks" for everyone else. Shortcut Ctrl K.
+2. Search. "Search people, devices, tasks" for people who can open Monitor; "Search tasks" for everyone else. Shortcut Ctrl K.
 3. Location selector with short names. Shown only to people who can see more than one location. Changes every Monitor list at once.
 4. Clock, ticking, in the chosen location's time zone.
 5. Refresh. Reloads the data on screen and keeps filters, open panels and scroll position.
@@ -88,9 +88,9 @@ Reports, Account and Settings are the **same pages** from both modules. Only the
 ### 3.4 Bars under the top bar
 
 1. "New update available" with an Update button, when a new version is live.
-2. Announcement banners from DayDesk, newest on top, closed by the person. **A banner never mentions monitoring, capture or PCs being watched,** because employees see it too.
+2. Announcement banners from DayDesk, newest on top, closed by the person. **A banner never mentions monitoring, capture or devices being watched,** because employees see it too.
 3. The running-task bar, on every Work page while a timer runs.
-4. Above the others, while the reader's own Private time is on: "Private time is on. Nothing is captured on PC-031: no screenshots, apps, typing or live view.", since when, that no time can be logged on a task, and how to end it. On every page, only for that person, with no way to close it. It goes when Private time ends, or when the PC is out of contact for 2 minutes, because nobody knows then whether it is still on.
+4. Above the others, while the reader's own Private time is on: "Private time is on. Nothing is captured on DEV-031: no screenshots, apps, typing or live view.", since when, that no time can be logged on a task, and how to end it. On every page, only for that person, with no way to close it. It goes when Private time ends, or when the device is out of contact for 2 minutes, because nobody knows then whether it is still on.
 
 ---
 
@@ -116,7 +116,7 @@ Reports, Account and Settings are the **same pages** from both modules. Only the
 
 ## 5. Every role's journey
 
-**What** a person can do comes from their role. **Where** (which people and PCs) comes from their teams and viewing scope. Customers can add their own roles.
+**What** a person can do comes from their role. **Where** (which people and devices) comes from their teams and viewing scope. Customers can add their own roles.
 
 | Role | Starts with | Lands on |
 |---|---|---|
@@ -129,17 +129,17 @@ Reports, Account and Settings are the **same pages** from both modules. Only the
 
 People who have both modules land there from Monitor's address, and on the Work dashboard from work.daydesk.in (S75).
 
-**Super Admin, first day:** invitation email → username and password → two-factor → set-up checklist → locations and areas → teams → users (typed or imported) → productivity profile → download the program → PCs appear as Unassigned → give each PC a person.
+**Super Admin, first day:** invitation email → username and password → two-factor → set-up checklist → locations and areas → teams → users (typed or imported) → productivity profile → download the program → devices appear as Unassigned → give each device a person.
 
 **Super Admin, a normal day (works from anywhere):** Yesterday's summary → anyone late or missing → open a person's day → screenshots or live view if needed → alerts → subscription only when seats run out.
 
-**Admin, a normal day:** Alerts → match unmatched Windows accounts → fix PCs that are silent or waiting for a seat → add or deactivate users → adjust rules → approve an uninstall with the emailed code.
+**Admin, a normal day:** Alerts → match unmatched Windows accounts → fix devices that are silent or waiting for a seat → add or deactivate users → adjust rules → approve an uninstall with the emailed code.
 
 **Manager or Branch Manager:** Yesterday's summary → Task vs activity: accept or add to the list → disputes: accept or reject → timesheets to approve → Work dashboard for overdue tasks → Weekly scorecard on Monday.
 
-**Employee, Interactive mode:** sign in → My Work → Start a task → Pause or Stop → confirm untagged time → daily report → timesheet once a week → My Day and My alerts when they want to check. On the PC: tray icon, warnings, idle question, Private time (section 12).
+**Employee, Interactive mode:** sign in → My Work → Start a task → Pause or Stop → confirm untagged time → daily report → timesheet once a week → My Day and My alerts when they want to check. On the device: tray icon, warnings, idle question, Private time (section 12).
 
-**Employee, Background mode:** sign in → My Work → Start a task → Pause or Stop → daily report → timesheet once a week. Nothing else, and nothing on the PC (section 6).
+**Employee, Background mode:** sign in → My Work → Start a task → Pause or Stop → daily report → timesheet once a week. Nothing else, and nothing on the device (section 6).
 
 **View Only (for example an auditor):** Yesterday's summary → People → Standard reports → Download. Every button that changes something is hidden.
 
@@ -149,7 +149,7 @@ People who have both modules land there from Monitor's address, and on the Work 
 
 ## 6. What each kind of employee sees
 
-A person in Background mode is told once, by the monitoring notice (06-build-plan.md DC-3), that the PC is monitored. After that, DayDesk's screens carry no monitoring content for them, and look the same as for a person with a Work login who isn't monitored.
+A person in Background mode is told once, by the monitoring notice (06-build-plan.md DC-3), that the device is monitored. After that, DayDesk's screens carry no monitoring content for them, and look the same as for a person with a Work login who isn't monitored.
 
 | Screen or text | Interactive mode | Background mode, or not monitored |
 |---|---|---|
@@ -159,21 +159,21 @@ A person in Background mode is told once, by the monitoring notice (06-build-pla
 | Untagged time | Shown | Hidden |
 | Timesheet columns | Day, From activity, Task time, Confirmed | Day, Task time, Added by hand, Confirmed |
 | My Work, today's time | "Task time only. Worked time and productivity come from monitoring." | "Time from your task timers." |
-| Running-task bar | Says whether the timer pauses when the PC is idle | No mention of idle |
+| Running-task bar | Says whether the timer pauses when the device is idle | No mention of idle |
 | Idle-timer panel on a task or project | Shown | Hidden |
 | Expected apps and websites | Hidden (needs the task-check right) | Hidden |
 | My profile | "You can't change your own monitoring settings." | That line is absent |
 | Search | Tasks only | Tasks only |
 | Bell and email | Work messages, own alerts, messages from rules meant for the employee | Work messages only |
 | A closed page typed by address | Goes to their first page | Goes to their first page, with no message |
-| Windows on the PC | Section 12 | The monitoring notice, once (DC-3) |
+| Windows on the device | Section 12 | The monitoring notice, once (DC-3) |
 
 Rules for every new text or screen:
 
 1. The monitoring notice says that screens may be viewed live (DC-7). No screen or message tells an employee, in any mode, that someone is watching now, has watched, or has opened their screenshots.
 2. No employee sees screenshots, app or website lists, typing speed, risk scores or task-check results.
 3. Apart from the monitoring notice, the words monitoring, capture, screenshot, tracked, idle and productivity don't appear on a screen, message or email a Background-mode employee can receive.
-4. A task timer that pauses when the PC is idle does so in both modes.
+4. A task timer that pauses when the device is idle does so in both modes.
 5. "Background-mode people never receive monitoring messages" (PRD section 10) means **never about themselves**. The Super Admin is in Background mode by default and must still receive alerts about others.
 
 ---
@@ -196,15 +196,15 @@ Rules for every new text or screen:
 | S10 | Screenshots | `mon-shots` | Monitor: Screens | Super Admin, Admin, Manager, Branch Manager | D3, J10, C4 |
 | S11 | Recordings | `mon-recordings` | Monitor: Screens | Super Admin, Admin | C6 |
 | S12 | Screen text | `mon-ocr` | Monitor: Screens | Super Admin, Admin | C7 |
-| S13 | All PCs | `mon-pcs` | Monitor: PCs and logs | Everyone except Employee | B1, B2, B10, A6 |
-| S14 | One PC | `pc-<PC ID>` | Monitor: PCs and logs | Everyone except Employee | B2, B3, B9, B10, B11 |
-| S15 | One location | `loc-<location> and area-<area>` | Monitor: PCs and logs | Everyone except Employee | D4 |
-| S16 | Uninstall requests | `mon-uninstall` | Monitor: PCs and logs | Super Admin, Admin | B7 |
-| S17 | Print jobs | `mon-print` | Monitor: PCs and logs | Everyone except Employee | C8 |
-| S18 | Scans, USB and clipboard | `mon-devices` | Monitor: PCs and logs | Everyone except Employee | C9 |
-| S19 | Network | `mon-network` | Monitor: PCs and logs | Everyone except Employee | C10 |
-| S20 | Location snapshots | `mon-location` | Monitor: PCs and logs | Everyone except Employee | C11 |
-| S21 | Failed Windows sign-ins | `mon-signins` | Monitor: PCs and logs | Everyone except Employee | C12 |
+| S13 | All Devices | `mon-all-devices` | Monitor: devices and logs | Everyone except Employee | B1, B2, B10, A6 |
+| S14 | One device | `device-<device number>` | Monitor: devices and logs | Everyone except Employee | B2, B3, B9, B10, B11 |
+| S15 | One location | `loc-<location> and area-<area>` | Monitor: devices and logs | Everyone except Employee | D4 |
+| S16 | Uninstall requests | `mon-uninstall` | Monitor: devices and logs | Super Admin, Admin | B7 |
+| S17 | Print jobs | `mon-print` | Monitor: devices and logs | Everyone except Employee | C8 |
+| S18 | Scans, USB and clipboard | `mon-peripherals` | Monitor: devices and logs | Everyone except Employee | C9 |
+| S19 | Network | `mon-network` | Monitor: devices and logs | Everyone except Employee | C10 |
+| S20 | Location snapshots | `mon-location` | Monitor: devices and logs | Everyone except Employee | C11 |
+| S21 | Failed Windows sign-ins | `mon-signins` | Monitor: devices and logs | Everyone except Employee | C12 |
 | S22 | Work dashboard | `work-home` | Work | Everyone | F14 |
 | S23 | My Work | `work-my` | Work | Everyone | F3, G1, G9 |
 | S24 | Projects | `work-projects` | Work | Everyone | F1, F13 |
@@ -264,7 +264,7 @@ Rules for every new text or screen:
 | S78 | Account locked | `locked` | Before sign-in and system pages | Everyone in a locked company | J7 |
 | S79 | Page not found | `notfound` | Before sign-in and system pages | Everyone | — |
 
-"Everyone" always means "everyone the role table allows, and only for the people and PCs in their scope". Story codes are from 01-prd.md section 6.
+"Everyone" always means "everyone the role table allows, and only for the people and devices in their scope". Story codes are from 01-prd.md section 6.
 
 ### 7.2 Screen by screen
 
@@ -302,21 +302,21 @@ Live board, one panel per location. Refreshes by itself.
 
 #### S03 · Live view
 
-A wall of the latest screenshot from each online PC, grouped by the location chips.
+A wall of the latest screenshot from each online device, grouped by the location chips.
 
 - **Address:** `mon-live`. **Who:** Super Admin, Admin, Branch Manager. **Stories:** D5, D6, C14.
 - **Top right:** Watch 4 at once.
 - **Filters:** All places, each location.
-- Click a tile: real live video of that one PC, one monitor at a time. Two or more monitors: Screen 1, Screen 2, then "All screens" (latest screenshot of each, not video).
+- Click a tile: real live video of that one device, one monitor at a time. Two or more monitors: Screen 1, Screen 2, then "All screens" (latest screenshot of each, not video).
 - "Watch 4 at once": four tiles, each with a fresh screenshot every 2 to 3 seconds. It is labelled "Screenshots", has no sound, Record or Screenshot button and does not count towards the 25 streams. Click a tile for live video; "Back to 4 screens" returns.
-- Live video starts muted. Unmute works only when "Live view sound" is on in Company Defaults, else the message is "Sound not available on this PC."
+- Live video starts muted. Unmute works only when "Live view sound" is on in Company Defaults, else the message is "Sound not available on this device."
 - Screenshot and Record buttons save to Screenshots and Recordings. Closing the view ends and saves a running recording.
 - At 4 minutes 30 seconds: "Are you still watching?" with "Keep watching" (five more minutes). No answer: it closes at 5 minutes.
 - Video can't connect: a fresh screenshot every 2 to 3 seconds, labelled "Screenshot only — live video unavailable".
 - 26th stream: "25 live views are already open in your company. Close one and try again."
-- Offline PC: its tile shows "Offline · last screenshot" with the time and cannot be opened.
-- Every start and stop goes to the audit trail. Nothing appears on the employee's PC, in any mode.
-- **Empty:** "No PCs are online right now." **Error:** "Couldn't load the wall." with a "Try again" button.
+- Offline device: its tile shows "Offline · last screenshot" with the time and cannot be opened.
+- Every start and stop goes to the audit trail. Nothing appears on the employee's device, in any mode.
+- **Empty:** "No devices are online right now." **Error:** "Couldn't load the wall." with a "Try again" button.
 
 #### S04 · Alerts
 
@@ -340,7 +340,7 @@ One row per monitored person for the chosen day.
 
 - **Address:** `mon-people`. **Who:** Everyone except Employee. **Stories:** C1, D21, D22.
 - **Top right:** a day picker, Download.
-- **Table "Activity":** Person, Mode, Location, PCs, Worked, Idle, Private, Productive, Typing, Now.
+- **Table "Activity":** Person, Mode, Location, devices, Worked, Idle, Private, Productive, Typing, Now.
 - Managers appear too and see their own row. People marked "not monitored" are hidden, with a line saying how many.
 - Click a row: opens that person's day. Download gives Excel or PDF.
 - **Empty:** "No monitored people in your teams or scope." **Error:** "Couldn't load people." with a "Try again" button.
@@ -356,10 +356,10 @@ Timeline and totals for one person and one day.
 - **Table "Apps and websites":** App or website, Group, Window / address, Time.
 - **Table "Last 7 days":** Day, Worked, Productive.
 - **Tab "Screen", table:** Day, Worked, Prod..
-- Screen, Keyboard and Mouse tabs change what the timeline shows. Several PCs: one timeline, with the PC named on hover.
-- Apps and websites lists each app or full web address, its group and time. Employee-owned PC: only the work Windows account.
+- Screen, Keyboard and Mouse tabs change what the timeline shows. Several devices: one timeline, with the device named on hover.
+- Apps and websites lists each app or full web address, its group and time. Employee-owned device: only the work Windows account.
 - "Screenshots" opens Screenshots already set to this person and day; hidden without that right.
-- Gaps show "Not captured" or "No data: PC offline", never zero.
+- Gaps show "Not captured" or "No data: device offline", never zero.
 - **Empty:** "No activity for this day." **Error:** "Couldn't load this person's day." with a "Try again" button.
 
 #### S07 · Anomalies and risk
@@ -368,7 +368,7 @@ Patterns worth a look. A person decides; nothing changes hours or pay.
 
 - **Address:** `mon-insights`. **Who:** Everyone except Employee. **Stories:** D17, D18, D19.
 - **Table "Risk score per person":** Person, Score, Main reasons.
-- Possible other user: Personal and Multi-user PCs only, after 30 days of history.
+- Possible other user: one-person and multi-user devices only, after 30 days of history.
 - "Mark app as allowed" stops an accessibility tool being flagged as a jiggler.
 - The risk score has three words beside it: Fine (0 to 40), Watch (41 to 60), Review (over 60).
 - **Empty:** "No flags this week." **Error:** "Couldn't load this page." with a "Try again" button.
@@ -407,7 +407,7 @@ Thumbnails for one person, one day, one hour at a time.
 - **Pop-up "Export screenshots":** What (one of: This hour (screenshots), This day (screenshots), This day (screenshots + recordings)); Format (one of: Zip of images, PDF contact sheet). Buttons: Export.
 - Day replay: a scrubber of the day's hours; Previous hour, Play this hour, Next hour.
 - Tile notes: "No screenshot: screen locked"; private time shows no picture.
-- Open a picture: full size with the screen number, PC, app and screen text (only with the screen text right).
+- Open a picture: full size with the screen number, device, app and screen text (only with the screen text right).
 - "Blur this screenshot" (Super Admin only): asks for a reason, warns it can't be undone, keeps no original, writes to the audit trail.
 - Export needs the media export right and is always logged.
 - **Empty:** "No screenshots for this day." **When that situation happens:** "Screenshots older than 3 years are deleted under your retention setting." **Error:** "Couldn't load this page." with a "Try again" button.
@@ -417,73 +417,73 @@ Thumbnails for one person, one day, one hour at a time.
 Clips saved by a rule or by Record in live view.
 
 - **Address:** `mon-recordings`. **Who:** Super Admin, Admin. **Stories:** C6.
-- **Table "Recordings":** Clip, When, PC, Person, Length, Why, Recorded by.
+- **Table "Recordings":** Clip, When, device, Person, Length, Why, Recorded by.
 - Columns say why it was recorded (rule name or button) and by whom. Never contains sound.
-- **Empty:** "No recordings yet. Rules or the Record button in live view create them." **When that situation happens:** "Recording failed: PC went offline." **Error:** "Couldn't load this page." with a "Try again" button.
+- **Empty:** "No recordings yet. Rules or the Record button in live view create them." **When that situation happens:** "Recording failed: device went offline." **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S12 · Screen text
 
 Search box over text read from screenshots and recordings. A result opens that screenshot with the word marked.
 
 - **Address:** `mon-ocr`. **Who:** Super Admin, Admin. **Stories:** C7.
-- **Table "Results":** When, Person, PC, Text found.
+- **Table "Results":** When, Person, device, Text found.
 - **Empty:** "No screen text matches." **When that situation happens:** "Screen text not available for this screenshot." **Error:** "Couldn't load this page." with a "Try again" button.
 
-### Monitor: PCs and logs
+### Monitor: devices and logs
 
-#### S13 · All PCs
+#### S13 · All Devices
 
-Every PC, one panel per location.
+Every device, one panel per location.
 
-- **Address:** `mon-pcs`. **Who:** Everyone except Employee. **Stories:** B1, B2, B10, A6.
+- **Address:** `mon-all-devices`. **Who:** Everyone except Employee. **Stories:** B1, B2, B10, A6.
 - **Top right:** Download installer, Request seats.
-- **Filters:** All, Personal, Multi-user, Shared, Unassigned, Waiting for seat, Offline.
-- **Table "One table per location":** PC, Name, Area, Use, Ownership, Who, Status, Last seen (always with its day), Version.
-- **Pop-up "Download the DayDesk program":** Or send a per-person install link (Multi-user PCs) (pick from the list): The link ties the Windows account it is installed under to that person. Buttons: Copy per-person link, Download installer.
-- **Pop-up "Request seats":** Extra PC seats (list price / month each) (number); Extra Work seats (list price / month each) (number). Buttons: Send request.
-- Chips filter by PC use, Unassigned, Waiting for seat and Offline.
-- "Download installer": the company installer, or a per-person install link for Multi-user PCs.
-- A PC waiting for a seat captures nothing; a banner says how many and links to Request seats.
-- **Empty:** "No PCs yet. Download the program and install it on a PC." **Error:** "Couldn't load PCs." with a "Try again" button.
+- **Filters:** All, One person, Several people, Shared, Unassigned, Waiting for seat, Offline.
+- **Table "One table per location":** Device, Name, Area, Use, Ownership, Who, Status, Last seen (always with its day), Version.
+- **Pop-up "Download the DayDesk program":** Or send a per-person install link (multi-user devices) (pick from the list): The link ties the Windows account it is installed under to that person. Buttons: Copy per-person link, Download installer.
+- **Pop-up "Request seats":** Extra device seats (list price / month each) (number); Extra Work seats (list price / month each) (number). Buttons: Send request.
+- Chips filter by use (One person, Several people, Shared), Unassigned, Waiting for seat and Offline.
+- "Download installer": the company installer, or a per-person install link for multi-user devices.
+- A device waiting for a seat captures nothing; a banner says how many and links to Request seats.
+- **Empty:** "No devices yet. Download the program and install it on a device." **Error:** "Couldn't load devices." with a "Try again" button.
 
-#### S14 · One PC
+#### S14 · One device
 
-Set-up, health, hardware, network and latest captures of one PC.
+Set-up, health, hardware, network and latest captures of one device.
 
-- **Address:** `pc-<PC ID>`. **Who:** Everyone except Employee. **Stories:** B2, B3, B9, B10, B11.
+- **Address:** `device-<device number>`. **Who:** Everyone except Employee. **Stories:** B2, B3, B9, B10, B11.
 - **Top right:** Edit set-up.
 - **Table "Windows accounts → people":** Windows account, Person, Mode, Now.
-- **Table "Who used this PC":** Person, How, PC (only when it joined before), From, To, Duration, Active time, Last active. Under it: since when DayDesk knows it.
-- **Table "This PC joined before":** PC, Name, Joined, Ended, Last seen. Only when it did.
+- **Table "Who used this device":** Person, How, device (only when it joined before), From, To, Duration, Active time, Last active. Under it: since when DayDesk knows it.
+- **Table "This device joined before":** Device, Name, Joined, Ended, Last seen. Only when it did.
 - **Table "Network connections":** Connection, Used by, Start, End, Duration, with a button to all of them on Network.
 - **Table "Recent captures":** When, What.
-- **Details shown:** PC use, Ownership, Location, Area, Credited to, Signed in now, Mode, Notice, Joined, Screenshots, Status, Last seen, Program, Clock, Offline store, Tamper events, Device ID, Computer's UUID ("Not available" when it has none), Type (Desktop, Laptop and so on, or "Unknown"), Make, model, CPU, RAM, Disks, GPU, Displays, Windows.
-- **Pop-up "Set up a PC":** PC use (one of: Personal, Multi-user, Shared): Personal: one person. Multi-user: one Windows account per person. Shared: credited to the PC; Ownership (one of: Company-owned, Employee-owned): Employee-owned captures only the chosen work accounts; Person (Personal PCs) (pick from the list); Area (Shared and Multi-user PCs) (pick from the list): A Personal PC takes its person's location and area; Work Windows accounts (Employee-owned) (text): Comma-separated. Buttons: Save.
+- **Details shown:** Used by, Ownership, Location, Area, Credited to, Signed in now, Mode, Notice, Joined, Screenshots, Status, Last seen, Program, Clock, Offline store, Tamper events, Device ID, Computer's UUID ("Not available" when it has none), Type (Desktop, Laptop and so on, or "Unknown"), Make, model, CPU, RAM, Disks, GPU, Displays, Windows.
+- **Pop-up "Set up a device":** Used by (one of: One person, Several people, Shared): One person: that person. Several people: one Windows account per person. Shared: credited to the device; Ownership (one of: Company-owned, Employee-owned): Employee-owned captures only the chosen work accounts; Person (one-person devices) (pick from the list); Area (Shared and multi-user devices) (pick from the list): A one-person device takes its person's location and area; Work Windows accounts (Employee-owned) (text): Comma-separated. Buttons: Save.
 - **Pop-up "Match a Windows account":** Person (pick from the list). Buttons: Save.
-- Edit set-up: PC use (Personal, Multi-user, Shared) and Ownership (Company-owned, Employee-owned). Fields that don't apply to the choice are hidden.
-- Multi-user: each Windows account is matched to one person. An unmatched account shows "Not matched" and a Match button. The same person twice on one PC is refused.
-- Employee-owned: only the work Windows account is captured, only PC name and Windows version are listed under hardware, and a line says so.
-- The device ID and the computer's UUID are shown on this page only. The search finds a PC by its device ID.
-- A PC that comes back after a reset and a new install gets a new short number and its old device ID. The old number's page says "DayDesk was installed on this PC again" and links to the new one, and leaves All PCs.
-- Not sure whether it is the same PC: "This may be PC-004 again. Some of its serial numbers are the same, but not enough to be sure." with "Say if it is", for whoever manages PCs.
-- **Pop-up "Is PC-010 the PC that was PC-004?":** Is it the same PC? (one of: Yes, it was PC-004; No, it is another PC): Look at the PC itself, and at who had PC-004. If you aren't sure, choose No. Buttons: Save. Yes can't be undone.
+- Edit set-up: Used by (One person, Several people, Shared) and Ownership (Company-owned, Employee-owned). Fields that don't apply to the choice are hidden.
+- Multi-user: each Windows account is matched to one person. An unmatched account shows "Not matched" and a Match button. The same person twice on one device is refused.
+- Employee-owned: only the work Windows account is captured, only device name and Windows version are listed under hardware, and a line says so.
+- The device ID and the computer's UUID are shown on this page only. The search finds a device by its device ID.
+- A device that comes back after a reset and a new install gets a new short number and its old device ID. The old number's page says "DayDesk was installed on this device again" and links to the new one, and leaves All Devices.
+- Not sure whether it is the same device: "This may be DEV-004 again. Some of its serial numbers are the same, but not enough to be sure." with "Say if it is", for whoever manages devices.
+- **Pop-up "Is DEV-010 the device that was DEV-004?":** Is it the same device? (one of: Yes, it was DEV-004; No, it is another device): Look at the device itself, and at who had DEV-004. If you aren't sure, choose No. Buttons: Save. Yes can't be undone.
 - Offline: "Offline 3 days. Data will upload when it reconnects." Clock over 5 minutes off: "Clock is 12 minutes off. Times shown use server time."
-- **Empty:** "Hardware details not received yet." **Error:** "Couldn't load this PC." with a "Try again" button.
+- **Empty:** "Hardware details not received yet." **Error:** "Couldn't load this device." with a "Try again" button.
 
 #### S15 · One location
 
-Areas of one location, each with its PCs, status and who is on them. Click a PC to open it. An area page is the same screen with one area.
+Areas of one location, each with its devices, status and who is on them. Click a device to open it. An area page is the same screen with one area.
 
 - **Address:** `loc-<location> and area-<area>`. **Who:** Everyone except Employee. **Stories:** D4.
 - **Top right:** Working now.
-- **Empty:** "No PCs here yet." **When that situation happens:** "You don't have access to this location." **Error:** "Couldn't load this page." with a "Try again" button.
+- **Empty:** "No devices here yet." **When that situation happens:** "You don't have access to this location." **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S16 · Uninstall requests
 
-Every attempt to remove DayDesk from a PC, with approver, tries and result.
+Every attempt to remove DayDesk from a device, with approver, tries and result.
 
 - **Address:** `mon-uninstall`. **Who:** Super Admin, Admin. **Stories:** B7.
-- **Table "Attempts":** Request, PC, When, Approver User ID, Tries, Status.
+- **Table "Attempts":** Request, device, When, Approver User ID, Tries, Status.
 - The approver presses Approve, enters the 6-digit code from their email, and the removal runs.
 - **Empty:** "No uninstall attempts." **Error:** "Couldn't load this page." with a "Try again" button.
 
@@ -492,29 +492,29 @@ Every attempt to remove DayDesk from a PC, with approver, tries and result.
 Every print job. "View pages" shows an image of each page when the printer driver allows it, else "Page image not available for this printer." The button needs the right to screen text, printed pages, scans and clipboard; without it only the log shows.
 
 - **Address:** `mon-print`. **Who:** Everyone except Employee. **Stories:** C8.
-- **Table "Print jobs":** When, Person / PC, Document, Printer, Pages, Copies, Colour, App, Page images.
+- **Table "Print jobs":** When, Person / device, Document, Printer, Pages, Copies, Colour, App, Page images.
 - **Empty:** "No print jobs in this period." **Error:** "Couldn't load print jobs." with a "Try again" button.
 
 #### S18 · Scans, USB and clipboard
 
-Three tabs. Scans and Clipboard show only with the right to screen text, printed pages, scans and clipboard. Clipboard is empty with the text "Clipboard logging is off" until the company switch is on, then lists time, person, PC and copied text up to 1,000 characters. A copied picture is logged as "image copied".
+Three tabs. Scans and Clipboard show only with the right to screen text, printed pages, scans and clipboard. Clipboard is empty with the text "Clipboard logging is off" until the company switch is on, then lists time, person, device and copied text up to 1,000 characters. A copied picture is logged as "image copied".
 
-- **Address:** `mon-devices`. **Who:** Everyone except Employee. **Stories:** C9.
+- **Address:** `mon-peripherals`. **Who:** Everyone except Employee. **Stories:** C9.
 - **Tabs:** USB, Scans, Clipboard.
-- **Table "USB devices":** When, Person, PC, Device, Event.
-- **Tab "Scans", table:** When, Person, PC, Scanner, App, Saved file.
+- **Table "USB devices":** When, Person, device, Device, Event.
+- **Tab "Scans", table:** When, Person, device, Scanner, App, Saved file.
 - **Empty:** "Nothing logged in this period." **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S19 · Network
 
-Each Wi-Fi or cable connection, and each internet drop, per PC.
+Each Wi-Fi or cable connection, and each internet drop, per device.
 
 - **Address:** `mon-network`. **Who:** Everyone except Employee. **Stories:** C10.
 - **Top right:** the period (Today, 1 day, 7 days, 10 days, 30 days, All time, Custom). It opens on All time.
 - **Figures:** Connected now, Internet drops today, Without internet today, Networks used today.
 - **Filters:** All, Connected now, Wi-Fi, Cable, Internet drops.
-- **Table "Connections":** PC with its Windows name, Type of PC with make and model, Location with Area, Connection with the network's name, Used by, Start and End with their dates, Duration.
-- A connection that is still on says "Connected now" and counts up to now. When the PC went offline without reporting an end, the end is "Not known", with when the PC was last seen.
+- **Table "Connections":** Device with its Windows name, Type of device with make and model, Location with Area, Connection with the network's name, Used by, Start and End with their dates, Duration.
+- A connection that is still on says "Connected now" and counts up to now. When the device went offline without reporting an end, the end is "Not known", with when the device was last seen.
 - **Empty:** "Nothing here yet." **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S20 · Location snapshots
@@ -522,15 +522,15 @@ Each Wi-Fi or cable connection, and each internet drop, per PC.
 Approximate place from the network, not GPS, at first activity and every 4 hours until midnight. Off by default; while off the page says so and links to Company Defaults.
 
 - **Address:** `mon-location`. **Who:** Everyone except Employee. **Stories:** C11.
-- **Table "Snapshots":** When, Person, PC, Place.
+- **Table "Snapshots":** When, Person, device, Place.
 - **Empty:** "Nothing here yet." **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S21 · Failed Windows sign-ins
 
-Wrong Windows passwords on Personal and Multi-user PCs. Shared PCs are not tracked.
+Wrong Windows passwords on one-person and multi-user devices. Shared devices are not tracked.
 
 - **Address:** `mon-signins`. **Who:** Everyone except Employee. **Stories:** C12.
-- **Table "Failed sign-ins":** When, PC, Windows account, Attempts.
+- **Table "Failed sign-ins":** When, device, Windows account, Attempts.
 - **Empty:** "Nothing here yet." **Error:** "Couldn't load this page." with a "Try again" button.
 
 ### Work
@@ -556,7 +556,7 @@ The person's own tasks, projects and task time today.
 - **Tabs:** Open, Watching, Favourites, Done.
 - **Pop-up "New task":** Title (text); Project (pick from the list); Type (one of: Task, Subtask, Milestone, then the company's own types); Assignee (pick from the list); Priority (one of: Low, Normal, High, Urgent); Due in (days) (number); Estimate (hours) (number). Buttons: Create task.
 - Start on a task starts its timer and shows the running-task bar on every Work page: task, time, Pause, Stop. Starting another task stops the first.
-- During the person's own Private time their timer waits and goes on by itself afterwards. Start, Resume, confirming untagged time and typing time on a timesheet are refused: "Private time is on, so no time can be logged. End it on your PC first." Stop, and making or changing a task still work.
+- During the person's own Private time their timer waits and goes on by itself afterwards. Start, Resume, confirming untagged time and typing time on a timesheet are refused: "Private time is on, so no time can be logged. End it on your device first." Stop, and making or changing a task still work.
 - Pause stops only the task timer.
 - After a safety stop: "Your timer on P004-TSK-019 stopped automatically after 10 hours."
 - **Empty:** "No tasks assigned to you yet." **When that situation happens:** "Couldn't start the timer. Check your connection." **Error:** "Couldn't load this page." with a "Try again" button.
@@ -665,7 +665,7 @@ Apps used during a task timer that were not expected. Managers and above only.
 - **Table "Flags for the chosen day":** Person, Task, Timer period, App or website, Minutes, Why flagged.
 - "Accept once" clears one flag. "Add to expected list" also stops it next time. "Edit time with reason" changes the timer period and is logged.
 - "allowed but not expected" uses the long limit (10 minutes); "on no allowed list" uses the short limit (2 minutes).
-- **Empty:** "No flags. Everything matched the expected lists." **When that situation happens:** "Check not available: no PC assigned." **Error:** "Couldn't load this page." with a "Try again" button.
+- **Empty:** "No flags. Everything matched the expected lists." **When that situation happens:** "Check not available: no device assigned." **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S33 · Estimated vs actual
 
@@ -705,7 +705,7 @@ Reporting lines from User Master, and archived projects and tasks with Restore.
 
 #### S37 · Standard reports
 
-A card per report, 18 in all: Attendance; Worked and idle time; Productivity; Apps and websites; Typing and mouse; Alerts; Task time; Task vs activity; Timesheets; Estimated vs actual; Budget burn; Targets; Task-completion targets; Print jobs; USB and scans; Live view log; Private time; PC health and inventory.
+A card per report, 18 in all: Attendance; Worked and idle time; Productivity; Apps and websites; Typing and mouse; Alerts; Task time; Task vs activity; Timesheets; Estimated vs actual; Budget burn; Targets; Task-completion targets; Print jobs; USB and scans; Live view log; Private time; device health and inventory.
 
 - **Address:** `rep-list`. **Who:** Everyone except Employee. **Stories:** I1.
 - A report about something the role can't see is not listed.
@@ -719,7 +719,7 @@ Filters on top (person, team, location, area, project, task, dates), the table b
 - **Top right:** Schedule, PDF, Excel.
 - **Table "Attendance":** Person, Location, Days worked, Worked, Productive.
 - Over 100,000 rows: "This report is large. We'll email it to you."
-- A missing day shows "No data: PC offline", never zero.
+- A missing day shows "No data: device offline", never zero.
 - **Empty:** "No rows for these filters." **When that situation happens:** "This report is large. We'll email it to you." **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S39 · Scheduled emails
@@ -785,7 +785,7 @@ Six steps for a new company: add locations, add areas, create teams, add users, 
 
 #### S46 · Import from spreadsheet
 
-Users, PCs, tasks and app lists. Download a template, upload it, check the row-by-row preview, confirm.
+Users, devices, tasks and app lists. Download a template, upload it, check the row-by-row preview, confirm.
 
 - **Address:** `set-import`. **Who:** Super Admin, Admin. **Stories:** A4.
 - Bad rows: "12 rows have problems. Fix them and upload again, or import only the 88 good rows."
@@ -832,17 +832,17 @@ Plan, seats, monthly total, seat requests and what happens if an invoice is unpa
 
 - **Address:** `set-subscription`. **Who:** Super Admin. **Stories:** A6, J7.
 - **Top right:** Request seats.
-- **Figures:** Plan, PC seats, Work seats, Monthly total.
-- **Table "Seat requests":** Request, When, By, PC seats, Work seats, Status.
+- **Figures:** Plan, device seats, Work seats, Monthly total.
+- **Table "Seat requests":** Request, When, By, device seats, Work seats, Status.
 - **Empty:** "Nothing here yet." **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S52 · Location Master
 
-One panel per location with its areas. Deleting a location in use: "This location still has 4 PCs and 12 people. Move them first."
+One panel per location with its areas. Deleting a location in use: "This location still has 4 devices and 12 people. Move them first."
 
 - **Address:** `set-locations`. **Who:** Everyone except Employee. **Stories:** A3.
 - **Top right:** Add location.
-- **Table "One table per location":** Area, PCs, People.
+- **Table "One table per location":** Area, devices, People.
 - **Pop-up "Add location":** Name (text); City (text); Address (text); Phone (text); Time zone (one of: any world time zone, Asia/Kolkata first). Buttons: Save.
 - **Pop-up "Add area":** Name (text). Buttons: Save.
 - **Pop-up "Edit location":** Name (text); Time zone (one of: any world time zone, Asia/Kolkata first). Buttons: Save.
@@ -860,7 +860,7 @@ Every person, active or deactivated.
 - **Pop-up "Add a user":** Full name (text); Username (product-wide) (text); Email (text); Mobile number (text); Employee ID (optional) (text); Designation (text); Role (one of: every role in Role Master); Reporting manager (pick from the list); Home area (pick from the list). Buttons: Save.
 - Add a user: the fields below, plus the two password switches in section 15.
 - Edit a user adds: preferred name (shown in the top bar as "name · employee ID"), teams, monitoring mode (From role, Interactive, Background), Monitored, Has a Work login, Task-vs-activity check, Private time allowed, Productivity profile (none, or one of the profiles of S59; only for who may change those), and the viewing scope picker (section 9.1).
-- Deactivate explains what happens: seat frees, sign-in stops, data stays, Personal PC becomes Unassigned, running timer stops. The only Super Admin can't be deactivated: "You can't deactivate the only Super Admin. Hand over first."
+- Deactivate explains what happens: seat frees, sign-in stops, data stays, one-person device becomes Unassigned, running timer stops. The only Super Admin can't be deactivated: "You can't deactivate the only Super Admin. Hand over first."
 - Errors sit under the field: "This username is already used in DayDesk.", "This email is already used. Use another email."
 - **Empty:** "No users yet." **Error:** "Couldn't load this page." with a "Try again" button.
 
@@ -969,8 +969,8 @@ Company-wide numbers and switches. Each saves at once and shows "Saved". Startin
 
 - **Address:** `set-company`. **Who:** Super Admin, Admin. **Stories:** D15, G8, C9, C11, C14.
 - **Panel "Activity and idle":** Idle after (min): Minutes without keyboard or mouse input; Discard idle time (switch): Changes reports from that day forward only; Time-clock rounding (one of: Off, 5 min, 10 min, 15 min): Round first and last activity times; Manager sees (Whole chain or Direct reportees): Reporting chain for team access; Private time daily limit (min): Interactive mode only; going over alerts the manager.
-- **Panel "Task timers":** Pause task timers when the PC is idle (switch): Company default; projects and tasks can override (e.g. "Don't pause" for phone calls). Same in both modes; Safety stop (hours): Any timer running longer stops and is flagged "Stopped automatically"; Daily self-report (switch): Employees fill a short report; End-of-day report (switch).
-- **Panel "Task-vs-activity check":** Check on for the company (switch): Off automatically for Work-only people and people without a Personal or Multi-user PC; Long limit · allowed but not expected (min): Can change per team, person or task; Short limit · on no allowed list (min): Can change per team, person or task.
+- **Panel "Task timers":** Pause task timers when the device is idle (switch): Company default; projects and tasks can override (e.g. "Don't pause" for phone calls). Same in both modes; Safety stop (hours): Any timer running longer stops and is flagged "Stopped automatically"; Daily self-report (switch): Employees fill a short report; End-of-day report (switch).
+- **Panel "Task-vs-activity check":** Check on for the company (switch): Off automatically for Work-only people and people without a one-person or multi-user device; Long limit · allowed but not expected (min): Can change per team, person or task; Short limit · on no allowed list (min): Can change per team, person or task.
 - **Panel "Capture switches":** Clipboard logging (switch): Off by default; own retention period; Location snapshots (switch): Off by default; Live view sound (switch): Live view only, starts muted.
 - **Empty:** "Nothing here yet." **Error:** "Couldn't load this page." with a "Try again" button.
 
@@ -1018,13 +1018,13 @@ One switch, on for 24 hours, that lets DayDesk support open screenshots and reco
 
 #### S69 · Capture Settings
 
-Screenshot frequency, blur and off, in the order person or PC, role, location, company default. Never by team.
+Screenshot frequency, blur and off, in the order person or device, role, location, company default. Never by team.
 
 - **Address:** `mon-capture`. **Who:** Super Admin, Admin, Manager, Branch Manager. **Stories:** C4, C5.
 - **Top right:** Add an override.
 - **Table "Settings in order of priority":** Level, Who or what, Screenshots, Blur.
-- **Panel "Other capture switches (company)":** Clipboard logging (switch): Time, person, PC and copied text up to 1,000 characters. Off by default; Location snapshots (switch): From the network, first activity to midnight, every 4 hours. Off by default; PC speaker sound in live view (switch): Live view only, starts muted. Never in recordings, never the microphone.
-- **Pop-up "Add an override":** Level (one of: Person or PC, Role, Location); Who or what (pick from the list); Screenshot frequency (1, 2, 5, 10, 15, 20, 30 or 45 minutes, up to 4 hours (15 choices)): From 1 minute to 4 hours. Each screen is captured separately. Buttons: Save.
+- **Panel "Other capture switches (company)":** Clipboard logging (switch): Time, person, device and copied text up to 1,000 characters. Off by default; Location snapshots (switch): From the network, first activity to midnight, every 4 hours. Off by default; sound of the computer in live view (switch): Live view only, starts muted. Never in recordings, never the microphone.
+- **Pop-up "Add an override":** Level (one of: Person or device, Role, Location); Who or what (pick from the list); Screenshot frequency (1, 2, 5, 10, 15, 20, 30 or 45 minutes, up to 4 hours (15 choices)): From 1 minute to 4 hours. Each screen is captured separately. Buttons: Save.
 - **Empty:** "Nothing here yet." **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S70 · Rules
@@ -1033,10 +1033,10 @@ All rules with a plain sentence each. The switch turns a rule on or off within 1
 
 - **Address:** `mon-rules`. **Who:** Everyone except Employee. **Stories:** E1, E3.
 - **Top right:** New rule.
-- **Figures:** Active rules, Fired yesterday, Off or expired, PCs waiting for an update.
+- **Figures:** Active rules, Fired yesterday, Off or expired, devices waiting for an update.
 - **Filters:** All, Active, Off, Expired.
 - **Table "Rules":** On, Rule, Type, Applies to, Valid, Last fired.
-- **Empty:** "No rules yet. Rules warn, block, capture or notify when something happens on a PC." **Error:** "Couldn't load this page." with a "Try again" button.
+- **Empty:** "No rules yet. Rules warn, block, capture or notify when something happens on a device." **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S71 · Rule editor
 
@@ -1118,7 +1118,7 @@ A short line and a button to the person's first page. Also used for a record the
 
 ### 8.1 The editor
 
-One page with five numbered blocks on the left. On the right, a panel that stays in view: the rule as one plain sentence, how many people and PCs it covers, how often it would have fired yesterday, and warnings. Under 1,100 px wide the panel moves below the blocks.
+One page with five numbered blocks on the left. On the right, a panel that stays in view: the rule as one plain sentence, how many people and devices it covers, how often it would have fired yesterday, and warnings. Under 1,100 px wide the panel moves below the blocks.
 
 **Block 1, Type, and block 2, What triggers it** (12 types):
 
@@ -1132,8 +1132,8 @@ One page with five numbered blocks on the left. On the right, a panel that stays
 | USB device or printing | Tick: USB storage, Printing, Scanning | — |
 | Failed Windows sign-ins | Failed sign-ins; within (minutes) | 3 in 10 |
 | Private time over the limit | Minutes a day (company limit shown). Interactive only | 60 |
-| PC offline or silent | Silent for (minutes, during shift) | 15 |
-| Someone else may be on this PC | Mismatch lasts at least (minutes). Personal and Multi-user PCs only | 10 |
+| Device offline or silent | Silent for (minutes, during shift) | 15 |
+| Someone else may be on this device | Mismatch lasts at least (minutes). One-person and multi-user devices only | 10 |
 | DayDesk stopped or removal tried | Tick: Stopped, Blocked by antivirus or firewall, Removal attempted | — |
 | Word copied to the clipboard | Word or number. Doesn't fire until clipboard logging is on; the editor says so | — |
 
@@ -1141,11 +1141,11 @@ One page with five numbered blocks on the left. On the right, a panel that stays
 
 **Block 3, Who it applies to:** the scope picker (section 9.1), monitored people only.
 
-**Block 4, When it is valid:** No end date; Until a date (then shows as Expired and is kept); or Only while… with any mix of: during shift hours, outside shift hours, on chosen days, on chosen PC types, on chosen PC ownership, when no task timer is running, when a chosen app is open. All ticked conditions must be true together. "Chosen" conditions open a small picker for the days, types or app.
+**Block 4, When it is valid:** No end date; Until a date (then shows as Expired and is kept); or Only while… with any mix of: during shift hours, outside shift hours, on chosen days, on devices used by, on chosen device ownership, when no task timer is running, when a chosen app is open. All ticked conditions must be true together. "Chosen" conditions open a small picker for the days, types or app.
 
 **Block 5, What happens:** any number of actions together.
 
-| On the PC | Notes |
+| On the device | Notes |
 |---|---|
 | Capture location now | Greyed with the reason while location snapshots are off |
 | Take one screenshot | |
@@ -1153,7 +1153,7 @@ One page with five numbered blocks on the left. On the right, a panel that stays
 | Start a screen recording for X minutes | 2, from 1 to 10. Never with sound |
 | Warn the employee on screen | Interactive mode only; skipped silently in Background mode |
 | Block the site or app | Only with "Website or app used". If a site can't be blocked, an instant alert is raised instead |
-| Lock the PC | |
+| Lock the device | |
 
 | Tell someone | Notes |
 |---|---|
@@ -1169,9 +1169,9 @@ Example from the owner: push and email to the reporting manager, plus a screensh
 ### 8.2 Saving a rule
 
 1. Missing parts are listed together under "Can't save yet", each naming its block.
-2. Saved: "Rule saved · active on PCs within 1 minute". Some PCs offline: "Rule saved, but 6 PCs are offline and will get it when they reconnect."
+2. Saved: "Rule saved · active on devices within 1 minute". Some devices offline: "Rule saved, but 6 devices are offline and will get it when they reconnect."
 3. A rule that tells someone gets its own message in Template Master at once, marked New until someone saves its wording.
-4. Warnings in the panel: people in Background mode who won't see a warning; offline PCs; employee-owned PCs, where actions run only inside the work account; people with no reporting manager, whose messages go to the Admins in the app only.
+4. Warnings in the panel: people in Background mode who won't see a warning; offline devices; employee-owned devices, where actions run only inside the work account; people with no reporting manager, whose messages go to the Admins in the app only.
 5. Delete asks once. Alerts it already raised stay.
 6. Roles that can view but not edit see the same page with everything locked and no Save.
 
@@ -1190,7 +1190,7 @@ Used in the rule editor and in each user's viewing scope in User Master.
 1. Two rows: **Include** and **Except**. Each has Add, and shows what was picked as small labels with a cross.
 2. Include tabs: Whole company, Locations, Areas, Same area in several (for example "Front Desk" in three locations), Teams, People. Except tabs: Locations, Areas, Teams, People.
 3. People has a search by name or User ID. "3 picked" counts as you tick.
-4. Below: "Applies to 14 people on 12 PCs", and See list.
+4. Below: "Applies to 14 people on 12 devices", and See list.
 5. Someone in both Include and Except is left out.
 6. New people who join a picked location, area or team are covered automatically.
 7. In User Master, people in the user's own teams are always added to the viewing scope.
@@ -1236,7 +1236,7 @@ A channel switched off for the company sends nothing, whatever each event says. 
 | Invitation to DayDesk | The new user | Off | On | Off |
 | Password reset code | The person | Off | On | Off |
 | Alert raised | Roles set on the alert; "Manager" means the reporting manager | On | On | Off |
-| Request to remove DayDesk from a PC | Super Admin, Admin | On | On | Off |
+| Request to remove DayDesk from a device | Super Admin, Admin | On | On | Off |
 | Daily summary | Managers who switch it on | Off | On | Off |
 | All seats are used | Super Admin | On | On | Off |
 | Task assigned to you | The person | On | Off | Off |
@@ -1267,17 +1267,17 @@ A channel switched off for the company sends nothing, whatever each event says. 
 4. An unknown placeholder can't be saved; the message names it.
 5. SMS has a box for the approved template ID (needed in India). Without it, that SMS waits.
 6. Placeholders for all events: user name, company name, link, date, time. Extra ones fit the event, such as task name or alert name.
-7. Placeholders for rules: employee name, display name, employee ID, manager name, PC name, location, area, rule name, what happened, time, date, link, company name.
+7. Placeholders for rules: employee name, display name, employee ID, manager name, device name, location, area, rule name, what happened, time, date, link, company name.
 8. The delivery log keeps the last 7 days on screen: when, event, channel, to, result. A failure is retried once, then shown with its reason.
 
 ### 10.4 Starting wording for rules
 
 | Channel | Wording |
 |---|---|
-| Push, manager and chosen users | **Rule name** / "Meera · DEX-0109 used Category: Shopping for 2 min on PC-011 at 15:02." |
-| Email, manager and chosen people or addresses | "Rule alert: rule name · person" / what happened, PC, location, date, time, and "Open it in DayDesk" with the link |
-| SMS, manager | "Rule name: person, what happened, PC, time." |
-| Push, employee (Interactive only) | "A reminder from [company]" / "Please keep to the work policy on this PC. Tap to see the rule." |
+| Push, manager and chosen users | **Rule name** / "Meera · DEX-0109 used Category: Shopping for 2 min on DEV-011 at 15:02." |
+| Email, manager and chosen people or addresses | "Rule alert: rule name · person" / what happened, device, location, date, time, and "Open it in DayDesk" with the link |
+| SMS, manager | "Rule name: person, what happened, device, time." |
+| Push, employee (Interactive only) | "A reminder from [company]" / "Please keep to the work policy on this device. Tap to see the rule." |
 
 ---
 
@@ -1296,9 +1296,9 @@ Story J9. Everything works on a phone, Monitor and Work both. Desktop is the pri
 
 ---
 
-## 12. On the employee's PC (Interactive mode only)
+## 12. On the employee's device (Interactive mode only)
 
-Stories B5, B7, C13 and E6. Small Windows windows in the same look as the prototype's "On the PC" page. The monitoring notice (06-build-plan.md DC-3) appears once in both modes. In Background mode none of the windows below exist, except the uninstall window, which appears only if someone starts an uninstall.
+Stories B5, B7, C13 and E6. Small Windows windows in the same look as the prototype's "On the device" page. The monitoring notice (06-build-plan.md DC-3) appears once in both modes. In Background mode none of the windows below exist, except the uninstall window, which appears only if someone starts an uninstall.
 
 | Window | Text | Buttons |
 |---|---|---|
@@ -1318,7 +1318,7 @@ Stories B5, B7, C13 and E6. Small Windows windows in the same look as the protot
 1. "Uninstalling needs approval from someone at your company." Box: Approver's User ID (8 digits). Button: Send code to approver.
 2. Any wrong number, or one from another company: "Uninstall not approved. 4 tries left this hour." Never a hint why.
 3. Box: Code from the approver. Button: Approve and uninstall.
-4. After 5 tries: "Too many tries from this PC. Try again in an hour. Every attempt has been reported to the company."
+4. After 5 tries: "Too many tries from this device. Try again in an hour. Every attempt has been reported to the company."
 5. In the Windows program list it is always named "DayDesk Device Manager" (04-architecture.md section 3.4).
 
 ---
@@ -1348,7 +1348,7 @@ Yes = on. Off★ = off, a Super Admin can switch it on. — = never.
 | Alerts | Act | Act | Act | Act | — | View |
 | Task-vs-activity check | Edit | Edit | Edit | Edit | — | View |
 | Check on or off for a person | Yes | Yes | — | — | — | — |
-| PC list | Edit | Edit | View | View | — | View |
+| Device list | Edit | Edit | View | View | — | View |
 | Rules and productivity profiles | Edit | Edit | View | View | — | View |
 | Capture settings | Edit | Edit | View | View | — | — |
 | Projects and tasks | All | All | Team | Team | Own | View |
@@ -1401,7 +1401,7 @@ A wrong sign-in says "Sign-in details incorrect. 2 tries left before a 15-minute
 
 | Where | Value |
 |---|---|
-| Screenshots | Every 5 minutes; Shared PCs 15. Choices from 1 minute to 4 hours |
+| Screenshots | Every 5 minutes; shared devices 15. Choices from 1 minute to 4 hours |
 | Idle after | 5 minutes |
 | Private time | 60 minutes a day |
 | Task timer | Pauses when idle; stops by itself after 10 hours |
@@ -1417,10 +1417,10 @@ A wrong sign-in says "Sign-in details incorrect. 2 tries left before a 15-minute
 | Late login | Shift start + 15 minutes | Manager | Daily digest |
 | Long idle | Over 30 minutes | Manager | Daily digest |
 | Unproductive apps | Over 20 minutes a day | Manager | Daily digest |
-| Failed PC sign-ins | 3 in 10 minutes | Admin, Super Admin | Instant |
+| Failed device sign-ins | 3 in 10 minutes | Admin, Super Admin | Instant |
 | Tampering | Program stopped; one alert per 10 minutes | Admin, Super Admin | Instant |
-| PC silent | No contact for 15 minutes in shift hours | Admin | Instant |
-| Unmatched Windows account | New account on a company-owned Multi-user PC | Admin | Instant |
+| Device silent | No contact for 15 minutes in shift hours | Admin | Instant |
+| Unmatched Windows account | New account on a company-owned multi-user device | Admin | Instant |
 | Possible other user | Habits far from the last 30 days | Manager, Admin | Instant |
 | Over break | Longer than the policy | Manager | Daily digest |
 | Private time over limit | Over 60 minutes a day | Manager | Daily digest |
@@ -1482,7 +1482,7 @@ These are the owner's newer decisions. They win over 01-prd.md v5.1 (04-architec
 | # | PRD place | Now | Decided |
 |---|---|---|---|
 | P1 | J9: no live view or screenshots on phones | Every Monitor and Work screen works on a phone, stacked as a list | 22 Dec, 12:44 |
-| P2 | E1: rule types | 12 types, adding: someone else may be on this PC, DayDesk stopped or removal tried, word copied to the clipboard | 22 Dec, 12:58 |
+| P2 | E1: rule types | 12 types, adding: someone else may be on this device, DayDesk stopped or removal tried, word copied to the clipboard | 22 Dec, 12:58 |
 | P3 | E1: actions | Tell-someone actions are now email or push to the reporting manager, push to chosen users, email to chosen people or typed addresses, push to the employee (Interactive only), SMS to the reporting manager; any mix with capture actions | 22 Dec, 12:58 |
 | P4 | Section 10: email and in-app only | Browser push added (on). SMS added (off) | 22 Dec, 12:58 |
 | P5 | 3.2: Template Master | Also holds every push, email and SMS wording, with placeholders; each rule that tells someone appears by itself | 22 Dec, 12:58 |
@@ -1568,7 +1568,7 @@ None blocks the build.
 | Push notification | A short message that pops up on a computer or phone even when the site is closed. Same worldwide |
 | Placeholder | A blank in a message that fills itself, like employee name. Same worldwide |
 | DLT (Distributed Ledger Technology registration) | India's compulsory registration of SMS senders and message texts. India only |
-| Scope picker | The box where you choose which people and PCs something applies to |
+| Scope picker | The box where you choose which people and devices something applies to |
 | Design freeze | The point after which screens change only by a written decision. Same worldwide |
 
 ---
@@ -1578,7 +1578,7 @@ None blocks the build.
 | Item | Result |
 |---|---|
 | Every role's journeys listed | MET (section 5) |
-| Every screen listed | MET (79 screens, 13 extra from the standard, PC windows) |
+| Every screen listed | MET (79 screens, 13 extra from the standard, device windows) |
 | All 98 version 1 stories placed | MET (section 7; B5 and C13 in section 12; J9 in section 11; A1, A7, A8 and B8 in the console) |
 | Four states per screen | MET (sections 4 and 7) |
 | Design frozen | MET in the prototype, version `1797927072-f0de`, approved by the owner on 22 Dec 2026 |

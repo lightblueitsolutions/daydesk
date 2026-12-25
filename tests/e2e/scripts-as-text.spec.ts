@@ -6,7 +6,7 @@ import { signIn, sql } from "./people";
 import { consoleSite, newProductAdmin, signedIn } from "./product-admin";
 
 // 06-build-plan.md, M30, test 2: a name, comment, file name or screen text that holds a script shows as plain text.
-// Here every word that a company typed or a PC sent holds one, and every page is opened.
+// Here every word that a company typed or a device sent holds one, and every page is opened.
 
 /** A picture that can't load runs its script, wherever a page takes these words for a part of itself. */
 const script = `<img src=x onerror=hacked()>`;
@@ -54,7 +54,7 @@ test("a script in any word of a company shows as plain text on every page", asyn
   const company = await companyOfScripts();
   const one = async (words: string) => (await sql<{ value: string }>(words, [company.id]))[0]!.value;
   const records: Record<Exclude<keyof typeof recordPages, "/rep-file-" | "/report-">, string> = {
-    "/pc-": await one("select number as value from public.pcs where entity_id = $1 order by number limit 1"),
+    "/device-": await one("select number as value from public.devices where entity_id = $1 order by number limit 1"),
     "/loc-": company.locations.head,
     "/area-": company.areas.stores,
     "/person-": await one(
@@ -67,7 +67,7 @@ test("a script in any word of a company shows as plain text on every page", asyn
     "/tpl-": "alert.raised",
     "/rule-": await one("select number as value from public.rules where entity_id = $1 limit 1"),
   };
-  // The day of what its PC sent.
+  // The day of what its device sent.
   const day = await one("select max(day)::text as value from public.daily_summaries where entity_id = $1");
   const addresses = [
     ...appPages,
@@ -99,7 +99,7 @@ test("a script in any word of a company shows as plain text on every page", asyn
   // The words were really there: otherwise the test would say nothing.
   for (const address of [
     "/mon-home",
-    "/mon-pcs",
+    "/mon-all-devices",
     "/mon-people",
     "/mon-alerts",
     "/mon-ocr",
@@ -111,7 +111,7 @@ test("a script in any word of a company shows as plain text on every page", asyn
     "/work-clients",
     `/task-${records["/task-"]}`,
     `/project-${records["/project-"]}`,
-    `/pc-${records["/pc-"]}`,
+    `/device-${records["/device-"]}`,
   ])
     expect.soft(plain, address).toContain(address);
 });

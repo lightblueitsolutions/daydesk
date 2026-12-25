@@ -18,11 +18,11 @@ test("no address gives anything of another company, whoever asks", async ({ brow
         [other.id],
       )
     )[0]!;
-  const [person, project, task, pc, rule, view] = [
+  const [person, project, task, device, rule, view] = [
     await one("users", `t.id = '${other.people.employee.id}'`),
     await one("projects"),
     await one("tasks"),
-    await one("pcs"),
+    await one("devices"),
     await one("rules"),
     await one("saved_views"),
   ];
@@ -33,7 +33,7 @@ test("no address gives anything of another company, whoever asks", async ({ brow
   );
   // Numbers and codes start from 1 at every company, so the same address can be one of their own. The mark tells them apart.
   const records = [
-    `/pc-${pc.number}`,
+    `/device-${device.number}`,
     `/loc-${other.locations.head}`,
     `/area-${other.areas.stores}`,
     `/person-${person.user_number}`,
@@ -57,7 +57,7 @@ test("no address gives anything of another company, whoever asks", async ({ brow
     project: project.code!,
     task: task.code!,
     client: other.client,
-    pc: pc.number!,
+    device: device.number!,
     view: view.id!,
     alert: randomUUID(),
     // In small letters it finds the same, and what the page repeats of it isn't taken for the mark.
@@ -109,7 +109,7 @@ test("no address gives anything of another company, whoever asks", async ({ brow
   const page = await (await browser.newContext()).newPage();
   await signIn(page, await letIn(other.people.owner));
   await page.waitForURL("/mon-home");
-  for (const address of [...records, "/set-users", "/mon-pcs"])
+  for (const address of [...records, "/set-users", "/mon-all-devices"])
     expect.soft(await (await page.request.get(address)).text(), address).toContain(`${mark} `);
   const file = await page.request.get(`/rep-file-${job!.id}`);
   expect(file.url()).toContain("made-up/file.xlsx");

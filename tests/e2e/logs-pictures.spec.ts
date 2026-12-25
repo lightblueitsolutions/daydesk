@@ -44,14 +44,14 @@ for (const theme of ["light", "dark"] as const) {
     });
 
     for (const [tab, scene] of [
-      ["usb", "devices"],
-      ["scans", "devices-scans"],
-      ["clip", "devices-clipboard-off"],
-      ["clip", "devices-clipboard"],
+      ["usb", "peripherals"],
+      ["scans", "peripherals-scans"],
+      ["clip", "peripherals-clipboard-off"],
+      ["clip", "peripherals-clipboard"],
     ] as const)
       test(`Scans, USB and clipboard: ${scene}`, async ({ page, browser }) => {
         const prototype = await openPrototype(browser, "mon-devices", { theme, viewport: desktop });
-        await prototype.evaluate(`S.cfg.clipboard = ${scene === "devices-clipboard"}; rerender()`);
+        await prototype.evaluate(`S.cfg.clipboard = ${scene === "peripherals-clipboard"}; rerender()`);
         await prototype.locator(`main .tabs button[data-v="${tab}"]`).click();
         await openScene(page, scene, theme, desktop);
         await expectEasyToUse(page, scene);
@@ -93,8 +93,8 @@ for (const theme of ["light", "dark"] as const) {
       ["mon-ocr", "screen-text", "empty", ".empty"],
       ["mon-print", "prints", "empty", ".empty"],
       ["mon-print", "prints", "loading", ".note"],
-      ["mon-devices", "devices", "empty", ".empty"],
-      ["mon-devices", "devices", "loading", ".note"],
+      ["mon-devices", "peripherals", "empty", ".empty"],
+      ["mon-devices", "peripherals", "loading", ".note"],
     ] as const)
       test(`${scene}, ${state}`, async ({ page, browser }) => {
         const prototype = await openPrototype(browser, address, { theme, state, viewport: desktop });
@@ -118,16 +118,16 @@ test("on a phone nothing is cut off, and everything can be pressed", async ({ pa
     "prints-empty",
     "prints-error",
     "prints-locked",
-    "devices",
-    "devices-scans-odd",
-    "devices-clipboard-off",
-    "devices-clipboard-odd",
-    "devices-clipboard-locked",
-    "devices-empty",
-    "devices-error",
+    "peripherals",
+    "peripherals-scans-odd",
+    "peripherals-clipboard-off",
+    "peripherals-clipboard-odd",
+    "peripherals-clipboard-locked",
+    "peripherals-empty",
+    "peripherals-error",
     "network",
     "network-odd",
-    "network-one-pc",
+    "network-one-device",
     "network-empty",
     "snapshots",
     "snapshots-off-again",
@@ -147,38 +147,40 @@ test("what the prototype doesn't show: more than fits on a page, and images that
   await expectEasyToUse(page, "Screen text, odd");
   await expect(page.getByText("The newest 500")).toBeVisible();
   await expect(page.getByText("1 to 50 of 500")).toBeVisible();
-  await expect(page.getByRole("row", { name: /PC-023/ }).locator("b")).toHaveText("Shipping · BILL");
+  await expect(page.getByRole("row", { name: /DEV-023/ }).locator("b")).toHaveText("Shipping · BILL");
   await openScene(page, "screen-text-some", "light", desktop);
   await expect(page.getByText(/^Looked back to 20 Dec 16:00 only/)).toBeVisible();
   await openScene(page, "prints-odd", "light", desktop);
   await expectEasyToUse(page, "Print jobs, odd");
-  await expect(page.getByRole("row", { name: /22 Dec 11:39|11:39/ })).toContainText("Not sent by the PC yet.");
-  await expect(page.getByRole("row", { name: /PC-016/ })).toContainText("Deleted under your retention setting.");
+  await expect(page.getByRole("row", { name: /22 Dec 11:39|11:39/ })).toContainText("Not sent by the device yet.");
+  await expect(page.getByRole("row", { name: /DEV-016/ })).toContainText("Deleted under your retention setting.");
 });
 
 test("what the prototype doesn't show: logs that go on after a switch was turned off, and what isn't known", async ({
   page,
 }) => {
-  await openScene(page, "devices-clipboard-odd", "light", desktop);
+  await openScene(page, "peripherals-clipboard-odd", "light", desktop);
   await expect(page.getByText("Clipboard logging is switched off for the company.")).toBeVisible();
   await expect(page.getByText("1 to 50 of 1000")).toBeVisible();
-  await expect(page.getByRole("row", { name: /PC-023/ })).toContainText("—");
-  await openScene(page, "devices-clipboard-locked", "light", desktop);
+  await expect(page.getByRole("row", { name: /DEV-023/ })).toContainText("—");
+  await openScene(page, "peripherals-clipboard-locked", "light", desktop);
   await expect(page.getByText("Your role doesn't have this right")).toBeVisible();
   await expect(page.getByRole("tab", { name: "Clipboard" })).toHaveText("Clipboard");
   await openScene(page, "sign-ins-odd", "light", desktop);
-  await expect(page.getByRole("row", { name: /PC-022/ })).toContainText("Unknown account");
+  await expect(page.getByRole("row", { name: /DEV-022/ })).toContainText("Unknown account");
 });
 
-test("each connection says which PC, where, whose, and from when to when with its length", async ({ page }) => {
+test("each connection says which device, where, whose, and from when to when with its length", async ({ page }) => {
   await openScene(page, "network", "light", tall);
   const rows = page.getByRole("main").getByRole("row");
-  await expect(rows.first()).toHaveText(/PC\s*Type of PC\s*Location\s*Connection\s*Used by\s*Start\s*End\s*Duration/);
-  const open = rows.filter({ hasText: "PC-002" }).first();
+  await expect(rows.first()).toHaveText(
+    /Device\s*Type of device\s*Location\s*Connection\s*Used by\s*Start\s*End\s*Duration/,
+  );
+  const open = rows.filter({ hasText: "DEV-002" }).first();
   for (const words of ["DEX-HO-SAL-01", "Laptop", "Lenovo ThinkPad E14 Gen 5", "Head Office", "Sales", "Rahul Varma"])
     await expect(open).toContainText(words);
   await expect(open).toContainText(/22 Dec 2026\s*09:02\s*Connected now\s*2h 38m\s*so far/);
-  await expect(rows.filter({ hasText: "PC-012" }).last()).toContainText(
+  await expect(rows.filter({ hasText: "DEV-012" }).last()).toContainText(
     /Internet drop.*19 Dec 2026\s*08:02\s*19 Dec 2026\s*09:05\s*1h 03m/,
   );
   for (const [name, value] of [
@@ -196,15 +198,15 @@ test("each connection says which PC, where, whose, and from when to when with it
   expect(scrollWidth).toBe(clientWidth);
 });
 
-test("a connection whose end nobody knows says so, and one PC can be looked at alone", async ({ page }) => {
+test("a connection whose end nobody knows says so, and one device can be looked at alone", async ({ page }) => {
   await openScene(page, "network-odd", "light", desktop);
   await expectEasyToUse(page, "Network, odd");
   const row = (words: RegExp) => page.getByRole("row", { name: words });
-  await expect(row(/The PC didn't report it/)).toContainText(/22 Dec 2026\s*09:02\s*Not known/);
+  await expect(row(/The device didn't report it/)).toContainText(/22 Dec 2026\s*09:02\s*Not known/);
   await expect(row(/405h 28m/)).toContainText(/02 Dec 2026\s*09:02\s*19 Dec 2026\s*06:30/);
   await expect(row(/Internet drop/)).toContainText("2h 15m");
   await expect(page.getByText("Connections · 10,000+ entries")).toBeVisible();
-  await openScene(page, "network-one-pc", "light", desktop);
-  await expect(page.getByRole("link", { name: "Only PC-012" })).toHaveAttribute("href", /^\/mon-network(?!.*pc=)/);
+  await openScene(page, "network-one-device", "light", desktop);
+  await expect(page.getByRole("link", { name: "Only DEV-012" })).toHaveAttribute("href", /^\/mon-network(?!.*device=)/);
   await expect(page.getByText("No connections match this filter.")).toBeVisible();
 });

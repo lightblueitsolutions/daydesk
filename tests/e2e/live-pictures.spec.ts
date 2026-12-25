@@ -69,9 +69,9 @@ for (const theme of ["light", "dark"] as const) {
     });
 
     for (const [scene, what] of [
-      ["live-one", "LIVE.start(['PC-002'])"],
-      ["live-failed", "LIVE.start(['PC-002']); LIVE.fallback = true; LIVE.draw()"],
-      ["live-screens", "LIVE.start(['PC-002']); LIVE.screen = 'all'; LIVE.draw()"],
+      ["live-one", "LIVE.start(['DEV-002'])"],
+      ["live-failed", "LIVE.start(['DEV-002']); LIVE.fallback = true; LIVE.draw()"],
+      ["live-screens", "LIVE.start(['DEV-002']); LIVE.screen = 'all'; LIVE.draw()"],
     ] as const) {
       test(`the window: ${scene}`, async ({ page, browser }) => {
         const prototype = await openWall(browser, { theme });
@@ -84,18 +84,18 @@ for (const theme of ["light", "dark"] as const) {
       });
     }
 
-    test("the window with 4 PCs, and the question at 4:30", async ({ page, browser }) => {
+    test("the window with 4 devices, and the question at 4:30", async ({ page, browser }) => {
       const prototype = await openWall(browser, { theme });
-      await openWindow(prototype, "LIVE.start(['PC-001', 'PC-002', 'PC-003', 'PC-004'])");
+      await openWindow(prototype, "LIVE.start(['DEV-001', 'DEV-002', 'DEV-003', 'DEV-004'])");
       await openScene(page, "live-four", theme, desktop);
-      await expectEasyToUse(page, "4 PCs");
+      await expectEasyToUse(page, "4 devices");
       await withoutPictures([page, prototype]);
       // The last one went offline, so it has no time.
       await prototype.evaluate(() => [...document.querySelectorAll(".fts")].at(-1)!.remove());
-      await expectSamePart(page, prototype, "4 PCs", ".ov.on .box");
+      await expectSamePart(page, prototype, "4 devices", ".ov.on .box");
       await expectSameWords(page, prototype, ".ov.on :is(.bh b, .bh .muted, .stage .row, .note, .fts, .btn)");
 
-      await openWindow(prototype, "LIVE.stop(); LIVE.grid = ['PC-001']; LIVE.start(['PC-001']); LIVE.ask()");
+      await openWindow(prototype, "LIVE.stop(); LIVE.grid = ['DEV-001']; LIVE.start(['DEV-001']); LIVE.ask()");
       await openScene(page, "live-asks", theme, desktop);
       await expectEasyToUse(page, "The question");
       await expectSameWords(page, prototype, ".ov.on .ban");
@@ -121,14 +121,14 @@ test("a phone shows one tile under the other, and nothing is cut off", async ({ 
 test("a tile that can't be opened says why", async ({ page }) => {
   await openScene(page, "live-odd", "light", desktop);
   const tile = (number: string) => page.getByTitle(`Watch ${number} live`);
-  await expect(tile("PC-001")).toContainText("No screenshot yet");
-  await expect(tile("PC-001")).toBeEnabled();
-  await expect(tile("PC-002")).toContainText("Can't be watched right now");
-  await expect(tile("PC-002")).toBeDisabled();
-  await expect(tile("PC-004")).toContainText("Not monitored");
-  await expect(tile("PC-004")).toBeDisabled();
-  await expect(tile("PC-012")).toContainText("Offline");
-  await expect(tile("PC-012")).toBeDisabled();
+  await expect(tile("DEV-001")).toContainText("No screenshot yet");
+  await expect(tile("DEV-001")).toBeEnabled();
+  await expect(tile("DEV-002")).toContainText("Can't be watched right now");
+  await expect(tile("DEV-002")).toBeDisabled();
+  await expect(tile("DEV-004")).toContainText("Not monitored");
+  await expect(tile("DEV-004")).toBeDisabled();
+  await expect(tile("DEV-012")).toContainText("Offline");
+  await expect(tile("DEV-012")).toBeDisabled();
   await expect(page.getByText("25 of 25 open in your company")).toBeVisible();
   await expect(page.getByText("1 to 48 of 60")).toBeVisible();
 });

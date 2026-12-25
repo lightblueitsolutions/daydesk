@@ -1,13 +1,13 @@
 import type { RelayServer } from "@/lib/relay";
-import type { Pc } from "@/modules/pcs/pc";
+import { kindOfUse, type Device } from "@/modules/devices/device";
 
-export type WallPc = Pc & {
+export type WallDevice = Device & {
   screens: number;
-  /** Who is there, when the reader sees them. Nothing on a Shared PC. */
+  /** Who is there, when the reader sees them. Nothing on a shared device. */
   who: string | null;
-  /** Whether the reader may see whoever is at the PC now. */
+  /** Whether the reader may see whoever is at the device now. */
   mayWatch: boolean;
-  /** The reader sees whoever is at the PC, and that person isn't monitored. */
+  /** The reader sees whoever is at the device, and that person isn't monitored. */
   notMonitored: boolean;
   /** Screenshots are off for whoever is there. */
   shotsOff: boolean;
@@ -19,7 +19,7 @@ export type WallPc = Pc & {
     app: { name: string; title: string | null } | null;
   } | null;
 };
-/** One page of the PCs that the reader sees, those that are on first. */
+/** One page of the devices that the reader sees, those that are on first. */
 export type Wall = {
   /** Videos that are open in the whole company. */
   open: number;
@@ -28,10 +28,10 @@ export type Wall = {
   mayOpenShots: boolean;
   all: number;
   found: number;
-  pcs: WallPc[];
+  devices: WallDevice[];
 };
 
-export type View = { id: string; pcId: string; sound: boolean; screens: number };
+export type View = { id: string; deviceId: string; sound: boolean; screens: number };
 export type Started = { views: View[]; servers: RelayServer[] };
 
 export type Ended =
@@ -56,7 +56,7 @@ export type Look = { id: string } & (Running | { ended: Ended });
 export type LiveLook = Extract<Look, { ended?: undefined }>;
 
 export const livePage = "/mon-live";
-export const pcsOnTheWall = 48;
+export const devicesOnTheWall = 48;
 export const mostViews = 25;
 export const roundSeconds = 300;
 /** "Are you still watching?" */
@@ -73,34 +73,34 @@ export const placeFrom = (asked: unknown) =>
 export const shotsOffWords = "Screenshots are off for this person.";
 
 /** What a tile says in the place of a picture. */
-export const noShotWords = ({ shot, shotsOff }: Pick<WallPc, "shot" | "shotsOff">, mayOpenShots: boolean) =>
+export const noShotWords = ({ shot, shotsOff }: Pick<WallDevice, "shot" | "shotsOff">, mayOpenShots: boolean) =>
   shot ? undefined : !mayOpenShots ? "Click to watch" : shotsOff ? "Screenshots are off" : "No screenshot yet";
 
-export const barOfTile = ({ shot, number }: Pick<WallPc, "shot" | "number">) =>
+export const barOfTile = ({ shot, number }: Pick<WallDevice, "shot" | "number">) =>
   [shot?.app?.name ?? number, shot?.app?.title].filter(Boolean).join(" — ");
 
 /** Why a view ended, for its viewer. Nothing when they closed it themselves. */
-export const endedWords = (why: Ended, pc: string) =>
+export const endedWords = (why: Ended, device: string) =>
   ({
     viewer: undefined,
-    replaced: `Live view of ${pc} ended, because you opened another one.`,
-    time: `Live view of ${pc} ended after 5 minutes`,
-    gone: `Live view of ${pc} ended, because this page didn't answer.`,
-    person: `Live view of ${pc} ended, because the person there changed or left.`,
-    private: `Private time is on at ${pc}. Nothing can be watched.`,
-    locked: `The screen of ${pc} is locked. Try again later.`,
-    notice: `${pc} can't be watched until the person there has confirmed the monitoring notice.`,
-    off: `Live view of ${pc} ended, because screenshots are off for this person.`,
-    offline: `${pc} went offline.`,
+    replaced: `Live view of ${device} ended, because you opened another one.`,
+    time: `Live view of ${device} ended after 5 minutes`,
+    gone: `Live view of ${device} ended, because this page didn't answer.`,
+    person: `Live view of ${device} ended, because the person there changed or left.`,
+    private: `Private time is on at ${device}. Nothing can be watched.`,
+    locked: `The screen of ${device} is locked. Try again later.`,
+    notice: `${device} can't be watched until the person there has confirmed the monitoring notice.`,
+    off: `Live view of ${device} ended, because screenshots are off for this person.`,
+    offline: `${device} went offline.`,
   })[why];
 
 /** 271 seconds as "04:31". */
 export const timeWords = (seconds: number) =>
   [Math.floor(seconds / 60), seconds % 60].map((part) => String(part).padStart(2, "0")).join(":");
 
-/** Who is at the PC, or how it is used. */
-export const nameOnTile = ({ who, use }: Pick<WallPc, "who" | "use">) =>
-  who ?? { personal: "Personal PC", multi_user: "Multi-user PC", shared: "Shared PC" }[use ?? "personal"];
+/** Who is at the device, or how it is used. */
+export const nameOnTile = ({ who, use }: Pick<WallDevice, "who" | "use">) =>
+  who ?? `${kindOfUse[use ?? "personal"]} device`;
 
 /** The time of a moment with its seconds. */
 export const secondsWords = (moment: string, timeZone: string) =>

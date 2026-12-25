@@ -1,4 +1,4 @@
-import { at } from "./made-up-pc";
+import { at } from "./made-up-device";
 import type { Added } from "./office";
 import { sql } from "./people";
 
@@ -8,7 +8,7 @@ const after = (time: string, minutes: number) => new Date(Date.parse(at(time)) +
 export async function used(
   customer: { id: string },
   person: Added,
-  pc: { id: string },
+  device: { id: string },
   what: [name: string, lasts: number][],
 ) {
   let begins = 0;
@@ -16,15 +16,15 @@ export async function used(
     const isSite = name.includes(".");
     const when = [after("10:00", begins), after("10:00", (begins += lasts))];
     await sql(
-      `insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state, keys)
-       select p.entity_id, p.id, $2, p.location_id, p.area_id, m, 'active', 20 from public.pcs p,
+      `insert into public.activity_minutes (entity_id, device_id, person_id, location_id, area_id, minute_at, state, keys)
+       select p.entity_id, p.id, $2, p.location_id, p.area_id, m, 'active', 20 from public.devices p,
          generate_series($3::timestamptz, $4::timestamptz - interval '1 minute', '1 minute') m where p.id = $1`,
-      [pc.id, person.id, ...when],
+      [device.id, person.id, ...when],
     );
     await sql(
-      `insert into public.app_usage (entity_id, pc_id, person_id, location_id, area_id, started_at, ended_at, id, app_name, site_host)
-       select p.entity_id, p.id, $2, p.location_id, p.area_id, $3, $4, gen_random_uuid(), $5, $6 from public.pcs p where p.id = $1`,
-      [pc.id, person.id, ...when, isSite ? "Google Chrome" : name, isSite ? name : null],
+      `insert into public.app_usage (entity_id, device_id, person_id, location_id, area_id, started_at, ended_at, id, app_name, site_host)
+       select p.entity_id, p.id, $2, p.location_id, p.area_id, $3, $4, gen_random_uuid(), $5, $6 from public.devices p where p.id = $1`,
+      [device.id, person.id, ...when, isSite ? "Google Chrome" : name, isSite ? name : null],
     );
   }
 }

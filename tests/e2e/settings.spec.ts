@@ -181,7 +181,7 @@ test.describe("Location Master", () => {
     const added = panel(page, "Chennai Branch · Chennai");
     await expect(added.getByText("+91 44 0000 1100")).toBeVisible();
     await expect(added.getByText("Asia/Dubai")).toBeVisible();
-    await expect(added.getByText("0 PCs · 0 people")).toBeVisible();
+    await expect(added.getByText("0 devices · 0 people")).toBeVisible();
     await expect(added.getByRole("cell", { name: "General" })).toBeVisible();
 
     await added.getByRole("button", { name: "Edit" }).click();
@@ -335,8 +335,8 @@ test.describe("Terminology Master", () => {
     await page.goto("/set-teams");
     await expect(page.getByRole("button", { name: "New crew" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Crew groups" })).toBeVisible();
-    await page.goto("/mon-pcs");
-    await expect(page.getByText("Every PC, one panel per branch.")).toBeVisible();
+    await page.goto("/mon-all-devices");
+    await expect(page.getByText("Every device, one panel per branch.")).toBeVisible();
 
     // Only this customer's words change, and people without the right see them too.
     await openAs(page, "manager", "/set-locations", customer);

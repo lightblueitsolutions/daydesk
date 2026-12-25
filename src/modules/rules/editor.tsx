@@ -23,9 +23,9 @@ import {
   dayNames,
   interactiveOnly,
   kindNames,
-  onThePc,
+  onTheDevice,
   ownerships,
-  pcUses,
+  deviceUses,
   problemsIn,
   ruleTypes,
   rulesPage,
@@ -184,7 +184,7 @@ export function RuleEditor({ page, choices }: { page: RulePage; choices: ScopeCh
             <div className="racts">
               {(
                 [
-                  ["On the PC", onThePc, "0 0 6px"],
+                  ["On the device", onTheDevice, "0 0 6px"],
                   ["Tell someone", tellSomeone, "14px 0 6px"],
                 ] as const
               ).map(([title, names, margin]) => (
@@ -254,7 +254,7 @@ export function RuleEditor({ page, choices }: { page: RulePage; choices: ScopeCh
       {deleting && saved && (
         <Popup title="Delete this rule?" onClose={() => setDeleting(false)}>
           <div className="bb">
-            <p>{saved.name} stops on every PC within 1 minute. Alerts it already raised stay.</p>
+            <p>{saved.name} stops on every device within 1 minute. Alerts it already raised stay.</p>
           </div>
           <div className="bf">
             <Button onClick={() => setDeleting(false)}>Cancel</Button>
@@ -447,8 +447,8 @@ function TriggerForm(props: {
             />
           </div>
           <p className="small muted">
-            Read on the PC from the front window every few seconds. A recording can include the 30 seconds before the
-            word appeared.
+            Read on the device from the front window every few seconds. A recording can include the 30 seconds before
+            the word appeared.
           </p>
         </>
       );
@@ -489,8 +489,8 @@ function TriggerForm(props: {
         <>
           <NumberBox label="Mismatch lasts at least (minutes)" width={260} {...minutes} />
           <p className="small muted">
-            Compares typing speed, rhythm and mouse use with the usual person. Personal and Multi-user PCs only; Shared
-            PCs are skipped.
+            Compares typing speed, rhythm and mouse use with the usual person. One-person and multi-user devices only;
+            Shared devices are skipped.
           </p>
         </>
       );
@@ -543,7 +543,7 @@ function Validity({ rule, change }: { rule: RuleWords; change: Change }) {
     off_shift: true,
     no_timer: true,
     days: [],
-    pc_use: [],
+    device_use: [],
     ownership: [],
     app: "",
   };
@@ -594,17 +594,17 @@ function Validity({ rule, change }: { rule: RuleWords; change: Change }) {
                 change={(days) => set({ days })}
               />
             )}
-            {conditions.pc_use && (
+            {conditions.device_use && (
               <Ticks
-                label="PC types"
-                options={Object.entries(pcUses)}
-                chosen={conditions.pc_use}
-                change={(pc_use) => set({ pc_use })}
+                label="Used by"
+                options={Object.entries(deviceUses)}
+                chosen={conditions.device_use}
+                change={(device_use) => set({ device_use })}
               />
             )}
             {conditions.ownership && (
               <Ticks
-                label="PC ownership"
+                label="Device ownership"
                 options={Object.entries(ownerships)}
                 chosen={conditions.ownership}
                 change={(ownership) => set({ ownership })}
@@ -630,7 +630,7 @@ function Validity({ rule, change }: { rule: RuleWords; change: Change }) {
 /** Why an action can't be ticked now. */
 function whyNot(name: ActionName, type: RuleType | undefined, { location, channels }: Company) {
   if (name === "loc" && !location)
-    // words-ok: snapshots of where the PC is
+    // words-ok: snapshots of where the device is
     return "Location snapshots are switched off for the company (Rule Settings › Company Defaults).";
   if (name === "block" && type && type !== "web") return 'Blocking works only with "Website or app used".';
   if (name.startsWith("push") && !channels.push)
@@ -795,11 +795,11 @@ function Summary(props: { rule: RuleWords; counted: boolean; children: ReactNode
             style={{ marginTop: 12 }}
             facts={[
               ["People", covers ? known?.people.toString() : "0", true],
-              ["PCs", covers ? known?.pcs.toString() : "0", true],
+              ["Devices", covers ? known?.devices.toString() : "0", true],
               [
                 "Would have fired",
                 fired === null && type ? (
-                  "Only the PC can tell"
+                  "Only the device can tell"
                 ) : typeof fired === "number" ? (
                   <>
                     <span className="mono">{fired}</span> {fired === 1 ? "time" : "times"} yesterday
@@ -829,8 +829,8 @@ function warningsOf(known: RulePreview, actions: Actions) {
       (actions.warn || actions.push_employee) &&
       `${background} of ${people} people are in Background mode. They won't see the warning or notice.`,
     offline > 0 &&
-      `${offline} ${offline === 1 ? "PC is" : "PCs are"} offline and will get this rule when ${offline === 1 ? "it reconnects" : "they reconnect"}.`,
-    own > 0 && `${own} Employee-owned ${own === 1 ? "PC" : "PCs"}: actions run only inside the work account.`,
+      `${offline} ${offline === 1 ? "device is" : "devices are"} offline and will get this rule when ${offline === 1 ? "it reconnects" : "they reconnect"}.`,
+    own > 0 && `${own} Employee-owned ${own === 1 ? "device" : "devices"}: actions run only inside the work account.`,
     fallsBack && "If it can't be blocked, their reporting manager is told at once.",
     tellsManager &&
       no_manager > 0 &&

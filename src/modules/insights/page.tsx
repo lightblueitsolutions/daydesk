@@ -61,7 +61,7 @@ export function InsightsPage({ flags, totals, people, found, allowed, may_allow,
           <Lines flags={of("other_user")} today={today} />
           {rest("other_user", of("other_user").length)}
           <p className="note" style={{ padding: "8px 12px" }}>
-            Personal and Multi-user PCs only. Needs 30 days of history.
+            One-person and multi-user devices only. Needs 30 days of history.
           </p>
         </Panel>
         <Panel title="Suspicious input" flush>

@@ -30,12 +30,12 @@ test("rights have the names of Role Master, contact details stay out, and the cu
     detailOf(
       entry({
         detail: "Manager",
-        before: { "screenshots.view": false, "pcs.manage": true },
-        after: { "screenshots.view": true, "pcs.manage": false },
+        before: { "screenshots.view": false, "devices.manage": true },
+        after: { "screenshots.view": true, "devices.manage": false },
       }),
       productWords,
     ),
-  ).toBe("Manager · Screenshots, day replay, timeline: off → on · PC list (view / edit), E: on → off");
+  ).toBe("Manager · Screenshots, day replay, timeline: off → on · Device list (view / edit), E: on → off");
   expect(detailOf(entry({ before: { email: "changed" }, after: { email: "changed" } }), productWords)).toBe(
     "Email changed",
   );
@@ -48,4 +48,15 @@ test("what is only added or only removed shows without an arrow", () => {
     "Asha · Username: asha.v · Work login: yes",
   );
   expect(detailOf(entry({ after: { something_new: { a: 1 } } }), productWords)).toBe('Something new: {"a":1}');
+});
+
+test("what was written before PCs became devices is told in the words of now", () => {
+  expect(
+    detailOf(
+      entry({ before: { "pcs.manage": true, use: "personal" }, after: { "pcs.manage": false, use: "shared" } }),
+      productWords,
+    ),
+  ).toBe("Device list (view / edit), E: on → off · Used by: One person → Shared");
+  // Something that only begins with the same letters, and what a person typed, stay.
+  expect(detailOf(entry({ after: { pcb_stock: "pcs" } }), productWords)).toBe("Pcb stock: pcs");
 });

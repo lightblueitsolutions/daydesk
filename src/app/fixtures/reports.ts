@@ -26,7 +26,7 @@ const answer = (rows: Record<string, unknown>[], more: Partial<Answer> = {}): An
 export const demoReport = answer(attendance);
 export const emptyReport = answer([]);
 export const largeReport = answer(attendance, { found: 124_310, large: true });
-/** With targets, a long name, and someone whose PC sent nothing. */
+/** With targets, a long name, and someone whose device sent nothing. */
 export const oddReport = answer(
   [
     {

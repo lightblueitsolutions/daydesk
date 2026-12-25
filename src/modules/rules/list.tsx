@@ -38,7 +38,7 @@ const AddRule = () => (
 export const RulesHead = ({ mayChange }: { mayChange?: boolean }) => (
   <PageHead
     title="Rules"
-    description="Each rule watches for one thing on the PC and then captures, warns, blocks or notifies. Changes reach PCs within 1 minute."
+    description="Each rule watches for one thing on the device and then captures, warns, blocks or notifies. Changes reach devices within 1 minute."
     actions={mayChange && <AddRule />}
   />
 );
@@ -59,13 +59,13 @@ export function Rules({ page, timeZone }: { page: RulesPage; timeZone: string })
       <>
         {head}
         <div className="empty">
-          No rules yet. Rules warn, block, capture or notify when something happens on a PC.
+          No rules yet. Rules warn, block, capture or notify when something happens on a device.
           {add && <p style={{ marginTop: 12 }}>{add}</p>}
         </div>
       </>
     );
 
-  const { waiting, waiting_pcs } = figures;
+  const { waiting, waiting_devices } = figures;
   return (
     <>
       {head}
@@ -85,12 +85,12 @@ export function Rules({ page, timeZone }: { page: RulesPage; timeZone: string })
             },
             { label: "Off or expired", value: figures.not_active, mark: "offline" },
             {
-              label: "PCs waiting for an update",
+              label: "Devices waiting for an update",
               value: waiting,
               mark: "offline",
               note:
                 waiting > 0 &&
-                `${waiting_pcs.join(", ")}${waiting > waiting_pcs.length ? ` and ${waiting - waiting_pcs.length} more` : ""} ${waiting === 1 ? "is" : "are"} offline`,
+                `${waiting_devices.join(", ")}${waiting > waiting_devices.length ? ` and ${waiting - waiting_devices.length} more` : ""} ${waiting === 1 ? "is" : "are"} offline`,
             },
           ]}
         />
@@ -115,7 +115,7 @@ export function Rules({ page, timeZone }: { page: RulesPage; timeZone: string })
                         const is_on = event.target.checked;
                         save(
                           () => switchRule(rule.id, is_on),
-                          is_on ? "Rule on · reaches PCs within 1 minute" : "Rule off",
+                          is_on ? "Rule on · reaches devices within 1 minute" : "Rule off",
                           () => turn({ id: rule.id, is_on, state: is_on ? "active" : "off" }),
                         );
                       }}
@@ -162,7 +162,7 @@ export function Rules({ page, timeZone }: { page: RulesPage; timeZone: string })
         </Panel>
         <p className="note">
           Background mode: &quot;Warn&quot; and &quot;Notify the employee&quot; are skipped silently. Employee-owned
-          PCs: actions run only inside the work account.
+          devices: actions run only inside the work account.
         </p>
       </div>
     </>

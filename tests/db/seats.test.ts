@@ -14,29 +14,37 @@ const withBoth = (work: (query: Query, admin: ProductAdmin, a: Customer) => Prom
     await work(query, admin, await createCustomer(query, "Customer A", "7302948156"));
   });
 
-const paidSeats = (query: Query, a: Customer, pcs: number, work = 5) =>
-  query("update public.subscriptions set pc_seats = $2, work_seats = $3 where entity_id = $1", [a.id, pcs, work]);
-/** A PC that is set up and asks for a seat, as assigning one does. */
+const paidSeats = (query: Query, a: Customer, devices: number, work = 5) =>
+  query("update public.subscriptions set device_seats = $2, work_seats = $3 where entity_id = $1", [
+    a.id,
+    devices,
+    work,
+  ]);
+/** A device that is set up and asks for a seat, as assigning one does. */
 const setUp = async (query: Query, a: Customer, name: string) => {
-  const [pc] = await query<{ id: string }>(
-    `insert into public.pcs (entity_id, sequence, windows_name, windows_version, program_version, pc_use, ownership,
+  const [device] = await query<{ id: string }>(
+    `insert into public.devices (entity_id, sequence, windows_name, windows_version, program_version, device_use, ownership,
        location_id, area_id)
-     values ($1, app.next_number($1, 'pc'), $2, '10.0.19045', '0.1.0', 'shared', 'company', $3, $4) returning id`,
+     values ($1, app.next_number($1, 'device'), $2, '10.0.19045', '0.1.0', 'shared', 'company', $3, $4) returning id`,
     [a.id, name, a.locations.head, a.areas.stores],
   );
-  await query("update public.pcs p set seat_state = app.seat_for(p) where id = $1", [pc!.id]);
-  return pc!.id;
+  await query("update public.devices p set seat_state = app.seat_for(p) where id = $1", [device!.id]);
+  return device!.id;
 };
-const seatOf = async (query: Query, pc: string) =>
-  (await query<{ seat_state: string }>("select seat_state from public.pcs where id = $1", [pc]))[0]!.seat_state;
+const seatOf = async (query: Query, device: string) =>
+  (await query<{ seat_state: string }>("select seat_state from public.devices where id = $1", [device]))[0]!.seat_state;
 const emails = (query: Query, event: string) =>
   query<{ user_id: string; admin_id: string; facts: Row }>(
     "select user_id, admin_id, facts from app.outbox where event = $1 order by facts ->> 'number'",
     [event],
   );
-const requestSeats = (query: Query, person: Person, pcs: number, work: number, id: string = randomUUID()) =>
+const requestSeats = (query: Query, person: Person, devices: number, work: number, id: string = randomUUID()) =>
   as(query, person.signIn, async () => {
-    const [row] = await query<{ number: string }>("select public.seats_request($1, $2, $3) as number", [id, pcs, work]);
+    const [row] = await query<{ number: string }>("select public.seats_request($1, $2, $3) as number", [
+      id,
+      devices,
+      work,
+    ]);
     return { id, number: row!.number };
   });
 const decide = (query: Query, admin: ProductAdmin, id: string, approve: boolean) =>
@@ -44,8 +52,8 @@ const decide = (query: Query, admin: ProductAdmin, id: string, approve: boolean)
 
 describe("the Subscription page", () => {
   type Shown = {
-    pcs_used: number;
-    pcs_waiting: number;
+    devices_used: number;
+    devices_waiting: number;
     work_used: number;
     monthly_total: number;
     paid_until: string | null;
@@ -60,7 +68,7 @@ describe("the Subscription page", () => {
       await createCustomer(query, "Customer B", "7302948157");
       await paidSeats(query, a, 3, 6);
       await query(
-        "update public.subscriptions set pc_price = 450, work_price = 90.5, discount_percent = 10 where entity_id = $1",
+        "update public.subscriptions set device_price = 450, work_price = 90.5, discount_percent = 10 where entity_id = $1",
         [a.id],
       );
       await setUp(query, a, "TEST-04");
@@ -81,13 +89,16 @@ describe("the Subscription page", () => {
       )) as [{ people: number; until: string }];
       await as(query, a.people.owner.signIn, async () => {
         expect(await shown(query)).toMatchObject({
-          pcs_used: 3,
-          pcs_waiting: 1,
+          devices_used: 3,
+          devices_waiting: 1,
           work_used: people,
           // (3 x 450 + 6 x 90.50) less 10%
           monthly_total: 1703.7,
           paid_until: until,
-          requests: [{ number: "SR-900" }, { number, state: "waiting", by: "owner Test", pc_seats: 2, work_seats: 1 }],
+          requests: [
+            { number: "SR-900" },
+            { number, state: "waiting", by: "owner Test", device_seats: 2, work_seats: 1 },
+          ],
         });
       });
     });
@@ -120,42 +131,42 @@ describe("the Subscription page", () => {
   });
 });
 
-describe("PC seats", () => {
-  it("a PC beyond the paid seats waits, records nothing, and the Super Admin is told once", async () => {
+describe("Device seats", () => {
+  it("a device beyond the paid seats waits, records nothing, and the Super Admin is told once", async () => {
     await withBoth(async (query, _admin, a) => {
       await paidSeats(query, a, 3);
       const third = await setUp(query, a, "TEST-04");
       const fourth = await setUp(query, a, "TEST-05");
       const fifth = await setUp(query, a, "TEST-06");
       expect([await seatOf(query, third), await seatOf(query, fourth)]).toEqual(["ok", "waiting"]);
-      const record = async (pc: string) =>
+      const record = async (device: string) =>
         (
           await query<{ record: boolean }>(
-            "select (app.pc_settings(p) ->> 'record')::boolean as record from public.pcs p where id = $1",
-            [pc],
+            "select (app.device_settings(p) ->> 'record')::boolean as record from public.devices p where id = $1",
+            [device],
           )
         )[0]!.record;
       expect(await record(third)).toBe(true);
       expect(await record(fourth)).toBe(false);
-      const alerts = await query("select pc_id from public.alerts where type = 'seat_waiting' order by pc_id");
-      expect(alerts.map((row) => row.pc_id).sort()).toEqual([fourth, fifth].sort());
+      const alerts = await query("select device_id from public.alerts where type = 'seat_waiting' order by device_id");
+      expect(alerts.map((row) => row.device_id).sort()).toEqual([fourth, fifth].sort());
       expect((await emails(query, "seat_waiting")).map((row) => row.user_id)).toEqual([a.people.owner.id]);
     });
   });
 
-  it("a free seat goes to the waiting PC with the lowest number", async () => {
+  it("a free seat goes to the waiting device with the lowest number", async () => {
     await withBoth(async (query, _admin, a) => {
       await paidSeats(query, a, 2);
       const third = await setUp(query, a, "TEST-04");
       const fourth = await setUp(query, a, "TEST-05");
-      await query("update public.pcs set seat_state = 'unassigned' where id = $1", [a.pcs.stores]);
+      await query("update public.devices set seat_state = 'unassigned' where id = $1", [a.devices.stores]);
       expect([await seatOf(query, third), await seatOf(query, fourth)]).toEqual(["ok", "waiting"]);
-      await query("delete from public.pcs where id = $1", [third]);
+      await query("delete from public.devices where id = $1", [third]);
       expect(await seatOf(query, fourth)).toBe("ok");
     });
   });
 
-  it("more paid seats start waiting PCs at once; fewer stop the newest", async () => {
+  it("more paid seats start waiting devices at once; fewer stop the newest", async () => {
     await withBoth(async (query, _admin, a) => {
       await paidSeats(query, a, 2);
       const third = await setUp(query, a, "TEST-04");
@@ -163,7 +174,7 @@ describe("PC seats", () => {
       expect(await seatOf(query, third)).toBe("ok");
       await paidSeats(query, a, 2);
       expect(await seatOf(query, third)).toBe("waiting");
-      expect(await seatOf(query, a.pcs.employee)).toBe("ok");
+      expect(await seatOf(query, a.devices.employee)).toBe("ok");
     });
   });
 
@@ -185,12 +196,12 @@ describe("asking for seats", () => {
       expect((await requestSeats(query, a.people.owner, 0, 2)).number).toBe("SR-02");
       const seen = await as(query, a.people.owner.signIn, () =>
         query(
-          "select number, pc_seats, work_seats, state from public.seat_requests where sequence < 900 order by sequence",
+          "select number, device_seats, work_seats, state from public.seat_requests where sequence < 900 order by sequence",
         ),
       );
       expect(seen).toEqual([
-        { number: "SR-01", pc_seats: 3, work_seats: 0, state: "waiting" },
-        { number: "SR-02", pc_seats: 0, work_seats: 2, state: "waiting" },
+        { number: "SR-01", device_seats: 3, work_seats: 0, state: "waiting" },
+        { number: "SR-02", device_seats: 0, work_seats: 2, state: "waiting" },
       ]);
       for (const person of [a.people.admin, a.people.employee]) {
         const refused = await as(query, person.signIn, () =>
@@ -203,22 +214,22 @@ describe("asking for seats", () => {
       const [log] = await query(
         "select action, detail from public.audit_log where action = 'Seats requested' order by created_at limit 1",
       );
-      expect(log).toEqual({ action: "Seats requested", detail: "SR-01: 3 PC seats, 0 Work seats" });
+      expect(log).toEqual({ action: "Seats requested", detail: "SR-01: 3 device seats, 0 Work seats" });
       expect((await emails(query, "seats_requested")).map((row) => [row.admin_id, row.facts])).toEqual([
-        [admin.id, { number: "SR-01", company: "Customer A", pc_seats: 3, work_seats: 0 }],
-        [admin.id, { number: "SR-02", company: "Customer A", pc_seats: 0, work_seats: 2 }],
+        [admin.id, { number: "SR-01", company: "Customer A", device_seats: 3, work_seats: 0 }],
+        [admin.id, { number: "SR-02", company: "Customer A", device_seats: 0, work_seats: 2 }],
       ]);
     });
   });
 
   it("refuses nothing, too many, seats the plan doesn't have, and a sixth open request", async () => {
     await withBoth(async (query, _admin, a) => {
-      const tries = (pcs: number, work: number) =>
+      const tries = (devices: number, work: number) =>
         as(query, a.people.owner.signIn, () =>
-          refusal(query, "select public.seats_request(gen_random_uuid(), $1, $2)", [pcs, work]),
+          refusal(query, "select public.seats_request(gen_random_uuid(), $1, $2)", [devices, work]),
         );
-      expect(await tries(0, 0)).toBe("invalid: pc_seats");
-      expect(await tries(-1, 2)).toBe("invalid: pc_seats");
+      expect(await tries(0, 0)).toBe("invalid: device_seats");
+      expect(await tries(-1, 2)).toBe("invalid: device_seats");
       expect(await tries(1, 10001)).toBe("invalid: work_seats");
       await query("update public.subscriptions set plan = 'monitoring', work_seats = 0 where entity_id = $1", [a.id]);
       expect(await tries(1, 1)).toBe("invalid: work_seats");
@@ -227,7 +238,7 @@ describe("asking for seats", () => {
     });
   });
 
-  it("an approval adds the seats to this term and the next, and waiting PCs start", async () => {
+  it("an approval adds the seats to this term and the next, and waiting devices start", async () => {
     await withBoth(async (query, admin, a) => {
       await paidSeats(query, a, 2);
       await ask(query, "customer_renew($1, $2, $3, 1)", [admin.session, randomUUID(), a.id]);
@@ -237,22 +248,22 @@ describe("asking for seats", () => {
       expect(rows[0]).toMatchObject({
         number: "SR-01",
         customer: "Customer A",
-        pc_seats: 3,
+        device_seats: 3,
         work_seats: 4,
         state: "waiting",
       });
       expect(JSON.stringify(rows)).not.toContain("owner");
       await decide(query, admin, id, true);
-      expect(await query("select pc_seats, work_seats from public.subscriptions where entity_id = $1", [a.id])).toEqual(
-        [
-          { pc_seats: 5, work_seats: 9 },
-          { pc_seats: 5, work_seats: 9 },
-        ],
-      );
+      expect(
+        await query("select device_seats, work_seats from public.subscriptions where entity_id = $1", [a.id]),
+      ).toEqual([
+        { device_seats: 5, work_seats: 9 },
+        { device_seats: 5, work_seats: 9 },
+      ]);
       expect(await seatOf(query, waiting)).toBe("ok");
       expect((await emails(query, "seats_approved"))[0]).toMatchObject({
         user_id: a.people.owner.id,
-        facts: { number: "SR-01", pc_seats: 3, work_seats: 4 },
+        facts: { number: "SR-01", device_seats: 3, work_seats: 4 },
       });
       // Pressing again adds nothing, and the other answer comes too late.
       await decide(query, admin, id, true);
@@ -262,16 +273,16 @@ describe("asking for seats", () => {
       expect(
         await query("select state from public.seat_requests where sequence < 900 and entity_id = $1", [a.id]),
       ).toEqual([{ state: "approved" }]);
-      expect(await query("select distinct pc_seats from public.subscriptions where entity_id = $1", [a.id])).toEqual([
-        { pc_seats: 5 },
-      ]);
+      expect(
+        await query("select distinct device_seats from public.subscriptions where entity_id = $1", [a.id]),
+      ).toEqual([{ device_seats: 5 }]);
       expect(
         await query("select from public.audit_log where entity_id = $1 and action = 'Seats approved'", [a.id]),
       ).toHaveLength(1);
     });
   });
 
-  it("Demo Exports as in the prototype: one PC waits, and the request that is decided gives it a seat", async () => {
+  it("Demo Exports as in the prototype: one device waits, and the request that is decided gives it a seat", async () => {
     await withBoth(async (query, admin) => {
       for (const step of demoAsInThePrototype) await query(step);
       const { rows } = await ask<{ rows: Row[] }>(query, "console_seat_requests($1, 1)", [admin.session]);
@@ -282,12 +293,12 @@ describe("asking for seats", () => {
       ]);
       const waiting = async () =>
         (
-          await query("select number from public.pcs where entity_id = $1 and seat_state = 'waiting'", [
+          await query("select number from public.devices where entity_id = $1 and seat_state = 'waiting'", [
             demo[0]!.customer_id,
           ])
         ).map((row) => row.number);
       await query("select app.job_subscription()");
-      expect(await waiting()).toEqual(["PC-029"]);
+      expect(await waiting()).toEqual(["DEV-029"]);
       await decide(query, admin, demo[0]!.id as string, true);
       expect(await waiting()).toEqual([]);
     });
@@ -300,8 +311,8 @@ describe("asking for seats", () => {
       expect(
         await query("select state from public.seat_requests where sequence < 900 and entity_id = $1", [a.id]),
       ).toEqual([{ state: "declined" }]);
-      expect(await query("select pc_seats from public.subscriptions where entity_id = $1", [a.id])).toEqual([
-        { pc_seats: 10 },
+      expect(await query("select device_seats from public.subscriptions where entity_id = $1", [a.id])).toEqual([
+        { device_seats: 10 },
       ]);
       expect(await emails(query, "seats_declined")).toHaveLength(1);
     });
@@ -453,13 +464,13 @@ describe("an unpaid invoice", () => {
     });
   });
 
-  it("PCs go on recording for 15 days after the lock, then stop, and start again when it is paid", async () => {
+  it("Devices go on recording for 15 days after the lock, then stop, and start again when it is paid", async () => {
     await withBoth(async (query, _admin, a) => {
       const record = async () =>
         (
           await query<{ record: boolean }>(
-            "select (app.pc_settings(p) ->> 'record')::boolean as record from public.pcs p where id = $1",
-            [a.pcs.employee],
+            "select (app.device_settings(p) ->> 'record')::boolean as record from public.devices p where id = $1",
+            [a.devices.employee],
           )
         )[0]!.record;
       const lockedFor = (days: number) =>
@@ -478,9 +489,9 @@ describe("an unpaid invoice", () => {
 });
 
 describe("what was recorded around a lock", () => {
-  it("a PC says only that it is there once the 15 days are over", async () => {
+  it("a device says only that it is there once the 15 days are over", async () => {
     await withBoth(async (query, _admin, a) => {
-      await query("update public.pcs set pc_use = 'multi_user' where id = $1", [a.pcs.stores]);
+      await query("update public.devices set device_use = 'multi_user' where id = $1", [a.devices.stores]);
       const send = (account: string) =>
         as(query, null, async () => {
           const key = keyOf("7302948156", "stores");
@@ -495,10 +506,10 @@ describe("what was recorded around a lock", () => {
         });
       const kept = () =>
         query(
-          `select (select count(*)::int from public.pc_accounts where pc_id = $1) as accounts,
-             (select count(*)::int from public.pc_hardware where pc_id = $1) as hardware,
-             (select count(*)::int from public.alerts where pc_id = $1) as alerts`,
-          [a.pcs.stores],
+          `select (select count(*)::int from public.device_accounts where device_id = $1) as accounts,
+             (select count(*)::int from public.device_hardware where device_id = $1) as hardware,
+             (select count(*)::int from public.alerts where device_id = $1) as alerts`,
+          [a.devices.stores],
         );
       const lock = (days: number) =>
         query(
@@ -510,8 +521,8 @@ describe("what was recorded around a lock", () => {
       await send("PC\\someone");
       expect(await kept()).toEqual(before);
       expect(
-        await query("select signed_in_account_id, last_seen_at = now() as seen from public.pcs where id = $1", [
-          a.pcs.stores,
+        await query("select signed_in_account_id, last_seen_at = now() as seen from public.devices where id = $1", [
+          a.devices.stores,
         ]),
       ).toEqual([{ signed_in_account_id: null, seen: true }]);
       await lock(10);
@@ -544,7 +555,7 @@ describe("what was recorded around a lock", () => {
       const credited = async (ago: string) =>
         (
           await query("select from app.credit($1, $2, now() - $3::interval)", [
-            a.pcs.employee,
+            a.devices.employee,
             printOf("employee"),
             ago,
           ])
@@ -624,15 +635,19 @@ describe("usage totals", () => {
   it("are kept once for each day and customer", async () => {
     await withBoth(async (query, _admin, a) => {
       await query("delete from public.usage_events where entity_id = $1", [a.id]);
-      await query("update public.pcs set last_seen_at = now() - interval '2 hours' where id = $1", [a.pcs.employee]);
-      await query("update public.pcs set last_seen_at = now() - interval '30 hours' where id = $1", [a.pcs.stores]);
+      await query("update public.devices set last_seen_at = now() - interval '2 hours' where id = $1", [
+        a.devices.employee,
+      ]);
+      await query("update public.devices set last_seen_at = now() - interval '30 hours' where id = $1", [
+        a.devices.stores,
+      ]);
       for (let i = 0; i < 2; i++) await query("select app.job_usage()");
       expect(
         await query(
-          "select day = app.today() - 1 as yesterday, pcs_reporting from public.usage_events where entity_id = $1",
+          "select day = app.today() - 1 as yesterday, devices_reporting from public.usage_events where entity_id = $1",
           [a.id],
         ),
-      ).toEqual([{ yesterday: true, pcs_reporting: 1 }]);
+      ).toEqual([{ yesterday: true, devices_reporting: 1 }]);
     });
   });
 });

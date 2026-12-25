@@ -4,8 +4,8 @@ import { count as countWords, day as dayWords, duration, grouped, money } from "
 import { clickRate, productiveShare, typingSpeed, type Input } from "@/modules/activity/day";
 import { alertName } from "@/modules/alerts/alerts";
 import { statusWords, type Status } from "@/modules/overview/overview";
-import { eventWords, type Usb } from "@/modules/pc-logs/logs";
-import { hardwareWords, usedAs, type Form, type Hardware, type Pc } from "@/modules/pcs/pc";
+import { eventWords, type Usb } from "@/modules/device-logs/logs";
+import { hardwareWords, usedAs, type Form, type Hardware, type Device } from "@/modules/devices/device";
 import { lengthWords } from "@/modules/recordings/clips";
 import { goalLevel, goalStates, type Goal } from "@/modules/targets/targets";
 import type { Words } from "@/modules/words/words";
@@ -94,7 +94,7 @@ export const clock = (value: string | null | undefined, zone: string): ReportCel
   return { words, value: clockPart(words), format: "hh:mm" };
 };
 
-const noData = "No data: PC offline";
+const noData = "No data: device offline";
 
 // ------------------------------------------------------------------------------------------------- the columns of each report
 
@@ -118,7 +118,7 @@ const week: ReportColumn<{ week: string }> = {
     return text(periodWords({ from, to }));
   },
 };
-const pc: ReportColumn<{ pc: string }> = { head: "PC", look: "code", cell: (row) => text(row.pc) };
+const device: ReportColumn<{ device: string }> = { head: "Device", look: "code", cell: (row) => text(row.device) };
 const task = (words: Words): ReportColumn<{ task: string }> => ({
   head: words.task.One,
   look: "code",
@@ -168,7 +168,7 @@ type Week = Someone & { week: string } & Record<
   >;
 type Print = At &
   Someone & {
-    pc: string;
+    device: string;
     document: string | null;
     printer: string | null;
     pages: number | null;
@@ -177,21 +177,21 @@ type Print = At &
 type Plug = At &
   Someone & {
     kind: "usb" | "scan";
-    pc: string;
-    device: string | null;
+    device: string;
+    usb_device: string | null;
     event: Usb["event"] | null;
     file: string | null;
   };
-type Live = At & Someone & { viewer: string; pc: string; kind: "video" | "wall"; seconds: number | null };
+type Live = At & Someone & { viewer: string; device: string; kind: "video" | "wall"; seconds: number | null };
 type Private = Someone & { day: string; private: number; limit: number };
-type PcRow = Omit<Someone, "number"> & {
-  pc: string;
+type DeviceRow = Omit<Someone, "number"> & {
+  device: string;
   windows_name: string;
   form: Form | null;
-  use: Pc["use"];
+  use: Device["use"];
   location: string | null;
   area: string | null;
-  seat: Pc["seat"];
+  seat: Device["seat"];
   version: string;
   last_seen_at: string | null;
   zone: string;
@@ -203,7 +203,7 @@ type PcRow = Omit<Someone, "number"> & {
   disks: Hardware["disks"];
 };
 
-const seatWords: Record<Pc["seat"], [string, Mark]> = {
+const seatWords: Record<Device["seat"], [string, Mark]> = {
   ok: ["Has a seat", "success"],
   waiting: ["Waiting for seat", "warning"],
   unassigned: ["Unassigned", "offline"],
@@ -211,8 +211,8 @@ const seatWords: Record<Pc["seat"], [string, Mark]> = {
 const viewWords = { video: "Full screen", wall: "Live wall" };
 const plain = ([words, mark]: [string, ReportCell["mark"]]) => text(words, mark);
 
-/** The hardware of a PC, in the words of its own page. */
-const hardware = (head: "Type" | "Make, model" | "CPU" | "RAM" | "Disks"): ReportColumn<PcRow> => ({
+/** The hardware of a device, in the words of its own page. */
+const hardware = (head: "Type" | "Make, model" | "CPU" | "RAM" | "Disks"): ReportColumn<DeviceRow> => ({
   head,
   cell: ({ windows, form, make, model, processor, memory_mb, disks }) =>
     text(
@@ -419,7 +419,7 @@ export function columnsOf(name: ReportName, answer: Answer, words: Words): AnyCo
       return table<Print>(
         when,
         personColumn,
-        pc,
+        device,
         { head: "Document", wrap: true, cell: (row) => text(row.document) },
         { head: "Printer", cell: ({ printer }) => text(printer) },
         { head: "Pages", number: true, cell: ({ pages }) => count(pages) },
@@ -430,8 +430,8 @@ export function columnsOf(name: ReportName, answer: Answer, words: Words): AnyCo
         when,
         { head: "What", cell: ({ event }) => text(event ? eventWords[event] : "Scanned") },
         personColumn,
-        pc,
-        { head: "Device", cell: ({ device }) => text(device) },
+        device,
+        { head: "USB device or scanner", cell: ({ usb_device }) => text(usb_device) },
         answer.scans && { head: "File", wrap: true, cell: ({ file }) => text(file) },
       );
     case "live":
@@ -439,7 +439,7 @@ export function columnsOf(name: ReportName, answer: Answer, words: Words): AnyCo
         when,
         { head: "Viewer", cell: ({ viewer }) => text(viewer) },
         personColumn,
-        pc,
+        device,
         { head: "View", cell: ({ kind }) => text(viewWords[kind]) },
         {
           head: "Length",
@@ -462,11 +462,11 @@ export function columnsOf(name: ReportName, answer: Answer, words: Words): AnyCo
             row.private > row.limit ? text("Over the limit", "warning") : text("Within the limit", "success"),
         },
       );
-    case "pcs":
-      return table<PcRow>(
-        pc,
+    case "devices":
+      return table<DeviceRow>(
+        device,
         { head: "Windows name", cell: (row) => text(row.windows_name) },
-        { head: "Use", cell: ({ use }) => text(use && usedAs[use]) },
+        { head: "Used by", cell: ({ use }) => text(use && usedAs[use]) },
         { head: "Person", cell: ({ person }) => text(person) },
         ...place,
         { head: "Seat", cell: ({ seat }) => plain(seatWords[seat]) },

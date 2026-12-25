@@ -99,7 +99,7 @@ export function OneTask({ task, timeZone, choices }: Props) {
             <Fields task={task} choices={choices} />
             {task.idle_pause && (
               <IdlePanel
-                title="Timer when PC is idle"
+                title="Timer when device is idle"
                 kind="task"
                 record={task}
                 chosen={task.idle_pause}

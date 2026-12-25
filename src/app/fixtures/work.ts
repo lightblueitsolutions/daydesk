@@ -158,7 +158,7 @@ const checks = (lines: CheckLine[], more: Partial<ChecksPage> = {}): ChecksPage 
   short: 2,
   is_on: true,
   off_for: 1,
-  has_pcs: true,
+  has_devices: true,
   no_list: 0,
   may_decide: true,
   may_edit_time: true,
@@ -450,7 +450,7 @@ export const noWork: MyWork = {
 export const demoFound = made.search as SearchResults;
 export const nothingFound: SearchResults = {
   people: { found: 0, listed: [] },
-  pcs: { found: 0, listed: [] },
+  devices: { found: 0, listed: [] },
   tasks: { found: 0, listed: [] },
 };
 

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { relayServers } from "@/lib/relay";
-import { wakePcs } from "@/lib/wake";
+import { wakeDevices } from "@/lib/wake";
 import {
   barOfTile,
   endedWords,
@@ -32,10 +32,10 @@ describe("the wake-up call", () => {
     vi.stubEnv("SUPABASE_SECRET_KEY", "stand-in");
   });
 
-  it("says nothing but that the PC should check in", async () => {
+  it("says nothing but that the device should check in", async () => {
     run.mockResolvedValue(["channel-1", "channel-2"]);
     send.mockResolvedValue(new Response(null, { status: 202 }));
-    await wakePcs(["pc-1", "pc-2"]);
+    await wakeDevices(["pc-1", "pc-2"]);
     expect(run).toHaveBeenCalledWith("server", "wake_channels", { ids: ["pc-1", "pc-2"] });
     const [address, how] = send.mock.calls[0]!;
     expect(address).toBe("https://database.test/realtime/v1/api/broadcast");
@@ -45,19 +45,19 @@ describe("the wake-up call", () => {
     });
   });
 
-  it("isn't sent when no PC listens, or on a preview", async () => {
+  it("isn't sent when no device listens, or on a preview", async () => {
     run.mockResolvedValue([]);
-    await wakePcs(["pc-1"]);
+    await wakeDevices(["pc-1"]);
     vi.stubEnv("SUPABASE_SECRET_KEY", "");
     run.mockResolvedValue(["channel-1"]);
-    await wakePcs(["pc-1"]);
+    await wakeDevices(["pc-1"]);
     expect(send).not.toHaveBeenCalled();
   });
 
   it("never puts a channel's name in an error", async () => {
     run.mockResolvedValue(["channel-1"]);
     send.mockResolvedValue(new Response("channel-1", { status: 503 }));
-    await expect(wakePcs(["pc-1"])).rejects.toThrow(/^Realtime answered 503$/);
+    await expect(wakeDevices(["pc-1"])).rejects.toThrow(/^Realtime answered 503$/);
   });
 
   it("is the only thing that DayDesk sends over a public channel", () => {
@@ -106,21 +106,21 @@ describe("the relay", () => {
 });
 
 describe("the wall and its window", () => {
-  it("names a tile after its person, or after how the PC is used", () => {
+  it("names a tile after its person, or after how the device is used", () => {
     expect(nameOnTile({ who: "Divya Nair", use: "personal" })).toBe("Divya Nair");
-    expect(nameOnTile({ who: null, use: "shared" })).toBe("Shared PC");
-    expect(nameOnTile({ who: null, use: "multi_user" })).toBe("Multi-user PC");
-    expect(nameOnTile({ who: null, use: null })).toBe("Personal PC");
+    expect(nameOnTile({ who: null, use: "shared" })).toBe("Shared device");
+    expect(nameOnTile({ who: null, use: "multi_user" })).toBe("Multi-user device");
+    expect(nameOnTile({ who: null, use: null })).toBe("One-person device");
   });
 
-  it("says what was in front, or else which PC it is", () => {
+  it("says what was in front, or else which device it is", () => {
     const shot = { at: "2026-12-22T06:00:00Z", small: null, blurred: false };
     const bar = (app: { name: string; title: string | null } | null) =>
-      barOfTile({ number: "PC-001", shot: { ...shot, app } });
+      barOfTile({ number: "DEV-001", shot: { ...shot, app } });
     expect(bar({ name: "Tally Prime", title: "Day book" })).toBe("Tally Prime — Day book");
     expect(bar({ name: "Tally Prime", title: null })).toBe("Tally Prime");
-    expect(bar(null)).toBe("PC-001");
-    expect(barOfTile({ number: "PC-001", shot: null })).toBe("PC-001");
+    expect(bar(null)).toBe("DEV-001");
+    expect(barOfTile({ number: "DEV-001", shot: null })).toBe("DEV-001");
   });
 
   it("says why there is no picture", () => {
@@ -137,8 +137,8 @@ describe("the wall and its window", () => {
   });
 
   it("says why a view ended, unless the viewer closed it", () => {
-    expect(endedWords("time", "PC-001")).toBe("Live view of PC-001 ended after 5 minutes");
-    expect(endedWords("viewer", "PC-001")).toBeUndefined();
+    expect(endedWords("time", "DEV-001")).toBe("Live view of DEV-001 ended after 5 minutes");
+    expect(endedWords("viewer", "DEV-001")).toBeUndefined();
   });
 
   it("takes only a location's id from its address", () => {

@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { pcNumber } from "@/modules/pcs/pc";
+import { deviceNumber } from "@/modules/devices/number";
 import type { Bell } from "@/modules/notices/bell";
 import { boardPage, idOf, summaryPage, type PlacesMenu } from "@/modules/overview/overview";
 import { settingsFor, settingsHome } from "@/modules/settings/pages";
@@ -14,7 +14,7 @@ import { aboutReports, reportNamed, reportsPage, schedulesPage, scorecardPage } 
 import { insightsPage } from "@/modules/insights/insights";
 import { targetsPage } from "@/modules/targets/targets";
 import { projectCode, projectStatuses, taskCode, type ProjectStatus, type WorkMenu } from "@/modules/work/work";
-import { devicesPage, locationPage, networkPage, signInsPage } from "@/modules/pc-logs/logs";
+import { peripheralsPage, locationPage, networkPage, signInsPage } from "@/modules/device-logs/logs";
 import { printsPage } from "@/modules/printing/prints";
 import { mayOpenUninstall, uninstallPage } from "@/modules/uninstall/uninstall";
 import { timerIn, type PrivateTimes } from "@/modules/private-time/private-time";
@@ -43,7 +43,7 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/mon-home": { trail: [], title: "Yesterday's summary", menu: "mon" },
   "/mon-now": { trail: [], title: "Working now", menu: "mon" },
   "/mon-alerts": { trail: [], title: "Alerts", menu: "mon" },
-  "/mon-pcs": { trail: [], title: "All PCs", menu: "mon" },
+  "/mon-all-devices": { trail: [], title: "All Devices", menu: "mon" },
   "/mon-live": { trail: [], title: "Live view", menu: "mon" },
   "/mon-people": { trail: [], title: "People", menu: "mon" },
   "/mon-insights": { trail: [], title: "Anomalies and risk", menu: "mon" },
@@ -53,7 +53,7 @@ const placesFor = ({ project, task }: Words): Record<(typeof appPages)[number], 
   "/mon-shots": { trail: [], title: "Screenshots", menu: "mon" },
   "/mon-ocr": { trail: [], title: "Screen text", menu: "mon" },
   "/mon-print": { trail: [], title: "Print jobs", menu: "mon" },
-  "/mon-devices": { trail: [], title: "Scans, USB and clipboard", menu: "mon" },
+  "/mon-peripherals": { trail: [], title: "Scans, USB and clipboard", menu: "mon" },
   "/mon-network": { trail: [], title: "Network", menu: "mon" },
   "/mon-location": { trail: [], title: "Location snapshots", menu: "mon" }, // words-ok: menu label
   "/mon-signins": { trail: [], title: "Failed sign-ins", menu: "mon" },
@@ -128,8 +128,8 @@ function placeOf(path: string, words: Words): Place {
   const places = placesFor(words);
   const listed = places[path as keyof typeof places];
   if (listed) return { ...listed, link: path };
-  const pc = pcNumber(/^\/pc[-/](.+)$/i.exec(path)?.[1] ?? "");
-  if (pc) return { trail: ["All PCs"], title: pc, menu: "mon", link: "/mon-pcs" };
+  const device = deviceNumber(/^\/device[-/](.+)$/i.exec(path)?.[1] ?? "");
+  if (device) return { trail: ["All Devices"], title: device, menu: "mon", link: "/mon-all-devices" };
   if (/^\/person[-/]\d+$/i.test(path)) return { trail: ["People"], title: "Person", menu: "mon", link: "/mon-people" };
   const [, kind, id] = /^\/(loc|area)[-/](.+)$/i.exec(path) ?? [];
   if (idOf(id))
@@ -160,8 +160,8 @@ type MenuFacts = Pick<FrameProps, "home" | "modules" | "module"> & {
   username: string;
   userNumber: string;
   monitors: boolean;
-  /** Given to people who may open the PCs. */
-  pcsToSettle?: Promise<number>;
+  /** Given to people who may open the devices. */
+  devicesToSettle?: Promise<number>;
   /** The locations and areas that they see. */
   places?: PlacesMenu;
   /** They have a page about their own day. */
@@ -314,12 +314,17 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
             },
           ]
         : []),
-      ...(facts.pcsToSettle
+      ...(facts.devicesToSettle
         ? [
             {
-              label: "PCs",
+              label: "Devices",
               links: [
-                { href: "/mon-pcs", label: "All PCs", icon: "screen" as const, count: facts.pcsToSettle },
+                {
+                  href: "/mon-all-devices",
+                  label: "All Devices",
+                  icon: "screen" as const,
+                  count: facts.devicesToSettle,
+                },
                 ...(mayOpenUninstall(facts.rights)
                   ? [{ href: uninstallPage, label: "Uninstall requests", icon: "shield" as const }]
                   : []),
@@ -332,16 +337,20 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
             {
               label: `By ${location.one}`,
               closed: true,
-              groups: facts.places.map(({ id, name, pcs, areas }) => ({
+              groups: facts.places.map(({ id, name, devices, areas }) => ({
                 label: name,
-                total: pcs,
+                total: devices,
                 records: [
                   { href: `/loc-${id}`, label: `All ${area.many}`, icon: "building" as const },
                   ...areas.map((one) => ({
                     href: `/area-${one.id}`,
-                    label: `${one.name} (${one.pcs})`,
+                    label: `${one.name} (${one.devices})`,
                     mark:
-                      one.pcs === 0 ? ("offline" as const) : one.some_off ? ("warning" as const) : ("success" as const),
+                      one.devices === 0
+                        ? ("offline" as const)
+                        : one.some_off
+                          ? ("warning" as const)
+                          : ("success" as const),
                   })),
                 ],
               })),
@@ -355,7 +364,7 @@ const menus: Record<Exclude<Place["menu"], "module">, (facts: MenuFacts, words: 
               closed: true,
               links: [
                 { href: printsPage, label: "Print jobs", icon: "document" as const },
-                { href: devicesPage, label: "Scans, USB, clipboard", icon: "chip" as const },
+                { href: peripheralsPage, label: "Scans, USB, clipboard", icon: "chip" as const },
                 { href: networkPage, label: "Network", icon: "globe" as const },
                 { href: locationPage, label: "Location snapshots", icon: "pin" as const }, // words-ok: menu label
                 { href: signInsPage, label: "Failed sign-ins", icon: "key" as const },
@@ -462,7 +471,7 @@ export function AppFrame({
   username,
   userNumber,
   monitors,
-  pcsToSettle,
+  devicesToSettle,
   schedules,
   places,
   myDay,
@@ -512,7 +521,7 @@ export function AppFrame({
               : asked.menu === "work"
                 ? !work
                 : asked.menu === "mon" &&
-                  !(link === "/mon-pcs" || /^\/(loc|area)-/.test(link ?? "") ? pcsToSettle : monitors);
+                  !(link === "/mon-all-devices" || /^\/(loc|area)-/.test(link ?? "") ? devicesToSettle : monitors);
   const place = closed
     ? { ...notFound, menu: "me" as const }
     : { ...asked, title: record?.path === path ? record.name : asked.title };
@@ -539,7 +548,7 @@ export function AppFrame({
         settings={settingsFor(rights).length ? settingsHome : undefined}
         search={
           monitors
-            ? { hint: ["Search people", "PCs", ...(work ? [words.task.many] : [])].join(", ") }
+            ? { hint: ["Search people", "devices", ...(work ? [words.task.many] : [])].join(", ") }
             : work
               ? { hint: `Search ${words.task.many}` }
               : undefined
@@ -551,7 +560,7 @@ export function AppFrame({
             username,
             userNumber,
             monitors,
-            pcsToSettle,
+            devicesToSettle,
             schedules,
             places,
             myDay,

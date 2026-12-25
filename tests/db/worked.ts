@@ -47,21 +47,21 @@ export async function timed(
   return entry!.id;
 }
 
-/** What the employee's PC sent: "Tally 40, youtube.com 3, private 10". A name with a dot is a website, in a browser. */
+/** What the employee's device sent: "Tally 40, youtube.com 3, private 10". A name with a dot is a website, in a browser. */
 export async function used(query: Query, a: Customer, from: string, what: string, day = yesterday) {
   let begins = 0;
   for (const part of what.split(", ")) {
     const [, name, lasts] = /^(.+) (\d+)$/.exec(part)!;
     const [starts, ends] = [after(from, begins, day), after(from, (begins += Number(lasts)), day)];
-    const here = [a.id, a.pcs.employee, a.people.employee.id, a.locations.head, a.areas.stores, starts, ends];
+    const here = [a.id, a.devices.employee, a.people.employee.id, a.locations.head, a.areas.stores, starts, ends];
     await query(
-      `insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state, keys)
+      `insert into public.activity_minutes (entity_id, device_id, person_id, location_id, area_id, minute_at, state, keys)
        select $1, $2, $3, $4, $5, m, $8, $9 from generate_series($6::timestamptz, $7::timestamptz - interval '1 minute', '1 minute') m`,
       [...here, name === "private" ? "private" : "active", name === "private" ? 0 : 20],
     );
     if (name !== "private")
       await query(
-        `insert into public.app_usage (entity_id, pc_id, person_id, location_id, area_id, started_at, ended_at, id, app_name, site_host)
+        `insert into public.app_usage (entity_id, device_id, person_id, location_id, area_id, started_at, ended_at, id, app_name, site_host)
          values ($1, $2, $3, $4, $5, $6, $7, gen_random_uuid(), $8, $9)`,
         [...here, name!.includes(".") ? "Google Chrome" : name, name!.includes(".") ? name : null],
       );

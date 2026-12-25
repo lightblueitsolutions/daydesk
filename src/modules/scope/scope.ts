@@ -19,7 +19,7 @@ export type ScopeItem = {
 export type ScopePreview = {
   people: { id: string; name: string; location: string; mode: "background" | "interactive" | null }[];
   /** Nothing in a company without Monitoring. */
-  pcs: number | null;
+  devices: number | null;
 };
 
 /** The words on the small label of something that was picked. */

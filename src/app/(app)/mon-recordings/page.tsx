@@ -39,7 +39,7 @@ export default async function RecordingsPage({ searchParams }: { searchParams: P
         <List
           page={page}
           today={dateIn(time_zone)}
-          opensPcs={rights.includes("pcs.view")}
+          opensDevices={rights.includes("devices.view")}
           opensRules={rights.includes("rules.view")}
           mayExport={rights.includes("media.export")}
         />
@@ -51,7 +51,7 @@ export default async function RecordingsPage({ searchParams }: { searchParams: P
 const List = async (props: {
   page: number;
   today: string;
-  opensPcs: boolean;
+  opensDevices: boolean;
   opensRules: boolean;
   mayExport: boolean;
 }) => <Recordings {...await getClips(props.page)} {...props} />;

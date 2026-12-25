@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { asPerson, DatabaseRefusal, run, sessionEnded } from "@/lib/database/clients";
 import { cleanUpIsSetUp, deleteFile, fileStoreIsSetUp, viewLink } from "@/lib/file-store/store";
 import { relayServers, type RelayServer } from "@/lib/relay";
-import { wakePcs } from "@/lib/wake";
+import { wakeDevices } from "@/lib/wake";
 import { failed, later, wayBack } from "@/modules/sign-in/server";
 import { livePage, shotsOffWords, type LiveLook, type Look, type Started, type View } from "./live";
 
@@ -29,24 +29,24 @@ async function ask<T>(
 const ended = { expired: "This live view has ended." };
 const cant = "Couldn't start the live view. Try again.";
 
-/** Starts to watch one PC as video, or up to 4 as fresh screenshots. */
-export async function startLive(pcs: string[], wall: boolean): Promise<Answered<Started>> {
-  const started = await ask<View[]>("live_start", { pcs, wall }, cant, {
+/** Starts to watch one device as video, or up to 4 as fresh screenshots. */
+export async function startLive(devices: string[], wall: boolean): Promise<Answered<Started>> {
+  const started = await ask<View[]>("live_start", { devices, wall }, cant, {
     limit_reached: "25 live views are already open in your company. Close one and try again.",
-    offline: "This PC is offline.",
-    not_found: "This PC can't be watched right now.",
+    offline: "This device is offline.",
+    not_found: "This device can't be watched right now.",
   });
   if (!started.ok) return started;
   const views = started.answer;
   // A video begins once the browser has made its offer.
-  if (wall) later(() => wakePcs(views.map(({ pcId }) => pcId)));
+  if (wall) later(() => wakeDevices(views.map(({ deviceId }) => deviceId)));
   return { ok: true, answer: { views, servers: wall ? [] : await relayServers() } };
 }
 
 /** The browser's half of the connection. The answer comes with `lookLive`. */
 export async function sendOffer(view: View, offer: string): Promise<Answered<number>> {
   const sent = await ask<number>("live_offer", { session: view.id, offer }, cant, ended);
-  if (sent.ok) later(() => wakePcs([view.id]));
+  if (sent.ok) later(() => wakeDevices([view.id]));
   return sent;
 }
 
@@ -56,7 +56,7 @@ export async function showScreen(view: View, screen: number, video: boolean): Pr
     ...ended,
     "invalid: off": shotsOffWords,
   });
-  if (shown.ok) later(() => wakePcs([view.id]));
+  if (shown.ok) later(() => wakeDevices([view.id]));
   return shown;
 }
 
@@ -64,7 +64,7 @@ export async function showScreen(view: View, screen: number, video: boolean): Pr
 export async function keepWatching(views: View[], video: boolean): Promise<Answered<RelayServer[]>> {
   const kept = await ask<string>("live_extend", { sessions: views.map(({ id }) => id) }, "Try again.", ended);
   if (!kept.ok) return kept;
-  later(() => wakePcs(views.map(({ id }) => id)));
+  later(() => wakeDevices(views.map(({ id }) => id)));
   return { ok: true, answer: video ? await relayServers() : [] };
 }
 
@@ -88,7 +88,7 @@ export async function lookLive(ids: string[]): Promise<Answered<Look[]>> {
   };
 }
 
-/** Closes views. Their pictures go at once, and the scheduler looks again after the PC's last link has ended. */
+/** Closes views. Their pictures go at once, and the scheduler looks again after the device's last link has ended. */
 export async function endLive(views: View[]): Promise<void> {
   const closed = await ask<{ ended: string[]; files: string[] }>(
     "live_end",
@@ -97,7 +97,7 @@ export async function endLive(views: View[]): Promise<void> {
   );
   if (!closed.ok || !closed.answer.ended.length) return;
   const { ended, files } = closed.answer;
-  later(() => wakePcs(ended));
+  later(() => wakeDevices(ended));
   if (cleanUpIsSetUp()) later(() => Promise.all(files.map(deleteFile)));
 }
 
@@ -108,27 +108,27 @@ export async function takeShot(view: View): Promise<Answered<number>> {
     "invalid: off": shotsOffWords,
     limit_reached: "Wait until the last screenshots have arrived.",
   });
-  if (taken.ok) later(() => wakePcs([view.id]));
+  if (taken.ok) later(() => wakeDevices([view.id]));
   return taken;
 }
 
 export async function startRecording(view: View, screen: number): Promise<Answered<{ id: string }>> {
   const started = await ask<{ id: string }>(
     "record_start",
-    { pc: view.pcId, screen_no: screen },
+    { device: view.deviceId, screen_no: screen },
     "Couldn't save the recording.",
     {
-      offline: "Recording failed: PC went offline.",
-      not_found: "This PC can't be recorded right now.",
+      offline: "Recording failed: device went offline.",
+      not_found: "This device can't be recorded right now.",
       "invalid: off": shotsOffWords,
     },
   );
-  if (started.ok) later(() => wakePcs([view.pcId]));
+  if (started.ok) later(() => wakeDevices([view.deviceId]));
   return started;
 }
 
 export async function stopRecording(clip: string): Promise<Answered<null>> {
   const stopped = await ask<null>("record_stop", { recording: clip }, "Couldn't save the recording.");
-  if (stopped.ok) later(() => wakePcs([clip]));
+  if (stopped.ok) later(() => wakeDevices([clip]));
   return stopped;
 }

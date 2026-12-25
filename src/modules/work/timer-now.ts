@@ -10,7 +10,7 @@ export const useTimer = () => useContext(TimerContext);
 
 const everyMinute = 60_000;
 
-/** Keeps the timer right while a page stays open: another tab, the PC or the safety stop may change it. */
+/** Keeps the timer right while a page stays open: another tab, the device or the safety stop may change it. */
 export function useTimerNow(first: TimerNow | undefined) {
   const router = useRouter();
   const [known, setKnown] = useState({ first, now: first });

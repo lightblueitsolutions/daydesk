@@ -10,7 +10,7 @@ import { printOf, type Customer, type Person } from "./two-customers";
 const pool = createPool();
 afterAll(() => pool.end());
 const clock = "(date_trunc('minute', now()) + current_setting('test.minutes')::int * interval '1 minute')";
-/** Two customers, with a clock for timers that moves only when a test says so. The employee's PC is in contact. */
+/** Two customers, with a clock for timers that moves only when a test says so. The employee's device is in contact. */
 const start: ReturnType<typeof withTwoCustomers> = (work) =>
   withTwoCustomers(pool)(async (query, a, b) => {
     await query("select set_config('test.minutes', '0', true)");
@@ -24,31 +24,31 @@ const start: ReturnType<typeof withTwoCustomers> = (work) =>
 const wait = (query: Query, minutes: number) =>
   query("select set_config('test.minutes', (current_setting('test.minutes')::int + $1::int)::text, true)", [minutes]);
 
-const inContact = (query: Query, a: Customer, ago = "0 seconds", pc = a.pcs.employee) =>
-  query("update public.pcs set last_seen_at = now() - $2::interval where id = $1", [pc, ago]);
+const inContact = (query: Query, a: Customer, ago = "0 seconds", device = a.devices.employee) =>
+  query("update public.devices set last_seen_at = now() - $2::interval where id = $1", [device, ago]);
 /** Private time that begins now, on the clock of the timers. */
-async function goPrivate(query: Query, a: Customer, ago = 0, pc = a.pcs.employee, person = a.people.employee) {
+async function goPrivate(query: Query, a: Customer, ago = 0, device = a.devices.employee, person = a.people.employee) {
   const [made] = await query<{ id: string }>(
-    `insert into public.private_time (entity_id, pc_id, sent_id, person_id, location_id, area_id, started_at)
+    `insert into public.private_time (entity_id, device_id, sent_id, person_id, location_id, area_id, started_at)
      values ($1, $2, $3, $4, $5, $6, ${clock} - $7::int * interval '1 minute') returning id`,
-    [a.id, pc, randomUUID(), person.id, a.locations.head, a.areas.stores, ago],
+    [a.id, device, randomUUID(), person.id, a.locations.head, a.areas.stores, ago],
   );
   return made!.id;
 }
 const comeBack = (query: Query, id: string) =>
   query(`update public.private_time set ended_at = ${clock} where id = $1`, [id]);
-/** A minute that the employee's PC sent, so many minutes ago. */
+/** A minute that the employee's device sent, so many minutes ago. */
 const minute = (query: Query, a: Customer, state: string, ago = 0) =>
   query(
-    `insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state)
+    `insert into public.activity_minutes (entity_id, device_id, person_id, location_id, area_id, minute_at, state)
      values ($1, $2, $3, $4, $5, ${clock} - $6::int * interval '1 minute', $7)`,
-    [a.id, a.pcs.employee, a.people.employee.id, a.locations.head, a.areas.stores, ago, state],
+    [a.id, a.devices.employee, a.people.employee.id, a.locations.head, a.areas.stores, ago, state],
   );
 
-type On = { pc: string; since: string }[];
+type On = { device: string; since: string }[];
 const told = (query: Query, person: Person) => asked<On>(query, person, "public.my_private_time()");
-const numberOf = async (query: Query, pc: string) =>
-  (await query<{ number: string }>("select number from public.pcs where id = $1", [pc]))[0]!.number;
+const numberOf = async (query: Query, device: string) =>
+  (await query<{ number: string }>("select number from public.devices where id = $1", [device]))[0]!.number;
 
 type Timer = { id: string; state: string; seconds: number };
 const timer = async (query: Query, person: Person) =>
@@ -71,17 +71,17 @@ const pieces = async (query: Query, id: string) =>
     .join(", ");
 
 describe("what a page says about Private time", () => {
-  it("comes with the PC's first word of it, and goes with the PC's word that it ended", async () => {
+  it("comes with the device's first word of it, and goes with the device's word that it ended", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
-      await account(query, a, a.pcs.employee, "someone");
+      await account(query, a, a.devices.employee, "someone");
       expect(await told(query, employee)).toEqual([]);
       const from = new Date(Date.now() - 60_000).toISOString();
       const time = { id: randomUUID(), account: printOf("someone"), from };
       await upload(query, "employee", { logs: { privateTimes: [time] } });
       const [on, ...more] = await told(query, employee);
       expect(more).toEqual([]);
-      expect(on!.pc).toBe(await numberOf(query, a.pcs.employee));
+      expect(on!.device).toBe(await numberOf(query, a.devices.employee));
       expect(new Date(on!.since).toISOString()).toBe(from);
       await upload(query, "employee", { logs: { privateTimes: [{ ...time, to: new Date().toISOString() }] } });
       expect(await told(query, employee)).toEqual([]);
@@ -97,7 +97,7 @@ describe("what a page says about Private time", () => {
     });
   });
 
-  it("isn't said while the PC is out of contact: it may be over, and then the PC records again", async () => {
+  it("isn't said while the device is out of contact: it may be over, and then the device records again", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
       await goPrivate(query, a);
@@ -123,22 +123,24 @@ describe("what a page says about Private time", () => {
     });
   });
 
-  it("names each PC on which it is on, and none that belongs to someone else by now", async () => {
+  it("names each device on which it is on, and none that belongs to someone else by now", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
       await forSeveral(query, a);
-      await account(query, a, a.pcs.stores, "employee", employee);
-      await inContact(query, a, "0 seconds", a.pcs.stores);
+      await account(query, a, a.devices.stores, "employee", employee);
+      await inContact(query, a, "0 seconds", a.devices.stores);
       await goPrivate(query, a, 9);
-      await goPrivate(query, a, 5, a.pcs.stores);
-      expect((await told(query, employee)).map(({ pc }) => pc)).toEqual([
-        await numberOf(query, a.pcs.employee),
-        await numberOf(query, a.pcs.stores),
+      await goPrivate(query, a, 5, a.devices.stores);
+      expect((await told(query, employee)).map(({ device }) => device)).toEqual([
+        await numberOf(query, a.devices.employee),
+        await numberOf(query, a.devices.stores),
       ]);
-      await query("update public.pc_assignments set ends_at = now() where pc_id = $1 and ends_at is null", [
-        a.pcs.employee,
+      await query("update public.device_assignments set ends_at = now() where device_id = $1 and ends_at is null", [
+        a.devices.employee,
       ]);
-      expect((await told(query, employee)).map(({ pc }) => pc)).toEqual([await numberOf(query, a.pcs.stores)]);
+      expect((await told(query, employee)).map(({ device }) => device)).toEqual([
+        await numberOf(query, a.devices.stores),
+      ]);
     });
   });
 });
@@ -228,7 +230,7 @@ describe("a timer that runs when Private time begins", () => {
     });
   });
 
-  it("leaves it out as well when the PC tells of it late, or when it was over within a minute's look", async () => {
+  it("leaves it out as well when the device tells of it late, or when it was over within a minute's look", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
       await begin(query, employee, a.task);
@@ -279,7 +281,7 @@ describe("a timer that runs when Private time begins", () => {
     });
   });
 
-  it("stays out of it while the PC is switched off, until the person says that they work", async () => {
+  it("stays out of it while the device is switched off, until the person says that they work", async () => {
     await start(async (query, a) => {
       const { employee, admin } = a.people;
       // They are at a customer's, with their phone.
@@ -296,7 +298,7 @@ describe("a timer that runs when Private time begins", () => {
       await wait(query, 30);
       await job(query);
       expect(await pieces(query, id)).toBe("work 10, private 10, work 30");
-      // The PC is on again, and still in Private time. What they timed meanwhile stays.
+      // The device is on again, and still in Private time. What they timed meanwhile stays.
       await inContact(query, a);
       await job(query);
       await wait(query, 5);
@@ -309,7 +311,7 @@ describe("a timer that runs when Private time begins", () => {
     });
   });
 
-  it("keeps what they timed while the PC was off, however often they pause and go on", async () => {
+  it("keeps what they timed while the device was off, however often they pause and go on", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
       await begin(query, employee, a.task);
@@ -331,7 +333,7 @@ describe("a timer that runs when Private time begins", () => {
     });
   });
 
-  it("keeps it too when the PC was back for a while and they went on a second time", async () => {
+  it("keeps it too when the device was back for a while and they went on a second time", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
       await begin(query, employee, a.task);
@@ -381,11 +383,11 @@ describe("a timer that runs when Private time begins", () => {
     });
   });
 
-  it("isn't held by one PC's old Private time once that of another PC is over", async () => {
+  it("isn't held by one device's old Private time once that of another device is over", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
       await forSeveral(query, a);
-      await account(query, a, a.pcs.stores, "employee", employee);
+      await account(query, a, a.devices.stores, "employee", employee);
       await begin(query, employee, a.task);
       const { id } = (await timer(query, employee))!;
       await wait(query, 10);
@@ -395,8 +397,8 @@ describe("a timer that runs when Private time begins", () => {
       await job(query);
       await press(query, employee, "resume", id);
       await wait(query, 10);
-      await inContact(query, a, "0 seconds", a.pcs.stores);
-      const other = await goPrivate(query, a, 0, a.pcs.stores);
+      await inContact(query, a, "0 seconds", a.devices.stores);
+      const other = await goPrivate(query, a, 0, a.devices.stores);
       await wait(query, 4);
       await job(query);
       await wait(query, 1);
@@ -407,7 +409,7 @@ describe("a timer that runs when Private time begins", () => {
     });
   });
 
-  it("is put right after Stop too, when the PC tells of it late, and only where nobody corrected it", async () => {
+  it("is put right after Stop too, when the device tells of it late, and only where nobody corrected it", async () => {
     await start(async (query, a) => {
       const { employee, admin } = a.people;
       const ids: string[] = [];
@@ -421,7 +423,7 @@ describe("a timer that runs when Private time begins", () => {
         ids[1],
         admin.id,
       ]);
-      // The PC was without internet for hours.
+      // The device was without internet for hours.
       await wait(query, 180);
       const time = await goPrivate(query, a, 290);
       await job(query);

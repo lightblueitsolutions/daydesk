@@ -1,6 +1,6 @@
 # docs/06-build-plan.md
 
-Changelog: v1.7 (23 Dec 2026): public edition. DayDesk is built as a **disclosed** monitoring product: the program is visible to the person on the PC and staff are told their company PC is monitored.
+Changelog: v1.7 (23 Dec 2026): public edition. DayDesk is built as a **disclosed** monitoring product: the program is visible to the person on the device and staff are told their company device is monitored.
 
 | | |
 |---|---|
@@ -16,19 +16,19 @@ Changelog: v1.7 (23 Dec 2026): public edition. DayDesk is built as a **disclosed
 
 ## 1. DayDesk is disclosed
 
-A person on a monitored PC can tell the program is there and has been told the PC is monitored. These seven rules say how. **For the build, this section wins over any older wording in the other documents.**
+A person on a monitored device can tell the program is there and has been told the device is monitored. These seven rules say how. **For the build, this section wins over any older wording in the other documents.**
 
 | # | Rule | Wins over |
 |---|---|---|
 | DC-1 | The program is always listed in the Windows installed-programs list under its real name, "DayDesk Device Manager". | PRD B5, 03-screens.md section 12 |
 | DC-2 | "Background mode" becomes **Quiet mode**: no pop-ups or tray menu bother the person, but the program is listed (DC-1) and the person was told (DC-3). It is not invisible. | PRD B5 |
-| DC-3 | A one-time **monitoring notice** when a PC is set up and at the first Windows sign-in on a monitored account: it says the PC is company-owned and monitored, lists what is captured (including that screens may be viewed live), names the employer as the controller, and is acknowledged. | — |
+| DC-3 | A one-time **monitoring notice** when a device is set up and at the first Windows sign-in on a monitored account: it says the device is company-owned and monitored, lists what is captured (including that screens may be viewed live), names the employer as the controller, and is acknowledged. | — |
 | DC-4 | The program does **not** try to get past antivirus. It is code-signed before the pilot and openly added to the customer's allow-list. Defender seeing it is fine. | — |
 | DC-5 | DayDesk ships a short **data-protection notice** and records the employer's lawful basis (monitoring of company devices for work). Retention limits already in the PRD stay. | — |
 | DC-6 | When a site is blocked: in Interactive mode a page says it is blocked by company policy and names DayDesk; in Quiet mode the site simply doesn't open, with no pop-up. Blocking itself works in both modes. | PRD E3, 03-screens.md section 12 |
 | DC-7 | Live view: the one-time notice (DC-3) states that screens may be viewed live. | PRD D5, J6 |
 
-Unchanged: screenshots, activity, app and site history, typing and click counts, live view, recordings, screen text, print, scans, USB, network, location, failed sign-ins, all reports, rules and alerts, and the full admin and manager view. Employee-owned (BYOD) PCs keep AD-13: whole-PC signals stay off there until spike #3's report is read.
+Unchanged: screenshots, activity, app and site history, typing and click counts, live view, recordings, screen text, print, scans, USB, network, location, failed sign-ins, all reports, rules and alerts, and the full admin and manager view. Employee-owned (BYOD) devices keep AD-13: whole-PC signals stay off there until spike #3's report is read.
 
 ---
 
@@ -62,14 +62,14 @@ Unchanged: screenshots, activity, app and site history, typing and click counts,
 
 ## 3. What the owner does before day one
 
-These need his identity or his PCs. Key **names** only; values go straight into the tool, never into chat.
+These need his identity or his devices. Key **names** only; values go straight into the tool, never into chat.
 
 | # | Task | Why |
 |---|---|---|
 | 1 | Point daydesk.in at Vercel and Zoho CPaaS | Addresses, email |
 | 2 | Open the Supabase, Vercel, Sentry, Zoho CPaaS and Cloudflare accounts | The product runs on them |
 | 3 | Paste the keys in `04-architecture.md` section 8 into the places named there | Everything |
-| 4 | Keep a Windows 10 PC on and awake, and a Windows 11 PC before the pilot, during the Windows milestones (M1–M7, M13, M14) | The Windows program can't be built or tested from the cloud |
+| 4 | Keep a Windows 10 device on and awake, and a Windows 11 device before the pilot, during the Windows milestones (M1–M7, M13, M14) | The Windows program can't be built or tested from the cloud |
 | 5 | Save the Product ID and set up the console sign-in | Console |
 | 6 | At the end: sign in, click through, say go live | Go-live |
 
@@ -134,24 +134,24 @@ Size is in sessions (one working run of Claude Code). Over two sessions, it spli
 - **Tests:** (1) Given a username used by another customer, when typed, then "This username is already used in DayDesk." (2) Given a Manager limited to one location, when they open User Master, then people elsewhere don't appear. (3) Given the only Super Admin, when someone deactivates them, then "You can't deactivate the only Super Admin. Hand over first." (4) Given a first location saved, when the checklist opens, then that step is ticked. (5) Given the audit trail, when an Employee opens its address, then S79.
 - **Done when:** the scope picker does locations, areas, teams, chosen people and exclusions; the 8-digit User ID never changes; deactivated people keep their history.
 
-### Group B — Windows program and capture (after M0.3; needs a Windows PC)
+### Group B — Windows program and capture (after M0.3; needs a Windows device)
 
-Each milestone that uses an unproven Windows ability starts with a short trial on a real PC; if it fails three ways, the build writes the PRD's fallback and carries on (section 15.3).
+Each milestone that uses an unproven Windows ability starts with a short trial on a real device; if it fails three ways, the build writes the PRD's fallback and carries on (section 15.3).
 
 #### M1 · The program joins and stays alive — 2 sessions (riskiest; build first in this group)
 - **Goal:** the program installs, appears, keeps running, and is visible.
-- **Screens:** S13 All PCs (Unassigned), S14 One PC (health, clock).
+- **Screens:** S13 All Devices (Unassigned), S14 One device (health, clock).
 - **Stories:** B1, B6, B10.
-- **Tables and rules:** `enrolment_codes`, `device_keys`, `pcs`. Enrol and check-in through the Windows-only checked functions (`device_enrol`, `device_check_in`); never the master key (AD-11).
-- **Tests:** (1) Given the installer run on a PC, when it finishes, then the PC shows as Unassigned within 2 minutes. (2) **Given a monitored PC, when the Windows installed-programs list is opened, then "DayDesk Device Manager" is listed under that name (DC-1).** (3) Given the program stopped, when it is stopped, then it restarts and writes a tamper event, one alert per 10 minutes. (4) Given a clock 12 minutes off, when it checks in, then the PC is flagged and server time is used.
+- **Tables and rules:** `enrolment_codes`, `device_keys`, `devices`. Enrol and check-in through the Windows-only checked functions (`device_enrol`, `device_check_in`); never the master key (AD-11).
+- **Tests:** (1) Given the installer run on a device, when it finishes, then the device shows as Unassigned within 2 minutes. (2) **Given a monitored device, when the Windows installed-programs list is opened, then "DayDesk Device Manager" is listed under that name (DC-1).** (3) Given the program stopped, when it is stopped, then it restarts and writes a tamper event, one alert per 10 minutes. (4) Given a clock 12 minutes off, when it checks in, then the device is flagged and server time is used.
 - **Done when:** the agent is code-signed or, for internal trials only, clearly listed unsigned, never hidden; a device key can be cancelled and the value is never shown; check-in carries settings already worked out server-side.
 
-#### M2 · PC set-up, people and the notice — 2 sessions
-- **Goal:** a PC is tied to a use, an owner, an area and a person, and the person is told it is monitored.
-- **Screens:** S14 One PC (set-up), parts of S53.
+#### M2 · Device set-up, people and the notice — 2 sessions
+- **Goal:** a device is tied to a use, an owner, an area and a person, and the person is told it is monitored.
+- **Screens:** S14 One device (set-up), parts of S53.
 - **Stories:** B2, B3, B4, B5, B11, A9, D22.
-- **Tables and rules:** `pc_accounts`, `pc_hardware`; `users` mode fields. `pc_assign`, `pc_account_match`, `user_deactivate`.
-- **Tests:** (1) Given a monitored account, when a person first signs in to Windows, then the one-time monitoring notice shows what is captured and is acknowledged (DC-3). (2) Given Quiet mode, when the person uses the PC, then no pop-up or tray appears, but the program stays listed (DC-2). (3) Given a Multi-user PC, when a new Windows account appears, then it is "Unmatched", captured as unmatched, and an alert fires. (4) Given the only Super Admin, when deactivated, then refused; a person with a running task timer, when deactivated, then the timer stops. (5) Given a not-monitored person, when a Personal PC is assigned, then a warning and the PC captures for nobody.
+- **Tables and rules:** `device_accounts`, `device_hardware`; `users` mode fields. `device_assign`, `device_account_match`, `user_deactivate`.
+- **Tests:** (1) Given a monitored account, when a person first signs in to Windows, then the one-time monitoring notice shows what is captured and is acknowledged (DC-3). (2) Given Quiet mode, when the person uses the device, then no pop-up or tray appears, but the program stays listed (DC-2). (3) Given a multi-user device, when a new Windows account appears, then it is "Unmatched", captured as unmatched, and an alert fires. (4) Given the only Super Admin, when deactivated, then refused; a person with a running task timer, when deactivated, then the timer stops. (5) Given a not-monitored person, when a one-person device is assigned, then a warning and the device captures for nobody.
 - **Done when:** Company-owned watches all accounts, Employee-owned only the chosen work account(s) with whole-PC signals off (AD-13); mode follows person then role then location then company, never team; the notice text ships with the product (DC-5).
 
 #### M3 · Activity: worked, idle, apps and sites — 2 sessions
@@ -159,8 +159,8 @@ Each milestone that uses an unproven Windows ability starts with a short trial o
 - **Screens:** S05 People, S06 One person's day.
 - **Stories:** C1, C2, D2.
 - **Tables and rules:** `activity_minutes`, `app_usage`, `daily_summaries`. `device_upload_batch`; the Summaries job.
-- **Tests:** (1) Given a signed-in PC with input, when 5 minutes pass with no input, then those minutes are idle from the start of the gap. (2) Given overnight work, when the day is worked out, then it counts on the shift start date. (3) Given a private/incognito window, when used, then the app name is logged and the site address when Windows allows it. (4) Given a PC offline, when a report cell has no data, then "No data: PC offline", not zero.
-- **Done when:** screens read `daily_summaries`, not raw minutes; a person on two PCs at once counts once, on the PC with more input; uploads arrive within 5 minutes (AD-09).
+- **Tests:** (1) Given a signed-in device with input, when 5 minutes pass with no input, then those minutes are idle from the start of the gap. (2) Given overnight work, when the day is worked out, then it counts on the shift start date. (3) Given a private/incognito window, when used, then the app name is logged and the site address when Windows allows it. (4) Given a device offline, when a report cell has no data, then "No data: device offline", not zero.
+- **Done when:** screens read `daily_summaries`, not raw minutes; a person on two devices at once counts once, on the device with more input; uploads arrive within 5 minutes (AD-09).
 
 #### M4 · Typing, clicks and the manager view — 2 sessions
 - **Goal:** typing speed, click rate and mouse-active minutes, and managers seen like everyone else.
@@ -176,22 +176,22 @@ Each milestone that uses an unproven Windows ability starts with a short trial o
 - **Stories:** C4, C5, C6, D3, J10.
 - **Tables and rules:** `capture_settings`, `screenshots`, `recordings`. Files on R2, links valid ~5 minutes (AD-04). `capture_save`, `device_media_done`, `media_link`, `screenshot_blur`, `record_start`.
 - **Tests:** (1) Given a person-level screenshot setting, when it differs from the location's, then the person's wins. (2) Given the screen locked, when a screenshot is due, then "No screenshot: screen locked". (3) Given a file link 6 minutes old, when opened, then it fails. (4) Given a screenshot blurred with a reason, when saved, then the original is not kept and blur can't be undone. (5) Given screenshots past retention, when opened, then a note, not the image.
-- **Done when:** four capture levels (person/PC → role → location → company) work; recordings save with the set length; a two-trigger overlap makes one clip.
+- **Done when:** four capture levels (person/device → role → location → company) work; recordings save with the set length; a two-trigger overlap makes one clip.
 
 #### M6 · Live view — 2 sessions
 - **Goal:** a viewer can watch one monitored screen live, or four screenshots at once.
 - **Screens:** S03 Live view.
 - **Stories:** D5, D6, C14.
-- **Tables and rules:** `live_view_sessions`. Cloudflare TURN; the PC is woken by an empty message and collects the command with its device key (`04-architecture.md` section 3.6). `live_start`, `live_extend`, `live_end`, `capture_now`, `record_start`.
-- **Tests:** (1) Given a PC, when "View 4" is pressed, then four tiles refresh a screenshot every 2–3 seconds and a tile opens live video. (2) Given a live view running, when 4.5 minutes pass, then "Are you still watching?", ending at 5. (3) Given 25 live views open for a customer, when a 26th starts, then "25 live views are already open in your company." (4) Given video that can't connect, when it fails, then a screenshot every 2–3 seconds labelled "Screenshot only — live video unavailable". (5) Given a wake-up sent by a stranger, when the PC receives it, then it only checks in and nothing else happens. (6) Given a PC whose key was cancelled, when a live view is asked for, then it gets no command.
+- **Tables and rules:** `live_view_sessions`. Cloudflare TURN; the device is woken by an empty message and collects the command with its device key (`04-architecture.md` section 3.6). `live_start`, `live_extend`, `live_end`, `capture_now`, `record_start`.
+- **Tests:** (1) Given a device, when "View 4" is pressed, then four tiles refresh a screenshot every 2–3 seconds and a tile opens live video. (2) Given a live view running, when 4.5 minutes pass, then "Are you still watching?", ending at 5. (3) Given 25 live views open for a customer, when a 26th starts, then "25 live views are already open in your company." (4) Given video that can't connect, when it fails, then a screenshot every 2–3 seconds labelled "Screenshot only — live video unavailable". (5) Given a wake-up sent by a stranger, when the device receives it, then it only checks in and nothing else happens. (6) Given a device whose key was cancelled, when a live view is asked for, then it gets no command.
 - **Done when:** one monitor at a time with a Screen 1 / Screen 2 switch; sound off by default with Unmute; live view is never stored; the monitoring notice (DC-3) already told the person screens may be viewed live.
 
 #### M7 · Offline store and removal — 2 sessions
-- **Goal:** a PC offline keeps its data, and removal needs approval.
+- **Goal:** a device offline keeps its data, and removal needs approval.
 - **Screens:** S16 Uninstall requests, parts of S14.
 - **Stories:** B7, B9.
 - **Tables and rules:** `uninstall_requests`, `sign_in_codes`. `uninstall_request`, `uninstall_approve`.
-- **Tests:** (1) Given no internet, when the PC works, then up to 7 days is stored encrypted and sent when back. (2) Given the store full, when space runs out, then oldest screenshots drop first and activity is always kept. (3) Given an uninstall started, when an approver's User ID from another customer is entered, then the same generic refusal with no hint. (4) Given 5 tries in an hour, when the 6th starts, then "Too many tries from this PC. Try again in an hour. Every attempt has been reported." (5) Given a valid approver code, when entered, then uninstall runs and every attempt alerted.
+- **Tests:** (1) Given no internet, when the device works, then up to 7 days is stored encrypted and sent when back. (2) Given the store full, when space runs out, then oldest screenshots drop first and activity is always kept. (3) Given an uninstall started, when an approver's User ID from another customer is entered, then the same generic refusal with no hint. (4) Given 5 tries in an hour, when the 6th starts, then "Too many tries from this device. Try again in an hour. Every attempt has been reported." (5) Given a valid approver code, when entered, then uninstall runs and every attempt alerted.
 - **Done when:** the uninstall window is listed and named (DC-1); each attempt alerts Super Admin and Admin.
 
 ### Group C — Console and subscriptions (after M0.3; separate plain site)
@@ -209,7 +209,7 @@ Each milestone that uses an unproven Windows ability starts with a short trial o
 - **Screens:** S51 Subscription, S68 Support Access, console Banners and Rollout, S78 Account locked.
 - **Stories:** A6, A8, A11, J7, B8.
 - **Tables and rules:** `seat_requests`, `announcements`, `support_access`, `program_versions`, `program_rollouts`. `seats_decide`, `banner_publish`, `support_access_open/close`, `rollout_start/pause`. The Subscription job.
-- **Tests:** (1) Given a PC beyond paid seats, when installed, then "Waiting for seat", captures nothing, Super Admin alerted. (2) Given an unpaid invoice, when 7 days pass, then the dashboard locks; capture stops 15 days later; paying unlocks within 1 minute. (3) Given support access on for 24 hours, when the Product Admin opens media, then it works and shows in the customer's audit trail; off early, access ends at once. (4) Given a rollout, when more than 2% of updated PCs crash or go silent, then it stops and the Product Admin is alerted.
+- **Tests:** (1) Given a device beyond paid seats, when installed, then "Waiting for seat", captures nothing, Super Admin alerted. (2) Given an unpaid invoice, when 7 days pass, then the dashboard locks; capture stops 15 days later; paying unlocks within 1 minute. (3) Given support access on for 24 hours, when the Product Admin opens media, then it works and shows in the customer's audit trail; off early, access ends at once. (4) Given a rollout, when more than 2% of updated devices crash or go silent, then it stops and the Product Admin is alerted.
 - **Done when:** a new program version goes to 5% then all after a clean day; the Usage page shows totals only (AD-08); live view is never available to the console.
 
 ### Group D — Understanding the day (after Group B's M3)
@@ -234,25 +234,25 @@ Each milestone that uses an unproven Windows ability starts with a short trial o
 - **Goal:** the overview pages read the summaries.
 - **Screens:** S01 Yesterday's summary, S02 Working now, S15 One location, S41 My Day.
 - **Stories:** D1, D4, D10, D8.
-- **Tables and rules:** read-only over `daily_summaries`, `pcs`, `locations`, `areas`, `alerts`.
+- **Tables and rules:** read-only over `daily_summaries`, `devices`, `locations`, `areas`, `alerts`.
 - **Tests:** (1) Given a holiday with no work, when yesterday's summary opens, then "No activity yesterday". (2) Given a location in scope but an Area not, when it opens, then only the chosen Areas show. (3) Given over 5,000 people, when the working-now board opens, then it pages by location. (4) Given an Interactive employee, when My Day opens, then first start, end, worked, idle, break and productive for today and 7 days, and never screenshots, apps or live view.
 - **Done when:** pages open within 0.5 second for 95% of loads at scale; My Day is hidden when switched off for a person.
 
-#### M13 · Screen text and printing — 1–2 sessions (needs a Windows PC)
+#### M13 · Screen text and printing — 1–2 sessions (needs a Windows device)
 - **Goal:** text on screenshots is searchable, and print jobs are recorded with page images.
 - **Screens:** S12 Screen text, S17 Print jobs.
 - **Stories:** C7, C8.
 - **Tables and rules:** `screenshots.screen_text`, `print_jobs`, `print_pages`. Windows built-in OCR; `device_media_done`, `device_upload_batch`.
 - **Tests:** (1) Given a screenshot with text, when the search box is used, then matching screenshots are found. (2) Given OCR that can't read a shot, when it fails, then "Screen text not available for this screenshot." (3) Given a print job, when it runs, then document name, time, printer, pages, copies, colour, app and person are kept. (4) Given a printer driver that won't allow page capture, when a job runs, then the log is kept and the image marked "Page image not available for this printer."
-- **Done when:** OCR reads at least 90% of words in under 1 second on an old PC, else the PRD fallback; page images follow their own retention.
+- **Done when:** OCR reads at least 90% of words in under 1 second on an old device, else the PRD fallback; page images follow their own retention.
 
-#### M14 · Device logs, location and private time — 2 sessions (needs a Windows PC)
+#### M14 · Device logs, location and private time — 2 sessions (needs a Windows device)
 - **Goal:** scans, USB, clipboard, network, location snapshots, failed sign-ins and private time.
 - **Screens:** S18 Scans/USB/clipboard, S19 Network, S20 Location snapshots, S21 Failed Windows sign-ins.
 - **Stories:** C9, C10, C11, C12, C13.
 - **Tables and rules:** `scan_events`, `usb_events`, `clipboard_events`, `network_events`, `location_snapshots`, `failed_signins`, `private_time`. `device_upload_batch`.
-- **Tests:** (1) Given clipboard logging off, when text is copied, then nothing is logged; on, then time, person, PC and up to 1,000 characters. (2) Given a Shared PC, when failed Windows sign-ins happen, then they are not tracked; on Personal/Multi-user, 3 in 10 minutes raises an alert. (3) Given location on, when the person first works, then a network-based snapshot, and every 4 hours until midnight; unavailable, then "Unknown". (4) Given Interactive-mode private time, when the person clicks it, then all capture pauses and never restarts on its own; over 60 minutes a day, then a manager alert.
-- **Done when:** on Employee-owned PCs, machine-wide signals stay off until spike #3's report (AD-13); private time shows as Private, not idle.
+- **Tests:** (1) Given clipboard logging off, when text is copied, then nothing is logged; on, then time, person, device and up to 1,000 characters. (2) Given a shared device, when failed Windows sign-ins happen, then they are not tracked; on Personal/Multi-user, 3 in 10 minutes raises an alert. (3) Given location on, when the person first works, then a network-based snapshot, and every 4 hours until midnight; unavailable, then "Unknown". (4) Given Interactive-mode private time, when the person clicks it, then all capture pauses and never restarts on its own; over 60 minutes a day, then a manager alert.
+- **Done when:** on Employee-owned devices, machine-wide signals stay off until spike #3's report (AD-13); private time shows as Private, not idle.
 
 ### Group E — Messages, alerts and rules (after Groups B–D supply the events)
 
@@ -277,23 +277,23 @@ Each milestone that uses an unproven Windows ability starts with a short trial o
 - **Screens:** S70 Rules, S71 Rule editor.
 - **Stories:** E1.
 - **Tables and rules:** `rules`, `scope_sets` (shared picker), `email_recipients`. `rule_save`, `rule_toggle`, `rule_delete`.
-- **Tests:** (1) Given a new rule, when saved, then active on PCs within 1 minute, and offline PCs get it when they reconnect. (2) Given Background mode, when a rule has "notify the employee" or "warn", then those are skipped silently. (3) Given an outside email address added to a rule, when saved, then it is written to the audit trail, and the message carries a link only, never a screenshot or screen text (AD-19). (4) Given a rule past its end date, when it is shown, then Expired, kept for audit.
+- **Tests:** (1) Given a new rule, when saved, then active on devices within 1 minute, and offline devices get it when they reconnect. (2) Given Background mode, when a rule has "notify the employee" or "warn", then those are skipped silently. (3) Given an outside email address added to a rule, when saved, then it is written to the audit trail, and the message carries a link only, never a screenshot or screen text (AD-19). (4) Given a rule past its end date, when it is shown, then Expired, kept for audit.
 - **Done when:** the 12 rule types work; actions can mix capture with email/push/SMS to the reporting manager, chosen users or typed addresses (AD-18); recipients are a user or an outside address, each only once.
 
-#### M18 · Blocking and alerting on sites — 1–2 sessions (needs a Windows PC)
+#### M18 · Blocking and alerting on sites — 1–2 sessions (needs a Windows device)
 - **Goal:** a site rule can **block** a site or **allow and alert** it, and it always notifies chosen people at once.
 - **Screens:** rule actions on S70/S71; the blocked-site page.
 - **Stories:** E3.
 - **Tables and rules:** `rules`, `alerts`, `email_recipients`. `rule_save`. Each site rule picks Block or Allow-and-alert, plus who to notify (reporting manager, chosen users, chosen role, or a typed address) and the channel (push and/or email), fired the moment the site is opened.
-- **Tests:** (1) Given a **Block** rule in Interactive mode, when the site is opened, then a page says it is blocked by company policy and names DayDesk (DC-6), and the chosen people are notified. (2) Given a **Block** rule in Quiet mode, when the site is opened, then the site doesn't open, no pop-up appears, and the chosen people are notified. (3) Given an **Allow-and-alert** rule, when the site is opened, then the site opens normally, nothing shows on the PC, and a push and/or email reaches the chosen people at once. (4) Given a site that can't be blocked, when it is opened, then an instant alert instead. (5) Given a different browser or VPN, when the app is used, then an alert on the app name.
-- **Done when:** a site rule works per team; Block and Allow-and-alert are both options; where a block isn't technically possible, it falls back to Allow-and-alert; the notification names the person, site, PC and time and links to DayDesk, never a screenshot (AD-19).
+- **Tests:** (1) Given a **Block** rule in Interactive mode, when the site is opened, then a page says it is blocked by company policy and names DayDesk (DC-6), and the chosen people are notified. (2) Given a **Block** rule in Quiet mode, when the site is opened, then the site doesn't open, no pop-up appears, and the chosen people are notified. (3) Given an **Allow-and-alert** rule, when the site is opened, then the site opens normally, nothing shows on the device, and a push and/or email reaches the chosen people at once. (4) Given a site that can't be blocked, when it is opened, then an instant alert instead. (5) Given a different browser or VPN, when the app is used, then an alert on the app name.
+- **Done when:** a site rule works per team; Block and Allow-and-alert are both options; where a block isn't technically possible, it falls back to Allow-and-alert; the notification names the person, site, device and time and links to DayDesk, never a screenshot (AD-19).
 
 #### M19 · Patterns and risk — 2 sessions (after M3, M4)
 - **Goal:** fake-activity, possible-other-user and risk flags, for a person to review.
 - **Screens:** S07 Anomalies and risk.
 - **Stories:** D17, D18, D19.
 - **Tables and rules:** `anomaly_flags`, `risk_scores`, `alerts`. The Patterns job (after day close).
-- **Tests:** (1) Given the same gap between inputs within 0.2 second for 30 minutes with no key presses, when it happens, then a suspicious-input flag. (2) Given fewer than 30 days of history, when habits are compared, then no "possible other user" alert; a Shared PC never raises one. (3) Given typing or click rate over 1.75× or under 0.5× the 30-day usual for 30 minutes, when it happens, then a "possible other user" alert. (4) Given the risk score, when shown, then only to roles with the right, and nothing is deducted from anyone's hours automatically.
+- **Tests:** (1) Given the same gap between inputs within 0.2 second for 30 minutes with no key presses, when it happens, then a suspicious-input flag. (2) Given fewer than 30 days of history, when habits are compared, then no "possible other user" alert; a shared device never raises one. (3) Given typing or click rate over 1.75× or under 0.5× the 30-day usual for 30 minutes, when it happens, then a "possible other user" alert. (4) Given the risk score, when shown, then only to roles with the right, and nothing is deducted from anyone's hours automatically.
 - **Done when:** the risk score uses the weights in `04-architecture.md` section 22; flags are review-only.
 
 ### Group F — Work (after the foundation; independent of Groups B–E)
@@ -335,8 +335,8 @@ Each milestone that uses an unproven Windows ability starts with a short trial o
 - **Screens:** S32 Task vs activity, expected-apps panels on S25/S27.
 - **Stories:** G2, G3, G4, G7.
 - **Tables and rules:** `expected_apps`, `task_checks`. `check_accept_once`, `check_add_to_list`, `user_set_check`. The Task-check job.
-- **Tests:** (1) Given an app on the task's expected list, when checked, then fine; on an allowed list but not expected, then off-task after 10 minutes; on no allowed list, then after 2 minutes. (2) Given "accept once", when pressed, then only that flag clears. (3) Given "add to expected list", when pressed, then it also stops next time. (4) Given a person with no PC or the check off, when checked, then no flags, and the check is automatically off for Work-only people.
-- **Done when:** private time inside a timer shows as Private, not off-task; employee-owned PCs count the work account only; the employee never sees these flags.
+- **Tests:** (1) Given an app on the task's expected list, when checked, then fine; on an allowed list but not expected, then off-task after 10 minutes; on no allowed list, then after 2 minutes. (2) Given "accept once", when pressed, then only that flag clears. (3) Given "add to expected list", when pressed, then it also stops next time. (4) Given a person with no device or the check off, when checked, then no flags, and the check is automatically off for Work-only people.
+- **Done when:** private time inside a timer shows as Private, not off-task; employee-owned devices count the work account only; the employee never sees these flags.
 
 #### M25 · Estimates, untagged time, timesheets, daily report — 2 sessions
 - **Goal:** time is reconciled, confirmed and approved.
@@ -411,13 +411,13 @@ Each milestone that uses an unproven Windows ability starts with a short trial o
 | M0.5 | Set up two-factor, see my devices, hand over Super Admin |
 | M0.6 | Add locations, areas, teams, roles; rename words |
 | M0.7 | Add, edit and deactivate people; the set-up checklist |
-| M1 | A PC appears in the list, listed by name in Windows too |
-| M2 | Set a PC's use, owner and person; see the monitoring notice |
+| M1 | A device appears in the list, listed by name in Windows too |
+| M2 | Set a device's use, owner and person; see the monitoring notice |
 | M3 | A person's worked hours, idle, apps and websites |
 | M4 | Typing speed and click rate; a manager's own view |
 | M5 | Screenshots, day replay, a recording, a blurred shot |
 | M6 | Watch one screen live; four at once |
-| M7 | A PC's offline store; request an uninstall |
+| M7 | A device's offline store; request an uninstall |
 | M8 | The console: sign in, see customers |
 | M9 | Seats, lock, a banner, support access, a staged update |
 | M10 | Mark apps productive; discard idle |
@@ -448,7 +448,7 @@ Each milestone that uses an unproven Windows ability starts with a short trial o
 ## 6. After the build
 
 1. **Alpha Testing (SIT):** automatic testers go through every journey inside Demo Exports Private Limited. Findings fixed and retested.
-2. **The owner's own test:** he clicks through section 5 on a computer, a phone and a Windows PC.
+2. **The owner's own test:** he clicks through section 5 on a computer, a phone and a Windows device.
 3. **Pilot:** PITR on first (M30), then real data goes in. From then, any change that rewrites or removes real data is a hard stop (AD-15).
 4. **Go-live:** a hard stop; waits for the owner.
 5. **Later:** SMS is turned on once a provider and DLT templates are set (A-5).
@@ -459,7 +459,7 @@ Each milestone that uses an unproven Windows ability starts with a short trial o
 
 - **All 98 version-1 stories** are placed once, across M0.4 to M31. The build runs a script that lists every story in `04-architecture.md` section 24 and fails if one is missing or placed twice.
 - **Every screen S01–S79 and X1–X13** is placed, by the story that owns it; the script checks the screen list in `03-screens.md` section 7.1.
-- Two early allowances let foundation milestones finish without placeholders: an app in no productivity group is neutral, and a PC with no shift runs 00:00–24:00.
+- Two early allowances let foundation milestones finish without placeholders: an app in no productivity group is neutral, and a device with no shift runs 00:00–24:00.
 
 ---
 

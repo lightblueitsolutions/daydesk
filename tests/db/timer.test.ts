@@ -40,21 +40,21 @@ const job = (query: Query) => query("select app.job_work_timers()");
 const wait = (query: Query, _: Customer, minutes: number) =>
   query("select set_config('test.minutes', (current_setting('test.minutes')::int + $1::int)::text, true)", [minutes]);
 
-/** What the employee's PC sent about some minutes: the first one began so many minutes ago. "a" active, "i" idle,
+/** What the employee's device sent about some minutes: the first one began so many minutes ago. "a" active, "i" idle,
  * "p" private, "l" locked, "." nothing. */
 async function sent(query: Query, a: Customer, ago: number, minutes: string) {
   await query(
-    `insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state, keys, created_at)
+    `insert into public.activity_minutes (entity_id, device_id, person_id, location_id, area_id, minute_at, state, keys, created_at)
      select $1, $2, $3, $4, $5, ${clock} + (place - 1 - $6::int) * interval '1 minute',
        case mark when 'a' then 'active' when 'i' then 'idle' when 'p' then 'private' else 'locked' end,
        case mark when 'a' then 20 else 0 end, ${clock}
      from regexp_split_to_table($7, '') with ordinality one (mark, place) where mark <> '.'`,
-    [a.id, a.pcs.employee, a.people.employee.id, a.locations.head, a.areas.stores, ago, minutes],
+    [a.id, a.devices.employee, a.people.employee.id, a.locations.head, a.areas.stores, ago, minutes],
   );
-  await query("update public.pcs set last_seen_at = now() where id = $1", [a.pcs.employee]);
+  await query("update public.devices set last_seen_at = now() where id = $1", [a.devices.employee]);
 }
-const usesPc = (query: Query, a: Customer) =>
-  query("update public.pcs set last_seen_at = now() where id = $1", [a.pcs.employee]);
+const usesDevice = (query: Query, a: Customer) =>
+  query("update public.devices set last_seen_at = now() where id = $1", [a.devices.employee]);
 
 const entries = (query: Query, person: Person) =>
   query(
@@ -299,7 +299,7 @@ describe("the safety stop", () => {
   it("also ends one that was idle all night, so that it doesn't go on the next morning", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
-      await usesPc(query, a);
+      await usesDevice(query, a);
       await begin(query, employee, a.task);
       const { id } = (await now(query, employee)).timer!;
       await wait(query, a, 30);
@@ -316,11 +316,11 @@ describe("the safety stop", () => {
   });
 });
 
-describe("a PC that is idle", () => {
+describe("a device that is idle", () => {
   it("pauses the timer from the first idle minute, and it goes on when the person is back", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
-      await usesPc(query, a);
+      await usesDevice(query, a);
       await begin(query, employee, a.task);
       const { id, pauses } = (await now(query, employee)).timer!;
       expect(pauses).toBe(true);
@@ -346,7 +346,7 @@ describe("a PC that is idle", () => {
     await start(async (query, a) => {
       const { employee, lead, admin } = a.people;
       const save = "public.idle_pause_save($1, $2, $3)";
-      await usesPc(query, a);
+      await usesDevice(query, a);
       const pauses = async () => (await now(query, employee)).timer!.pauses;
       await begin(query, employee, a.task);
       const { id } = (await now(query, employee)).timer!;
@@ -384,7 +384,7 @@ describe("a PC that is idle", () => {
   it("is also one that was switched off", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
-      await usesPc(query, a);
+      await usesDevice(query, a);
       await begin(query, employee, a.task);
       const { id } = (await now(query, employee)).timer!;
       await wait(query, a, 24);
@@ -401,7 +401,7 @@ describe("a PC that is idle", () => {
   it("isn't one whose internet was gone: its minutes count when they come", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
-      await usesPc(query, a);
+      await usesDevice(query, a);
       await begin(query, employee, a.task);
       const { id } = (await now(query, employee)).timer!;
       await wait(query, a, 120);
@@ -413,7 +413,7 @@ describe("a PC that is idle", () => {
     });
   });
 
-  it("believes the person who presses Start or Resume, whatever the PC said before", async () => {
+  it("believes the person who presses Start or Resume, whatever the device said before", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
       await sent(query, a, 10, "i".repeat(10));
@@ -438,7 +438,7 @@ describe("a PC that is idle", () => {
   it("gives back what was worked while the internet was gone, also when the person pressed Resume meanwhile", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
-      await usesPc(query, a);
+      await usesDevice(query, a);
       await begin(query, employee, a.task);
       const { id } = (await now(query, employee)).timer!;
       await wait(query, a, 30);
@@ -459,7 +459,7 @@ describe("a PC that is idle", () => {
   it("begins with the first idle minute, also when the internet went right after it", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
-      await usesPc(query, a);
+      await usesDevice(query, a);
       await begin(query, employee, a.task);
       const { id } = (await now(query, employee)).timer!;
       await wait(query, a, 30);
@@ -477,10 +477,10 @@ describe("a PC that is idle", () => {
     });
   });
 
-  it("isn't the last minutes before Stop, when the PC is switched off right after it", async () => {
+  it("isn't the last minutes before Stop, when the device is switched off right after it", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
-      await usesPc(query, a);
+      await usesDevice(query, a);
       await begin(query, employee, a.task);
       const { id } = (await now(query, employee)).timer!;
       await wait(query, a, 30);
@@ -493,10 +493,10 @@ describe("a PC that is idle", () => {
     });
   });
 
-  it("isn't one in Private time, over a short gap, or for someone without a PC", async () => {
+  it("isn't one in Private time, over a short gap, or for someone without a device", async () => {
     await start(async (query, a) => {
       const { employee, lead } = a.people;
-      await usesPc(query, a);
+      await usesDevice(query, a);
       await begin(query, employee, a.task);
       await begin(query, lead, a.task);
       const { id } = (await now(query, employee)).timer!;
@@ -511,7 +511,7 @@ describe("a PC that is idle", () => {
   it("doesn't touch what the person paused, and still counts just after they stopped", async () => {
     await start(async (query, a) => {
       const { employee } = a.people;
-      await usesPc(query, a);
+      await usesDevice(query, a);
       await begin(query, employee, a.task);
       const { id } = (await now(query, employee)).timer!;
       await wait(query, a, 10);
@@ -521,7 +521,7 @@ describe("a PC that is idle", () => {
       await sent(query, a, 10, "i".repeat(10));
       await press(query, employee, "resume", id);
       await wait(query, a, 12);
-      // They stop it on their phone. What the PC knew comes a little later.
+      // They stop it on their phone. What the device knew comes a little later.
       await press(query, employee, "stop", id);
       expect(await pieces(query, id)).toBe("work 10, paused 10, work 12");
       await sent(query, a, 12, "aa" + "i".repeat(10));
@@ -788,8 +788,8 @@ describe("who reads the time of others", () => {
       await query("update public.users set mode_override = 'background' where id = $1", [employee.id]);
       expect(await tells(employee)).toBe(false);
       expect(await told(employee)).not.toContain("idle_pause");
-      // A PC that is idle pauses their timer too. Nothing they get says why.
-      await usesPc(query, a);
+      // A device that is idle pauses their timer too. Nothing they get says why.
+      await usesDevice(query, a);
       await asked(query, lead, "public.idle_pause_save('task', $1, 'on')", [a.task]);
       await begin(query, employee, a.task);
       await wait(query, a, 20);

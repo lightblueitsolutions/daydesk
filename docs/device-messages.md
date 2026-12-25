@@ -1,8 +1,8 @@
 # What the Windows program and the site say to each other
 
-The program calls thirteen addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a PC that is set up (M2, M3, M5 to M7, M13, M16 and M17).
+The program calls thirteen addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a device that is set up (M2, M3, M5 to M7, M13, M16 and M17).
 
-Every call but the first carries the PC's own key: `Authorization: Bearer <device key>`.
+Every call but the first carries the device's own key: `Authorization: Bearer <device key>`.
 
 ## Answers
 
@@ -10,14 +10,14 @@ Every call but the first carries the PC's own key: `Authorization: Bearer <devic
 |---|---|---|
 | 200 | Taken | Goes on. What the reply names as refused is never sent again |
 | 400 | The message isn't right | Drops that message and writes it to its own log |
-| 401 | The key is unknown or cancelled | Stops recording. The PC belongs to no company now, so removing the program needs no approval |
+| 401 | The key is unknown or cancelled | Stops recording. The device belongs to no company now, so removing the program needs no approval |
 | 413 | Over 1 MB | Sends it again in smaller batches |
 | 429 | Too much at once | Keeps everything and tries again after 10 minutes |
 | Anything else, or no answer | A fault on the way | Keeps everything and tries again later |
 
 ## `enrol`, once
 
-The company's code, an id for this request, the PC's name, the Windows version and the program's version, as in `messages.json`. From 0.1.12 on also `identity`, with the parts named under "Hardware" below. Whether the PC is the company's own isn't known yet, so here the site only compares them and keeps nothing.
+The company's code, an id for this request, the device's name, the Windows version and the program's version, as in `messages.json`. From 0.1.12 on also `identity`, with the parts named under "Hardware" below. Whether the device is the company's own isn't known yet, so here the site only compares them and keeps nothing.
 
 ## `check-in`, each minute
 
@@ -25,41 +25,41 @@ The company's code, an id for this request, the PC's name, the Windows version a
 |---|---|
 | `settingsVersion` | The number of the settings that the program holds, 0 for none |
 | `programVersion` | Its own version |
-| `pcClock` | The PC's clock, not corrected |
+| `pcClock` | The device's clock, not corrected |
 | `account` | The Windows account that is in use now, or left out when nobody is signed in: `name` as Windows writes it (`DOMAIN\name` or `PC\name`), and `fingerprint` |
-| `unsentSince` | The time of the oldest thing that the program still has to send, when it is more than 15 minutes old. Left out otherwise. One PC shows it as "Offline store" |
+| `unsentSince` | The time of the oldest thing that the program still has to send, when it is more than 15 minutes old. Left out otherwise. One device shows it as "Offline store" |
 
 **Fingerprint of an account:** SHA-256 of the account's Windows security number (the SID, as text, UTF-8), 64 small letters and digits. The SID itself is never sent. It stays the same when the account is renamed.
 
-On an employee's own PC the site forgets every account that isn't a chosen work account. A work account is recognised by its name (the part after `\`, in any capitals) the first time it checks in, and by its fingerprint from then on.
+On an employee's own device the site forgets every account that isn't a chosen work account. A work account is recognised by its name (the part after `\`, in any capitals) the first time it checks in, and by its fingerprint from then on.
 
-### Waking the PC
+### Waking the device
 
-`wakeChannel` in the reply is the name of a public channel on Supabase Realtime, which only this PC and DayDesk know. `wakeAddress` is where to listen: Realtime's own address with the site's publishable key, which every browser page of DayDesk has too. The program keeps neither on the disk and writes neither in its log. When the event `check-in` arrives it checks in at once, and it does nothing else: the message is always empty, and what stands in it is never read. A stranger who found the name could only make the PC check in, so it does so at most once every 2 seconds. A wake-up that comes sooner is put off to the end of those 2 seconds and never dropped, because something new may have been asked after the last check-in. When the channel is down, the check-in of each minute covers it. The name changes with the PC's key.
+`wakeChannel` in the reply is the name of a public channel on Supabase Realtime, which only this device and DayDesk know. `wakeAddress` is where to listen: Realtime's own address with the site's publishable key, which every browser page of DayDesk has too. The program keeps neither on the disk and writes neither in its log. When the event `check-in` arrives it checks in at once, and it does nothing else: the message is always empty, and what stands in it is never read. A stranger who found the name could only make the device check in, so it does so at most once every 2 seconds. A wake-up that comes sooner is put off to the end of those 2 seconds and never dropped, because something new may have been asked after the last check-in. When the channel is down, the check-in of each minute covers it. The name changes with the device's key.
 
 ### Settings in the reply
 
-`settings` is empty when nothing changed. While a PC is Unassigned or waits for a seat it holds only `version` and `"record": false`: capture nothing.
+`settings` is empty when nothing changed. While a device is Unassigned or waits for a seat it holds only `version` and `"record": false`: capture nothing.
 
 | Part | What it is |
 |---|---|
-| `record` | False: capture nothing on this PC |
+| `record` | False: capture nothing on this device |
 | `idleAfterMinutes` | For the program's own prompts. The site itself works out which minutes are idle. Empty: ask nothing, because no answer would be taken |
 | `company` | The customer's own name, for the monitoring notice. The program never has a company name built in |
 | `noticeVersion` | The number of the notice's text. An account that has not confirmed this number sees the notice before anything is captured. 1 for programs before 0.1.12, 2 from then on, because the new text also names `uuid` and the parts of `identity`, see "Hardware" |
 | `clipboard` | Whether the company logs what is copied. False: read nothing of the clipboard |
 | `privateMinutes` | How much Private time a day the company allows, for the window about it. More than this tells the manager and never ends it |
-| `wholePcSignals` | False on an employee's own PC: capture nothing that isn't tied to one Windows account, such as printing, scans, USB, network or failed sign-ins |
+| `wholePcSignals` | False on an employee's own device: capture nothing that isn't tied to one Windows account, such as printing, scans, USB, network or failed sign-ins |
 | `accounts` | What to do in each account that is named here. A `fingerprint` that is empty belongs to a work account that hasn't checked in yet; compare its name |
 | `otherAccounts` | What to do in every other account |
 
 For an account: `record` (false: capture nothing there), `mode` (`interactive` shows prompts; `background` shows none, but the program stays listed in Windows and the notice is still shown once), `privateTime` (whether to offer the Private time button), `screenshots` and `rules`.
 
-`screenshots` is how to take them in that account, already worked out from the Capture Settings: `everyMinutes` (1, 2, 5, 10, 15, 20, 30, 45, 60, 90, 120, 150, 180, 210 or 240) and `blur` (true: blur each picture on the PC, before it is kept or sent). It is `null` when screenshots are off, and left out where `record` is false. Either way, take none.
+`screenshots` is how to take them in that account, already worked out from the Capture Settings: `everyMinutes` (1, 2, 5, 10, 15, 20, 30, 45, 60, 90, 120, 150, 180, 210 or 240) and `blur` (true: blur each picture on the device, before it is kept or sent). It is `null` when screenshots are off, and left out where `record` is false. Either way, take none.
 
 ### Rules in the settings
 
-`rules` is a list in `accounts` and `otherAccounts`, left out when there is none. It holds only the rules that this PC has to watch for in that account: the site has worked out whom each covers. A change comes as new `settings` at the next check-in. With nobody signed in to Windows, the rules of `otherAccounts` count. The site judges the other kinds itself (late or early, Private time, silent, someone else at the PC, DayDesk stopped).
+`rules` is a list in `accounts` and `otherAccounts`, left out when there is none. It holds only the rules that this device has to watch for in that account: the site has worked out whom each covers. A change comes as new `settings` at the next check-in. With nobody signed in to Windows, the rules of `otherAccounts` count. The site judges the other kinds itself (late or early, Private time, silent, someone else at the device, DayDesk stopped).
 
 | Part | What it is |
 |---|---|
@@ -71,7 +71,7 @@ For an account: `record` (false: capture nothing there), `mode` (`interactive` s
 | `until` | The moment at which the rule is over |
 | `noTimer` | The rule counts only while the last check-in said `timerRunning: false` |
 | `whenApp` | The rule counts only while this is in front: `sites` or `app`, as for `web` |
-| `do` | What the PC does, see below. It can be empty: then the PC only says that the rule fired |
+| `do` | What the device does, see below. It can be empty: then the device only says that the rule fired |
 
 All parts from `during` to `whenApp` that are there must hold at the same time.
 
@@ -87,7 +87,7 @@ All parts from `during` to `whenApp` that are there must hold at the same time.
 
 A rule that has fired fires again only after what it watches for was over. Nothing fires during Private time.
 
-`do` says what happens on the PC: `screenshot: true` (one, of each screen), `screenshots` (one each minute, for so many minutes), `record` (a clip of so many minutes, of the screen with the window in front), `warn: true` (Interactive mode only: the warning window of 03-screens.md section 12), `block: true` (with `web` only, see "Blocking a site or an app") and `lock: true` (locks Windows). Everything else that a rule does, such as telling people or noting where the PC is, is the site's work.
+`do` says what happens on the device: `screenshot: true` (one, of each screen), `screenshots` (one each minute, for so many minutes), `record` (a clip of so many minutes, of the screen with the window in front), `warn: true` (Interactive mode only: the warning window of 03-screens.md section 12), `block: true` (with `web` only, see "Blocking a site or an app") and `lock: true` (locks Windows). Everything else that a rule does, such as telling people or noting where the device is, is the site's work.
 
 **A `word` rule** starts its clip half a minute before the word was read, when the program still holds that. The words themselves are never sent.
 
@@ -96,7 +96,7 @@ A rule that has fired fires again only after what it watches for was over. Nothi
 A `web` rule with `block: true` keeps its sites or its app closed, in both modes, also without internet:
 
 - **When.** With `minutes: 0` they never open. With more minutes they are closed when the rule fires, and stay closed until midnight in `zone`, by the corrected time. When a condition of the rule no longer holds, or the rule goes, they open again at once.
-- **Where.** Only in the Windows account that the rule is for, by acting on the browser or the app that is open. Never with a setting of the whole PC, such as its hosts file, its firewall or a browser's policies: others use the same PC, and nothing may stay behind when the rule goes, the program stops or it is removed.
+- **Where.** Only in the Windows account that the rule is for, by acting on the browser or the app that is open. Never with a setting of the whole device, such as its hosts file, its firewall or a browser's policies: others use the same device, and nothing may stay behind when the rule goes, the program stops or it is removed.
 - **A site, `interactive`:** the tab goes to `/blocked?site=` with the name of the site, at the same address as these messages (`https://monitor.daydesk.in/blocked?site=movies.example`). It says that the company blocks the site, and names DayDesk. Without internet the program shows a page of its own with the same words.
 - **An app, `interactive`:** it is asked to close, and a small window says "This app is blocked by your company." and names DayDesk.
 - **`background`:** the site doesn't open, or the app is asked to close, and nothing is shown.
@@ -111,7 +111,7 @@ Each try is one of the `ruleFires`, at most one a minute for each rule, and its 
 
 `commands` is a list of what to do now besides the settings. It is left out when there is nothing. The site says it again at each check-in until it is done, so the program does each one once.
 
-`timerRunning` stands beside it, only for a PC with a rule that has `noTimer`: whether the person's task timer runs now.
+`timerRunning` stands beside it, only for a device with a rule that has `noTimer`: whether the person's task timer runs now.
 
 | Command | Parts | What the program does |
 |---|---|---|
@@ -119,15 +119,15 @@ Each try is one of the `ruleFires`, at most one a minute for each rule, and its 
 | `record` | `id`, `screen`, `seconds`, `stop` | Makes one clip of that screen, `seconds` long from the moment it starts, and sends it with `clip-link`. It comes again at each check-in until the clip should be over, and `seconds` can have become more or less: the clip that is running gets longer or shorter. With `stop: true` it ends at once, and what there is so far is sent |
 | `live_start` | `id`, `video`, `screen`, `seconds`, and for video `sound`, `offerNo`, `offer`, `servers` | Shows that screen to someone who watches it now, see "Live view" below |
 | `capture_now` | `id`, `screen` | Takes a screenshot of that screen now and sends it with `upload-link`, with this `id` and the `reason` `on_demand`. It comes for 3 minutes, or until the picture is there |
-| `alert` | `id`, `at`, `title`, `text` | Shows this alert to the Interactive person who is at the PC, see "Alerts and the idle question" below |
+| `alert` | `id`, `at`, `title`, `text` | Shows this alert to the Interactive person who is at the device, see "Alerts and the idle question" below |
 | `rule` | `id`, `type`, `do` | Does what a rule says that the site judged, see "When a rule fired" below |
 | `uninstall` | `id` | The removal with that `id` was approved on the site. Removes the program as under "Removing the program" |
 
-A PC hears of an update only when it is that PC's turn: 5% of the PCs first, all of them after a clean day. A PC that was told an hour ago and hasn't checked in since the first 10 minutes counts as silent, and too many of those stop the update for everyone. So the program checks in as soon as it runs again. It leaves a command that it doesn't know alone.
+A device hears of an update only when it is that device's turn: 5% of the devices first, all of them after a clean day. A device that was told an hour ago and hasn't checked in since the first 10 minutes counts as silent, and too many of those stop the update for everyone. So the program checks in as soon as it runs again. It leaves a command that it doesn't know alone.
 
 ## `upload-batch`, every 5 minutes, and earlier for an event
 
-All parts but `batchId` and `events` may be left out. At most 120 batches an hour are taken from one PC.
+All parts but `batchId` and `events` may be left out. At most 120 batches an hour are taken from one device.
 
 | Part | At most | What it is |
 |---|---|---|
@@ -135,19 +135,19 @@ All parts but `batchId` and `events` may be left out. At most 120 batches an hou
 | `events` | 500 | `id`, `kind` (only `tamper` today), `at`, and `how`: `stopped`, or `blocked` when an antivirus or a firewall held the program back. Left out means `stopped` |
 | `minutes` | 1,500 | One for each minute that is over |
 | `apps` | 1,000 | What was in front, and when |
-| `hardware` | | At the first upload after a start, when it changes, and when a check-in says `record: true` for the first time. Before the PC is set up it isn't kept |
+| `hardware` | | At the first upload after a start, when it changes, and when a check-in says `record: true` for the first time. Before the device is set up it isn't kept |
 | `notices` | 50 | Each monitoring notice that was confirmed |
-| `prints` | 500 | Each print job. At most 2,000 an hour from one PC |
-| `usb`, `scans`, `clipboard`, `network`, `signIns`, `privateTimes` | 500 each | What happened on the PC, see "The other logs". At most 2,000 an hour from one PC, all six together |
-| `disputes`, `idleAnswers` | 50, 100 | What an Interactive person said on the PC, see "Alerts and the idle question" |
+| `prints` | 500 | Each print job. At most 2,000 an hour from one device |
+| `usb`, `scans`, `clipboard`, `network`, `signIns`, `privateTimes` | 500 each | What happened on the device, see "The other logs". At most 2,000 an hour from one device, all six together |
+| `disputes`, `idleAnswers` | 50, 100 | What an Interactive person said on the device, see "Alerts and the idle question" |
 | `ruleFires`, `ruleAnswers` | 100 each | What rules did, see "When a rule fired" |
 | `steadyInput` | 50 | Input that is too regular to come from a hand, see "Input that is too regular" |
 
-**Times** are server time: the program corrects its own clock with the `serverTime` of the last check-in. A minute or an app older than 10 days, or in the future, is refused. So is what comes after 10,000 apps from one PC in a day.
+**Times** are server time: the program corrects its own clock with the `serverTime` of the last check-in. A minute or an app older than 10 days, or in the future, is refused. So is what comes after 10,000 apps from one device in a day.
 
 **Sending again is safe.** Something that arrives twice is saved once, as it was the first time. So send a minute only when it is over.
 
-**The reply** names what can't be saved: `refused` has ids (of events, apps, notices, print jobs and the other logs), and `refusedMinutes` has the `at` of minutes, as it was sent. It is left out when it is empty. The site refuses what happened while the PC wasn't set up, in a private account of an employee's own PC, or for a person who isn't monitored.
+**The reply** names what can't be saved: `refused` has ids (of events, apps, notices, print jobs and the other logs), and `refusedMinutes` has the `at` of minutes, as it was sent. It is left out when it is empty. The site refuses what happened while the device wasn't set up, in a private account of an employee's own device, or for a person who isn't monitored.
 
 ### A minute
 
@@ -159,7 +159,7 @@ All parts but `batchId` and `events` may be left out. At most 120 batches an hou
 | `keys`, `clicks` | How many. Never which keys |
 | `mouse` | Whether the mouse moved or was clicked |
 
-No row for a minute in which nobody was signed in, or in which the PC was off or asleep. The program doesn't say `idle`: the site counts minutes in a row without input.
+No row for a minute in which nobody was signed in, or in which the device was off or asleep. The program doesn't say `idle`: the site counts minutes in a row without input.
 
 ### An app
 
@@ -177,19 +177,19 @@ Nothing is noted while the screen is locked or during Private time. The site dro
 
 ### Hardware
 
-`windows` (such as `Windows 11 Pro 23H2`), `make`, `model`, `processor`, `memoryMb`, `disks` (`gb`, `kind`), `graphics`, `displays` (`inches`, `width`, `height`). On an employee's own PC send only `windows`; the site keeps nothing else.
+`windows` (such as `Windows 11 Pro 23H2`), `make`, `model`, `processor`, `memoryMb`, `disks` (`gb`, `kind`), `graphics`, `displays` (`inches`, `width`, `height`). On an employee's own device send only `windows`; the site keeps nothing else.
 
 From 0.1.12 on also:
 
 | Part | What it is |
 |---|---|
-| `form` | What kind of PC it is: `desktop`, `mini`, `all_in_one`, `laptop`, `tablet`, `server` or `virtual`. Left out when Windows doesn't say |
-| `uuid` | The PC's own number (UUID) as its firmware gives it, 36 characters in capitals with dashes. One PC shows it. Left out when it has none or a filler such as all zeros |
-| `identity` | Fingerprints (SHA-256, 64 small letters and digits) of what the maker gave this PC: `system` (the UUID), `board` (the serial number of the main board), `serial` (the PC's own) and `network` (the permanent address of its built-in network card, never a random one or that of an adapter). Each is left out when it is empty or one that many PCs share, such as "To be filled by O.E.M." |
+| `form` | What kind of device it is: `desktop`, `mini`, `all_in_one`, `laptop`, `tablet`, `server` or `virtual`. Left out when Windows doesn't say |
+| `uuid` | The device's own number (UUID) as its firmware gives it, 36 characters in capitals with dashes. One device shows it. Left out when it has none or a filler such as all zeros |
+| `identity` | Fingerprints (SHA-256, 64 small letters and digits) of what the maker gave this device: `system` (the UUID), `board` (the serial number of the main board), `serial` (the device's own) and `network` (the permanent address of its built-in network card, never a random one or that of an adapter). Each is left out when it is empty or one that many devices share, such as "To be filled by O.E.M." |
 
-With `identity` the site knows a PC again after Windows was reset and DayDesk installed once more, and gives it the device ID that it had. Two or more parts that are the same and none that differs: it is that PC. Fewer, or some that differ, and only one PC that it can be: an Admin is asked on One PC. When it could be several, or when that PC is in contact, it is another PC. Once a PC has its device ID, a single part that reads differently changes nothing, so send only what was really read. Nothing is left on the PC when DayDesk is removed.
+With `identity` the site knows a device again after Windows was reset and DayDesk installed once more, and gives it the device ID that it had. Two or more parts that are the same and none that differs: it is that device. Fewer, or some that differ, and only one device that it can be: an Admin is asked on One device. When it could be several, or when that device is in contact, it is another device. Once a device has its device ID, a single part that reads differently changes nothing, so send only what was really read. Nothing is left on the device when DayDesk is removed.
 
-The site compares only PCs of one customer, and it keeps each fingerprint mixed with the customer's own id, so the same PC at two customers can't be matched. It learns only from a program that sent `identity` at least once before the reset.
+The site compares only devices of one customer, and it keeps each fingerprint mixed with the customer's own id, so the same device at two customers can't be matched. It learns only from a program that sent `identity` at least once before the reset.
 
 ### A notice
 
@@ -209,7 +209,7 @@ The site compares only PCs of one customer, and it keeps each fingerprint mixed 
 | `app` | The program it was printed from, named as in `apps` |
 | `pageImages` | True when this printer's driver lets the program make an image of each page. False is shown on the site as "Page image not available for this printer." |
 
-Printing belongs to the whole PC, so nothing is sent from an employee's own PC, and nothing from Private time. The site refuses both. It also throws a print job away, with its page images, when a minute sent later says that it was Private time.
+Printing belongs to the whole device, so nothing is sent from an employee's own device, and nothing from Private time. The site refuses both. It also throws a print job away, with its page images, when a minute sent later says that it was Private time.
 
 ### The other logs
 
@@ -228,19 +228,19 @@ Every entry has an `id` of its own, the same each time it is sent, and `account`
 
 **What goes on** (a connection or a Private time) is sent when it begins, without `to`, and once more with the same `id` and its `to` when it ends. After a restart the program ends a connection that was open, at the last moment that it knows of. A connection that goes on after Private time is sent as a new one, with a new `id`, that begins with the first full minute after Private time: the site refuses what begins in a minute with some Private time in it.
 
-**The clipboard** is read only while the setting `clipboard` is true. Leave out what an app marks as not to be recorded, as password managers do (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` 0). The site refuses anything copied before the company switched it on. On an employee's own PC this is the only one of the first five lists that is sent, and only from the work account.
+**The clipboard** is read only while the setting `clipboard` is true. Leave out what an app marks as not to be recorded, as password managers do (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` 0). The site refuses anything copied before the company switched it on. On an employee's own device this is the only one of the first five lists that is sent, and only from the work account.
 
-**A failed sign-in** is sent with `name` only when the PC knows an account of that name. People type passwords into the name's box, so an unknown name is left out, and the site shows "Unknown account". On a Shared PC the site refuses them all.
+**A failed sign-in** is sent with `name` only when the device knows an account of that name. People type passwords into the name's box, so an unknown name is left out, and the site shows "Unknown account". On a shared device the site refuses them all.
 
 **Private time** starts and ends only when the person says so. It never ends by itself, not after the limit and not after a restart. While it is on, the program captures nothing at all, keeps nothing for later, and marks each minute `private`. The site refuses entries of the first five lists that happened in a private minute, or between the `from` and `to` of a Private time, and throws away those that came before it knew.
 
-**Where a PC is** needs nothing from the program. While the company has location snapshots on, the site looks at the network that an upload comes from, at the first active minute of a day and every 4 hours after it. An upload that comes more than 15 minutes late is noted without a place.
+**Where a device is** needs nothing from the program. While the company has location snapshots on, the site looks at the network that an upload comes from, at the first active minute of a day and every 4 hours after it. An upload that comes more than 15 minutes late is noted without a place.
 
 ### Alerts and the idle question, only in Interactive mode
 
 In Background mode the program shows none of this and sends none of it. The site then sends no `alert`, and refuses a dispute or an answer.
 
-**Alert on your account.** The command `alert` holds an alert about the person who is at the PC now. The program shows `title` in bold and `text` after it, with the box and the buttons of 03-screens.md section 12, once for each `id`. It comes for 10 minutes, at most 5 at a time, and only while that person's Windows account is in front. On a PC of one person's own nothing comes while a second Windows account was used there in the last 7 days, because the site can't know whose is whose. The site writes the words, in the company's own terms and the person's time zone. If the account changes before the window was shown, throw the command away: the site keeps every alert under "My alerts and disputes".
+**Alert on your account.** The command `alert` holds an alert about the person who is at the device now. The program shows `title` in bold and `text` after it, with the box and the buttons of 03-screens.md section 12, once for each `id`. It comes for 10 minutes, at most 5 at a time, and only while that person's Windows account is in front. On a device of one person's own nothing comes while a second Windows account was used there in the last 7 days, because the site can't know whose is whose. The site writes the words, in the company's own terms and the person's time zone. If the account changes before the window was shown, throw the command away: the site keeps every alert under "My alerts and disputes".
 
 **Send dispute** goes with the next `upload-batch`, which is sent at once, in `disputes`:
 
@@ -251,19 +251,19 @@ In Background mode the program shows none of this and sends none of it. The site
 | `alert` | The `id` of the alert |
 | `comment` | What the person wrote: 1 to 500 characters |
 
-An alert can be disputed once, here or on the site. At most 50 in a batch. A dispute, like an answer to the idle question, is refused when no alert would be shown there either. A dispute is also refused when the alert isn't about the person who is at the PC, or was disputed before with other words. Then say: "This alert was disputed already. See My alerts on the site."
+An alert can be disputed once, here or on the site. At most 50 in a batch. A dispute, like an answer to the idle question, is refused when no alert would be shown there either. A dispute is also refused when the alert isn't about the person who is at the device, or was disputed before with other words. Then say: "This alert was disputed already. See My alerts on the site."
 
-**The idle question** comes when someone is back at the PC after `idleAfterMinutes` or more without input, and only for a time in which the same account was in front. Not after Private time, and not while the screen is still locked. "Skip" sends nothing. "Save" sends `idleAnswers`:
+**The idle question** comes when someone is back at the device after `idleAfterMinutes` or more without input, and only for a time in which the same account was in front. Not after Private time, and not while the screen is still locked. "Skip" sends nothing. "Save" sends `idleAnswers`:
 
 | Part | What it is |
 |---|---|
 | `id` | An id of its own, the same each time it is sent |
 | `account` | The fingerprint of the account in use |
-| `from`, `to` | When the PC was idle, a day at most |
+| `from`, `to` | When the device was idle, a day at most |
 | `answer` | `meeting`, `phone_call`, `break` or `away` (Away from desk for work) |
 | `note` | At most 200 characters. Left out when it is empty |
 
-The manager sees the answer on that person's day. It changes no figure: idle stays idle. At most 100 in a batch, and 500 an hour from one PC. The site refuses one that began in Private time.
+The manager sees the answer on that person's day. It changes no figure: idle stays idle. At most 100 in a batch, and 500 an hour from one device. The site refuses one that began in Private time.
 
 ### When a rule fired
 
@@ -280,7 +280,7 @@ The program does its part at once, also without internet, and says so in the nex
 
 **`unseen`** is for a rule with `block` and `sites`, never for one about an app. It says that a browser that doesn't tell which site is open came to the front, or a VPN app from the program's own short list. That list has well-known VPNs for home use, not the ones that companies use for work, nor the one of Windows. `what` is then the app's name as people know it, at most 60 characters, never the title of its window. It is sent once until that app was closed, and for the first such rule only.
 
-At most 100 in a batch, and 300 an hour from one PC. After that the whole batch gets 429, so send them in a batch without anything else: then only they wait. The site refuses one that can't be right: the rule doesn't cover that person, it was off or over, or it was Private time. Several within 10 minutes are one alert.
+At most 100 in a batch, and 300 an hour from one device. After that the whole batch gets 429, so send them in a batch without anything else: then only they wait. The site refuses one that can't be right: the rule doesn't cover that person, it was off or over, or it was Private time. Several within 10 minutes are one alert.
 
 **"This is for work"** on the warning goes in `ruleAnswers`: `id`, `account`, `fire` (the `id` above) and `note` (at most 200 characters, left out when it is empty). At most 100 in a batch. The alert then says so.
 
@@ -288,7 +288,7 @@ At most 100 in a batch, and 300 an hour from one PC. After that the whole batch 
 
 ### Input that is too regular
 
-A small program or a gadget can move the mouse at a fixed pace, so that a PC looks busy. The program notices the pace, never what was typed or clicked. While moves or clicks keep coming with **the same gap, within 0.2 second, and no key is pressed**, it remembers when that began. After 30 minutes it sends an entry in `steadyInput`, once more with the same `id` and a later `to` in each upload while it goes on, and a last time when it ends.
+A small program or a gadget can move the mouse at a fixed pace, so that a device looks busy. The program notices the pace, never what was typed or clicked. While moves or clicks keep coming with **the same gap, within 0.2 second, and no key is pressed**, it remembers when that began. After 30 minutes it sends an entry in `steadyInput`, once more with the same `id` and a later `to` in each upload while it goes on, and a last time when it ends.
 
 | Part | What it is |
 |---|---|
@@ -302,7 +302,7 @@ A small program or a gadget can move the mouse at a fixed pace, so that a PC loo
 
 It ends at a key press, at a gap that differs by more than 0.2 second, at a lock and when Private time begins. Input that Windows marks as made by a program (`LLMHF_INJECTED`) counts like any other, because remote support makes it too.
 
-The site makes a flag of it for a person to look at (Anomalies and risk). Nothing happens on the PC, and nobody's hours change. An accessibility tool can be allowed on the site; the program sends its input all the same. The site refuses what is shorter, what overlaps another entry, what falls in Private time or in a minute with key presses, and what comes from a Shared PC, where nobody knows whose it is. When the minutes with key presses come later, the flag goes.
+The site makes a flag of it for a person to look at (Anomalies and risk). Nothing happens on the device, and nobody's hours change. An accessibility tool can be allowed on the site; the program sends its input all the same. The site refuses what is shorter, what overlaps another entry, what falls in Private time or in a minute with key presses, and what comes from a shared device, where nobody knows whose it is. When the minutes with key presses come later, the flag goes.
 
 The monitoring notice names this (DC-3), in both modes: input that is too regular to come from a person, and typing, clicks or hours that are unlike what is usual for that person.
 
@@ -314,7 +314,7 @@ Pictures don't go through the site. For each one the program:
 2. sends the picture and its small copy straight to the file store, with a `PUT` each and the header `Content-Type: image/webp`. The links work for 5 minutes, and only for files of exactly the sizes that were named;
 3. says `media-done`. Only then does the screenshot exist on the site.
 
-After 1,500 links within an hour a PC gets no more for 10 minutes, and the answer is 429.
+After 1,500 links within an hour a device gets no more for 10 minutes, and the answer is 429.
 
 | Part of `upload-link` | What it is |
 |---|---|
@@ -324,7 +324,7 @@ After 1,500 links within an hour a PC gets no more for 10 minutes, and the answe
 | `account` | The fingerprint of the account in use |
 | `screen` | The number of the screen, from 1 to 16. The main screen is 1 |
 | `bytes`, `smallBytes` | The exact sizes. At most 10,000,000 and 200,000 |
-| `blurred` | Whether the PC blurred it, because its settings say so. Both files are then blurred |
+| `blurred` | Whether the device blurred it, because its settings say so. Both files are then blurred |
 | `reason` | `schedule`, `rule` or `on_demand`. The last one is taken only with the `id` of a `capture_now` command, of the screen it named, at most 5 minutes after it was asked for, and while the same person is there. `rule` only with `fire` |
 | `fire` | For `rule`: the `id` of the time that the rule fired, which has to arrive first. One picture of each screen, or one each minute for as long as the rule says |
 
@@ -341,7 +341,7 @@ The program reads the picture before it says `media-done`, because the text can'
 
 `saved: false` means that the site gave up waiting, a day after the first link: start again with `upload-link`, and send both files again.
 
-**400** means that the site will never take this picture: the PC wasn't set up, the account or the person isn't monitored, it was Private time, or the settings of that moment had switched screenshots off or blur on for 2 minutes or more. Delete it from the PC. **403 from the file store** means that a link ended or a size was wrong: ask for new links. **503** from the site means that it has no file store for now: keep the picture and try later.
+**400** means that the site will never take this picture: the device wasn't set up, the account or the person isn't monitored, it was Private time, or the settings of that moment had switched screenshots off or blur on for 2 minutes or more. Delete it from the device. **403 from the file store** means that a link ended or a size was wrong: ask for new links. **503** from the site means that it has no file store for now: keep the picture and try later.
 
 No screenshot is taken while the screen is locked or during Private time. The site shows a locked screen from the minutes.
 
@@ -353,7 +353,7 @@ A clip goes the same way as a screenshot: ask for a link, send the file with a `
 |---|---|
 | `id` | The `id` of the `record` command. For a rule an id of its own |
 | `fire` | Only for a rule: the `id` of the time that it fired. One clip for each |
-| `at` | When the clip starts, in server time. At most 11 minutes after the PC first heard of it |
+| `at` | When the clip starts, in server time. At most 11 minutes after the device first heard of it |
 | `account` | The fingerprint of the account in use when it starts |
 | `seconds` | How long it became: 1 to 610 |
 | `screen` | The number of the screen |
@@ -362,10 +362,10 @@ A clip goes the same way as a screenshot: ask for a link, send the file with a `
 The file is an MP4 with H.264 video and **no sound track**. It is made for watching in a browser, so the index stands at the front of the file.
 
 - One clip at a time. A second one waits until the first has ended, and then has its full length. One that is stopped before it began isn't made.
-- A clip shows one person. It ends when another Windows account comes to the front, when someone signs out and when the screen locks. The site refuses a clip that ends with someone else at the PC, and throws one away when the minutes sent later show someone else in the middle of it.
+- A clip shows one person. It ends when another Windows account comes to the front, when someone signs out and when the screen locks. The site refuses a clip that ends with someone else at the device, and throws one away when the minutes sent later show someone else in the middle of it.
 - When `screenshots` is empty for the account, no clip is made of it. With `blur` on, each picture of the clip is blurred. A clip ends when either is switched on meanwhile.
 - During Private time no clip is made. When Private time begins, the clip ends and is thrown away: the site refuses a clip that touches a minute of Private time.
-- A clip that couldn't be sent stays on the PC and goes later, for up to 7 days. In the meantime the site says that it failed.
+- A clip that couldn't be sent stays on the device and goes later, for up to 7 days. In the meantime the site says that it failed.
 - **400** means that the site will never take this clip. Delete it. The other answers are as for a screenshot.
 
 ## `page-link`, for the image of a printed page
@@ -379,35 +379,35 @@ Only for a print job that was sent with `pageImages: true`, and after the `uploa
 | `page` | The number of the page, from 1 to 500: later pages of a longer job get no image. One image for each page, however many copies |
 | `bytes` | The exact size, at most 5,000,000 |
 
-The longest side is at most 1,600 pixels. The reply is `done: false` with `type` and `picture`, or only `done: true` when this page is already there. **400** means that the site will never take it, for example because the print job turned out to be from Private time: delete it from the PC.
+The longest side is at most 1,600 pixels. The reply is `done: false` with `type` and `picture`, or only `done: true` when this page is already there. **400** means that the site will never take it, for example because the print job turned out to be from Private time: delete it from the device.
 
 ## `update-link`, for a newer version of the program
 
-After the command `update`. The request has one part, `version`, the one in the command. The reply gives `file`, a link of 5 minutes to the file store, and `bytes`, its size. The reply is empty while the site doesn't have that file. **400** means that this PC isn't told to install that version now, for example because the version was paused.
+After the command `update`. The request has one part, `version`, the one in the command. The reply gives `file`, a link of 5 minutes to the file store, and `bytes`, its size. The reply is empty while the site doesn't have that file. **400** means that this device isn't told to install that version now, for example because the version was paused.
 
 What the program does with it:
 
 - It takes only a version newer than its own. The fingerprint counts, and it comes with the check-in, never with the link.
 - The file goes straight from the file store into a folder that only administrators can open. A download that breaks off goes on from there at the next try: after a minute, then after longer and longer, 15 minutes at most.
 - When the fingerprint is another one, the file is deleted.
-- It waits with the install while someone watches the PC or a clip is asked for, and doesn't begin it when the command no longer comes or a removal was approved.
-- Nothing shows on the PC, in either mode. The list of programs shows the new version. The stop for an update isn't reported as one.
+- It waits with the install while someone watches the device or a clip is asked for, and doesn't begin it when the command no longer comes or a removal was approved.
+- Nothing shows on the device, in either mode. The list of programs shows the new version. The stop for an update isn't reported as one.
 - The version before is kept until the site has answered the new one. It comes back when the new one stops twice, or doesn't reach the site for 17 minutes in which the site answers others, and also when Windows starts again before it was decided. After an hour without internet, one that stays on may stay. When the version before came back because the new one didn't work, the program reports one stop, which counts against that version in the console.
-- A version that failed on a PC is left alone there for a day.
+- A version that failed on a device is left alone there for a day.
 
 ## Live view
 
-Someone with the right to it watches one screen as real video, or fresh screenshots. The monitoring notice has told the person that this can happen. **Nothing is shown to anyone before that person has confirmed the notice:** the program answers `notice` instead. Nothing shows on the PC while someone watches.
+Someone with the right to it watches one screen as real video, or fresh screenshots. The monitoring notice has told the person that this can happen. **Nothing is shown to anyone before that person has confirmed the notice:** the program answers `notice` instead. Nothing shows on the device while someone watches.
 
 **A live view runs for as long as `live_start` with its `id` comes at a check-in.** `seconds` says how long it has left, and it can become more. When it is missing, or its time is over, the program stops at once. While one runs, the program checks in every 5 seconds. It also stops by itself when another Windows account comes to the front, when someone signs out, when the screen locks and when Private time begins, and says so with `live-answer`.
 
 ### Video: `video` is true
 
-The browser and the PC talk to each other directly over WebRTC, or through the relay when they can't. DayDesk's site never has the picture.
+The browser and the device talk to each other directly over WebRTC, or through the relay when they can't. DayDesk's site never has the picture.
 
-1. `offer` is the browser's half (SDP, with all its addresses). It comes until the PC has answered that `offerNo`.
+1. `offer` is the browser's half (SDP, with all its addresses). It comes until the device has answered that `offerNo`.
 2. `servers` is the list of relay servers for `RTCPeerConnection`, with a password that works for 10 minutes. It can be empty; then only a direct connection can work.
-3. The program answers with `live-answer`, once it has gathered its own addresses: one video track of the screen, H.264 or VP8, and one track of the PC's speaker sound only when `sound` is true. **Never the microphone.**
+3. The program answers with `live-answer`, once it has gathered its own addresses: one video track of the screen, H.264 or VP8, and one track of the device's speaker sound only when `sound` is true. **Never the microphone.**
 4. A new `offerNo` on the same `id` renews the connection with a new password. The program makes a new connection for every offer, and the old one goes on showing the screen until the new one is up. The browser takes that as a renewal of its own connection, because the answer has another fingerprint and other addresses.
 5. When `screen` changes, the same track shows the other screen. No new offer comes.
 
@@ -415,8 +415,8 @@ The browser and the PC talk to each other directly over WebRTC, or through the r
 |---|---|
 | `id` | The live view's |
 | `account` | The fingerprint of the account in use |
-| `offerNo`, `answer` | Which offer it answers, and the PC's half (SDP), at most 20,000 characters |
-| `refused` | In the place of those two: `no_video` (this PC can't make video, so it is asked for screenshots), or why nothing may be shown now, which ends the live view and is told to the viewer: `person` (another account is in front, or nobody is), `private`, `locked` or `notice` (the person has not confirmed the monitoring notice yet) |
+| `offerNo`, `answer` | Which offer it answers, and the device's half (SDP), at most 20,000 characters |
+| `refused` | In the place of those two: `no_video` (this device can't make video, so it is asked for screenshots), or why nothing may be shown now, which ends the live view and is told to the viewer: `person` (another account is in front, or nobody is), `private`, `locked` or `notice` (the person has not confirmed the monitoring notice yet) |
 
 The reply is `goOn`. False means that the live view has ended.
 
@@ -434,7 +434,7 @@ The reply has `goOn`, `type` (`image/webp`) and `places`, each with a `screen` a
 
 ## What is kept while there is no internet
 
-Everything that can't be sent stays on the PC, encrypted, for up to 7 days, and is sent when the internet is back, the oldest first. When the store is full, the oldest screenshots go first. Minutes, apps and events are always kept. A PC without a seat keeps nothing.
+Everything that can't be sent stays on the device, encrypted, for up to 7 days, and is sent when the internet is back, the oldest first. When the store is full, the oldest screenshots go first. Minutes, apps and events are always kept. A device without a seat keeps nothing.
 
 ## Removing the program
 
@@ -453,10 +453,10 @@ Anyone who starts an uninstall sees one window, in both modes. Its words are in 
 | `code_sent` | "We emailed a 6-digit code to the approver. Ask them for it." and the box for the code |
 | `not_sent` | The User ID is right, but the email couldn't be sent. The same box: the approver can send a new code from Uninstall requests, or approve there |
 | `refused` | "Uninstall not approved. 4 tries left this hour.", with `triesLeft`. The site never says why, and neither does the program |
-| `too_many` | "Too many tries from this PC. Try again in an hour. Every attempt has been reported to the company." `waitSeconds` says how long it takes |
-| `approved` | This PC's removal was approved already. `id` says which one: use it from now on, and go on with the removal |
+| `too_many` | "Too many tries from this device. Try again in an hour. Every attempt has been reported to the company." `waitSeconds` says how long it takes |
+| `approved` | This device's removal was approved already. `id` says which one: use it from now on, and go on with the removal |
 
-Each User ID and each wrong code is a try, and a PC has 5 an hour. A right code still works after the fifth. A new request takes the place of the one before it. When no answer came, the program sends the same request again within a minute, with the same `id`: that isn't another try, but the approver can get a second email, and only the newest code works.
+Each User ID and each wrong code is a try, and a device has 5 an hour. A right code still works after the fifth. A new request takes the place of the one before it. When no answer came, the program sends the same request again within a minute, with the same `id`: that isn't another try, but the approver can get a second email, and only the newest code works.
 
 ### `uninstall-code`, when a code was typed
 
@@ -464,7 +464,7 @@ It sends the `id` and the `code`. The reply is `approved`, `refused` with `tries
 
 ### `uninstall-done`, the last message
 
-After an approval, in this order: stop recording, send what is still kept, send `uninstall-done` with the `id`, delete what is kept and the key, remove the program. The reply is `done`. Sending what is still kept takes 10 minutes at most. From then on the key answers 401, the PC's seat is free and the PC has left the list. If this message can't be sent, the program tries for up to 10 minutes and then removes itself anyway. The site takes a PC as removed when it hasn't been heard of for a day after the approval.
+After an approval, in this order: stop recording, send what is still kept, send `uninstall-done` with the `id`, delete what is kept and the key, remove the program. The reply is `done`. Sending what is still kept takes 10 minutes at most. From then on the key answers 401, the device's seat is free and the device has left the list. If this message can't be sent, the program tries for up to 10 minutes and then removes itself anyway. The site takes a device as removed when it hasn't been heard of for a day after the approval.
 
 ### A try without internet
 

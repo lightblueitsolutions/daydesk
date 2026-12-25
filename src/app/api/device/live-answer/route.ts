@@ -1,6 +1,6 @@
 import { deviceEntrance, text } from "@/modules/devices/entrance";
 
-/** The PC's half of a live view's connection, or why there is none (docs/device-messages.md). */
+/** The device's half of a live view's connection, or why there is none (docs/device-messages.md). */
 export const POST = deviceEntrance({
   runs: "device_live_answer",
   needsKey: true,

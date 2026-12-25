@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { as, call, createPool, refusal, type Query, type Row } from "./client";
-import { account, allow, at, forSeveral, inScope, minutes, orgA, upload, withPcsOn } from "./device-data";
+import { account, allow, at, forSeveral, inScope, minutes, orgA, upload, withDevicesOn } from "./device-data";
 import { asked, refused, withTwoCustomers } from "./people-ask";
 import { keyOf, printOf, type Customer, type Person } from "./two-customers";
 
 const pool = createPool();
 afterAll(() => pool.end());
-const withPcs = (work: (query: Query, a: Customer) => Promise<void>) => withPcsOn(pool, work);
+const withDevices = (work: (query: Query, a: Customer) => Promise<void>) => withDevicesOn(pool, work);
 
 const printed = (change: Row = {}) => ({
   id: randomUUID(),
@@ -23,7 +23,7 @@ const printed = (change: Row = {}) => ({
   ...change,
 });
 const inStores = (change: Row = {}) => printed({ account: printOf("counter"), ...change });
-const send = (query: Query, pc: string, ...prints: unknown[]) => upload(query, pc, { logs: { prints } });
+const send = (query: Query, device: string, ...prints: unknown[]) => upload(query, device, { logs: { prints } });
 
 type Listed = Row & { id: string; document: string | null; images: string | null; person: string | null };
 type Page = { found: number; more: boolean; rows: Listed[] };
@@ -38,7 +38,7 @@ const pagesOf = (query: Query, by: Person, job: string) =>
 
 const link = (
   query: Query,
-  pc: string,
+  device: string,
   print: string,
   page: unknown,
   id: string = randomUUID(),
@@ -46,37 +46,44 @@ const link = (
 ) =>
   as(query, null, () =>
     call<{ done: boolean; path?: string }>(query, "public.device_page_link($1, $2, $3, $4, $5)", [
-      keyOf(orgA, pc),
+      keyOf(orgA, device),
       id,
       print,
       page,
       bytes,
     ]),
   );
-const linkRefused = (query: Query, pc: string, print: string, page: unknown, id: string = randomUUID(), bytes = 9000) =>
+const linkRefused = (
+  query: Query,
+  device: string,
+  print: string,
+  page: unknown,
+  id: string = randomUUID(),
+  bytes = 9000,
+) =>
   as(query, null, () =>
-    refusal(query, "select public.device_page_link($1, $2, $3, $4, $5)", [keyOf(orgA, pc), id, print, page, bytes]),
+    refusal(query, "select public.device_page_link($1, $2, $3, $4, $5)", [keyOf(orgA, device), id, print, page, bytes]),
   );
-const done = (query: Query, pc: string, id: string) =>
-  as(query, null, () => call<{ saved: boolean }>(query, "public.device_media_done($1, $2)", [keyOf(orgA, pc), id]));
+const done = (query: Query, device: string, id: string) =>
+  as(query, null, () => call<{ saved: boolean }>(query, "public.device_media_done($1, $2)", [keyOf(orgA, device), id]));
 /** The image of a page, sent and saved. */
-const sendPage = async (query: Query, pc: string, print: string, page: number) => {
+const sendPage = async (query: Query, device: string, print: string, page: number) => {
   const id = randomUUID();
-  const { path } = await link(query, pc, print, page, id);
-  expect(await done(query, pc, id)).toEqual({ saved: true });
+  const { path } = await link(query, device, print, page, id);
+  expect(await done(query, device, id)).toEqual({ saved: true });
   return path!;
 };
 
 describe("a print job", () => {
   it("keeps who, when, the document, the printer, pages, copies, colour and the app", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       expect(await send(query, "employee", printed())).toEqual({ refused: [], refused_minutes: [] });
       expect((await list(query, a.people.admin)).rows).toEqual([
         {
           id: expect.any(String),
           at: expect.any(String),
           time_zone: "Asia/Kolkata",
-          pc: "PC-001",
+          device: "DEV-001",
           use: "personal",
           person: "employee Test",
           document: "PI-2231.pdf",
@@ -92,7 +99,7 @@ describe("a print job", () => {
   });
 
   it("is saved once, however often it is sent", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const job = printed();
       await send(query, "employee", job, job);
       expect(await send(query, "employee", { ...job, document: "Another" })).toEqual({
@@ -104,7 +111,7 @@ describe("a print job", () => {
   });
 
   it("may be without a document or an app, and long names are cut", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await send(
         query,
         "employee",
@@ -118,7 +125,7 @@ describe("a print job", () => {
   });
 
   it("is refused alone when something in it is wrong, and the others are saved", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const wrong = [
         { pages: 0 },
         { pages: "many" },
@@ -137,7 +144,7 @@ describe("a print job", () => {
   });
 
   it("needs a list of at most 500, each with an id", async () => {
-    await withPcs(async (query) => {
+    await withDevices(async (query) => {
       const refusedLogs = (prints: unknown) =>
         as(query, null, () =>
           refusal(query, "select public.device_upload_batch($1, $2, '[]', logs => $3)", [
@@ -153,13 +160,13 @@ describe("a print job", () => {
     });
   });
 
-  it("can't fill the database: a PC has at most 2,000 in an hour", async () => {
-    await withPcs(async (query, a) => {
+  it("can't fill the database: a device has at most 2,000 in an hour", async () => {
+    await withDevices(async (query, a) => {
       await query(
-        `insert into public.print_jobs (entity_id, pc_id, person_id, location_id, area_id, sent_id, printed_at, printer, pages,
+        `insert into public.print_jobs (entity_id, device_id, person_id, location_id, area_id, sent_id, printed_at, printer, pages,
            copies, is_colour, has_images)
          select $1, $2, $3, $4, $5, gen_random_uuid(), now() - interval '1 hour', 'P', 1, 1, false, false from generate_series(1, 2000)`,
-        [a.id, a.pcs.employee, a.people.employee.id, a.locations.head, a.areas.stores],
+        [a.id, a.devices.employee, a.people.employee.id, a.locations.head, a.areas.stores],
       );
       await as(query, null, async () => {
         const text = await refusal(query, "select public.device_upload_batch($1, $2, '[]', logs => $3)", [
@@ -174,18 +181,18 @@ describe("a print job", () => {
 });
 
 describe("whose a print job is", () => {
-  it("on a Shared PC only the PC is named", async () => {
-    await withPcs(async (query, a) => {
+  it("on a shared device only the device is named", async () => {
+    await withDevices(async (query, a) => {
       await send(query, "stores", inStores());
       const [job] = (await list(query, a.people.admin)).rows;
-      expect(job).toMatchObject({ pc: "PC-002", use: "shared", person: null });
+      expect(job).toMatchObject({ device: "DEV-002", use: "shared", person: null });
     });
   });
 
-  it("on a Multi-user PC it is of the person the Windows account belongs to", async () => {
-    await withPcs(async (query, a) => {
+  it("on a multi-user device it is of the person the Windows account belongs to", async () => {
+    await withDevices(async (query, a) => {
       await forSeveral(query, a);
-      await account(query, a, a.pcs.stores, "lead", a.people.lead);
+      await account(query, a, a.devices.stores, "lead", a.people.lead);
       await send(query, "stores", printed({ account: printOf("lead") }), inStores({ document: "Of nobody yet" }));
       const people = (await list(query, a.people.admin)).rows.map(({ document, person }) => [document, person]);
       expect(people).toEqual(
@@ -197,12 +204,14 @@ describe("whose a print job is", () => {
     });
   });
 
-  it("is never kept from an employee's own PC", async () => {
-    await withPcs(async (query, a) => {
-      await query("update public.pcs set ownership = 'employee' where id = $1", [a.pcs.employee]);
-      await query("delete from public.pc_assignments where pc_id = $1 and ends_at is not null", [a.pcs.employee]);
-      await query("update public.pc_assignments set starts_at = now() - interval '30 days' where pc_id = $1", [
-        a.pcs.employee,
+  it("is never kept from an employee's own device", async () => {
+    await withDevices(async (query, a) => {
+      await query("update public.devices set ownership = 'employee' where id = $1", [a.devices.employee]);
+      await query("delete from public.device_assignments where device_id = $1 and ends_at is not null", [
+        a.devices.employee,
+      ]);
+      await query("update public.device_assignments set starts_at = now() - interval '30 days' where device_id = $1", [
+        a.devices.employee,
       ]);
       const job = printed();
       expect((await send(query, "employee", job)).refused).toEqual([job.id]);
@@ -213,7 +222,7 @@ describe("whose a print job is", () => {
 
 describe("printing in Private time", () => {
   it("isn't noted, and what was noted before the minute was known to be private goes, with its page images", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const [early, late, other] = [
         printed({ document: "Early" }),
         printed({ document: "Late", at: at("10:05:59").toISOString() }),
@@ -229,18 +238,20 @@ describe("printing in Private time", () => {
   });
 
   it("goes also when the minute itself is refused, because its person isn't monitored any more", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await send(query, "employee", printed());
       await query("update public.users set is_monitored = false where id = $1", [a.people.employee.id]);
       await upload(query, "employee", { minutes: minutes("10:05", "p") });
       expect(
-        await query("select from public.print_jobs where pc_id = $1 and document = 'PI-2231.pdf'", [a.pcs.employee]),
+        await query("select from public.print_jobs where device_id = $1 and document = 'PI-2231.pdf'", [
+          a.devices.employee,
+        ]),
       ).toEqual([]);
     });
   });
 
   it("a page on its way then is not saved", async () => {
-    await withPcs(async (query) => {
+    await withDevices(async (query) => {
       const [job, id] = [printed(), randomUUID()];
       await send(query, "employee", job);
       await link(query, "employee", job.id, 1, id);
@@ -256,7 +267,7 @@ describe("printing in Private time", () => {
 
 describe("page images", () => {
   const opened = (work: (query: Query, a: Customer) => Promise<void>) =>
-    withPcs(async (query, a) => {
+    withDevices(async (query, a) => {
       await allow(query, a.people.admin, "screen_text.view");
       await work(query, a);
     });
@@ -295,7 +306,7 @@ describe("page images", () => {
     });
   });
 
-  it("are refused for a page or a job that isn't there, a file that is too large and another PC's job", async () => {
+  it("are refused for a page or a job that isn't there, a file that is too large and another device's job", async () => {
     await opened(async (query) => {
       const [job, bare] = [printed(), printed({ pageImages: false })];
       await send(query, "employee", job, bare);
@@ -333,8 +344,8 @@ describe("page images", () => {
 });
 
 describe("who sees print jobs", () => {
-  it("managers see those of the people below them and of Shared PCs in their scope, and an employee sees none", async () => {
-    await withPcs(async (query, a) => {
+  it("managers see those of the people below them and of shared devices in their scope, and an employee sees none", async () => {
+    await withDevices(async (query, a) => {
       await send(query, "employee", printed({ document: "Theirs" }));
       await send(query, "stores", inStores({ document: "At the counter" }));
       expect((await documents(query, a.people.admin)).sort()).toEqual(["At the counter", "Theirs"]);
@@ -346,7 +357,7 @@ describe("who sees print jobs", () => {
   });
 
   it("page images need the right to screen text, in the list, in the pop-up and in the table", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const job = printed();
       await send(query, "employee", job);
       await sendPage(query, "employee", job.id, 1);
@@ -383,14 +394,14 @@ describe("who sees print jobs", () => {
 });
 
 it("the list comes 50 at a time, the newest first, up to 1,000, and stays fast", async () => {
-  await withPcs(async (query, a) => {
+  await withDevices(async (query, a) => {
     await query("set local session_replication_role = replica");
     await query(
-      `insert into public.print_jobs (entity_id, pc_id, person_id, location_id, area_id, sent_id, printed_at, document, printer,
+      `insert into public.print_jobs (entity_id, device_id, person_id, location_id, area_id, sent_id, printed_at, document, printer,
          pages, copies, is_colour, has_images)
        select $1, $2, $3, $4, $5, gen_random_uuid(), now() - n * interval '1 minute', 'Number ' || n, 'P', 1, 1, false, false
        from generate_series(1, 50000) n`,
-      [a.id, a.pcs.employee, a.people.employee.id, a.locations.head, a.areas.stores],
+      [a.id, a.devices.employee, a.people.employee.id, a.locations.head, a.areas.stores],
     );
     await query("set local session_replication_role = origin");
     const from = performance.now();

@@ -48,7 +48,7 @@ test("what was changed on a task, in words", () => {
   expect(said("archived", "false", "true")).toBe("archived the task");
   expect(said("archived", "true", "false")).toBe("brought the task back");
   expect(said("file", null, "Offer.pdf")).toBe("attached Offer.pdf");
-  expect(said("idle_pause", "inherit", "off")).toBe("changed timer when PC is idle Default → Don't pause");
+  expect(said("idle_pause", "inherit", "off")).toBe("changed timer when device is idle Default → Don't pause");
   expect(said("title", "Old", "New")).toBe("changed title Old → New");
   const jobs = ownWords([{ word: "task", singular: "Job", plural: "Jobs" }]);
   expect(change({ field: "created", was: null, now_is: null }, jobs, today)).toBe("created the job");
@@ -108,15 +108,15 @@ test("each notification says what happened and opens its page", () => {
   ).toMatchObject({ title: "@mention on P001-TSK-004", detail: 'Karthik Iyer: "Hi @Meera"', at: "20 Dec 09:48" });
   const tried = (facts: Record<string, string | null>) =>
     noticeWords(
-      { ...one, event: "uninstall_tried", facts: { pc: "PC-020", sent_to: null, offline: null, ...facts } },
+      { ...one, event: "uninstall_tried", facts: { device: "DEV-020", sent_to: null, offline: null, ...facts } },
       told,
     );
   expect(tried({ approver: "40128338", sent_to: "Divya Nair" })).toMatchObject({
-    title: "Uninstall attempt on PC-020",
+    title: "Uninstall attempt on DEV-020",
     detail: "Waiting for Divya Nair to approve",
   });
   expect(tried({ approver: "40128999" })!.detail).toBe("Not approved · approver User ID 40128999");
-  expect(tried({ approver: "", offline: "yes" })!.detail).toBe("Not approved · the PC was offline");
+  expect(tried({ approver: "", offline: "yes" })!.detail).toBe("Not approved · the device was offline");
   const said = (event: string, facts: Record<string, string | number | null>) => {
     const { title, detail } = noticeWords({ ...one, event, facts }, told)!;
     return [title, detail];

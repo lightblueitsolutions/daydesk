@@ -1,12 +1,12 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { as, asServer, createPool, type Query, type Row } from "./client";
-import { at, dayBefore, minutes, piece, upload, withPcsOn, yesterday } from "./device-data";
+import { at, dayBefore, minutes, piece, upload, withDevicesOn, yesterday } from "./device-data";
 import { asked, refused, withTwoCustomers } from "./people-ask";
 import type { Customer, Person } from "./two-customers";
 
 const pool = createPool();
 afterAll(() => pool.end());
-const withPcs = (work: (query: Query, a: Customer) => Promise<void>) => withPcsOn(pool, work);
+const withDevices = (work: (query: Query, a: Customer) => Promise<void>) => withDevicesOn(pool, work);
 const withTwo = withTwoCustomers(pool);
 
 type Listed = {
@@ -72,7 +72,7 @@ const workedYesterday = async (query: Query) => {
 
 describe("the productive share", () => {
   it("counts an app in no group as neutral, and productive + neutral + unproductive is all that was worked", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await workedYesterday(query);
       expect(await split(query, a.people.employee.id)).toEqual({ p: 0, n: 20, u: 0, worked: 20 });
       await save(query, a.people.admin, null, "site", "youtube.com", "productive");
@@ -81,7 +81,7 @@ describe("the productive share", () => {
   });
 
   it("follows the team's list where it differs from the company's, for that team's people only", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await workedYesterday(query);
       await save(query, a.people.admin, null, "site", "youtube.com", "unproductive");
       expect(await split(query, a.people.employee.id)).toMatchObject({ u: 10 });
@@ -95,28 +95,28 @@ describe("the productive share", () => {
     });
   });
 
-  it("changes at once for days that are shown already, also for a PC that nobody is credited on", async () => {
-    await withPcs(async (query, a) => {
+  it("changes at once for days that are shown already, also for a device that nobody is credited on", async () => {
+    await withDevices(async (query, a) => {
       await upload(query, "stores", {
         minutes: minutes("10:00", "kkkkk", "counter"),
         apps: [{ ...piece("10:00", "10:05", "Tally"), account: minutes("10:00", "k", "counter")[0]!.account }],
       });
       await sums(query);
-      const ofPc = async () =>
+      const ofDevice = async () =>
         (
           await query(
-            "select productive_min as p, unproductive_min as u from public.daily_summaries where pc_id = $1",
-            [a.pcs.stores],
+            "select productive_min as p, unproductive_min as u from public.daily_summaries where device_id = $1",
+            [a.devices.stores],
           )
         )[0];
-      expect(await ofPc()).toEqual({ p: 5, u: 0 });
+      expect(await ofDevice()).toEqual({ p: 5, u: 0 });
       expect(await save(query, a.people.admin, null, "app", "Tally", "unproductive")).toBe(true);
-      expect(await ofPc()).toEqual({ p: 0, u: 5 });
+      expect(await ofDevice()).toEqual({ p: 0, u: 5 });
     });
   });
 
   it("keeps a day whose minutes are no longer there as it is", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await query(
         `insert into public.daily_summaries (entity_id, person_id, day, state, worked_min, idle_min, productive_min, neutral_min)
          values ($1, $2, $3, 'complete', 100, 7, 60, 40)`,
@@ -128,7 +128,7 @@ describe("the productive share", () => {
   });
 
   it("is judged at once while the background jobs run, and the job goes over it once more", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await workedYesterday(query);
       const other = await pool.connect();
       try {
@@ -155,7 +155,7 @@ describe("the productive share", () => {
   });
 
   it("goes on where it stopped when there are more days than fit in one go", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await workedYesterday(query);
       await daysBefore(query, a.people.employee.id, 9);
       await save(query, a.people.admin, null, "site", "youtube.com", "productive");
@@ -179,7 +179,7 @@ describe("the productive share", () => {
   });
 
   it("goes by the more allowing list for a person in two teams, also where one of them agrees with the company", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await query("insert into public.team_members (entity_id, team_id, user_id) values ($1, $2, $3)", [
         a.id,
         a.teams.sales,
@@ -209,7 +209,7 @@ describe("the productive share", () => {
   };
 
   it("of a day that is over stays with the teams of that day after a person moves to another", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await workedYesterday(query);
       await start(query, a.people.admin, a.teams.desk);
       await start(query, a.people.admin, a.teams.sales);
@@ -231,7 +231,7 @@ describe("the productive share", () => {
   });
 
   it("of a day that is over stays on the clock of that day after the person's place changes", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await workedYesterday(query);
       const before = await day(query, a);
       await query(
@@ -251,7 +251,7 @@ describe("the productive share", () => {
 
 describe("a list", () => {
   it("of the company names its groups and says who changed it last", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await save(query, a.people.admin, null, "site", "youtube.com", "unproductive");
       await save(query, a.people.admin, null, "app", "Tally", "neutral");
       const list = await page(query, a.people.owner);
@@ -264,7 +264,7 @@ describe("a list", () => {
   });
 
   it("of a team shows the company's groups until something differs, and marks what does", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       expect(await page(query, a.people.admin, a.teams.desk)).toBeNull();
       await start(query, a.people.admin, a.teams.desk);
       const before = await page(query, a.people.admin, a.teams.desk);
@@ -282,7 +282,7 @@ describe("a list", () => {
   });
 
   it("shows for each name what really counts, also when a team lists the site above it", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await save(query, a.people.admin, null, "site", "m.youtube.com", "unproductive");
       await start(query, a.people.admin, a.teams.desk);
       await save(query, a.people.admin, a.teams.desk, "site", "youtube.com", "productive");
@@ -294,7 +294,7 @@ describe("a list", () => {
   });
 
   it("offers what was used but is in no group to those who change lists, and to nobody else", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await workedYesterday(query);
       expect((await page(query, a.people.admin))!.rows).toEqual([
         { kind: "app", name: "Tally", verdict: "productive", differs: false },
@@ -306,7 +306,7 @@ describe("a list", () => {
   });
 
   it("holds 50 names a page", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const rows = Array.from({ length: 60 }, (_, n) => ({ row: n + 2, name: `App ${n + 10}`, group: "neutral" }));
       expect(await importRows(query, a.people.admin, null, rows)).toMatchObject({ saved: 60, problems: [] });
       const first = await page(query, a.people.admin);
@@ -316,7 +316,7 @@ describe("a list", () => {
   });
 
   it("can be started for a team that has none yet, once", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       expect((await page(query, a.people.admin))!.teams!.map((team) => team.id)).toContain(a.teams.desk);
       await start(query, a.people.admin, a.teams.desk);
       const list = await page(query, a.people.admin);
@@ -330,7 +330,7 @@ describe("a list", () => {
 
 describe("an import", () => {
   it("names the row with an unknown group, and the rest is still there", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const answer = await importRows(query, a.people.admin, null, [
         { row: 13, name: "Tally", group: "Unproductive" },
         { row: 14, name: "Paint", group: "productve" },
@@ -351,8 +351,8 @@ describe("an import", () => {
     });
   });
 
-  it("knows an app with a dot in its name once a PC has used it", async () => {
-    await withPcs(async (query, a) => {
+  it("knows an app with a dot in its name once a device has used it", async () => {
+    await withDevices(async (query, a) => {
       await upload(query, "employee", {
         minutes: minutes("10:00", "kk"),
         apps: [piece("10:00", "10:02", "Paint.NET")],
@@ -370,7 +370,7 @@ describe("an import", () => {
   });
 
   it("recalculates the days that are shown", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await workedYesterday(query);
       const answer = await importRows(query, a.people.admin, null, [
         { row: 1, name: "Stock Keeper", group: "productive" },
@@ -382,7 +382,7 @@ describe("an import", () => {
   });
 
   it("into a team's list marks only what differs from the company's", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await start(query, a.people.admin, a.teams.desk);
       await importRows(query, a.people.admin, a.teams.desk, [
         { row: 1, name: "tally", group: "productive" },
@@ -396,7 +396,7 @@ describe("an import", () => {
   });
 
   it("of more than 5,000 rows is refused whole", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const rows = Array.from({ length: 5001 }, (_, n) => ({ row: n, name: `App ${n}`, group: "neutral" }));
       expect(await refused(query, a.people.admin, "public.profile_import(null, $1)", [JSON.stringify(rows)])).toBe(
         "limit_reached",
@@ -443,7 +443,7 @@ describe("the lists", () => {
   });
 
   it("refuse a group, a kind or a name that isn't one", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const bad = (kind: string, name: string, verdict: string) =>
         refused(query, a.people.admin, saveCall, [null, kind, name, verdict]);
       expect(await bad("app", "Paint", "great")).toBe("invalid: verdict");
@@ -454,7 +454,7 @@ describe("the lists", () => {
   });
 
   it("take 200 changes in 10 minutes from one person", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await query("insert into app.limits (key, hits) values ($1, 199)", [`lists ${a.people.admin.id}`]);
       await save(query, a.people.admin, null, "app", "Tally", "neutral");
       expect(await refused(query, a.people.admin, saveCall, [null, "app", "Tally", "productive"])).toBe(
@@ -465,7 +465,7 @@ describe("the lists", () => {
   });
 
   it("write each change in the audit trail, with what it was", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await save(query, a.people.admin, null, "app", "Tally", "unproductive");
       const [entry] = await query(
         "select action, detail, before_after from public.audit_log where entity_id = $1 and action like 'Productivity%'",
@@ -480,7 +480,7 @@ describe("the lists", () => {
   });
 
   it("tick the set-up step once something is on one", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const step = async () => (await asked<Row>(query, a.people.admin, "public.checklist()")).profile;
       await query("delete from public.productivity_items where entity_id = $1", [a.id]);
       expect(await step()).toBe(false);
@@ -501,7 +501,7 @@ describe("with 5,000 names on the list and 5,000 others in use", () => {
   const listed = Array.from({ length: 5000 }, (_, n) => ({ row: n, name: `www.site${n}.example`, group: "neutral" }));
 
   it("an import, a page and a change stay quick", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await query(
         `insert into app.apps_seen (entity_id, kind, name, is_used)
          select $1, 'site', 'a.b.other' || n || '.example', true from generate_series(1, 5000) n`,
@@ -519,7 +519,7 @@ describe("with 5,000 names on the list and 5,000 others in use", () => {
   });
 
   it("a person's day is worked out quickly", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await importRows(query, a.people.admin, null, listed);
       const apps = Array.from({ length: 300 }, (_, n) => {
         const from = new Date(at("10:00").getTime() + n * 60_000);
@@ -537,7 +537,7 @@ describe("with 5,000 names on the list and 5,000 others in use", () => {
   });
 
   it("20,000 days are judged again before the answer or in the next minute", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await workedYesterday(query);
       await daysBefore(query, a.people.employee.id, 20000);
       await quickly(() => save(query, a.people.admin, null, "site", "youtube.com", "productive"), 2500);

@@ -1,24 +1,24 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { as, call, createPool, refusal, trial, type Query } from "./client";
-import { account, allow, forSeveral, orgA, signedIn, upload, withPcsOn } from "./device-data";
+import { account, allow, forSeveral, orgA, signedIn, upload, withDevicesOn } from "./device-data";
 import { createTwoCustomers, keyOf, printOf, type Customer, type Person } from "./two-customers";
 
 const pool = createPool();
 afterAll(() => pool.end());
 
 const withCustomer = (work: (query: Query, a: Customer) => Promise<void>) =>
-  withPcsOn(pool, async (query, a) => {
+  withDevicesOn(pool, async (query, a) => {
     await query("delete from public.recordings where entity_id = $1", [a.id]);
     await work(query, a);
   });
 
 type Started = { id: string; number: string; seconds: number };
 const startCall = "public.record_start($1, $2, $3)";
-const start = (query: Query, by: Person, pc: string, seconds = 120, screen = 1) =>
-  as(query, by.signIn, () => call<Started>(query, startCall, [pc, screen, seconds]));
-const startRefusal = (query: Query, by: Person, pc: string, seconds: number | null = 120, screen = 1) =>
-  as(query, by.signIn, () => refusal(query, `select ${startCall}`, [pc, screen, seconds]));
+const start = (query: Query, by: Person, device: string, seconds = 120, screen = 1) =>
+  as(query, by.signIn, () => call<Started>(query, startCall, [device, screen, seconds]));
+const startRefusal = (query: Query, by: Person, device: string, seconds: number | null = 120, screen = 1) =>
+  as(query, by.signIn, () => refusal(query, `select ${startCall}`, [device, screen, seconds]));
 const stop = (query: Query, by: Person, id: string) =>
   as(query, by.signIn, () => query("select public.record_stop($1)", [id]));
 /** As if it had been asked for that long ago. */
@@ -28,33 +28,35 @@ const ago = (query: Query, id: string, time: string) =>
        stopped_at = stopped_at - $2::interval where id = $1`,
     [id, time],
   );
-const told = (query: Query, pc: string) =>
-  call<unknown[]>(query, "(select app.commands_for(p) from public.pcs p where p.id = $1)", [pc]);
+const told = (query: Query, device: string) =>
+  call<unknown[]>(query, "(select app.commands_for(p) from public.devices p where p.id = $1)", [device]);
 
-/** Asked for, and the PC has heard of it. */
-const begin = async (query: Query, by: Person, pc: string, seconds = 120) => {
-  const clip = await start(query, by, pc, seconds);
-  await told(query, pc);
+/** Asked for, and the device has heard of it. */
+const begin = async (query: Query, by: Person, device: string, seconds = 120) => {
+  const clip = await start(query, by, device, seconds);
+  await told(query, device);
   return clip;
 };
 type Clip = Partial<{ at: Date; account: string; seconds: number; screen: number; bytes: number }>;
 const linkCall = "public.device_clip_link($1, $2, $3, $4, $5, $6, $7)";
-const linkValues = (pc: string, id: string, clip: Clip) => [
-  keyOf(orgA, pc),
+const linkValues = (device: string, id: string, clip: Clip) => [
+  keyOf(orgA, device),
   id,
   clip.at ?? new Date(),
-  printOf(clip.account ?? (pc === "stores" ? "counter" : "someone")),
+  printOf(clip.account ?? (device === "stores" ? "counter" : "someone")),
   clip.seconds ?? 118,
   clip.screen ?? 1,
   clip.bytes ?? 9_000_000,
 ];
-const link = (query: Query, pc: string, id: string, clip: Clip = {}) =>
-  as(query, null, () => call<{ done: boolean; path?: string }>(query, linkCall, linkValues(pc, id, clip)));
-const linkRefusal = (query: Query, pc: string, id: string, clip: Clip = {}) =>
-  as(query, null, () => refusal(query, `select ${linkCall}`, linkValues(pc, id, clip)));
-const done = (query: Query, pc: string, id: string) =>
+const link = (query: Query, device: string, id: string, clip: Clip = {}) =>
+  as(query, null, () => call<{ done: boolean; path?: string }>(query, linkCall, linkValues(device, id, clip)));
+const linkRefusal = (query: Query, device: string, id: string, clip: Clip = {}) =>
+  as(query, null, () => refusal(query, `select ${linkCall}`, linkValues(device, id, clip)));
+const done = (query: Query, device: string, id: string) =>
   as(query, null, () =>
-    call<{ saved: boolean }>(query, "public.device_media_done($1, $2)", [keyOf(orgA, pc), id]).then((it) => it.saved),
+    call<{ saved: boolean }>(query, "public.device_media_done($1, $2)", [keyOf(orgA, device), id]).then(
+      (it) => it.saved,
+    ),
   );
 
 type Listed = {
@@ -62,11 +64,11 @@ type Listed = {
   number: string;
   at: string;
   time_zone: string;
-  pc: string;
+  device: string;
   person: string | null;
   seconds: number | null;
   state: string;
-  pc_offline: boolean;
+  device_offline: boolean;
   reason: string;
   by: string | null;
 };
@@ -80,19 +82,19 @@ const waiting = async (query: Query) =>
   (await query<{ path: string }>("select path from app.old_files order by path")).map(({ path }) => path);
 
 describe("Record", () => {
-  it("tells the PC once, until the clip is there, and writes to the audit trail", async () => {
+  it("tells the device once, until the clip is there, and writes to the audit trail", async () => {
     await withCustomer(async (query, a) => {
-      const clip = await start(query, a.people.owner, a.pcs.employee, 120, 2);
+      const clip = await start(query, a.people.owner, a.devices.employee, 120, 2);
       expect(clip).toEqual({ id: expect.any(String), number: expect.stringMatching(/^REC-\d{3}$/), seconds: 120 });
       expect((await list(query, a.people.owner)).clips[0]!.state).toBe("waiting");
       const command = { name: "record", id: clip.id, screen: 2, seconds: 120, stop: false };
-      expect(await told(query, a.pcs.employee)).toEqual([command]);
-      expect(await told(query, a.pcs.stores)).toEqual([]);
+      expect(await told(query, a.devices.employee)).toEqual([command]);
+      expect(await told(query, a.devices.stores)).toEqual([]);
       expect((await list(query, a.people.owner)).clips[0]!.state).toBe("running");
       const checkIn = await as(query, null, () =>
         call<{ commands: unknown[] }>(
           query,
-          "public.device_check_in(device_key => $1, settings_version => null, program_version => '0.2.0', pc_clock => now(), account => $2)",
+          "public.device_check_in(device_key => $1, settings_version => null, program_version => '0.2.0', device_clock => now(), account => $2)",
           [keyOf(orgA, "employee"), { name: "someone", fingerprint: printOf("someone") }],
         ),
       );
@@ -101,19 +103,22 @@ describe("Record", () => {
         "select actor_id, detail from public.audit_log where entity_id = $1 and action = 'Recording'",
         [a.id],
       );
-      expect(entry).toEqual({ actor_id: a.people.owner.id, detail: `Recorded PC-001 from live view (${clip.number})` });
+      expect(entry).toEqual({
+        actor_id: a.people.owner.id,
+        detail: `Recorded DEV-001 from live view (${clip.number})`,
+      });
       expect((await list(query, a.people.owner)).clips).toMatchObject([
         { number: clip.number, state: "running", seconds: null, person: "employee Test", by: "owner Test" },
       ]);
 
       expect(await link(query, "employee", clip.id)).toEqual({
         done: false,
-        path: expect.stringMatching(new RegExp(`^${a.id}/${a.pcs.employee}/\\d{4}-\\d{2}/[0-9a-f-]{36}\\.mp4$`)),
+        path: expect.stringMatching(new RegExp(`^${a.id}/${a.devices.employee}/\\d{4}-\\d{2}/[0-9a-f-]{36}\\.mp4$`)),
       });
       expect(await done(query, "employee", clip.id)).toBe(true);
       expect(await done(query, "employee", clip.id)).toBe(true);
       expect(await link(query, "employee", clip.id)).toEqual({ done: true });
-      expect(await told(query, a.pcs.employee)).toEqual([]);
+      expect(await told(query, a.devices.employee)).toEqual([]);
       expect(await list(query, a.people.owner)).toMatchObject({
         found: 1,
         clips: [
@@ -121,7 +126,7 @@ describe("Record", () => {
             number: clip.number,
             state: "saved",
             seconds: 118,
-            pc: "PC-001",
+            device: "DEV-001",
             person: "employee Test",
             reason: "live_view",
             by: "owner Test",
@@ -135,39 +140,39 @@ describe("Record", () => {
   it("makes one clip for two triggers at once, of 10 minutes at most", async () => {
     await withCustomer(async (query, a) => {
       await allow(query, a.people.lead, "live.start");
-      const first = await begin(query, a.people.owner, a.pcs.employee);
+      const first = await begin(query, a.people.owner, a.devices.employee);
       await ago(query, first.id, "40 seconds");
-      expect(await start(query, a.people.lead, a.pcs.employee)).toEqual({ ...first, seconds: 160 });
+      expect(await start(query, a.people.lead, a.devices.employee)).toEqual({ ...first, seconds: 160 });
       // A shorter one doesn't cut it short.
-      expect((await start(query, a.people.owner, a.pcs.employee, 10)).seconds).toBe(160);
+      expect((await start(query, a.people.owner, a.devices.employee, 10)).seconds).toBe(160);
       await ago(query, first.id, "40 seconds");
-      expect((await start(query, a.people.owner, a.pcs.employee, 600)).seconds).toBe(600);
-      expect(await told(query, a.pcs.employee)).toMatchObject([{ id: first.id, seconds: 600 }]);
-      // The PC asks each minute, so it wouldn't hear in time that a clip which is nearly over goes on. The next one follows it.
+      expect((await start(query, a.people.owner, a.devices.employee, 600)).seconds).toBe(600);
+      expect(await told(query, a.devices.employee)).toMatchObject([{ id: first.id, seconds: 600 }]);
+      // The device asks each minute, so it wouldn't hear in time that a clip which is nearly over goes on. The next one follows it.
       await ago(query, first.id, "8 minutes");
-      const next = await start(query, a.people.owner, a.pcs.employee);
+      const next = await start(query, a.people.owner, a.devices.employee);
       expect(next.id).not.toBe(first.id);
-      expect(await told(query, a.pcs.employee)).toMatchObject([
+      expect(await told(query, a.devices.employee)).toMatchObject([
         { id: first.id, seconds: 600 },
         { id: next.id, seconds: 120 },
       ]);
     });
   });
 
-  it("counts from when the PC hears of it, and gives up after 3 minutes", async () => {
+  it("counts from when the device hears of it, and gives up after 3 minutes", async () => {
     await withCustomer(async (query, a) => {
-      const slow = await start(query, a.people.owner, a.pcs.employee, 60);
+      const slow = await start(query, a.people.owner, a.devices.employee, 60);
       await ago(query, slow.id, "50 seconds");
-      expect(await told(query, a.pcs.employee)).toMatchObject([{ id: slow.id }]);
+      expect(await told(query, a.devices.employee)).toMatchObject([{ id: slow.id }]);
       await query("update public.recordings set told_at = told_at - interval '50 seconds' where id = $1", [slow.id]);
-      expect(await told(query, a.pcs.employee)).toMatchObject([{ id: slow.id }]);
+      expect(await told(query, a.devices.employee)).toMatchObject([{ id: slow.id }]);
       await query("update public.recordings set told_at = told_at - interval '20 seconds' where id = $1", [slow.id]);
-      expect(await told(query, a.pcs.employee)).toEqual([]);
+      expect(await told(query, a.devices.employee)).toEqual([]);
       expect((await list(query, a.people.owner)).clips[0]!.state).toBe("sending");
 
-      const unheard = await start(query, a.people.owner, a.pcs.stores);
+      const unheard = await start(query, a.people.owner, a.devices.stores);
       await ago(query, unheard.id, "4 minutes");
-      expect(await told(query, a.pcs.stores)).toEqual([]);
+      expect(await told(query, a.devices.stores)).toEqual([]);
       await query("select app.job_recordings()");
       expect(await query("select state from public.recordings where id = $1", [unheard.id])).toEqual([
         { state: "failed" },
@@ -179,33 +184,33 @@ describe("Record", () => {
     await withCustomer(async (query, a) => {
       const { owner, lead } = a.people;
       await allow(query, lead, "live.start");
-      const clip = await begin(query, owner, a.pcs.employee, 300);
+      const clip = await begin(query, owner, a.devices.employee, 300);
       await stop(query, lead, clip.id);
-      expect(await told(query, a.pcs.employee)).toMatchObject([{ id: clip.id, stop: false, seconds: 300 }]);
+      expect(await told(query, a.devices.employee)).toMatchObject([{ id: clip.id, stop: false, seconds: 300 }]);
       await ago(query, clip.id, "30 seconds");
-      await start(query, lead, a.pcs.employee, 120);
+      await start(query, lead, a.devices.employee, 120);
       // The first one leaves. The other still gets what they asked for, and no more.
       await stop(query, owner, clip.id);
-      expect(await told(query, a.pcs.employee)).toMatchObject([{ id: clip.id, stop: false, seconds: 150 }]);
+      expect(await told(query, a.devices.employee)).toMatchObject([{ id: clip.id, stop: false, seconds: 150 }]);
       await stop(query, lead, clip.id);
       await stop(query, lead, clip.id);
-      expect(await told(query, a.pcs.employee)).toMatchObject([{ id: clip.id, stop: true }]);
+      expect(await told(query, a.devices.employee)).toMatchObject([{ id: clip.id, stop: true }]);
       expect(
         await query(
           `select actor_id from public.audit_log where entity_id = $1 and action = 'Recording'
              and detail = $2 order by actor_id`,
-          [a.id, `Stopped recording PC-001 (${clip.number})`],
+          [a.id, `Stopped recording DEV-001 (${clip.number})`],
         ),
       ).toEqual([owner.id, lead.id].sort().map((actor_id) => ({ actor_id })));
-      expect((await start(query, owner, a.pcs.employee)).id).not.toBe(clip.id);
+      expect((await start(query, owner, a.devices.employee)).id).not.toBe(clip.id);
       expect(await link(query, "employee", clip.id, { seconds: 9 })).toMatchObject({ done: false });
       expect(await done(query, "employee", clip.id)).toBe(true);
     });
   });
 
-  it("is still kept whole when the PC had no internet and didn't hear that it could end", async () => {
+  it("is still kept whole when the device had no internet and didn't hear that it could end", async () => {
     await withCustomer(async (query, a) => {
-      const clip = await begin(query, a.people.owner, a.pcs.employee, 300);
+      const clip = await begin(query, a.people.owner, a.devices.employee, 300);
       await ago(query, clip.id, "30 seconds");
       await stop(query, a.people.owner, clip.id);
       await ago(query, clip.id, "10 minutes");
@@ -218,24 +223,24 @@ describe("Record", () => {
   it("can still be ended while it waits for the one before it", async () => {
     await withCustomer(async (query, a) => {
       const { owner } = a.people;
-      const first = await begin(query, owner, a.pcs.employee);
+      const first = await begin(query, owner, a.devices.employee);
       await ago(query, first.id, "55 seconds");
-      const next = await begin(query, owner, a.pcs.employee, 30);
+      const next = await begin(query, owner, a.devices.employee, 30);
       expect(next.id).not.toBe(first.id);
       for (const { id } of [first, next]) await ago(query, id, "40 seconds");
       expect((await list(query, owner)).clips.map(({ state }) => state)).toEqual(["waiting", "running"]);
       for (const { id } of [first, next]) await ago(query, id, "30 seconds");
-      expect(await told(query, a.pcs.employee)).toMatchObject([{ id: next.id, stop: false }]);
+      expect(await told(query, a.devices.employee)).toMatchObject([{ id: next.id, stop: false }]);
       await stop(query, owner, next.id);
-      expect(await told(query, a.pcs.employee)).toMatchObject([{ id: next.id, stop: true }]);
+      expect(await told(query, a.devices.employee)).toMatchObject([{ id: next.id, stop: true }]);
     });
   });
 
-  it("isn't made at all when it is ended before the PC heard of it", async () => {
+  it("isn't made at all when it is ended before the device heard of it", async () => {
     await withCustomer(async (query, a) => {
-      const clip = await start(query, a.people.owner, a.pcs.employee);
+      const clip = await start(query, a.people.owner, a.devices.employee);
       await stop(query, a.people.owner, clip.id);
-      expect(await told(query, a.pcs.employee)).toEqual([]);
+      expect(await told(query, a.devices.employee)).toEqual([]);
       expect(await linkRefusal(query, "employee", clip.id)).toBe("invalid");
       expect((await list(query, a.people.owner)).clips[0]!.state).toBe("failed");
     });
@@ -245,24 +250,24 @@ describe("Record", () => {
     await withCustomer(async (query, a) => {
       const { owner, employee } = a.people;
       await forSeveral(query, a);
-      // Someone else comes before the PC hears of it.
-      await signedIn(query, a, a.pcs.stores, "asha", employee);
-      const early = await start(query, owner, a.pcs.stores);
-      await signedIn(query, a, a.pcs.stores, "counter");
-      expect(await told(query, a.pcs.stores)).toEqual([]);
-      await signedIn(query, a, a.pcs.stores, "asha", employee);
-      expect(await told(query, a.pcs.stores)).toMatchObject([{ id: early.id, stop: false }]);
+      // Someone else comes before the device hears of it.
+      await signedIn(query, a, a.devices.stores, "asha", employee);
+      const early = await start(query, owner, a.devices.stores);
+      await signedIn(query, a, a.devices.stores, "counter");
+      expect(await told(query, a.devices.stores)).toEqual([]);
+      await signedIn(query, a, a.devices.stores, "asha", employee);
+      expect(await told(query, a.devices.stores)).toMatchObject([{ id: early.id, stop: false }]);
       // Someone else comes while it runs.
-      await signedIn(query, a, a.pcs.stores, "counter");
-      const next = await start(query, owner, a.pcs.stores);
+      await signedIn(query, a, a.devices.stores, "counter");
+      const next = await start(query, owner, a.devices.stores);
       expect(next.id).not.toBe(early.id);
-      expect(await told(query, a.pcs.stores)).toMatchObject([
+      expect(await told(query, a.devices.stores)).toMatchObject([
         { id: early.id, stop: true },
         { id: next.id, stop: false },
       ]);
       // And while nobody is signed in.
-      await signedIn(query, a, a.pcs.stores, null);
-      expect(await told(query, a.pcs.stores)).toMatchObject([{ stop: true }, { id: next.id, stop: true }]);
+      await signedIn(query, a, a.devices.stores, null);
+      expect(await told(query, a.devices.stores)).toMatchObject([{ stop: true }, { id: next.id, stop: true }]);
       expect(await linkRefusal(query, "stores", early.id, { account: "counter", seconds: 20 })).toBe("invalid");
       expect(
         (
@@ -275,7 +280,7 @@ describe("Record", () => {
         expect.arrayContaining(
           [early, next].map(({ number }) => [
             "DayDesk",
-            `Stopped recording PC-002, because the person it was asked for can't be recorded there now (${number})`,
+            `Stopped recording DEV-002, because the person it was asked for can't be recorded there now (${number})`,
           ]),
         ),
       );
@@ -283,68 +288,74 @@ describe("Record", () => {
     });
   });
 
-  it("leaves a private account on an employee's own PC alone", async () => {
+  it("leaves a private account on an employee's own device alone", async () => {
     await withCustomer(async (query, a) => {
-      await query("update public.pc_assignments set ownership = 'employee' where pc_id = $1", [a.pcs.employee]);
-      expect(await startRefusal(query, a.people.owner, a.pcs.employee)).toBe("not_found");
-      await query("update public.pc_accounts set is_work_account = true where pc_id = $1", [a.pcs.employee]);
-      expect((await start(query, a.people.owner, a.pcs.employee)).number).toMatch(/^REC-/);
+      await query("update public.device_assignments set ownership = 'employee' where device_id = $1", [
+        a.devices.employee,
+      ]);
+      expect(await startRefusal(query, a.people.owner, a.devices.employee)).toBe("not_found");
+      await query("update public.device_accounts set is_work_account = true where device_id = $1", [
+        a.devices.employee,
+      ]);
+      expect((await start(query, a.people.owner, a.devices.employee)).number).toMatch(/^REC-/);
     });
   });
 
   it("ends when the customer's recording stops", async () => {
     await withCustomer(async (query, a) => {
-      const clip = await begin(query, a.people.owner, a.pcs.employee);
+      const clip = await begin(query, a.people.owner, a.devices.employee);
       await query(
         "update public.entities set status = 'locked', locked_at = now() - interval '16 days' where id = $1",
         [a.id],
       );
-      expect(await told(query, a.pcs.employee)).toMatchObject([{ id: clip.id, stop: true }]);
+      expect(await told(query, a.devices.employee)).toMatchObject([{ id: clip.id, stop: true }]);
       expect(await linkRefusal(query, "employee", clip.id)).toBe("invalid");
     });
   });
 
-  it("ends when the PC may no longer be recorded", async () => {
+  it("ends when the device may no longer be recorded", async () => {
     await withCustomer(async (query, a) => {
-      const clip = await begin(query, a.people.owner, a.pcs.employee);
+      const clip = await begin(query, a.people.owner, a.devices.employee);
       await query("update public.users set is_monitored = false where id = $1", [a.people.employee.id]);
-      expect(await told(query, a.pcs.employee)).toMatchObject([{ id: clip.id, stop: true }]);
+      expect(await told(query, a.devices.employee)).toMatchObject([{ id: clip.id, stop: true }]);
       expect(await linkRefusal(query, "employee", clip.id)).toBe("invalid");
     });
   });
 
-  it("needs the right to live view, someone whom the caller sees, and a PC that is online and records", async () => {
+  it("needs the right to live view, someone whom the caller sees, and a device that is online and records", async () => {
     await withCustomer(async (query, a) => {
       const { owner, admin, lead } = a.people;
-      expect(await startRefusal(query, admin, a.pcs.employee)).toBe("forbidden");
+      expect(await startRefusal(query, admin, a.devices.employee)).toBe("forbidden");
       await allow(query, lead, "live.start");
-      expect((await start(query, lead, a.pcs.employee)).number).toMatch(/^REC-/);
+      expect((await start(query, lead, a.devices.employee)).number).toMatch(/^REC-/);
       await query("delete from public.team_members where user_id = $1", [a.people.employee.id]);
-      expect(await startRefusal(query, lead, a.pcs.employee)).toBe("not_found");
+      expect(await startRefusal(query, lead, a.devices.employee)).toBe("not_found");
       for (const [seconds, screen] of [
         [0, 1],
         [601, 1],
         [null, 1],
         [120, 17],
       ] as const)
-        expect(await startRefusal(query, owner, a.pcs.employee, seconds, screen)).toBe("invalid");
+        expect(await startRefusal(query, owner, a.devices.employee, seconds, screen)).toBe("invalid");
       expect(await startRefusal(query, owner, randomUUID())).toBe("not_found");
-      expect(await startRefusal(query, owner, a.pcs.unassigned)).toBe("not_found");
-      await query("update public.pcs set last_seen_at = now() - interval '3 minutes' where id = $1", [a.pcs.stores]);
-      expect(await startRefusal(query, owner, a.pcs.stores)).toBe("offline");
+      expect(await startRefusal(query, owner, a.devices.unassigned)).toBe("not_found");
+      await query("update public.devices set last_seen_at = now() - interval '3 minutes' where id = $1", [
+        a.devices.stores,
+      ]);
+      expect(await startRefusal(query, owner, a.devices.stores)).toBe("offline");
       await query("update public.users set is_monitored = false where id = $1", [a.people.employee.id]);
-      expect(await startRefusal(query, owner, a.pcs.employee)).toBe("not_found");
+      expect(await startRefusal(query, owner, a.devices.employee)).toBe("not_found");
     });
   });
 });
 
-describe("a clip from a PC", () => {
+describe("a clip from a device", () => {
   it("must be one that was asked for, about that long, and made then", async () => {
     await withCustomer(async (query, a) => {
-      const { id } = await start(query, a.people.owner, a.pcs.employee);
-      // The PC can't have it yet.
+      const { id } = await start(query, a.people.owner, a.devices.employee);
+      // The device can't have it yet.
       expect(await linkRefusal(query, "employee", id)).toBe("invalid");
-      await told(query, a.pcs.employee);
+      await told(query, a.devices.employee);
       expect(await linkRefusal(query, "employee", randomUUID())).toBe("invalid");
       expect(await linkRefusal(query, "stores", id)).toBe("invalid");
       const wrong: Clip[] = [
@@ -362,40 +373,42 @@ describe("a clip from a PC", () => {
     });
   });
 
-  it("fails when the PC goes offline, and is still saved when it arrives later", async () => {
+  it("fails when the device goes offline, and is still saved when it arrives later", async () => {
     await withCustomer(async (query, a) => {
-      const { id } = await begin(query, a.people.owner, a.pcs.employee);
+      const { id } = await begin(query, a.people.owner, a.devices.employee);
       const stateAfter = async (time: string) => {
         await ago(query, id, time);
         await query("select app.job_recordings()");
         const [clip] = (await list(query, a.people.owner)).clips;
-        return [clip!.state, clip!.pc_offline];
+        return [clip!.state, clip!.device_offline];
       };
-      await query("update public.pcs set last_seen_at = now() - interval '14 minutes' where id = $1", [a.pcs.employee]);
+      await query("update public.devices set last_seen_at = now() - interval '14 minutes' where id = $1", [
+        a.devices.employee,
+      ]);
       expect(await stateAfter("11 minutes")).toEqual(["sending", false]);
       expect(await stateAfter("2 minutes")).toEqual(["failed", true]);
-      expect(await told(query, a.pcs.employee)).toEqual([]);
+      expect(await told(query, a.devices.employee)).toEqual([]);
       expect(await openRefusal(query, a.people.owner, id)).toBe("not_found");
       await link(query, "employee", id, { at: new Date(Date.now() - 14 * 60_000) });
       expect(await done(query, "employee", id)).toBe(true);
-      expect((await list(query, a.people.owner)).clips[0]).toMatchObject({ state: "saved", pc_offline: false });
+      expect((await list(query, a.people.owner)).clips[0]).toMatchObject({ state: "saved", device_offline: false });
     });
   });
 
-  it("fails without a word about the internet when the PC was there all the time", async () => {
+  it("fails without a word about the internet when the device was there all the time", async () => {
     await withCustomer(async (query, a) => {
-      const { id } = await begin(query, a.people.owner, a.pcs.employee);
+      const { id } = await begin(query, a.people.owner, a.devices.employee);
       await ago(query, id, "15 minutes");
       await query("select app.job_recordings()");
-      expect((await list(query, a.people.owner)).clips[0]).toMatchObject({ state: "failed", pc_offline: false });
+      expect((await list(query, a.people.owner)).clips[0]).toMatchObject({ state: "failed", device_offline: false });
     });
   });
 
   it("isn't kept when a minute of it was Private time, whichever arrives first", async () => {
     await withCustomer(async (query, a) => {
       const [early, late] = [
-        await begin(query, a.people.owner, a.pcs.employee),
-        await begin(query, a.people.owner, a.pcs.stores),
+        await begin(query, a.people.owner, a.devices.employee),
+        await begin(query, a.people.owner, a.devices.stores),
       ];
       const from = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 10 * 60_000);
       for (const { id } of [early, late]) await ago(query, id, "10 minutes");
@@ -434,12 +447,12 @@ describe("a clip from a PC", () => {
     });
   });
 
-  it("isn't kept when someone else was at the PC during it", async () => {
+  it("isn't kept when someone else was at the device during it", async () => {
     await withCustomer(async (query, a) => {
       await forSeveral(query, a);
-      const clip = await begin(query, a.people.owner, a.pcs.stores);
+      const clip = await begin(query, a.people.owner, a.devices.stores);
       await ago(query, clip.id, "10 minutes");
-      await account(query, a, a.pcs.stores, "asha", a.people.employee);
+      await account(query, a, a.devices.stores, "asha", a.people.employee);
       const from = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 10 * 60_000);
       const place = await link(query, "stores", clip.id, { at: from, seconds: 120 });
       expect(await done(query, "stores", clip.id)).toBe(true);
@@ -469,9 +482,9 @@ describe("a clip from a PC", () => {
   ])("may touch someone else's minute, but not show them: %s", async (_, second, seconds, names, kept) => {
     await withCustomer(async (query, a) => {
       await forSeveral(query, a);
-      const clip = await begin(query, a.people.owner, a.pcs.stores);
+      const clip = await begin(query, a.people.owner, a.devices.stores);
       await ago(query, clip.id, "10 minutes");
-      await account(query, a, a.pcs.stores, "asha", a.people.employee);
+      await account(query, a, a.devices.stores, "asha", a.people.employee);
       const from = Math.floor(Date.now() / 60_000) * 60_000 - 10 * 60_000;
       await upload(query, "stores", {
         minutes: names.map((name, n) => ({
@@ -496,10 +509,10 @@ describe("a clip from a PC", () => {
       await withCustomer(async (query, a) => {
         // Asha isn't monitored.
         await forSeveral(query, a);
-        await account(query, a, a.pcs.stores, "asha", a.people.employee);
+        await account(query, a, a.devices.stores, "asha", a.people.employee);
         await query("update public.users set is_monitored = false where id = $1", [a.people.employee.id]);
         const from = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 10 * 60_000);
-        const clip = await begin(query, a.people.owner, a.pcs.stores);
+        const clip = await begin(query, a.people.owner, a.devices.stores);
         await ago(query, clip.id, "10 minutes");
         await link(query, "stores", clip.id, { at: from, seconds: 100 });
         const { refused_minutes } = await upload(query, "stores", {
@@ -514,14 +527,14 @@ describe("a clip from a PC", () => {
         expect(await linkRefusal(query, "stores", clip.id, { at: from, seconds: 100 })).toBe("invalid");
         await query("update app.refused_minutes set minute_at = minute_at - interval '11 days'");
         await query("select app.job_files()");
-        expect(await query("select 1 from app.refused_minutes where pc_id = $1", [a.pcs.stores])).toEqual([]);
+        expect(await query("select 1 from app.refused_minutes where device_id = $1", [a.devices.stores])).toEqual([]);
       });
     },
   );
 
   it("goes for Private time in a minute that isn't kept too", async () => {
     await withCustomer(async (query, a) => {
-      const clip = await begin(query, a.people.owner, a.pcs.employee);
+      const clip = await begin(query, a.people.owner, a.devices.employee);
       await ago(query, clip.id, "10 minutes");
       const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 10 * 60_000);
       await link(query, "employee", clip.id, { at, seconds: 90 });
@@ -536,14 +549,17 @@ describe("a clip from a PC", () => {
         { state: "failed" },
       ]);
       expect(
-        await query("select 1 from public.activity_minutes where pc_id = $1 and minute_at = $2", [a.pcs.employee, at]),
+        await query("select 1 from public.activity_minutes where device_id = $1 and minute_at = $2", [
+          a.devices.employee,
+          at,
+        ]),
       ).toEqual([]);
     });
   });
 
-  it("gets a new day to arrive each time the PC asks for its place", async () => {
+  it("gets a new day to arrive each time the device asks for its place", async () => {
     await withCustomer(async (query, a) => {
-      const { id } = await begin(query, a.people.owner, a.pcs.employee);
+      const { id } = await begin(query, a.people.owner, a.devices.employee);
       const place = await link(query, "employee", id);
       await query("update app.uploads set started_at = started_at - interval '23 hours'");
       expect(await link(query, "employee", id)).toEqual(place);
@@ -557,7 +573,7 @@ describe("a clip from a PC", () => {
 
   it("that never came gives its place back", async () => {
     await withCustomer(async (query, a) => {
-      const { id } = await begin(query, a.people.owner, a.pcs.employee);
+      const { id } = await begin(query, a.people.owner, a.devices.employee);
       const place = await link(query, "employee", id);
       await query("update app.uploads set started_at = started_at - interval '25 hours'");
       await query("select app.job_files()");
@@ -569,10 +585,10 @@ describe("a clip from a PC", () => {
 
 describe("the list of recordings", () => {
   /** A clip that has arrived. */
-  const make = async (query: Query, a: Customer, pc: "employee" | "stores") => {
-    const { id } = await begin(query, a.people.owner, a.pcs[pc]);
-    await link(query, pc, id);
-    await done(query, pc, id);
+  const make = async (query: Query, a: Customer, device: "employee" | "stores") => {
+    const { id } = await begin(query, a.people.owner, a.devices[device]);
+    await link(query, device, id);
+    await done(query, device, id);
     return id;
   };
 
@@ -619,9 +635,9 @@ describe("the list of recordings", () => {
     await withCustomer(async (query, a) => {
       const id = await make(query, a, "employee");
       await query(
-        `insert into public.recordings (entity_id, sequence, pc_id, person_id, location_id, area_id, screen_no, asked_at,
+        `insert into public.recordings (entity_id, sequence, device_id, person_id, location_id, area_id, screen_no, asked_at,
            wanted_seconds, state, reason, by_user)
-         select entity_id, 500 + n, pc_id, person_id, location_id, area_id, 1, asked_at - n * interval '1 hour', 120, 'failed',
+         select entity_id, 500 + n, device_id, person_id, location_id, area_id, 1, asked_at - n * interval '1 hour', 120, 'failed',
            reason, by_user from public.recordings, generate_series(1, 54) n where id = $1`,
         [id],
       );
@@ -643,7 +659,7 @@ describe("the list of recordings", () => {
       const { a, b } = await createTwoCustomers(query);
       const [theirs] = await query<{ id: string }>("select id from public.recordings where entity_id = $1", [b.id]);
       expect(await openRefusal(query, a.people.owner, theirs!.id)).toBe("not_found");
-      expect(await startRefusal(query, a.people.owner, b.pcs.employee)).toBe("not_found");
+      expect(await startRefusal(query, a.people.owner, b.devices.employee)).toBe("not_found");
       expect((await list(query, a.people.owner)).clips.map(({ id }) => id)).not.toContain(theirs!.id);
     });
   });

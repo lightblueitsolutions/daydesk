@@ -126,10 +126,10 @@ const described = ({ task, project }: Words): Described[] => [
     extra: ["code_expiry"],
     email: [
       "{{company_name}}: your DayDesk invitation",
-      "{{company_name}} uses DayDesk for work and for monitoring its PCs. Open this link to choose your username and password:",
+      "{{company_name}} uses DayDesk for work and for monitoring its devices. Open this link to choose your username and password:",
       "{{link}}",
       "The link works once, for {{code_expiry}}. Never give it to anyone.",
-      "If your PC is monitored, a notice on it tells you so, and what is recorded.",
+      "If your computer is monitored, a notice on it tells you so, and what is recorded.",
     ],
   },
   {
@@ -152,7 +152,7 @@ const described = ({ task, project }: Words): Described[] => [
     name: "Alert raised",
     about:
       "Sent to the roles set in Notifications when an alert is raised. A Manager hears about the people who report to them.",
-    extra: ["employee_name", "alert_name", "what_happened", "pc_name"],
+    extra: ["employee_name", "alert_name", "what_happened", "device_name"],
     push: ["{{alert_name}}: {{employee_name}}", "{{what_happened}} · {{time}}"],
     email: [
       "{{alert_name}}: {{employee_name}}",
@@ -172,12 +172,12 @@ const described = ({ task, project }: Words): Described[] => [
   {
     key: "uninstall.requested",
     type: "Monitoring",
-    name: "Request to remove DayDesk from a PC",
-    about: "Sent to admins when someone tries to remove DayDesk from a PC.",
-    extra: ["pc_name", "what_happened"],
-    push: ["Uninstall attempt on {{pc_name}}", "Open DayDesk to see who asked and whether it was approved."],
+    name: "Request to remove DayDesk from a device",
+    about: "Sent to admins when someone tries to remove DayDesk from a device.",
+    extra: ["device_name", "what_happened"],
+    push: ["Uninstall attempt on {{device_name}}", "Open DayDesk to see who asked and whether it was approved."],
     email: [
-      "Someone tried to remove DayDesk from {{pc_name}}",
+      "Someone tried to remove DayDesk from {{device_name}}",
       "{{what_happened}}",
       "Every attempt is listed under Monitor, Uninstall requests: {{link}}",
     ],
@@ -186,15 +186,15 @@ const described = ({ task, project }: Words): Described[] => [
     key: "uninstall.code",
     type: "Monitoring",
     name: "Uninstall approval code",
-    about: "Sent to the approver whose User ID was typed at the PC.",
+    about: "Sent to the approver whose User ID was typed at the device.",
     locked: true,
     needs: "code",
-    extra: ["pc_name", "code", "code_expiry"],
+    extra: ["device_name", "code", "code_expiry"],
     email: [
       "DayDesk: your uninstall code is {{code}}",
-      "Someone at {{pc_name}} of {{company_name}} wants to remove DayDesk from that PC, and typed your User ID.",
+      "Someone at {{device_name}} of {{company_name}} wants to remove DayDesk from that device, and typed your User ID.",
       "If you agree, tell them this code, or enter it yourself under Monitor, Uninstall requests: {{code}}. It works once, for {{code_expiry}}.",
-      "If you don't agree, do nothing. DayDesk then stays on that PC.",
+      "If you don't agree, do nothing. DayDesk then stays on that device.",
     ],
   },
   {
@@ -223,12 +223,12 @@ const described = ({ task, project }: Words): Described[] => [
     key: "seat.limit_reached",
     type: "People",
     name: "All seats are used",
-    about: "Sent to the Super Admin when a new PC waits for a seat.",
-    extra: ["pc_name"],
-    push: ["{{pc_name}} waits for a seat", "It records nothing until a seat is free."],
+    about: "Sent to the Super Admin when a new device waits for a seat.",
+    extra: ["device_name"],
+    push: ["{{device_name}} waits for a seat", "It records nothing until a seat is free."],
     email: [
-      "{{pc_name}} is waiting for a seat",
-      "All the PC seats that {{company_name}} pays for are in use, so {{pc_name}} records nothing until a seat is free.",
+      "{{device_name}} is waiting for a seat",
+      "All the device seats that {{company_name}} pays for are in use, so {{device_name}} records nothing until a seat is free.",
       "To add seats, open Settings, then Subscription, and press Request seats: {{link}}",
     ],
   },
@@ -372,7 +372,7 @@ export const rulePlaceholders = [
   "display_name",
   "employee_id",
   "manager_name",
-  "pc_name",
+  "device_name",
   "location_name",
   "area_name",
   "rule_name",
@@ -386,20 +386,20 @@ export const rulePlaceholders = [
 
 /** What a rule sends until the company writes its own words (03-screens.md section 10.4). */
 export const ruleWording: Record<Message, Wording> = {
-  push: { title: "{{rule_name}}", body: "{{display_name}} {{what_happened}} on {{pc_name}} at {{time}}." },
+  push: { title: "{{rule_name}}", body: "{{display_name}} {{what_happened}} on {{device_name}} at {{time}}." },
   email: {
     title: "Rule alert: {{rule_name}} · {{display_name}}",
     body: [
       "Hello {{user_name}},",
-      "{{employee_name}} ({{employee_id}}) {{what_happened}} on {{pc_name}} at {{location_name}}, {{date}} {{time}}.",
+      "{{employee_name}} ({{employee_id}}) {{what_happened}} on {{device_name}} at {{location_name}}, {{date}} {{time}}.",
       "Open it in DayDesk: {{link}}",
       "{{company_name}}",
     ].join("\n\n"),
   },
-  sms: { title: "", body: "{{rule_name}}: {{display_name}} {{what_happened}} on {{pc_name}} at {{time}}." },
+  sms: { title: "", body: "{{rule_name}}: {{display_name}} {{what_happened}} on {{device_name}} at {{time}}." },
   push_employee: {
     title: "A reminder from {{company_name}}",
-    body: "Please keep to the work policy on this PC. Tap to see the rule.",
+    body: "Please keep to the work policy on this computer. Tap to see the rule.",
   },
 };
 
@@ -443,7 +443,7 @@ export const sampleValues = ({ task }: Words, { monitoring }: Modules): Record<s
   date: "21 Dec 2026",
   time: "15:02",
   employee_name: "Karthik Iyer",
-  pc_name: "PC-011",
+  device_name: "DEV-011",
   alert_name: "Over break",
   what_happened: "Lunch break 62 minutes (policy 45)",
   task_name: `P001-TSK-004 Confirm shipping bill`,

@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { as, createPool, type Query, type Row } from "./client";
-import { at, dayBefore, inScope, minutes, piece, upload, withPcsOn, yesterday } from "./device-data";
+import { at, dayBefore, inScope, minutes, piece, upload, withDevicesOn, yesterday } from "./device-data";
 import { asked, refused, withTwoCustomers } from "./people-ask";
 import type { Customer, Person } from "./two-customers";
 
@@ -14,9 +14,9 @@ const start = (work: (query: Query, a: Customer, b: Customer) => Promise<void>) 
     await query("delete from public.alerts where entity_id = $1", [b.id]);
     await work(query, a, b);
   });
-/** The same for one customer whose PCs send something, without the shift and the lunch that it comes with. */
+/** The same for one customer whose devices send something, without the shift and the lunch that it comes with. */
 const withDay = (work: (query: Query, a: Customer) => Promise<void>) =>
-  withPcsOn(pool, async (query, a) => {
+  withDevicesOn(pool, async (query, a) => {
     await clear(query, a);
     await query("delete from public.shifts where entity_id = $1", [a.id]);
     await query("delete from public.lunch_windows where entity_id = $1", [a.id]);
@@ -55,14 +55,14 @@ const work = async (query: Query, from: string, marks: string, day = yesterday) 
 
 const raise = async (query: Query, a: Customer, type: string, person: Person | null, more: Row = {}) => {
   const [made] = await query<{ id: string }>(
-    `insert into public.alerts (entity_id, pc_id, person_id, type, fired_at, day, detail)
+    `insert into public.alerts (entity_id, device_id, person_id, type, fired_at, day, detail)
      values ($1, $2, $3, $4, coalesce($5::timestamptz, now()), $6, $7) returning id`,
-    [a.id, more.pc, person?.id, type, more.at, more.day, more.detail],
+    [a.id, more.device, person?.id, type, more.at, more.day, more.detail],
   );
   return made?.id;
 };
 
-type Line = { id: string; type: string; state: string; who?: string; pc?: string; silenced: boolean };
+type Line = { id: string; type: string; state: string; who?: string; device?: string; silenced: boolean };
 type Dispute = { id: string; number: string; comment: string; state: string; who: string; type: string };
 type Page = {
   counts: Record<"new" | "disputed" | "resolved" | "all" | "disputes", number>;
@@ -119,7 +119,7 @@ describe("Alert Rules", () => {
         "unproductive_apps 20 manager digest",
         "failed_signins 3 admin+super_admin instant",
         "tamper - admin+super_admin instant",
-        "pc_silent 15 admin instant",
+        "device_silent 15 admin instant",
         "unmatched_account - admin instant",
         "possible_other_user - manager+admin instant",
         "over_break - manager digest",
@@ -299,14 +299,14 @@ describe("long idle", () => {
     });
   });
 
-  it("goes when another PC of theirs shows that they were at work", async () => {
+  it("goes when another device of theirs shows that they were at work", async () => {
     await withDay(async (query, a) => {
       await work(query, "10:00", `k${".".repeat(40)}k`);
       expect(await fired(query, a)).toHaveLength(1);
       await query(
-        `insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state, keys)
+        `insert into public.activity_minutes (entity_id, device_id, person_id, location_id, area_id, minute_at, state, keys)
          select $1, $2, $3, $4, $5, m, 'active', 20 from generate_series($6::timestamptz, $6::timestamptz + interval '40 minutes', '1 minute') m`,
-        [a.id, a.pcs.stores, a.people.employee.id, a.locations.head, a.areas.stores, at("10:00")],
+        [a.id, a.devices.stores, a.people.employee.id, a.locations.head, a.areas.stores, at("10:00")],
       );
       await query("insert into app.days_to_sum (entity_id, person_id, day) values ($1, $2, $3)", [
         a.id,
@@ -330,9 +330,9 @@ describe("long idle on a day that was silenced later", () => {
       await work(query, "14:00", `k${".".repeat(40)}k`);
       expect(await fired(query, a)).toHaveLength(1);
       await query(
-        `insert into public.activity_minutes (entity_id, pc_id, person_id, location_id, area_id, minute_at, state, keys)
+        `insert into public.activity_minutes (entity_id, device_id, person_id, location_id, area_id, minute_at, state, keys)
          select $1, $2, $3, $4, $5, m, 'active', 20 from generate_series($6::timestamptz, $6::timestamptz + interval '40 minutes', '1 minute') m`,
-        [a.id, a.pcs.stores, a.people.employee.id, a.locations.head, a.areas.stores, at("10:00")],
+        [a.id, a.devices.stores, a.people.employee.id, a.locations.head, a.areas.stores, at("10:00")],
       );
       await query("insert into app.days_to_sum (entity_id, person_id, day) values ($1, $2, $3)", [
         a.id,
@@ -345,61 +345,63 @@ describe("long idle on a day that was silenced later", () => {
   });
 });
 
-describe("a silent PC", () => {
-  const seen = (query: Query, pc: string, time: Date) =>
-    query("update public.pcs set last_seen_at = $2 where id = $1", [pc, time]);
+describe("a silent device", () => {
+  const seen = (query: Query, device: string, time: Date) =>
+    query("update public.devices set last_seen_at = $2 where id = $1", [device, time]);
   const look = (query: Query, time: string, day = yesterday) =>
-    query("select app.raise_silent_pcs($1)", [at(time, day)]);
+    query("select app.raise_silent_devices($1)", [at(time, day)]);
 
   it("is raised after 15 minutes in the hours of the shift, once for each time", async () => {
     await withDay(async (query, a) => {
       await shift(query, a, "09:30", "18:30");
       await work(query, "09:30", "kkk");
-      await seen(query, a.pcs.employee, at("11:00"));
+      await seen(query, a.devices.employee, at("11:00"));
       await look(query, "11:14");
       expect(await fired(query, a)).toEqual([]);
       await look(query, "11:15");
       await look(query, "11:16");
       expect(await fired(query, a)).toMatchObject([
-        { type: "pc_silent", at: `${yesterday} 11:15`, delivery: "instant", detail: { limit: 15 } },
+        { type: "device_silent", at: `${yesterday} 11:15`, delivery: "instant", detail: { limit: 15 } },
       ]);
       expect((await bell(query, a.people.admin)).map(({ event }) => event)).toEqual(["alert_raised"]);
-      await seen(query, a.pcs.employee, at("18:20"));
+      await seen(query, a.devices.employee, at("18:20"));
       await look(query, "18:40");
       expect(await fired(query, a)).toHaveLength(1);
-      await seen(query, a.pcs.employee, at("16:00"));
+      await seen(query, a.devices.employee, at("16:00"));
       await look(query, "16:15");
       expect(await fired(query, a)).toHaveLength(2);
     });
   });
 
-  /** Another PC of its own person, at the same place, in the same team. */
+  /** Another device of its own person, at the same place, in the same team. */
   const another = async (query: Query, a: Customer, person: Person, name: string) => {
-    const [pc] = await query<{ id: string }>(
-      `insert into public.pcs (entity_id, sequence, windows_name, windows_version, program_version, seat_state, pc_use, ownership,
+    const [device] = await query<{ id: string }>(
+      `insert into public.devices (entity_id, sequence, windows_name, windows_version, program_version, seat_state, device_use, ownership,
          person_id, location_id, area_id, last_seen_at)
-       select entity_id, app.next_number(entity_id, 'pc'), $2, windows_version, program_version, 'ok', 'personal', 'company', $3,
-         location_id, area_id, $4 from public.pcs where id = $1 returning id`,
-      [a.pcs.employee, name, person.id, at("11:00")],
+       select entity_id, app.next_number(entity_id, 'device'), $2, windows_version, program_version, 'ok', 'personal', 'company', $3,
+         location_id, area_id, $4 from public.devices where id = $1 returning id`,
+      [a.devices.employee, name, person.id, at("11:00")],
     );
-    await query("update public.pc_assignments set starts_at = now() - interval '30 days' where pc_id = $1", [pc!.id]);
-    return pc!.id;
+    await query("update public.device_assignments set starts_at = now() - interval '30 days' where device_id = $1", [
+      device!.id,
+    ]);
+    return device!.id;
   };
 
-  it("one that was reported doesn't bring up another PC of the same person, long out of use", async () => {
+  it("one that was reported doesn't bring up another device of the same person, long out of use", async () => {
     await withDay(async (query, a) => {
       await shift(query, a, "09:30", "18:30");
       await work(query, "09:30", "kkk");
       const old = await another(query, a, a.people.employee, "OLD-01");
       await seen(query, old, at("11:00", dayBefore(20)));
-      await seen(query, a.pcs.employee, at("11:00"));
-      await seen(query, a.pcs.stores, at("12:00"));
+      await seen(query, a.devices.employee, at("11:00"));
+      await seen(query, a.devices.stores, at("12:00"));
       for (const time of ["11:15", "11:16", "11:30"]) await look(query, time);
       expect(await fired(query, a)).toHaveLength(1);
     });
   });
 
-  it("a power cut is one alert for the place, and none for each PC", async () => {
+  it("a power cut is one alert for the place, and none for each device", async () => {
     await withDay(async (query, a) => {
       await shift(query, a, "09:30", "18:30");
       await query("delete from public.team_members where entity_id = $1 and user_id = $2", [a.id, a.people.lead.id]);
@@ -418,14 +420,14 @@ describe("a silent PC", () => {
         [a.people.employee.id, a.people.lead.id, yesterday],
       );
       // They don't check in at the same second.
-      await seen(query, a.pcs.employee, new Date(at("11:00").getTime() + 5_000));
+      await seen(query, a.devices.employee, new Date(at("11:00").getTime() + 5_000));
       await seen(query, other, new Date(at("11:00").getTime() + 55_000));
-      await seen(query, a.pcs.stores, new Date(at("11:00").getTime() + 40_000));
+      await seen(query, a.devices.stores, new Date(at("11:00").getTime() + 40_000));
       for (const time of ["11:15", "11:16", "11:17", "11:40"]) await look(query, time);
       expect(await fired(query, a)).toHaveLength(1);
-      // The place is back, and one PC goes silent again.
-      await seen(query, a.pcs.stores, at("12:30"));
-      await seen(query, a.pcs.employee, at("12:30"));
+      // The place is back, and one device goes silent again.
+      await seen(query, a.devices.stores, at("12:30"));
+      await seen(query, a.devices.employee, at("12:30"));
       await seen(query, other, at("12:10"));
       await look(query, "12:30");
       expect(await fired(query, a)).toHaveLength(2);
@@ -440,7 +442,7 @@ describe("a silent PC", () => {
         [a.id, a.locations.head],
       );
       await work(query, "09:30", "kkk");
-      await seen(query, a.pcs.employee, at("13:05"));
+      await seen(query, a.devices.employee, at("13:05"));
       for (const time of ["13:20", "13:59", "14:14"]) await look(query, time);
       expect(await fired(query, a)).toEqual([]);
       await look(query, "14:15");
@@ -456,8 +458,8 @@ describe("a silent PC", () => {
         "insert into public.alert_silences (entity_id, location_id, day, silenced_by) values ($1, $2, $3, $4)",
         [a.id, a.locations.head, yesterday, a.people.admin.id],
       );
-      await seen(query, a.pcs.employee, at("11:00"));
-      const silent = () => query("select id from app.silent_pcs($1) where entity_id = $2", [at("11:15"), a.id]);
+      await seen(query, a.devices.employee, at("11:00"));
+      const silent = () => query("select id from app.silent_devices($1) where entity_id = $2", [at("11:15"), a.id]);
       expect(await silent()).toHaveLength(0);
       await query("update public.alert_silences set undone_at = now(), undone_by = silenced_by where entity_id = $1", [
         a.id,
@@ -466,19 +468,19 @@ describe("a silent PC", () => {
     });
   });
 
-  it("nobody has switched on today is raised too, when another PC at that place is on", async () => {
+  it("nobody has switched on today is raised too, when another device at that place is on", async () => {
     await withDay(async (query, a) => {
       await shift(query, a, "09:30", "18:30");
-      await seen(query, a.pcs.employee, at("18:00", dayBefore(1)));
-      await seen(query, a.pcs.stores, at("18:00", dayBefore(1)));
+      await seen(query, a.devices.employee, at("18:00", dayBefore(1)));
+      await seen(query, a.devices.stores, at("18:00", dayBefore(1)));
       await look(query, "09:50");
       // A closed day.
       expect(await fired(query, a)).toEqual([]);
-      await seen(query, a.pcs.stores, at("09:40"));
+      await seen(query, a.devices.stores, at("09:40"));
       await look(query, "09:44");
       expect(await fired(query, a)).toEqual([]);
       await look(query, "09:45");
-      // The Shared PC has no shift of its own.
+      // The shared device has no shift of its own.
       expect(await fired(query, a)).toHaveLength(1);
       await look(query, "18:31");
       expect(await fired(query, a)).toHaveLength(1);
@@ -489,8 +491,8 @@ describe("a silent PC", () => {
     await withDay(async (query, a) => {
       await shift(query, a, "06:00", "14:00");
       await shift(query, a, "13:00", "21:00");
-      await seen(query, a.pcs.employee, at("18:00", dayBefore(1)));
-      await seen(query, a.pcs.stores, at("23:00"));
+      await seen(query, a.devices.employee, at("18:00", dayBefore(1)));
+      await seen(query, a.devices.stores, at("23:00"));
       await look(query, "06:30");
       expect(await fired(query, a)).toEqual([]);
       await look(query, "13:15");
@@ -498,33 +500,34 @@ describe("a silent PC", () => {
     });
   });
 
-  it("isn't raised while the person works on another PC, or the PC may not record, or the rule is off", async () => {
+  it("isn't raised while the person works on another device, or the device may not record, or the rule is off", async () => {
     await withDay(async (query, a) => {
       await shift(query, a, "09:30", "18:30");
       await work(query, "09:30", "kkk");
-      await seen(query, a.pcs.employee, at("11:00"));
-      const account = await query<{ id: string }>("select id from public.pc_accounts where pc_id = $1 limit 1", [
-        a.pcs.stores,
-      ]);
-      await query(
-        "insert into public.pc_assignments (entity_id, pc_id, account_id, person_id, starts_at) values ($1, $2, $3, $4, now() - interval '9 days')",
-        [a.id, a.pcs.stores, account[0]!.id, a.people.employee.id],
+      await seen(query, a.devices.employee, at("11:00"));
+      const account = await query<{ id: string }>(
+        "select id from public.device_accounts where device_id = $1 limit 1",
+        [a.devices.stores],
       );
-      await seen(query, a.pcs.stores, at("11:20"));
+      await query(
+        "insert into public.device_assignments (entity_id, device_id, account_id, person_id, starts_at) values ($1, $2, $3, $4, now() - interval '9 days')",
+        [a.id, a.devices.stores, account[0]!.id, a.people.employee.id],
+      );
+      await seen(query, a.devices.stores, at("11:20"));
       await look(query, "11:21");
       expect(await fired(query, a)).toEqual([]);
-      await query("delete from public.pc_assignments where account_id = $1", [account[0]!.id]);
-      // Its seat went to another PC. The setting keeps this change from giving it back at once.
+      await query("delete from public.device_assignments where account_id = $1", [account[0]!.id]);
+      // Its seat went to another device. The setting keeps this change from giving it back at once.
       await query("select set_config('app.settling_seats', 'on', true)");
-      await query("update public.pcs set seat_state = 'waiting' where id = $1", [a.pcs.employee]);
+      await query("update public.devices set seat_state = 'waiting' where id = $1", [a.devices.employee]);
       await query("delete from public.alerts where entity_id = $1", [a.id]);
       await look(query, "11:21");
       expect(await fired(query, a)).toEqual([]);
-      await query("update public.pcs set seat_state = 'ok' where id = $1", [a.pcs.employee]);
-      await asked(query, a.people.admin, "public.alert_rule_switch('pc_silent', false)");
+      await query("update public.devices set seat_state = 'ok' where id = $1", [a.devices.employee]);
+      await asked(query, a.people.admin, "public.alert_rule_switch('device_silent', false)");
       await look(query, "11:21");
       expect(await fired(query, a)).toEqual([]);
-      await asked(query, a.people.admin, "public.alert_rule_switch('pc_silent', true)");
+      await asked(query, a.people.admin, "public.alert_rule_switch('device_silent', true)");
       await look(query, "11:21");
       expect(await fired(query, a)).toHaveLength(1);
     });
@@ -535,7 +538,10 @@ describe("the same alert again", () => {
   it("counts on for 10 minutes, unless somebody has dealt with it", async () => {
     await start(async (query, a) => {
       const again = (time: string) =>
-        query("select app.raise_alert(p, 'tamper', $2) from public.pcs p where p.id = $1", [a.pcs.employee, at(time)]);
+        query("select app.raise_alert(p, 'tamper', $2) from public.devices p where p.id = $1", [
+          a.devices.employee,
+          at(time),
+        ]);
       for (const time of ["12:00", "12:04", "12:09", "12:10"]) await again(time);
       expect(await fired(query, a)).toMatchObject([
         { at: `${yesterday} 12:00`, count: 3 },
@@ -552,12 +558,12 @@ describe("the same alert again", () => {
       await asked(query, a.people.admin, ...save("failed_signins", { limit: 5 }));
       for (let n = 0; n < 5; n++) {
         await query(
-          `insert into public.failed_signins (entity_id, pc_id, sent_id, location_id, area_id, happened_at)
+          `insert into public.failed_signins (entity_id, device_id, sent_id, location_id, area_id, happened_at)
            values ($1, $2, gen_random_uuid(), $3, $4, $5)`,
-          [a.id, a.pcs.employee, a.locations.head, a.areas.stores, at(`09:0${n}`)],
+          [a.id, a.devices.employee, a.locations.head, a.areas.stores, at(`09:0${n}`)],
         );
-        await query("select app.note_failed_signin(p, $2) from public.pcs p where p.id = $1", [
-          a.pcs.employee,
+        await query("select app.note_failed_signin(p, $2) from public.devices p where p.id = $1", [
+          a.devices.employee,
           at(`09:0${n}`),
         ]);
         expect(await fired(query, a)).toHaveLength(n === 4 ? 1 : 0);
@@ -569,18 +575,20 @@ describe("the same alert again", () => {
 describe("failed sign-ins", () => {
   const tried = async (query: Query, a: Customer, time: string) => {
     await query(
-      `insert into public.failed_signins (entity_id, pc_id, sent_id, location_id, area_id, happened_at)
+      `insert into public.failed_signins (entity_id, device_id, sent_id, location_id, area_id, happened_at)
        values ($1, $2, gen_random_uuid(), $3, $4, $5)`,
-      [a.id, a.pcs.employee, a.locations.head, a.areas.stores, at(time)],
+      [a.id, a.devices.employee, a.locations.head, a.areas.stores, at(time)],
     );
-    await query("select app.note_failed_signin(p, $2) from public.pcs p where p.id = $1", [a.pcs.employee, at(time)]);
+    await query("select app.note_failed_signin(p, $2) from public.devices p where p.id = $1", [
+      a.devices.employee,
+      at(time),
+    ]);
   };
   const wasPrivate = (query: Query, a: Customer, from: string, to: string) =>
-    query("select app.drop_private_between(p, tstzmultirange(tstzrange($2, $3))) from public.pcs p where p.id = $1", [
-      a.pcs.employee,
-      at(from),
-      at(to),
-    ]);
+    query(
+      "select app.drop_private_between(p, tstzmultirange(tstzrange($2, $3))) from public.devices p where p.id = $1",
+      [a.devices.employee, at(from), at(to)],
+    );
 
   it("follow the company's number too when some turn out to be from Private time", async () => {
     await start(async (query, a) => {
@@ -625,24 +633,24 @@ describe("Silence alerts for today", () => {
   it("stops late, missing and long-idle alerts at that place until midnight, with Undo, and is logged", async () => {
     await start(async (query, a) => {
       const { lead, employee, outsider } = a.people;
-      const quiet = ["late_login", "long_idle", "pc_silent"];
-      const all = async (person: Person, pc: string | null, more: Row = {}) => {
+      const quiet = ["late_login", "long_idle", "device_silent"];
+      const all = async (person: Person, device: string | null, more: Row = {}) => {
         await query("delete from public.alerts where entity_id = $1", [a.id]);
         for (const type of [...quiet, "tamper", "over_private"])
-          await raise(query, a, type, person, { pc: type === "pc_silent" ? pc : null, ...more });
+          await raise(query, a, type, person, { device: type === "device_silent" ? device : null, ...more });
         return (await fired(query, a)).map(({ type }) => type).sort();
       };
       const loud = ["over_private", "tamper"];
       const every = [...quiet, ...loud].sort();
       await asked(query, lead, ...silence(a.locations.head));
       await asked(query, lead, ...silence(a.locations.head));
-      expect(await all(employee, a.pcs.employee)).toEqual(loud);
+      expect(await all(employee, a.devices.employee)).toEqual(loud);
       expect(await all(outsider, null)).toEqual(every);
-      expect(await all(employee, a.pcs.employee, { at: at("23:00") })).toEqual(every);
+      expect(await all(employee, a.devices.employee, { at: at("23:00") })).toEqual(every);
       expect((await alerts(query, lead)).silences).toEqual([{ id: a.locations.head, name: "Head" }]);
 
       await asked(query, lead, ...undo(a.locations.head));
-      expect(await all(employee, a.pcs.employee)).toEqual(every);
+      expect(await all(employee, a.devices.employee)).toEqual(every);
       expect((await alerts(query, lead)).silences).toEqual([]);
       expect((await audits(query, a)).filter((said) => said.startsWith("Silence"))).toEqual([
         "Silence alerts: Late, missing and long-idle alerts for Head until midnight",
@@ -704,17 +712,17 @@ describe("Alerts", () => {
     });
   });
 
-  it("shows each person those of the people and PCs they see, and never one about themselves", async () => {
+  it("shows each person those of the people and devices they see, and never one about themselves", async () => {
     await start(async (query, a, b) => {
       const { owner, admin, manager, lead, employee, outsider, auditor } = a.people;
-      await raise(query, a, "tamper", employee, { pc: a.pcs.employee });
+      await raise(query, a, "tamper", employee, { device: a.devices.employee });
       await raise(query, a, "tamper", lead);
       await raise(query, a, "tamper", outsider);
-      await raise(query, a, "failed_signins", null, { pc: a.pcs.stores });
+      await raise(query, a, "failed_signins", null, { device: a.devices.stores });
       await raise(query, b, "tamper", b.people.employee);
       const seen = async (person: Person) =>
-        (await alerts(query, person)).alerts.map(({ who, pc }) => who ?? pc).sort();
-      const everyone = ["PC-002", "employee Test", "lead Test", "outsider Test"];
+        (await alerts(query, person)).alerts.map(({ who, device }) => who ?? device).sort();
+      const everyone = ["DEV-002", "employee Test", "lead Test", "outsider Test"];
       expect(await seen(owner)).toEqual(everyone);
       expect(await seen(admin)).toEqual(everyone);
       // The lead's own is about the lead.
@@ -723,7 +731,7 @@ describe("Alerts", () => {
       expect(await refused(query, employee, "public.alerts_page('new', 1)")).toBe("forbidden");
       expect(await seen(auditor)).toEqual([]);
       await inScope(query, a, auditor, a.areas.stores);
-      expect(await seen(auditor)).toEqual(["PC-002", "employee Test"]);
+      expect(await seen(auditor)).toEqual(["DEV-002", "employee Test"]);
       expect((await alerts(query, auditor)).may_decide).toBe(false);
       // The table itself says the same.
       const rows = async (person: Person) =>
@@ -757,13 +765,13 @@ describe("Alerts", () => {
   it("is dealt with by those who may decide, with notes, and only once", async () => {
     await start(async (query, a) => {
       const { lead, admin, auditor, outsider } = a.people;
-      const one = await raise(query, a, "tamper", a.people.employee, { pc: a.pcs.employee });
+      const one = await raise(query, a, "tamper", a.people.employee, { device: a.devices.employee });
       const other = await raise(query, a, "tamper", outsider);
       await inScope(query, a, auditor, a.areas.stores);
       expect(await refused(query, auditor, ...review(one))).toBe("forbidden");
       expect(await refused(query, lead, ...review(other))).toBe("not_found");
       expect(await refused(query, lead, ...review(one, " "))).toBe("invalid: note");
-      await asked(query, lead, ...review(one, "Asked them, the PC was updated"));
+      await asked(query, lead, ...review(one, "Asked them, the device was updated"));
       await asked(query, admin, ...review(one, "Fine"));
       await asked(query, lead, ...review(one));
       expect(await refused(query, admin, ...review(one))).toBe("changed");
@@ -778,7 +786,7 @@ describe("Alerts", () => {
         own_mode: false,
         place: "Head › Stores",
         notes: [
-          { by: "lead Test", text: "Asked them, the PC was updated" },
+          { by: "lead Test", text: "Asked them, the device was updated" },
           { by: "admin Test", text: "Fine" },
         ],
       });
@@ -926,7 +934,7 @@ describe("a dispute", () => {
   });
 });
 
-it("the job that looks for silent PCs runs with the others", async () => {
+it("the job that looks for silent devices runs with the others", async () => {
   await start(async (query) => {
     expect(await query("select app.job_alerts() as problem")).toEqual([{ problem: null }]);
     expect(await query("select from app.jobs where name = 'alerts'")).toHaveLength(1);

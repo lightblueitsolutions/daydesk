@@ -1,6 +1,6 @@
 "use server";
 
-import { wakePcs } from "@/lib/wake";
+import { wakeDevices } from "@/lib/wake";
 import { change } from "@/modules/settings/server";
 import { failed, fingerprint, later, newCode, words } from "@/modules/sign-in/server";
 import type { SaveResult } from "@/ui/form";
@@ -9,11 +9,11 @@ import { uninstallPage } from "./uninstall";
 
 const refusals = {
   not_found: { problem: "This request isn't yours to approve." },
-  expired: { problem: "This request can't be approved any more. The PC has to ask again." },
+  expired: { problem: "This request can't be approved any more. The device has to ask again." },
   too_many_tries: { problem: "Too many codes. Try again in 5 minutes." },
 };
 
-/** Approves an uninstall with the code from the approver's email. The PC hears it at once, or at its next check-in. */
+/** Approves an uninstall with the code from the approver's email. The device hears it at once, or at its next check-in. */
 export async function approveUninstall(request: string, typed: FormData): Promise<SaveResult> {
   const code = words(typed, "code").replaceAll(/\s/g, "");
   if (!/^\d{6}$/.test(code)) return { ok: false, fields: { code: "Enter the 6-digit code." } };
@@ -33,7 +33,7 @@ export async function approveUninstall(request: string, typed: FormData): Promis
           : "This code can't be used any more. Send a new one.",
       },
     };
-  later(() => wakePcs([request]));
+  later(() => wakeDevices([request]));
   return { ok: true };
 }
 

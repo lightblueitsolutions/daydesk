@@ -10,12 +10,12 @@ import type { Mark } from "@/ui/marks";
 export type AlertFacts = {
   type: string;
   at: string;
-  /** The time zone of the person or the PC, whose clock the words follow. */
+  /** The time zone of the person or the device, whose clock the words follow. */
   zone?: string;
   count?: number;
-  /** Whom it is about. An alert about a PC alone has no person. */
+  /** Whom it is about. An alert about a device alone has no person. */
   who?: string;
-  pc?: string;
+  device?: string;
   task?: string;
   project?: string;
   detail?: Record<string, string | number | boolean>;
@@ -25,9 +25,9 @@ const names: Record<string, (words: Words, limit?: number) => string> = {
   late_login: () => "Late login",
   long_idle: () => "Long idle",
   unproductive_apps: () => "Unproductive apps",
-  failed_signins: () => "Failed PC sign-ins",
+  failed_signins: () => "Failed device sign-ins",
   tamper: () => "Tampering",
-  pc_silent: (_words, limit) => (limit ? `PC silent ${count(limit, "minute")}` : "PC silent"),
+  device_silent: (_words, limit) => (limit ? `Device silent ${count(limit, "minute")}` : "Device silent"),
   unmatched_account: () => "Unmatched Windows account",
   possible_other_user: () => "Possible other user",
   over_break: () => "Over break",
@@ -48,8 +48,8 @@ export const nameOf = ({ type, detail }: { type: string; detail?: AlertFacts["de
     ? String(detail.rule)
     : alertName(type, words, detail?.limit === undefined ? undefined : Number(detail.limit));
 
-const urgent = ["failed_signins", "tamper", "pc_silent", "uninstall", "possible_other_user"];
-/** Something may be wrong with a PC, or with who is at it. The rest is about somebody's day. */
+const urgent = ["failed_signins", "tamper", "device_silent", "uninstall", "possible_other_user"];
+/** Something may be wrong with a device, or with who is at it. The rest is about somebody's day. */
 export const isUrgent = (type: string) => urgent.includes(type);
 
 const times = (number = 1) => (number > 1 ? ` ${number} times` : "");
@@ -73,14 +73,14 @@ const texts: Record<string, (alert: AlertFacts & { zone: string }, words: Words)
   long_idle: ({ detail: { minutes, limit } = {} }) => `Idle for ${count(Number(minutes), "minute")} (limit ${limit})`,
   unproductive_apps: ({ detail: { minutes, limit, name } = {} }) =>
     `${count(Number(minutes), "minute")} in unproductive apps (limit ${limit})${name ? `, most of them in ${name}` : ""}`,
-  pc_silent: ({ pc, at, zone, detail }) => {
+  device_silent: ({ device, at, zone, detail }) => {
     const since = String(detail?.since);
     const sameDay = momentOf(since, zone).slice(0, 11) === momentOf(at, zone).slice(0, 11);
-    return `No contact from ${pc} since ${(sameDay ? timeOf : momentOf)(since, zone)}`;
+    return `No contact from ${device} since ${(sameDay ? timeOf : momentOf)(since, zone)}`;
   },
-  failed_signins: ({ pc, count: tries = 0 }) => `${count(tries, "failed sign-in")} on ${pc}`,
-  tamper: ({ pc, count }) => `The program on ${pc} was stopped${times(count)}`,
-  unmatched_account: ({ pc }) => `A Windows account on ${pc} isn't matched to anyone`,
+  failed_signins: ({ device, count: tries = 0 }) => `${count(tries, "failed sign-in")} on ${device}`,
+  tamper: ({ device, count }) => `The program on ${device} was stopped${times(count)}`,
+  unmatched_account: ({ device }) => `A Windows account on ${device} isn't matched to anyone`,
   possible_other_user: ({ detail, zone }) => unlikeWords(detail, zone),
   over_break: ({ detail: { over, took, policy } = {} }) =>
     over === "short"
@@ -88,7 +88,7 @@ const texts: Record<string, (alert: AlertFacts & { zone: string }, words: Words)
       : `${over === "lunch" ? "Lunch break" : "Breaks"} ${count(Number(took), "minute")}${over === "lunch" ? "" : " in all"} (policy ${policy})`,
   over_private: ({ detail: { minutes, limit } = {} }) =>
     `Private time ${count(Number(minutes), "minute")} (limit ${limit})`,
-  uninstall: ({ pc, count }) => `Someone tried to remove DayDesk from ${pc}${times(count)}`,
+  uninstall: ({ device, count }) => `Someone tried to remove DayDesk from ${device}${times(count)}`,
   over_estimate: ({ task, detail }, words) =>
     `${task ?? words.task.One} is over its estimate of ${minutesToHours(Number(detail?.estimate_min))}h`,
   over_budget: ({ project, detail: { by, percent = 100 } = {} }, words) => {
@@ -96,7 +96,7 @@ const texts: Record<string, (alert: AlertFacts & { zone: string }, words: Words)
     const used = percent === 100 ? "all" : `${percent}%`;
     return `${name} has used ${used} of its ${by === "money" ? "money" : "hours"}`;
   },
-  seat_waiting: ({ pc }) => `${pc} waits for a seat and records nothing`,
+  seat_waiting: ({ device }) => `${device} waits for a seat and records nothing`,
   rule: (alert) => {
     const words = firedWords(alert);
     return `${words[0]!.toUpperCase()}${words.slice(1)}${alert.count! > 1 ? ` ·${times(alert.count)}` : ""}`;
@@ -107,12 +107,12 @@ const texts: Record<string, (alert: AlertFacts & { zone: string }, words: Words)
 export const alertText = (alert: AlertFacts, words: Words) =>
   texts[alert.type]?.({ ...alert, zone: alert.zone ?? "Asia/Kolkata" }, words) ?? "";
 
-/** "Late login: Karthik Iyer", or the PC when nobody is named. */
+/** "Late login: Karthik Iyer", or the device when nobody is named. */
 export const alertTitle = (alert: AlertFacts, words: Words) =>
-  [nameOf(alert, words), alert.who ?? alert.pc].filter(Boolean).join(": ");
+  [nameOf(alert, words), alert.who ?? alert.device].filter(Boolean).join(": ");
 
-/** What the PC of an Interactive person shows them. The program has no words of its own for an alert. */
-export const onThePc = ({
+/** What the device of an Interactive person shows them. The program has no words of its own for an alert. */
+export const onTheDevice = ({
   words: own,
   name,
   id,
@@ -159,7 +159,7 @@ export type OpenAlert = AlertLine & {
   /** The mode is this person's own, not the one of their role. */
   own_mode: boolean | null;
   place: string | null;
-  may_open_pc: boolean | null;
+  may_open_device: boolean | null;
   send_to: RoleName[];
   resolved_by: string | null;
   notes: { by: string; at: string; text: string }[];
@@ -234,10 +234,10 @@ const when: Record<string, (limit: number, words: Words) => string> = {
   late_login: () => "Shift start + the grace of the shift",
   long_idle: (limit) => `Idle more than ${limit} min`,
   unproductive_apps: (limit) => `More than ${limit} min a day`,
-  failed_signins: (limit) => `${limit} in 10 min (Personal and Multi-user PCs)`,
+  failed_signins: (limit) => `${limit} in 10 min (one-person and multi-user devices)`,
   tamper: () => "Program stopped (one alert per 10 min)",
-  pc_silent: (limit) => `No contact for ${limit} min in work hours`,
-  unmatched_account: () => "New account on a Company-owned Multi-user PC",
+  device_silent: (limit) => `No contact for ${limit} min in work hours`,
+  unmatched_account: () => "New account on a Company-owned multi-user device",
   possible_other_user: () => "Typing, clicks or hours far from last 30 days",
   over_break: () => "Break longer than policy",
   over_private: (limit) => `More than ${limit} min a day`,
@@ -254,7 +254,7 @@ export const limitBox = (type: string): string | undefined =>
     long_idle: "Idle for more than, in minutes",
     unproductive_apps: "More than this in a day, in minutes",
     failed_signins: "Failed sign-ins in 10 minutes",
-    pc_silent: "No contact for, in minutes",
+    device_silent: "No contact for, in minutes",
     over_estimate: "Over the estimate by, in percent",
     over_budget: "Budget used, in percent",
   })[type];

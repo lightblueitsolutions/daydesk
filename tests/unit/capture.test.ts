@@ -36,7 +36,7 @@ describe("how often screenshots are taken", () => {
   });
 
   it.each([
-    [{ level: "pc", minutes: 5, blur: false, off: false }, "personal", "5 min (this PC)"],
+    [{ level: "device", minutes: 5, blur: false, off: false }, "personal", "5 min (this device)"],
     [{ level: "location", minutes: 15, blur: false, off: false }, "personal", "15 min (Warehouse)"],
     [{ level: "role", minutes: 20, blur: false, off: false }, "personal", "20 min (role)"],
     [{ level: "person", minutes: 10, blur: true, off: false }, "personal", "10 min, blurred (person)"],
@@ -44,7 +44,7 @@ describe("how often screenshots are taken", () => {
     [{ level: "company", minutes: 5, blur: false, off: false }, "personal", "5 min (company default)"],
     [{ level: "company", minutes: 5, blur: false, off: false }, "multi_user", "Per account"],
     [{ level: "default", minutes: 15, blur: false, off: false }, "shared", "15 min (company default, Shared)"],
-  ] as const)("One PC says %o on a %s PC as %s", (shots, use, words) => {
+  ] as const)("One device says %o on a %s device as %s", (shots, use, words) => {
     expect(shotsWords(shots, use, "Warehouse")).toBe(words);
   });
 });

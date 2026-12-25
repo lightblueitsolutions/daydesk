@@ -177,7 +177,7 @@ const groups: SettingsGroup[] = [
   {
     label: "Rule Settings · Monitoring",
     icon: "bolt",
-    about: "What is captured and what happens when something occurs on a PC.",
+    about: "What is captured and what happens when something occurs on a device.",
     pages: [
       {
         href: "/mon-capture",
@@ -190,7 +190,7 @@ const groups: SettingsGroup[] = [
         href: "/mon-rules",
         label: "Rules",
         icon: "bolt",
-        about: () => "Watch for something on a PC, then capture, warn or notify",
+        about: () => "Watch for something on a device, then capture, warn or notify",
         right: "rules.view",
       },
       {

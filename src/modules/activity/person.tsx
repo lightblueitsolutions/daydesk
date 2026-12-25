@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { count, duration, grouped } from "@/lib/formats";
 import { alertName } from "@/modules/alerts/alerts";
-import { ownershipWords, stateOf, usedAs, type When } from "@/modules/pcs/pc";
+import { ownershipWords, stateOf, usedAs, type When } from "@/modules/devices/device";
 import { DownloadButton } from "@/modules/reports/download";
 import { shotsAddress } from "@/modules/screenshots/shots";
 import { useTerms } from "@/modules/words/context";
@@ -32,7 +32,7 @@ import {
 } from "./day";
 import { NotEnough } from "./typing";
 import { DayPicker } from "./day-picker";
-import { Axis, DayBar, HourColumns, Legend, PcBar } from "./timeline";
+import { Axis, DayBar, HourColumns, Legend, DeviceBar } from "./timeline";
 
 const looks: Partial<Record<Day["apps"][number]["verdict"], Mark>> = { productive: "success", unproductive: "danger" };
 
@@ -54,7 +54,7 @@ export function PersonDay(props: {
   const label = dayLabel(day, theirToday);
   const missing =
     person.day?.state === "no_data"
-      ? "No data: PC offline"
+      ? "No data: device offline"
       : person.slots.length
         ? "being worked out, ready in a minute"
         : "no data";
@@ -65,7 +65,7 @@ export function PersonDay(props: {
     const [hour, minute] = clockIn(at, person.time_zone).split(":").map(Number);
     return { minute: hour! * 60 + minute!, words: rule ?? alertName(type, terms) };
   });
-  const usedPcs = [...new Set(person.slots.flatMap((slot) => slot.pc ?? []))].sort();
+  const usedDevices = [...new Set(person.slots.flatMap((slot) => slot.device ?? []))].sort();
   return (
     <>
       <PageHead
@@ -116,7 +116,7 @@ export function PersonDay(props: {
               note: figures?.idle_discarded
                 ? "Discarded by your company"
                 : figures && figures.break > 0
-                  ? // A break with the PC locked or off is no idle time.
+                  ? // A break with the device locked or off is no idle time.
                     `${(figures.idle ?? 0) >= figures.break ? "incl." : "and"} ${duration(figures.break)} break`
                   : "",
             },
@@ -164,14 +164,14 @@ export function PersonDay(props: {
                       {`Alerts: ${marks.map(({ minute, words }) => `${clock(minute)} ${words}`).join(", ")}`}
                     </p>
                   )}
-                  {usedPcs.length > 1 && (
+                  {usedDevices.length > 1 && (
                     <>
                       <div style={{ marginTop: 6 }}>
-                        <PcBar slots={person.slots} begins={person.begins} first={usedPcs[0]!} marks={marks} />
+                        <DeviceBar slots={person.slots} begins={person.begins} first={usedDevices[0]!} marks={marks} />
                       </div>
                       <p className="note" style={{ marginTop: 4 }}>
-                        Second bar: which PC (grey = {usedPcs[0]}, dark = {usedPcs.slice(1).join(", ")}). One timeline
-                        across all of this person&apos;s PCs.
+                        Second bar: which device (grey = {usedDevices[0]}, dark = {usedDevices.slice(1).join(", ")}).
+                        One timeline across all of this person&apos;s devices.
                       </p>
                     </>
                   )}
@@ -285,28 +285,29 @@ export function PersonDay(props: {
             >
               {figures ? <Input figures={figures} /> : <NotEnough />}
             </Panel>
-            {person.pcs && (
-              <Panel title="PCs" flush>
-                {person.pcs.map((pc) => {
-                  const [kind, words] = stateOf({ seat: pc.seat_state, lastSeenAt: pc.last_seen_at }, when);
+            {person.devices && (
+              <Panel title="Devices" flush>
+                {person.devices.map((device) => {
+                  const [kind, words] = stateOf({ seat: device.seat_state, lastSeenAt: device.last_seen_at }, when);
                   return (
-                    <Link className="li" href={`/pc-${pc.number}`} key={pc.number}>
+                    <Link className="li" href={`/device-${device.number}`} key={device.number}>
                       <span className="ic">
                         <Icon name="screen" size={14} />
                       </span>
                       <div className="bd">
                         <b>
-                          {pc.number} · {pc.windows_name}
+                          {device.number} · {device.windows_name}
                         </b>
                         <p>
-                          {pc.pc_use && usedAs[pc.pc_use]} · {pc.ownership && ownershipWords[pc.ownership]}
+                          {device.device_use && usedAs[device.device_use]} ·{" "}
+                          {device.ownership && ownershipWords[device.ownership]}
                         </p>
                       </div>
                       <Badge kind={kind}>{words}</Badge>
                     </Link>
                   );
                 })}
-                {!person.pcs.length && <div className="empty">No PC assigned.</div>}
+                {!person.devices.length && <div className="empty">No device assigned.</div>}
               </Panel>
             )}
             <Panel title="Last 7 days" flush>

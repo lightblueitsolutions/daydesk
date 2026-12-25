@@ -4,14 +4,14 @@ import { fullCompany, letIn } from "./company";
 import { signIn, sql } from "./people";
 import { expect, test } from "./test";
 
-// Ibrahim, 24 Dec 2026: "whichever modules are enabled, they can just see that". Here a company with a row in every table
+// The owner, 24 Dec 2026: "whichever modules are enabled, they can just see that". Here a company with a row in every table
 // has only one of the two, as after dropping the other. tests/db/modules.test.ts has what the database answers.
 type Plan = "monitoring" | "work";
 
 const reports: Record<Plan, string[]> = {
   monitoring: [
     ...["attendance", "worked", "productivity", "apps", "input", "alerts", "targets", "prints", "usb", "live"],
-    ...["private", "pcs"],
+    ...["private", "devices"],
   ],
   work: ["tasktime", "timesheets", "estimates", "budgets", "completion"],
 };
@@ -19,7 +19,7 @@ const reports: Record<Plan, string[]> = {
 const own: Record<Plan, string[]> = {
   monitoring: [
     ...["/me-day", "/me-alerts", "/set-retention", "/set-support", "/rep-scorecard", "/rule-new", "/tpl-alert.raised"],
-    ...["/pc-", "/loc-", "/area-", "/person-", ...reports.monitoring.map((name) => `/report-${name}`)],
+    ...["/device-", "/loc-", "/area-", "/person-", ...reports.monitoring.map((name) => `/report-${name}`)],
   ],
   work: ["/project-", "/task-", "/tpl-task.assigned", ...reports.work.map((name) => `/report-${name}`)],
 };
@@ -27,22 +27,28 @@ const own: Record<Plan, string[]> = {
 const both = ["/work-untagged", "/work-check", "/report-recon"];
 const starts: Record<Plan, string> = { monitoring: "/mon-", work: "/work-" };
 const other = { monitoring: "work", work: "monitoring" } as const;
-/** The owner of the made-up company is on no PC, so they have no day of their own. */
+/** The owner of the made-up company is on no device, so they have no day of their own. */
 const notForOwner = ["/me-day", "/me-alerts"];
 
 /** What is named on no page of a company without that module. */
 const words: Record<Plan, RegExp> = {
   monitoring:
-    /.{0,40}(\bPCs?\b(?! seats?)|monitor(?!ing$)|screenshot|recording|\bidle|capture|live view|\bshifts?\b|private time|my day).{0,40}/gi,
+    /.{0,40}(\bdevices?\b(?! seats?)|monitor(?!ing$)|screenshot|recording|\bidle|capture|live view|\bshifts?\b|private time|my day).{0,40}/gi,
   work: /.{0,40}(\btasks?\b|\bprojects?\b|\btimers?\b|timesheet|\bwork (login|module|data)|\bclients?\b).{0,40}/gi,
 };
 /** Where a plan without the other module says so itself. */
 const said = ["Without Monitoring"];
+/** Where a person is signed in: that kind of device is a browser, which both modules have. */
+const browsers = [
+  ...["Sign out other devices", "This device", "SIGNED-IN DEVICES", "Sign out ticked devices"],
+  ...["DEVICE\tBROWSER\tPLACE\tSIGNED IN\tLAST ACTIVE", "PERSON\tDEVICE\tBROWSER\tPLACE\tSIGNED IN\tLAST ACTIVE"],
+  "Everyone's signed-in devices\tYes\t—\t—\t—\t—",
+];
 
 async function companyWith(plan: Plan) {
   const company = await fullCompany("Zq");
   await sql(
-    `update public.subscriptions set plan = $2, pc_seats = case $2 when 'work' then 0 else pc_seats end,
+    `update public.subscriptions set plan = $2, device_seats = case $2 when 'work' then 0 else device_seats end,
        work_seats = case $2 when 'monitoring' then 0 else work_seats end where entity_id = $1`,
     [company.id, plan],
   );
@@ -52,7 +58,7 @@ async function companyWith(plan: Plan) {
 /** One of each kind of record. */
 async function recordsOf(company: string) {
   const [one] = await sql<Record<string, string>>(
-    `select (select number from public.pcs where entity_id = $1 limit 1) as pc,
+    `select (select number from public.devices where entity_id = $1 limit 1) as device,
        (select id from public.locations where entity_id = $1 limit 1) as loc, (select id from public.areas where entity_id = $1 limit 1) as area,
        (select user_number from public.users where entity_id = $1 limit 1) as person,
        (select code from public.projects where entity_id = $1 limit 1) as project,
@@ -129,7 +135,7 @@ for (const plan of ["monitoring", "work"] as const) {
       expect.soft(closed, `${address} is closed`).toBe(isGone(address) || notForOwner.includes(address));
       if (closed) continue;
       expect.soft(text, address).not.toMatch(/Something went wrong|Couldn't load/);
-      const named = (text.match(words[gone]) ?? []).filter((line) => !said.includes(line.trim()));
+      const named = (text.match(words[gone]) ?? []).filter((line) => ![...said, ...browsers].includes(line.trim()));
       expect.soft(named, `${address} names the other module`).toEqual([]);
       for (const link of await main
         .locator("a[href^='/']")

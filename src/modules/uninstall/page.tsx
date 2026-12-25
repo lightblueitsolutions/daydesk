@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { momentWords, type When } from "@/modules/pcs/pc";
+import { momentWords, type When } from "@/modules/devices/device";
 import { Button } from "@/ui/button";
 import { FormPopup, TextField } from "@/ui/form";
 import { Icon } from "@/ui/icon";
@@ -18,11 +18,11 @@ import { requestsOnAPage, statusOf, uninstallPage, type UninstallRequest, type U
 export const UninstallHead = () => (
   <PageHead
     title="Uninstall requests"
-    description="Uninstalling needs an approver's User ID (it only picks who gets the code) and an email code to that approver. Same customer only, 5 tries per hour per PC. Every attempt alerts."
+    description="Uninstalling needs an approver's User ID (it only picks who gets the code) and an email code to that approver. Same customer only, 5 tries per hour per device. Every attempt alerts."
   />
 );
 
-/** Every attempt to remove DayDesk from a PC, the newest first. */
+/** Every attempt to remove DayDesk from a device, the newest first. */
 export function UninstallList(
   props: UninstallRequests & {
     page: number;
@@ -52,10 +52,10 @@ export function UninstallList(
           columns={[
             { head: "Request", cell: ({ number }) => <span className="mono">{number}</span> },
             {
-              head: "PC",
-              cell: ({ pc }) => (
-                <Link className="mono" href={`/pc-${pc}`}>
-                  {pc}
+              head: "Device",
+              cell: ({ device }) => (
+                <Link className="mono" href={`/device-${device}`}>
+                  {device}
                 </Link>
               ),
             },
@@ -103,7 +103,7 @@ function Approve({ request, onClose }: { request: UninstallRequest; onClose: () 
       title="Approve uninstall"
       save={(typed) => approveUninstall(request.id, typed)}
       saveLabel="Approve"
-      done="Approved · the program uninstalls on that PC"
+      done="Approved · the program uninstalls on that device"
       onClose={onClose}
       aside={
         <Button disabled={sending} onClick={() => send(() => sendNewCode(request.id), "A new code is on its way")}>
@@ -112,7 +112,7 @@ function Approve({ request, onClose }: { request: UninstallRequest; onClose: () 
       }
     >
       <p style={{ marginBottom: 12 }}>
-        We emailed a 6-digit code to you. Enter it to let the uninstall run on {request.pc}.
+        We emailed a 6-digit code to you. Enter it to let the uninstall run on {request.device}.
       </p>
       <TextField
         name="code"

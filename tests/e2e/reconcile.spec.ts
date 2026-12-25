@@ -2,7 +2,7 @@ import { expect, test, type Page } from "./test";
 import readExcelFile from "read-excel-file/node";
 import { fetched } from "./downloads";
 import { expectEasyToUse } from "./easy-to-use";
-import { newPc } from "./made-up-pc";
+import { newDevice } from "./made-up-device";
 import { as, newProject, newTask, office, press, row, toast } from "./office";
 import { box, flip, sql } from "./people";
 import { timed, used } from "./worked";
@@ -168,14 +168,14 @@ test("a Manager has a timesheet too, and one Employee can't open another's", asy
 
 test("worked time without a timer gets the task that it belongs to", async ({ browser }) => {
   const { customer, employee, page } = await officeWithWork(browser);
-  const pc = await newPc(customer, employee);
+  const device = await newDevice(customer, employee);
   await page.goto("/task-P001-TSK-002");
   await press(page, "Add to Expected apps and websites");
   await box(page, "App or website").fill("Tally Prime");
   await press(page, "Save");
   await toast(page, "Added to this task's expected list");
-  await used(customer, employee, pc, [["Tally Prime", 38]]);
-  // What the upload of a PC and the job after it do.
+  await used(customer, employee, device, [["Tally Prime", 38]]);
+  // What the upload of a device and the job after it do.
   await sql(
     `insert into app.days_to_sum (entity_id, person_id, day)
      values ($1, $2, (now() at time zone 'Asia/Kolkata')::date - 1) on conflict do nothing`,

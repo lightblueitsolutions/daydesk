@@ -3,7 +3,7 @@ import { sendCodeAfter } from "@/modules/uninstall/code";
 
 type Reply = { state: string; tries_left?: number; wait_seconds?: number; request?: string };
 
-/** Someone at the PC wants to remove DayDesk, and typed an approver's User ID (docs/device-messages.md). */
+/** Someone at the device wants to remove DayDesk, and typed an approver's User ID (docs/device-messages.md). */
 export const POST = deviceEntrance({
   runs: "device_uninstall_request",
   needsKey: true,

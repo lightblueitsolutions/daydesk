@@ -71,7 +71,7 @@ type Page = {
   open: number;
   found: number;
   off_for: number;
-  has_pcs: boolean;
+  has_devices: boolean;
   may_decide: boolean;
   lines: Line[];
 } & Row;
@@ -125,11 +125,11 @@ describe("what the check finds in a timer", () => {
       const timer = await timed(query, a, "10:00", "w60");
       await used(query, a, "10:00", "Tally 20, private 15, Tally 25");
       await query(
-        `insert into public.private_time (entity_id, pc_id, sent_id, person_id, location_id, area_id, started_at, ended_at)
+        `insert into public.private_time (entity_id, device_id, sent_id, person_id, location_id, area_id, started_at, ended_at)
          values ($1, $2, gen_random_uuid(), $3, $4, $5, $6, $7)`,
         [
           a.id,
-          a.pcs.employee,
+          a.devices.employee,
           a.people.employee.id,
           a.locations.head,
           a.areas.stores,
@@ -200,7 +200,7 @@ describe("what the check finds in a timer", () => {
     });
   });
 
-  it("nobody without a PC, without monitoring or with the check off is checked", async () => {
+  it("nobody without a device, without monitoring or with the check off is checked", async () => {
     await start(async (query, a) => {
       await expected(query, a, "Tally");
       await used(query, a, "10:00", "youtube.com 60");
@@ -252,7 +252,7 @@ describe("what the check finds in a timer", () => {
     });
   });
 
-  it("looks again when the PC sends its day later, and when someone corrects the time", async () => {
+  it("looks again when the device sends its day later, and when someone corrects the time", async () => {
     await start(async (query, a) => {
       await expected(query, a, "Tally");
       const timer = await timed(query, a, "10:00", "w60");
@@ -377,10 +377,12 @@ describe("what the check finds in a timer", () => {
     });
   });
 
-  it("on an employee's own PC the flag says that it was the work account", async () => {
+  it("on an employee's own device the flag says that it was the work account", async () => {
     await start(async (query, a) => {
       await expected(query, a, "Tally");
-      await query("update public.pc_assignments set ownership = 'employee' where pc_id = $1", [a.pcs.employee]);
+      await query("update public.device_assignments set ownership = 'employee' where device_id = $1", [
+        a.devices.employee,
+      ]);
       await used(query, a, "10:00", "youtube.com 5");
       await timed(query, a, "10:00", "w10");
       await check(query);
@@ -394,7 +396,7 @@ describe("what the check finds in a timer", () => {
       await used(query, a, "10:00", "youtube.com 60");
       const bad = await timed(query, a, "10:00", "w10");
       const good = await timed(query, a, "10:20", "w10");
-      await query(`create or replace function app.day_of(person uuid, pc uuid, at timestamptz) returns date language plpgsql stable as $$
+      await query(`create or replace function app.day_of(person uuid, device uuid, at timestamptz) returns date language plpgsql stable as $$
         begin if at = '${at("10:00").toISOString()}' then raise exception 'broken'; end if; return '${yesterday}'; end $$`);
       const [answer] = await query<{ problem: string }>("select app.job_task_checks() as problem");
       expect(answer!.problem).toContain("broken");
@@ -524,7 +526,7 @@ describe("the pages", () => {
         short: 2,
         may_decide: true,
         may_edit_time: true,
-        has_pcs: true,
+        has_devices: true,
       });
       expect(all.lines).toMatchObject([
         {
@@ -580,10 +582,10 @@ describe("the pages", () => {
     });
   });
 
-  it("say when nobody has a PC", async () => {
+  it("say when nobody has a device", async () => {
     await start(async (query, a) => {
-      await query("update public.pc_assignments set ends_at = now() where entity_id = $1", [a.id]);
-      expect(await page(query, a.people.owner)).toMatchObject({ has_pcs: false, off_for: 6 });
+      await query("update public.device_assignments set ends_at = now() where entity_id = $1", [a.id]);
+      expect(await page(query, a.people.owner)).toMatchObject({ has_devices: false, off_for: 6 });
     });
   });
 

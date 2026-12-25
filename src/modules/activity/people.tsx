@@ -50,7 +50,7 @@ export function PeopleList({
           <Icon name="eye-off" />
           <span>
             {hidden === 1 ? '1 person marked "not monitored" is' : `${hidden} people marked "not monitored" are`} hidden
-            from these lists and filters (for example people with no PC).
+            from these lists and filters (for example people with no device).
           </span>
         </div>
       )}
@@ -85,7 +85,7 @@ export function PeopleList({
                 ),
               },
               { head: location.One, cell: (person) => `${person.location} › ${person.area}` },
-              { head: "PCs", number: true, cell: (person) => person.pcs },
+              { head: "Devices", number: true, cell: (person) => person.devices },
               {
                 head: "Worked",
                 number: true,

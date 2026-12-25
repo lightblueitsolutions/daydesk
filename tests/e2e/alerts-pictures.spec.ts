@@ -19,7 +19,7 @@ async function prototypeOf(browser: Browser, address: string, theme: Theme, size
     sev: signOf(one.type).kind,
     del: "delivery" in one ? one.delivery : "digest",
     who: one.who,
-    pc: one.pc,
+    pc: one.device,
     state: one.state === "disputed" ? "Disputed" : "New",
     at: `${new Date(one.at).getUTCDate()} Dec ${one.at.slice(11, 16)}`,
   }));
@@ -117,7 +117,7 @@ for (const theme of themes)
       ];
     });
     await prototype.getByText("Tampering").click();
-    // A running number would make the PCs wait for each other (decision log, M16).
+    // A running number would make the devices wait for each other (decision log, M16).
     await prototype.evaluate(() => {
       const moment = document.querySelector(".drawer .ts")!;
       moment.textContent = moment.textContent!.split(" · ")[1]!;
@@ -143,7 +143,7 @@ test("on a phone nothing is cut off, and every state has its words", async ({ pa
     ["alerts-none-here", "No alerts here."],
     ["alerts-loading", "Loading…"],
     ["alerts-one", "Joseph Antony is in Background mode, so they never see this alert and cannot dispute it."],
-    ["alerts-one-pc", "PC only (Shared PC or unmatched account)"],
+    ["alerts-one-device", "Device only (shared device or unmatched account)"],
     ["alerts-one-disputed", "Karthik Iyer says that this alert is wrong."],
     ["alerts-one-resolved", "Vikram Rao"],
     ["alerts-one-read", "You can see alerts but not change them."],

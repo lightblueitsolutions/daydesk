@@ -36,7 +36,7 @@ test("a week is never cut in two", () => {
 });
 
 test("a report with a row for each person or app is never cut by its days", () => {
-  for (const name of ["attendance", "apps", "tasktime", "alerts", "completion", "pcs"] as const)
+  for (const name of ["attendance", "apps", "tasktime", "alerts", "completion", "devices"] as const)
     expect(partsOf(name, { ...year, found: 900_000 })).toEqual([year]);
 });
 

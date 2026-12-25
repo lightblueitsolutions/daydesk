@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { momentWords, type When } from "@/modules/pcs/pc";
+import { momentWords, type When } from "@/modules/devices/device";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { FormPopup, TextArea } from "@/ui/form";

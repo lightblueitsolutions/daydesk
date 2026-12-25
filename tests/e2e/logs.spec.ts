@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
-import { at, hash, newPc, picture, send, take, tell } from "./made-up-pc";
+import { at, hash, newDevice, picture, send, take, tell } from "./made-up-device";
 import { newCustomer, signIn, sql } from "./people";
 
-// What a PC read on its screens and what was printed on it, from the PC to the page.
+// What a device read on its screens and what was printed on it, from the device to the page.
 
 const allow = (person: { id: string }, right: string) =>
   sql(
@@ -16,9 +16,9 @@ const start = async (page: Page, name: string) => {
   const customer = await newCustomer(name);
   const owner = await customer.add("super_admin", { firstName: "Omana" });
   const admin = await customer.add("admin", { firstName: "Divya" });
-  const pc = await newPc(customer, await customer.add("employee", { firstName: "Asha" }));
+  const device = await newDevice(customer, await customer.add("employee", { firstName: "Asha" }));
   return {
-    pc,
+    device,
     admin,
     as: async (person: { username: string }) => {
       await signIn(page, person.username);
@@ -30,10 +30,10 @@ const start = async (page: Page, name: string) => {
 const loaded = (image: HTMLImageElement) => image.complete && image.naturalWidth > 0;
 
 test("text on a screenshot is found, and opens the picture with the words marked", async ({ page }) => {
-  const { pc, as, owner } = await start(page, "Text Traders");
-  await take(pc, "10:05:10", {}, "ICEGATE\nShipping bill SB-77120\nSubmission failed, retry");
-  await take(pc, "10:10:10", {}, "Packing list");
-  await take(pc, "10:15:10");
+  const { device, as, owner } = await start(page, "Text Traders");
+  await take(device, "10:05:10", {}, "ICEGATE\nShipping bill SB-77120\nSubmission failed, retry");
+  await take(device, "10:10:10", {}, "Packing list");
+  await take(device, "10:15:10");
   await as(owner);
   await page.getByRole("link", { name: "Screen text" }).click();
   const box = page.getByRole("searchbox", { name: "Search screen text" });
@@ -43,7 +43,7 @@ test("text on a screenshot is found, and opens the picture with the words marked
   await box.fill("shipping bill sb-771");
   await page.getByRole("button", { name: "Search", exact: true }).last().click();
   await expect(page.getByRole("heading", { name: 'Results for "shipping bill sb-771"' })).toBeVisible();
-  const row = page.getByRole("main").getByRole("row", { name: /PC-001/ });
+  const row = page.getByRole("main").getByRole("row", { name: /DEV-001/ });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("Asha Test");
   await expect(row).toContainText("ICEGATE · Shipping bill SB-77120 · Submission failed, retry");
@@ -57,7 +57,7 @@ test("text on a screenshot is found, and opens the picture with the words marked
   await page.keyboard.press("Escape");
   await expect(open).toHaveCount(0);
 
-  // The same text from the screenshot itself, and one that the PC couldn't read.
+  // The same text from the screenshot itself, and one that the device couldn't read.
   await page.goto(`/mon-shots?day=${at("10:05").slice(0, 10)}`);
   const shots = page.locator("main .shots > button");
   await expect(shots).toHaveCount(3);
@@ -71,8 +71,8 @@ test("text on a screenshot is found, and opens the picture with the words marked
 });
 
 test("someone who may read screen text but not open pictures gets the text alone", async ({ page }) => {
-  const { pc, as, admin } = await start(page, "Half Traders");
-  await take(pc, "10:05:10", {}, "Shipping bill");
+  const { device, as, admin } = await start(page, "Half Traders");
+  await take(device, "10:05:10", {}, "Shipping bill");
   await as(admin);
   await page.goto("/mon-ocr?q=bill");
   await expect(page.getByText("Your role doesn't have this right")).toBeVisible();
@@ -80,7 +80,7 @@ test("someone who may read screen text but not open pictures gets the text alone
   await page.reload();
   await page
     .getByRole("main")
-    .getByRole("row", { name: /PC-001/ })
+    .getByRole("row", { name: /DEV-001/ })
     .getByRole("button")
     .click();
   const open = page.getByRole("dialog");
@@ -90,7 +90,7 @@ test("someone who may read screen text but not open pictures gets the text alone
 });
 
 test("a print job is listed with its details, and its pages open", async ({ page }) => {
-  const { pc, as, owner } = await start(page, "Print Traders");
+  const { device, as, owner } = await start(page, "Print Traders");
   const print = {
     id: randomUUID(),
     at: at("10:14:05"),
@@ -107,33 +107,33 @@ test("a print job is listed with its details, and its pages open", async ({ page
   await page.goto("/mon-print");
   await expect(page.getByText("No print jobs in this period.")).toBeVisible();
   const other = { ...print, id: randomUUID(), at: at("10:20"), document: "Label.docx", pageImages: false };
-  await tell(pc, "upload-batch", { batchId: randomUUID(), events: [], prints: [print, other] });
+  await tell(device, "upload-batch", { batchId: randomUUID(), events: [], prints: [print, other] });
   await page.reload();
   const row = page.getByRole("main").getByRole("row", { name: /SB-77120/ });
-  await expect(row).toContainText("Not sent by the PC yet.");
+  await expect(row).toContainText("Not sent by the device yet.");
   await expect(page.getByRole("main").getByRole("row", { name: /Label/ })).toContainText(
     "Page image not available for this printer.",
   );
 
   const image = await picture(600);
   const id = randomUUID();
-  const place = await tell(pc, "page-link", { id, print: print.id, page: 1, bytes: image.length });
+  const place = await tell(device, "page-link", { id, print: print.id, page: 1, bytes: image.length });
   await send(place.picture, place.type, image);
-  expect(await tell(pc, "media-done", { id })).toEqual({ saved: true });
+  expect(await tell(device, "media-done", { id })).toEqual({ saved: true });
   await page.reload();
   for (const words of ["Asha Test", "Port-Laser-01", "B/W", "Adobe Acrobat"]) await expect(row).toContainText(words);
   await row.getByRole("button", { name: "View pages" }).click();
   const open = page.getByRole("dialog", { name: "Shipping bill SB-77120.pdf" });
   await expect(open).toContainText("2 pages");
   await expect.poll(() => open.getByRole("img", { name: "Page 1" }).evaluate(loaded)).toBe(true);
-  await expect(open.getByText("The PC hasn't sent 1 page yet.")).toBeVisible();
+  await expect(open.getByText("The device hasn't sent 1 page yet.")).toBeVisible();
   await expectEasyToUse(page, "The pages of a print job");
 });
 
 test("without the right to page images the log shows, with a lock", async ({ page }) => {
-  const { pc, as, admin } = await start(page, "Closed Traders");
+  const { device, as, admin } = await start(page, "Closed Traders");
   const print = { id: randomUUID(), at: at("10:14"), account: hash("someone"), document: "Note.txt", printer: "Laser" };
-  await tell(pc, "upload-batch", {
+  await tell(device, "upload-batch", {
     batchId: randomUUID(),
     events: [],
     prints: [{ ...print, pages: 1, copies: 1, colour: true, app: "Notepad", pageImages: true }],
@@ -145,17 +145,17 @@ test("without the right to page images the log shows, with a lock", async ({ pag
   await expect(row.getByRole("button")).toHaveCount(0);
 });
 
-test("what a PC notes of its devices, network and sign-ins stands on its pages and on the PC's own", async ({
+test("what a device notes of its devices, network and sign-ins stands on its pages and on the device's own", async ({
   page,
 }) => {
-  const { pc, as, owner } = await start(page, "Noted Traders");
+  const { device, as, owner } = await start(page, "Noted Traders");
   const entry = (time: string, more: object) => ({ id: randomUUID(), account: hash("someone"), at: at(time), ...more });
   const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
-  const upload = (logs: object) => tell(pc, "upload-batch", { batchId: randomUUID(), events: [], ...logs });
+  const upload = (logs: object) => tell(device, "upload-batch", { batchId: randomUUID(), events: [], ...logs });
   const copied = (text: string) => ({ clipboard: [entry("11:31", { text })] });
   const connection = { id: randomUUID(), account: hash("someone"), from: ago(2), kind: "wifi", name: "SHOP-5G" };
   // The program says that it is running before it sends anything, and an open connection counts only while it does.
-  await tell(pc, "check-in", { settingsVersion: null, programVersion: "0.3.0", pcClock: new Date().toISOString() });
+  await tell(device, "check-in", { settingsVersion: null, programVersion: "0.3.0", pcClock: new Date().toISOString() });
   const early = copied("before it was on");
   expect(await upload(early)).toEqual({ refused: [early.clipboard[0]!.id] });
   expect(
@@ -168,9 +168,9 @@ test("what a PC notes of its devices, network and sign-ins stands on its pages a
   ).toEqual({ refused: [] });
 
   await as(owner);
-  await page.goto("/mon-devices");
+  await page.goto("/mon-peripherals");
   const row = (name: RegExp) => page.getByRole("main").getByRole("row", { name });
-  for (const words of ["Asha Test", "PC-001", "Plugged in"]) await expect(row(/SanDisk/)).toContainText(words);
+  for (const words of ["Asha Test", "DEV-001", "Plugged in"]) await expect(row(/SanDisk/)).toContainText(words);
   await page.getByRole("tab", { name: "Scans" }).click();
   await expect(page).toHaveURL(/show=scans/);
   await expect(row(/Port-Laser-01/)).toContainText("Scan_1.pdf");
@@ -179,11 +179,11 @@ test("what a PC notes of its devices, network and sign-ins stands on its pages a
   await page.locator("label.sw", { has: page.getByRole("switch", { name: "Clipboard logging" }) }).click();
   await expect(page.locator(".toast")).toHaveText("Clipboard logging switched on");
   await sql(
-    "update public.entities set clipboard_since = now() - interval '3 days' where id = (select entity_id from public.pcs where id = $1)",
-    [pc.id],
+    "update public.entities set clipboard_since = now() - interval '3 days' where id = (select entity_id from public.devices where id = $1)",
+    [device.id],
   );
   expect(await upload(copied("Invoice DEX/2026/1187"))).toEqual({ refused: [] });
-  await page.goto("/mon-devices?show=clipboard");
+  await page.goto("/mon-peripherals?show=clipboard");
   await expect(row(/Asha Test/)).toContainText("Invoice DEX/2026/1187");
   await expectEasyToUse(page, "Clipboard");
 
@@ -200,26 +200,26 @@ test("what a PC notes of its devices, network and sign-ins stands on its pages a
   await expect(cell(-1)).toHaveText(/^(\d+h )?\d+m( \d\ds)?$/);
   await page.goto("/mon-signins");
   await expect(row(/SHOP.asha/)).toContainText("3");
-  expect(await sql("select count from public.alerts where pc_id = $1 and type = 'failed_signins'", [pc.id])).toEqual([
-    { count: 3 },
-  ]);
+  expect(
+    await sql("select count from public.alerts where device_id = $1 and type = 'failed_signins'", [device.id]),
+  ).toEqual([{ count: 3 }]);
   await page.goto("/mon-location");
   await expect(page.getByText("Location snapshots are switched off for the company.")).toBeVisible();
 
-  await page.goto("/pc-PC-001");
+  await page.goto("/device-DEV-001");
   await expect(row(/SHOP-5G/)).toBeVisible();
   for (const words of ["USB SanDisk Ultra 64 GB plugged in", "3 failed Windows sign-ins"])
     await expect(row(new RegExp(words))).toBeVisible();
 });
 
-test("where a PC is stands on its page once the company switches that on", async ({ page }) => {
-  const { pc, as, owner } = await start(page, "Placed Traders");
+test("where a device is stands on its page once the company switches that on", async ({ page }) => {
+  const { device, as, owner } = await start(page, "Placed Traders");
   await sql(
-    "update public.entities set location_since = now() - interval '3 days' where id = (select entity_id from public.pcs where id = $1)",
-    [pc.id],
+    "update public.entities set location_since = now() - interval '3 days' where id = (select entity_id from public.devices where id = $1)",
+    [device.id],
   );
   const minute = { at: at("09:31"), account: hash("someone"), state: "active", keys: 40, clicks: 0, mouse: false };
-  await tell(pc, "upload-batch", { batchId: randomUUID(), events: [], minutes: [minute] });
+  await tell(device, "upload-batch", { batchId: randomUUID(), events: [], minutes: [minute] });
   await as(owner);
   await page.goto("/mon-location");
   // What comes later than it was noted could have been sent from anywhere.

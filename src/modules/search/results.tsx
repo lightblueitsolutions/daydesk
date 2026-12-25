@@ -23,8 +23,8 @@ export function SearchHead({ words, results }: { words: string; results?: Search
 /** What was found, by kind. A kind that isn't this person's to search isn't named. */
 export function Results({ results, rights }: { results: SearchResults; rights: string[] }) {
   const { task } = useTerms();
-  const { people, pcs, tasks } = results;
-  const kinds = [people, pcs, tasks].filter(Boolean).length;
+  const { people, devices, tasks } = results;
+  const kinds = [people, devices, tasks].filter(Boolean).length;
   return (
     <div className={kinds > 1 ? `grid g${kinds}` : "grid"}>
       {people && (
@@ -37,12 +37,12 @@ export function Results({ results, rights }: { results: SearchResults; rights: s
           )}
         </Kind>
       )}
-      {pcs && (
-        <Kind title="PCs" none="No PCs." found={pcs}>
+      {devices && (
+        <Kind title="Devices" none="No devices." found={devices}>
           {(one) => (
             <Line
               key={one.number}
-              href={`/pc-${one.number}`}
+              href={`/device-${one.number}`}
               sign={
                 <span className="ic">
                   <Icon name="screen" size={14} />

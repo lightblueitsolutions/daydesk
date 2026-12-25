@@ -15,16 +15,16 @@ type Rollout = {
   given: number;
   arrived: number;
   bad: number;
-  versions: { version: string; pcs: number }[];
+  versions: { version: string; devices: number }[];
 };
 
 const address = "/program-updates";
 const states = { running: "Running", paused: "Paused by a Product Admin", stopped: "Stopped by DayDesk" };
 const doneWords: Record<string, string> = {
-  start: "Started. The first 5% of the PCs get it when they next check in.",
-  pause: "Paused. No more PCs get it.",
+  start: "Started. The first 5% of the devices get it when they next check in.",
+  pause: "Paused. No more devices get it.",
   resume: "Resumed on 5%. A new clean day starts now.",
-  all: "Sent to all PCs.",
+  all: "Sent to all devices.",
 };
 
 const percent = (part: number, whole: number) => (whole ? `${((part / whole) * 100).toFixed(1)}%` : "None yet");
@@ -36,7 +36,7 @@ const versionBoxes = (answers: Answers) => [
     {
       name: "file_hash",
       label: "Fingerprint",
-      hint: "The SHA-256 of the installer, 64 letters and digits. A PC installs nothing else.",
+      hint: "The SHA-256 of the installer, 64 letters and digits. A device installs nothing else.",
     },
     answers,
   ),
@@ -53,8 +53,8 @@ export async function updatesPage(visit: SignedIn, answers: Answers = {}) {
     problem: answers.problem ?? (stopped && "Rollout paused: crash rate above limit."),
     status: answers.problem ? 422 : 200,
     body: html`<p>
-        Each new version goes to 5% of the PCs first, and to all of them after a clean day. It stops by itself when more
-        than 2% of the updated PCs stop or go silent.
+        Each new version goes to 5% of the devices first, and to all of them after a clean day. It stops by itself when
+        more than 2% of the updated devices stop or go silent.
       </p>
       ${
         rollout
@@ -63,11 +63,11 @@ export async function updatesPage(visit: SignedIn, answers: Answers = {}) {
                 <dd>${rollout.version}</dd>
                 <dt>Status</dt>
                 <dd>${states[rollout.state]}</dd>
-                <dt>Share of PCs</dt>
+                <dt>Share of devices</dt>
                 <dd>${rollout.share}%</dd>
-                <dt>PCs told to update</dt>
+                <dt>Devices told to update</dt>
                 <dd>${rollout.given}${rollout.share < 100 && ` of ${rollout.chosen} chosen`}</dd>
-                <dt>PCs on it</dt>
+                <dt>Devices on it</dt>
                 <dd>${rollout.arrived}</dd>
                 <dt>Stopped or silent</dt>
                 <dd>${rollout.bad}, ${percent(rollout.bad, rollout.given)}</dd>
@@ -76,19 +76,19 @@ export async function updatesPage(visit: SignedIn, answers: Answers = {}) {
                   rollout.share < 100 &&
                   html`<dt>Clean day ends</dt>
                     <dd>
-                      ${rollout.clean_since ? moment(dayAfter(rollout.clean_since)) : "24 hours after the first PC has it"}
+                      ${rollout.clean_since ? moment(dayAfter(rollout.clean_since)) : "24 hours after the first device has it"}
                     </dd>`
                 }
               </dl>
-              ${rollout.state === "running" && rollout.share < 100 && part("all", "Send to all PCs now", "Send to all PCs", "This skips the rest of the clean day.")}
-              ${rollout.state === "running" && part("pause", "Pause", "Pause", "No more PCs get this version. Those that have it keep it.")}
+              ${rollout.state === "running" && rollout.share < 100 && part("all", "Send to all devices now", "Send to all devices", "This skips the rest of the clean day.")}
+              ${rollout.state === "running" && part("pause", "Pause", "Pause", "No more devices get this version. Those that have it keep it.")}
               ${rollout.state !== "running" && part("resume", "Resume on 5%", "Resume", "The clean day starts again.")}`
           : html`<p>No version has been sent yet.</p>`
       }
       ${folded(visit, answers, address, {
         does: "start",
         words: "Start a new version",
-        button: "Send to 5% of the PCs",
+        button: "Send to 5% of the devices",
         boxes: versionBoxes,
       })}
       ${
@@ -96,8 +96,8 @@ export async function updatesPage(visit: SignedIn, answers: Answers = {}) {
         html`<h2>Versions in use</h2>
           ${table(
             "Versions in use",
-            ["Version", "PCs"],
-            rollout.versions.map((row) => [row.version, row.pcs]),
+            ["Version", "Devices"],
+            rollout.versions.map((row) => [row.version, row.devices]),
           )}`
       }`,
   });

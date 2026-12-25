@@ -5,7 +5,7 @@ import { getAlerts } from "@/modules/alerts/data";
 import { Alerts, AlertsHead } from "@/modules/alerts/page";
 import { getMe } from "@/modules/me/data";
 import { idOf } from "@/modules/overview/overview";
-import { whenOf, type When } from "@/modules/pcs/pc";
+import { whenOf, type When } from "@/modules/devices/device";
 import { firstPage } from "@/modules/sign-in/addresses";
 import { NotFound } from "@/ui/not-found";
 import { pageOf } from "@/ui/pager";

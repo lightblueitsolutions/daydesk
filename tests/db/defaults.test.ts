@@ -1,12 +1,12 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { asServer, createPool, type Query, type Row } from "./client";
-import { at, dayBefore, minutes, upload, withPcsOn, yesterday } from "./device-data";
+import { at, dayBefore, minutes, upload, withDevicesOn, yesterday } from "./device-data";
 import { asked, refused, withTwoCustomers } from "./people-ask";
 import type { Customer, Person } from "./two-customers";
 
 const pool = createPool();
 afterAll(() => pool.end());
-const withPcs = (work: (query: Query, a: Customer) => Promise<void>) => withPcsOn(pool, work);
+const withDevices = (work: (query: Query, a: Customer) => Promise<void>) => withDevicesOn(pool, work);
 const withTwo = withTwoCustomers(pool);
 
 const saveCall = "public.defaults_save($1)";
@@ -30,7 +30,7 @@ const clock = (moment: unknown) =>
 
 describe("discarding idle time", () => {
   it("changes reports from the day it is switched on, and leaves the days before as they were", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       for (const day of [dayBefore(1), yesterday])
         await upload(query, "employee", { minutes: minutes("10:00", "kk......k", "someone", day) });
       expect((await dayOf(query, a)).figures).toMatchObject({ worked: 3, idle: 6 });
@@ -53,7 +53,7 @@ describe("discarding idle time", () => {
   });
 
   it("switched on today it holds for all of today, and not for yesterday", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
       const rule = async (day: string) =>
         (
@@ -70,7 +70,7 @@ describe("discarding idle time", () => {
   });
 
   it("switched on works today's figures out again without waiting for the next upload", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
       await query(
         "insert into public.daily_summaries (entity_id, person_id, day, state) values ($1, $2, $3, 'partial')",
@@ -92,7 +92,7 @@ describe("rounding", () => {
     [10, "10:00", "10:20"],
     [15, "10:00", "10:15"],
   ])("to %i minutes puts the first and last activity at the nearest step", async (rounding, first, last) => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await save(query, a.people.admin, { rounding });
       await query("update public.time_rules set set_at = $2 where entity_id = $1", [a.id, at("12:00")]);
       await upload(query, "employee", { minutes: minutes("10:03", "k".repeat(19)) });
@@ -103,7 +103,7 @@ describe("rounding", () => {
   });
 
   it("goes by the clock on the wall where the hour doesn't start with India's", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await query(
         "update public.locations set time_zone = 'Asia/Kathmandu' where id = (select home_location_id from public.users where id = $1)",
         [a.people.employee.id],
@@ -120,7 +120,7 @@ describe("rounding", () => {
 
 describe("Company Defaults", () => {
   it("start with what the plan says", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       expect(await list(query, a.people.admin)).toEqual({
         idle_after: 5,
         discard_idle: false,
@@ -139,7 +139,7 @@ describe("Company Defaults", () => {
   });
 
   it("save one at a time, and an entry in the audit trail says what it was", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await save(query, a.people.admin, { idle_after: 10 });
       await save(query, a.people.admin, { private_limit: 90 });
       await save(query, a.people.admin, { reporting_chain: "direct" });
@@ -176,7 +176,7 @@ describe("Company Defaults", () => {
   });
 
   it("keep numbers within their limits and refuse what isn't a setting", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       for (const [changes, reason] of [
         [{ idle_after: 0 }, "invalid: idle_after"],
         [{ idle_after: 61 }, "invalid: idle_after"],
@@ -202,7 +202,7 @@ describe("Company Defaults", () => {
   });
 
   it("hold for task timers and for the check of tasks against activity", async () => {
-    await withPcs(async (query, a) => {
+    await withDevices(async (query, a) => {
       await save(query, a.people.admin, { timer_pause: false });
       await save(query, a.people.admin, { timer_safety: 12 });
       await save(query, a.people.admin, { check_on: false });
@@ -225,7 +225,7 @@ describe("Company Defaults", () => {
       );
       expect(entries.map((entry) => entry.now_is)).toEqual(
         expect.arrayContaining([
-          { "Pause task timers when the PC is idle": "Off" },
+          { "Pause task timers when the device is idle": "Off" },
           { "Safety stop": "12 hours" },
           { "Task-vs-activity check": "Off" },
           { "Long limit": "20 min" },
@@ -235,12 +235,12 @@ describe("Company Defaults", () => {
     });
   });
 
-  it("reach the PCs: a new idle limit comes with the settings of the next check-in", async () => {
-    await withPcs(async (query, a) => {
+  it("reach the devices: a new idle limit comes with the settings of the next check-in", async () => {
+    await withDevices(async (query, a) => {
       await save(query, a.people.admin, { idle_after: 12 });
       const [row] = await query<{ settings: Row }>(
-        "select app.pc_settings(p) as settings from public.pcs p where id = $1",
-        [a.pcs.employee],
+        "select app.device_settings(p) as settings from public.devices p where id = $1",
+        [a.devices.employee],
       );
       expect(row!.settings.idleAfterMinutes).toBe(12);
     });
@@ -258,7 +258,7 @@ describe("Company Defaults", () => {
   });
 
   it("are run for a signed-in person, never for the server key", async () => {
-    await withPcs(async (query) => {
+    await withDevices(async (query) => {
       await expect(asServer(query, () => query("select public.company_defaults()"))).rejects.toThrow(
         "permission denied",
       );

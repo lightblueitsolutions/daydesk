@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getMe } from "@/modules/me/data";
-import { getSnapshots } from "@/modules/pc-logs/data";
-import type { Reader } from "@/modules/pc-logs/list";
-import { LocationHead, Snapshots } from "@/modules/pc-logs/location";
-import { readerOf } from "@/modules/pc-logs/reader";
+import { getSnapshots } from "@/modules/device-logs/data";
+import type { Reader } from "@/modules/device-logs/list";
+import { LocationHead, Snapshots } from "@/modules/device-logs/location";
+import { readerOf } from "@/modules/device-logs/reader";
 import { firstPage } from "@/modules/sign-in/addresses";
 import { NotFound } from "@/ui/not-found";
 import { pageOf } from "@/ui/pager";

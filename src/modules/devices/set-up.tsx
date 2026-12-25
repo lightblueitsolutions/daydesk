@@ -1,0 +1,234 @@
+"use client";
+
+import { useState } from "react";
+import { useTerms } from "@/modules/words/context";
+import { Button } from "@/ui/button";
+import { FormPopup, SelectField, TextField } from "@/ui/form";
+import { answerSameDevice, cancelKey, matchAccount, saveDeviceSetUp } from "./actions";
+import { modeWords, ownershipWords, tellApart, usedAs, type Account, type Choices, type DevicePage } from "./device";
+
+const options = (words: Record<string, string>) => Object.entries(words).map(([value, label]) => ({ value, label }));
+const nobody = { value: "", label: "— none —" };
+
+const editButton = "edit-set-up";
+
+/** Opens the pop-up in which an Admin says how a device is used, whose it is and who works on it. */
+export function SetUpButton({ device, choices }: { device: DevicePage; choices: Choices }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button id={editButton} look="main" icon="settings" onClick={() => setOpen(true)}>
+        Edit set-up
+      </Button>
+      {open && <SetUp device={device} choices={choices} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** For a device that is lost, sold or broken, or that DayDesk has to leave without a code by email. */
+export function CancelKeyButton({ device }: { device: DevicePage }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button icon="key" onClick={() => setOpen(true)}>
+        Cancel key
+      </Button>
+      {open && (
+        <FormPopup
+          title={`Cancel the key of ${device.number}`}
+          note={device.windowsName}
+          save={() => cancelKey({ id: device.id, number: device.number })}
+          saveLabel="Yes, cancel its key"
+          done="Key cancelled · reaches the device within 1 minute when online"
+          danger
+          onClose={() => setOpen(false)}
+        >
+          <p style={{ marginBottom: 12 }}>
+            This device gives back its seat. When it is next online, it stops recording, and DayDesk can be uninstalled
+            on it without a code. What it sent before stays. What it hasn&apos;t sent yet is deleted.
+          </p>
+          <p className="note">
+            This can&apos;t be undone. To use the device again, uninstall DayDesk and install it anew.
+          </p>
+        </FormPopup>
+      )}
+    </>
+  );
+}
+
+/** Only a person can say it when some serial numbers are the same and others aren't, as after a new main board. */
+export function SameDeviceButton({ device, earlier }: { device: DevicePage; earlier: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button small onClick={() => setOpen(true)}>
+        Say if it is
+      </Button>
+      {open && (
+        <FormPopup
+          title={`Is ${device.number} the device that was ${earlier}?`}
+          note={device.windowsName}
+          save={(typed) => answerSameDevice({ id: device.id, number: device.number }, typed)}
+          onClose={() => setOpen(false)}
+        >
+          <SelectField
+            name="same"
+            label="Is it the same device?"
+            hint={`Look at the device itself, and at who had ${earlier}. If you aren't sure, choose No.`}
+            options={[
+              { value: "", label: "— choose —" },
+              { value: "yes", label: `Yes, it was ${earlier}` },
+              { value: "no", label: "No, it is another device" },
+            ]}
+            defaultValue=""
+          />
+          <p className="note">
+            With Yes it gets back the device ID and the history of {earlier}. This can&apos;t be undone.
+          </p>
+        </FormPopup>
+      )}
+    </>
+  );
+}
+
+/** The same from the line that says a device isn't set up. That line is gone afterwards, so the other button gets the focus. */
+export const SetUpNowButton = () => (
+  <Button
+    small
+    onClick={() => {
+      const edit = document.getElementById(editButton);
+      edit?.focus();
+      edit?.click();
+    }}
+  >
+    Set up now
+  </Button>
+);
+
+function SetUp({ device, choices, onClose }: { device: DevicePage; choices: Choices; onClose: () => void }) {
+  const { location, area } = useTerms();
+  const [use, setUse] = useState<string>(device.use ?? "personal");
+  const [ownership, setOwnership] = useState<string>(device.ownership ?? "company");
+  const becomesPrivate = ownership === "employee" && device.ownership !== "employee";
+  const lost = [
+    becomesPrivate &&
+      (device.accounts.length > 0 || device.hardware) &&
+      "The other Windows accounts and the hardware details of this device will be deleted.",
+    use !== "multi_user" &&
+      device.accounts.some(({ person }) => person) &&
+      "Its Windows accounts will no longer be matched to people.",
+  ].filter((words) => typeof words === "string");
+  return (
+    <FormPopup
+      title={`Set up ${device.number}`}
+      note={device.windowsName}
+      save={(typed) => saveDeviceSetUp({ id: device.id, number: device.number }, typed)}
+      done="Saved · reaches the device within 1 minute"
+      onClose={onClose}
+    >
+      <input type="hidden" name="was" value={device.ownership ?? ""} />
+      <div className="grid g2">
+        <SelectField
+          name="use"
+          label="Used by"
+          hint="One person: always the same one. Several people: one Windows account per person. Shared: credited to the device."
+          options={options(usedAs)}
+          value={use}
+          onChange={(event) => setUse(event.target.value)}
+        />
+        <SelectField
+          name="ownership"
+          label="Ownership"
+          hint="Employee-owned captures only the chosen work accounts."
+          options={options(ownershipWords)}
+          value={ownership}
+          onChange={(event) => setOwnership(event.target.value)}
+        />
+      </div>
+      {/* What doesn't apply is only hidden, so it is still there when the choice changes back. */}
+      <div hidden={use !== "personal"}>
+        <SelectField
+          name="person"
+          label="Person"
+          hint={`A one-person device takes its person's ${location.one} and ${area.one}.`}
+          options={[
+            nobody,
+            ...tellApart(choices.people).map(({ id, name, monitored }) => ({
+              value: id,
+              label: monitored ? name : `${name} (not monitored)`,
+            })),
+          ]}
+          defaultValue={device.personId ?? ""}
+        />
+      </div>
+      <div hidden={use === "personal"}>
+        <SelectField
+          name="area"
+          label={area.One}
+          options={[nobody, ...choices.areas.map(({ id, name }) => ({ value: id, label: name }))]}
+          defaultValue={device.areaId ?? ""}
+        />
+      </div>
+      <div hidden={ownership !== "employee"}>
+        <TextField
+          name="accounts"
+          label="Work Windows accounts"
+          hint={`Comma-separated.${device.ownership === "employee" ? " An account that you take out is deleted here." : ""}`}
+          placeholder="e.g. ravi.work"
+          autoCapitalize="none"
+          spellCheck={false}
+          defaultValue={device.accounts
+            .filter(({ work }) => work)
+            .map(({ name }) => name)
+            .join(", ")}
+        />
+      </div>
+      <div role="status">
+        {lost.map((words) => (
+          <p key={words} className="note" style={{ marginBottom: 8 }}>
+            {words}
+          </p>
+        ))}
+      </div>
+      <p className="note">Changes reach the device within 1 minute when online. No reinstall needed.</p>
+    </FormPopup>
+  );
+}
+
+export function MatchButton(props: { device: string; account: Account; called: string; choices: Choices }) {
+  const { device, account, called, choices } = props;
+  const [open, setOpen] = useState(false);
+  // Someone who isn't monitored can still stand here from before.
+  const people = tellApart(choices.people).filter(({ id, monitored }) => monitored || id === account.personId);
+  return (
+    <>
+      <Button small aria-label={`${account.person ? "Change" : "Match"} ${called}`} onClick={() => setOpen(true)}>
+        {account.person ? "Change" : "Match"}
+      </Button>
+      {open && (
+        <FormPopup
+          title={`Match ${called}`}
+          save={(typed) =>
+            matchAccount({ id: account.id, name: called, device, matched: account.person !== null }, typed)
+          }
+          done="Saved"
+          onClose={() => setOpen(false)}
+        >
+          <SelectField
+            name="person"
+            label="Person"
+            options={[
+              nobody,
+              ...people.map(({ id, name, mode }) => ({ value: id, label: `${name} · ${modeWords[mode]}` })),
+            ]}
+            defaultValue={account.personId ?? ""}
+          />
+          <p className="note">
+            Each person gets their own mode on this device. One person can be tied on many devices, but only once per
+            device.
+          </p>
+        </FormPopup>
+      )}
+    </>
+  );
+}

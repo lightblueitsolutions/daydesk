@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { as, asServer, call, createPool, refusal, trial, type Query } from "./client";
-import { allow, orgA, withPcsOn } from "./device-data";
+import { allow, orgA, withDevicesOn } from "./device-data";
 import { createTwoCustomers, keyOf, printOf, type Customer, type Person } from "./two-customers";
 
 const pool = createPool();
 afterAll(() => pool.end());
 const withCustomer = (work: (query: Query, a: Customer) => Promise<void>) =>
-  withPcsOn(pool, async (query, a) => {
+  withDevicesOn(pool, async (query, a) => {
     await query("delete from public.uninstall_requests where entity_id = $1", [a.id]);
     await work(query, a);
   });
@@ -16,23 +16,25 @@ const numberOf = async (query: Query, { id }: Person) =>
   (await query<{ user_number: string }>("select user_number from public.users where id = $1", [id]))[0]!.user_number;
 type Answer = { state: string; request?: string; tries_left?: number; code_tries_left?: number; wait_seconds?: number };
 const requestCall = "public.device_uninstall_request($1, $2, $3, $4, $5)";
-const request = (query: Query, pc: string, id: string, approver: string, offlineAt?: Date) =>
+const request = (query: Query, device: string, id: string, approver: string, offlineAt?: Date) =>
   as(query, null, () =>
-    call<Answer>(query, requestCall, [keyOf(orgA, pc), id, approver, offlineAt ?? null, Boolean(offlineAt)]),
+    call<Answer>(query, requestCall, [keyOf(orgA, device), id, approver, offlineAt ?? null, Boolean(offlineAt)]),
   );
 const codeCall = "public.device_uninstall_code($1, $2, $3)";
-const messageRefusal = (query: Query, sql: string, pc: string, ...values: unknown[]) =>
-  as(query, null, () => refusal(query, `select ${sql}`, [keyOf(orgA, pc), ...values]));
-const typeCode = (query: Query, pc: string, id: string, code: string) =>
-  as(query, null, () => call<Answer>(query, codeCall, [keyOf(orgA, pc), id, printOf(code)]));
-const done = (query: Query, pc: string, id: string) =>
-  as(query, null, () => call<{ done: boolean }>(query, "public.device_uninstall_done($1, $2)", [keyOf(orgA, pc), id]));
-const doneRefusal = (query: Query, pc: string, id: string) =>
-  as(query, null, () => refusal(query, "select public.device_uninstall_done($1, $2)", [keyOf(orgA, pc), id]));
-/** What the site's server does after a PC asked. */
+const messageRefusal = (query: Query, sql: string, device: string, ...values: unknown[]) =>
+  as(query, null, () => refusal(query, `select ${sql}`, [keyOf(orgA, device), ...values]));
+const typeCode = (query: Query, device: string, id: string, code: string) =>
+  as(query, null, () => call<Answer>(query, codeCall, [keyOf(orgA, device), id, printOf(code)]));
+const done = (query: Query, device: string, id: string) =>
+  as(query, null, () =>
+    call<{ done: boolean }>(query, "public.device_uninstall_done($1, $2)", [keyOf(orgA, device), id]),
+  );
+const doneRefusal = (query: Query, device: string, id: string) =>
+  as(query, null, () => refusal(query, "select public.device_uninstall_done($1, $2)", [keyOf(orgA, device), id]));
+/** What the site's server does after a device asked. */
 const sendCode = (query: Query, id: string, code: string) =>
   asServer(query, () =>
-    call<{ email: string; pc: string } | null>(query, "public.uninstall_code_send($1, $2)", [id, printOf(code)]),
+    call<{ email: string; device: string } | null>(query, "public.uninstall_code_send($1, $2)", [id, printOf(code)]),
   );
 const approve = (query: Query, by: Person, id: string, code: string) =>
   as(query, by.signIn, () => call<number | null>(query, "public.uninstall_approve($1, $2)", [id, printOf(code)]));
@@ -41,7 +43,7 @@ const approveRefusal = (query: Query, by: Person, id: string, code = "271604") =
 
 type Listed = {
   number: string;
-  pc: string;
+  device: string;
   typed: string;
   tries: number;
   state: string;
@@ -80,10 +82,12 @@ const emails = async (query: Query, a: Customer) =>
       [a.id],
     )
   ).length;
-const commands = (query: Query, pc: string) =>
-  call<{ name: string; id: string }[]>(query, "(select app.commands_for(p) from public.pcs p where p.id = $1)", [pc]);
+const commands = (query: Query, device: string) =>
+  call<{ name: string; id: string }[]>(query, "(select app.commands_for(p) from public.devices p where p.id = $1)", [
+    device,
+  ]);
 
-describe("removing DayDesk from a PC", () => {
+describe("removing DayDesk from a device", () => {
   it("needs an approver's User ID and the code from their email, and gives back the seat", async () => {
     await withCustomer(async (query, a) => {
       const { owner, admin } = a.people;
@@ -94,7 +98,7 @@ describe("removing DayDesk from a PC", () => {
       const [login] = await query<{ email: string }>("select email from public.user_logins where user_id = $1", [
         owner.id,
       ]);
-      expect(sent).toEqual({ email: login!.email, first_name: "owner", pc: "PC-001", company: "Customer A" });
+      expect(sent).toEqual({ email: login!.email, first_name: "owner", device: "DEV-001", company: "Customer A" });
       expect(await doneRefusal(query, "employee", id)).toBe("invalid");
 
       expect(await typeCode(query, "employee", id, "000000")).toEqual({
@@ -104,19 +108,19 @@ describe("removing DayDesk from a PC", () => {
       });
       expect(await messageRefusal(query, codeCall, "stores", id, printOf("271604"))).toBe("invalid");
       expect(await typeCode(query, "employee", id, "271604")).toEqual({ state: "approved" });
-      expect(await commands(query, a.pcs.employee)).toEqual([{ name: "uninstall", id }]);
+      expect(await commands(query, a.devices.employee)).toEqual([{ name: "uninstall", id }]);
       expect(await done(query, "employee", id)).toEqual({ done: true });
 
-      const [pc] = await query(
-        "select seat_state, person_id, area_id, removed_at is not null as removed from public.pcs where id = $1",
-        [a.pcs.employee],
+      const [device] = await query(
+        "select seat_state, person_id, area_id, removed_at is not null as removed from public.devices where id = $1",
+        [a.devices.employee],
       );
-      expect(pc).toEqual({ seat_state: "unassigned", person_id: null, area_id: null, removed: true });
+      expect(device).toEqual({ seat_state: "unassigned", person_id: null, area_id: null, removed: true });
       expect(await doneRefusal(query, "employee", id)).toBe("forbidden");
       expect((await list(query, admin)).requests).toMatchObject([
         {
           number: "UN-01",
-          pc: "PC-001",
+          device: "DEV-001",
           typed: number,
           tries: 2,
           state: "removed",
@@ -125,16 +129,16 @@ describe("removing DayDesk from a PC", () => {
         },
       ]);
       expect(await audited(query, a)).toEqual([
-        "Approved uninstall on PC-001 · UN-01",
-        "DayDesk was removed from PC-001",
-        `Uninstall attempt on PC-001 · approver User ID ${number} · code sent`,
-        "Uninstall attempt on PC-001 · wrong code · UN-01",
+        "Approved uninstall on DEV-001 · UN-01",
+        "DayDesk was removed from DEV-001",
+        `Uninstall attempt on DEV-001 · approver User ID ${number} · code sent`,
+        "Uninstall attempt on DEV-001 · wrong code · UN-01",
       ]);
       expect(await alerts(query, a)).toEqual([2]);
     });
   });
 
-  it("a PC that is gone leaves the list and can't be set up again, but its page stays", async () => {
+  it("a device that is gone leaves the list and can't be set up again, but its page stays", async () => {
     await withCustomer(async (query, a) => {
       const { owner, employee } = a.people;
       const id = randomUUID();
@@ -143,13 +147,18 @@ describe("removing DayDesk from a PC", () => {
       await typeCode(query, "employee", id, "271604");
       await done(query, "employee", id);
       await as(query, owner.signIn, async () => {
-        const page = await call<{ all: number; places: { pcs: { number: string }[] }[] }>(query, "public.pcs_page()");
+        const page = await call<{ all: number; places: { devices: { number: string }[] }[] }>(
+          query,
+          "public.devices_page()",
+        );
         expect(page.all).toBe(2);
-        expect(JSON.stringify(page.places)).not.toContain("PC-001");
-        expect(await call(query, "public.pc_page('PC-001', now())")).toMatchObject({ removedAt: expect.any(String) });
+        expect(JSON.stringify(page.places)).not.toContain("DEV-001");
+        expect(await call(query, "public.device_page('DEV-001', now())")).toMatchObject({
+          removedAt: expect.any(String),
+        });
         expect(
-          await refusal(query, "select public.pc_assign($1, 'personal', 'company', $2, null, null)", [
-            a.pcs.employee,
+          await refusal(query, "select public.device_assign($1, 'personal', 'company', $2, null, null)", [
+            a.devices.employee,
             employee.id,
           ]),
         ).toBe("not_found");
@@ -180,7 +189,7 @@ describe("removing DayDesk from a PC", () => {
       expect(notices).toHaveLength(8);
       expect(new Set(notices.map((one) => one.person_id))).toEqual(new Set([owner.id, admin.id]));
       expect(notices.map(({ facts }) => facts)).toContainEqual({
-        pc: "PC-001",
+        device: "DEV-001",
         approver: wrong[0],
         sent_to: null,
         offline: null,
@@ -211,7 +220,7 @@ describe("removing DayDesk from a PC", () => {
       expect(await alerts(query, a)).toEqual([6]);
       expect(await emails(query, a)).toBe(10);
       expect((await audited(query, a)).filter((detail) => detail.endsWith("too many tries"))).toHaveLength(1);
-      // Another PC has its own count.
+      // Another device has its own count.
       expect(await request(query, "stores", randomUUID(), number)).toMatchObject({ state: "code_sent" });
       await query("update app.limits set locked_until = now() where key like 'uninstall %'");
       expect(await request(query, "employee", randomUUID(), number)).toEqual({ state: "code_sent", tries_left: 4 });
@@ -232,7 +241,7 @@ describe("removing DayDesk from a PC", () => {
       ]).toEqual([2, 1, 0, 0]);
       const newCode = (code: string) =>
         as(query, owner.signIn, () => call(query, "public.uninstall_new_code($1, $2)", [id, printOf(code)]));
-      expect(await newCode("111111")).toMatchObject({ first_name: "owner", pc: "PC-001" });
+      expect(await newCode("111111")).toMatchObject({ first_name: "owner", device: "DEV-001" });
       await newCode("222222");
       expect(await approve(query, owner, id, "111111")).toBe(2);
       await query("update public.sign_in_codes set expires_at = now() where uninstall_id = $1", [id]);
@@ -244,7 +253,7 @@ describe("removing DayDesk from a PC", () => {
         ),
       ).toBe("too_many_tries");
       expect(await approve(query, owner, id, "333333")).toBeNull();
-      expect(await commands(query, a.pcs.employee)).toEqual([{ name: "uninstall", id }]);
+      expect(await commands(query, a.devices.employee)).toEqual([{ name: "uninstall", id }]);
       expect(await approveRefusal(query, owner, id)).toBe("expired");
     });
   });
@@ -258,21 +267,21 @@ describe("removing DayDesk from a PC", () => {
       await request(query, "employee", approved, await numberOf(query, owner));
       await sendCode(query, approved, "271604");
       expect(await approve(query, owner, approved, "271604")).toBeNull();
-      for (const pc of [a.pcs.stores, a.pcs.employee])
-        await as(query, owner.signIn, () => query("select public.pc_key_cancel($1)", [pc]));
+      for (const device of [a.devices.stores, a.devices.employee])
+        await as(query, owner.signIn, () => query("select public.device_key_cancel($1)", [device]));
       const { requests } = await list(query, owner);
       expect(requests.map(({ state, reason, open }) => [state, reason, open])).toEqual([
         ["refused", "key_cancelled", false],
         ["refused", "key_cancelled", false],
       ]);
       expect(await approveRefusal(query, owner, waiting, "111111")).toBe("expired");
-      await query("update public.pcs set last_seen_at = now() - interval '3 days' where entity_id = $1", [a.id]);
+      await query("update public.devices set last_seen_at = now() - interval '3 days' where entity_id = $1", [a.id]);
       await query("select app.job_uninstalls()");
       expect((await audited(query, a)).filter((detail) => detail.includes("was removed"))).toEqual([]);
     });
   });
 
-  it("a wrong code is a try of the PC, and the right one still works after the last", async () => {
+  it("a wrong code is a try of the device, and the right one still works after the last", async () => {
     await withCustomer(async (query, a) => {
       const { owner } = a.people;
       const id = randomUUID();
@@ -324,7 +333,7 @@ describe("removing DayDesk from a PC", () => {
     });
   });
 
-  it("an approved removal stays approved when someone asks again, and ends by itself when the PC is gone", async () => {
+  it("an approved removal stays approved when someone asks again, and ends by itself when the device is gone", async () => {
     await withCustomer(async (query, a) => {
       const { owner } = a.people;
       const id = randomUUID();
@@ -340,8 +349,8 @@ describe("removing DayDesk from a PC", () => {
           hours,
           id,
         ]);
-        await query("update public.pcs set last_seen_at = now() - $2 * interval '1 hour' where id = $1", [
-          a.pcs.employee,
+        await query("update public.devices set last_seen_at = now() - $2 * interval '1 hour' where id = $1", [
+          a.devices.employee,
           hours,
         ]);
         expect(await call(query, "app.job_uninstalls()")).toBeNull();
@@ -349,15 +358,16 @@ describe("removing DayDesk from a PC", () => {
       };
       expect(await job(23)).toBe("approved");
       expect(await job(25)).toBe("removed");
-      const [pc] = await query("select seat_state, removed_at is not null as removed from public.pcs where id = $1", [
-        a.pcs.employee,
-      ]);
-      expect(pc).toEqual({ seat_state: "unassigned", removed: true });
+      const [device] = await query(
+        "select seat_state, removed_at is not null as removed from public.devices where id = $1",
+        [a.devices.employee],
+      );
+      expect(device).toEqual({ seat_state: "unassigned", removed: true });
       expect(await doneRefusal(query, "employee", id)).toBe("forbidden");
     });
   });
 
-  it("wakes the PC when it is approved on the site, and a PC that is gone doesn't hold up an update", async () => {
+  it("wakes the device when it is approved on the site, and a device that is gone doesn't hold up an update", async () => {
     await withCustomer(async (query, a) => {
       const { owner } = a.people;
       const id = randomUUID();
@@ -367,24 +377,24 @@ describe("removing DayDesk from a PC", () => {
         query("select public.device_check_in($1, 0, '0.3.0', now())", [keyOf(orgA, "employee")]),
       );
       const names = (one: string) => asServer(query, () => call<string[]>(query, "public.wake_channels($1)", [[one]]));
-      expect(await names(id)).toEqual(await names(a.pcs.employee));
+      expect(await names(id)).toEqual(await names(a.devices.employee));
       expect(await names(id)).toHaveLength(1);
 
       await query(
         `with v as (insert into public.program_versions (version, file_hash) values ('9.0.0', repeat('a', 64)) returning version),
            r as (insert into public.program_rollouts (version, share) select version, 5 from v returning id)
-         insert into app.rollout_pcs (rollout_id, pc_id, given_at) select r.id, $1, now() - interval '2 hours' from r`,
-        [a.pcs.employee],
+         insert into app.rollout_devices (rollout_id, device_id, given_at) select r.id, $1, now() - interval '2 hours' from r`,
+        [a.devices.employee],
       );
       await approve(query, owner, id, "271604");
       await done(query, "employee", id);
       const chosen = async () =>
-        (await query("select 1 from app.rollout_pcs where pc_id = $1", [a.pcs.employee])).length;
+        (await query("select 1 from app.rollout_devices where device_id = $1", [a.devices.employee])).length;
       expect(await chosen()).toBe(0);
-      await query("delete from public.pcs where id <> $1 and last_seen_at > now() - interval '1 day'", [
-        a.pcs.employee,
+      await query("delete from public.devices where id <> $1 and last_seen_at > now() - interval '1 day'", [
+        a.devices.employee,
       ]);
-      await query("select app.choose_first_pcs(r) from public.program_rollouts r where r.version = '9.0.0'");
+      await query("select app.choose_first_devices(r) from public.program_rollouts r where r.version = '9.0.0'");
       expect(await chosen()).toBe(0);
     });
   });
@@ -416,7 +426,7 @@ describe("removing DayDesk from a PC", () => {
     });
   });
 
-  it("a second question of the PC takes the place of the first", async () => {
+  it("a second question of the device takes the place of the first", async () => {
     await withCustomer(async (query, a) => {
       const { owner } = a.people;
       const number = await numberOf(query, owner);
@@ -432,7 +442,7 @@ describe("removing DayDesk from a PC", () => {
     });
   });
 
-  it("a PC that was offline reports what was tried, once, and nobody gets a code", async () => {
+  it("a device that was offline reports what was tried, once, and nobody gets a code", async () => {
     await withCustomer(async (query, a) => {
       const { owner } = a.people;
       const id = randomUUID();
@@ -475,7 +485,7 @@ describe("removing DayDesk from a PC", () => {
   });
 });
 
-it("a PC says how old the oldest thing is that it still keeps", async () => {
+it("a device says how old the oldest thing is that it still keeps", async () => {
   await withCustomer(async (query, a) => {
     const since = async (value: string | null) => {
       await as(query, null, () =>
@@ -485,7 +495,7 @@ it("a PC says how old the oldest thing is that it still keeps", async () => {
         ]),
       );
       const page = await as(query, a.people.owner.signIn, () =>
-        call<{ unsentSince: string | null }>(query, "public.pc_page('PC-001', now())"),
+        call<{ unsentSince: string | null }>(query, "public.device_page('DEV-001', now())"),
       );
       return page.unsentSince && Date.parse(page.unsentSince);
     };

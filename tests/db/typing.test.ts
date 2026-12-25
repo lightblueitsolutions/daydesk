@@ -51,7 +51,7 @@ const names = (typed: Typed) => typed.people.map(({ name }) => name.replace(" Te
 const inputOf = (typed: Typed, name: string) => typed.people.find((person) => person.name === `${name} Test`)?.input;
 
 describe("typing and mouse over a period", () => {
-  it("adds up what the PCs sent. A minute with fewer than 10 key presses isn't a typing minute", async () => {
+  it("adds up what the devices sent. A minute with fewer than 10 key presses isn't a typing minute", async () => {
     await withCustomer(async (query, a) => {
       const sent = minutes("10:00", "kkkkkkmm");
       sent[0]!.keys = 9;

@@ -34,7 +34,7 @@ export default async function LockedPage() {
       title={<h1 className="title">Your account is locked{contact && !invoice ? "" : " for non-payment"}.</h1>}
       words={
         contact
-          ? `${invoice ? "Pay the overdue invoice to unlock at once. " : ""}PCs keep capturing until ${day(records_until!)}, then stop.`
+          ? `${invoice ? "Pay the overdue invoice to unlock at once. " : ""}Devices keep capturing until ${day(records_until!)}, then stop.`
           : "Ask your company's DayDesk administrator to contact DayDesk."
       }
       foot={<span className="small mono">{host.startsWith("work.") ? "work.daydesk.in" : "monitor.daydesk.in"}</span>}

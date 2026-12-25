@@ -27,7 +27,14 @@ export function Opened(props: Props) {
   const text = <TextOf of={hit} words={words} />;
   if (hit.kind === "screenshot") return <Shot {...props} />;
   if (sees) {
-    const clip = { ...hit, number: hit.number!, state: "saved", pc_offline: false, reason: "rule", by: null } as const;
+    const clip = {
+      ...hit,
+      number: hit.number!,
+      state: "saved",
+      device_offline: false,
+      reason: "rule",
+      by: null,
+    } as const;
     return (
       <Player clip={clip} today={today} onClose={onClose}>
         {text}
@@ -38,7 +45,7 @@ export function Opened(props: Props) {
     <Popup
       wide
       title={`Recording ${hit.number}`}
-      note={[hit.pc, whenWords(hit, today), lengthWords(hit.seconds ?? 0)].join(" · ")}
+      note={[hit.device, whenWords(hit, today), lengthWords(hit.seconds ?? 0)].join(" · ")}
       onClose={onClose}
     >
       <div className="bb">
@@ -88,14 +95,14 @@ function Shot({ hit, words, today, sees, onClose }: Props) {
     <Popup
       wide
       title={`Screenshot · ${whenWords(hit, today)}`}
-      note={[hit.person, hit.pc].filter(Boolean).join(" · ")}
+      note={[hit.person, hit.device].filter(Boolean).join(" · ")}
       onClose={onClose}
     >
       <div className="bb">
         {sees ? (
           <Picture
             whole
-            bar={about?.app ?? hit.pc}
+            bar={about?.app ?? hit.device}
             link={link}
             note={problem ? "Couldn't load this picture." : link ? undefined : "Loading…"}
             onFailed={() => setProblem(true)}
@@ -106,7 +113,7 @@ function Shot({ hit, words, today, sees, onClose }: Props) {
         {about?.screen && (
           <div className="row" style={{ marginTop: 12 }}>
             <Tag>{`Screen ${about.screen}`}</Tag>
-            <Tag>{hit.pc}</Tag>
+            <Tag>{hit.device}</Tag>
           </div>
         )}
         <TextOf of={hit} words={words} onRead={setAbout} />

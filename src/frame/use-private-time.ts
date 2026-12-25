@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { withPage, type PrivateTimes } from "@/modules/private-time/private-time";
 
 const everyMinute = 60_000;
-/** While it is on, the page looks more often: once it has ended, the PC records again, and the notice would be wrong. */
+/** While it is on, the page looks more often: once it has ended, the device records again, and the notice would be wrong. */
 const whileOn = 15_000;
 /** Without an answer for this long nobody knows whether it is still on, so the page doesn't say so any more. */
 const believedFor = 2 * 60_000;
@@ -47,7 +47,7 @@ export function usePrivateTime(first: PrivateTimes | undefined, mayHave: boolean
       } else if (Date.now() - answeredAt > believedFor) take([]);
     };
     const timer = setInterval(look, isOn ? whileOn : everyMinute);
-    // Private time begins and ends in a window of the PC, and then the person comes back to this one.
+    // Private time begins and ends in a window of the device, and then the person comes back to this one.
     window.addEventListener("focus", look);
     document.addEventListener("visibilitychange", look);
     const stop = () => {

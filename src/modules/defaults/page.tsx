@@ -14,7 +14,7 @@ import { chains, roundings, roundingWords, type Defaults } from "./defaults";
 
 type Numbers = "idle_after" | "private_limit" | "timer_safety" | "check_long" | "check_short";
 
-/** Each choice saves at once. `switches` are given to those who may see how PCs are captured. */
+/** Each choice saves at once. `switches` are given to those who may see how devices are captured. */
 export function CompanyDefaults(props: {
   defaults: Defaults;
   mayChange: boolean;
@@ -110,7 +110,7 @@ export function CompanyDefaults(props: {
           <Panel title={`${task.One} timers`}>
             {has.monitoring && (
               <SettingRow
-                title={`Pause ${task.one} timers when the PC is idle`}
+                title={`Pause ${task.one} timers when the device is idle`}
                 detail={`Company default; ${project.many} and ${task.many} can override (e.g. "Don't pause" for phone calls). Same in both modes.`}
               >
                 {onOff("timer_pause", "Pause when idle")}
@@ -132,7 +132,7 @@ export function CompanyDefaults(props: {
           <Panel title={`${task.One}-vs-activity check`}>
             <SettingRow
               title="Check on for the company"
-              detail="Off automatically for Work-only people and people without a Personal or Multi-user PC"
+              detail="Off automatically for Work-only people and people without a one-person or multi-user device"
             >
               {onOff("check_on", "Check on")}
             </SettingRow>
