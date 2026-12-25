@@ -66,6 +66,8 @@ export const functionsOf = {
     "profile_preview",
     "profile_put",
     "profile_read",
+    "profile_request_answer",
+    "profile_requests_page",
     "profiles_page",
     "profiles_unlisted",
     "profiles_upload",

@@ -14,7 +14,27 @@ import { PageHead, Panel } from "@/ui/page";
 import { useSaving } from "@/ui/saving";
 import { Table } from "@/ui/table";
 import { switchRule } from "./actions";
-import { newRule, ruleAddress, ruleTypes, sentence, validWords, type Rule, type RulesPage } from "./rules";
+import {
+  newRule,
+  ruleAddress,
+  ruleTypes,
+  sentence,
+  validWords,
+  type ListedRule,
+  type Rule,
+  type RulesPage,
+} from "./rules";
+
+/** Devices that a rule names count along: a shared one has nobody to count. */
+function coveredWords({ people, scope }: ListedRule) {
+  const devices = scope.filter(({ kind, side }) => kind === "device" && side === "include").length;
+  return [
+    (people > 0 || !devices) && count(people, "person", "people"),
+    devices > 0 && count(devices, "device", "devices"),
+  ]
+    .filter(Boolean)
+    .join(" and ");
+}
 
 const states: Record<Rule["state"], [Mark, string]> = {
   active: ["success", "Active"],
@@ -129,7 +149,7 @@ export function Rules({ page, timeZone }: { page: RulesPage; timeZone: string })
                 wrap: true,
                 cell: (rule) => (
                   <>
-                    <b>{rule.name}</b>
+                    <b>{rule.name}</b> {rule.actions.trial && <Badge kind="warning">On trial</Badge>}
                     <br />
                     <span className="small muted">{sentence(rule, words)}</span>
                   </>
@@ -143,7 +163,7 @@ export function Rules({ page, timeZone }: { page: RulesPage; timeZone: string })
                   </span>
                 ),
               },
-              { head: "Applies to", cell: ({ people }) => count(people, "person", "people") },
+              { head: "Applies to", cell: coveredWords },
               { head: "Valid", cell: validWords },
               {
                 head: "Last fired",

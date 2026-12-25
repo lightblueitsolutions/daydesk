@@ -530,6 +530,12 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     [id, rule, devices.stores, locations.head, areas.stores],
   );
   await query(
+    `insert into public.profile_requests (entity_id, rule_id, device_id, person_id, location_id, area_id, kind, name, note, asked_at)
+     select $1, $2, d.id, d.person_id, d.location_id, d.area_id, 'app', 'Stamp Album', 'For the parcels', now() - interval '40 days'
+     from public.devices d where d.id = $3`,
+    [id, rule, devices.employee],
+  );
+  await query(
     `insert into public.anomaly_flags (entity_id, person_id, device_id, kind, day, started_at, app)
      values ($1, $2, $3, 'steady_input', current_date - 40, now() - interval '40 days', 'Dwell Clicker')`,
     [id, people.employee.id, devices.employee],

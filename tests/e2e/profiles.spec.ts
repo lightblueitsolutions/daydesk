@@ -1,5 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "./test";
+import { hash, newDevice, tell } from "./made-up-device";
 import { box, flip, newCustomer, openAsDemoPerson, signIn, sql } from "./people";
 
 const row = (page: Page, name: string) => page.getByRole("row", { name: new RegExp(`^${name}`) });
@@ -36,6 +38,19 @@ const save = async (page: Page, words = "Saved · counts from today on") => {
   await expect(toast(page)).toHaveText(words);
   await expect(page).toHaveURL("/mon-profiles");
 };
+
+/** A customer with one device, which many people use and nobody signs in to. */
+async function withSharedDevice() {
+  const customer = await newCustomer();
+  const admin = await customer.add("admin", { firstName: "Divya" });
+  const device = await newDevice(customer, admin);
+  await sql("update public.devices set device_use = 'shared', person_id = null where id = $1", [device.id]);
+  await sql("delete from public.device_assignments where device_id = $1 and ends_at is not null", [device.id]);
+  await sql("update public.device_assignments set starts_at = now() - interval '30 days' where device_id = $1", [
+    device.id,
+  ]);
+  return { admin, customer, device };
+}
 
 /** A customer whose one employee, in the team Creative, spent an hour of yesterday on YouTube. */
 async function withAnHourOnYouTube() {
@@ -187,6 +202,176 @@ test("a shared device has a profile, and what was used but is on no list is mark
     return main(page).getByRole("status").filter({ hasText: "decides" });
   };
   await expect(await says("Solitaire")).toContainText('Billing counter decides, because of "everything else".');
+});
+
+test("a rule flags what a profile marks unproductive on a shared device, and the two lead to each other", async ({
+  page,
+}) => {
+  const { admin, customer, device } = await withSharedDevice();
+  await openAs(page, admin.username, "/mon-profiles");
+  await page.getByRole("link", { name: "New profile" }).click();
+  await box(page, "Profile name").fill("Billing counter");
+  await add(page, "youtube.com", "Unproductive");
+  await pick(page, "Devices", /DEV-001/);
+  await save(page);
+
+  await page.getByRole("link", { name: /Billing counter/ }).click();
+  await expect(main(page)).toContainText("No rule names this profile yet.");
+  await page.getByRole("link", { name: "New rule with it" }).click();
+  await expect(page).toHaveURL(/\/rule-new\?profile=/);
+  await expect(box(page, "Productivity profile").locator("option:checked")).toHaveText("Billing counter");
+  await box(page, "Rule name").fill("YouTube at the counter");
+  await box(page, "For at least (minutes)").fill("0");
+  await pick(page, "Devices", /DEV-001/);
+  await expect(page.locator(".sc-res").filter({ visible: true })).toContainText("1 device");
+  // Nobody has a name on a shared device, so not every kind of rule works there.
+  const aboutPeople = main(page).getByText(
+    "This kind of rule is about people. It never fires on the shared device here.",
+  );
+  await expect(aboutPeople).toHaveCount(0);
+  await main(page)
+    .getByRole("button", { name: /^Late start or early finish/ })
+    .click();
+  await expect(aboutPeople).toBeVisible();
+  await main(page)
+    .getByRole("button", { name: /^Used something outside the profile/ })
+    .click();
+  await expect(aboutPeople).toHaveCount(0);
+  await box(page, "Productivity profile").selectOption("Billing counter");
+  await box(page, "For at least (minutes)").fill("0");
+  await main(page).getByRole("checkbox", { name: "Email their reporting manager" }).check();
+  await expect(summary(page)).toContainText(
+    'When anyone at Device: DEV-001 opens something that the profile "Billing counter" marks unproductive, email their reporting manager.',
+  );
+  await page.getByRole("button", { name: "Create rule" }).click();
+  await expect(page).toHaveURL("/mon-rules");
+  const listed = page.getByRole("row").filter({ hasText: "YouTube at the counter" });
+  await expect(listed).toContainText("1 device");
+  await expect(listed).toContainText("Never");
+
+  // As if it had been made a while ago: a rule says nothing of before that.
+  await sql("update public.rules set active_since = now() - interval '1 hour' where entity_id = $1", [customer.id]);
+  const from = new Date(Date.now() - 60_000);
+  await tell(device, "upload-batch", {
+    batchId: randomUUID(),
+    events: [],
+    apps: [
+      {
+        ...{
+          id: randomUUID(),
+          account: hash("counter"),
+          app: "Google Chrome",
+          address: "https://www.youtube.com/watch?v=1",
+        },
+        ...{ from: from.toISOString(), to: new Date(from.getTime() + 30_000).toISOString() },
+      },
+    ],
+  });
+  await page.goto("/mon-alerts");
+  await expect(main(page)).toContainText("YouTube at the counter");
+  await expect(main(page)).toContainText("youtube.com, which a productivity profile marks unproductive");
+
+  await page.goto("/mon-profiles");
+  await page.getByRole("link", { name: /Billing counter/ }).click();
+  await expect(main(page).getByRole("link", { name: "YouTube at the counter" })).toBeVisible();
+  // It can't go while the rule needs it.
+  await main(page).getByRole("button", { name: "Remove", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByRole("dialog")).toContainText("A rule uses this profile.");
+});
+
+test("a rule tries first and then blocks what isn't on the profile, and someone at the device asks for an app and gets it", async ({
+  page,
+}) => {
+  const { admin, customer, device } = await withSharedDevice();
+  await openAs(page, admin.username, "/mon-profiles");
+  await page.getByRole("link", { name: "New profile" }).click();
+  await box(page, "Profile name").fill("Billing counter");
+  await add(page, "Tally", "Productive");
+  await add(page, "youtube.com", "Unproductive");
+  await pick(page, "Devices", /DEV-001/);
+  await save(page);
+
+  await page.goto("/rule-new");
+  await main(page)
+    .getByRole("button", { name: /^Used something outside the profile/ })
+    .click();
+  await box(page, "Rule name").fill("Only billing at the counter");
+  await box(page, "What to watch for").selectOption("outside");
+  await box(page, "For at least (minutes)").fill("0");
+  await pick(page, "Devices", /DEV-001/);
+  await main(page).getByRole("checkbox", { name: "Block the site or app" }).check();
+  // It begins with a trial by itself.
+  await expect(main(page).getByRole("button", { name: "Try it first" })).toHaveAttribute("aria-pressed", "true");
+  await expect(summary(page)).toContainText("On trial: none of this is done yet");
+  await page.getByRole("button", { name: "Create rule" }).click();
+  await expect(page).toHaveURL("/mon-rules");
+  const listed = page.getByRole("row").filter({ hasText: "Only billing at the counter" });
+  await expect(listed).toContainText("On trial");
+
+  type Told = { settings: { otherAccounts: { rules?: { id: string; type: string; do: object }[] } } };
+  const told = async () => {
+    const message = { settingsVersion: 0, programVersion: "0.2.0", pcClock: new Date().toISOString() };
+    const reply = (await tell(device, "check-in", message)) as Told;
+    return reply.settings.otherAccounts.rules ?? [];
+  };
+  const judged = async () => {
+    const items = [{ app: "Tally" }, { site: "youtube.com" }, { app: "Stamp Album" }];
+    const reply = (await tell(device, "judge", { account: hash("counter"), items })) as {
+      answers: { app?: string; site?: string; answer: string; state?: string }[];
+    };
+    return reply.answers.map(({ app, site, answer, state }) => [app ?? site, answer, state].filter(Boolean).join(" "));
+  };
+  expect(await told()).toEqual([]);
+  expect(await judged()).toEqual([]);
+
+  // What was used in the meantime stands on the rule's page, and nobody was told.
+  await sql("update public.rules set active_since = now() - interval '1 hour' where entity_id = $1", [customer.id]);
+  const from = new Date(Date.now() - 60_000);
+  const times = { from: from.toISOString(), to: new Date(from.getTime() + 30_000).toISOString() };
+  await tell(device, "upload-batch", {
+    batchId: randomUUID(),
+    events: [],
+    apps: [{ id: randomUUID(), account: hash("counter"), app: "Stamp Album", ...times }],
+  });
+  await listed.getByRole("link").first().click();
+  await expect(main(page).getByRole("row").filter({ hasText: "Stamp Album" })).toContainText("1 device");
+  await expect(main(page).getByRole("row").filter({ hasText: "Tally" })).toHaveCount(0);
+  expect(await sql("select 1 from public.alerts where entity_id = $1", [customer.id])).toEqual([]);
+
+  await main(page).getByRole("button", { name: "For real" }).click();
+  await page.getByRole("button", { name: "Save rule" }).click();
+  await expect(page).toHaveURL("/mon-rules");
+  await expect(listed).not.toContainText("On trial");
+  expect(await told()).toMatchObject([{ type: "profile", do: { block: true, ask: true } }]);
+  expect(await judged()).toEqual(["Stamp Album ask", "youtube.com block"]);
+
+  // The window came, and "Ask for it" was pressed.
+  const rule = (await told())[0]!.id;
+  const [fire, account] = [randomUUID(), hash("counter")];
+  await tell(device, "upload-batch", {
+    batchId: randomUUID(),
+    events: [],
+    ruleFires: [{ id: fire, rule, account, at: new Date().toISOString(), what: "Stamp Album", block: "ask" }],
+    ruleAnswers: [{ id: randomUUID(), account, fire, ask: true, note: "For the parcels" }],
+  });
+  await page.goto("/mon-profiles");
+  await expect(main(page).getByRole("heading", { name: "Asked for · 1 waiting" })).toBeVisible();
+  const request = main(page).getByRole("row").filter({ hasText: "For the parcels" });
+  await expect(request).toContainText("Someone at a shared device");
+  await request.getByRole("button", { name: "Allow" }).click();
+  const popup = page.getByRole("dialog");
+  await expect(popup.getByLabel("Put it on").locator("option:checked")).toHaveText("Billing counter");
+  await popup.getByLabel("As").selectOption("neutral");
+  await popup.getByRole("button", { name: "Allow" }).click();
+  await expect(toast(page)).toHaveText("Allowed · it opens there within a minute");
+  await expect(request).toContainText("Allowed by Divya");
+  expect(await judged()).toEqual(["youtube.com block"]);
+  await main(page)
+    .getByRole("link", { name: /Billing counter/ })
+    .first()
+    .click();
+  await expect(main(page).getByRole("row").filter({ hasText: "Stamp Album" })).toBeVisible();
 });
 
 test("one sheet fills several profiles, and names the rows that can't be read", async ({ page }) => {

@@ -125,6 +125,8 @@ export const demoRule = (place: number, more: Partial<RulePage> = {}): RulePage 
   rule: demoRules.rules[place]!,
   company,
   categories: ["Shopping", "Social media", "Video and music"],
+  profiles: [{ id: "billing", name: "Billing desk" }],
+  devices: [],
   can_push: [
     { id: "divya", name: "Divya Nair" },
     { id: "karthik", name: "Karthik Iyer" },
@@ -132,6 +134,57 @@ export const demoRule = (place: number, more: Partial<RulePage> = {}): RulePage 
   ...more,
 });
 export const newDemoRule: RulePage = { ...demoRule(0), rule: null };
+/** About a profile, seen by someone who has no list of them to choose from. */
+export const profileRule = demoRule(0, {
+  may_change: false,
+  profiles: [],
+  rule: {
+    ...demoRules.rules[0]!,
+    type: "profile",
+    trigger: { profile: "keep", part: "listed", minutes: 0 },
+    actions: { shot1: true, email_manager: true },
+    profile_name: "Averyveryverylongnamethatneverbreaksinanyplacewhereitcouldbe",
+  },
+});
+export const newProfileRule = demoRule(0, {
+  rule: {
+    ...demoRules.rules[0]!,
+    ...{ type: "profile", name: "YouTube at the billing desk" },
+    trigger: { profile: "own", part: "unproductive", minutes: 5 },
+    actions: { shot1: true, email_manager: true },
+    scope: [
+      { side: "include", kind: "device", target_id: "3", label: "DEV-003", places: null, location_ids: null },
+      { side: "include", kind: "device", target_id: "4", label: "DEV-004", places: null, location_ids: null },
+    ],
+  },
+});
+/** It blocks what isn't on the profile, but only on trial yet. */
+export const trialRule = demoRule(0, {
+  rule: {
+    ...newProfileRule.rule!,
+    name: "Only billing at the counter",
+    trigger: { profile: "own", part: "outside", minutes: 0 },
+    actions: { block: true, trial: true, push_manager: true },
+  },
+  trial: {
+    count: 3,
+    names: [
+      { kind: "site", name: "youtube.com", times: 14, people: 0, devices: 2, last_at: "2026-12-22T09:32:00+05:30" },
+      { kind: "app", name: "Scanner Tool", times: 6, people: 1, devices: 1, last_at: "2026-12-21T17:05:00+05:30" },
+      {
+        ...{ kind: "site", name: "averyveryverylongnamethatneverbreaksinanyplacewhereitcouldbe.example" },
+        ...{ times: 1, people: 0, devices: 1, last_at: "2026-12-20T12:00:00+05:30" },
+      },
+    ],
+  },
+});
+/** The same for real, with a device that can't do it yet. */
+export const blockingRule: RulePage = {
+  ...trialRule,
+  rule: { ...trialRule.rule!, actions: { block: true, push_manager: true } },
+  trial: null,
+  too_old: ["DEV-003"],
+};
 /** Everything that can be chosen, chosen. */
 export const fullRule = demoRule(0, {
   company: { ...company, location: false, channels: { push: false, email: true, sms: false } },

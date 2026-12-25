@@ -190,7 +190,7 @@ function Covered(props: Pick<Props, "note" | "preview" | "onCounted"> & { items:
   return (
     <>
       <div className="sc-res">
-        <StatusMark kind={people.length || (preview && known?.devices) ? "success" : "offline"} />
+        <StatusMark kind={people.length || ((preview || monitored) && known?.devices) ? "success" : "offline"} />
         <b role="status">
           {known ? (
             <>

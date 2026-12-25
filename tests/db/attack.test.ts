@@ -189,6 +189,7 @@ async function recordsOf(customer: Customer, orgId: string) {
     "rules",
     "screenshots",
     "productivity_profiles",
+    "profile_requests",
     "shifts",
     "skills",
     "task_checks",

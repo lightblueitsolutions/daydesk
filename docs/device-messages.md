@@ -1,6 +1,6 @@
 # What the Windows program and the site say to each other
 
-The program calls thirteen addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a device that is set up (M2, M3, M5 to M7, M13, M16 and M17).
+The program calls fourteen addresses under `/api/device/`. The examples that both sides' tests read are in `windows/messages/`: `messages.json` for joining, checking in and events (M1), and `captured-data.json` for a device that is set up (M2, M3, M5 to M7, M13, M16 and M17).
 
 Every call but the first carries the device's own key: `Authorization: Bearer <device key>`.
 
@@ -64,7 +64,7 @@ For an account: `record` (false: capture nothing there), `mode` (`interactive` s
 | Part | What it is |
 |---|---|
 | `id` | The rule. It goes back with each time that it fires |
-| `type` | `web`, `word`, `idle`, `hours`, `usb`, `signin` or `clip`, see the next table |
+| `type` | `web`, `profile`, `word`, `idle`, `hours`, `usb`, `signin` or `clip`, see the next table |
 | `during`, `outside` | Working hours, as a list of `days` (Monday is 1), `from` and `to` (`HH:MM`). The rule counts only inside one of them, or only outside all of them. When `to` is earlier than `from`, they end on the next day |
 | `days` | The rule counts only on these days |
 | `zone` | The time zone of `during`, `outside`, `days`, of the hours of an `hours` rule and of the midnight at which a block ends, such as `Asia/Kolkata` |
@@ -78,6 +78,7 @@ All parts from `during` to `whenApp` that are there must hold at the same time.
 | `type` | Its parts | It fires when |
 |---|---|---|
 | `web` | `minutes` (0 to 720), and `sites` (a list) or `app` | One of the sites, or the app, was in front for that many minutes in a row. A pause of less than 30 seconds doesn't break the row. 0 is at once. A site counts with everything under it: `shop.example` is also `www.shop.example`. An app is meant when its name contains `app`, in any capitals |
+| `profile` | `minutes` (0 to 720) | One and the same app or site that the productivity profile there holds back was in front for that many minutes in a row. Each name counts by itself, and only that one is then closed or asked about until midnight, see "What a profile says" below. Only from 0.2.0 on, and only while the rule blocks or asks: otherwise the site judges it itself, from `apps` |
 | `word` | `words`, `in` (a list, each with `sites` or `app` as for `web`; left out for any) | The words, exactly as they stand and in any capitals, are in the window in front. The program reads that window with Windows' own text reader every few seconds, whether screenshots are on or not, and keeps nothing of what it read |
 | `idle` | `minutes` | That many minutes passed without input, once for each pause |
 | `hours` | `from`, `to` | There is input inside these hours, once between each `from` and the `to` after it |
@@ -87,7 +88,7 @@ All parts from `during` to `whenApp` that are there must hold at the same time.
 
 A rule that has fired fires again only after what it watches for was over. Nothing fires during Private time.
 
-`do` says what happens on the device: `screenshot: true` (one, of each screen), `screenshots` (one each minute, for so many minutes), `record` (a clip of so many minutes, of the screen with the window in front), `warn: true` (Interactive mode only: the warning window of 03-screens.md section 12), `block: true` (with `web` only, see "Blocking a site or an app") and `lock: true` (locks Windows). Everything else that a rule does, such as telling people or noting where the device is, is the site's work.
+`do` says what happens on the device: `screenshot: true` (one, of each screen), `screenshots` (one each minute, for so many minutes), `record` (a clip of so many minutes, of the screen with the window in front), `warn: true` (Interactive mode only: the warning window of 03-screens.md section 12), `block: true` (with `web` and `profile` only, see "Blocking a site or an app"), `ask: true` (with `profile` only, see "What a profile says") and `lock: true` (locks Windows). Everything else that a rule does, such as telling people or noting where the device is, is the site's work.
 
 **A `word` rule** starts its clip half a minute before the word was read, when the program still holds that. The words themselves are never sent.
 
@@ -106,6 +107,30 @@ A `web` rule with `block: true` keeps its sites or its app closed, in both modes
 - **Private time.** What is blocked stays blocked: the program compares the name of the site or app in memory, and keeps and sends nothing of it, not even that it was tried. A rule with minutes doesn't count them then.
 
 Each try is one of the `ruleFires`, at most one a minute for each rule, and its `block` says how it went.
+
+### What a profile says
+
+A profile can hold thousands of names, and its owner changes it at any time. So a rule of the type `profile` doesn't bring them: the program asks for each app and site once, at `/api/device/judge`, and keeps the answer.
+
+**When.** An app or a site comes to the front that has no kept answer, while a `profile` rule counts there: ask at once, with everything else that waits to be asked. Never in Private time, not for Windows' own parts, DayDesk or a browser that shows no site, and at most once every 2 seconds. While the answer is on its way, or without internet, it stays open. In Private time the kept answers go on to block, as under "Blocking a site or an app", but no window comes, nothing is asked and nothing is sent. The site answers with an empty `version` then: keep what you have.
+
+| Part | What it is |
+|---|---|
+| `account` | The fingerprint of the account in use |
+| `items` | At most 100, each with `app` (named as in `apps`) or `site` (the name of the site, without its page) |
+
+The reply has `version` and `answers`. Each answer has `rule` (the `id`), `app` or `site` as the site knows it (a site without `www.`), `answer`, and `state` when it was asked for before (`waiting` or `declined`). What has no answer for a rule is fine, and so is what someone asked for and still waits for, when it wasn't blocked before: it stays open until someone answers.
+
+| `answer` | What the program does when the rule fires |
+|---|---|
+| `block` | Keeps it closed as under "Blocking a site or an app". When the rule has `ask: true` it also shows the window "Not on your profile", with "Ask for it" and "OK" |
+| `ask` | Leaves it open. When the rule has `ask: true` it shows the window, with "Ask for it" and "Close it". "Close it" closes it as under "Blocking a site or an app". Once the window was answered, it doesn't come again until that app or site was closed |
+
+- **`profileVersion`** in the reply of `check-in` is there only while a `profile` rule is in the settings. When it isn't the `version` that the kept answers came with, throw them away and ask again about what is in front. Someone who allows a request also wakes the device, so it opens within seconds.
+- **What is kept** belongs to one account and is kept as the rest of what waits on the device is. At most 2,000 names, the oldest go first. Without internet the kept answers hold.
+- **Each firing** is one of the `ruleFires`, with `what` as the answer named it, `site: true` for a site, and `block`: `done`, `again`, `failed` or `unseen` as for `web`, or `ask` when it was left open. It is sent in Background mode too, where no window comes.
+- **"Ask for it"** goes in `ruleAnswers` with `ask: true`, and with `site: true` for a site: `fire` names the firing, and `note` is what was typed. Sending the same one twice asks once. The site refuses it in Background mode, when it doesn't know that firing, and after 50 a day from one device.
+- **`ask` is left out** of `do` for someone in Background mode. On a shared device it is there although its `mode` is `background`, because the window is about the computer and not about a person. It is the only window that comes there, and it says "this computer" instead of "your".
 
 ### Commands in the reply
 
@@ -275,8 +300,9 @@ The program does its part at once, also without internet, and says so in the nex
 | `rule` | The `id` of the rule |
 | `account` | The fingerprint of the account in use |
 | `at` | When it fired |
-| `what` | For `web` the site or the app that it was, for `usb` the device. Left out otherwise: a word that was seen or copied is never sent |
-| `block` | For each firing of a rule with `block`. `done`: it didn't open, or was closed now. `again`: a rule with minutes closed it before, and it was tried again. `failed`: it couldn't be blocked, so it is open. `unseen`: see below. Without it the site takes the firing for `failed` |
+| `what` | For `web` and `profile` the site or the app that it was, for `usb` the device. Left out otherwise: a word that was seen or copied is never sent |
+| `site` | For `profile` only: true when `what` is a site |
+| `block` | For each firing of a rule with `block`, and of each `profile` rule. `done`: it didn't open, or was closed now. `again`: a rule with minutes closed it before, and it was tried again. `failed`: it couldn't be blocked, so it is open. `unseen`: see below. Without it the site takes the firing for `failed` |
 
 **`unseen`** is for a rule with `block` and `sites`, never for one about an app. It says that a browser that doesn't tell which site is open came to the front, or a VPN app from the program's own short list. That list has well-known VPNs for home use, not the ones that companies use for work, nor the one of Windows. `what` is then the app's name as people know it, at most 60 characters, never the title of its window. It is sent once until that app was closed, and for the first such rule only.
 

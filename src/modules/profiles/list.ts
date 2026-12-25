@@ -78,6 +78,8 @@ export type ProfilePage = {
   may_change: boolean;
   categories: { name: string; sites: string[] }[];
   devices: DeviceChoice[] | null;
+  /** The rules that name it. Nothing for someone who can't see rules. */
+  rules?: { number: string; name: string; state: "active" | "off" | "expired" }[];
   /** Nothing for one that is new. */
   profile: (Omit<ListedProfile, "people" | "devices"> & { entries: (Entry & { from_day: string | null })[] }) | null;
 };
@@ -256,3 +258,23 @@ export const recalculated = (all: boolean) =>
   all ? "reports are up to date" : "the newest reports are up to date, older ones follow in a few minutes";
 
 export const appsAndSites = (amount: number) => count(amount, "app or website", "apps and websites");
+
+/** Something that a person or a shared device asked for, from the window that a rule shows there. */
+export type AskedApp = {
+  id: string;
+  kind: "app" | "site";
+  name: string;
+  note?: string;
+  /** Nobody on a shared device. */
+  who?: string;
+  device: string;
+  asked_at: string;
+  times: number;
+  state: "waiting" | "allowed" | "declined";
+  decided_at: string | null;
+  decided_by: string | null;
+  /** The rule watches for what is on a profile, so allowing it takes it off that one. */
+  takes_off: boolean;
+  /** On which it can be put, the closest first. Nothing for someone who can't answer. */
+  lists: { id: string | null; name: string | null }[] | null;
+};

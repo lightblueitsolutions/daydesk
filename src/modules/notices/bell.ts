@@ -91,6 +91,14 @@ const events: Record<string, (facts: BellNotice["facts"], told: Told & { today: 
       `${nameOf(alert, words)} · ${alertText(alert, words)}`,
     ];
   },
+  app_asked: ({ name, who, device, note }) => [
+    `Asked for: ${name}`,
+    [who ? `${who} on ${device}` : `Someone at ${device}`, note && `"${note}"`].filter(Boolean).join(" · "),
+  ],
+  app_answered: ({ name, state }) =>
+    state === "allowed"
+      ? [`You can use ${name} now`, "Your company allowed what you asked for"]
+      : [`${name} wasn't allowed`, "Ask your manager if you need it for work"],
   two_factor_required: ({ from }, { timeZone }) => [
     "Set up two-factor sign-in",
     `Your role needs it by ${dayOf(String(from), timeZone)}`,

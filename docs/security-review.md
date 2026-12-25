@@ -18,12 +18,13 @@ A person's AI assistant has one:
 
 The section "AI assistants" says more.
 
-The Windows program calls these thirteen:
+The Windows program calls these fourteen:
 
 | Function | Who calls it | What it checks first | What a stranger could do |
 |---|---|---|---|
 | `device_enrol` | The Windows program, once | The company's enrolment code. Only its fingerprint is kept | Nothing without the code. With a leaked one: add Unassigned devices, at most 500 an hour, which record nothing. With the fingerprints of one of the company's devices too: take over its device ID, until that device's next contact, a minute later when it is on, gives it back. An Admin renews the code and the old one stops |
 | `device_check_in` | The Windows program, each minute | The device's own key. Only its fingerprint is kept | Nothing without the key. With a copied one: report for that one device and read its settings, which name the company and the device's matched or chosen Windows accounts. An Admin cancels the key |
+| `device_judge` | The Windows program, while a rule there blocks or asks by a productivity profile | The device's own key, and that the account in use there is one that may be recorded | The same: ask whether a name it already knows is held back there, 100 names at once and 600 times in 10 minutes. The answer never lists what a profile holds, nor its name. Nothing is kept of the question |
 | `device_upload_batch` | The Windows program | The device's own key | The same: add events, minutes, apps, hardware, notices, print jobs and the other logs for that one device, in at most 120 batches an hour. It reads nothing back. Of what was saved before it can only set the end of a connection or a Private time that has none, and call minutes private, which removes what was noted in them. The site tells about where the device is; someone who calls the database function itself with that key could name another place |
 | `device_upload_link` | The Windows program, for each screenshot | The device's own key, that the device may record, that the moment and the account belong to someone monitored, that it isn't Private time, and the capture settings | The same: ask for a place for a picture of that one device, 10 MB each, and 10 minutes' wait after 1,500. The answer is a path that nobody can guess. Nothing can be read. For the 5 minutes that a link works, the device could replace its own picture |
 | `device_clip_link` | The Windows program, for a recording that was asked for | The device's own key, that someone asked this device for this clip, that it was made then, and as for a screenshot | The same: ask for a place for that one clip, of 200 MB at most |
@@ -34,7 +35,7 @@ The Windows program calls these thirteen:
 | `device_uninstall_request`, `device_uninstall_code` | The Windows program, when someone at the device wants to remove it | The device's own key. 5 tries an hour for each device, wrong codes included. A User ID that is unknown, of another customer or of someone who may not approve gets one and the same answer | The same: ask for that one device's removal, which tells every Super Admin and Admin, and emails a code to an approver whose User ID they know, 15 times an hour at most. Tries that the device reports from the time it was offline are listed, 100 an hour at most, with one email an hour. A right code can't be guessed: 3 tries for each. A right User ID does get another answer than a wrong one, because the window then asks for the code |
 | `device_uninstall_done` | The Windows program, as its last message | The device's own key, and that this removal was approved | Nothing without an approval |
 
-They run as a visitor because the Windows program has no sign-in and the server key must not be used for it (04-architecture.md AD-11). The customer and the device come from the code or the key, never from the message. A cancelled customer is refused by all thirteen. The program calls `/api/device/...` on the site, which only translates the message and is closed on previews.
+They run as a visitor because the Windows program has no sign-in and the server key must not be used for it (04-architecture.md AD-11). The customer and the device come from the code or the key, never from the message. A cancelled customer is refused by all fourteen. The program calls `/api/device/...` on the site, which only translates the message and is closed on previews.
 
 ## Open to signed-in people
 

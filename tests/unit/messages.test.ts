@@ -122,6 +122,20 @@ const emails: [string, string, object, string, string[]][] = [
     ["Invoice INV-7 for ₹16,500 is 8 days overdue", "Paying unlocks at once."],
   ],
   [
+    "app_asked",
+    "app.requested",
+    { name: "Canva", kind: "app", who: "Divya Nair", device: "DEV-011", note: "For the poster" },
+    "Divya Nair asks for Canva",
+    ["Divya Nair on DEV-011 asks for Canva.", '"For the poster"', "Settings, Productivity Profiles"],
+  ],
+  [
+    "app_asked",
+    "app.requested",
+    { name: "hotstar.com", kind: "site", device: "DEV-004" },
+    "Someone asks for hotstar.com",
+    ["Someone on DEV-004 asks for hotstar.com."],
+  ],
+  [
     "uninstall_tried",
     "uninstall.requested",
     tried,

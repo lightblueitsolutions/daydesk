@@ -30,6 +30,8 @@ export const POST = deviceEntrance({
     settings: result.settings,
     // Only for a device with a rule that asks for it.
     ...(result.timer_running != null && { timerRunning: result.timer_running }),
+    // The same: what a profile says can have changed, so the device asks again.
+    ...(result.profile_version != null && { profileVersion: result.profile_version }),
     ...(result.commands !== undefined && {
       commands: await Promise.all((result.commands as Command[]).map(complete)),
     }),

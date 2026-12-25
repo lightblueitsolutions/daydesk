@@ -5,6 +5,7 @@ import { unstable_rethrow, useRouter } from "next/navigation";
 import { Fragment, useEffect, useId, useState, useTransition, type ReactNode } from "react";
 import { isAddress, withChosen } from "@/modules/email-box/chosen";
 import { EmailBox } from "@/modules/email-box/email-box";
+import { profileAddress } from "@/modules/profiles/list";
 import { ScopePicker, type ScopeChoices } from "@/modules/scope/picker";
 import { itemsToSend } from "@/modules/scope/scope";
 import { useTerms } from "@/modules/words/context";
@@ -21,11 +22,13 @@ import {
   actionNames,
   conditionNames,
   dayNames,
+  holdsBack,
   interactiveOnly,
   kindNames,
   onTheDevice,
   ownerships,
   deviceUses,
+  profileParts,
   problemsIn,
   ruleTypes,
   rulesPage,
@@ -36,12 +39,15 @@ import {
   type ActionName,
   type Actions,
   type Conditions,
+  type Named,
+  type ProfilePart,
   type RulePage,
   type RulePreview,
   type RuleType,
   type RuleWords,
   type Trigger,
 } from "./rules";
+import { TrialList } from "./trial";
 
 const blank: RuleWords = {
   trigger: {},
@@ -62,13 +68,20 @@ type Company = RulePage["company"];
 type Change = (part: Partial<RuleWords>) => void;
 
 /** One rule in five blocks, with what it says beside them (S71). */
-export function RuleEditor({ page, choices }: { page: RulePage; choices: ScopeChoices }) {
-  const { may_change, company, categories, can_push } = page;
+export function RuleEditor(props: {
+  page: RulePage;
+  choices: ScopeChoices;
+  /** What a new rule begins with, for someone who comes from a profile. */
+  start?: Pick<RuleWords, "type" | "trigger" | "profile_name">;
+  timeZone: string;
+}) {
+  const { page, choices, timeZone } = props;
+  const { may_change, company, categories, profiles = [], can_push } = page;
   const saved = page.rule;
   const router = useRouter();
   const nameBox = useId();
   const [name, setName] = useState(saved?.name ?? "");
-  const [rule, setRule] = useState<RuleWords>(saved ?? blank);
+  const [rule, setRule] = useState<RuleWords>(saved ?? { ...blank, ...props.start });
   // What is typed in the email box and not chosen yet, and whether someone is ticked and not added yet.
   const [left, setLeft] = useState("");
   const [waiting, setWaiting] = useState(false);
@@ -110,6 +123,7 @@ export function RuleEditor({ page, choices }: { page: RulePage; choices: ScopeCh
             : "You can view this rule. Only roles with edit rights on Rules can change it."
         }
       />
+      {saved?.actions.trial && page.trial && <TrialList trial={page.trial} timeZone={timeZone} />}
       <div className="rgrid">
         <fieldset className="stack rform" disabled={!may_change || saving}>
           <div className="fld">
@@ -135,11 +149,16 @@ export function RuleEditor({ page, choices }: { page: RulePage; choices: ScopeCh
                     aria-pressed={rule.type === type}
                     onClick={() => {
                       if (type === rule.type) return;
-                      const { block, ...others } = rule.actions;
+                      const { block, ask: _ask, trial: _trial, ...others } = rule.actions;
+                      const blocks = block && (type === "web" || type === "profile");
                       change({
                         type,
                         trigger: startOf(type, company.private_limit),
-                        actions: type === "web" && block ? rule.actions : others,
+                        actions: {
+                          ...others,
+                          ...(blocks && { block }),
+                          ...(blocks && type === "profile" && { trial: true }),
+                        },
                       });
                     }}
                   >
@@ -155,9 +174,13 @@ export function RuleEditor({ page, choices }: { page: RulePage; choices: ScopeCh
             <TriggerForm
               type={rule.type}
               trigger={rule.trigger}
-              change={(part) => change({ trigger: { ...rule.trigger, ...part } })}
+              change={(part, profile_name = rule.profile_name) =>
+                change({ trigger: { ...rule.trigger, ...part }, profile_name })
+              }
               company={company}
               categories={categories}
+              profiles={profiles}
+              profileName={rule.profile_name}
             />
           </Block>
           <Block number={3} title="Who it applies to" about="Same picker as viewing scope in User Master">
@@ -205,6 +228,13 @@ export function RuleEditor({ page, choices }: { page: RulePage; choices: ScopeCh
                         if (!actions.email_to) setLeft("");
                       }}
                     >
+                      {(action === "block" || action === "ask") && rule.actions[action] && holdsBack(rule) && (
+                        <OnTrial
+                          blocks={action === "block"}
+                          actions={rule.actions}
+                          change={(actions) => change({ actions })}
+                        />
+                      )}
                       {action === "push_users" && rule.actions.push_users && (
                         <Users
                           chosen={rule.actions.push_users}
@@ -235,7 +265,7 @@ export function RuleEditor({ page, choices }: { page: RulePage; choices: ScopeCh
           </Block>
         </fieldset>
         <aside id="rsum">
-          <Summary rule={rule} counted={may_change}>
+          <Summary rule={rule} counted={may_change} tooOld={page.too_old ?? undefined}>
             <ButtonLink href={rulesPage}>Cancel</ButtonLink>
             {saved && may_change && (
               <Button look="quiet" disabled={saving} onClick={() => setDeleting(true)}>
@@ -366,9 +396,11 @@ function Ticks<Value extends string | number>(props: {
 function TriggerForm(props: {
   type?: RuleType;
   trigger: Trigger;
-  change: (part: Trigger) => void;
+  change: (part: Trigger, profileName?: string | null) => void;
   company: Company;
   categories: string[];
+  profiles: Named[];
+  profileName?: string | null;
 }) {
   const { type, trigger, change, company } = props;
   const minutes = { value: trigger.minutes, onType: (minutes?: number) => change({ minutes }) };
@@ -396,6 +428,13 @@ function TriggerForm(props: {
           />
           <NumberBox label="For at least (minutes)" width={160} least={0} {...minutes} />
         </div>
+      );
+    case "profile":
+      return (
+        <ProfileTrigger
+          {...props}
+          minutes={<NumberBox label="For at least (minutes)" width={160} least={0} {...minutes} />}
+        />
       );
     case "word":
       return (
@@ -493,6 +532,80 @@ function TriggerForm(props: {
         </>
       );
   }
+}
+
+function ProfileTrigger(props: {
+  trigger: Trigger;
+  change: (part: Trigger, profileName?: string | null) => void;
+  profiles: Named[];
+  profileName?: string | null;
+  minutes: ReactNode;
+}) {
+  const { trigger, change, profiles, profileName, minutes } = props;
+  const { profile = "own", part = "unproductive" } = trigger;
+  const [profileBox, partBox] = [useId(), useId()];
+  const isOne = profile !== "own" && profile !== "company";
+  const isHidden = isOne && !profileName;
+  // Someone who can only look has nothing to choose from, and still sees which one it is.
+  const offered =
+    isOne && profiles.every(({ id }) => id !== profile)
+      ? [...profiles, { id: profile, name: profileName ?? "A profile you can't see" }]
+      : profiles;
+  const parts = Object.entries(profileParts).filter(([name]) => name !== "listed" || profile !== "own");
+  return (
+    <>
+      <div className="row" style={{ gap: 12, alignItems: "flex-end" }}>
+        <div className="fld" style={{ flex: 1, minWidth: 200 }}>
+          <label htmlFor={profileBox}>Productivity profile</label>
+          <select
+            className="inp"
+            id={profileBox}
+            value={profile}
+            onChange={({ target }) =>
+              change(
+                { profile: target.value, ...(target.value === "own" && part === "listed" && { part: "unproductive" }) },
+                offered.find(({ id }) => id === target.value)?.name ?? null,
+              )
+            }
+          >
+            <option value="own">Whichever applies to them</option>
+            <option value="company">Company list</option>
+            {offered.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="fld" style={{ flex: 1, minWidth: 200 }}>
+          <label htmlFor={partBox}>What to watch for</label>
+          <select
+            className="inp"
+            id={partBox}
+            value={part}
+            onChange={({ target }) => change({ part: target.value as ProfilePart })}
+          >
+            {parts.map(([name, [label]]) => (
+              <option key={name} value={name}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+        {minutes}
+      </div>
+      <p className="small muted">{profileParts[part][1]} A change of the profile counts at once.</p>
+      {profile !== "own" && !isHidden && (
+        <p className="small">
+          <Link href={profileAddress(isOne ? profile : null)}>Open the profile</Link>
+        </p>
+      )}
+      <p className="small muted">
+        Devices send what was used every few minutes, so this can fire a few minutes later. Telling people works on
+        every version of the Windows program. Blocking and asking need a newer one.
+      </p>
+    </>
+  );
 }
 
 function Validity({ rule, change }: { rule: RuleWords; change: Change }) {
@@ -595,12 +708,52 @@ function whyNot(name: ActionName, type: RuleType | undefined, { location, channe
   if (name === "loc" && !location)
     // words-ok: snapshots of where the device is
     return "Location snapshots are switched off for the company (Settings › Company Defaults).";
-  if (name === "block" && type && type !== "web") return 'Blocking works only with "Website or app used".';
+  if (name === "block" && type && type !== "web" && type !== "profile")
+    return `Blocking works only with "${ruleTypes.web[0]}" and "${ruleTypes.profile[0]}".`;
+  if (name === "ask" && type && type !== "profile") return `This works only with "${ruleTypes.profile[0]}".`;
   if (name.startsWith("push") && !channels.push)
     return "Push notifications are off for the company (Template Master › Channels).";
   if (name.startsWith("email") && !channels.email) return "Email is off for the company (Template Master › Channels).";
   if (name.startsWith("sms") && !channels.sms)
     return "SMS is off for the company. Turn it on in Template Master › Channels.";
+}
+
+/** Ticks or unticks one. To block and to ask exclude each other, and about a profile both begin with a trial. */
+function ticked(name: ActionName, on: boolean, { type, actions }: RuleWords): Actions {
+  const { [name]: _now, ...others } = actions;
+  if ((name !== "block" && name !== "ask") || type !== "profile")
+    return on ? { ...others, [name]: starts[name] ?? true } : others;
+  const { block, ask, trial, ...rest } = others as Actions;
+  if (!on) return rest;
+  const isTrial = block || ask ? trial : true;
+  return { ...rest, [name]: true, ...(isTrial && { trial: true }) };
+}
+
+/** A rule that blocks can stop a day's work, so it begins by only listing what it would do. */
+function OnTrial(props: { blocks: boolean; actions: Actions; change: (actions: Actions) => void }) {
+  const { trial, ...live } = props.actions;
+  return (
+    <div style={{ flexBasis: "100%", paddingLeft: 28 }}>
+      <Segments
+        label="Trial"
+        options={[
+          ["trial", "Try it first"],
+          ["live", "For real"],
+        ]}
+        chosen={trial ? "trial" : "live"}
+        choose={(how) => props.change(how === "trial" ? { ...live, trial: true } : live)}
+      />
+      <p className="small muted" style={{ marginTop: 6 }}>
+        {trial
+          ? `Nothing is ${props.blocks ? "blocked" : "asked"} and nobody is told. This page then lists what it would have stopped, so you can add what is missing to the profile first.`
+          : props.blocks
+            ? "An app is asked to close, as with the X of its window, so unsaved work can still be saved. What nobody in the company has used before is asked about first, such as a new version of your billing program."
+            : "A window says at once that it isn't on the profile. The person can ask for it to be added, or close it."}{" "}
+        Windows&apos; own parts, printing, the sign-in pages of Google, Microsoft and the like, and DayDesk are never
+        stopped. Requests wait under Productivity Profiles.
+      </p>
+    </div>
+  );
 }
 
 function ActionRow(props: {
@@ -614,7 +767,7 @@ function ActionRow(props: {
 }) {
   const { name, rule, number, company, set } = props;
   const [label, icon] = actionNames[name];
-  const { [name]: now, ...others } = rule.actions;
+  const now = rule.actions[name];
   const on = now !== undefined;
   const why = whyNot(name, rule.type, company);
   return (
@@ -625,12 +778,13 @@ function ActionRow(props: {
           checked={on}
           // What was ticked before can always be taken away, so it stays readable too.
           disabled={Boolean(why) && !on}
-          onChange={(event) => set(event.target.checked ? { ...others, [name]: starts[name] ?? true } : others)}
+          onChange={(event) => set(ticked(name, event.target.checked, rule))}
         />
         <Icon name={icon} size={14} />
         <span>
           <b>{label}</b>
           {interactiveOnly.includes(name) && <small className="subtle"> · Interactive mode only</small>}
+          {name === "ask" && <small className="subtle"> · not shown in Background mode</small>}
           {why && (
             <>
               <br />
@@ -719,7 +873,7 @@ function Users(props: { chosen: Chosen; offered: Chosen; readOnly: boolean; chan
 }
 
 /** The rule as one sentence, whom it covers now, and what to know before it is saved. */
-function Summary(props: { rule: RuleWords; counted: boolean; children: ReactNode }) {
+function Summary(props: { rule: RuleWords; counted: boolean; tooOld?: string[]; children: ReactNode }) {
   const { rule, counted } = props;
   const { type, trigger, scope, actions } = rule;
   const terms = useTerms();
@@ -772,7 +926,11 @@ function Summary(props: { rule: RuleWords; counted: boolean; children: ReactNode
             ]}
           />
         )}
-        {known && warningsOf(known, actions).map((words) => <Warning key={words}>{words}</Warning>)}
+        {[...tooOldWords(rule, props.tooOld, known?.too_old), ...(known ? warningsOf(known, actions, type) : [])].map(
+          (words) => (
+            <Warning key={words}>{words}</Warning>
+          ),
+        )}
       </div>
       <div className="bf" style={{ display: "flex", gap: 8, padding: "12px 16px", borderTop: "1px solid var(--line)" }}>
         {props.children}
@@ -781,16 +939,37 @@ function Summary(props: { rule: RuleWords; counted: boolean; children: ReactNode
   );
 }
 
-function warningsOf(known: RulePreview, actions: Actions) {
-  const { people, background, offline_count: offline, employee_owned: own, no_manager } = known;
+/** What only someone can do who has a name. */
+const aboutPeople: RuleType[] = ["late", "priv", "offline", "pattern"];
+
+/** Which devices can't block or ask by profile yet. The names are of the rule as it was saved. */
+function tooOldWords(rule: RuleWords, names: string[] = [], many = names.length) {
+  if (!holdsBack(rule) || rule.actions.trial || !many) return [];
+  const some = names.length === many && many <= 10 ? names.join(", ") : `${many} ${many === 1 ? "device" : "devices"}`;
+  return [
+    `${some} ${many === 1 ? "has" : "have"} a version of DayDesk that can't do this yet. There the rule only tells, until the program is updated.`,
+  ];
+}
+
+function warningsOf(known: RulePreview, actions: Actions, type?: RuleType) {
+  const { people, shared = 0, background, offline_count: offline, employee_owned: own, no_manager } = known;
   // A block that fails is never passed over.
   const fallsBack =
-    actions.block && !actions.email_manager && !actions.push_manager && !actions.push_users && !actions.email_to;
+    actions.block &&
+    !actions.trial &&
+    !actions.email_manager &&
+    !actions.push_manager &&
+    !actions.push_users &&
+    !actions.email_to;
   const tellsManager = actions.email_manager || actions.push_manager || actions.sms_manager || fallsBack;
   return [
+    shared > 0 &&
+      type &&
+      aboutPeople.includes(type) &&
+      `This kind of rule is about people. It never fires on ${shared === 1 ? "the shared device" : `the ${shared} shared devices`} here.`,
     background > 0 &&
-      (actions.warn || actions.push_employee) &&
-      `${background} of ${people} people are in Background mode. They won't see the warning or notice.`,
+      (actions.warn || actions.push_employee || actions.ask) &&
+      `${background} of ${people} people are in Background mode. They won't see the warning, window or notice.`,
     offline > 0 &&
       `${offline} ${offline === 1 ? "device is" : "devices are"} offline and will get this rule when ${offline === 1 ? "it reconnects" : "they reconnect"}.`,
     own > 0 && `${own} Employee-owned ${own === 1 ? "device" : "devices"}: actions run only inside the work account.`,

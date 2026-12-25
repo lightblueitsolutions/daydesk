@@ -31,10 +31,12 @@ import {
   verdicts,
   verdictWords,
   type ProfilesPage,
+  type AskedApp,
   type Since,
   type Unlisted,
   type Verdict,
 } from "./list";
+import { AskedFor } from "./requests";
 import { SheetDownload, SheetUpload } from "./sheet-popups";
 
 const AddProfile = () => (
@@ -64,7 +66,8 @@ export type Tools = {
 };
 
 /** Every profile of the company, its own list first (S59). */
-export function Profiles({ page, tools, timeZone }: { page: ProfilesPage; tools?: Tools; timeZone: string }) {
+export function Profiles(props: { page: ProfilesPage; requests: AskedApp[]; tools?: Tools; timeZone: string }) {
+  const { page, requests, tools, timeZone } = props;
   const { profiles, figures, may_change } = page;
   const words = useTerms();
   const [asking, setAsking] = useState<"download" | "upload">();
@@ -110,6 +113,7 @@ export function Profiles({ page, tools, timeZone }: { page: ProfilesPage; tools?
             },
           ]}
         />
+        {requests.length > 0 && <AskedFor requests={requests} timeZone={timeZone} />}
         <Panel title="Profiles" flush>
           <Table
             rows={profiles}
@@ -140,7 +144,6 @@ export function Profiles({ page, tools, timeZone }: { page: ProfilesPage; tools?
               { head: "What is in it", wrap: true, cell: ({ counts, rest }) => countWords(counts, rest) },
               {
                 head: "Covers",
-                wrap: true,
                 cell: ({ people, devices }) => (
                   <span>
                     {count(people, "person", "people")}
@@ -239,6 +242,7 @@ function Unmarked({ tools, profiles }: { tools: Tools; profiles: ProfilesPage["p
         columns={[
           {
             head: "App or website",
+            wrap: true,
             cell: ({ kind, name }) => (
               // One part, so that a phone keeps the icon beside the name.
               <span>

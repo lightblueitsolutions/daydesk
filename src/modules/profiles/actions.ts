@@ -3,6 +3,8 @@
 import { asPerson, run } from "@/lib/database/clients";
 import { change } from "@/modules/settings/server";
 import { itemsToSend, type ScopeItem, type ScopePreview } from "@/modules/scope/scope";
+import { later } from "@/modules/sign-in/server";
+import { wakeDevices } from "@/lib/wake";
 import type { SaveResult } from "@/ui/form";
 import {
   appsAndSites,
@@ -19,6 +21,7 @@ import {
   type SheetRow,
   type Since,
   type Uploaded,
+  type Verdict,
 } from "./list";
 
 const waiting = {
@@ -84,7 +87,10 @@ export async function removeProfile(profile: string, since: Since): Promise<Save
     profilesPage,
     "profile_end",
     { profile, since: sinceOf(since) },
-    waiting,
+    {
+      ...waiting,
+      in_use: { problem: "A rule uses this profile. Change or delete that rule first, or it would watch for nothing." },
+    },
   );
   if (!gone.ok) return gone;
   return { ok: true, done: `Profile removed${since === "today" ? "" : ` · ${recalculated(gone.answer.recounted)}`}` };
@@ -124,6 +130,42 @@ export async function uploadSheet(
     ],
     problems,
   };
+}
+
+/** Answers what someone asked for at a device. Allowed, it goes on the chosen list from today on, and the device hears of it at once. */
+export async function answerRequest(
+  request: string,
+  answer: { allow: false } | { allow: true; list: string | null; verdict: Verdict },
+): Promise<SaveResult> {
+  const saved = await change<{ device: string; blocks: boolean }>(
+    profilesPage,
+    "profile_request_answer",
+    {
+      request,
+      allow: answer.allow,
+      list: answer.allow ? answer.list : null,
+      verdict: answer.allow ? answer.verdict : "productive",
+    },
+    {
+      ...refusals,
+      answered: { problem: "Someone else has answered this already." },
+      "invalid: list": {
+        problem: "That profile isn't there any more, or it doesn't count for them. Pick another one.",
+      },
+      still_held: {
+        problem: "Nothing was saved: a closer profile still holds it back there. Pick that one instead.",
+      },
+      still_listed: {
+        problem:
+          "Nothing was saved: another entry on that profile still covers it, such as a part of its name. Open the profile and take that entry off.",
+      },
+    },
+  );
+  if (!saved.ok) return saved;
+  const { device, blocks } = saved.answer;
+  later(() => wakeDevices([device]));
+  if (answer.allow) return { ok: true, done: "Allowed · it opens there within a minute" };
+  return { ok: true, done: blocks ? "Declined · it stays blocked there" : "Declined" };
 }
 
 /** Whom a profile would be for. Nothing is saved. */

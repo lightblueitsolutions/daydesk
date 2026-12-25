@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getUsers } from "@/modules/people/data";
-import { getProfile, getProfiles, getUnlisted } from "@/modules/profiles/data";
+import { getProfile, getProfiles, getRequests, getUnlisted } from "@/modules/profiles/data";
 import { profileAddress, profilesPage } from "@/modules/profiles/list";
 import { Profiles } from "@/modules/profiles/list-page";
 import { deviceChoices } from "@/modules/profiles/choices";
@@ -21,8 +21,9 @@ export default async function ProfilesPage({ searchParams }: { searchParams: Pro
   const find = typeof asked.find === "string" ? asked.find.trim().slice(0, 80) : "";
   const page = pageOf(asked.page);
   const mayChange = me.may("profiles.manage");
-  const [profiles, unlisted, users, blank] = await Promise.all([
+  const [profiles, requests, unlisted, users, blank] = await Promise.all([
     getProfiles(),
+    getRequests(),
     mayChange ? getUnlisted(find, page) : undefined,
     mayChange && me.may("masters.view") ? getUsers() : [],
     mayChange ? getProfile("new") : undefined,
@@ -30,6 +31,7 @@ export default async function ProfilesPage({ searchParams }: { searchParams: Pro
   return (
     <Profiles
       page={profiles}
+      requests={requests}
       timeZone={me.time_zone}
       tools={
         unlisted && {

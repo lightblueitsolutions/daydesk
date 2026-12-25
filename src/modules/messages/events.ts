@@ -348,6 +348,21 @@ const described = ({ task, project }: Words): Described[] => [
       open,
     ],
   },
+  {
+    key: "app.requested",
+    type: "Monitoring",
+    name: "Someone asks for an app or website",
+    about:
+      "Sent to those who may change productivity profiles, when someone asks for something that a rule holds back.",
+    extra: ["employee_name", "device_name", "app_name", "note"],
+    push: ["Asked for: {{app_name}}", "{{employee_name}} on {{device_name}}. {{note}}"],
+    email: [
+      "{{employee_name}} asks for {{app_name}}",
+      "{{employee_name}} on {{device_name}} asks for {{app_name}}. A rule holds it back, because it isn't on the productivity profile there.",
+      "{{note}}",
+      "Allow or decline it under Settings, Productivity Profiles: {{link}}",
+    ],
+  },
 ];
 
 export const messageEvents = (words: Words): MessageEvent[] =>
@@ -471,6 +486,7 @@ export const sampleValues = ({ task }: Words, { monitoring }: Modules): Record<s
   summary: "Your DayDesk invoice INV-7 is 4 days overdue",
   invoice_number: "INV-7",
   report_name: monitoring ? "Attendance" : "Timesheets",
+  app_name: "Canva",
   display_name: "Karthik · DEX-0110",
   employee_id: "DEX-0110",
   manager_name: "Rahul Nair",

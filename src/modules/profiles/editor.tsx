@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import { useDeferredValue, useId, useMemo, useState, useTransition, type ReactNode } from "react";
 import { dayOf } from "@/lib/dates";
+import { ruleAddress, ruleWithProfile } from "@/modules/rules/rules";
 import { ScopePicker, type ScopeChoices } from "@/modules/scope/picker";
 import { itemsToSend, type ScopeItem, type ScopePreview } from "@/modules/scope/scope";
 import { useTerms } from "@/modules/words/context";
@@ -50,17 +52,21 @@ import {
 import { SinceChoice } from "./since";
 import { templates } from "./templates";
 
+const ruleStates = { active: "On", off: "Switched off", expired: "Expired" };
+
 type Props = {
   page: ProfilePage;
   choices: ScopeChoices;
   /** The other lists, to copy from. */
   others: { id: string | null; name: string | null }[];
   timeZone: string;
+  /** Whether the reader sees rules, and may make one. */
+  rules: "none" | "see" | "make";
 };
 
 /** One profile in four blocks, with what it says beside them (S82). The company's own list has no name and is for
  * everyone, so it has two. */
-export function ProfileEditor({ page, choices, others, timeZone }: Props) {
+export function ProfileEditor({ page, choices, others, timeZone, rules }: Props) {
   const { may_change, categories } = page;
   const saved = page.profile;
   const isCompany = saved?.id === null;
@@ -217,6 +223,43 @@ export function ProfileEditor({ page, choices, others, timeZone }: Props) {
           {may_change && (
             <Block number={++number} title="From when it counts">
               <SinceChoice chosen={since} choose={setSince} />
+            </Block>
+          )}
+          {saved && rules !== "none" && (
+            <Block
+              number={++number}
+              title="Rules that use it"
+              about="A rule tells someone, warns or takes a screenshot when an app counts as unproductive here, or isn't on it"
+            >
+              {page.rules?.length ? (
+                <div style={{ marginBottom: 10 }}>
+                  {page.rules.map((rule) => (
+                    <div className="li" key={rule.number}>
+                      <span className="ic">
+                        <Icon name="shield" size={14} />
+                      </span>
+                      <div className="bd">
+                        <b>
+                          <Link className="cover" href={ruleAddress(rule.number)}>
+                            {rule.name}
+                          </Link>
+                        </b>
+                        <p>{ruleStates[rule.state]}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="small muted" style={{ marginBottom: 10 }}>
+                  No rule names this {isCompany ? "list" : "profile"} yet. Rules for &quot;whichever applies to
+                  them&quot; look at it too.
+                </p>
+              )}
+              {rules === "make" && (
+                <ButtonLink icon="plus" href={ruleWithProfile(saved.id)}>
+                  New rule with it
+                </ButtonLink>
+              )}
             </Block>
           )}
         </fieldset>

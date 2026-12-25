@@ -155,7 +155,18 @@ import { UninstallHead, UninstallList } from "@/modules/uninstall/page";
 import type { UninstallRequests } from "@/modules/uninstall/uninstall";
 import { productWords } from "@/modules/words/words";
 import { demoDeliveries } from "../messages";
-import { demoRule, demoRules, fullRule, newDemoRule, noRules, oddRules } from "../rules";
+import {
+  demoRule,
+  demoRules,
+  fullRule,
+  newDemoRule,
+  newProfileRule,
+  trialRule,
+  blockingRule,
+  profileRule,
+  noRules,
+  oddRules,
+} from "../rules";
 import { OneMessage } from "@/modules/messages/one";
 import type { EventSettings } from "@/modules/messages/wording";
 import {
@@ -164,18 +175,20 @@ import {
   demoProfile,
   demoProfileChoices,
   demoProfiles,
+  demoRequests,
   demoTools,
   newDemoProfile,
   noProfiles,
   noTools,
   oddProfile,
   oddProfiles,
+  oddRequests,
   oddTools,
   readProfile,
   readProfiles,
 } from "../profiles";
 import { ProfileEditor } from "@/modules/profiles/editor";
-import type { ProfilePage, ProfilesPage } from "@/modules/profiles/list";
+import type { AskedApp, ProfilePage, ProfilesPage } from "@/modules/profiles/list";
 import { Profiles, ProfilesHead, type Tools } from "@/modules/profiles/list-page";
 import { RuleEditor } from "@/modules/rules/editor";
 import { Rules, RulesHead } from "@/modules/rules/list";
@@ -673,14 +686,14 @@ const oneRule = (page: RulePage): Scene => ({
   module: "mon",
   menu: "settings",
   place: { trail: ["Settings", "Monitoring", "Rules"], title: "Rule", link: "/mon-rules" },
-  page: <RuleEditor page={page} choices={{ places: [], teams: [], people: [] }} />,
+  page: <RuleEditor page={page} choices={{ places: [], teams: [], people: [] }} timeZone="Asia/Kolkata" />,
 });
-const profileList = (page: ProfilesPage | ReactNode, tools?: Tools): Scene => ({
+const profileList = (page: ProfilesPage | ReactNode, tools?: Tools, requests: AskedApp[] = []): Scene => ({
   module: "mon",
   menu: "settings",
   place: { trail: rulesTrail, title: "Productivity Profiles", link: "/mon-profiles" },
   page: isData<ProfilesPage>(page, "profiles") ? (
-    <Profiles page={page} tools={tools} timeZone="Asia/Kolkata" />
+    <Profiles page={page} requests={requests} tools={tools} timeZone="Asia/Kolkata" />
   ) : (
     <>
       <ProfilesHead />
@@ -698,6 +711,7 @@ const oneProfile = (page: ProfilePage): Scene => ({
       choices={demoProfileChoices}
       others={demoOthers.filter(({ id }) => id !== page.profile?.id)}
       timeZone="Asia/Kolkata"
+      rules={page.may_change ? "make" : "see"}
     />
   ),
 });
@@ -1469,12 +1483,16 @@ const scenes: Record<string, Scene> = {
   "clients-error": clientsOf(undefined, <FailedState />),
   "clients-odd": clientsOf(oddClients),
   "delivery-log": deliveryLog(demoDeliveries),
-  profiles: profileList(demoProfiles, demoTools),
+  profiles: profileList(demoProfiles, demoTools, demoRequests),
   "profiles-loading": profileList(<LoadingState />),
   "profiles-empty": profileList(noProfiles, noTools),
   "profiles-error": profileList(<FailedState />),
-  "profiles-odd": profileList(oddProfiles, oddTools),
-  "profiles-read": profileList(readProfiles),
+  "profiles-odd": profileList(oddProfiles, oddTools, oddRequests()),
+  "profiles-read": profileList(
+    readProfiles,
+    undefined,
+    demoRequests.map((one) => ({ ...one, lists: null })),
+  ),
   "profile-new": oneProfile(newDemoProfile),
   "profile-one": oneProfile(demoProfile),
   "profile-company": oneProfile(companyProfile),
@@ -1490,6 +1508,10 @@ const scenes: Record<string, Scene> = {
   "rule-hours": oneRule(demoRule(2)),
   "rule-usb": oneRule(demoRule(3)),
   "rule-new": oneRule(newDemoRule),
+  "rule-profile": oneRule(newProfileRule),
+  "rule-profile-read": oneRule(profileRule),
+  "rule-trial": oneRule(trialRule),
+  "rule-blocks": oneRule(blockingRule),
   "rule-full": oneRule(fullRule),
   "rule-read": oneRule(demoRule(0, { may_change: false })),
   "rule-message": ruleMessage({

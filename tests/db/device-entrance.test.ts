@@ -3,6 +3,7 @@ import { createHash, randomInt, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as checkIn } from "@/app/api/device/check-in/route";
 import { POST as enrol } from "@/app/api/device/enrol/route";
+import { POST as judge } from "@/app/api/device/judge/route";
 import { POST as mediaDone } from "@/app/api/device/media-done/route";
 import { POST as uploadBatch } from "@/app/api/device/upload-batch/route";
 import { POST as clipLink } from "@/app/api/device/clip-link/route";
@@ -69,7 +70,7 @@ afterAll(async () => {
   // Only the database's owner can lift the audit trail's guard. Here that is the test, on the temporary database.
   await pool.query(`begin;
     alter table public.audit_log disable trigger add_only;
-    ${["audit_log", "anomaly_flags", "risk_scores", "rule_fires", "alerts", "notifications", "message_log", "recordings", "rules", "scope_items", "scope_sets", "devices", "user_logins", "users", "roles", "subscriptions", "enrolment_codes", "areas", "locations"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
+    ${["audit_log", "anomaly_flags", "risk_scores", "rule_fires", "alerts", "notifications", "message_log", "recordings", "rules", "productivity_items", "productivity_groups", "scope_items", "scope_sets", "devices", "user_logins", "users", "roles", "subscriptions", "enrolment_codes", "areas", "locations"].map((t) => `delete from public.${t} where entity_id = '${customer}';`).join("\n")}
     delete from app.machines where entity_id = '${customer}';
     delete from app.old_files where path like '${customer}/%';
     delete from public.entities where id = '${customer}';
@@ -453,6 +454,52 @@ it("a device hears of its rules, says that one fired and what the person answere
     [device, command.id, "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b09", person],
   );
   expect((await told()).commands).toEqual([command]);
+});
+
+it("a device asks what a productivity profile holds back, blocks it, and passes on that someone asked for it, in the agreed words", async () => {
+  const key = await joined();
+  await send(checkIn, captured.checkIn.request, key);
+  await atWork(key);
+  const { inTheSettings: rule, request, reply, ruleFires, ruleAnswers, replyAfterIt } = captured.judge;
+  await pool.query("update public.rules set is_on = false where entity_id = $1", [customer]);
+  await pool.query(
+    `with scope as (insert into public.scope_sets (entity_id) values ($2) returning id),
+       everyone as (insert into public.scope_items (entity_id, scope_set_id, side, kind) select $2, id, 'include', 'all' from scope)
+     insert into public.rules (id, entity_id, sequence, name, type, trigger, scope_set_id, valid_mode, actions, changed_at, active_since,
+         created_at, holds_since)
+       select $1, $2, 90, 'Only what is on the profile', 'profile', '{"profile": "own", "part": "outside", "minutes": 0}', id, 'always', $3,
+         d, d, d, d from scope, (select now() - interval '20 days') t (d)`,
+    [rule.id, customer, rule.do],
+  );
+  await pool.query(
+    `with list as (insert into public.productivity_groups (entity_id, verdict) values ($1, 'productive'), ($1, 'unproductive') returning *)
+     insert into public.productivity_items (entity_id, group_id, kind, name)
+       select entity_id, id, case verdict when 'productive' then 'app' else 'site' end,
+         case verdict when 'productive' then 'Tally' else 'shop.example' end from list`,
+    [customer],
+  );
+  type Told = { settings: { otherAccounts: { rules: unknown[] } }; profileVersion?: string };
+  const told = async () =>
+    (await (await send(checkIn, { ...captured.checkIn.request, settingsVersion: 0 }, key)).json()) as Told;
+  expect((await told()).settings.otherAccounts.rules).toEqual([rule]);
+
+  const answer = (await (await send(judge, request, key)).json()) as typeof reply;
+  expect(answer).toEqual({ version: expect.stringMatching(/^[0-9a-f]{32}$/), answers: reply.answers });
+  expect((await told()).profileVersion).toBe(answer.version);
+
+  const at = new Date(Date.now() - 60_000).toISOString();
+  const batch = { batchId: randomUUID(), events: [], ruleFires: ruleFires.map((one) => ({ ...one, at })), ruleAnswers };
+  expect(await (await send(uploadBatch, batch, key)).json()).toEqual(captured.uploadBatch.replyWhenAllIsKept);
+  const { rows } = await pool.query(
+    "select kind, name, note, state from public.profile_requests where entity_id = $1",
+    [customer],
+  );
+  expect(rows).toEqual([{ kind: "site", name: "shop.example", note: "Boxes for the samples", state: "waiting" }]);
+  const later = (await (await send(judge, request, key)).json()) as typeof reply;
+  expect(later.answers).toEqual(replyAfterIt);
+  expect(later.version).not.toBe(answer.version);
+
+  expect((await send(judge, request)).status).toBe(401);
 });
 
 it("a device that is chosen for an update is told so when it checks in, in the agreed words", async () => {
