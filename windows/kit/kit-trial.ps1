@@ -178,6 +178,11 @@ function Close-Kit {
 }
 $openedByWindows = Join-Path $OutFolder 'opened-by-windows.txt'
 $somebodyElse = "cmd.exe /c echo opened> `"$openedByWindows`""
+# When Windows 11 opens it late, the tests write it down again a minute later. In that minute nothing stands there.
+function Get-Next {
+    $facts.nextAfter += @(Wait-For { (Get-Item $atSignIn).Property -contains 'DayDesk PC tests, put back' } 100)
+    (Get-ItemProperty $atSignIn).'DayDesk PC tests, put back'
+}
 function Test-Left([string] $Sign = 'DayDesk') {
     @(
         if ((Get-Routes) -ne $routes) { "routes: $(Get-Routes)" }
@@ -249,7 +254,7 @@ try {
             Start-Kit 'Reminder in'
             $on = Wait-For { Test-Path "$folder\private.txt" } 90
             Start-Sleep -Seconds 5
-            $next = (Get-ItemProperty $atSignIn).'DayDesk PC tests, put back'
+            $next = Get-Next
             $facts["next $how"] = $next
             $ends = @((Get-Part 'Main').ProcessId; if ($how -ne 'alone') { Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match ' -Role Net|kit\.ps1" -Folder "[^"]*"\s+-Trial' } | ForEach-Object ProcessId })
             Stop-Process -Id $ends -Force
@@ -308,7 +313,7 @@ try {
         # The PC restarts while the website is changed: its window is gone then, and only words can help.
         Start-Kit 'Quiet mode'
         $facts.quietAfter = Wait-For { (Get-Website).mode.'Anjali Thomas' -eq 'background' } 300
-        $next = (Get-ItemProperty $atSignIn).'DayDesk PC tests, put back'
+        $next = Get-Next
         # Windows 11 opens that minutes after the sign-in now and then, when the tests are at work already.
         Remove-ItemProperty $atSignIn -Name 'DayDesk PC tests, put back'
         Start-Process cmd.exe -ArgumentList "/c `"$next`"" -Wait
