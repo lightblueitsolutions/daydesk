@@ -151,7 +151,7 @@ if ($Role -eq 'Open') {
 # ---- What Main and Tidy need: windows, the mouse and the keyboard
 
 $Host.UI.RawUI.WindowTitle = 'PC tests for DayDesk: runs the tests'
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Windows.Forms, System.Drawing
 Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes @'
 using System; using System.Runtime.InteropServices; using System.Text; using System.Windows.Automation;
 public static class Pc {
@@ -340,6 +340,12 @@ function Find-Sign {
         if (-not [Pc]::IsWindowVisible((Get-Bar 'NotifyIconOverflowWindow'))) { Switch-Arrow } else { Start-Sleep -Milliseconds 700 }
     }
 }
+# Other signs come and go, and then this one moves on.
+function Test-There($Sign) {
+    $box = $Sign.Current.BoundingRectangle
+    $at = New-Object System.Windows.Point ($box.X + $box.Width / 2), ($box.Y + $box.Height / 2)
+    try { [System.Windows.Automation.AutomationElement]::FromPoint($at).Current.Name -match '^DayDesk' } catch { $false }
+}
 function Open-Private {
     $tried = New-Object Collections.ArrayList
     # Windows lets no mouse of a program click while a window of an administrator is in front. A click can still be told to
@@ -350,9 +356,10 @@ function Open-Private {
         $sign = Find-Sign
         if (-not $sign) { $tried.Add('no sign found') | Out-Null }
         else {
+            $isThere = $null -ne (Wait-For { Test-There $sign } 3)
             $box = $sign.Current.BoundingRectangle
             $front = [Pc]::GetForegroundWindow()
-            $tried.Add("$way at $([int]$box.X),$([int]$box.Y) of $([int]$box.Width)x$([int]$box.Height), sizes $([Pc]::GetDpiForSystem()) and $([Pc]::GetDpiForWindow((Get-Bar 'Shell_TrayWnd'))), in front: $([Pc]::KindOf($front))") | Out-Null
+            $tried.Add("$way at $([int]$box.X),$([int]$box.Y) of $([int]$box.Width)x$([int]$box.Height)$(if (-not $isThere) { ' (something else is there)' }), sizes $([Pc]::GetDpiForSystem()) and $([Pc]::GetDpiForWindow((Get-Bar 'Shell_TrayWnd'))), in front: $([Pc]::KindOf($front))") | Out-Null
             if ($way -eq 'told') { $tried.Add("told to $([Pc]::Tell([int]($box.X + $box.Width / 2), [int]($box.Y + $box.Height / 2)))") | Out-Null } else { Click-On $sign }
             if (Wait-For { Get-Window 'DayDesk' } 6) {
                 Start-Sleep -Milliseconds 400

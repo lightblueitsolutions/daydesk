@@ -50,16 +50,27 @@ function Get-Sign {
         Start-Sleep -Seconds 1
     }
 }
+# Signs come and go, and the others move then: once a click for this one went to the clock. So it is looked for until it
+# is what stands at its place.
 function Open-Private {
-    Get-Sign | Out-Null
-    foreach ($kind in 'Shell_TrayWnd', 'NotifyIconOverflowWindow') {
-        $of = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, $kind)
-        $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $of)
-        $sign = if ($bar) { $bar.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -match '^DayDesk(: Private time is on)?$' } | Select-Object -First 1 }
-        if ($sign) { break }
-    }
-    $box = $sign.Current.BoundingRectangle
-    [Hand]::ClickAt([int]($box.X + $box.Width / 2), [int]($box.Y + $box.Height / 2))
+    $script:at = $null
+    $isThere = Wait-For {
+        Get-Sign | Out-Null
+        foreach ($kind in 'Shell_TrayWnd', 'NotifyIconOverflowWindow') {
+            $of = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, $kind)
+            $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $of)
+            $sign = if ($bar) { $bar.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -match '^DayDesk(: Private time is on)?$' } | Select-Object -First 1 }
+            if ($sign) { break }
+        }
+        if (-not $sign) { return $false }
+        $box = $sign.Current.BoundingRectangle
+        $script:at = New-Object System.Windows.Point ($box.X + $box.Width / 2), ($box.Y + $box.Height / 2)
+        $what = [System.Windows.Automation.AutomationElement]::FromPoint($at).Current.Name
+        $facts.signs += @("$at $what")
+        $what -match '^DayDesk'
+    } 20
+    if ($null -eq $isThere) { Save-Screen 'no-sign.png'; throw "The DayDesk sign isn't at its place: $at" }
+    [Hand]::ClickAt([int]$at.X, [int]$at.Y)
     Start-Sleep -Milliseconds 500
     Press-Button (Get-OpenWindow 'DayDesk') 'Private time'
     Get-OpenWindow 'Private time'
