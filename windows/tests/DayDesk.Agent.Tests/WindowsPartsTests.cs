@@ -262,7 +262,7 @@ public sealed class WindowsPartsTests
         Assert.Throws<FileNotFoundException>(() => Installer.ReplaceProgram(Path.Combine(folder, "gone.exe"), program));
         Assert.Equal("the new one", File.ReadAllText(program));
         Assert.Equal(2, Directory.GetFiles(folder).Length);
-        Directory.Delete(folder, recursive: true);
+        Installer.WithRetries(() => Directory.Delete(folder, recursive: true));
     }
 
     [Fact]
@@ -303,7 +303,7 @@ public sealed class WindowsPartsTests
         good.Undo();
         Assert.Equal("three", File.ReadAllText(place));
         Assert.False(File.Exists(kept));
-        Directory.Delete(folder, recursive: true);
+        Installer.WithRetries(() => Directory.Delete(folder, recursive: true));
     }
 
     [Theory]
