@@ -517,8 +517,9 @@ function Open-Private {
     # Windows lets no mouse of a program click while a window of an administrator is in front. A click can still be told to
     # the taskbar.
     $turn = 0
-    # The taskbar of Windows 11 takes only real clicks.
-    foreach ($way in $(if ($isEleven) { 'clicked', 'clicked', 'clicked', 'clicked' } else { 'told', 'clicked', 'told', 'clicked' })) {
+    # The taskbar of Windows 11 takes only real clicks. Windows 10 moves a new sign behind its arrow a little later, and a
+    # click in that moment goes to the arrow: so each way has more than one try.
+    foreach ($way in $(if ($isEleven) { 'clicked', 'clicked', 'clicked', 'clicked' } else { 'told', 'told', 'clicked', 'told', 'clicked' })) {
         $turn++
         $sign = Find-Sign
         if (-not $sign) { $tried.Add('no sign found') | Out-Null }
@@ -531,7 +532,11 @@ function Open-Private {
             if (Wait-For { Get-Window 'DayDesk' } 6) {
                 Start-Sleep -Milliseconds 400
                 Press-Button (Get-Window 'DayDesk') 'Private time'
-                if (Wait-For { Get-Window 'Private time' } 8) { $script:opened = "$way, try $turn"; return Get-Window 'Private time' }
+                if (Wait-For { Get-Window 'Private time' } 8) {
+                    $script:opened = "$way, try $turn"
+                    if ($Trial -and $turn -gt 1) { Add-Content (Join-Path $Folder 'signs.txt') "Opened at try ${turn}: $($tried -join '; ')" }
+                    return Get-Window 'Private time'
+                }
             }
         }
         Rest 1

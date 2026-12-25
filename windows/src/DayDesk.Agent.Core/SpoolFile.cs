@@ -31,14 +31,14 @@ public sealed class SpoolFile
     /// <summary>Where each page's picture is. Empty for the other kinds.</summary>
     public IReadOnlyList<Range> Pages { get; }
 
-    /// <summary>Whether its parts end exactly where the file does. False for the other kinds.</summary>
+    /// <summary>Whether its parts end exactly where the file does. False for the printer's own language.</summary>
     public bool IsWhole { get; }
 
     public static SpoolFile Of(ReadOnlySpan<byte> file)
     {
         if (file.StartsWith("PK\u0003\u0004"u8))
         {
-            return new SpoolFile(SpoolKind.Xps, []);
+            return new SpoolFile(SpoolKind.Xps, [], IsWholePackage(file));
         }
 
         var pages = new List<Range>();
@@ -65,6 +65,24 @@ public sealed class SpoolFile
         }
 
         return new SpoolFile(pages.Count > 0 ? SpoolKind.Pictures : SpoolKind.Raw, pages, pages.Count > 0 && end == file.Length);
+    }
+
+    /// <summary>
+    /// An XPS document is a ZIP file. The last thing in it says where the list of its parts is, and is written when all the
+    /// rest is there.
+    /// </summary>
+    private static bool IsWholePackage(ReadOnlySpan<byte> file)
+    {
+        const int endLength = 22;
+        const uint inTheLongForm = uint.MaxValue;
+        if (file.Length < endLength || file[^endLength..] is var end && (!end.StartsWith("PK\u0005\u0006"u8) || end[20..].ContainsAnyExcept((byte)0)))
+        {
+            return false;
+        }
+
+        var (size, at) = (BinaryPrimitives.ReadUInt32LittleEndian(end[12..]), BinaryPrimitives.ReadUInt32LittleEndian(end[16..]));
+        return at == inTheLongForm || size == inTheLongForm
+            || ((long)at + size <= file.Length - endLength && file[(int)at..].StartsWith("PK\u0001\u0002"u8));
     }
 
     /// <summary>A whole page, a page on a form, each also in black and white, and the newer form of a page.</summary>

@@ -88,10 +88,12 @@ try {
             $facts.processorsUsed = [math]::Round(($process.TotalProcessorTime.TotalSeconds - $before) / 5, 2)
             $facts.memoryMb = [math]::Round($process.WorkingSet64 / 1MB)
         }
-        if ($name -eq 'firefox' -and -not $saw.shows) {
+        # A few from a good run too: only beside those does one see what was different.
+        if ($name -eq 'firefox') {
+            $most = if ($saw.shows) { 60 } else { 400 }
             $facts['firefox.notes'] = @(foreach ($file in Get-ChildItem "$env:TEMP\live-firefox-notes") {
                     "$($file.Name), $($file.Length)"
-                    Get-Content $file.FullName | Where-Object { $_ -match '/nicer |ICE|addr|interface|default|gather|fail|nsNotifyAddr|error' -and $_ -notmatch 'RTCP RR Packet' } | Select-Object -First 200 | ForEach-Object { "$_".Substring(0, [Math]::Min(300, $_.Length)) }
+                    Get-Content $file.FullName | Where-Object { $_ -match '/nicer |ICE|addr|interface|default|gather|fail|nsNotifyAddr|error' -and $_ -notmatch 'RTCP RR Packet|registry/(DEBUG|INFO)' } | Select-Object -First $most | ForEach-Object { "$_".Substring(0, [Math]::Min(300, $_.Length)) }
                 })
         }
         Send-Viewer 'end'

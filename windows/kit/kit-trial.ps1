@@ -74,7 +74,7 @@ function Get-Sign {
 }
 # Signs come and go, and the others move then: once a click for this one went to the clock. So it is looked for until it
 # is what stands at its place.
-function Open-Private {
+function Click-Sign {
     $script:at = $null
     $isThere = Wait-For {
         Get-Sign | Out-Null
@@ -95,6 +95,15 @@ function Open-Private {
     } 20
     if ($null -eq $isThere) { Save-Screen 'no-sign.png'; throw "The DayDesk sign isn't at its place: $at" }
     [Hand]::ClickAt([int]$at.X, [int]$at.Y)
+}
+# Windows shows a new sign beside its arrow and moves it behind that a little later. Once it did so between the look and the
+# click, and the click went to the arrow.
+function Open-Private {
+    foreach ($try in 1..3) {
+        Click-Sign
+        if ($null -ne (Wait-For { Get-Window 'DayDesk' } 6)) { break }
+        $facts.signs += @('no menu')
+    }
     Start-Sleep -Milliseconds 500
     Press-Button (Get-OpenWindow 'DayDesk') 'Private time'
     Get-OpenWindow 'Private time'
@@ -149,9 +158,18 @@ function Test-Website {
     $facts.website += @($now | ConvertTo-Json -Compress)
     -not $now.mode.'Anjali Thomas' -and $now.idle -eq 5 -and -not $now.rules.'Test Block' -and -not $now.rules.'Test Warning' -and -not $now.rules.'Test word' -and $now.rules.'Somebody''s own rule'
 }
-function Get-Said { if (Test-Path $onDesktop) { [IO.File]::ReadAllLines($onDesktop) } }
+# The tests may be writing the file at that moment, and must be able to.
+function Read-Lines([string] $Path) {
+    $file = [IO.FileStream]::new($Path, 'Open', 'Read', 'ReadWrite, Delete')
+    try {
+        $text = [IO.StreamReader]::new($file)
+        while ($null -ne ($line = $text.ReadLine())) { $line }
+    }
+    finally { $file.Dispose() }
+}
+function Get-Said { if (Test-Path $onDesktop) { Read-Lines $onDesktop } }
 # What the tests noted of the taskbar and of the browser.
-function Save-Notes { foreach ($name in 'signs', 'browser') { if (Test-Path "$folder\$name.txt") { $facts["$name seen"] = [IO.File]::ReadAllLines("$folder\$name.txt") } } }
+function Save-Notes { foreach ($name in 'signs', 'browser') { if (Test-Path "$folder\$name.txt") { $facts["$name seen"] = @(Read-Lines "$folder\$name.txt") } } }
 function Test-Finished { Test-Path "$folder\clean.txt" }
 function Close-Kit {
     $window = Get-Window 'PC tests for DayDesk'
@@ -160,6 +178,11 @@ function Close-Kit {
 }
 $openedByWindows = Join-Path $OutFolder 'opened-by-windows.txt'
 $somebodyElse = "cmd.exe /c echo opened> `"$openedByWindows`""
+# When Windows 11 opens it late, the tests write it down again a minute later. In that minute nothing stands there.
+function Get-Next {
+    $facts.nextAfter += @(Wait-For { (Get-Item $atSignIn).Property -contains 'DayDesk PC tests, put back' } 100)
+    (Get-ItemProperty $atSignIn).'DayDesk PC tests, put back'
+}
 function Test-Left([string] $Sign = 'DayDesk') {
     @(
         if ((Get-Routes) -ne $routes) { "routes: $(Get-Routes)" }
@@ -167,7 +190,9 @@ function Test-Left([string] $Sign = 'DayDesk') {
         if (($there = ("$(Get-Sign)".Trim())) -ne $Sign) { "sign: $there" }
         if (Test-Path "$folder\private-time.txt") { 'private-time.txt' }
         if ((Get-Item $atSignIn).Property -match 'DayDesk') { 'what runs at the next sign-in' }
-        # Windows 11 opens these minutes after the sign-in, also those that came meanwhile. Then it wasn't the tests.
+        # Windows 11 opens these minutes after the sign-in, also those that came meanwhile. Then it wasn't the tests. It takes
+        # each one off its list first and opens it after that, one after another, so the file can come later.
+        if ((Get-Item $atSignIn).Property -notcontains 'Somebody else') { $facts['Windows opened it after'] = "$(Wait-For { Test-Path $openedByWindows } 90)" }
         if (Test-Path $openedByWindows) { Remove-Item $openedByWindows; Set-ItemProperty $atSignIn -Name 'Somebody else' -Value $somebodyElse }
         if ((Get-Item $atSignIn).Property -notcontains 'Somebody else') { "what another program had for the next sign-in is gone" }
         if (Test-Path "$netFolder\routes.xml") { 'routes.xml' }
@@ -229,7 +254,7 @@ try {
             Start-Kit 'Reminder in'
             $on = Wait-For { Test-Path "$folder\private.txt" } 90
             Start-Sleep -Seconds 5
-            $next = (Get-ItemProperty $atSignIn).'DayDesk PC tests, put back'
+            $next = Get-Next
             $facts["next $how"] = $next
             $ends = @((Get-Part 'Main').ProcessId; if ($how -ne 'alone') { Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match ' -Role Net|kit\.ps1" -Folder "[^"]*"\s+-Trial' } | ForEach-Object ProcessId })
             Stop-Process -Id $ends -Force
@@ -288,7 +313,7 @@ try {
         # The PC restarts while the website is changed: its window is gone then, and only words can help.
         Start-Kit 'Quiet mode'
         $facts.quietAfter = Wait-For { (Get-Website).mode.'Anjali Thomas' -eq 'background' } 300
-        $next = (Get-ItemProperty $atSignIn).'DayDesk PC tests, put back'
+        $next = Get-Next
         # Windows 11 opens that minutes after the sign-in now and then, when the tests are at work already.
         Remove-ItemProperty $atSignIn -Name 'DayDesk PC tests, put back'
         Start-Process cmd.exe -ArgumentList "/c `"$next`"" -Wait
@@ -341,6 +366,7 @@ try {
         $facts.finishedAfter = Wait-For { Test-Finished } 1500
         Save-Screen 'finished.png'
         $facts.steps = @(Get-Content "$folder\steps.json" -Raw | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { "$($_.from) $($_.to) $($_.step): $($_.result). $($_.said)" })
+        $facts.howTheSignOpened = @(Get-Content "$folder\signs.txt" -ErrorAction SilentlyContinue)
         $facts.onDesktop = @(Get-Said)
         $checks['only what is left was done'] = $facts.steps.Count -eq 3 -and "$($facts.steps)" -match 'Reminder in Private time: passed.*Print: done, look at the website.*No reminder after the end: passed'
         $checks['the sign was opened by a click that is told to the taskbar'] = "$($facts.steps)" -match 'The sign: told, '

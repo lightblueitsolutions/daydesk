@@ -24,11 +24,14 @@ public static class Person {
 '@
 function Get-Noted { (auditpol /get /subcategory:$logon /r | ConvertFrom-Csv).'Inclusion Setting' }
 function Open-Private {
-    Wait-For { $script:sign = Get-Sign; $null -ne $sign } 20 | Out-Null
-    if (-not $sign) { throw 'There is no DayDesk sign in the taskbar.' }
-    $script:signName = $sign.Current.Name
-    Click-On $sign
-    Wait-For { Get-Window 'DayDesk' } 10 | Out-Null
+    # Windows moves a new sign behind its arrow a little later. When it does so just before the click, the click goes to the arrow.
+    foreach ($try in 1..3) {
+        Wait-For { $script:sign = Get-Sign; $null -ne $sign } 20 | Out-Null
+        if (-not $sign) { throw 'There is no DayDesk sign in the taskbar.' }
+        $script:signName = $sign.Current.Name
+        Click-On $sign
+        if ($null -ne (Wait-For { Get-Window 'DayDesk' } 6)) { break }
+    }
     Start-Sleep -Milliseconds 500
     Save-Screen "menu-$(@(Get-ChildItem $OutFolder -Filter 'menu-*').Count + 1).png"
     $menu = Get-Window 'DayDesk'

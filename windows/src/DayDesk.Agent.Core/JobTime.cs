@@ -13,7 +13,7 @@ public sealed record JobTime(DateTime SentAt, DateTime? PreviousAt = null, DateT
     private static readonly TimeSpan MadeAheadAtMost = TimeSpan.FromMilliseconds(250);
 
     /// <summary>Windows' clock doesn't move at each look.</summary>
-    private static readonly TimeSpan SameMoment = TimeSpan.FromMilliseconds(20);
+    internal static readonly TimeSpan SameMoment = TimeSpan.FromMilliseconds(20);
 
     /// <summary>Two that come within this time can't be told apart by it.</summary>
     private static readonly TimeSpan TooClose = TimeSpan.FromMilliseconds(50);

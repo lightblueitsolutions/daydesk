@@ -331,7 +331,7 @@ public sealed class PrintJobTests : IDisposable
     {
         var folder = Directory.CreateTempSubdirectory("daydesk-test-").FullName;
         var told = new ConcurrentQueue<PrintNews>();
-        var (asked, problems) = (new ConcurrentQueue<string>(), new ConcurrentQueue<string>());
+        var (asked, problems, given) = (new ConcurrentQueue<string>(), new ConcurrentQueue<string>(), new ConcurrentQueue<SpoolFile>());
         using var spool = new SpoolKeeper();
         using var printing = new Printing(() => "Notepad", report =>
         {
@@ -350,6 +350,11 @@ public sealed class PrintJobTests : IDisposable
         {
             var file = await spool.FindAsync(Me, wish);
             asked.Enqueue($"{wish.Document} {wish.Bytes}: {file?.Length ?? -1}");
+            if (file is not null)
+            {
+                given.Enqueue(SpoolFile.Of(file));
+            }
+
             return file;
         });
         (printing.IsOn, spool.For) = (isWatched, isWatched ? Me : null);
@@ -372,6 +377,9 @@ public sealed class PrintJobTests : IDisposable
         Assert.True(
             told.Count(t => t.PageImages) == (isWatched ? files.Count : 0),
             $"Told: {told.Count}, with a page {told.Count(t => t.PageImages)}. {string.Join(" | ", problems.Distinct())} {spool.Problem} Asked: {string.Join("; ", asked)}. Copies left: {string.Join("; ", spool.Describe())}");
+
+        // By that such a file can be told to be all there when Windows gives a wrong size for its job.
+        Assert.All(given, file => Assert.True(file is { Kind: SpoolKind.Xps, IsWhole: true }, $"{file.Kind}, whole: {file.IsWhole}"));
     }
 
     private static void Print(string name, string printer = Quick, string? file = null, int lines = 1, string? text = null, Action? before = null)

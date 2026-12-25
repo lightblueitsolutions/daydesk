@@ -277,6 +277,31 @@ public sealed class SpoolCopies(TimeProvider time)
         return copy.Bytes;
     }
 
+    /// <summary>
+    /// The copy of a job that has no name in its file, as an XPS document, when Windows never says the job's right size. It
+    /// has to be whole, the only one of that time, and no other job's.
+    /// </summary>
+    /// <param name="others">When all other jobs of this PC came, whatever their name.</param>
+    /// <param name="until">It was there by then, and all jobs that came before this are known.</param>
+    /// <param name="isCertain">Asked only when there is such a copy: whether each job of this PC is known.</param>
+    public byte[]? FindUnnamed(SpoolWish wish, JobTime when, IReadOnlyCollection<DateTime> others, long until, bool isCertain)
+    {
+        Forget();
+        var possible = _copies.Where(c => DocumentOf(c.Bytes) is var name && (name is null || name == wish.Document) && when.MayHave(c.BeganAt, c.IsAgain, c.SeenAt, c.ChangedAt)).ToList();
+        if (possible is not [{ IsOld: false, IsGiven: false, IsDropped: false, IsAgain: false } copy] || copy.Changed > until
+            || !IsCut(copy.Bytes.Length) || SpoolFile.Of(copy.Bytes) is not { Kind: SpoolKind.Xps, IsWhole: true }
+            || others.Any(at => new JobTime(at).MayHave(copy.BeganAt, copy.IsAgain, copy.SeenAt, copy.ChangedAt) || IsIn(copy, at)))
+        {
+            return null;
+        }
+
+        copy.IsGiven = isCertain;
+        return copy.Bytes;
+    }
+
+    /// <summary>Whether a job came while that file came in. Windows may have used the file again for it.</summary>
+    private static bool IsIn(Copy copy, DateTime sentAt) => sentAt >= copy.BeganAt && sentAt <= copy.ChangedAt + JobTime.SameMoment;
+
     /// <summary>What there is, for the program's own tests.</summary>
     public IEnumerable<string> Describe() =>
         _copies.Select(c => $"{Path.GetFileName(c.Path)} {c.Bytes.Length} {DocumentOf(c.Bytes)}{(c.IsOld ? " old" : "")}{(c.IsGiven ? " given" : "")}{(c.IsOver ? " over" : "")} began {c.BeganAt:ss.fff}");
