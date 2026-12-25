@@ -14,6 +14,25 @@ $title = 'This PC is monitored'
 $pages = $null
 $pictures = 0
 
+# What Windows itself says of the lock: 0 in its list of sessions is locked, and a locked screen is a desktop of its own.
+Add-Type @'
+using System; using System.Runtime.InteropServices; using System.Text;
+public static class Lock {
+    [DllImport("wtsapi32.dll")] static extern bool WTSQuerySessionInformationW(IntPtr server, int session, int kind, out IntPtr info, out int size);
+    [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr memory);
+    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+    [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformationW(IntPtr thing, int what, StringBuilder text, int size, out int needed);
+    public static string Now() {
+        IntPtr info; int size; string flag = "no answer";
+        if (WTSQuerySessionInformationW(IntPtr.Zero, -1, 25, out info, out size)) { flag = Marshal.ReadInt32(info, 16).ToString(); WTSFreeMemory(info); }
+        var desktop = OpenInputDesktop(0, false, 1); var name = new StringBuilder(100); int needed;
+        if (desktop == IntPtr.Zero) name.Append("refused"); else { GetUserObjectInformationW(desktop, 2, name, 200, out needed); CloseDesktop(desktop); }
+        return "session " + flag + ", desktop " + name;
+    }
+}
+'@
+function Get-LockFacts { "$([Lock]::Now()), in front: $((Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue).ProcessName), LogonUI: $(@(Get-Process LogonUI -ErrorAction SilentlyContinue).Count), LockApp: $(@(Get-Process LockApp -ErrorAction SilentlyContinue).Count)" }
 function Get-Total([string] $Part) { [int](Get-Uploads 'minutes' | Measure-Object $Part -Sum).Sum }
 function Get-App([string] $App, [bool] $Private) { @(Get-Uploads 'apps' | Where-Object { $_.app -eq $App -and $_.privateWindow -eq $Private }) }
 
@@ -134,11 +153,15 @@ try {
     $checks['nowhere is it kept which keys they were'] = -not (Get-ChildItem $log, "$dataFolder\program.log" -ErrorAction SilentlyContinue | Select-String -Pattern 'abcdef')
 
     # This comes last, because nobody can unlock this machine again. M5's rule is tried here for that reason.
+    $facts.lock = @("before: $(Get-LockFacts)")
     $facts.locks = [Hands]::LockWorkStation()
     $facts.lockedAfter = Wait-For { Get-Process LogonUI -ErrorAction SilentlyContinue } 20
     Start-Sleep -Seconds 3
+    $facts.lock += "after 3 seconds: $(Get-LockFacts)"
+    try { Save-Screen 'locked.png' } catch { $facts.lock += "no picture of it: $_" }
     Set-Answer -Version 2 -Record $true -Screenshots @{ everyMinutes = 5; blur = $false } -Commands @(@{ name = 'capture_now'; id = [guid]::NewGuid(); screen = 1 })
     Start-Sleep -Seconds 125
+    $facts.lock += "after 2 minutes: $(Get-LockFacts)"
     Send-Now
     $checks['a locked screen is a locked minute'] = @(Get-Uploads 'minutes' | Where-Object { $_.state -eq 'locked' -and $_.keys -eq 0 }).Count -ge 1
     $facts.afterTheLock = @(Get-Uploads 'minutes' | Select-Object -Last 4 | ForEach-Object { "$($_.at) $($_.state) $($_.keys)" }) + @(Get-Messages 'check-in' | Select-Object -Last 3 | ForEach-Object { "check-in $($_.at) $($_.body.settingsVersion)" }) + @(Get-Messages 'upload-link' | ForEach-Object { "picture $($_.at) $($_.body.reason)" })
