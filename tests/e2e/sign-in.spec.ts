@@ -9,6 +9,8 @@ import {
   openedLast,
   openDemoPerson,
   password,
+  refusedPassword,
+  refusedWords,
   signIn,
   sql,
 } from "./people";
@@ -44,6 +46,20 @@ test.describe("signing in", () => {
     await expect(page).toHaveURL(/\/sign-in\?/);
 
     await signIn(page, person.email);
+    await expect(page).toHaveURL("/work-my");
+  });
+
+  test("works with a password from before the present rule, which asks for more", async ({ page }) => {
+    const person = await (await newCustomer()).add("employee");
+    await sql("update public.user_logins set new_password_until = now() + interval '1 minute' where user_id = $1", [
+      person.id,
+    ]);
+    await sql(
+      `update auth.users set encrypted_password = extensions.crypt($1, extensions.gen_salt('bf'))
+       where id = (select auth_user_id from public.user_logins where user_id = $2)`,
+      ["small-1", person.id],
+    );
+    await signIn(page, person.username, "small-1");
     await expect(page).toHaveURL("/work-my");
   });
 
@@ -283,6 +299,46 @@ test.describe("a forgotten password", () => {
     await expect(page.getByText("Code incorrect. 2 tries left.")).toBeVisible();
   });
 
+  test("that the sign-in service refuses doesn't use up the code", async ({ page }) => {
+    const person = await (await newCustomer()).add("employee");
+    await page.goto("/forgot-password");
+    await box(page, "Username or email").fill(person.username);
+    await page.getByRole("button", { name: "Send code" }).click();
+    const code = codeIn(await newestEmailTo(person.email));
+    const save = async (wanted: string) => {
+      await box(page, "Code").fill(code);
+      await box(page, "New password").fill(wanted);
+      await page.getByRole("button", { name: "Save password" }).click();
+    };
+    await save(refusedPassword);
+    await expect(page.getByText(refusedWords, { exact: true })).toBeVisible();
+    await save("Another-2");
+    await expect(page.getByText("Password changed. Sign in with the new one.")).toBeVisible();
+    // It works once all the same.
+    const open = "select 1 from public.sign_in_codes where user_id = $1 and used_at is null";
+    expect(await sql(open, [person.id])).toEqual([]);
+  });
+
+  test("that is refused again and again needs a new code in the end", async ({ page }) => {
+    const person = await (await newCustomer()).add("employee");
+    await page.goto("/forgot-password");
+    await box(page, "Username or email").fill(person.username);
+    await page.getByRole("button", { name: "Send code" }).click();
+    const code = codeIn(await newestEmailTo(person.email));
+    for (const words of [
+      refusedWords,
+      refusedWords,
+      `${refusedWords} Your code is used up. Ask for a new one in 5 minutes.`,
+    ]) {
+      await box(page, "Code").fill(code);
+      await box(page, "New password").fill(refusedPassword);
+      const answered = page.waitForResponse((answer) => answer.request().method() === "POST");
+      await page.getByRole("button", { name: "Save password" }).click();
+      await answered;
+      await expect(page.getByText(words, { exact: true })).toBeVisible();
+    }
+  });
+
   test("says the same for an unknown name", async ({ page }) => {
     await page.goto("/forgot-password");
     await box(page, "Username or email").fill(`nobody.${Date.now()}`);
@@ -324,6 +380,10 @@ test("a password that must be changed comes first, before anything else opens", 
   await box(page, "New password again").fill(password);
   await page.getByRole("button", { name: "Save password" }).click();
   await expect(page.getByText("Choose a password you aren't using now.")).toBeVisible();
+  await box(page, "New password").fill(refusedPassword);
+  await box(page, "New password again").fill(refusedPassword);
+  await page.getByRole("button", { name: "Save password" }).click();
+  await expect(page.getByText(refusedWords, { exact: true })).toBeVisible();
   await box(page, "New password").fill("Another-2");
   await box(page, "New password again").fill("Another-2");
   await page.getByRole("button", { name: "Save password" }).click();
@@ -378,6 +438,10 @@ test.describe("an invitation", () => {
     const chosen = `new.${person.username}`.slice(0, 30);
     await username.fill(chosen);
     await expect(page.getByText("This username is free.")).toBeVisible();
+    await box(page, "New password").fill(refusedPassword);
+    await page.getByRole("button", { name: "Set password and continue" }).click();
+    await expect(page.getByText(refusedWords, { exact: true })).toBeVisible();
+    await expect(username).toHaveValue(chosen);
     await box(page, "New password").fill("Another-2");
     await page.getByRole("button", { name: "Set password and continue" }).click();
     await expect(page).toHaveURL("/mon-home");

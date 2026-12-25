@@ -149,6 +149,25 @@ test("a site key that Cloudflare refuses is reported", async ({ page }) => {
   await report;
 });
 
+test("Vercel's own address, which Cloudflare refuses on purpose, isn't reported", async ({ page, baseURL }) => {
+  // Vercel takes a picture there after each release.
+  const vercel = "https://made-up.vercel.app";
+  await page.route(`${vercel}/**`, async (route) => {
+    const { pathname, search } = new URL(route.request().url());
+    await route.fulfill({ response: await route.fetch({ url: `${baseURL}${pathname}${search}`, maxRedirects: 0 }) });
+  });
+  const reports: string[] = [];
+  page.on("request", (request) => {
+    const words = request.postData();
+    if (words?.includes("Cloudflare refuses")) reports.push(words);
+  });
+  await cloudflareBox(page, "wrong-key");
+  await page.goto(`${vercel}/sign-in`);
+  await expect.poll(() => runs(page)).toBe(1);
+  await page.waitForTimeout(1000);
+  expect(reports).toEqual([]);
+});
+
 for (const theme of ["light", "dark"] as const)
   for (const size of ["desktop", "phone"] as const)
     test(`the page looks as it does without the check: ${theme}, ${size}`, async ({ page, browser }) => {

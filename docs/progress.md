@@ -195,7 +195,7 @@ Each version is tried before its release on GitHub's machines, with Windows Serv
 
 ## Needed before the pilot
 
-- In Supabase, under Authentication: switch off new sign-ups, and ask for passwords of at least 8 characters with letters and digits. A sign-up made around DayDesk opens nothing, and its own forms already ask for such a password; this is a second lock. Also switch on "IP address forwarding" under Rate Limits, so that people at different companies don't share one limit.
+- In Supabase, under Authentication: switch off new sign-ups, and ask for passwords of at least 8 characters with capital letters, small letters and digits. A sign-up made around DayDesk opens nothing, and its own forms already ask for such a password; this is a second lock. Also switch on "IP address forwarding" under Rate Limits, so that people at different companies don't share one limit.
 - Windows 11 test on a real PC, needed before the pilot. Until then each version is tried on GitHub's machine with Windows 11 before its release, and by hand on one Windows 10 PC.
 - The Windows program signed with a certificate.
 - The owner's own console sign-in, tried from start to finish on the live site once emails are sent.
