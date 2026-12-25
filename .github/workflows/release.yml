@@ -57,7 +57,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       COMMIT: ${{ github.event.workflow_run.head_sha }}
-      VERSION: 0.1.${{ github.run_number }}
+      # From 0.2 on the program holds to productivity profiles, and the site goes by that number (docs/device-messages.md).
+      VERSION: 0.2.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v6
         with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0 }

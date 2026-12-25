@@ -21,6 +21,7 @@ public sealed class Outbox
     private const string GoingOnName = "logs";
     private const string RulesName = "rules";
     private const string AlertsName = "alerts";
+    private const string ProfilesName = "profiles";
     private const string TimeFormat = "yyyyMMddHHmmss";
     private const int NonceSize = 12;
     private const int TagSize = 16;
@@ -225,6 +226,24 @@ public sealed class Outbox
         lock (_gate)
         {
             return Read<RuleMemory>(RulesName, GoingOn);
+        }
+    }
+
+    /// <summary>What the site said of apps and sites. It outlasts any restart.</summary>
+    public void KeepProfiles(List<KeptAnswers> kept)
+    {
+        lock (_gate)
+        {
+            WriteFile(ProfilesName, GoingOn, kept);
+        }
+    }
+
+    /// <summary>Null when there is none. Throws when Windows doesn't let it be opened now.</summary>
+    public List<KeptAnswers>? ReadProfiles()
+    {
+        lock (_gate)
+        {
+            return Read<List<KeptAnswers>>(ProfilesName, GoingOn);
         }
     }
 

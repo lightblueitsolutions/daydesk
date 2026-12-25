@@ -51,7 +51,9 @@ public sealed partial record FrontWindow(string App, string? Title = null, strin
 }
 
 /// <summary>What the helper saw in about one second. Window is null when nothing is in front.</summary>
-public sealed record Sample(int Keys, int Clicks, bool Mouse, FrontWindow? Window);
+/// <param name="Named">What a productivity profile could say something about, or null.</param>
+/// <param name="IsNewVisit">It was closed since it was last in front.</param>
+public sealed record Sample(int Keys, int Clicks, bool Mouse, FrontWindow? Window, ProfileName? Named = null, bool IsNewVisit = false);
 
 /// <summary>That the times were guessed: in which run of the program, and how far ahead it took the PC's clock to be.</summary>
 public sealed record TimeGuess(Guid Run, TimeSpan ClockOffset);
@@ -64,11 +66,11 @@ public sealed record ActivityPart(IReadOnlyList<MinuteRow> Minutes, IReadOnlyLis
 
     [JsonIgnore]
     internal DateTimeOffset Begins => Minutes.Select(m => m.At).Concat(Apps.Select(a => a.From)).Concat(AllLogs.Select(l => l.Begins)).Concat(Fires.Select(f => f.At))
-        .Concat(IdleAnswers.Select(i => i.From)).Min();
+        .Concat(IdleAnswers.Select(i => i.From)).Concat(AnsweredAt).Min();
 
     [JsonIgnore]
     internal DateTimeOffset Ends => Minutes.Select(m => m.At).Concat(Apps.Select(a => a.To)).Concat(AllLogs.Select(l => l.Ends)).Concat(Fires.Select(f => f.At))
-        .Concat(IdleAnswers.Select(i => i.To)).Max();
+        .Concat(IdleAnswers.Select(i => i.To)).Concat(AnsweredAt).Max();
 
     /// <summary>The fingerprints of everyone in it.</summary>
     [JsonIgnore]
@@ -80,6 +82,8 @@ public sealed record ActivityPart(IReadOnlyList<MinuteRow> Minutes, IReadOnlyLis
     private IEnumerable<IPcLog> AllLogs => Logs?.All ?? [];
 
     private IEnumerable<RuleFire> Fires => Said?.Fires ?? [];
+
+    private IEnumerable<DateTimeOffset> AnsweredAt => Said?.AnsweredAt is { } at ? [at] : [];
 
     private IEnumerable<IdleTold> IdleAnswers => Said?.IdleAnswers ?? [];
 

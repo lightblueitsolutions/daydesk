@@ -87,6 +87,9 @@ public sealed class AgentLoop(
     /// <summary>The rules that count while nobody is signed in, or null when nothing of this PC may be noted then.</summary>
     public AccountRules? RulesForNobody => MayNoteSignIns ? store.Settings?.OtherAccounts : null;
 
+    /// <summary>As the notice names it.</summary>
+    public string? Company => store.Settings?.Company;
+
     /// <summary>The removal that was approved, or null.</summary>
     public Guid? Removal => store.Removal;
 
@@ -512,7 +515,7 @@ public sealed class AgentLoop(
             store.Settings = reply.Settings ?? store.Settings;
 
             // After the settings, so that nobody carries a command out by older ones.
-            Asked = new Asked(reply.Commands ?? [], account, asked, reply.TimerRunning);
+            Asked = new Asked(reply.Commands ?? [], account, asked, reply.TimerRunning, reply.ProfileVersion);
             if (Asked.Commands.FirstOrDefault(c => c.Name == AgentCommand.Uninstall) is { } approved)
             {
                 store.Removal ??= approved.Id;

@@ -87,7 +87,7 @@ public sealed class RuleWindowsTests
         OnScreenThread(() =>
         {
             var answers = new List<WarnAnswer>();
-            using var notes = new RuleNotes(answers.Add);
+            using var notes = NotesOf(answers.Add);
             var (first, second) = (new WarnOrder(Guid.NewGuid(), "youtube.com"), new WarnOrder(Guid.NewGuid(), "x.com"));
             notes.Follow(first, mayShow: true);
             notes.Follow(first with { }, mayShow: true);
@@ -114,7 +114,7 @@ public sealed class RuleWindowsTests
     {
         OnScreenThread(() =>
         {
-            using var notes = new RuleNotes(_ => { });
+            using var notes = NotesOf(_ => { });
             notes.Follow(new WarnOrder(Guid.NewGuid(), "youtube.com"), mayShow: true);
             notes.AppIsBlocked("Steam");
             Assert.Equal(2, Application.OpenForms.Count);
@@ -141,6 +141,151 @@ public sealed class RuleWindowsTests
             Assert.True(window.IsDisposed);
         });
     }
+
+    // ---- "Not on your profile"
+
+    [Theory]
+    [InlineData("light", 1f)]
+    [InlineData("dark", 1.25f)]
+    public void What_is_not_on_the_profile_can_be_asked_for_or_closed(string name, float scale)
+    {
+        OnScreenThread(() =>
+        {
+            var asked = new List<string?>();
+            var order = new AskOrder(Guid.NewGuid(), new ProfileName("youtube.com", IsSite: true), WasClosed: false, IsShared: false);
+            using var window = new ProfileWindow(order, "Demo Exports Private Limited", asked.Add, () => Assert.Fail("Nobody closed it."), LookOf(name), scale);
+            window.Show();
+            Application.DoEvents();
+            Assert.Equal("Not on your profile", window.Text);
+            Assert.Equivalent(
+                new[] { "youtube.com isn't on your productivity profile at Demo Exports Private Limited.", "Why do you need it? (optional)", "Ask for it", "Close it" },
+                Shown(window), strict: true);
+            Assert.All(Everything(window), c => Assert.True(!c.Visible || c.Parent!.ClientRectangle.Contains(c.Bounds), c.Text));
+            Save(window, $"profile-{name}.png");
+            Everything(window).OfType<TextBox>().Single().Text = " For the buyer ";
+            Assert.True(window.IsAsking);
+            Press(window, "Ask for it");
+            Assert.Equal(["For the buyer"], asked);
+            Assert.True(window.IsDisposed);
+
+            // On a computer that several people share, and closed already.
+            using var closed = new ProfileWindow(
+                order with { What = new ProfileName("Solitaire"), WasClosed = true, IsShared = true }, "Demo Exports Private Limited", asked.Add, () => { }, LookOf(name), scale);
+            closed.Show();
+            Application.DoEvents();
+            Assert.Equal("Not on the profile", closed.Text);
+            Assert.Equivalent(
+                new[]
+                {
+                    "Solitaire isn't on the productivity profile of this computer at Demo Exports Private Limited.",
+                    "It was closed, because your company allows only what is on the profile.", "Why do you need it? (optional)", "Ask for it", "OK",
+                },
+                Shown(closed), strict: true);
+            Save(closed, $"profile-closed-{name}.png");
+            Press(closed, "Ask for it");
+            Assert.Null(asked[^1]);
+        });
+    }
+
+    [Fact]
+    public void The_window_about_the_profile_comes_once_until_the_app_was_closed_and_Close_it_closes_it()
+    {
+        OnScreenThread(() =>
+        {
+            var (answers, closed) = (new List<WarnAnswer>(), new List<ProfileName>());
+            HashSet<long> open = [1, 2];
+            var answered = new AnsweredNames(TimeProvider.System, open.Contains);
+            var (app, site) = (new ProfileName("Stamp Album"), new ProfileName("shop.example", IsSite: true));
+            answered.See(app, 1);
+            answered.See(site, 2);
+            using var notes = new RuleNotes(answers.Add, closed.Add, answered);
+            var first = Follow(app);
+            notes.Follow(first with { }, "Demo Exports Private Limited", isInteractive: true, isPrivate: false);
+            Press(Open(), "Ask for it");
+            Assert.Equal([new WarnAnswer(first.Fire, null, Ask: true)], answers);
+            Follow(app);
+            Assert.Empty(Windows());
+            open.Remove(1);
+            Follow(app);
+            Press(Open(), "Close it");
+            Assert.Equal([app], closed);
+
+            // A tab that was closed and comes again is a new visit.
+            Follow(site);
+            Press(Open(), "Close it");
+            Follow(site);
+            Press(Open(), "Close it");
+            Assert.Equal([app, site, site], closed);
+
+            // It was closed by the program. That is told each time, and "OK" closes nothing.
+            Follow(site, wasClosed: true);
+            Press(Open(), "OK");
+            Follow(site, wasClosed: true);
+            Press(Open(), "OK");
+            Assert.Equal(3, closed.Count);
+            Assert.Single(answers);
+
+            AskOrder Follow(ProfileName what, bool wasClosed = false)
+            {
+                var order = new AskOrder(Guid.NewGuid(), what, wasClosed, IsShared: false);
+                notes.Follow(order, "Demo Exports Private Limited", isInteractive: true, isPrivate: false);
+                return order;
+            }
+        });
+    }
+
+    [Fact]
+    public void The_window_about_the_profile_waits_for_who_writes_and_goes_in_Private_time_and_in_Background_mode()
+    {
+        OnScreenThread(() =>
+        {
+            using var notes = NotesOf(_ => { });
+            var (app, site) = (new AskOrder(Guid.NewGuid(), new ProfileName("Stamp Album"), false, false), new AskOrder(Guid.NewGuid(), new ProfileName("shop.example", IsSite: true), true, false));
+            notes.Follow(app, null, isInteractive: true, isPrivate: false);
+            Everything(Open()).OfType<TextBox>().Single().Text = "x";
+            notes.Follow(site, null, isInteractive: true, isPrivate: false);
+            notes.Follow(null, null, isInteractive: true, isPrivate: false);
+            Assert.Equal(app, Open().Order);
+            Press(Open(), "Ask for it");
+            Assert.Equal(site, Open().Order);
+            Assert.Contains("shop.example isn't on your productivity profile.", Shown(Open()));
+            notes.Follow(null, null, isInteractive: false, isPrivate: false);
+            Assert.Empty(Windows());
+
+            var shared = app with { Fire = Guid.NewGuid(), IsShared = true, WasClosed = true };
+            notes.Follow(app with { Fire = Guid.NewGuid(), WasClosed = true }, null, isInteractive: false, isPrivate: false);
+            Assert.Empty(Windows());
+            notes.Follow(shared, null, isInteractive: false, isPrivate: false);
+            // As the program does with each new order. There is no warning in Background mode, and this window stays.
+            notes.Follow(null, mayShow: false);
+            notes.Follow(null, null, isInteractive: false, isPrivate: false);
+            Assert.Equal(shared, Open().Order);
+            notes.Follow(null, null, isInteractive: false, isPrivate: true);
+            Assert.Empty(Windows());
+            notes.Follow(shared with { Fire = Guid.NewGuid() }, null, isInteractive: false, isPrivate: true);
+            Assert.Empty(Windows());
+
+            // The same firing once more, because it was closed again within a minute.
+            notes.Follow(shared, null, isInteractive: false, isPrivate: false);
+            Assert.Empty(Windows());
+            notes.Follow(shared with { Again = 1 }, null, isInteractive: false, isPrivate: false);
+            Assert.Equal(1, Open().Order.Again);
+
+            // One waits, and a third one comes after the box was left empty: only one window is ever there.
+            var box = Everything(Open()).OfType<TextBox>().Single();
+            box.Text = "x";
+            notes.Follow(shared with { Fire = Guid.NewGuid(), What = new ProfileName("Second") }, null, isInteractive: false, isPrivate: false);
+            box.Text = "";
+            notes.Follow(shared with { Fire = Guid.NewGuid(), What = new ProfileName("Third") }, null, isInteractive: false, isPrivate: false);
+            Assert.Equal("Third", Open().Order.What.Name);
+        });
+    }
+
+    private static List<ProfileWindow> Windows() => [.. Application.OpenForms.OfType<ProfileWindow>()];
+
+    private static ProfileWindow Open() => Assert.Single(Windows());
+
+    private static RuleNotes NotesOf(Action<WarnAnswer> answer) => new(answer, _ => { }, new AnsweredNames(TimeProvider.System, _ => true));
 
     [Theory]
     [InlineData("Asia/Kolkata", 330)]

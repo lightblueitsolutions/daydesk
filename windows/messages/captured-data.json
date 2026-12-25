@@ -366,7 +366,7 @@
     }
   },
   "judge": {
-    "about": "Rules that block or ask by a productivity profile, from 0.2.0 on. The program doesn't do this yet.",
+    "about": "Rules that block or ask by a productivity profile, from 0.2.0 on.",
     "inTheSettings": {
       "id": "e2a9d6c4-7b31-4f0a-8c55-1d3e5f7a9b21",
       "type": "profile",

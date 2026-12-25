@@ -41,7 +41,8 @@ internal sealed partial class HelperApp : ApplicationContext
         _pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
         _frames = new Frames(_pipe);
         var front = new Front();
-        _watcher = new Watcher(front, Tell);
+        var answered = new AnsweredNames(TimeProvider.System, Front.IsOpen);
+        _watcher = new Watcher(front, answered, Tell);
         var last = new LastPictures();
         _clips = new ClipMaker(news => TellAsync(new HelperReport(Clip: news)), last);
         _live = new LiveView(Tell);
@@ -50,9 +51,9 @@ internal sealed partial class HelperApp : ApplicationContext
         _clipboard = new ClipboardWatch(Tell);
         _scans = new ScanWatch(Tell);
         _tray = new Tray(isOn => Tell(new HelperReport(Private: isOn)), () => Follow(_orders));
-        _notes = new RuleNotes(answer => Tell(new HelperReport(Warned: answer)));
         _talk = new Talk(news => Tell(new HelperReport(Alert: news)), news => Tell(new HelperReport(Idle: news)));
-        _blocker = new Blocker(front, news => Tell(new HelperReport(Block: news)), app => _onScreenThread.BeginInvoke(() => _notes.AppIsBlocked(app)));
+        _blocker = new Blocker(front, news => Tell(new HelperReport(Block: news)), app => _onScreenThread.BeginInvoke(() => _notes!.AppIsBlocked(app)), answered);
+        _notes = new RuleNotes(answer => Tell(new HelperReport(Warned: answer)), _blocker.CloseOnce, answered);
         _words = new WordWatch(front, news => Tell(new HelperReport(Word: news)), last);
         _ = Task.Run(ListenAsync);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => TellDisplays();
@@ -165,6 +166,7 @@ internal sealed partial class HelperApp : ApplicationContext
         _blocker.Follow(orders.Rules, tells: orders.Capture);
         _words.Follow(orders.Capture ? orders.Rules?.Words : null);
         _notes.Follow(orders.Rules?.Warn, mayShow: orders.Tray);
+        _notes.Follow(orders.Rules?.Ask, orders.Rules?.Company, isInteractive: orders.Tray, isPrivate: _tray.IsPausing || orders.Private?.IsOn == true);
         _talk.Follow(orders.Talk, mayTalk: orders.Tray);
         if (orders.Rules?.Lock is { } fire && fire != _lastLock)
         {

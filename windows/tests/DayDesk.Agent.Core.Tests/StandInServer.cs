@@ -206,6 +206,24 @@ internal sealed class StandInServer : IServerConnection
         return isWhole;
     }
 
+    // ---- what a productivity profile says
+
+    public Dictionary<ProfileName, ProfileAnswer> Profile { get; } = [];
+    public string ProfileVersion { get; set; } = "one";
+    public List<JudgeRequest> Judged { get; } = [];
+    public Action? WhileJudging { get; set; }
+
+    public Task<JudgeReply> JudgeAsync(string deviceKey, JudgeRequest request, CancellationToken cancel)
+    {
+        ThrowIfOffline();
+        ThrowIfKeyRefused(deviceKey);
+        Judged.Add(request);
+        WhileJudging?.Invoke();
+        return IsBusy ? throw new ServerBusyException()
+            : Task.FromResult(new JudgeReply(ProfileVersion, ProfileVersion.Length == 0 ? [] : [.. request.Items
+                .Select(i => Profile.GetValueOrDefault(i.Site is { } site ? new ProfileName(site, IsSite: true) : new ProfileName(i.App!))).OfType<ProfileAnswer>()]));
+    }
+
     // ---- live view
 
     public List<LiveAnswer> LiveAnswers { get; } = [];

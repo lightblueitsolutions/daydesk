@@ -31,7 +31,24 @@ public enum BlockStep
     Close,
 }
 
-public sealed record BlockAct(BlockStep Step, long Window, BlockOrder Order, string What);
+/// <summary>Whatever a rule says, a PC has to stay usable. DayDesk itself is among them.</summary>
+public static class WindowsParts
+{
+    private static readonly HashSet<string> Files = new(
+        [
+            "explorer", "SystemSettings", "Taskmgr", "LogonUI", "LockApp", "ApplicationFrameHost", "ShellExperienceHost", "ShellHost",
+            "StartMenuExperienceHost", "SearchHost", "SearchApp", "SearchUI", "TextInputHost", "consent", "CredentialUIBroker", "winlogon", "dwm",
+            "sihost", "ctfmon", "SecHealthUI", "SecurityHealthSystray", "SecurityHealthHost", "control", "mmc", "msiexec", "TiWorker",
+            "SystemPropertiesAdvanced", "SystemPropertiesComputerName", "SystemPropertiesDataExecutionPrevention", "SystemPropertiesHardware",
+            "SystemPropertiesPerformance", "SystemPropertiesProtection", "SystemPropertiesRemote", "PickerHost", "OpenWith", "WerFault",
+            "smartscreen", "Microsoft.AAD.BrokerPlugin", "UserAccountControlSettings", "Utilman", "osk", "Magnify", "Narrator", "DayDesk", "DayDeskDeviceManager",
+        ],
+        StringComparer.OrdinalIgnoreCase);
+
+    public static bool IsOne(string file) => Files.Contains(file);
+}
+
+public sealed record BlockAct(BlockStep Step, long Window, BlockOrder Order, ProfileName What);
 
 /// <summary>
 /// Compares the window in front with what is blocked, says what to do about it, and tells how it went
@@ -48,16 +65,6 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
     private static readonly TimeSpan AppHas = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan LookForEnded = TimeSpan.FromSeconds(5);
 
-    /// <summary>Whatever a rule says, a PC has to stay usable.</summary>
-    private static readonly HashSet<string> OfWindows = new(
-        [
-            "explorer", "SystemSettings", "Taskmgr", "LogonUI", "LockApp", "ApplicationFrameHost", "ShellExperienceHost", "ShellHost",
-            "StartMenuExperienceHost", "SearchHost", "SearchApp", "SearchUI", "TextInputHost", "consent", "CredentialUIBroker", "winlogon", "dwm",
-            "sihost", "ctfmon", "SecHealthUI", "SecurityHealthSystray", "SecurityHealthHost", "control", "mmc", "msiexec", "TiWorker",
-            "UserAccountControlSettings", "Utilman", "osk", "Magnify", "Narrator", "DayDesk",
-        ],
-        StringComparer.OrdinalIgnoreCase);
-
     private readonly string _host = new Uri(server).Host;
     private readonly Dictionary<int, AppAsk> _apps = [];
     private readonly HashSet<string> _unseen = new(StringComparer.OrdinalIgnoreCase);
@@ -68,7 +75,7 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
     /// <param name="tells">False in Private time: then nobody hears of it, also not later.</param>
     public BlockAct? Look(InFront? front, IReadOnlyList<BlockOrder> blocks, bool tells)
     {
-        FollowApps(front, tells);
+        FollowApps(front, blocks, tells);
         TellUnseen(front, blocks, tells);
         var act = FollowSite(front, blocks, tells);
         if (act is not null || front is null || _site is { } site && site.Window == front.Window)
@@ -83,7 +90,7 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
                 continue;
             }
 
-            if (block.Target.App is { Length: > 0 })
+            if (!what.IsSite)
             {
                 if (!_apps.TryGetValue(front.Process, out var ask) || (ask.WasAway && time.GetElapsedTime(ask.At) >= AppHas))
                 {
@@ -99,14 +106,14 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
                 return new BlockAct(BlockStep.Close, front.Window, block, what);
             }
 
-            _site = new SiteTry(front.Window, block, what) { TriedAt = time.GetTimestamp(), Tries = 1, IsTold = !tells };
+            _site = new SiteTry(front.Window, block, what) { TriedAt = time.GetTimestamp(), Tries = 1, IsTold = !tells || block.IsOnce };
             return new BlockAct(BlockStep.SendAway, front.Window, block, what);
         }
 
         return null;
     }
 
-    private void FollowApps(InFront? front, bool tells)
+    private void FollowApps(InFront? front, IReadOnlyList<BlockOrder> blocks, bool tells)
     {
         foreach (var (process, ask) in _apps.ToList())
         {
@@ -118,10 +125,12 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
                 continue;
             }
 
+            // Someone allowed it meanwhile, so it may be open.
+            ask.IsTold |= !isGone && !IsStillBlocked(blocks, ask.Order, ask.What);
             if (!ask.IsTold)
             {
                 ask.IsTold = true;
-                tell(new BlockNews(ask.Order.Rule, ask.What, isGone ? BlockResult.Done : BlockResult.Failed));
+                tell(new BlockNews(ask.Order.Rule, ask.What.Name, isGone ? BlockResult.Done : BlockResult.Failed));
             }
 
             if (isGone)
@@ -139,7 +148,7 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
         }
 
         site.IsTold |= !tells;
-        if (!blocks.Any(b => !b.IsOpenYet && b.Rule == site.Order.Rule && b.Target == site.Order.Target))
+        if (!IsStillBlocked(blocks, site.Order, site.What))
         {
             _site = null;
             return null;
@@ -175,7 +184,7 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
         if (!site.IsTold)
         {
             site.IsTold = true;
-            tell(new BlockNews(site.Order.Rule, site.What, result));
+            tell(new BlockNews(site.Order.Rule, site.What.Name, result, IsSite: true));
         }
     }
 
@@ -194,20 +203,22 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
         }
     }
 
+    private static bool IsStillBlocked(IReadOnlyList<BlockOrder> blocks, BlockOrder order, ProfileName what) =>
+        blocks.Any(b => !b.IsOpenYet && b.Rule == order.Rule && (b.Target == order.Target || b.Target.Names?.Contains(what) == true));
+
     private static bool Holds(BlockOrder block, InFront front) => block.WhenApp is null || block.WhenApp.Find(front.App, front.Address) is not null;
 
-    private string? WhatIs(BlockOrder block, InFront front) =>
-        block.Target.App is { Length: > 0 }
-            ? front.Process == ownProcess || OfWindows.Contains(front.File) ? null : block.Target.Find(front.App, null)
-            : new RuleTarget([_host, "daydesk.in"]).Find(null, front.Address) is not null ? null : block.Target.Find(null, front.Address);
+    private ProfileName? WhatIs(BlockOrder block, InFront front) => block.Target.What(front.App, front.Address) is not { } what ? null
+        : what.IsSite ? new RuleTarget([_host, "daydesk.in"]).Find(null, front.Address) is null ? what : null
+        : front.Process == ownProcess || WindowsParts.IsOne(front.File) ? null : what;
 
-    private sealed class SiteTry(long window, BlockOrder order, string what)
+    private sealed class SiteTry(long window, BlockOrder order, ProfileName what)
     {
         public long Window => window;
 
         public BlockOrder Order => order;
 
-        public string What => what;
+        public ProfileName What => what;
 
         public long TriedAt { get; set; }
 
@@ -216,13 +227,13 @@ public sealed class BlockGuard(TimeProvider time, string server, int ownProcess,
         public bool IsTold { get; set; }
     }
 
-    private sealed class AppAsk(long window, BlockOrder order, string what, long at)
+    private sealed class AppAsk(long window, BlockOrder order, ProfileName what, long at)
     {
         public long Window => window;
 
         public BlockOrder Order => order;
 
-        public string What => what;
+        public ProfileName What => what;
 
         public long At => at;
 
@@ -288,11 +299,23 @@ public static class RuleWords
     public const string AskManager = "If you need it for your work, ask your manager.";
     public const string Ok = "OK";
 
+    public const string ProfileTitle = "Not on your profile";
+    public const string ProfileTitleHere = "Not on the profile";
+    public const string WhyNeeded = "Why do you need it? (optional)";
+    public const string ClosedByProfile = "It was closed, because your company allows only what is on the profile.";
+    public const string AskForIt = "Ask for it";
+    public const string CloseIt = "Close it";
+
     public const string UnderTheRules = " at this time under your company's rules.";
 
     public static string NotAllowedHere(string? what) => $"{what ?? "This"} isn't allowed here";
 
     public static string NotAllowed(string? what) => NotAllowedHere(what) + UnderTheRules;
+
+    /// <summary>What follows after the name of the app or the site.</summary>
+    /// <param name="isShared">Nobody in particular is at this computer.</param>
+    public static string NotOnProfile(string? company, bool isShared) =>
+        $" isn't on {(isShared ? "the productivity profile of this computer" : "your productivity profile")}{(company is null ? "" : $" at {company}")}.";
 
     public static string AskedToClose(string app) => $"DayDesk runs on this computer for your company, and asked {app} to close.";
 }

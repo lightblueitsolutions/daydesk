@@ -12,7 +12,7 @@ Every call but the first carries the device's own key: `Authorization: Bearer <d
 | 400 | The message isn't right | Drops that message and writes it to its own log |
 | 401 | The key is unknown or cancelled | Stops recording. The device belongs to no company now, so removing the program needs no approval |
 | 413 | Over 1 MB | Sends it again in smaller batches |
-| 429 | Too much at once | Keeps everything and tries again after 10 minutes |
+| 429 | Too much at once | Keeps everything and tries again after 10 minutes, after 1 minute for `judge` |
 | Anything else, or no answer | A fault on the way | Keeps everything and tries again later |
 
 ## `enrol`, once
@@ -108,7 +108,7 @@ A `web` rule with `block: true` keeps its sites or its app closed, in both modes
 - **What can't be held back.** Some browsers can't, and some don't tell which site is open. The program never weakens the security of a browser or of Windows for this. The site then opens, `ruleFires` says so, and people are told at once.
 - **Private time.** What is blocked stays blocked: the program compares the name of the site or app in memory, and keeps and sends nothing of it, not even that it was tried. A rule with minutes doesn't count them then.
 
-Each try is one of the `ruleFires`, at most one a minute for each rule, and its `block` says how it went.
+Each try is one of the `ruleFires`, at most one a minute for each rule (for a `profile` rule: for each app or site), and its `block` says how it went.
 
 ### What a profile says
 
@@ -126,7 +126,7 @@ The reply has `version` and `answers`. Each answer has `rule` (the `id`), `app` 
 | `answer` | What the program does when the rule fires |
 |---|---|
 | `block` | Keeps it closed as under "Blocking a site or an app". When the rule has `ask: true` it also shows the window "Not on your profile", with "Ask for it" and "OK" |
-| `ask` | Leaves it open. When the rule has `ask: true` it shows the window, with "Ask for it" and "Close it". "Close it" closes it as under "Blocking a site or an app". Once the window was answered, it doesn't come again until that app or site was closed |
+| `ask` | Leaves it open. When the rule has `ask: true` it shows the window, with "Ask for it" and "Close it". "Close it" closes it as under "Blocking a site or an app". Once the window was answered, it doesn't come again until that app or site was closed. A site counts as closed when "Close it" closed it, when its browser window is gone, or when it wasn't in front for 10 minutes: nobody can see that a tab was closed |
 
 - **`profileVersion`** in the reply of `check-in` is there only while a `profile` rule is in the settings. When it isn't the `version` that the kept answers came with, throw them away and ask again about what is in front. Someone who allows a request also wakes the device, so it opens within seconds.
 - **What is kept** belongs to one account and is kept as the rest of what waits on the device is. At most 2,000 names, the oldest go first. Without internet the kept answers hold.
