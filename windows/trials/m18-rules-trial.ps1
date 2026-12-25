@@ -105,7 +105,10 @@ try {
         $at = [System.Windows.Automation.AutomationElement]::FocusedElement
         $at -and $at.Current.ProcessId -eq $reason.Current.ProcessId -and $at.Current.ControlType -in [System.Windows.Automation.ControlType]::Edit, [System.Windows.Automation.ControlType]::Document
     } 15
-    if ($null -eq $ready) { throw 'The box for the reason never had the cursor.' }
+    if ($null -eq $ready) {
+        $at = [System.Windows.Automation.AutomationElement]::FocusedElement
+        throw "The box for the reason never had the cursor. In front: '$(Get-Title)' of $((Get-Process -Id ([Seen]::InFront()) -ErrorAction SilentlyContinue).ProcessName). The cursor: '$($at.Current.Name)', $($at.Current.ControlType.ProgrammaticName), process $($at.Current.ProcessId), and DayDesk's is $($reason.Current.ProcessId)."
+    }
     [System.Windows.Forms.SendKeys]::SendWait('For the buyer')
     Start-Sleep -Milliseconds 500
     Save-Screen 'warning-reason.png'
