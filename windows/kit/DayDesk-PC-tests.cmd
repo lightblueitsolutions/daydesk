@@ -291,6 +291,60 @@ public static class Pc {
     [DllImport("user32.dll")] public static extern bool LockWorkStation();
 }
 '@
+# The printers and what waits in them, asked of the print service itself. Windows' other way, through WMI, answers with an
+# error on some PCs.
+Add-Type @'
+using System; using System.Collections.Generic; using System.ComponentModel; using System.Runtime.InteropServices;
+public class Printer { public string Name, Port, Driver; public uint Attributes, Status; }
+public class PrintJob { public string Printer, Document; public uint Number, Status, Size; }
+public static class Printers {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Info2 {
+        public string Server, Name, Share, Port, Driver, Comment, Location; public IntPtr Mode; public string Separator, Processor, DataType, Parameters; public IntPtr Security;
+        public uint Attributes, Priority, DefaultPriority, StartTime, UntilTime, Status, Jobs, Speed;
+    }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Job2 {
+        public uint Number; public string Printer, Machine, User, Document, Notify, DataType, Processor, Parameters, Driver; public IntPtr Mode; public string StatusText; public IntPtr Security;
+        public uint Status, Priority, Position, StartTime, UntilTime, Pages, Size;
+        public ushort Year, Month, WeekDay, Day, Hour, Minute, Second, Thousandth; public uint Time, Printed;
+    }
+    [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool EnumPrinters(uint which, string name, uint level, IntPtr list, uint size, out uint needed, out uint count);
+    [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool OpenPrinter(string name, out IntPtr printer, IntPtr defaults);
+    [DllImport("winspool.drv")] static extern bool ClosePrinter(IntPtr printer);
+    [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool EnumJobs(IntPtr printer, uint first, uint most, uint level, IntPtr list, uint size, out uint needed, out uint count);
+    [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool SetJob(IntPtr printer, uint job, uint level, IntPtr info, uint command);
+    delegate bool Ask(IntPtr list, uint size, out uint needed, out uint count);
+    // Windows says first how much room it needs. If more has come by then, it is asked again.
+    static List<T> Read<T>(Ask ask) {
+        var found = new List<T>(); uint needed, count, size = 0; var list = IntPtr.Zero;
+        try {
+            for (var time = 0; ; time++) {
+                if (ask(list, size, out needed, out count)) break;
+                var error = Marshal.GetLastWin32Error();
+                if (error != 122 || time == 5) throw new Win32Exception(error);
+                Marshal.FreeHGlobal(list); list = Marshal.AllocHGlobal((int)needed); size = needed;
+            }
+            for (var i = 0; i < count; i++) found.Add((T)Marshal.PtrToStructure(list + i * Marshal.SizeOf(typeof(T)), typeof(T)));
+            return found;
+        } finally { Marshal.FreeHGlobal(list); }
+    }
+    // Those of this PC.
+    public static Printer[] All() {
+        return Read<Info2>((IntPtr list, uint size, out uint needed, out uint count) => EnumPrinters(2, null, 2, list, size, out needed, out count))
+            .ConvertAll(one => new Printer { Name = one.Name, Port = one.Port, Driver = one.Driver, Attributes = one.Attributes, Status = one.Status }).ToArray();
+    }
+    public static PrintJob[] Jobs(string name) {
+        IntPtr printer; if (!OpenPrinter(name, out printer, IntPtr.Zero)) return new PrintJob[0];
+        try {
+            return Read<Job2>((IntPtr list, uint size, out uint needed, out uint count) => EnumJobs(printer, 0, 500, 2, list, size, out needed, out count))
+                .ConvertAll(one => new PrintJob { Printer = name, Number = one.Number, Document = one.Document, Status = one.Status, Size = one.Size }).ToArray();
+        } finally { ClosePrinter(printer); }
+    }
+    public static void Cancel(PrintJob job) {
+        IntPtr printer; if (!OpenPrinter(job.Printer, out printer, IntPtr.Zero)) return;
+        SetJob(printer, job.Number, 0, IntPtr.Zero, 5); ClosePrinter(printer);
+    }
+}
+'@
 [Pc]::SetProcessDPIAware() | Out-Null
 # Places on the screen in real dots, also when Windows shows everything larger and that was changed after signing in.
 [Pc]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
@@ -301,7 +355,7 @@ if ($Role -eq 'Main') {
     $running = New-Object Threading.Mutex($false, 'Local\DayDesk-PC-tests-main')
     try { $running.WaitOne(0) | Out-Null } catch { }
 }
-$sync = [hashtable]::Synchronized(@{ stop = $false; start = $false; now = ''; next = ''; lines = ''; done = $false; closed = $false; pads = ''; pad = [IntPtr]::Zero })
+$sync = [hashtable]::Synchronized(@{ stop = $false; start = $false; now = ''; lines = ''; done = $false; closed = $false; pads = ''; pad = [IntPtr]::Zero })
 $tidying = $Role -eq 'Tidy'
 $still = $false
 $endedAt = $null
@@ -724,7 +778,7 @@ function Close-Website {
     Wait-For { -not (Get-Browsers $siteFolder) } 10 | Out-Null
     Remove-Item $siteFolder -Recurse -Force -ErrorAction SilentlyContinue
 }
-function Get-Pages { Get-CimInstance Win32_PrintJob | Where-Object { $_.Document -like '*DayDesk print test*' -or $_.Document -like 'DayDesk small print *' } }
+function Get-Pages { foreach ($one in [Printers]::All()) { [Printers]::Jobs($one.Name) | Where-Object { $_.Document -like '*DayDesk print test*' -or $_.Document -like 'DayDesk small print *' } } }
 # Gives back what could not be put back, in words for whoever is at the PC.
 function Clear-Up {
     $script:tidying = $true
@@ -741,7 +795,7 @@ function Clear-Up {
     foreach ($do in { Close-Website }, { Close-Browser }, { Close-Pads }) { try { & $do } catch { } }
     if ($printed -or $Role -eq 'Tidy') {
         try {
-            Get-Pages | Remove-CimInstance -ErrorAction SilentlyContinue
+            Get-Pages | ForEach-Object { [Printers]::Cancel($_) }
             if (-not (Wait-For { -not (Get-Pages) } 15)) { 'A TEST PAGE IS STILL IN THE LIST OF A PRINTER. Open that printer in Windows, and cancel it.' }
         }
         catch { }
@@ -826,11 +880,16 @@ $drawing.AddScript({
         $form.Font = New-Object Drawing.Font 'Segoe UI', 9
         $text = New-Object Windows.Forms.TextBox
         $text.Multiline = $true; $text.ReadOnly = $true; $text.ScrollBars = 'Vertical'; $text.TabStop = $false
-        $text.SetBounds(10, 10, 352, 356)
+        $text.SetBounds(10, 196, 352, 170)
+        # What happens now, and what someone has to do, always in sight. The results have a box of their own below it.
+        $state = New-Object Windows.Forms.TextBox
+        $state.Multiline = $true; $state.ReadOnly = $true; $state.ScrollBars = 'Vertical'; $state.TabStop = $false; $state.BorderStyle = 'None'
+        $state.Font = New-Object Drawing.Font 'Segoe UI', 9, ([Drawing.FontStyle]::Bold)
+        $state.SetBounds(10, 10, 352, 176)
         $button = New-Object Windows.Forms.Button
         $button.Text = 'Start'
         $button.SetBounds(262, 376, 100, 32)
-        $form.Controls.AddRange(@($text, $button))
+        $form.Controls.AddRange(@($state, $text, $button))
         $button.Add_Click({
                 if ($sync.done) { $sync.closed = $true; $form.Close() }
                 elseif (-not $sync.start) { $sync.start = $true; $button.Text = 'Stop' }
@@ -853,8 +912,11 @@ $drawing.AddScript({
                     $paper.Clear(); $pad.Text = $sync.pads
                     if ($sync.pads) { $pad.WindowState = 'Normal'; $pad.Show(); $paper.Focus() | Out-Null; $sync.pad = $pad.Handle } else { $pad.Hide(); $sync.pad = [IntPtr]::Zero }
                 }
-                $words = (@($sync.now, $sync.next, $sync.lines) | Where-Object { $_ }) -join "`r`n`r`n"
-                if ($text.Text -ne $words) { $text.Text = $words; $text.SelectionStart = $words.Length; $text.ScrollToCaret() }
+                if ($state.Text -ne $sync.now) { $state.Text = $sync.now }
+                # Without results yet, the words before Start have the whole window.
+                $high = if ($sync.lines) { 176 } else { 356 }
+                if ($state.Height -ne $high) { $state.Height = $high; $text.Visible = [bool]$sync.lines }
+                if ($text.Text -ne $sync.lines) { $text.Text = $sync.lines; $text.SelectionStart = $text.Text.Length; $text.ScrollToCaret() }
                 if ($sync.done -and $button.Text -ne 'Close') { $button.Text = 'Close'; $button.Enabled = $true }
             })
         $tick.Start()
@@ -1150,10 +1212,13 @@ try {
         # Printing into a file works with a printer of the PC itself, and then nothing comes out of it. One that others use
         # too, that is off or paused, or that would ask something, such as a fax, is left alone.
         $windows = 'Microsoft Print to PDF', 'Microsoft XPS Document Writer'
-        $own = @(Get-CimInstance Win32_Printer | Where-Object {
-                $_.Local -and -not $_.Network -and -not $_.Shared -and -not $_.WorkOffline -and $_.ExtendedPrinterStatus -notin 7, 8 -and -not ($_.PrinterState -band 1) -and
-                ($_.Name -in $windows -or ($_.PortName -match '^(USB|DOT4|LPT|COM)\d' -and $_.DriverName -notmatch 'fax')) })
-        $use = $own | Sort-Object { if ($_.Name -in $windows) { $windows.IndexOf($_.Name) } elseif ($_.Default) { 2 } else { 3 } } | Select-Object -First 1
+        if ((Get-Service Spooler).Status -ne 'Running') { throw 'Windows'' print service does not run on this PC, so nothing can be printed.' }
+        $own = @([Printers]::All() | Where-Object {
+                # Shared, in the network, off, a fax; and paused, broken, being deleted or off.
+                -not ($_.Attributes -band 0x4418) -and -not ($_.Status -band 0x87) -and
+                ($_.Name -in $windows -or ($_.Port -match '^(USB|DOT4|LPT|COM)\d' -and $_.Driver -notmatch 'fax')) })
+        $usual = (New-Object System.Drawing.Printing.PrinterSettings).PrinterName
+        $use = $own | Sort-Object { if ($_.Name -in $windows) { $windows.IndexOf($_.Name) } elseif ($_.Name -eq $usual) { 2 } else { 3 } } | Select-Object -First 1
         if (-not $use) { throw 'This PC has no printer that these tests may use: its own, switched on, and not shared.' }
         $printer = $use.Name
         $toPdf = $printer -eq $windows[0]
@@ -1196,7 +1261,7 @@ try {
         $least = if ($toPdf) { 500 } else { 0 }
         $took = Wait-For { (Test-Path $pdf) -and (Get-Item $pdf).Length -gt $least } 120
         if (-not $took) {
-            $queue = (@(Get-PrintJob -PrinterName $printer -ErrorAction SilentlyContinue | ForEach-Object { "$($_.JobStatus) $($_.Size)" }) -join ', ')
+            $queue = (@([Printers]::Jobs($printer) | ForEach-Object { "$($_.Status) $($_.Size)" }) -join ', ')
             throw "Nothing was printed into the file in 2 minutes. $(if (Test-Path $pdf) { "The file has $((Get-Item $pdf).Length) bytes" } else { 'There is no file' }). In the printer's list: $(if ($queue) { $queue } else { 'nothing' })."
         }
         # Small pages right after each other, as at a counter: a printer is done with one before anybody looks.
@@ -1386,7 +1451,6 @@ finally {
     ConvertTo-Json @($log) | Out-File (Join-Path $Folder 'steps.json') -Encoding utf8
     Set-Content $cleanFile ($left -join ' ')
     Show-Results
-    $sync.next = ''
     $sync.now = "DayDesk PC tests finished. $(if ($left) { $left -join ' ' } else { 'What they changed on this PC is put back.' })" + ' These lines are also on the Desktop, in "DayDesk PC test results".'
     if ((Test-Path $afterFile) -and -not $Trial) {
         # Nobody's PIN is asked for or kept. Windows itself may open the last person's session again behind the lock.

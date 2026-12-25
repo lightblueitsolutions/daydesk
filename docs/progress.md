@@ -81,6 +81,7 @@ Windows 10 Pro, joined to the live site as DEV-031 (PC-031 until 25 December) of
 | 24 December 2026 | 0.1.10 | Failed sign-ins: three wrong PINs gave three records and one alert. Nearly five hours with Chrome in use gave none that was false. A wrong password is still to be tried. |
 | 24 December 2026 | 0.1.10 | A dispute sent from the window of an alert on the device: it is on the site under the right person, and the alert says that it is disputed. |
 | 25 December 2026 | 0.1.17 | Done by the PC tests in `windows/kit`: exactly 1,000 key presses were 1,000 on the site, and none of it was taken for a machine. |
+| 25 December 2026 | 0.1.17 | Done by the PC tests: the reminder in Private time came after 301 seconds and went by itself, typing went on, the second one stayed under the mouse, and its button ended Private time. The site had no key, click, program or screenshot of those minutes. No reminder came in the 5 minutes after the end. |
 | 25 December 2026 | 0.1.17 | 17 minutes without internet: every minute of work arrived a minute after it was back, the screenshots within five, nothing twice, and a blocked website stayed blocked meanwhile. |
 | 25 December 2026 | 0.1.17 | A word on the screen fired its rule, with a screenshot a second later. "This is for work" and its reason reached the alert. |
 
