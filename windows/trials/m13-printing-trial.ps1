@@ -119,9 +119,14 @@ try {
         $before = @(Get-Uploads 'prints').Count
         $facts.noteInFront = Wait-For { $shell.AppActivate($notepad.Id) } 20
         Start-Sleep -Seconds 1
-        $shell.SendKeys('^n')
-        # On a slow machine the new note takes longer, and what is typed meanwhile lands in the letter.
-        $facts.newNoteAfter = Wait-For { (Get-Process -Id $notepad.Id).MainWindowTitle -notmatch 'letter' } 30
+        # On a slow machine the new note takes longer, and what is typed meanwhile lands in the letter. Once the keys were lost
+        # while Notepad was still coming to the front, so they are pressed again.
+        $facts.newNoteAfter = Wait-For {
+            $shell.AppActivate($notepad.Id) | Out-Null
+            $shell.SendKeys('^n')
+            $null -ne (Wait-For { (Get-Process -Id $notepad.Id).MainWindowTitle -notmatch 'letter' } 15)
+        } 45
+        if ($null -eq $facts.newNoteAfter) { throw 'Notepad gave no new note.' }
         Start-Sleep -Seconds 1
         $shell.SendKeys('Dear buyer of rice')
         Start-Sleep -Seconds 2

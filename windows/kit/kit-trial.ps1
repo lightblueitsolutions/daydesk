@@ -54,7 +54,6 @@ function Read-Sign {
     if ($names) { "$(@($names)[0])".Trim() }
 }
 function Get-Sign {
-    # The words that Windows 11 shows under the mouse can take a click for the arrow.
     foreach ($try in 1..$(if ($isEleven) { 5 } else { 2 })) {
         if ($name = Read-Sign) { return $name }
         if ($isEleven) {

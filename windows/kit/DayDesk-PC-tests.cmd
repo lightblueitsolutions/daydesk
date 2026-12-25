@@ -465,11 +465,13 @@ function Test-Shown([IntPtr] $Bar) {
     if ($Bar -eq [IntPtr]::Zero -or -not [Pc]::IsWindowVisible($Bar)) { return $false }
     try { -not $isEleven -or -not [System.Windows.Automation.AutomationElement]::FromHandle($Bar).Current.IsOffscreen } catch { $false }
 }
+# The words that Windows 11 shows under the mouse have the same name as what they are about, and come before it.
+$hints = [System.Windows.Automation.ControlType]::ToolTip, [System.Windows.Automation.ControlType]::Text
 function Find-In([IntPtr] $Bar, [string] $Names) {
     if (-not (Test-Shown $Bar)) { return }
     # The taskbar's own button of an open window has its name too, and is no sign.
     [System.Windows.Automation.AutomationElement]::FromHandle($Bar).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) |
-        Where-Object { $_.Current.Name -match $Names -and $_.Current.Name -notlike '*running window*' -and ($isEleven -or -not $_.Current.IsOffscreen) } | Select-Object -First 1
+        Where-Object { $_.Current.Name -match $Names -and $_.Current.Name -notlike '*running window*' -and $(if ($isEleven) { $_.Current.ControlType -notin $hints } else { -not $_.Current.IsOffscreen }) } | Select-Object -First 1
 }
 # What the taskbar tells, for finding out on GitHub's machine why a sign wasn't found.
 function Save-Signs {

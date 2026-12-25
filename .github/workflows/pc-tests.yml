@@ -27,8 +27,40 @@ concurrency:
   group: pc-tests-${{ github.event_name == 'push' && 'download' || github.run_id }}
 
 jobs:
+  # A merge that changes nothing about what was tried on the pull request isn't tried once more: a round takes an hour.
+  # The whole repository has to be the same, file for file, and every trial of that round has to have passed.
+  tried:
+    name: Was exactly this tried already
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      same: ${{ steps.look.outputs.same }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          same=false
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            at="repos/$GITHUB_REPOSITORY"
+            files=$(gh api "$at/commits/$GITHUB_SHA" --jq .commit.tree.sha)
+            for head in $(gh api "$at/commits/$GITHUB_SHA/pulls" --jq '.[] | select(.merged_at != null and .merge_commit_sha == env.GITHUB_SHA) | .head.sha'); do
+              [ "$(gh api "$at/commits/$head" --jq .commit.tree.sha)" = "$files" ] || continue
+              trials=$(gh api "$at/commits/$head/check-runs?per_page=100" --jq '[.check_runs[] | select(.name | startswith("Trial of the PC tests (")) | .conclusion] | if length > 0 and all(. == "success") then "passed" else "no" end')
+              [ "$trials" = passed ] && same=true
+            done
+          fi
+          echo "Tried already: $same"
+          echo "same=$same" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build for the PC tests
+    needs: tried
+    if: needs.tried.outputs.same != 'true'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -87,8 +119,8 @@ jobs:
 
   publish:
     name: Put the PC tests up for download
-    needs: trial
-    if: github.event_name == 'push'
+    needs: [tried, trial]
+    if: ${{ !cancelled() && github.event_name == 'push' && (needs.tried.outputs.same == 'true' || needs.trial.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
