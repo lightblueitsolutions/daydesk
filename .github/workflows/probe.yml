@@ -1,0 +1,22 @@
+name: Probe
+on:
+  push:
+    branches: [claude/project-thread-cbf1j3]
+permissions:
+  contents: read
+concurrency:
+  group: probe
+  cancel-in-progress: true
+jobs:
+  firefox:
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { busy: [0, 4], n: [1, 2] }
+    steps:
+      - uses: actions/checkout@v6
+      - shell: powershell
+        run: windows/trials/first-day.ps1 -OutFolder "$env:RUNNER_TEMP\first-day"
+      - shell: powershell
+        run: .github/probe-firefox.ps1 -Busy ${{ matrix.busy }}
