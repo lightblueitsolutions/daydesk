@@ -42,6 +42,24 @@ function Wait-For([scriptblock] $Test, [int] $Seconds) {
     }
     return $null
 }
+# Opens a program and clicks into it, as a person does. Windows lets no program take the front by itself.
+function Open-Program([string] $File) {
+    (New-Object -ComObject Shell.Application).MinimizeAll()
+    Start-Sleep -Seconds 1
+    Start-Process $File
+    $name = [IO.Path]::GetFileNameWithoutExtension($File)
+    $came = Wait-For {
+        $one = Get-Process $name -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.SessionId -eq (Get-Process -Id $PID).SessionId } | Select-Object -First 1
+        if (-not $one) { return $false }
+        if ([Hands]::InFront() -eq $one.Id) { return $true }
+        $place = [System.Windows.Automation.AutomationElement]::FromHandle($one.MainWindowHandle).Current.BoundingRectangle
+        [Hands]::SetCursorPos($place.Left + $place.Width / 2, $place.Top + $place.Height / 2) | Out-Null
+        [Hands]::Click(1)
+        Start-Sleep -Seconds 1
+        return $false
+    } 40
+    if ($null -eq $came) { throw "$File did not come to the front." }
+}
 # Every message that the stand-in server took, oldest first.
 function Get-Messages([string] $Address) {
     if (-not (Test-Path $log)) { return @() }

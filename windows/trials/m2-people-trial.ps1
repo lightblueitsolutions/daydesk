@@ -35,6 +35,8 @@ function New-Second {
     # No first-day questions, and no page of news.
     $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
     New-Item $policy -Force | Set-ItemProperty -Name DisablePrivacyExperience -Value 1
+    # Nor the black "Almost there" of a first day, which lies over everything.
+    Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' EnableFirstLogonAnimation 0 -Type DWord
     if ($isForOne) {
         foreach ($entry in @{ DefaultUserName = $second; DefaultDomainName = $env:COMPUTERNAME; DefaultPassword = $word; AutoAdminLogon = '1'; ForceAutoLogon = '1' }.GetEnumerator()) {
             Set-ItemProperty $winlogon $entry.Key $entry.Value
@@ -129,8 +131,7 @@ try {
     # The second one works for a while.
     $workedFrom = [datetimeoffset]::UtcNow
     As-Second {
-        Start-Process notepad.exe
-        if ($null -eq (Wait-For { (New-Object -ComObject WScript.Shell).AppActivate('Untitled - Notepad') } 40)) { throw 'Notepad did not come.' }
+        Open-Program 'notepad.exe'
         Start-Sleep -Seconds 2
         [Hands]::Type(27, 0)
         Start-Sleep -Seconds 100
@@ -157,7 +158,7 @@ try {
     $workedTo = [datetimeoffset]::UtcNow
     Switch-To $env:USERNAME
     $backAt = [datetimeoffset]::UtcNow
-    Start-Process charmap.exe
+    Open-Program 'charmap.exe'
     Start-Sleep -Seconds 75
     Get-Process charmap -ErrorAction SilentlyContinue | Stop-Process
     Send-Now
