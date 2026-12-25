@@ -1,5 +1,4 @@
 import "server-only";
-import { inItsNames } from "@/lib/database/names";
 
 type Values = Record<string, unknown>;
 
@@ -79,25 +78,19 @@ export function deviceEntrance(entrance: {
     const values = { ...entrance.values(message, request.headers), ...(entrance.needsKey && { device_key: key }) };
     const publicKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
     if (!publicKey) throw new Error("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY is not set.");
-    const ask = async (name: string, all: Values) => {
-      const result = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/${name}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", apikey: publicKey },
-        // A value left out would read as another function, so it goes as empty.
-        body: JSON.stringify(all, (_, value: unknown) =>
-          typeof value === "string" && entrance.mends ? storable(value) : (value ?? null),
-        ),
-        cache: "no-store",
-        signal: AbortSignal.timeout(20_000),
-      });
-      if (result.ok) return { result: (await result.json()) as Values, status: 200 };
-      const problem = (await result.json().catch(() => ({}))) as { code?: string; message?: string };
-      return { problem, status: result.status };
-    };
-    const { answer: result, own } = await inItsNames(entrance.runs, values, ask, ({ problem }) => problem?.code, true);
-    const { problem } = result;
-    if (!problem) return answer(200, await entrance.reply(own(result.result) as Values, message));
+    const result = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/${entrance.runs}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: publicKey },
+      // A value left out would read as another function, so it goes as empty.
+      body: JSON.stringify(values, (_, value: unknown) =>
+        typeof value === "string" && entrance.mends ? storable(value) : (value ?? null),
+      ),
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (result.ok) return answer(200, await entrance.reply((await result.json()) as Values, message));
 
+    const problem = (await result.json().catch(() => ({}))) as { code?: string; message?: string };
     const refused = problem.code === "P0001" ? REFUSALS[problem.message ?? ""] : undefined;
     if (refused) return answer(refused);
     // Class 22: a value that isn't what it should be, such as a time that can't be read.

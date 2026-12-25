@@ -1,11 +1,24 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useTerms } from "@/modules/words/context";
 import { Button } from "@/ui/button";
 import { FormPopup, SelectField, TextField } from "@/ui/form";
-import { answerSameDevice, cancelKey, matchAccount, saveDeviceSetUp } from "./actions";
-import { modeWords, ownershipWords, tellApart, usedAs, type Account, type Choices, type DevicePage } from "./device";
+import { answerSameDevice, cancelKey, matchAccount, saveDeviceDetails, saveDeviceSetUp } from "./actions";
+import {
+  formChoices,
+  formWords,
+  longestDescription,
+  modeWords,
+  ownershipWords,
+  tellApart,
+  usedAs,
+  type Account,
+  type Choices,
+  type DevicePage,
+} from "./device";
+import { deviceNumber, longestNumber } from "./number";
 
 const options = (words: Record<string, string>) => Object.entries(words).map(([value, label]) => ({ value, label }));
 const nobody = { value: "", label: "— none —" };
@@ -21,6 +34,63 @@ export function SetUpButton({ device, choices }: { device: DevicePage; choices: 
         Edit set-up
       </Button>
       {open && <SetUp device={device} choices={choices} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** Opens the pop-up for what an Admin says of a device: its number, a description, and desktop or laptop. */
+export function DetailsButton({ device }: { device: DevicePage }) {
+  const [open, setOpen] = useState(false);
+  const router = useRouter();
+  // Nothing of the hardware is collected from an employee's own device, so there it is only what an Admin says.
+  const told = device.hardware?.form;
+  const unsaid =
+    device.ownership === "employee" ? "Not set" : `As detected: ${told ? formWords[told] : "not known yet"}`;
+  return (
+    <>
+      <Button small onClick={() => setOpen(true)}>
+        Edit details
+      </Button>
+      {open && (
+        <FormPopup
+          title={`Details of ${device.number}`}
+          note={device.windowsName}
+          save={(typed) => saveDeviceDetails({ id: device.id, number: device.number }, typed)}
+          onClose={() => setOpen(false)}
+          onSaved={(typed) => {
+            setOpen(false);
+            const number = deviceNumber(String(typed.get("number")));
+            if (number && number !== device.number) router.replace(`/device-${number}`);
+          }}
+        >
+          <TextField
+            name="number"
+            label="Device name"
+            hint={`Such as DEV-003 or LAB-01, up to ${longestNumber} letters, digits and hyphens. A link with the earlier name still leads here, until another device gets that name. The 16-digit device ID never changes.`}
+            maxLength={longestNumber}
+            autoCapitalize="characters"
+            autoComplete="off"
+            spellCheck={false}
+            defaultValue={device.number}
+          />
+          <TextField
+            name="description"
+            label="Description"
+            hint="Where it stands or what it is for, in your own words."
+            placeholder="e.g. Front desk, billing"
+            maxLength={longestDescription}
+            defaultValue={device.description ?? ""}
+          />
+          {device.type === "computer" && (
+            <SelectField
+              name="form"
+              label="Desktop or laptop"
+              options={[{ value: "", label: unsaid }, ...options(formChoices)]}
+              defaultValue={device.formSet ?? ""}
+            />
+          )}
+        </FormPopup>
+      )}
     </>
   );
 }
@@ -83,7 +153,7 @@ export function SameDeviceButton({ device, earlier }: { device: DevicePage; earl
             defaultValue=""
           />
           <p className="note">
-            With Yes it gets back the device ID and the history of {earlier}. This can&apos;t be undone.
+            With Yes it gets back the device ID, the number and the history of {earlier}. This can&apos;t be undone.
           </p>
         </FormPopup>
       )}

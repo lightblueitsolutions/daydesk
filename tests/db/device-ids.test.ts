@@ -79,6 +79,8 @@ const checkIn = (query: Query, key: string) =>
       [key],
     ),
   );
+const numberOf = async (query: Query, device: string) =>
+  (await query<{ number: string }>("select number from public.devices where id = $1", [device]))[0]!.number;
 const same = (query: Query, person: Person, device: string, answer: boolean | null) =>
   asked(query, person, "public.device_is_same($1, $2)", [device, answer]);
 const listed = async (query: Query, person: Person) =>
@@ -90,8 +92,13 @@ const seen = (query: Query, device: string, ago = "0 minutes") =>
 const remove = (query: Query, device: string) =>
   query("select app.retire_device(p) from public.devices p where p.id = $1", [device]);
 /** All of this happens in one transaction, where time stands still. So a device joined some time ago. */
-const joinedAgo = (query: Query, device: string, ago: string) =>
-  query("update public.devices set created_at = now() - $2::interval where id = $1", [device, ago]);
+const joinedAgo = async (query: Query, device: string, ago: string) => {
+  await query("update public.devices set created_at = now() - $2::interval where id = $1", [device, ago]);
+  await query("update app.former_device_numbers set until_at = now() - $2::interval where device_id = $1", [
+    device,
+    ago,
+  ]);
+};
 
 describe("the device ID of a device", () => {
   it("is 16 digits, given once with the first news of its hardware, and stays", async () => {
@@ -120,18 +127,20 @@ describe("the device ID of a device", () => {
       const again = await join(query, a, "FRONT-DESK");
       expect(again.number).toBe("DEV-004");
       await tell(query, again.key, { ...tower, identity: identity("box 2") });
-      expect(await idOf(query, a, "DEV-004")).toBe(first);
+      expect(await numberOf(query, again.id)).toBe("DEV-002");
+      expect(await idOf(query, a, "DEV-002")).toBe(first);
       // Windows was put on it afresh, and nobody removed DayDesk before.
       await joinedAgo(query, again.id, "2 days");
       await seen(query, again.id, "1 day");
       const third = await join(query, a, "DESKTOP-NEW");
       await tell(query, third.key, { ...tower, identity: identity("box 2") });
-      expect(await idOf(query, a, "DEV-005")).toBe(first);
+      expect(await numberOf(query, third.id)).toBe("DEV-002");
+      expect(await idOf(query, a, "DEV-002")).toBe(first);
       const [{ detail }] = (await query(
         "select detail from public.audit_log where target_id = $1 and action = 'Device recognised'",
         [third.id],
       )) as [{ detail: string }];
-      expect(detail).toBe("DEV-005 is the device that was DEV-002, DEV-004");
+      expect(detail).toBe("DEV-002 is the device that was DEV-002-OLD, DEV-002-OLD2");
     });
   });
 
@@ -154,14 +163,14 @@ describe("the device ID of a device", () => {
       const before = (await listed(query, admin)).length;
 
       const again = await install(query, "LAPTOP-NEW", identity("box 1"));
-      expect(again.number).toBe("DEV-004");
-      expect(await pageOf(query, admin, "DEV-004")).toMatchObject({ deviceNumber: first, isNow: null, maybe: null });
+      expect(again.number).toBe("DEV-001");
+      expect(await pageOf(query, admin, "DEV-001")).toMatchObject({ deviceNumber: first, isNow: null, maybe: null });
       const numbers = (await listed(query, admin)).map(({ number }) => number);
-      expect(numbers).toContain("DEV-004");
-      expect(numbers).not.toContain("DEV-001");
+      expect(numbers).toContain("DEV-001");
+      expect(numbers).not.toContain("DEV-001-OLD");
       expect(numbers).toHaveLength(before);
-      expect(await pageOf(query, admin, "DEV-001")).toMatchObject({
-        ...{ deviceNumber: first, isNow: "DEV-004", installedAgain: true, keyCancelled: false },
+      expect(await pageOf(query, admin, "DEV-001-OLD")).toMatchObject({
+        ...{ deviceNumber: first, isNow: "DEV-001", installedAgain: true, keyCancelled: false },
       });
 
       await asked(query, admin, "public.device_assign($1, 'personal', 'company', $2, null, null)", [
@@ -169,12 +178,12 @@ describe("the device ID of a device", () => {
         outsider.id,
       ]);
       await tell(query, again.key, { ...tower, form: "laptop", identity: identity("box 1") });
-      expect(await idOf(query, a, "DEV-004")).toBe(first);
+      expect(await idOf(query, a, "DEV-001")).toBe(first);
       type Spell = Row & { person: string; from: string; to: string | null };
-      const { people } = await asked<{ people: Spell[] }>(query, admin, "public.device_history('DEV-004')");
+      const { people } = await asked<{ people: Spell[] }>(query, admin, "public.device_history('DEV-001')");
       expect(people.map(({ person, device, to }) => [person, device, to === null])).toEqual([
-        ["outsider Test", "DEV-004", true],
-        ["employee Test", "DEV-001", false],
+        ["outsider Test", "DEV-001", true],
+        ["employee Test", "DEV-001-OLD", false],
       ]);
       const days = (moment: string) => Math.round((Date.now() - Date.parse(moment)) / 86_400_000);
       expect(days(people[1]!.from)).toBeGreaterThan(1090);
@@ -218,8 +227,12 @@ describe("the device ID of a device", () => {
       expect(await refused(query, lead, "public.device_is_same($1, true)", [mended.id])).toContain("forbidden");
       expect(await refused(query, admin, "public.device_is_same($1, null)", [mended.id])).toContain("invalid");
       await same(query, admin, mended.id, true);
-      expect(await pageOf(query, admin, mended.number)).toMatchObject({ deviceNumber: first, maybe: null });
-      expect(await pageOf(query, admin, "DEV-002")).toMatchObject({ isNow: mended.number, installedAgain: true });
+      // It has its number again. The one that it had for a while still leads to it.
+      for (const number of ["DEV-002", mended.number])
+        expect(await pageOf(query, admin, number)).toMatchObject({
+          ...{ id: mended.id, number: "DEV-002", deviceNumber: first, maybe: null },
+        });
+      expect(await pageOf(query, admin, "DEV-002-OLD")).toMatchObject({ isNow: "DEV-002", installedAgain: true });
       expect(await query("select from app.machines where number = $1", [made.deviceNumber])).toEqual([]);
       expect(await refused(query, admin, "public.device_is_same($1, true)", [mended.id])).toContain("not_found");
     });
@@ -268,14 +281,14 @@ describe("the device ID of a device", () => {
       await seen(query, a.devices.employee, "2 days");
       const twin = await join(query, a, "TWIN", identity("box 1"));
       expect(await idOf(query, a, twin.number)).toBe(was.deviceNumber);
-      expect((await pageOf(query, admin, "DEV-001"))!.removedAt).not.toBeNull();
+      expect((await pageOf(query, admin, "DEV-001-OLD"))!.removedAt).not.toBeNull();
       await checkIn(query, keyOf(orgA, "employee"));
       expect(await pageOf(query, admin, "DEV-001")).toMatchObject({
         ...{ deviceNumber: was.deviceNumber, removedAt: null, isNow: null, seat: "ok" },
         ...{ person: was.person, area: was.area, use: was.use, ownership: was.ownership },
       });
       await tell(query, twin.key, { ...tower, identity: identity("box 1") });
-      const page = (await pageOf(query, admin, twin.number))!;
+      const page = (await pageOf(query, admin, await numberOf(query, twin.id)))!;
       expect(page.maybe).toBeNull();
       expect(page.deviceNumber).toMatch(/^\d{16}$/);
       expect(page.deviceNumber).not.toBe(was.deviceNumber);
@@ -301,7 +314,9 @@ describe("the device ID of a device", () => {
       );
       await checkIn(query, keyOf(orgA, "employee"));
       expect(await pageOf(query, admin, "DEV-001")).toMatchObject({ seat: "ok", person: "employee Test" });
-      expect(await pageOf(query, admin, twin.number)).toMatchObject({ seat: "waiting", use: "shared" });
+      expect(await pageOf(query, admin, await numberOf(query, twin.id))).toMatchObject({
+        ...{ seat: "waiting", use: "shared" },
+      });
       const open = await query(
         "select person_id, starts_at <= now() - interval '1 day' as since from public.device_assignments where device_id = $1 and ends_at is null",
         [a.devices.employee],
@@ -595,7 +610,7 @@ describe("the history of a device", () => {
     });
   });
 
-  it("goes back to when the same device had another number", async () => {
+  it("goes back to when the same device joined before", async () => {
     await withDevices(async (query, a) => {
       await joinedAgo(query, a.devices.employee, "40 days");
       await tellOf(query, "employee", "box 1");
@@ -604,12 +619,12 @@ describe("the history of a device", () => {
       await tell(query, again.key, { ...tower, identity: identity("box 1") });
       const { joins, people, since } = (await history(query, a.people.admin, again.number))!;
       expect(joins).toMatchObject([
-        { device: again.number, name: "FRONT-DESK", removed_at: null },
-        { device: "DEV-001", name: "TEST-01", removed_at: expect.any(String) },
+        { device: "DEV-001", name: "FRONT-DESK", removed_at: null },
+        { device: "DEV-001-OLD", name: "TEST-01", removed_at: expect.any(String) },
       ]);
       expect(people.map(({ device, person }) => [device, person])).toEqual([
-        [again.number, null],
-        ["DEV-001", "employee Test"],
+        ["DEV-001", null],
+        ["DEV-001-OLD", "employee Test"],
       ]);
       expect(since).toBe(joins[1]!.joined_at);
     });

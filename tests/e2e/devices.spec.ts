@@ -201,17 +201,99 @@ test("Devices that are set up stand under their location with their person, howe
   await expect(page.getByText("In sync")).toBeVisible();
 });
 
+test("an Admin says in their own words what a device is, and finds it by them", async ({ page, request }) => {
+  const customer = await newCustomer();
+  await joinDevice(request, customer.id, "FRONT-DESK");
+  await sql(
+    `insert into public.device_hardware (entity_id, device_id, seen_from, windows, form)
+     select entity_id, id, now(), 'Windows 11 Pro 23H2', 'mini' from public.devices where entity_id = $1`,
+    [customer.id],
+  );
+  await signIn(page, (await customer.add("admin")).username);
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
+  await page.goto("/device-DEV-001");
+  const hardware = page.locator(".card", { has: page.getByRole("heading", { name: "Hardware inventory" }) });
+  const says = (fact: string) => hardware.getByText(fact, { exact: true }).locator("xpath=following-sibling::dd[1]");
+  await expect(says("Device type")).toHaveText("Computer");
+  await expect(says("Desktop or laptop")).toHaveText("Mini computer");
+  await expect(says("Operating system")).toHaveText("Windows 11 Pro 23H2");
+  await expect(says("Description")).toHaveText("—");
+
+  await page.getByRole("button", { name: "Edit details" }).click();
+  const details = page.getByRole("dialog", { name: "Details of DEV-001" });
+  await expect(details.getByLabel("Desktop or laptop")).toHaveValue("");
+  await expect(details.getByText("As detected: Mini computer")).toBeAttached();
+  await expect(details.getByText(/mobile/i)).toHaveCount(0);
+  await details.getByLabel("Description").fill("Front desk, billing");
+  await details.getByLabel("Desktop or laptop").selectOption("Laptop");
+  await details.getByRole("button", { name: "Save" }).click();
+  await expect(says("Description")).toHaveText("Front desk, billing");
+  await expect(says("Desktop or laptop")).toHaveText("Laptop (set by an Admin)");
+  // The search says why it found it.
+  await page.goto("/search?q=billing");
+  await expect(page.getByRole("link", { name: /DEV-001/ })).toBeVisible();
+  await expect(page.getByText(/· Front desk, billing$/)).toBeVisible();
+  // Nothing offers a type that has no program yet.
+  await page.goto("/mon-all-devices");
+  await expect(page.getByRole("link", { name: /DEV-001/ }).first()).toBeVisible();
+  await expect(page.getByText(/mobile/i)).toHaveCount(0);
+});
+
+test("an Admin closes a gap in the names of the devices", async ({ page, request }) => {
+  const customer = await newCustomer();
+  const admin = await customer.add("admin");
+  for (const name of ["FIRST", "TWICE", "THIRD", "FOURTH"]) await joinDevice(request, customer.id, name);
+  await sql("select app.retire_device(p) from public.devices p where p.entity_id = $1 and p.number = 'DEV-002'", [
+    customer.id,
+  ]);
+  await signIn(page, admin.username);
+  await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
+  const change = async (from: string, to: string) => {
+    await page.goto(`/device-${from}`);
+    await page.getByRole("button", { name: "Edit details" }).click();
+    const details = page.getByRole("dialog", { name: `Details of ${from}` });
+    await details.getByLabel("Device name").fill(to);
+    await details.getByRole("button", { name: "Save" }).click();
+    return details;
+  };
+  const refused = await change("DEV-004", "DEV-003");
+  await expect(refused.getByText("Another device has this name. Change that one first.")).toBeVisible();
+  await refused.getByLabel("Device name").fill("4");
+  await refused.getByRole("button", { name: "Save" }).click();
+  await expect(
+    refused.getByText("Use 1 to 12 letters and digits, with at least one letter. Hyphens go between them."),
+  ).toBeVisible();
+  const heading = page.getByRole("heading", { level: 1 });
+  await change("DEV-003", "dev-002");
+  await expect(heading).toHaveText("DEV-002 · THIRD");
+  await expect(page).toHaveURL(/\/device-DEV-002$/);
+  await change("DEV-004", "DEV-003");
+  await expect(heading).toHaveText("DEV-003 · FOURTH");
+  const inventory = page.locator(".card", { has: page.getByRole("heading", { name: "Hardware inventory" }) });
+  await expect(
+    inventory.getByText("Device name", { exact: true }).locator("xpath=following-sibling::dd[1]"),
+  ).toHaveText("DEV-003");
+  // The last one's earlier number leads to it, and the one that ended kept its page.
+  await page.goto("/device-DEV-004");
+  await expect(heading).toHaveText("DEV-003 · FOURTH");
+  await expect(page).toHaveURL(/\/device-DEV-003$/);
+  await page.goto("/device-DEV-002-OLD");
+  await expect(heading).toHaveText("DEV-002-OLD · TWICE");
+  await page.goto("/mon-all-devices");
+  await expect(page.getByRole("link", { name: /^DEV-\d+/ })).toHaveText([/DEV-001/, /DEV-002/, /DEV-003/]);
+});
+
 test("links from before PCs became devices still lead to the same pages", async ({ page, request }) => {
   const customer = await newCustomer();
   await joinDevice(request, customer.id, "FRONT-DESK");
   const owner = await customer.add("super_admin");
   // As in an old email, by someone who isn't signed in yet.
   await page.goto("/pc-PC-001?from=email");
-  await expect(page).toHaveURL(/\/sign-in\?next=%2Fdevice-DEV-001%3Ffrom%3Demail/);
+  await expect(page).toHaveURL(/\/sign-in\?next=%2Fdevice-PC-001%3Ffrom%3Demail/);
   await signIn(page, owner.username);
   await expect(page.getByRole("heading", { name: "Yesterday's summary" })).toBeVisible();
   for (const [before, now, heading] of [
-    ["/pc-PC-001?from=email", "/device-DEV-001?from=email", "DEV-001 · FRONT-DESK"],
+    ["/pc-PC-001?from=email", "/device-DEV-001", "DEV-001 · FRONT-DESK"],
     ["/mon-pcs?page=1", "/mon-all-devices?page=1", "All Devices"],
     ["/mon-devices?tab=scans", "/mon-peripherals?tab=scans", "Scans, USB and clipboard"],
     ["/report-pcs", "/report-devices", /./],

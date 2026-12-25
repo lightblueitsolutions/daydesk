@@ -11,7 +11,7 @@ $log = Join-Path $OutFolder 'server.jsonl'
 $answers = Join-Path $OutFolder 'answers.json'
 $company = 'Trial Company Private Limited'
 $title = 'Uninstall DayDesk Device Manager'
-$notice = 'This PC is monitored'
+$notice = 'This computer is monitored'
 Add-Type -Namespace Trial -Name Hand -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint what, int x, int y, uint data, UIntPtr extra);'
 
 function Open-Removal {

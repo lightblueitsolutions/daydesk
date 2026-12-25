@@ -162,7 +162,7 @@ The organisation, device and person on each row are filled in **by the server** 
 | `platform_audit` **P** | Everything done in the console |
 | `announcements` **P** | Banners and who sees them |
 | `program_versions`, `program_rollouts` **P** | Released versions, fingerprints, rollout share |
-| `retired_org_ids`, `retired_user_numbers` **P** | Numbers never to be reused |
+| `retired_org_ids`, `retired_user_numbers`, `retired_device_ids` **P** | Numbers never to be reused |
 
 ### 4.2 People, places and permissions
 
@@ -185,7 +185,7 @@ The organisation, device and person on each row are filled in **by the server** 
 
 | Table | What it holds |
 |---|---|
-| `devices` | Name, use, ownership, person, location, Area, seat status, last seen, version, clock difference |
+| `devices` | Name, type, description, use, ownership, person, location, Area, seat status, last seen, version, clock difference |
 | `device_accounts` | Windows accounts tied to people on multi-user devices, and the chosen work accounts on employee-owned devices |
 | `device_assignments` | Who had the device and from when to when, so past data stays with the right person |
 | `enrolment_codes`, `device_keys` | Fingerprints, issued, cancelled, last used |
@@ -583,7 +583,7 @@ Types are in plain form. "→" means it points to that table. Every table also h
 | `user_logins` | `user_id`, `auth_user_id`, `username` (unique in the product, lowercase), `email` (unique in the product), `password_set_by`, `force_password_reset`, `two_factor_on`, `two_factor_locked` |
 | `roles` | `name`, `base` (super_admin / admin / manager / employee / view_only), `default_mode`, `two_factor` (off / optional / mandatory), `remember_days`, `ai_allowed`, `is_locked` |
 | `scope_items` | `scope_set_id`, `side` (include / exclude), `kind` (all / location / area / same_area / team / person), `target_id`, `location_ids` (for same_area) |
-| `devices` | `number` (DEV-001…), `wake_channel` (random, never shown to any user), `windows_name`, `device_use` (personal / multi_user / shared), `ownership` (company / employee), `person_id`, `location_id`, `area_id`, `seat_state` (ok / waiting / unassigned), `program_version`, `last_seen_at`, `clock_offset_seconds`, `settings_version` |
+| `devices` | `number` (DEV-001…, or the company's own, at most 12), `sequence` (the turn in which it joined, never changes), `wake_channel` (random, never shown to any user), `type` (computer / mobile_phone), `system` (windows / mac / android / ios), `form` (desktop / laptop, only when an Admin chose), `description`, `windows_name`, `device_use` (personal / multi_user / shared), `ownership` (company / employee), `person_id`, `location_id`, `area_id`, `seat_state` (ok / waiting / unassigned), `program_version`, `last_seen_at`, `clock_offset_seconds`, `settings_version` |
 | `device_accounts` | `device_id`, `account_fingerprint`, `label`, `person_id`, `is_work_account`. Unique: one person once per device |
 | `device_keys` | `device_id`, `key_hash`, `issued_at`, `cancelled_at`, `cancelled_by`, `last_used_at` |
 | `activity_minutes` | `device_id`, `person_id`, `location_id`, `area_id`, `minute_at`, `state` (active / idle / private / locked), `keys`, `clicks`, `mouse_active`. Unique: device + minute + person |
@@ -611,7 +611,7 @@ Types are in plain form. "→" means it points to that table. Every table also h
 | `capture_settings` | `level` (company / location / role / person / device), `target_id`, `device_use`, `shot_minutes`, `blur`, `shots_off` |
 | `audit_log` | `actor_id`, `actor_name`, `action`, `target_kind`, `target_id`, `before_after`, `ip`, `device`, `via` (screen / ai / console / system) |
 
-**Limits:** person names 50 characters each; other names 2 to 120; task title 200; description 20,000; copied text 1,000; attachment 25 MB; renamed word 1 to 30 letters.
+**Limits:** person names 50 characters each; other names 2 to 120; task title 200; description 20,000; copied text 1,000; attachment 25 MB; device number 12; renamed word 1 to 30 letters.
 
 **Project code:** P001 upward per customer, never reused. **Task code:** TSK-001 upward within its project. **Device number:** DEV-001 upward per customer. Each comes from a counter row in the same save, so two people can't get the same number.
 
@@ -626,7 +626,7 @@ Each one: checks the permission, checks the customer and scope, validates, saves
 | People | `user_create`, `user_update`, `user_deactivate`, `user_reactivate`, `user_set_scope`, `user_set_mode`, `user_set_check`, `role_save`, `role_duplicate`, `team_save`, `invite_send`, `two_factor_reset`, `import_preview`, `import_commit` |
 | Sign-in | `password_reset_request`, `password_reset_finish`, `password_change`, `two_factor_start`, `two_factor_finish`, `backup_codes_create`, `sessions_end_mine`, `sessions_end_others` (Super Admin only), `auto_sign_out_save` (Super Admin only) |
 | Places | `location_save`, `location_deactivate`, `area_save`, `area_deactivate` |
-| Devices | `device_assign`, `device_account_match`, `device_is_same`, `device_key_cancel`, `enrolment_code_renew`, `uninstall_request`, `uninstall_approve` |
+| Devices | `device_assign`, `device_describe`, `device_account_match`, `device_is_same`, `device_key_cancel`, `enrolment_code_renew`, `uninstall_request`, `uninstall_approve` |
 | Settings | `rule_save`, `rule_toggle`, `rule_delete`, `alert_rule_save`, `capture_save`, `profile_save`, `profile_remove`, `profile_start`, `profile_import`, `profile_create`, `profile_rename`, `profile_end`, `profile_people`, `profile_people_save`, `shift_save`, `shift_remove`, `break_save`, `target_save`, `approver_save`, `notification_save` |
 | Media | `media_link` (check, then link), `screenshot_blur`, `live_start`, `live_extend`, `live_end`, `capture_now`, `record_start`, `record_stop` |
 | Messages | `template_message_save`, `template_message_reset`, `channel_switch`, `push_allow`, `push_remove` |

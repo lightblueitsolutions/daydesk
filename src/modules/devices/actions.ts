@@ -7,7 +7,8 @@ import type { Me } from "@/modules/me/data";
 import { change } from "@/modules/settings/server";
 import { failed, wayBack, words } from "@/modules/sign-in/server";
 import type { SaveResult } from "@/ui/form";
-import { mayDownload } from "./device";
+import { longestDescription, mayDownload } from "./device";
+import { longestNumber } from "./number";
 
 type Saved = { warning: "not_monitored" | null };
 const quiet = { ok: true, done: "Saved. This person is not monitored, so nothing is recorded for them." } as const;
@@ -72,6 +73,32 @@ export async function matchAccount(
   if (!saved.ok) return saved;
   if (saved.answer.warning) return quiet;
   return { ok: true, done: person ? `${account.name} matched` : `${account.name} is no longer matched` };
+}
+
+/** An Admin's own name and words for a device, and whether it is a desktop or a laptop. */
+export async function saveDeviceDetails(device: { id: string; number: string }, typed: FormData): Promise<SaveResult> {
+  // Left as it was, it isn't sent: the device may have got another number since the pop-up was opened.
+  const number = words(typed, "number").toUpperCase();
+  const saved = await change(
+    `/device-${device.number}`,
+    "device_describe",
+    {
+      device_id: device.id,
+      device_number: number === device.number ? null : number,
+      description: words(typed, "description"),
+      form: words(typed, "form"),
+    },
+    {
+      "invalid: device_number": {
+        fields: {
+          number: `Use 1 to ${longestNumber} letters and digits, with at least one letter. Hyphens go between them.`,
+        },
+      },
+      "duplicate: device_number": { fields: { number: "Another device has this name. Change that one first." } },
+      "invalid: description": { fields: { description: `Use at most ${longestDescription} characters.` } },
+    },
+  );
+  return saved.ok ? { ok: true } : saved;
 }
 
 /** The device is refused at its next contact, and gives back its seat. */

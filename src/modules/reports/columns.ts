@@ -188,6 +188,7 @@ type DeviceRow = Omit<Someone, "number"> & {
   device: string;
   windows_name: string;
   form: Form | null;
+  description?: string | null;
   use: Device["use"];
   location: string | null;
   area: string | null;
@@ -212,7 +213,7 @@ const viewWords = { video: "Full screen", wall: "Live wall" };
 const plain = ([words, mark]: [string, ReportCell["mark"]]) => text(words, mark);
 
 /** The hardware of a device, in the words of its own page. */
-const hardware = (head: "Type" | "Make, model" | "CPU" | "RAM" | "Disks"): ReportColumn<DeviceRow> => ({
+const hardware = (head: "Desktop or laptop" | "Make, model" | "CPU" | "RAM" | "Disks"): ReportColumn<DeviceRow> => ({
   head,
   cell: ({ windows, form, make, model, processor, memory_mb, disks }) =>
     text(
@@ -473,7 +474,8 @@ export function columnsOf(name: ReportName, answer: Answer, words: Words): AnyCo
         { head: "Version", look: "code", cell: ({ version }) => text(version) },
         { head: "Last seen", cell: ({ last_seen_at, zone }) => moment(last_seen_at, zone) },
         { head: "Windows", cell: ({ windows }) => text(windows) },
-        ...(["Type", "Make, model", "CPU", "RAM", "Disks"] as const).map(hardware),
+        ...(["Desktop or laptop", "Make, model", "CPU", "RAM", "Disks"] as const).map(hardware),
+        { head: "Description", cell: ({ description }) => text(description ?? null) },
       );
   }
 }

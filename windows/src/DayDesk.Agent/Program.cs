@@ -80,10 +80,10 @@ internal static partial class Program
                 Installer.Update(args[1]);
                 return null;
             case "install" when Installer.IsInstalledCopy:
-                return "DayDesk Device Manager is already installed. This PC is monitored for your employer.";
+                return "DayDesk Device Manager is already installed. This computer is monitored for your employer.";
             case "install":
                 Installer.Install(Option(args, "--code") ?? Installer.CodeFromFileName(Environment.ProcessPath), Option(args, "--server"));
-                return "DayDesk Device Manager is installed. This PC is monitored for your employer. "
+                return "DayDesk Device Manager is installed. This computer is monitored for your employer. "
                     + "You can see the program in Windows Settings, under Apps.";
             default:
                 throw new ArgumentException("Unknown action.");
@@ -101,7 +101,7 @@ internal static partial class Program
         }
         catch (Win32Exception problem)
         {
-            throw new InvalidOperationException("It needs an administrator of this PC.", problem);
+            throw new InvalidOperationException("It needs an administrator of this computer.", problem);
         }
     }
 

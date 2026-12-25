@@ -4,7 +4,7 @@ type Found<Line> = { found: number; listed: Line[] };
 /** 12 at most of each kind. Nothing for a kind that isn't this person's to search. */
 export type SearchResults = {
   people: Found<{ name: string; number: string; title: string | null; is_monitored: boolean }> | null;
-  devices: Found<{ number: string; name: string; place: string | null }> | null;
+  devices: Found<{ number: string; name: string; place: string | null; description?: string | null }> | null;
   tasks: Found<{ code: string; title: string }> | null;
 };
 

@@ -13,7 +13,7 @@ New-Item -ItemType Directory -Force $OutFolder | Out-Null
 $log = Join-Path $OutFolder 'server.jsonl'
 $answers = Join-Path $OutFolder 'answers.json'
 $company = 'Trial Company Private Limited'
-$notice = 'This PC is monitored'
+$notice = 'This computer is monitored'
 $kit = Join-Path $PSScriptRoot 'DayDesk-PC-tests.cmd'
 $folder = "$env:LOCALAPPDATA\DayDesk-PC-tests"
 $netFolder = "$env:ProgramFiles\DayDesk-PC-tests"
