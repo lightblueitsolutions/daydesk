@@ -113,28 +113,28 @@ public sealed class Share
         Mouse |= mouse || clicks > 0;
     }
 
-    /// <summary>One row for each minute of a PC: the account that had most of it. Null when hardly anyone was there.</summary>
-    internal static MinuteRow? RowOf(DateTimeOffset minute, IReadOnlyDictionary<string, Share> shares)
-    {
-        if (shares.Count == 0)
-        {
-            return null;
-        }
+    /// <summary>
+    /// One row for each minute of a PC: the account that had most of it, or else the next one of whom there is something to
+    /// tell. Null when hardly anyone was there.
+    /// </summary>
+    internal static MinuteRow? RowOf(DateTimeOffset minute, IReadOnlyDictionary<string, Share> shares) =>
+        shares.OrderByDescending(s => s.Value.Time).Select(s => s.Value.RowOf(minute, s.Key)).FirstOrDefault(row => row is not null);
 
-        var (account, share) = shares.MaxBy(s => s.Value.Time);
-        if (share.IsPrivate)
+    private MinuteRow? RowOf(DateTimeOffset minute, string account)
+    {
+        if (IsPrivate)
         {
             return new MinuteRow(minute, account, MinuteState.Private, 0, 0, false);
         }
 
-        if (share.Time < TimeSpan.FromSeconds(30) && share is { Keys: 0, Clicks: 0, Mouse: false })
+        if (Time < TimeSpan.FromSeconds(30) && this is { Keys: 0, Clicks: 0, Mouse: false })
         {
             return null;
         }
 
-        return share.Locked > share.Time / 2
+        return Locked > Time / 2
             ? new MinuteRow(minute, account, MinuteState.Locked, 0, 0, false)
-            : new MinuteRow(minute, account, MinuteState.Active, share.Keys, share.Clicks, share.Mouse);
+            : new MinuteRow(minute, account, MinuteState.Active, Keys, Clicks, Mouse);
     }
 }
 
