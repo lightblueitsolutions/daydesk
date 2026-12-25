@@ -265,7 +265,7 @@ public sealed class MonitoredPcTests
         var notice = new NoticeOrder(1, Company, IsOwnPc: false);
         var own = notice with { IsOwnPc = true };
 
-        Assert.StartsWith($"This PC belongs to {Company}", NoticeWords.Opening(notice), StringComparison.Ordinal);
+        Assert.StartsWith($"This computer belongs to {Company}", NoticeWords.Opening(notice), StringComparison.Ordinal);
         Assert.Contains("monitors", NoticeWords.Opening(notice), StringComparison.Ordinal);
         Assert.Contains("viewed live", NoticeWords.LiveView, StringComparison.Ordinal);
         Assert.Contains("responsible for this data", NoticeWords.Responsible(notice), StringComparison.Ordinal);

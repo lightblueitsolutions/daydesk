@@ -8,7 +8,7 @@ public static class ServiceIdentity
     public const string ServiceName = "DayDeskDeviceManager";
     public const string DisplayName = "DayDesk Device Manager";
     public const string Description =
-        "Monitors this company PC for DayDesk and sends activity to your employer's DayDesk account.";
+        "Monitors this company computer for DayDesk and sends activity to your employer's DayDesk account.";
 }
 
 /// <summary>The entry in the Windows installed-programs list.</summary>

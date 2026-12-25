@@ -7,7 +7,6 @@ import { connection } from "next/server";
 import { cookieOptions } from "./cookie";
 import { databaseUrl, publishableKey, serverKey } from "./keys";
 import { within } from "../within";
-import { inItsNames } from "./names";
 import { signInFetch } from "./sign-in-fetch";
 import { siteHost, visitorAddress } from "./visitor";
 
@@ -53,24 +52,7 @@ export async function run<T>(
   values: Record<string, unknown> = {},
   seconds = 10,
 ): Promise<T> {
-  const asked = inItsNames(
-    name,
-    values,
-    (its, all) => caller.rpc(its, all),
-    ({ error }) => error?.code,
-  );
-  return answered<T>(
-    asked.then(({ answer, own, refusal }) => ({
-      ...answer,
-      data: own(answer.data),
-      error: answer.error && {
-        message: refusal(answer.error.message),
-        details: refusal(answer.error.details ?? "") || null,
-      },
-    })),
-    name,
-    seconds,
-  );
+  return answered<T>(caller.rpc(name, values), name, seconds);
 }
 
 type Answer = { data: unknown; error: { message: string; details?: string | null } | null; status: number };

@@ -14,8 +14,7 @@ export type Snapshot = Entry & { place: string | null };
 /** Attempts in a row at one account. No account: none on that device has the name that was typed. */
 export type SignIns = Entry & { account: string | null; attempts: number };
 export type Connection = Entry &
-  Pick<Hardware, "form" | "make" | "model"> &
-  Pick<Device, "use" | "ownership"> & {
+  Pick<Hardware, "form" | "make" | "model"> & { form_set?: Device["formSet"] } & Pick<Device, "use" | "ownership"> & {
     device_name: string;
     /** Where the device stood, and what it was used as, are of that time. */
     location: string;

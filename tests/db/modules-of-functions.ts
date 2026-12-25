@@ -47,6 +47,7 @@ export const functionsOf = {
     "device_account_match",
     "device_assign",
     "device_choices",
+    "device_describe",
     "device_history",
     "device_is_same",
     "device_key_cancel",

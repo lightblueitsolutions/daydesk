@@ -161,6 +161,7 @@ export const attacks: Attack[] = [
     ],
   },
   { call: "device_key_cancel('{devices}')" },
+  { call: "device_describe('{devices}', 'MINE-NOW', 'Mine now', 'laptop')" },
   {
     call: "device_is_same('{devices}', false)",
     first: ["update public.devices p set maybe_machine_id = (app.new_machine(p.entity_id)).id where p.entity_id = $1"],

@@ -72,11 +72,12 @@ describe("a device joins", () => {
 
   it("numbers go past 999 without losing a digit", async () => {
     await withCustomer(async (query, a) => {
-      await query("update app.counters set last = 999 where entity_id = $1", [a.id]);
+      // A new one gets the number after the highest.
+      await query("update public.devices set number = 'DEV-999' where entity_id = $1 and number = 'DEV-001'", [a.id]);
       await enrol(query, codeOf(orgA));
-      expect(await query("select number from public.devices where entity_id = $1 and sequence > 999", [a.id])).toEqual([
-        { number: "DEV-1000" },
-      ]);
+      expect(
+        await query("select number from public.devices where entity_id = $1 order by sequence desc limit 1", [a.id]),
+      ).toEqual([{ number: "DEV-1000" }]);
     });
   });
 

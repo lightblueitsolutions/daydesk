@@ -177,6 +177,7 @@ const openToSignedIn = [
   "device_account_match(uuid,uuid)",
   "device_assign(uuid,text,text,uuid,uuid,text[])",
   "device_choices()",
+  "device_describe(uuid,text,text,text)",
   "device_history(text)",
   "device_is_same(uuid,boolean)",
   "device_key_cancel(uuid)",

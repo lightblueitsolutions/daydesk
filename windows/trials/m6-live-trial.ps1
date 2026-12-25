@@ -12,7 +12,7 @@ $answers = Join-Path $OutFolder 'answers.json'
 $files = Join-Path $OutFolder 'files'
 $site = 'http://localhost:5080'
 $company = 'Trial Company Private Limited'
-$title = 'This PC is monitored'
+$title = 'This computer is monitored'
 $sharp = @{ everyMinutes = 15; blur = $false }
 $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 
@@ -72,9 +72,9 @@ try {
         $facts[$name] = $saw
         Save-Screen "live-$name.png"
         $checks["$name shows the whole screen as video"] = $saw.shows -and $saw.width -eq $size.Width -and $saw.height -eq $size.Height
-        $checks["$name woke the PC, which answered at once"] = $saw.answeredAfter -gt 0 -and $saw.answeredAfter -lt 9000
+        $checks["$name woke the computer, which answered at once"] = $saw.answeredAfter -gt 0 -and $saw.answeredAfter -lt 9000
         $checks["$name goes on after a new password"] = $saw.state -eq 'connected' -and $saw.decoded[3] - $saw.decoded[2] -ge 10
-        $checks["the PC checks in every 5 seconds while $name watches"] = $checkIns -ge 3
+        $checks["the computer checks in every 5 seconds while $name watches"] = $checkIns -ge 3
         if ($name -eq 'chrome') {
             $helper = Get-Helper | Select-Object -First 1
             $before = (Get-Process -Id $helper.ProcessId).TotalProcessorTime.TotalSeconds
