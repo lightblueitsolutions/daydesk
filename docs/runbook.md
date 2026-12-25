@@ -83,9 +83,20 @@ After five failed tries, sign-in stops for 30 minutes and every Product Admin ge
 1. Console, **Customers**, the customer's name, **Lock** or **Unlock**. Recording a payment also unlocks, once no invoice is overdue.
 2. Everyone in a locked company sees only the locked page. Nothing is deleted.
 
+## Give a customer the price for shared devices
+
+A plan that runs keeps its seats and prices until you change it, so this is done for each customer.
+
+1. Console, **Prices**: fill in "List price for one shared device a month". While it is empty, a shared device costs as much as a monitored one.
+2. Console, **Customers**, the customer's name, **Change the plan**. Beside each kind of seat stands how many devices are set up now. Type at least that many of each: a device without a seat stops recording. A shared device can use a free monitored seat, never the other way round.
+3. With a custom price, type the price for one shared device there too. For a free customer both prices are 0.
+4. Save, and make the next invoice from the new seats. Invoices already made don't change.
+
+When a customer changes how a device is used, the bill stays as it is. From shared to one person or several people it needs a free monitored seat, or it waits.
+
 ## Answer a seat request
 
-1. Console, **Seat requests**. Press **Approve** or **Decline** and type a code from the authenticator app if it asks.
+1. Console, **Seat requests**. Each one says how many monitored, shared and Work seats are wanted. Press **Approve** or **Decline** and type a code from the authenticator app if it asks.
 2. Approved seats count at once, and devices that waited start recording within a minute. Make the invoice outside DayDesk, then add it under the customer.
 
 ## Show a banner
