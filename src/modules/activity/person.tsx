@@ -254,7 +254,8 @@ export function PersonDay(props: {
                 },
                 {
                   head: "Group",
-                  wrap: true,
+                  // Only the name of a list may need a second line.
+                  wrap: person.apps.some(({ by }) => by),
                   cell: ({ verdict, by }) => {
                     const look = looks[verdict];
                     const words = verdictWords[verdict];
