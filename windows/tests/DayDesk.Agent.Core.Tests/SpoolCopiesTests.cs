@@ -184,6 +184,21 @@ public sealed class SpoolCopiesTests
         Assert.Equal(Named("Letter", 500, 1), Find("Letter", 500));
     }
 
+    /// <summary>Such a file still has the time at which it was made for an earlier job.</summary>
+    [Fact]
+    public void A_job_in_a_file_that_Windows_kept_begins_when_it_is_seen()
+    {
+        var made = Now;
+        See(One, [], made);
+        _copies.MarkOld();
+        _time.Advance(TimeSpan.FromSeconds(10));
+        _copies.NoJobIsLeft();
+        var came = Now;
+        _time.Advance(TimeSpan.FromMilliseconds(30));
+        See(One, Named("Letter", 1916), made);
+        Assert.Equal(Named("Letter", 1916), FindAt("Letter", 1916, came));
+    }
+
     [Fact]
     public void Only_an_empty_file_is_as_good_as_new_when_no_job_is_left_from_before()
     {

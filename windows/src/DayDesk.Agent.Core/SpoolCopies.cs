@@ -50,6 +50,9 @@ public sealed class SpoolCopies(TimeProvider time)
     private readonly HashSet<string> _emptyBefore = [];
     private readonly HashSet<string> _unread = [];
 
+    /// <summary>Files that Windows keeps empty for the next jobs. They were made long before those.</summary>
+    private readonly HashSet<string> _kept = [];
+
     /// <summary>Whether Windows has cut a file to its length, so that all of it is there.</summary>
     public static bool IsCut(long length) => length % AheadOfTime != 0;
 
@@ -136,7 +139,7 @@ public sealed class SpoolCopies(TimeProvider time)
         }
 
         var now = time.GetUtcNow().UtcDateTime;
-        var isAgain = madeAt is null || (_made.TryGetValue(path, out var before) && before == madeAt);
+        var isAgain = _kept.Remove(path) || madeAt is null || (_made.TryGetValue(path, out var before) && before == madeAt);
         _made[path] = madeAt ?? default;
         _copies.Add(new Copy(path, bytes, time.GetTimestamp()) { LastLength = bytes.Length, IsOld = isOld, Changed = time.GetTimestamp(), ChangedAt = now, IsAgain = isAgain, BeganAt = isAgain ? now : madeAt!.Value });
         Forget();
@@ -152,7 +155,11 @@ public sealed class SpoolCopies(TimeProvider time)
     /// <summary>
     /// No job of before is left in Windows. It keeps some empty files for the next jobs, so what comes in those now is new.
     /// </summary>
-    public void NoJobIsLeft() => _emptyBefore.IntersectWith(_unread);
+    public void NoJobIsLeft()
+    {
+        _kept.UnionWith(_emptyBefore.Except(_unread));
+        _emptyBefore.IntersectWith(_unread);
+    }
 
     /// <summary>What is there now is from before: from Private time, or from someone else.</summary>
     public void MarkOld()
@@ -176,6 +183,7 @@ public sealed class SpoolCopies(TimeProvider time)
         _empty.IntersectWith(paths);
         _emptyBefore.IntersectWith(paths);
         _unread.IntersectWith(paths);
+        _kept.IntersectWith(paths);
         Forget();
     }
 
@@ -185,6 +193,7 @@ public sealed class SpoolCopies(TimeProvider time)
         _empty.Clear();
         _emptyBefore.Clear();
         _unread.Clear();
+        _kept.Clear();
         _made.Clear();
     }
 
