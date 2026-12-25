@@ -679,6 +679,77 @@ public sealed class SpoolCopiesTests
         Assert.NotNull(_copies.Find(new SpoolWish(Guid.NewGuid(), "page.pdf", 3000, TimeSpan.Zero), new JobTime(Now)));
     }
 
+    /// <summary>Windows can go on giving the size that a job had while it came in, also when the job is done.</summary>
+    [Fact]
+    public void A_document_without_a_name_says_itself_that_it_is_whole_when_Windows_never_says_its_size()
+    {
+        var (made, came) = (Now, Now.AddMilliseconds(11));
+        _time.Advance(TimeSpan.FromMilliseconds(12));
+        See(One, Document(3000), made);
+        Assert.Null(_copies.Find(new SpoolWish(Guid.NewGuid(), "page.pdf", 1400, TimeSpan.Zero), new JobTime(came)));
+        Assert.Equal(Document(3000), FindUnnamed(came));
+        Assert.Null(FindUnnamed(came));
+    }
+
+    [Fact]
+    public void One_that_isnt_all_there_is_never_given_by_itself()
+    {
+        See(One, Document(3000)[..2000], Now);
+        Assert.Null(FindUnnamed(Now));
+        See(Two, [.. Document(3000), .. new byte[62_536]], Now);
+        Assert.Null(FindUnnamed(Now));
+    }
+
+    [Fact]
+    public void One_that_could_be_another_jobs_is_nobodys()
+    {
+        See(One, Document(3000), Now);
+        Assert.Null(FindUnnamed(Now, others: [Now.AddMilliseconds(5)]));
+        Assert.Null(FindUnnamed(Now, others: [Now.AddMilliseconds(-3)]));
+
+        // Those are surely of other files: this one was made after the first, and had something in it before the second.
+        Assert.NotNull(FindUnnamed(Now, others: [Now.AddSeconds(-2), Now.AddSeconds(2)]));
+    }
+
+    [Fact]
+    public void Of_two_without_a_name_in_the_time_of_a_job_none_is_given()
+    {
+        See(One, Document(3000), Now);
+        See(Two, Document(4000), Now);
+        Assert.Null(FindUnnamed(Now));
+    }
+
+    [Fact]
+    public void One_from_before_or_of_another_name_or_seen_too_late_is_never_given_by_itself()
+    {
+        See(One, Document(3000), Now);
+        _copies.MarkOld();
+        Assert.Null(FindUnnamed(Now));
+        _copies.Clear();
+
+        See(One, Named("Receipt", 1916), Now);
+        Assert.Null(FindUnnamed(Now));
+        _copies.Clear();
+
+        var seen = _time.GetTimestamp();
+        _time.Advance(TimeSpan.FromMilliseconds(5));
+        See(One, Document(3000), Now);
+        Assert.Null(FindUnnamed(Now, until: seen));
+
+        // In a file that Windows uses again its time says too little.
+        See(Two, Document(4000));
+        _copies.OnlyThere([Two]);
+        Assert.Null(FindUnnamed(Now.AddSeconds(-1)));
+    }
+
+    [Fact]
+    public void Only_asking_whether_there_is_one_doesnt_give_it_away()
+    {
+        See(One, Document(3000), Now);
+        Assert.NotNull(FindUnnamed(Now, isCertain: false));
+        Assert.NotNull(FindUnnamed(Now));
+    }
+
     private DateTime Now => _time.GetUtcNow().UtcDateTime;
 
     private void See(string path, byte[] file, DateTime? madeAt = null)
@@ -694,6 +765,9 @@ public sealed class SpoolCopiesTests
 
     private byte[]? FindLate(string document, DateTime sentAt, DateTime? previous = null, DateTime? next = null, long until = long.MaxValue) =>
         _copies.FindLate(new SpoolWish(Guid.NewGuid(), document, 1916, TimeSpan.Zero), new JobTime(sentAt, previous, next), until, isCertain: true);
+
+    private byte[]? FindUnnamed(DateTime sentAt, DateTime[]? others = null, long until = long.MaxValue, bool isCertain = true) =>
+        _copies.FindUnnamed(new SpoolWish(Guid.NewGuid(), "page.pdf", 1400, TimeSpan.Zero), new JobTime(sentAt), [.. (others ?? []).Select(o => new JobTime(o))], until, isCertain);
 
     private byte[]? Find(string? document, long size, TimeSpan before = default) =>
         _copies.Find(new SpoolWish(Guid.NewGuid(), document, size, before));
@@ -725,6 +799,24 @@ public sealed class SpoolCopiesTests
         var file = new byte[length];
         file.AsSpan().Fill(fill);
         "PK\u0003\u0004"u8.CopyTo(file);
+        return file;
+    }
+
+    /// <summary>The same with the two parts that a whole one ends with: the list of what is in it, and where that list is.</summary>
+    private static byte[] Document(int length)
+    {
+        const int end = 22;
+        const int list = 46;
+        var file = Xps(length);
+        var at = length - end - list;
+        "PK\u0001\u0002"u8.CopyTo(file.AsSpan(at));
+        var last = file.AsSpan(length - end);
+        last.Clear();
+        "PK\u0005\u0006"u8.CopyTo(last);
+        BinaryPrimitives.WriteUInt16LittleEndian(last[8..], 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(last[10..], 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(last[12..], list);
+        BinaryPrimitives.WriteUInt32LittleEndian(last[16..], (uint)at);
         return file;
     }
 }
