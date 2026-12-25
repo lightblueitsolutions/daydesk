@@ -239,7 +239,7 @@ try {
         $facts.steps = @(Get-Content "$folder\steps.json" -Raw | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { "$($_.from) $($_.to) $($_.step): $($_.result). $($_.said)" })
         $facts.onDesktop = @(Get-Said)
         $checks['only what is left was done'] = $facts.steps.Count -eq 3 -and "$($facts.steps)" -match 'Reminder in Private time: passed.*Print: done, look at the website.*No reminder after the end: passed'
-        $checks['the sign was opened without the mouse'] = "$($facts.steps)" -match 'The sign: told, '
+        $checks['the sign was opened by a click that is told to the taskbar'] = "$($facts.steps)" -match 'The sign: told, '
         $checks['nobody was asked about the internet'] = -not (Test-Path $netFolder)
         $checks['the results of both runs are on the Desktop'] = @($facts.onDesktop -match 'As in the last run\. \(on 25 Dec 2026\)$').Count -eq 7 -and $facts.onDesktop.Count -eq 11
         Copy-Item "$folder\pictures\*" $OutFolder -ErrorAction SilentlyContinue

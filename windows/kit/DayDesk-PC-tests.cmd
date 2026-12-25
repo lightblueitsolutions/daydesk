@@ -219,8 +219,10 @@ public static class Pc {
     }
     [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr window, ref Spot at);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint what, IntPtr keys, IntPtr at);
-    // A click told to the window at that place, without the mouse.
+    // A click told to the window at that place. With each message Windows notes where the mouse is, so it goes there first.
     public static string Tell(int x, int y) {
+        SetCursorPos(x, y);
+        System.Threading.Thread.Sleep(250);
         var at = new Spot { X = x, Y = y };
         var window = WindowFromPoint(at);
         ScreenToClient(window, ref at);
