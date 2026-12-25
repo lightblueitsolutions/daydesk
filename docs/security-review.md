@@ -144,6 +144,7 @@ They run as a visitor because the Windows program has no sign-in and the server 
 | `ai_mine`, `ai_switch` | The caller's own assistants, and their own switch. Switching on needs the role |
 | `ai_disconnect` | Ends one of the caller's own assistants or all of them, and for the Super Admin those of others in the company. In the audit trail |
 | `ai_activity_page`, `ai_activity_download` | What the caller's own assistants did, and for the Super Admin those of everyone. The file is for the Super Admin only and in the audit trail |
+| `ai_figures` | How often the caller's own assistants were used in the last 30 days, by day and by tool, and for the Super Admin those of everyone. Only counts, never what was asked or answered |
 | `ai_settings` | The page AI Connector: which roles have it, and for the Super Admin everyone's connections. Needs the right to see roles |
 | `role_ai_save` | Whether a role may connect assistants. Needs the right to edit roles. Off ends the connections of that role. The Super Admin's own role always has it |
 

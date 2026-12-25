@@ -62,6 +62,7 @@ const openToSignedIn = [
   "ai_allow(uuid,text,text)",
   "ai_asks(uuid,text)",
   "ai_disconnect(uuid,boolean)",
+  "ai_figures(boolean)",
   "ai_mine()",
   "ai_settings()",
   "ai_switch(boolean)",

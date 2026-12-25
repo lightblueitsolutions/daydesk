@@ -42,7 +42,15 @@ test("the main pages open within half a second with millions of rows", async ({ 
     "/rep-scorecard",
   ];
   const pages: Record<string, string[]> = {
-    [large.admin]: [...watching, "/set-users", "/set-audit", "/work-projects", `/loc-${large.place}`],
+    [large.admin]: [
+      ...watching,
+      "/set-users",
+      "/set-audit",
+      "/work-projects",
+      `/loc-${large.place}`,
+      "/me-ai",
+      "/set-mcp",
+    ],
     [large.manager]: watching,
     [large.employee]: ["/work-my", "/work-timesheets", `/task-${large.task}`],
   };
