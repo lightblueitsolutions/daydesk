@@ -16,7 +16,7 @@ do $$
 begin
   -- The functions below are made from exactly these. If one was changed since, this change must be made again and not undo it.
   if (select md5(string_agg(concat_ws(' ', n.nspname, f.proname, f.proargnames::text, md5(f.prosrc)), ',' order by n.nspname collate "C", f.proname collate "C", f.pronargs, md5(f.prosrc)))
-      from pg_proc f join pg_namespace n on n.oid = f.pronamespace where n.nspname in ('app', 'public') and f.prorettype <> 'event_trigger'::regtype) <> '1a5bcef028ce0b8968d88aae59e588e2' then
+      from pg_proc f join pg_namespace n on n.oid = f.pronamespace where n.nspname in ('app', 'public') and f.prorettype <> 'event_trigger'::regtype) <> '052468dbe1917bc6d2d55f64d007972c' then
     raise exception 'A function was changed since this was written';
   end if;
 end $$;
