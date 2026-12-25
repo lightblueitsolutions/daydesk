@@ -395,7 +395,7 @@ describe("from when a change counts", () => {
 
 describe("lists from before profiles were like this", () => {
   it("become profiles that say the same: a team's list for the team, one for chosen people for these", async () => {
-    const migration = await readFile("supabase/migrations/20261226060000_profiles_like_rules.sql", "utf8");
+    const migration = await readFile("supabase/migrations/20261226080000_profiles_like_rules.sql", "utf8");
     const [step] = /do \$\$\ndeclare\n {2}one record;[^]*?\nend \$\$;/.exec(migration)!;
     await withDevices(async (query, a) => {
       const { employee, lead } = a.people;
