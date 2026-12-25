@@ -8,6 +8,7 @@ import {
   type Theme,
 } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
+import { menuParts } from "./menu";
 
 const desktop = { width: 1280, height: 1100 };
 const phone = { width: 360, height: 740 };
@@ -92,7 +93,7 @@ const withoutExtras = (page: Page) =>
         for (const row of table.rows) row.lastElementChild!.remove();
   });
 
-const whole = { page: "main.content", sidebar: ".tree", "top bar": "header.topbar" };
+const whole = { page: "main.content", ...menuParts, "top bar": "header.topbar" };
 
 for (const theme of ["light", "dark"] as const) {
   test.describe(`${theme} view matches the prototype`, () => {
@@ -214,10 +215,11 @@ for (const theme of ["light", "dark"] as const) {
         rerender();
       });
       await openScene(page, "mine-timer", theme, desktop);
-      // The person in the prototype has no Settings beside it, and another name.
+      // The person in the prototype has no Settings and no choice of location beside it, and another name.
       for (const one of [page, prototype])
         await one.locator(".viewas").evaluate((button) => (button.style.width = "160px"));
-      await page.locator(".topbar [aria-label=Settings]").evaluate((button) => button.remove());
+      for (const part of ["[aria-label=Settings]", ".locsel"])
+        await page.locator(`.topbar ${part}`).evaluate((one) => one.remove());
       await expectEasyToUse(page, "My Work with a timer");
       await expectSamePicture(page, prototype, { "running task": ".runbar", "in the top bar": ".tmr" });
       await expectSameWords(page, prototype, "main.content :is(.runbar, td .row)");

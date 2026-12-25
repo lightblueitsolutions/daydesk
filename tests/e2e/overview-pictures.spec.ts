@@ -1,6 +1,7 @@
 import { expect, test, type Browser } from "./test";
 import { expectSamePicture, expectSameWords, openPrototype, openScene, type Theme } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
+import { menuParts } from "./menu";
 
 const desktop = { width: 1280, height: 1900 };
 const phone = { width: 360, height: 740 };
@@ -39,6 +40,7 @@ const states = ["loading", "empty", "error"];
 const screens = [
   { name: "Yesterday's summary", address: "mon-home", scene: "summary" },
   { name: "Working now", address: "mon-now", scene: "now" },
+  { name: "By location", address: "mon-places", scene: "places" },
   { name: "One location", address: "loc-ho", scene: "place" },
   { name: "One area", address: "area-ho-sales", scene: "place-area", states: [] },
   // Karthik Iyer, whom the program tells that it is there.
@@ -54,7 +56,7 @@ for (const theme of ["light", "dark"] as const) {
         await expectEasyToUse(page, name);
         await expectSamePicture(page, prototype, {
           page: "main.content",
-          ...(!person && { sidebar: ".tree", "top bar": "header.topbar" }),
+          ...(!person && { ...menuParts, "top bar": "header.topbar" }),
         });
         const words = "h1, h2, th, td, .page-head p, .overline, .kpi, .li, .tile, .chip, .note";
         await expectSameWords(page, prototype, `main.content :is(${words})`);

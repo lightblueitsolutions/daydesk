@@ -1,11 +1,12 @@
 import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
 import { as, newProject, newTask, office, press, toast } from "./office";
+import { menuGroup, menuLink } from "./menu";
 import { box, expectColumns, sql } from "./people";
 import { timed } from "./worked";
 
 const line = (page: Page, words: string | RegExp) => page.locator("main tr").filter({ visible: true, hasText: words });
-const menu = (page: Page) => page.locator(".tree");
+const menu = (page: Page) => page.locator(".side");
 const dialog = (page: Page) => page.getByRole("dialog");
 const budgetCard = (page: Page) =>
   page.locator(".card").filter({ visible: true, has: page.getByRole("heading", { name: "Budget", exact: true }) });
@@ -70,7 +71,12 @@ test("a client is added, changed, archived, brought back and deleted", async ({ 
   await toast(page, "Client deleted");
   await expect(line(page, "Typed twice")).toHaveCount(0);
 
-  await expect(menu(theirs).getByRole("link", { name: "Clients" })).toHaveCount(0);
+  // A Manager sees the budgets, and not who the clients are.
+  await theirs.keyboard.press("Escape");
+  await menuGroup(theirs, "Clients").click();
+  await expect(theirs).toHaveURL("/work-budgets");
+  await expect(menuLink(theirs, "Budgets")).toBeVisible();
+  await expect(menuLink(theirs, "Clients")).toHaveCount(0);
   await theirs.goto("/work-clients");
   await expect(theirs.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await theirs.goto("/work-rates");
@@ -181,5 +187,5 @@ test("a rate and an exchange rate set the price of an hour, and a budget that is
   const own = await as(browser, employee, "/project-P001");
   await expect(own.getByRole("heading", { name: "Container booking" }).filter({ visible: true })).toBeVisible();
   await expect(budgetCard(own)).toHaveCount(0);
-  await expect(menu(own).getByRole("link", { name: "Budgets" })).toHaveCount(0);
+  await expect(menu(own).getByRole("link", { name: /Clients|Budgets/ })).toHaveCount(0);
 });

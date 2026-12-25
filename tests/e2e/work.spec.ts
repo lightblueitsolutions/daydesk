@@ -2,6 +2,7 @@ import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
 import { as, newProject, newTask, office, press, row, toast } from "./office";
 import { box, openAsDemoPerson, sql } from "./people";
+import { menuLink } from "./menu";
 
 // The task that was open before is still on the page, out of sight.
 const fields = (page: Page) => page.locator(".kv").filter({ visible: true });
@@ -34,8 +35,9 @@ test("a manager gives work out, and the person hears of it and finishes it", asy
   await newTask(page, "Book two containers", "Kiran Test");
   await toast(page, "P001-TSK-001 created · Kiran Test is notified");
   await expect(page.getByRole("region", { name: "To do" })).toContainText("P001-TSK-001");
-  // The menu knows the new project at once.
-  await expect(page.locator(".tree").getByRole("link", { name: "P001 Container booking" })).toBeVisible();
+  // The menu counts the new project at once, and shows where the person is.
+  await expect(menuLink(page, "Projects").locator(".m-count")).toHaveText("1");
+  await expect(menuLink(page, "Projects")).toHaveAttribute("aria-current", "page");
 
   const theirs = await as(browser, employee, "/me-profile");
   await theirs.getByRole("button", { name: "Notifications, 1 new" }).click();
@@ -224,7 +226,7 @@ test("the quick filters and the pages keep their place in the address", async ({
   await expect(page.getByText("No tasks match.")).toBeVisible();
   await page.goto("/project-p001");
   await expect(page.getByRole("tab", { name: "Booking board" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator(".rail a.on")).toHaveText("Work");
+  await expect(page.getByRole("navigation", { name: "Areas" }).locator(".on")).toHaveText("Work");
 });
 
 test("without a Work login there is no Work", async ({ browser }) => {
@@ -232,7 +234,7 @@ test("without a Work login there is no Work", async ({ browser }) => {
   await sql("update public.users set has_work_login = false where id = $1", [employee.id]);
   const page = await as(browser, employee, "/work-projects");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
-  await expect(page.locator(".tree").getByRole("link", { name: "Projects" })).toHaveCount(0);
+  await expect(page.locator(".side").getByRole("link", { name: /Projects/ })).toHaveCount(0);
   expect(customer.id && admin.id).toBeTruthy();
 });
 

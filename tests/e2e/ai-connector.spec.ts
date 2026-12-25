@@ -6,6 +6,7 @@ import { expectEasyToUse } from "./easy-to-use";
 import { as, office, press, toast } from "./office";
 import { previewPort } from "./stand-ins";
 import { box, flip, giveApp, newCustomer, password, sql } from "./people";
+import { menuLink } from "./menu";
 
 /** The page that is open. The one before it stays in the document, hidden. */
 const main = (page: Page) => page.locator("main").filter({ visible: true });
@@ -27,6 +28,7 @@ test("a person switches it on, connects their assistant, and it works as they do
 
   // An Employee's role hasn't got it: no menu entry, and no page.
   const theirs = await as(browser, employee, "/me-profile");
+  await expect(menuLink(theirs, "My profile")).toBeVisible();
   await expect(theirs.locator(".side").getByRole("link", { name: "AI Assistant" })).toHaveCount(0);
   await theirs.goto("/me-ai");
   await expect(heading(theirs, "Page not found")).toBeVisible();

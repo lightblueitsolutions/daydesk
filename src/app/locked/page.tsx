@@ -77,7 +77,7 @@ export default async function LockedPage() {
               Sign out
             </Button>
           </form>
-          <ThemeButton small />
+          <ThemeButton />
         </div>
       </div>
     </BesideBrand>

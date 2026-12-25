@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./test";
 import { box, newCustomer, openAsDemoPerson, signIn, sql } from "./people";
+import { menuLink } from "./menu";
 
 const row = (page: Page, name: string) => page.getByRole("row", { name: new RegExp(name) });
 const bars = (page: Page) =>
@@ -7,7 +8,7 @@ const bars = (page: Page) =>
 
 test("a Manager compares their people over a period, and chooses any other days", async ({ page }) => {
   await openAsDemoPerson(page, "rahul.v", "/mon-input");
-  await expect(page.locator(".tree").getByRole("link", { name: "Typing and mouse" })).toBeVisible();
+  await expect(menuLink(page, "Typing and mouse")).toBeVisible();
   const period = page.getByRole("group", { name: "Period" });
   await expect(period.getByRole("button", { name: "7 days" })).toHaveAttribute("aria-pressed", "true");
   await period.getByRole("button", { name: "All time" }).click();
@@ -65,5 +66,5 @@ test("fewer than 5 typing minutes show no speed, and an Employee finds no such p
   await expect(page.getByRole("heading", { level: 1, name: "My Work" })).toBeVisible();
   await page.goto("/mon-input");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
-  await expect(page.locator(".tree")).not.toContainText("Typing and mouse");
+  await expect(page.locator(".side")).not.toContainText(/People|Typing and mouse/);
 });

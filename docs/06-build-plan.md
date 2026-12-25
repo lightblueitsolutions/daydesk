@@ -232,7 +232,7 @@ Each milestone that uses an unproven Windows ability starts with a short trial o
 
 #### M12 · Monitor home, boards and My Day — 2 sessions
 - **Goal:** the overview pages read the summaries.
-- **Screens:** S01 Yesterday's summary, S02 Working now, S15 One location, S41 My Day.
+- **Screens:** S01 Yesterday's summary, S02 Working now, S15 One location, S80 By location, S41 My Day.
 - **Stories:** D1, D4, D10, D8.
 - **Tables and rules:** read-only over `daily_summaries`, `devices`, `locations`, `areas`, `alerts`.
 - **Tests:** (1) Given a holiday with no work, when yesterday's summary opens, then "No activity yesterday". (2) Given a location in scope but an Area not, when it opens, then only the chosen Areas show. (3) Given over 5,000 people, when the working-now board opens, then it pages by location. (4) Given an Interactive employee, when My Day opens, then first start, end, worked, idle, break and productive for today and 7 days, and never screenshots, apps or live view.
@@ -458,7 +458,7 @@ Each milestone that uses an unproven Windows ability starts with a short trial o
 ## 7. Proof the plan is complete
 
 - **All 98 version-1 stories** are placed once, across M0.4 to M31. The build runs a script that lists every story in `04-architecture.md` section 24 and fails if one is missing or placed twice.
-- **Every screen S01–S79 and X1–X13** is placed, by the story that owns it; the script checks the screen list in `03-screens.md` section 7.1.
+- **Every screen S01–S80 and X1–X13** is placed, by the story that owns it; the script checks the screen list in `03-screens.md` section 7.1.
 - Two early allowances let foundation milestones finish without placeholders: an app in no productivity group is neutral, and a device with no shift runs 00:00–24:00.
 
 ---

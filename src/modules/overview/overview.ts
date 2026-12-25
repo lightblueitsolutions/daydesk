@@ -93,7 +93,7 @@ export type Place = {
   areas: { id: string; name: string; count: number; devices: Device[] }[];
 };
 
-/** The locations and areas in the menu. */
+/** The locations and their areas, with how many devices each has. */
 export type PlacesMenu = {
   id: string;
   name: string;
@@ -119,6 +119,7 @@ export type MyDay = {
 
 export const summaryPage = "/mon-home";
 export const boardPage = "/mon-now";
+export const placesPage = "/mon-places";
 export const onAPage = 50;
 
 const kinds: Record<string, Slot["kind"]> = {

@@ -361,14 +361,14 @@ const renderShell = (r, id, body) => {
   const ws = S.user === 'PA' ? 'DAYDESK CONSOLE' : String(D.org.short || D.org.name).toUpperCase();
   return `<div class="shell">
   <div class="side">
-    <nav class="rail" aria-label="Areas"><a class="brand" href="#${home()}" aria-label="DayDesk home">${BRAND}</a>
+    ${S.user !== 'PA' && window.groupMenu ? groupMenu(id) : `<nav class="rail" aria-label="Areas"><a class="brand" href="#${home()}" aria-label="DayDesk home">${BRAND}</a>
       ${areas.map(([k, l, i, go]) => `<a href="#${go}" class="${k === area ? 'on' : ''}" title="${l}">${ic(i, 19)}<small>${l}</small></a>`).join('')}
       <span class="end"></span>
       <button type="button" data-act="accent" title="Accent colour" aria-label="Accent colour">${ic('palette', 19)}</button>
       <button type="button" data-act="theme" title="Light or dark" aria-label="Switch light or dark">${ic(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', 19)}</button>
       <button type="button" data-act="signout" title="Sign out" aria-label="Sign out">${ic('sign-out', 19)}</button>
     </nav>
-    <aside class="tree" aria-label="${esc(area)} pages">${renderTree(r.area === 'settings' && S.user !== 'PA' ? 'settings' : area, id)}</aside>
+    <aside class="tree" aria-label="${esc(area)} pages">${renderTree(r.area === 'settings' && S.user !== 'PA' ? 'settings' : area, id)}</aside>`}
   </div>
   <div class="mainc">
     <header class="topbar">

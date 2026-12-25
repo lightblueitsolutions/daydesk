@@ -8,6 +8,7 @@ import {
   type Theme,
 } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
+import { menuParts } from "./menu";
 
 const sizes = { desktop: { width: 1280, height: 800 }, phone: { width: 360, height: 1500 } };
 type Size = keyof typeof sizes;
@@ -34,7 +35,7 @@ async function openPrototypePage(browser: Browser, address: string, theme: Theme
 async function expectSame(page: Page, prototype: Page, size: Size, parts: string[]) {
   expect(await words(page, "main.content")).toEqual(await words(prototype, "main.content"));
   if (size === "desktop")
-    await expectSamePicture(page, prototype, { page: "main.content", "top bar": "header.topbar", sidebar: ".tree" });
+    await expectSamePicture(page, prototype, { page: "main.content", "top bar": "header.topbar", ...menuParts });
   else for (const part of parts) await expectSamePart(page, prototype, part, `main.content ${part}`);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(sizes[size].width);
 }

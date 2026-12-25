@@ -1,11 +1,12 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { appMenu, type MenuFacts } from "@/frame/app-menu";
 import { Frame } from "@/frame/frame";
+import { productWords } from "@/modules/words/words";
 import { TimerContext } from "@/modules/work/timer-now";
 import type { TimerNow } from "@/modules/work/timer";
 import type { FrameProps } from "@/frame/types";
-import { menus } from "./menus";
 
 async function signOut() {
   "use server";
@@ -89,6 +90,23 @@ const demo = {
   ],
 } satisfies Partial<FrameProps>;
 
+/** What Arjun Menon, Super Admin of Demo Exports, has in the prototype's menu. */
+const facts: Omit<MenuFacts, "module"> = {
+  modules: demo.modules,
+  has: { monitoring: true, work: true },
+  rights: [
+    ...["alerts.view", "devices.manage", "live.start", "screenshots.view", "recordings.view", "screen_text.view"],
+    ...["monitoring.view", "profiles.view", "capture.view", "rules.view", "work.view", "clients.view", "budgets.view"],
+    ...["reports.view", "company.view", "company.manage", "subscription.view", "subscription.manage", "masters.view"],
+    ...["masters.manage", "roles.view", "retention.view", "audit.view"],
+  ],
+  alerts: { new: 15, mine: 0 },
+  devicesToSettle: 2,
+  schedules: 3,
+  stepsLeft: 1,
+  work: { my_open_tasks: 0, projects: 9, sheets: 12, flags: 6, untagged: true, reports: true },
+};
+
 const locations = {
   word: "Location",
   all: "All locations",
@@ -104,7 +122,7 @@ const locations = {
 
 export async function DemoFrame(
   props: Pick<FrameProps, "module" | "place" | "privateTimes" | "logsTime"> & {
-    menu: keyof typeof menus;
+    menu: "mon" | "work" | "settings";
     timer?: TimerNow;
     children: ReactNode;
   },
@@ -121,7 +139,7 @@ export async function DemoFrame(
         module={props.module}
         privateTimes={props.privateTimes}
         logsTime={props.logsTime}
-        menu={menus[props.menu]}
+        menu={appMenu(props.menu, { ...facts, module: props.module }, productWords)}
         place={props.place}
         signOut={signOut}
       >

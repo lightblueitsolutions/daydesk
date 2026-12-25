@@ -10,6 +10,7 @@ import { newProject, newTask, office, press } from "./office";
 import { box, newCustomer, openedLast, password, sql } from "./people";
 import { sitePort } from "./stand-ins";
 import { expect, test } from "./test";
+import { menuLink } from "./menu";
 
 // Only the live addresses lead from one to another and share a sign-in. This browser asks for all of them here, by way
 // of a proxy of the test's own, so nothing reaches the real ones.
@@ -84,7 +85,7 @@ test("one sign-in holds at every address, for someone with both modules", async 
   await page.goto(www);
   await expect(page).toHaveURL(`${work}/work-home`);
   // Signing out counts everywhere too.
-  await page.locator(".rail").getByRole("button", { name: "Sign out" }).click();
+  await page.locator(".side").getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(`${work}/sign-in`);
   await page.goto(monitor);
   await expect(page).toHaveURL(`${monitor}/sign-in`);
@@ -111,9 +112,10 @@ test("a Background-mode employee works in Work as usual, whichever address they 
     await signInAt(page, address, employee);
     await expect(page).toHaveURL(`${work}/work-my`);
     await expect(page.locator(".toast.on")).toHaveText("Signed in as Kiran Test");
-    const areas = page.getByRole("navigation", { name: "Areas" });
-    await expect(areas.getByRole("link", { name: "Work" })).toBeVisible();
-    await expect(areas.getByRole("link", { name: "Monitor" })).toHaveCount(0);
+    // With one module there is nothing to choose.
+    await expect(menuLink(page, "My Work")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Areas" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Monitor/ })).toHaveCount(0);
     const line = page.locator("main tr").filter({ visible: true, hasText: "Book two containers" });
     await line.getByRole("button", { name: /^(Start|Resume)$/ }).click();
     await expect(page.locator(".runbar").filter({ visible: true })).toContainText("Book two containers");

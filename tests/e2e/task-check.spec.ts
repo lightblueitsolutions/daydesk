@@ -6,6 +6,7 @@ import { newDevice } from "./made-up-device";
 import { as, newProject, newTask, office, press, toast } from "./office";
 import { box, sql } from "./people";
 import { timed, used } from "./worked";
+import { menuGroup, menuLink } from "./menu";
 
 const line = (page: Page, words: string | RegExp) => page.locator("main tr").filter({ visible: true, hasText: words });
 const panel = (page: Page, title: string) =>
@@ -67,8 +68,7 @@ test("a Manager says what is expected, and decides about what was flagged", asyn
   await timed("P001-TSK-002", employee, 600, "safety");
   await sql("select app.job_task_checks()");
   await page.reload();
-  const menu = page.locator(".tree").getByRole("link", { name: "Task vs activity" });
-  await expect(menu).toContainText("5");
+  await expect(menuLink(page, "Task vs activity").locator(".m-count")).toHaveText("5");
   await expect(page.locator(".kpi").filter({ visible: true }).first()).toContainText("5");
   await expect(line(page, "P001-TSK-001")).toHaveCount(2);
   await expect(line(page, /P001-TSK-001.*chess/)).toContainText("10:00–10:39");
@@ -78,7 +78,7 @@ test("a Manager says what is expected, and decides about what was flagged", asyn
   await page.getByRole("button", { name: "Accept once: chess.example, P001-TSK-001, Kiran Test" }).click();
   await toast(page, "Accepted for this time only · only this flag clears");
   await expect(line(page, /P001-TSK-001.*chess/)).toHaveCount(0);
-  await expect(menu).toContainText("4");
+  await expect(menuLink(page, "Task vs activity")).toContainText("4");
   await page.getByRole("button", { name: "Add to expected list: shop.example, P001-TSK-001, Kiran Test" }).click();
   await toast(page, "shop.example added to P001-TSK-001's expected list");
   await line(page, "Stopped automatically").getByRole("button", { name: "Edit time with reason" }).click();
@@ -145,7 +145,9 @@ test("an Employee sees nothing of the check, and someone who may only look chang
 
   const theirs = await as(browser, employee, "/work-check");
   await expect(theirs).toHaveURL(/work-my$/);
-  await expect(theirs.locator(".tree")).not.toContainText("Task vs activity");
+  await menuGroup(theirs, "Time").click();
+  await expect(menuLink(theirs, "Timesheets")).toBeVisible();
+  await expect(menuLink(theirs, "Task vs activity")).toHaveCount(0);
   expect((await theirs.request.get("/report/day-checks/download?format=xlsx")).status()).toBe(404);
   await theirs.goto("/task-P001-TSK-001");
   await expect(theirs.getByRole("heading", { name: "Book two containers" })).toBeVisible();

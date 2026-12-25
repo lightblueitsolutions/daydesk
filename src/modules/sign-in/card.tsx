@@ -54,7 +54,7 @@ export function CardFoot({ children }: { children?: ReactNode }) {
     <div className="row" style={{ borderTop: "1px solid var(--line)", padding: "10px 16px" }}>
       {children}
       <span className="sp" />
-      <ThemeButton small />
+      <ThemeButton />
     </div>
   );
 }

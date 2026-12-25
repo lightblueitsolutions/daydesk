@@ -2,15 +2,17 @@ import { expect, test, type Page } from "./test";
 import {
   expectSamePart,
   expectSamePicture,
+  expectSameWords,
   holdStill,
   openPrototype,
   prototypeNow,
   type Theme,
 } from "../pictures/compare";
+import { menuParts } from "./menu";
 
 // Tall enough to show the whole menu.
 const tall = { width: 1280, height: 1700 };
-const frame = { rail: ".rail", sidebar: ".tree", "top bar": "header.topbar", page: "main.content" };
+const frame = { ...menuParts, "top bar": "header.topbar", page: "main.content" };
 
 async function openProduct(page: Page, address: string, theme: Theme) {
   await page.emulateMedia({ colorScheme: theme });
@@ -26,6 +28,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.setViewportSize(tall);
       await openProduct(page, "/fixtures/not-found", theme);
       await expectSamePicture(page, prototype, { ...frame, banner: ".ban.topban" });
+      await expectSameWords(page, prototype, ".m-bar a, .m-pages :is(a, .m-head, button)");
     });
 
     test("Settings, with a table", async ({ page, browser }) => {
@@ -34,12 +37,12 @@ for (const theme of ["light", "dark"] as const) {
       await expectSamePicture(page, prototype, frame);
     });
 
-    test("Work, with every group open", async ({ page, browser }) => {
+    test("Work", async ({ page, browser }) => {
       const prototype = await openPrototype(browser, "work-home", { theme, viewport: tall });
       await page.setViewportSize(tall);
       await openProduct(page, "/fixtures/work", theme);
-      for (const side of [page, prototype]) await side.locator(".tree .sub summary").first().click();
-      await expectSamePicture(page, prototype, { rail: ".rail", sidebar: ".tree", "top bar": "header.topbar" });
+      await expectSamePicture(page, prototype, { ...menuParts, "top bar": "header.topbar" });
+      await expectSameWords(page, prototype, ".m-bar a, .m-pages :is(a, .m-head, button)");
     });
 
     test("a pop-up with a form", async ({ page, browser }) => {
@@ -76,4 +79,12 @@ test("the phone view matches the prototype apart from bigger tap sizes", async (
   await page.setViewportSize(viewport);
   await openProduct(page, "/fixtures/teams", "light");
   await expectSamePart(page, prototype, "table", "main.content .card table");
+  for (const side of [page, prototype]) {
+    await side.getByRole("button", { name: /menu/i }).first().click();
+    await side.locator(".m-bar a", { hasText: "Data" }).click();
+  }
+  await expect(page.locator(".m-head")).toHaveText("Settings · Data");
+  await expectSamePart(page, prototype, "groups", ".m-bar");
+  await expectSamePart(page, prototype, "a page in the menu", ".m-page");
+  await expectSameWords(page, prototype, ".m-bar a, .m-pages :is(a, .m-head, .m-foot button)");
 });

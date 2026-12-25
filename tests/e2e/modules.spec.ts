@@ -3,6 +3,7 @@ import { appPages } from "@/modules/sign-in/addresses";
 import { fullCompany, letIn } from "./company";
 import { signIn, sql } from "./people";
 import { expect, test } from "./test";
+import { wholeMenu } from "./menu";
 
 // The owner, 24 Dec 2026: "whichever modules are enabled, they can just see that". Here a company with a row in every table
 // has only one of the two, as after dropping the other. tests/db/modules.test.ts has what the database answers.
@@ -77,8 +78,6 @@ const come = async (page: Page, person: { id: string }) => {
   await page.waitForURL(({ pathname }) => !["/sign-in", "/home"].includes(pathname));
   return new URL(page.url()).pathname;
 };
-const menuOf = (page: Page) =>
-  page.locator(".side a[href^='/']").evaluateAll((all) => all.map((one) => one.getAttribute("href")!));
 
 test.describe.configure({ mode: "parallel" });
 
@@ -99,7 +98,7 @@ for (const plan of ["monitoring", "work"] as const) {
     for (const who of ["owner", "admin", "manager", "employee"] as const) {
       await page.context().clearCookies();
       expect(await come(page, people[who]), who).toBe(first[who]);
-      const menu = await menuOf(page);
+      const menu = await wholeMenu(page);
       expect(menu, who).toContain("/me-profile");
       expect(menu.filter(isGone), who).toEqual([]);
       // Nothing leads to the other module's side either.

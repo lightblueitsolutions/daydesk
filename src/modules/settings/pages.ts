@@ -1,3 +1,4 @@
+import { importPage } from "@/modules/import/kinds";
 import type { Modules } from "@/modules/me/modules";
 import type { Words } from "@/modules/words/words";
 import type { IconName } from "@/ui/icon";
@@ -15,12 +16,12 @@ type SettingsPage = {
 };
 type SettingsGroup = { label: string; icon: IconName; about: string; pages: SettingsPage[] };
 
-/** The Settings pages that exist, in the order of the prototype. */
-const groups: SettingsGroup[] = [
+/** The Settings pages that exist, in the groups of the left menu (docs/03-screens.md section 13). */
+export const settingsGroups: SettingsGroup[] = [
   {
-    label: "Master Settings",
-    icon: "layers",
-    about: "Your organisation, subscription, the five Masters and team lists.", // words-ok: names this group of pages
+    label: "Company",
+    icon: "building",
+    about: "Your organisation, plan, places and wording",
     pages: [
       {
         href: "/set-org",
@@ -44,28 +45,6 @@ const groups: SettingsGroup[] = [
         right: "masters.view",
       },
       {
-        href: "/set-users",
-        label: "User Master",
-        icon: "user",
-        about: () => "People, contact details, reporting manager, viewing scope",
-        right: "masters.view",
-      },
-      {
-        href: "/set-roles",
-        label: "Role Master",
-        icon: "shield",
-        about: (_, has) => `Add and change roles: rights, ${has.monitoring ? "mode, " : ""}two-factor`,
-        right: "roles.view",
-      },
-      {
-        href: "/set-templates",
-        label: "Template Master",
-        icon: "mail",
-        about: ({ task, project }, has) =>
-          `Push, email and SMS wording${has.work ? `; ${task.one} and ${project.one} templates` : ""}`,
-        right: "masters.manage",
-      },
-      {
         href: "/set-terms",
         label: "Terminology Master",
         icon: "tag",
@@ -73,57 +52,6 @@ const groups: SettingsGroup[] = [
         about: (_, { work }) => `Rename Location, Area${work ? ", Team, Project and Task" : " and Team"} on screens`,
         right: "masters.manage",
       },
-      {
-        href: "/set-teams",
-        label: "Teams", // words-ok: menu label
-        icon: "users",
-        about: ({ team }, has) =>
-          `Managers' ${team.many}${has.monitoring ? ` and the shift each ${team.one} follows` : ""}`,
-        right: "masters.view",
-      },
-    ],
-  },
-  {
-    label: "Master Settings · Monitoring",
-    icon: "screen",
-    about: "Lists used by monitoring.",
-    pages: [
-      {
-        href: "/mon-profiles",
-        label: "Productivity Profiles",
-        icon: "sliders",
-        about: ({ team }) => `Which apps and sites count as productive, per company or ${team.one}`,
-        right: "profiles.view",
-      },
-    ],
-  },
-  {
-    label: "Master Settings · Work",
-    icon: "board",
-    about: "Lists used by the Work module.",
-    pages: [
-      {
-        href: "/work-fields",
-        label: "Fields, Task Types and Skills", // words-ok: menu label
-        icon: "sliders",
-        about: ({ task }) => `Custom fields, neutral ${task.one} types, skills`,
-        right: "masters.view",
-        also: "work.view",
-      },
-      {
-        href: "/work-rates",
-        label: "Rates and Currencies",
-        icon: "receipt",
-        about: ({ project }) => `Billing rates per person, role or ${project.one}`,
-        right: "clients.view",
-      },
-    ],
-  },
-  {
-    label: "Rule Settings · General",
-    icon: "settings",
-    about: "Company-wide switches, limits and connections.",
-    pages: [
       {
         href: "/set-company",
         label: "Company Defaults",
@@ -136,33 +64,41 @@ const groups: SettingsGroup[] = [
               : `Manager reach, ${task.one} timers`,
         right: "company.view",
       },
+    ],
+  },
+  {
+    label: "People",
+    icon: "users",
+    about: "Who works here, what they may do and how they sign in",
+    pages: [
+      {
+        href: "/set-users",
+        label: "User Master",
+        icon: "user",
+        about: () => "People, contact details, reporting manager, viewing scope",
+        right: "masters.view",
+      },
+      {
+        href: "/set-teams",
+        label: "Teams", // words-ok: menu label
+        icon: "users",
+        about: ({ team }, has) =>
+          `Managers' ${team.many}${has.monitoring ? ` and the shift each ${team.one} follows` : ""}`,
+        right: "masters.view",
+      },
+      {
+        href: "/set-roles",
+        label: "Role Master",
+        icon: "shield",
+        about: (_, has) => `Add and change roles: rights, ${has.monitoring ? "mode, " : ""}two-factor`,
+        right: "roles.view",
+      },
       {
         href: "/set-security",
         label: "Security and Sign-in",
         icon: "key",
         about: () => "Two-factor per role, wrong-password emails",
         right: "company.view",
-      },
-      {
-        href: "/set-retention",
-        label: "Data Retention",
-        icon: "history",
-        about: () => "How long each kind of data is kept",
-        right: "retention.view",
-      },
-      {
-        href: "/set-notifications",
-        label: "Notifications",
-        icon: "bell",
-        about: () => "Which alerts go out instantly or in the daily summary",
-        right: "company.manage",
-      },
-      {
-        href: "/set-mcp",
-        label: "AI Connector (MCP)",
-        icon: "link",
-        about: () => "Let people connect their own AI assistant",
-        right: "roles.view",
       },
       {
         href: "/set-support",
@@ -175,9 +111,9 @@ const groups: SettingsGroup[] = [
     ],
   },
   {
-    label: "Rule Settings · Monitoring",
-    icon: "bolt",
-    about: "What is captured and what happens when something occurs on a device.",
+    label: "Monitoring",
+    icon: "screen",
+    about: "What is captured, what raises an alert, working hours",
     pages: [
       {
         href: "/mon-capture",
@@ -207,13 +143,97 @@ const groups: SettingsGroup[] = [
         about: () => "Working hours, grace time and break limits",
         right: "rules.view",
       },
+      {
+        href: "/mon-profiles",
+        label: "Productivity Profiles",
+        icon: "sliders",
+        about: ({ team }) => `Which apps and sites count as productive, per company or ${team.one}`,
+        right: "profiles.view",
+      },
     ],
   },
   {
-    label: "Audit Trail",
-    icon: "document",
-    about: "Every setting change, view and export, kept 5 years.",
+    label: "Work",
+    icon: "board",
+    about: "Fields, skills and billing rates",
     pages: [
+      {
+        href: "/work-fields",
+        label: "Fields, Task Types and Skills", // words-ok: menu label
+        icon: "sliders",
+        about: ({ task }) => `Custom fields, neutral ${task.one} types, skills`,
+        right: "masters.view",
+        also: "work.view",
+      },
+      {
+        href: "/work-rates",
+        label: "Rates and Currencies",
+        icon: "receipt",
+        about: ({ project }) => `Billing rates per person, role or ${project.one}`,
+        right: "clients.view",
+      },
+    ],
+  },
+  {
+    label: "Messages",
+    icon: "mail",
+    about: "Wording, who is told what, and AI connections",
+    pages: [
+      {
+        href: "/set-templates",
+        label: "Template Master",
+        icon: "mail",
+        about: ({ task, project }, has) =>
+          `Push, email and SMS wording${has.work ? `; ${task.one} and ${project.one} templates` : ""}`,
+        right: "masters.manage",
+      },
+      {
+        href: "/set-notifications",
+        label: "Notifications",
+        icon: "bell",
+        about: () => "Which alerts go out instantly or in the daily summary",
+        right: "company.manage",
+      },
+      {
+        href: "/set-mcp",
+        label: "AI Connector (MCP)",
+        icon: "link",
+        about: () => "Let people connect their own AI assistant",
+        right: "roles.view",
+      },
+    ],
+  },
+  {
+    label: "Data",
+    icon: "layers",
+    about: "Set-up, import, how long data is kept, who changed what",
+    pages: [
+      {
+        href: "/set-checklist",
+        label: "Set-up checklist",
+        icon: "checkbox",
+        about: () => "What is left to set up",
+        right: "masters.manage",
+      },
+      {
+        href: importPage,
+        label: "Import from spreadsheet",
+        icon: "upload",
+        about: ({ task }, has) =>
+          has.monitoring && has.work
+            ? `Users, devices, ${task.many} and app lists`
+            : has.monitoring
+              ? "Users, devices and app lists"
+              : `Users and ${task.many}`,
+        right: "masters.manage",
+      },
+      {
+        href: "/set-retention",
+        label: "Data Retention",
+        icon: "history",
+        about: () => "How long each kind of data is kept",
+        right: "retention.view",
+      },
       {
         href: "/set-audit",
         label: "Audit Trail",
@@ -229,7 +249,7 @@ export const settingsHome = "/set-home";
 
 /** The groups with the pages this person may open. An Employee has none. */
 export const settingsFor = (rights: string[]) =>
-  groups
+  settingsGroups
     .map((group) => ({
       ...group,
       pages: group.pages.filter(({ right, also }) => rights.includes(right) && (!also || rights.includes(also))),

@@ -4,6 +4,7 @@ import { expectEasyToUse } from "./easy-to-use";
 import { at, hash, newDevice, tell } from "./made-up-device";
 import { as, office, press, toast } from "./office";
 import { openAsDemoPerson, sql } from "./people";
+import { menuGroup, menuLink } from "./menu";
 
 const panel = (page: Page, name: string) =>
   page.locator("section", { has: page.getByRole("heading", { name, exact: true }) });
@@ -98,7 +99,7 @@ test("someone else at a device is a flag here and an urgent alert, and an Employ
 
   const own = await open(browser, employee);
   await expect(own.getByRole("heading", { name: "Page not found" })).toBeVisible();
-  await expect(own.locator(".tree")).not.toContainText("Anomalies");
+  await expect(own.locator(".side")).not.toContainText(/People|Anomalies/);
 });
 
 test("Demo Exports has its flags, from the menu", async ({ page }) => {
@@ -109,7 +110,8 @@ test("Demo Exports has its flags, from the menu", async ({ page }) => {
   );
   await sql("select app.count_risk(array(select distinct person_id from public.anomaly_flags))");
   await openAsDemoPerson(page, "arjun.m", "/mon-home");
-  await page.locator(".tree").getByRole("link", { name: "Anomalies and risk" }).click();
+  await menuGroup(page, "People").click();
+  await menuLink(page, "Anomalies and risk").click();
   await expect(panel(page, "Other flags")).toContainText("Unusual app: movies.example (first time)");
   await expect(score(page, "Biju George")).toContainText(["Biju George", "65", "", "Review Suspicious input"]);
   await expect(score(page, "Nikhil Das")).toContainText(["Nikhil Das", "45", "", "Watch Possible other user"]);

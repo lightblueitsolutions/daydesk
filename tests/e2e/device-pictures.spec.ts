@@ -3,6 +3,7 @@ import { expectSamePicture, expectSameWords, openPrototype, openScene, type Them
 import { demoDevice } from "@/app/fixtures/devices";
 import { deviceWords, formWords } from "@/modules/devices/device";
 import { expectEasyToUse } from "./easy-to-use";
+import { menuParts } from "./menu";
 
 // Tall enough for the four locations and the whole menu.
 const desktop = { width: 1280, height: 1800 };
@@ -177,7 +178,7 @@ for (const theme of ["light", "dark"] as const) {
       const prototype = await openPrototypePage(browser, "mon-pcs", { theme });
       await openScene(page, "devices", theme, desktop);
       await expectEasyToUse(page, "All Devices");
-      await expectSamePicture(page, prototype, { page: "main.content", sidebar: ".tree", "top bar": "header.topbar" });
+      await expectSamePicture(page, prototype, { page: "main.content", ...menuParts, "top bar": "header.topbar" });
       await expectSameWords(page, prototype, "main.content :is(h1, h2, th, td, .chip, .ban)");
     });
 

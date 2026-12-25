@@ -20,7 +20,7 @@ const roleRow = (page: Page, role: string) =>
 test("Settings opens from the top bar for those who may, and closes itself to everyone else", async ({ page }) => {
   const customer = await newCustomer();
   await signIn(page, (await customer.add("admin")).username);
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.locator(".topbar").getByRole("link", { name: "Settings", exact: true }).click();
   await page.locator("main").getByRole("link", { name: "Security and Sign-in" }).click();
   await expect(page).toHaveURL("/set-security");
   await expect(page.getByRole("heading", { name: "Security and Sign-in" })).toBeVisible();
@@ -29,7 +29,7 @@ test("Settings opens from the top bar for those who may, and closes itself to ev
   // These two are a Super Admin's.
   await expect(page.getByRole("heading", { name: "Automatic sign-out" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Signed-in devices" })).toHaveCount(0);
-  await menu.getByRole("link", { name: "Back to Monitor" }).click();
+  await page.getByRole("link", { name: "Back to Monitor" }).click();
   await expect(page).toHaveURL("/mon-home");
   for (const base of ["manager", "employee"]) {
     await page.context().clearCookies();

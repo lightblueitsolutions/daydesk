@@ -1,7 +1,6 @@
 import "server-only";
 
-import * as Sentry from "@sentry/nextjs";
-import { asPerson, run, sessionEnded } from "@/lib/database/clients";
+import { asPerson, run } from "@/lib/database/clients";
 import type { Board, MyDay, Place, PlacesMenu, Summary } from "./overview";
 
 /** How a day went for everyone the signed-in person may see, or for one team. */
@@ -19,12 +18,8 @@ export const getPlace = async (at: { location: string } | { area: string }, page
     page,
   });
 
-/** The locations and areas in the menu. A page never fails with them. */
-export const getPlacesMenu = async () =>
-  run<PlacesMenu>(await asPerson(), "places_menu").catch((error) => {
-    if (!sessionEnded(error)) Sentry.captureException(error);
-    return [];
-  });
+/** The locations and areas that the signed-in person sees. */
+export const getPlacesMenu = async () => run<PlacesMenu>(await asPerson(), "places_menu");
 
 /** The signed-in person's own days. Nothing when My Day isn't for them. */
 export const getMyDay = async () => run<MyDay | null>(await asPerson(), "my_day");

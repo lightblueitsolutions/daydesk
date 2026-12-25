@@ -2,6 +2,7 @@ import { expect, test, type Browser } from "./test";
 import { expectSamePicture, expectSameWords, openPrototype, openScene, type Theme } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
 import { expectOneList } from "./phone";
+import { menuParts } from "./menu";
 
 const desktop = { width: 1280, height: 900 };
 const phone = { width: 360, height: 740 };
@@ -22,7 +23,7 @@ for (const theme of ["light", "dark"] as const) {
       const prototype = await openPrototypePage(browser, { theme });
       await openScene(page, "recordings", theme, desktop);
       await expectEasyToUse(page, "Recordings");
-      await expectSamePicture(page, prototype, { page: "main.content", sidebar: ".tree", "top bar": "header.topbar" });
+      await expectSamePicture(page, prototype, { page: "main.content", ...menuParts, "top bar": "header.topbar" });
       await expectSameWords(page, prototype, "main.content :is(h1, h2, .page-head p, th:not(:last-child), td)");
     });
 

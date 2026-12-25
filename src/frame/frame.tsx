@@ -1,18 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Icon } from "@/ui/icon";
-import { Logo } from "@/ui/logo";
 import { useSignOut } from "./actions";
 import { Announcements, PrivateTimeBar, Reminders, UpdateBar } from "./bars";
 import { Clock } from "./clock";
 import { Menu } from "./menu";
-import { ThemeButton } from "./theme";
 import { LocationChoice, TopBar } from "./top-bar";
 import type { FrameProps } from "./types";
 
-/** The rail, sidebar and top bar around every screen (03-screens.md section 3). */
+/** The menu and top bar around every screen (03-screens.md section 3). */
 export function Frame({ children, ...props }: FrameProps & { children: ReactNode }) {
   const [side, menuOpen, setMenuOpen] = usePhoneMenu();
   const [leaving, leave] = useSignOut(props.signOut);
@@ -29,36 +25,23 @@ export function Frame({ children, ...props }: FrameProps & { children: ReactNode
         ref={side}
         onClick={(event) => (event.target as Element).closest("a") && setMenuOpen(false)}
       >
-        {/* words-ok: the parts of DayDesk, not of a company */}
-        <nav className="rail" aria-label="Areas">
-          <Link className="brand" href={props.home} aria-label="DayDesk home">
-            <Logo />
-          </Link>
-          {props.modules.map((module) => (
-            <Link
-              key={module.key}
-              href={module.href}
-              className={module.key === props.module ? "on" : undefined}
-              aria-current={module.key === props.module ? "true" : undefined}
-              title={module.label}
-            >
-              <Icon name={module.icon} size={19} />
-              <small>{module.label}</small>
-            </Link>
-          ))}
-          <span className="end" />
-          <ThemeButton />
-          <button type="button" title="Sign out" aria-label="Sign out" disabled={leaving} onClick={leave}>
-            <Icon name="sign-out" size={19} />
-          </button>
-        </nav>
-        <aside className="tree" aria-label={`${props.menu.title} pages`}>
-          <div className="menu-tools">
-            {locations && <LocationChoice locations={locations} className="" />}
-            <Clock timeZone={zone} />
-          </div>
-          <Menu menu={props.menu} current={props.place.link} />
-        </aside>
+        <Menu
+          home={props.home}
+          menu={props.menu}
+          modules={props.modules}
+          module={props.module}
+          settings={props.settings}
+          current={props.place.link}
+          slidIn={menuOpen}
+          tools={
+            <>
+              {locations && <LocationChoice locations={locations} className="" />}
+              <Clock timeZone={zone} />
+            </>
+          }
+          leaving={leaving}
+          leave={leave}
+        />
       </div>
       <div className="mainc" inert={menuOpen}>
         <TopBar {...props} zone={zone} menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />
@@ -84,7 +67,8 @@ function usePhoneMenu() {
     const wide = matchMedia("(min-width: 901px)");
     const shut = () => setOpen(false);
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && shut();
-    const onTap = (event: MouseEvent) => !(event.target as Element).closest(".side") && shut();
+    // Asked of the way the tap took: what was tapped may be gone from the menu by now.
+    const onTap = (event: MouseEvent) => !event.composedPath().includes(side.current!) && shut();
     document.body.classList.add("navopen");
     side.current?.querySelector<HTMLElement>("a")?.focus();
     document.addEventListener("keydown", onKey);

@@ -10,6 +10,7 @@ export const appPages = [
   "/mon-now",
   "/mon-alerts",
   "/mon-all-devices",
+  "/mon-places",
   "/mon-live",
   "/mon-people",
   "/mon-insights",
