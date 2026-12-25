@@ -258,7 +258,7 @@ Each milestone that uses an unproven Windows ability starts with a short trial o
 
 #### M15 · Messages — 2 sessions
 - **Goal:** people hear what needs them, in the channel they allow.
-- **Screens:** S55 Template Master, S56 One template, S66 Notifications.
+- **Screens:** S55 Template Master, S56 One template, S66 Notifications, S81 Support.
 - **Stories:** E5.
 - **Tables and rules:** `notifications`, `notification_settings`, `message_templates`, `push_subscriptions`, `message_log` (no message text). `notification_save`, `template_message_save/reset`, `channel_switch`, `push_allow/remove`.
 - **Tests:** (1) Given browser push allowed, when a task is assigned, then one push and one in-app message. (2) Given no email address, when a message is due, then in-app only. (3) Given an unknown placeholder, when a template is saved, then refused and the placeholder named. (4) Given a Background-mode person, when a monitoring email would go to them, then it does not. (5) Given a failed email, when its one retry also fails, then the delivery log shows the reason.
@@ -458,7 +458,7 @@ Each milestone that uses an unproven Windows ability starts with a short trial o
 ## 7. Proof the plan is complete
 
 - **All 98 version-1 stories** are placed once, across M0.4 to M31. The build runs a script that lists every story in `04-architecture.md` section 24 and fails if one is missing or placed twice.
-- **Every screen S01–S80 and X1–X13** is placed, by the story that owns it; the script checks the screen list in `03-screens.md` section 7.1.
+- **Every screen S01–S81 and X1–X13** is placed, by the story that owns it; the script checks the screen list in `03-screens.md` section 7.1.
 - Two early allowances let foundation milestones finish without placeholders: an app in no productivity group is neutral, and a device with no shift runs 00:00–24:00.
 
 ---
