@@ -73,8 +73,13 @@ internal sealed class ConsoleBox : Panel, IField
 
     public string Typed => _box.Text;
 
+    /// <summary>
+    /// Also in a window that isn't in front yet, because Windows can take a moment for that. Focus alone does nothing then, and
+    /// the window came to the front with the keyboard nowhere. What is selected gets it as soon as the window is there.
+    /// </summary>
     public void TakeKeyboard()
     {
+        _box.Select();
         _box.Focus();
         _box.SelectAll();
     }
