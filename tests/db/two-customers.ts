@@ -278,6 +278,15 @@ export async function createCustomer(query: Query, name: string, orgId: string):
     "insert into public.productivity_items (entity_id, group_id, kind, name) values ($1, $2, 'app', 'Tally')",
     [id, group],
   );
+  const profile = await one(
+    "insert into public.productivity_profiles (entity_id, name) values ($1, 'Night desk') returning id",
+    [id],
+  );
+  await query("insert into public.productivity_profile_people (entity_id, profile_id, user_id) values ($1, $2, $3)", [
+    id,
+    profile,
+    people.auditor.id,
+  ]);
   await query("select app.create_invitation($1, $2, null)", [people.owner.id, `invitation of ${orgId}`]);
   await query(
     `insert into public.sign_in_codes (entity_id, user_id, purpose, code_hash, expires_at)

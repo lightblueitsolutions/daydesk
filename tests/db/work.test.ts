@@ -451,6 +451,61 @@ describe("who sees what", () => {
   });
 });
 
+describe("a big customer", () => {
+  /** How often the statements inside ask what somebody sees. Most of a page's time went there. */
+  const asks = async (query: Query, work: () => Promise<unknown>) => {
+    const count = async () =>
+      Number(
+        (
+          await query<{ calls: string }>(
+            `select coalesce(sum(calls), 0) as calls from pg_stat_xact_user_functions
+             where schemaname = 'app' and funcname in ('task_ids_seen_by', 'people_seen_by', 'work_person')`,
+          )
+        )[0]!.calls,
+      );
+    const before = await count();
+    await work();
+    return (await count()) - before;
+  };
+
+  // The time itself, with 12,500 tasks, is measured in tests/speed.
+  it("costs a page no more questions when it has 300 people more", async () => {
+    await start(async (query, a) => {
+      const { admin, manager, employee } = a.people;
+      const { code } = await addTask(query, manager, { project_id: a.projects.sales, assignee_id: employee.id });
+      const project = await call<string>(query, "(select code from public.projects where id = $1)", [a.projects.sales]);
+      await query("set local track_functions = 'all'");
+      const pages: [string, unknown[]][] = [
+        ["public.task_page($1)", [code]],
+        ["public.project_page($1)", [project]],
+        ["public.tasks_page('all', $1)", [a.projects.sales]],
+        ["public.work_choices()", []],
+      ];
+      const counts = async () => {
+        const all: Row = {};
+        for (const person of [admin, manager])
+          for (const [sql, values] of pages) {
+            const name = `${person === admin ? "admin" : "manager"} ${sql}`;
+            all[name] = await asks(query, async () =>
+              expect(await asked(query, person, sql, values), name).toBeTruthy(),
+            );
+          }
+        return all;
+      };
+      const few = await counts();
+      expect(Object.values(few).every((calls) => Number(calls) > 0)).toBe(true);
+      await query(
+        `insert into public.users (entity_id, user_number, first_name, last_name, role_id, home_location_id, area_id,
+           status, has_work_login)
+         select u.entity_id, app.new_user_number(), 'Person', n::text, u.role_id, u.home_location_id, u.area_id, 'active', true
+         from public.users u, generate_series(1, 300) n where u.id = $1`,
+        [employee.id],
+      );
+      expect(await counts()).toEqual(few);
+    });
+  });
+});
+
 describe("a task", () => {
   it("is saved with everything typed", async () => {
     await start(async (query, a) => {

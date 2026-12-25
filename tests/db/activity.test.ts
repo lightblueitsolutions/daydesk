@@ -345,7 +345,7 @@ describe("productive, neutral or unproductive", () => {
   const list = async (query: Query, a: Customer, verdict: string, items: [string, string][], team?: string) => {
     const [group] = await query<{ id: string }>(
       `insert into public.productivity_groups (entity_id, verdict, team_id) values ($1, $2, $3)
-       on conflict (entity_id, team_id, verdict) do update set verdict = excluded.verdict returning id`,
+       on conflict (entity_id, list_id, verdict) do update set verdict = excluded.verdict returning id`,
       [a.id, verdict, team ?? null],
     );
     for (const [kind, name] of items)

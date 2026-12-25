@@ -188,6 +188,7 @@ async function recordsOf(customer: Customer, orgId: string) {
     "report_schedules",
     "rules",
     "screenshots",
+    "productivity_profiles",
     "shifts",
     "skills",
     "task_checks",
@@ -467,6 +468,7 @@ describe("someone at a company that has bought one module", () => {
       ["schedule_save(", "invalid: report"],
       ["schedule_remove(", "not_found"],
       ["import_commit(", "forbidden"],
+      ["user_update('{users}', '{\"profile_id\"", "not_held"],
     ],
     work: [
       ["report_run('tasktime'", "forbidden"],

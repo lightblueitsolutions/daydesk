@@ -160,6 +160,8 @@ describe("the tables themselves", () => {
         "private_time",
         "productivity_groups",
         "productivity_items",
+        "productivity_profile_people",
+        "productivity_profiles",
         "recordings",
         "report_schedules",
         "retention_settings",

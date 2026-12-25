@@ -189,6 +189,9 @@ export const attacks: Attack[] = [
   {
     call: `user_update('{users}', '{${person.replace("lakshmi@example.com", "{logins:email}")}, "team_ids": ["{teams}"], "scope": ${scopes[0]}}', 'a link')`,
   },
+  {
+    call: `user_update('{users}', '{"profile_id": "{productivity_profiles}", ${person.replace("lakshmi@example.com", "{logins:email}")}}', 'a link')`,
+  },
   { call: "user_details('{users}')" },
   { call: "user_deactivate('{users}')" },
   {
@@ -226,6 +229,24 @@ export const attacks: Attack[] = [
     ],
   },
   { call: "profile_import('{teams}', '[]')" },
+  { call: "profile_page('{productivity_profiles}', 1)" },
+  { call: "profile_save('{productivity_profiles}', 'app', 'Tally', 'productive')" },
+  { call: "profile_import('{productivity_profiles}', '[]', true)" },
+  {
+    call: "profile_remove('{productivity_profiles}', 'app', 'Tally')",
+    first: [
+      `with own as (insert into public.productivity_groups (entity_id, profile_id, verdict)
+         select $1, id, 'productive' from public.productivity_profiles where entity_id = $1 returning entity_id, id)
+       insert into public.productivity_items (entity_id, group_id, kind, name) select entity_id, id, 'app', 'Tally' from own`,
+    ],
+  },
+  { call: "profile_create('Another', '{productivity_profiles}', '[]')" },
+  { call: "profile_create('Another', '{teams}', '[]')" },
+  { call: "profile_rename('{productivity_profiles}', 'Another')" },
+  { call: "profile_end('{productivity_profiles}')" },
+  { call: "profile_people('{productivity_profiles}')" },
+  { call: "profile_people_save('{productivity_profiles}', '{{users}}', '{}')" },
+  { call: "profile_people_save('{productivity_profiles}', '{}', '{{users}}')" },
   { call: `target_save('{"for": "person", "who": "{users}", "worked": "40"}')` },
   { call: `target_save('{"for": "team", "who": "{teams}", "worked": "40"}')` },
 

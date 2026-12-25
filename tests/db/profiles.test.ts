@@ -14,10 +14,15 @@ type Listed = {
   teams: { id: string; name: string }[] | null;
   found: number;
   by: string | null;
-  rows: { kind: string; name: string; verdict: string; differs: boolean }[];
+  rows: { kind: string; name: string; verdict: string; differs: boolean; own?: boolean }[];
 };
-const page = (query: Query, by: Person, team: string | null = null, number = 1) =>
-  asked<Listed | null>(query, by, "public.profile_page($1, $2)", [team, number]);
+const fullPage = (query: Query, by: Person, list: string | null = null, number = 1) =>
+  asked<Listed | null>(query, by, "public.profile_page($1, $2)", [list, number]);
+/** Without what `own` says, which has tests of its own. */
+const page = async (...ask: Parameters<typeof fullPage>) => {
+  const list = await fullPage(...ask);
+  return list && { ...list, rows: list.rows.map(({ own: _, ...row }) => row) };
+};
 const verdictOn = (list: Listed | null, name: string) => list?.rows.find((row) => row.name === name)?.verdict;
 
 const saveCall = "public.profile_save($1, $2, $3, $4)";
