@@ -77,7 +77,13 @@ export default async function ExportAllPage({ searchParams }: { searchParams: Pr
           )}
         </div>
         <Panel title="Folder layout">
-          <pre className="mono small" style={{ margin: "0 -8px 0 0", lineHeight: "20px", overflowX: "auto" }}>
+          <pre
+            className="mono small"
+            style={{ margin: "0 -8px 0 0", lineHeight: "20px", overflowX: "auto" }}
+            tabIndex={0}
+            role="group"
+            aria-label="Folder layout"
+          >
             {[
               name,
               ...folders.map((folder, place) => {
