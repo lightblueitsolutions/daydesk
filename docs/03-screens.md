@@ -16,7 +16,7 @@ Changelog: v1.3 (23 Dec 2026): public edition. Wording about Background mode fol
 
 ## 1. How to use this document
 
-1. This document says what is on every screen a customer's people see: 79 screens, the windows on the employee's device, and the extra sign-in screens the standard needs.
+1. This document says what is on every screen a customer's people see: 80 screens, the windows on the employee's device, and the extra sign-in screens the standard needs.
 2. **Looks:** the frozen prototype wins. Copy it; don't redraw it (04-architecture.md section 23).
 3. **Behaviour:** this document wins over the PRD only where section 18 lists a change. Everything else follows 01-prd.md section 7.
 4. **Not in the list below:** the Product Admin Console. It is a separate, plain site with its own sign-in (standard §24, 04-architecture.md section 7). Stories A1, A7, A8 and B8 live there. It isn't linked from any customer screen.
@@ -32,7 +32,7 @@ Changelog: v1.3 (23 Dec 2026): public edition. Wording about Background mode fol
 3. One accent, copper: #B04F27 in light view, #E2804F in dark view. Used only for the main button, the active menu mark, the selected tab's top line, the first figure's top line, count pills, links, the focus ring and live marks.
 4. Square corners, lines instead of shadows, small uppercase labels.
 5. Status always has a shape **and** a colour **and** a word: solid dot, half dot, diamond, ring.
-6. Light and dark views both work on every screen. The moon or sun button in the rail switches, and the choice is remembered on that device.
+6. Light and dark views both work on every screen. "Dark view" or "Light view" at the bottom of the menu switches, and the choice is remembered on that device.
 7. One main (copper) button per screen or pop-up. A delete button is never the main button.
 8. Dates are written 21 Dec 2026, times 15:02 (24-hour), lengths of time 7h 50m, money ₹20,250. All follow the time zone of the location they belong to.
 9. No button does nothing. No "coming soon" screens.
@@ -41,41 +41,48 @@ Changelog: v1.3 (23 Dec 2026): public edition. Wording about Background mode fol
 
 ## 3. The frame around every screen
 
-### 3.1 Left rail (56 px, dark)
+### 3.1 Left menu, the bar (84 px, dark)
 
-Two modules only: **Monitor** and **Work**. At the bottom: light/dark view and Sign Out. A person who can't open Monitor sees Work only.
+The owner chose this menu on 25 December 2026, out of five. `prototype/src/menu.js` and `menu.css` draw it.
 
-### 3.2 Sidebar (232 px, dark)
+1. One button for each group of pages: an icon and its name. A group shows only if the person's role can open a page in it.
+2. An orange number is what waits for the person in the whole group.
+3. A click opens the group's first page. On a phone a tap only shows the group's pages, so that the right one can be chosen.
+4. At the bottom: **Settings** (hidden for employees) and **Me**. For someone who can't open Monitor, Me stands at the top.
+5. In Settings the bar holds the way back to Monitor or Work, All, the groups of section 13 and Me.
 
-Each group opens and closes; the choice is remembered. A link shows only if the person's role can open it. Counts are live.
+### 3.2 Left menu, the pages (236 px, dark)
 
-| Monitor sidebar | Links |
+At the top a switch between the two modules, **Monitor** and **Work**. It isn't there for someone who has only one of them, nor in Settings. Below it, the pages of the open group. Each has a line that explains it. An orange number waits for the person; an outlined one only counts. At the bottom: Dark view or Light view, and Sign out.
+
+A page of one record lights its list: One location lights By location, One project lights Projects.
+
+| Monitor | Pages |
 |---|---|
-| Overview | Yesterday's summary, Working now, Alerts (count of new), Live view |
+| Overview | Yesterday's summary, Working now, Live view, Alerts (count of new) |
 | People | People, Anomalies and risk, Targets, Typing and mouse |
 | Screens | Screenshots, Recordings, Screen text |
-| Devices | All Devices (count needing attention), Uninstall requests |
-| By location | One link per location, each opening to its areas |
-| Other logs | Print jobs; Scans, USB, clipboard; Network; Location snapshots; Failed sign-ins |
-| Reports | Standard reports, Scheduled emails, Weekly scorecard |
-| Account | My Day, My alerts and disputes, My profile, Set-up checklist, Import from spreadsheet, Settings |
+| Devices | All Devices (count needing attention), By location, Uninstall requests |
+| Logs | Print jobs; Scans, USB, clipboard; Network; Location snapshots; Failed sign-ins |
+| Reports | Standard reports, Scheduled emails (how many), Weekly scorecard |
 
-| Work sidebar | Links |
+| Work | Pages |
 |---|---|
-| Overview | Dashboard, My Work |
-| Projects and tasks | Projects, All tasks, Recurring and checklists |
-| Project list | Active, Completed, On hold, each opening to its projects |
-| Time | Timesheets (count to approve), Daily report, Untagged time, Task vs activity, Estimated vs actual |
-| Clients and billing | Clients, Budgets |
-| People | Org chart and archive |
+| Overview | Dashboard, My Work (count of open tasks), Org chart and archive |
+| Projects | Projects (how many), All tasks, Recurring and checklists |
+| Time | Timesheets (count to approve), Daily report, Untagged time, Task vs activity (count of open flags), Estimated vs actual |
+| Clients | Clients, Budgets |
 | Reports | Same as Monitor |
-| Account | Same as Monitor |
 
-Reports, Account and Settings are the **same pages** from both modules. Only the sidebar around them stays in the module the person came from.
+| Both | Pages |
+|---|---|
+| Me | My Day, My alerts and disputes (count of new), My profile, AI Assistant |
+
+Reports, Me and Settings are the **same pages** from both modules. Only the menu around them stays in the module the person came from.
 
 ### 3.3 Top bar (48 px, dark), left to right
 
-1. Company short name, then where you are (for example Settings › Rule Settings › Rules).
+1. Company short name, then where you are (for example Settings › Monitoring › Rules).
 2. Search. "Search people, devices, tasks" for people who can open Monitor; "Search tasks" for everyone else. Shortcut Ctrl K.
 3. Location selector with short names. Shown only to people who can see more than one location. Changes every Monitor list at once.
 4. Clock, ticking, in the chosen location's time zone.
@@ -153,7 +160,7 @@ A person in Background mode is told once, by the monitoring notice (06-build-pla
 
 | Screen or text | Interactive mode | Background mode, or not monitored |
 |---|---|---|
-| Monitor in the rail | Hidden | Hidden |
+| Monitor in the menu | Hidden | Hidden |
 | Settings gear | Hidden | Hidden |
 | My Day, My alerts and disputes | Shown | Hidden |
 | Untagged time | Shown | Hidden |
@@ -224,45 +231,46 @@ Rules for every new text or screen:
 | S38 | One report | `report-<name>` | Reports (same pages from both modules) | Everyone except Employee | I1 |
 | S39 | Scheduled emails | `rep-schedules` | Reports (same pages from both modules) | Everyone except Employee | I2 |
 | S40 | Weekly scorecard | `rep-scorecard` | Reports (same pages from both modules) | Everyone except Employee | I3 |
-| S41 | My Day | `me-day` | Account (same pages from both modules) | Admin, Manager, Branch Manager, Employee (Interactive) | D8 |
-| S42 | My alerts and disputes | `me-alerts` | Account (same pages from both modules) | Admin, Manager, Branch Manager, Employee (Interactive) | E6 |
-| S43 | My profile | `me-profile` | Account (same pages from both modules) | Everyone | J2, F15 |
-| S44 | Search results | `search` | Account (same pages from both modules) | Everyone | — |
-| S45 | Set-up checklist | `set-checklist` | Account (same pages from both modules) | Super Admin, Admin | A2 |
-| S46 | Import from spreadsheet | `set-import` | Account (same pages from both modules) | Super Admin, Admin | A4 |
+| S41 | My Day | `me-day` | Me (same pages from both modules) | Admin, Manager, Branch Manager, Employee (Interactive) | D8 |
+| S42 | My alerts and disputes | `me-alerts` | Me (same pages from both modules) | Admin, Manager, Branch Manager, Employee (Interactive) | E6 |
+| S43 | My profile | `me-profile` | Me (same pages from both modules) | Everyone | J2, F15 |
+| S44 | Search results | `search` | The box in the top bar | Everyone | — |
+| S45 | Set-up checklist | `set-checklist` | Settings: Data | Super Admin, Admin | A2 |
+| S46 | Import from spreadsheet | `set-import` | Settings: Data | Super Admin, Admin | A4 |
 | S47 | Settings | `set-home` | Settings: home | Everyone except Employee | — |
-| S48 | Organisation Profile | `set-org` | Settings: Master Settings | Super Admin, Admin | A10 |
-| S49 | Export all data | `set-export` | Settings: Master Settings | Super Admin | A10 |
-| S50 | Hand over Super Admin | `set-handover` | Settings: Master Settings | Super Admin | A9 |
-| S51 | Subscription | `set-subscription` | Settings: Master Settings | Super Admin | A6, J7 |
-| S52 | Location Master | `set-locations` | Settings: Master Settings | Everyone except Employee | A3 |
-| S53 | User Master | `set-users` | Settings: Master Settings | Everyone except Employee | A3, A9, B4, D22, G7 |
-| S54 | Role Master | `set-roles` | Settings: Master Settings | Super Admin, Admin | B4, J2, E8 |
-| S55 | Template Master | `set-templates` | Settings: Master Settings | Super Admin, Admin | F6, E5 |
-| S56 | One message template | `tpl-<event>` | Settings: Master Settings | Super Admin, Admin | E5 |
-| S57 | Terminology Master | `set-terms` | Settings: Master Settings | Super Admin, Admin | A5 |
-| S58 | Teams | `set-teams` | Settings: Master Settings | Everyone except Employee | A3, D13 |
-| S59 | Productivity Profiles | `mon-profiles` | Settings: Master Settings | Everyone except Employee | D11 |
-| S60 | Task and project templates | `work-templates` | Settings: Master Settings | Everyone | F6 |
-| S61 | Fields, Task Types and Skills | `work-fields` | Settings: Master Settings | Everyone except Employee | F8 |
-| S62 | Rates and Currencies | `work-rates` | Settings: Master Settings | Super Admin, Admin, View Only | H2 |
-| S63 | Company Defaults | `set-company` | Settings: Rule Settings | Super Admin, Admin | D15, G8, C9, C11, C14 |
-| S64 | Security and Sign-in | `set-security` | Settings: Rule Settings | Super Admin, Admin | J2, J3 |
-| S65 | Data Retention | `set-retention` | Settings: Rule Settings | Super Admin, Admin | J5 |
-| S66 | Notifications | `set-notifications` | Settings: Rule Settings | Super Admin, Admin | E5 |
-| S67 | AI Connector (MCP) | `set-mcp` | Settings: Rule Settings | Super Admin, Admin | J8 |
-| S68 | Support Access | `set-support` | Settings: Rule Settings | Super Admin | A11 |
-| S69 | Capture Settings | `mon-capture` | Settings: Rule Settings | Super Admin, Admin, Manager, Branch Manager | C4, C5 |
-| S70 | Rules | `mon-rules` | Settings: Rule Settings | Everyone except Employee | E1, E3 |
-| S71 | Rule editor | `rule-<ID> and rule-new` | Settings: Rule Settings | Everyone except Employee | E1, E3 |
-| S72 | Alert Rules | `mon-alertrules` | Settings: Rule Settings | Everyone except Employee | E2 |
-| S73 | Shifts and Breaks | `mon-shifts` | Settings: Rule Settings | Everyone except Employee | D13, D14 |
-| S74 | Audit Trail | `set-audit` | Settings: Audit Trail | Super Admin, Admin | J6 |
+| S48 | Organisation Profile | `set-org` | Settings: Company | Super Admin, Admin | A10 |
+| S49 | Export all data | `set-export` | Settings: Company | Super Admin | A10 |
+| S50 | Hand over Super Admin | `set-handover` | Settings: Company | Super Admin | A9 |
+| S51 | Subscription | `set-subscription` | Settings: Company | Super Admin | A6, J7 |
+| S52 | Location Master | `set-locations` | Settings: Company | Everyone except Employee | A3 |
+| S53 | User Master | `set-users` | Settings: People | Everyone except Employee | A3, A9, B4, D22, G7 |
+| S54 | Role Master | `set-roles` | Settings: People | Super Admin, Admin | B4, J2, E8 |
+| S55 | Template Master | `set-templates` | Settings: Messages | Super Admin, Admin | F6, E5 |
+| S56 | One message template | `tpl-<event>` | Settings: Messages | Super Admin, Admin | E5 |
+| S57 | Terminology Master | `set-terms` | Settings: Company | Super Admin, Admin | A5 |
+| S58 | Teams | `set-teams` | Settings: People | Everyone except Employee | A3, D13 |
+| S59 | Productivity Profiles | `mon-profiles` | Settings: Monitoring | Everyone except Employee | D11 |
+| S60 | Task and project templates | `work-templates` | Work | Everyone | F6 |
+| S61 | Fields, Task Types and Skills | `work-fields` | Settings: Work | Everyone except Employee | F8 |
+| S62 | Rates and Currencies | `work-rates` | Settings: Work | Super Admin, Admin, View Only | H2 |
+| S63 | Company Defaults | `set-company` | Settings: Company | Super Admin, Admin | D15, G8, C9, C11, C14 |
+| S64 | Security and Sign-in | `set-security` | Settings: People | Super Admin, Admin | J2, J3 |
+| S65 | Data Retention | `set-retention` | Settings: Data | Super Admin, Admin | J5 |
+| S66 | Notifications | `set-notifications` | Settings: Messages | Super Admin, Admin | E5 |
+| S67 | AI Connector (MCP) | `set-mcp` | Settings: Messages | Super Admin, Admin | J8 |
+| S68 | Support Access | `set-support` | Settings: People | Super Admin | A11 |
+| S69 | Capture Settings | `mon-capture` | Settings: Monitoring | Super Admin, Admin, Manager, Branch Manager | C4, C5 |
+| S70 | Rules | `mon-rules` | Settings: Monitoring | Everyone except Employee | E1, E3 |
+| S71 | Rule editor | `rule-<ID> and rule-new` | Settings: Monitoring | Everyone except Employee | E1, E3 |
+| S72 | Alert Rules | `mon-alertrules` | Settings: Monitoring | Everyone except Employee | E2 |
+| S73 | Shifts and Breaks | `mon-shifts` | Settings: Monitoring | Everyone except Employee | D13, D14 |
+| S74 | Audit Trail | `set-audit` | Settings: Data | Super Admin, Admin | J6 |
 | S75 | Sign in | `sign-in` | Before sign-in and system pages | Anyone not signed in | J1, J3 |
 | S76 | Accept an invitation | `invite` | Before sign-in and system pages | Anyone not signed in | A2 |
 | S77 | Expired invitation | `invite-expired` | Before sign-in and system pages | Anyone not signed in | A2 |
 | S78 | Account locked | `locked` | Before sign-in and system pages | Everyone in a locked company | J7 |
 | S79 | Page not found | `notfound` | Before sign-in and system pages | Everyone | — |
+| S80 | By location | `mon-places` | Monitor: devices and logs | Everyone except Employee | D4 |
 
 "Everyone" always means "everyone the role table allows, and only for the people and devices in their scope". Story codes are from 01-prd.md section 6.
 
@@ -477,6 +485,13 @@ Areas of one location, each with its devices, status and who is on them. Click a
 - **Address:** `loc-<location> and area-<area>`. **Who:** Everyone except Employee. **Stories:** D4.
 - **Top right:** Working now.
 - **Empty:** "No devices here yet." **When that situation happens:** "You don't have access to this location." **Error:** "Couldn't load this page." with a "Try again" button.
+
+#### S80 · By location
+
+One card for each location, with a line for all its areas and one for each area. The number is how many devices are there. The mark of an area is a solid dot when all its devices are on, a half dot when one is offline or waits for something, and a ring when it has none.
+
+- **Address:** `mon-places`. **Who:** Everyone except Employee. **Stories:** D4.
+- **Empty:** "No locations yet." **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S16 · Uninstall requests
 
@@ -741,7 +756,7 @@ One row per person per week for managers.
 - **Table "Scorecard":** Person, Days, Worked, Productive, Late, Tasks done, On time, Flags.
 - **Empty:** "Nothing here yet." **Error:** "Couldn't load this page." with a "Try again" button.
 
-### Account (same pages from both modules)
+### Me and set-up (same pages from both modules)
 
 #### S41 · My Day
 
@@ -795,11 +810,11 @@ Users, devices, tasks and app lists. Download a template, upload it, check the r
 
 #### S47 · Settings
 
-The gear in the top bar. A search box and one card per group, listing only pages this role can open. While in Settings the sidebar shows these groups, with "Back to Monitor" or "Back to Work" on top.
+The gear in the top bar. A search box and one card per group, listing only pages this role can open. While in Settings the left menu shows these groups, with the way back to Monitor or Work on top.
 
 - **Address:** `set-home`. **Who:** Everyone except Employee. **Stories:** —.
 
-### Settings: Master Settings
+### Settings: every page
 
 #### S48 · Organisation Profile
 
@@ -961,8 +976,6 @@ Rates with start dates, and exchange rates typed by hand with history. Most spec
 - **Table "Currencies (manual rates, history kept)":** Currency, ₹ per unit, Set on.
 - **Empty:** "Nothing here yet." **Error:** "Couldn't load this page." with a "Try again" button.
 
-### Settings: Rule Settings
-
 #### S63 · Company Defaults
 
 Company-wide numbers and switches. Each saves at once and shows "Saved". Starting values are in section 16.
@@ -1062,8 +1075,6 @@ Allowed shifts per team with grace, and the break policy.
 - **Top right:** Add a shift.
 - **Table "Shifts per team":** Team, Permitted shifts, Grace.
 - **Empty:** "Nothing here yet." **Error:** "Couldn't load this page." with a "Try again" button.
-
-### Settings: Audit Trail
 
 #### S74 · Audit Trail
 
@@ -1285,7 +1296,7 @@ A channel switched off for the company sends nothing, whatever each event says. 
 
 Story J9. Everything works on a phone, Monitor and Work both. Desktop is the priority. Tested widths: 360, 768 and 1,280 px (standard §9.7).
 
-1. **Under 900 px:** rail and sidebar slide in from the left behind a menu button.
+1. **Under 900 px:** the menu slides in from the left behind a menu button.
 2. **Under 640 px:** every table becomes a list of cards, one per row, with the column name on the left and the value on the right.
 3. **Live view, screenshots and recordings:** one below the other as a list, never side by side. "Watch 4 at once" shows four pictures stacked. Tap one for live video.
 4. Page buttons move under the title. Forms become one column. Pop-ups fill the screen.
@@ -1327,14 +1338,14 @@ Stories B5, B7, C13 and E6. Small Windows windows in the same look as the protot
 
 | Group | Pages |
 |---|---|
-| Master Settings | Organisation Profile (with Export all data and Hand over Super Admin), Subscription, Location Master, User Master, Role Master, Template Master, Terminology Master, Teams |
-| Master Settings · Monitoring | Productivity Profiles |
-| Master Settings · Work | Fields, Task Types and Skills; Rates and Currencies |
-| Rule Settings · General | Company Defaults, Security and Sign-in, Data Retention, Notifications, AI Connector (MCP), Support Access |
-| Rule Settings · Monitoring | Capture Settings, Rules, Alert Rules, Shifts and Breaks |
-| Audit Trail | Audit Trail |
+| Company | Organisation Profile (with Export all data and Hand over Super Admin), Subscription, Location Master, Terminology Master, Company Defaults |
+| People | User Master, Teams, Role Master, Security and Sign-in, Support Access |
+| Monitoring | Capture Settings, Rules, Alert Rules, Shifts and Breaks, Productivity Profiles |
+| Work | Fields, Task Types and Skills; Rates and Currencies |
+| Messages | Template Master, Notifications, AI Connector (MCP) |
+| Data | Set-up checklist, Import from spreadsheet, Data Retention, Audit Trail |
 
-Employees have no Settings. The set-up checklist and Import sit under Account in both modules, for Super Admin and Admin.
+Employees have no Settings.
 
 ---
 
@@ -1578,7 +1589,7 @@ None blocks the build.
 | Item | Result |
 |---|---|
 | Every role's journeys listed | MET (section 5) |
-| Every screen listed | MET (79 screens, 13 extra from the standard, device windows) |
+| Every screen listed | MET (80 screens, 13 extra from the standard, device windows) |
 | All 98 version 1 stories placed | MET (section 7; B5 and C13 in section 12; J9 in section 11; A1, A7, A8 and B8 in the console) |
 | Four states per screen | MET (sections 4 and 7) |
 | Design frozen | MET in the prototype, version `1797927072-f0de`, approved by the owner on 22 Dec 2026 |

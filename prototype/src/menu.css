@@ -1,0 +1,68 @@
+/* The left menu: a bar with the groups, and beside it the pages of the open group. The owner chose it out of five on
+   25 Dec 2026 (docs/decision-log.md). It takes the place of the rail and the tree of console.css. */
+.m-bar,.m-pages{display:flex;flex-direction:column;position:sticky;top:0;height:100vh;color:var(--shell-ink)}
+.m-bar{z-index:31;background:var(--shell);border-right:1px solid var(--shell-line);padding-bottom:6px;overflow-y:auto;scrollbar-width:none}
+.m-pages{z-index:30;background:var(--shell-raised);border-right:1px solid #000}
+:is(.m-bar,.m-pages) :is(a,button){color:inherit;text-decoration:none;cursor:pointer}
+:is(.m-bar,.m-pages) button{border:0;background:none}
+:is(.m-bar,.m-pages) :focus-visible{outline-offset:-2px}
+
+/* The bar */
+.m-bar .brand{display:grid;place-items:center;height:48px;margin-bottom:6px;border-bottom:1px solid var(--shell-line);flex:none}
+.m-bar .brand svg{display:block;width:26px;height:26px}
+.m-group{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:54px;padding:0 4px;flex:none;font-size:11.5px;line-height:13px;font-weight:600}
+.m-bar .m-group{color:var(--shell-muted)}
+.m-group svg.i{width:19px;height:19px}
+.m-group>span:first-of-type{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m-bar .m-group:hover{background:rgba(255,255,255,.05);color:var(--shell-ink)}
+.m-bar .m-group.on{background:var(--accent);color:var(--on-accent)}
+.m-bar hr{width:calc(100% - 20px);margin:6px auto;border:0;border-top:1px solid var(--shell-line);flex:none}
+.m-bar .end{flex:1 0 6px}
+
+/* A number that waits for the person is orange. One that only counts is outlined. */
+.m-count{flex:none;padding:0 5px;border-radius:2px;background:var(--accent);color:var(--on-accent);font:600 11px/17px var(--font-mono)}
+.m-count.total{background:none;box-shadow:inset 0 0 0 1px var(--shell-line);color:var(--shell-muted);font-weight:500}
+.m-group .m-count{position:absolute;top:4px;left:calc(50% + 6px);padding:0 4px;font-size:10.5px;line-height:15px}
+.m-group.on .m-count{background:var(--on-accent);color:var(--accent)}
+
+/* The pages of one group */
+.m-modules{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin:10px 12px;border:1px solid var(--shell-line);border-radius:2px;background:var(--shell);flex:none}
+.m-modules a{display:flex;align-items:center;justify-content:center;gap:7px;height:32px;font-size:13px;font-weight:600;color:var(--shell-ink-2)}
+.m-modules a+a{border-left:1px solid var(--shell-line)}
+.m-modules a:hover{color:var(--shell-ink)}
+.m-modules a.on{background:rgba(255,255,255,.09);color:var(--shell-ink);box-shadow:inset 0 -2px 0 var(--accent)}
+.m-modules svg.i{width:15px;height:15px}
+.m-head{display:flex;align-items:center;height:48px;padding:0 14px;border-bottom:1px solid var(--shell-line);font-size:14px;font-weight:700;flex:none}
+.m-modules+.m-head{height:36px;border-top:1px solid var(--shell-line)}
+.m-list{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--shell-line) transparent}
+.m-page{position:relative;display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:1px 10px;align-items:center;padding:9px 12px 10px 16px;border-bottom:1px solid var(--shell-line)}
+.m-page svg.i{align-self:start;margin-top:2px;color:var(--shell-muted)}
+.m-page b{font-size:13.5px;line-height:19px;font-weight:600}
+.m-page small{grid-area:2/2/3/4;font-size:12px;line-height:16px;color:var(--shell-muted)}
+.m-page:hover{background:rgba(255,255,255,.05)}
+.m-page.on{background:rgba(255,255,255,.09)}
+.m-page.on::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent)}
+.m-page.on svg.i{color:var(--shell-ink)}
+.m-page.on small{color:var(--shell-ink-2)}
+.m-foot{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--shell-line);flex:none}
+.m-foot button{display:flex;align-items:center;justify-content:center;gap:7px;height:36px;font-size:12.5px;color:var(--shell-ink-2)}
+.m-foot button+button{border-left:1px solid var(--shell-line)}
+.m-foot button:hover{background:rgba(255,255,255,.05);color:var(--shell-ink)}
+.m-foot svg.i{width:15px;height:15px}
+
+/* A place and what is in it, on the page that the menu leads to */
+.place .cb.flush{margin-top:0;border-top:0}
+.place a.li{align-items:center;color:inherit;text-decoration:none}
+.place a.li:hover{background:var(--surface-sunken)}
+.place a.li>svg:last-child{color:var(--ink-subtle)}
+.place .mk{margin:0 3px}
+.place .n{margin-left:auto;font-family:var(--font-mono);color:var(--ink-muted)}
+
+@media(min-width:901px){.shell:has(.m-bar){grid-template-columns:84px 236px minmax(0,1fr)}}
+@media(max-width:900px){
+  .side:has(.m-bar){max-width:calc(100vw - 44px)}
+  .m-bar,.m-pages{position:static;height:100%}
+  .m-bar{width:84px;flex:none}
+  .m-pages{width:min(250px,calc(100vw - 128px))}
+  .m-modules a,.m-foot button{height:44px}
+}

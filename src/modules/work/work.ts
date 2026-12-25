@@ -24,9 +24,6 @@ export type WorkMenu = {
   untagged: boolean;
   /** Whether the company asks for a daily report. */
   reports: boolean;
-  totals: Record<ProjectStatus, number>;
-  /** 50 of each status at most. */
-  listed: { code: string; name: string; status: ProjectStatus }[];
 };
 
 export type ProjectLine = {

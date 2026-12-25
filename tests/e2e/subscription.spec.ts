@@ -35,7 +35,7 @@ async function customerWithSeats() {
 test("the Super Admin sees what is paid for and asks for more seats", async ({ page }) => {
   const customer = await customerWithSeats();
   await customer.openAs(page, customer.owner, "/me-profile");
-  await page.getByRole("link", { name: "Settings" }).click();
+  await page.locator(".topbar").getByRole("link", { name: "Settings" }).click();
   await page.getByRole("link", { name: "Subscription", exact: true }).click();
   await expect(page).toHaveURL("/set-subscription");
   await expect(page).toHaveTitle(/^Subscription/);

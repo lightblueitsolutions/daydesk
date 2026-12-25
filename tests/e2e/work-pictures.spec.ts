@@ -8,6 +8,7 @@ import {
   type Theme,
 } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
+import { menuParts } from "./menu";
 
 const desktop = { width: 1280, height: 1100 };
 const phone = { width: 360, height: 740 };
@@ -92,7 +93,7 @@ const withoutExtras = (page: Page) =>
         for (const row of table.rows) row.lastElementChild!.remove();
   });
 
-const whole = { page: "main.content", sidebar: ".tree", "top bar": "header.topbar" };
+const whole = { page: "main.content", ...menuParts, "top bar": "header.topbar" };
 
 for (const theme of ["light", "dark"] as const) {
   test.describe(`${theme} view matches the prototype`, () => {

@@ -2,6 +2,7 @@ import { expect, test, type Page } from "./test";
 import { expectEasyToUse } from "./easy-to-use";
 import { as, newProject, newTask, office, press, row, toast } from "./office";
 import { box, signIn, sql } from "./people";
+import { menuLink } from "./menu";
 
 const column = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 const card = (page: Page, title: string) => page.locator(".kcard").filter({ hasText: title });
@@ -192,7 +193,10 @@ test("the dashboard counts the projects that the person sees", async ({ browser 
   await expect(figure("Due this week")).toHaveText("7");
   await expect(figure("Completion rate")).toHaveText("0%");
   await expect(page.locator("main")).not.toContainText("P011");
-  await expect(page.locator(".rail").getByRole("link", { name: "Work" })).toHaveAttribute("href", /\/work-home$/);
+  await expect(page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Work" })).toHaveAttribute(
+    "href",
+    /\/work-home$/,
+  );
   await row(page, "P002-TSK-001").getByRole("link").click();
   await expect(page).toHaveURL(/task-P002-TSK-001$/);
 });
@@ -205,7 +209,7 @@ test("an Employee starts on My Work, and marks what matters", async ({ browser }
   await signIn(theirs, employee.username);
   await expect(theirs).toHaveURL(/\/work-my$/);
   await expect(theirs.getByRole("heading", { level: 1 })).toHaveText("My Work");
-  await expect(theirs.locator(".tree").getByRole("link", { name: "My Work" })).toContainText("1");
+  await expect(menuLink(theirs, "My Work").locator(".m-count")).toHaveText("1");
   await expectEasyToUse(theirs, "My Work");
   await theirs.getByRole("button", { name: "Favourite: Renew the internet plan" }).click();
   await toast(theirs, "Added to favourites");

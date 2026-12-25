@@ -80,7 +80,7 @@ test("an Employee finds no such pages, and nobody opens a person they may not se
   for (const address of ["/mon-people", "/person-40128634"]) {
     await page.goto(address);
     await expect(missing(page)).toBeVisible();
-    await expect(page.locator(".tree")).not.toContainText("People");
+    await expect(page.locator(".side")).not.toContainText("People");
   }
   await page.context().clearCookies();
   await signIn(page, (await customer.add("admin")).username);

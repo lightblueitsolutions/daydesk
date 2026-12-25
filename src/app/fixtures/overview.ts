@@ -1,5 +1,5 @@
 import type { Figures, Listed } from "@/modules/activity/day";
-import type { Board, MyDay, MyFigures, Place, Status, Summary } from "@/modules/overview/overview";
+import type { Board, MyDay, MyFigures, Place, Status, Summary, PlacesMenu } from "@/modules/overview/overview";
 import { demoDeviceList } from "./devices";
 import taken from "./overview.json";
 
@@ -205,6 +205,24 @@ export const oddPlace: Place = {
     })),
   ],
 };
+
+/** Its locations and areas, in the prototype's order. */
+export const demoPlaces: PlacesMenu = (
+  [
+    ["ho", "Head Office", 16, "Management 1, Sales 5, Purchase 3, Accounts 3, Marketing 2 off, Front Desk 2"],
+    ["port", "Port Office", 3, "Documentation 2, Dispatch 1"],
+    ["wh", "Warehouse", 6, "Stores 2, Dispatch 3 off, Quality 1"],
+    ["mum", "Mumbai Branch", 5, "Sales 3 off, Accounts 1, Front Desk 1"],
+  ] as const
+).map(([id, name, devices, listed]) => ({
+  id,
+  name,
+  devices,
+  areas: listed.split(", ").map((one) => {
+    const [, name, number, off] = /^(.+) (\d)( off)?$/.exec(one)!;
+    return { id: `${id}-${name}`, name: name!, devices: Number(number), some_off: Boolean(off) };
+  }),
+}));
 
 const mine = (taken.mine as ([string, string, number, number, number, number] | null)[]).map((day, place) => {
   if (!day) return null;

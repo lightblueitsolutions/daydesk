@@ -39,6 +39,8 @@ const looks: Record<string, Look> = {
           "set-notifications",
           "set-retention",
           "set-mcp",
+          "set-checklist",
+          "set-import",
         ];
         for (const entry of document.querySelectorAll<HTMLAnchorElement>(".setitem"))
           if (!built.includes(entry.hash.slice(1))) entry.remove();
@@ -53,7 +55,7 @@ const looks: Record<string, Look> = {
         capture!.textContent = "How often screenshots are taken, at 4 levels";
         fields!.textContent = "Custom fields, neutral task types, skills";
       }),
-    parts: { title: ".page-head", cards: ".setgrid" },
+    parts: { title: ".page-head", cards: ".setgrid", menu: ".m-list" },
   },
   "set-org": {
     change: (prototype) =>

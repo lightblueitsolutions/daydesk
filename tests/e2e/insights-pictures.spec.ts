@@ -4,6 +4,7 @@ import { demoInsights } from "@/app/fixtures/insights";
 import { flagText, reasonWords, riskOf } from "@/modules/insights/insights";
 import { expectEasyToUse } from "./easy-to-use";
 import { expectSame, sizes, type Size } from "./same-picture";
+import { menuParts } from "./menu";
 
 const lines = demoInsights.flags.map((flag) => flagText(flag, "2026-12-22"));
 const reasons = demoInsights.people.map((one) => [riskOf(one.score)[1], reasonWords(one.reasons)]);
@@ -41,7 +42,7 @@ for (const theme of ["light", "dark"] as const) {
       }
       await expectSame(page, prototype, size, { page: "main.content" });
       if (size === "desktop") {
-        await expectSamePicture(page, prototype, { sidebar: ".tree" });
+        await expectSamePicture(page, prototype, menuParts);
         await expectSameWords(page, prototype, "main.content :is(h1, h2, th, td, .page-head, .li, .note, .btn)");
       }
     });

@@ -242,7 +242,7 @@ test("a target is set for a team, and only then its column shows in a report", a
 
   // An employee has no reports, and no menu line for them.
   const theirs = await as(browser, employee, "/work-my");
-  await expect(theirs.locator(".tree")).not.toContainText("Standard reports");
+  await expect(theirs.locator(".side")).not.toContainText("Reports");
   await theirs.goto("/report-productivity");
   await expect(main(theirs)).toContainText("doesn't exist");
   expect((await theirs.request.get("/report/productivity/download?format=xlsx")).status()).toBe(404);

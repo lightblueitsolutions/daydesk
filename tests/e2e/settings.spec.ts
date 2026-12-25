@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./test";
 import { box, flip, newCustomer, signIn, sql, startOf } from "./people";
+import { menuGroup, menuLink } from "./menu";
 
 const dialog = (page: Page) => page.getByRole("dialog");
 const press = (page: Page, name: string) => page.locator("main").getByRole("button", { name, exact: true }).click();
@@ -37,61 +38,45 @@ const rightsOf = async (customer: Customer, name: string) =>
 test.describe("Settings", () => {
   test("shows each role only what it can open, and finds a setting", async ({ page }) => {
     const { customer } = await openAs(page, "admin", "/me-profile");
-    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await menuGroup(page, "Settings").click();
     await expect(page).toHaveURL("/set-home");
     const cards = page.locator("main .setitem");
     await expect(cards.locator("b")).toHaveText([
-      "Organisation Profile",
-      "Location Master",
-      "User Master",
-      "Role Master",
-      "Template Master",
-      "Terminology Master",
-      "Teams",
-      "Productivity Profiles",
-      "Fields, Task Types and Skills",
-      "Rates and Currencies",
-      "Company Defaults",
-      "Security and Sign-in",
-      "Notifications",
-      "AI Connector (MCP)",
-      "Capture Settings",
-      "Rules",
-      "Alert Rules",
-      "Shifts and Breaks",
-      "Audit Trail",
+      ...["Organisation Profile", "Location Master", "Terminology Master", "Company Defaults"],
+      ...["User Master", "Teams", "Role Master", "Security and Sign-in"],
+      ...["Capture Settings", "Rules", "Alert Rules", "Shifts and Breaks", "Productivity Profiles"],
+      ...["Fields, Task Types and Skills", "Rates and Currencies"],
+      ...["Template Master", "Notifications", "AI Connector (MCP)"],
+      ...["Set-up checklist", "Import from spreadsheet", "Audit Trail"],
     ]);
-    const menu = page.getByRole("complementary", { name: "Settings pages" });
-    await expect(menu.getByRole("link", { name: "All settings" })).toHaveAttribute("aria-current", "page");
-    await expect(menu.getByRole("link", { name: "Role Master" })).toBeVisible();
+    await expect(menuLink(page, "All settings")).toHaveAttribute("aria-current", "page");
+    const groups = ["Company", "People", "Monitoring", "Work", "Messages", "Data"];
+    await expect(page.locator(".m-list b")).toHaveText(["All settings", ...groups]);
+    await expect(page.locator(".m-bar a.m-group > span:first-of-type")).toHaveText(["Monitor", "All", ...groups, "Me"]);
+    await menuLink(page, "People").click();
+    await expect(page).toHaveURL("/set-users");
+    await expect(menuLink(page, "Role Master")).toBeVisible();
+    await page.getByRole("link", { name: "All settings", exact: true }).click();
+    await expect(page).toHaveURL("/set-home");
 
     await box(page, "Find a setting").fill("rename");
     await expect(cards.locator("b")).toHaveText(["Terminology Master"]);
-    await box(page, "Find a setting").fill("rule settings");
+    await box(page, "Find a setting").fill("monitoring");
     await expect(cards.locator("b")).toHaveText([
-      "Company Defaults",
-      "Security and Sign-in",
-      "Notifications",
-      "AI Connector (MCP)",
       "Capture Settings",
       "Rules",
       "Alert Rules",
       "Shifts and Breaks",
+      "Productivity Profiles",
     ]);
     await box(page, "Find a setting").fill("zebra");
     await expect(page.getByText("No setting matches.")).toBeVisible();
 
     await openAs(page, "manager", "/set-home", customer);
     await expect(cards.locator("b")).toHaveText([
-      "Location Master",
-      "User Master",
-      "Teams",
-      "Productivity Profiles",
+      ...["Location Master", "User Master", "Teams"],
+      ...["Capture Settings", "Rules", "Alert Rules", "Shifts and Breaks", "Productivity Profiles"],
       "Fields, Task Types and Skills",
-      "Capture Settings",
-      "Rules",
-      "Alert Rules",
-      "Shifts and Breaks",
     ]);
     for (const closed of [
       "/set-org",
