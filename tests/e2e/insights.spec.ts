@@ -4,7 +4,7 @@ import { expectEasyToUse } from "./easy-to-use";
 import { at, hash, newDevice, tell } from "./made-up-device";
 import { as, office, press, toast } from "./office";
 import { openAsDemoPerson, sql } from "./people";
-import { menuGroup, menuLink } from "./menu";
+import { menuLink } from "./menu";
 
 const panel = (page: Page, name: string) =>
   page.locator("section", { has: page.getByRole("heading", { name, exact: true }) });
@@ -110,7 +110,6 @@ test("Demo Exports has its flags, from the menu", async ({ page }) => {
   );
   await sql("select app.count_risk(array(select distinct person_id from public.anomaly_flags))");
   await openAsDemoPerson(page, "arjun.m", "/mon-home");
-  await menuGroup(page, "People").click();
   await menuLink(page, "Anomalies and risk").click();
   await expect(panel(page, "Other flags")).toContainText("Unusual app: movies.example (first time)");
   await expect(score(page, "Biju George")).toContainText(["Biju George", "65", "", "Review Suspicious input"]);

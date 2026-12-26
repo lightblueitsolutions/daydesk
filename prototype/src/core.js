@@ -359,7 +359,7 @@ const renderShell = (r, id, body) => {
   const u = me(); const t = u ? tmr(u.id) : null;
   const crumbs = r.crumb || [];
   const ws = S.user === 'PA' ? 'DAYDESK CONSOLE' : String(D.org.short || D.org.name).toUpperCase();
-  return `<div class="shell">
+  return `<div class="shell${S.iconsOnly ? ' icons' : ''}">
   <div class="side">
     ${S.user !== 'PA' && window.groupMenu ? groupMenu(id) : `<nav class="rail" aria-label="Areas"><a class="brand" href="#${home()}" aria-label="DayDesk home">${BRAND}</a>
       ${areas.map(([k, l, i, go]) => `<a href="#${go}" class="${k === area ? 'on' : ''}" title="${l}">${ic(i, 19)}<small>${l}</small></a>`).join('')}

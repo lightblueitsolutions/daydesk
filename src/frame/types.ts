@@ -4,8 +4,6 @@ import type { PrivateTimes } from "@/modules/private-time/private-time";
 export type MenuLink = {
   href: string;
   label: string;
-  /** One line that says what the page is for. */
-  about: string;
   icon: IconName;
   /** How many wait for the person. */
   count?: number | Promise<number>;
@@ -13,18 +11,17 @@ export type MenuLink = {
   total?: boolean;
 };
 
-/** A button of the bar, and the pages that it shows. It has one page at least. */
-export type MenuGroup = { key: string; label: string; icon: IconName; about?: string; links: MenuLink[] };
+/** Pages that stand together in the menu, below their name. The page with all settings stands alone, without one. */
+export type MenuGroup = { label?: string; links: MenuLink[] };
+
+/** Whose pages the menu lists. */
+export type MenuArea = "mon" | "work" | "settings" | "me";
 
 export type Menu = {
-  title: string;
+  area: MenuArea;
   groups: MenuGroup[];
-  /** The person's own pages. */
-  me: MenuGroup;
-  /** They stand at the top of the bar, for someone who mostly comes for them. */
-  meFirst: boolean;
-  /** Given inside Settings: the way back to the module, and the page with all settings. */
-  settings?: { back?: FrameProps["modules"][number]; all: MenuLink };
+  /** The person's own pages, for the button that leads to them. */
+  me: MenuLink[];
 };
 
 export type Notice = {
@@ -39,9 +36,9 @@ export type Notice = {
 export type FrameProps = {
   home: string;
   company: string;
+  /** The company's name in full. */
+  fullName: string;
   modules: { key: string; label: string; icon: IconName; href: string }[];
-  /** The module the person is in, or came from. */
-  module: string;
   menu: Menu;
   /** Where the person is: the words after the company name, the page's title, and its menu link. */
   place: { trail: string[]; title: string; link?: string };
@@ -68,5 +65,7 @@ export type FrameProps = {
   privateTimes?: PrivateTimes;
   /** They have a Work login, and so time to log. */
   logsTime?: boolean;
+  /** This device's "left-menu" cookie says that the menu shows icons only. */
+  iconsOnly?: boolean;
   signOut: () => Promise<void>;
 };

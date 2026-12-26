@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
+import { menuArea } from "./menu";
 import { expectEasyToUse } from "./easy-to-use";
 import { at, hash, newDevice, tell } from "./made-up-device";
 import { as, office, press, toast, type Added } from "./office";
@@ -92,6 +93,8 @@ test("an Interactive person sees their alert on the device and disputes it, and 
   expect(shown).toMatchObject({ name: "alert", title: "Failed device sign-ins", text: /3 failed sign-ins on DEV-/ });
   const from = await as(browser, employee, "/me-alerts");
   await expect(line(from, "Failed device sign-ins")).toHaveCount(1);
+  // What waits for the person shows on Me, whichever area is open.
+  await expect(menuArea(from, "Me").locator(".m-count")).toHaveText("1");
   await expectEasyToUse(from, "My alerts");
 
   await tell(device, "upload-batch", {

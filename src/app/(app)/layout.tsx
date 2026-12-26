@@ -27,17 +27,18 @@ import {
 } from "@/modules/sign-in/addresses";
 import { getWorkMenu } from "@/modules/work/data";
 import { WordsProvider } from "@/modules/words/context";
-import { getWords } from "@/modules/company/mine";
+import { getMyCompany, getWords } from "@/modules/company/mine";
 
 // Every page behind the sign-in waits for the person it belongs to.
 export const instant = false;
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const [me, host, jar, messages, words, work, bell, privateTimes] = await Promise.all([
+  const [me, host, jar, messages, company, words, work, bell, privateTimes] = await Promise.all([
     getMe(),
     siteHost(),
     cookies(),
     getNotices(),
+    getMyCompany(),
     getWords(),
     getWorkMenu(),
     getBell(),
@@ -103,6 +104,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         <AppFrame
           home={firstPage}
           company={me.company}
+          fullName={company.name}
+          iconsOnly={jar.get("left-menu")?.value === "icons"}
           modules={modules}
           module={mayMonitor && (!work || siteAt(host, jar.get(lastSiteCookie)?.value) === "monitor") ? "mon" : "work"}
           timeZone={me.time_zone}

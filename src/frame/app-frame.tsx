@@ -3,7 +3,6 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { importPage } from "@/modules/import/kinds";
-import { useModules } from "@/modules/me/modules";
 import type { Bell } from "@/modules/notices/bell";
 import { placesPage } from "@/modules/overview/overview";
 import { timerIn, type PrivateTimes } from "@/modules/private-time/private-time";
@@ -24,6 +23,7 @@ import { usePrivateTime } from "./use-private-time";
 
 /** The frame around the page that is open. It stays in place while the person moves between pages. */
 export function AppFrame({
+  module,
   monitors,
   devicesToSettle,
   schedules,
@@ -39,7 +39,9 @@ export function AppFrame({
   children,
   ...frame
 }: Omit<FrameProps, "menu" | "place" | "settings" | "notices" | "search" | "privateTimes" | "logsTime"> &
-  Omit<MenuFacts, "has"> & {
+  MenuFacts & {
+    /** The module the person came from. */
+    module: string;
     monitors: boolean;
     work?: WorkMenu | null;
     bell: Bell | undefined;
@@ -55,13 +57,13 @@ export function AppFrame({
   const privateNow = usePrivateTime(privateTimes, Boolean(myDay));
   const timerNow = useTimerNow(work?.timer);
   const timer = useMemo(() => timerIn(timerNow, privateNow), [timerNow, privateNow]);
-  const has = useModules();
   const here = placeOf(path, words);
   const hasSettings = settingsFor(rights).length > 0;
-  const inUse = frame.modules.find((one) => one.key === frame.module) ?? frame.modules[0];
-  const ownModule = inUse?.key as "mon" | "work" | undefined;
+  const inUse = frame.modules.find((one) => one.key === module) ?? frame.modules[0];
+  // Someone with neither module only has their own pages.
+  const ownMenu = (inUse?.key as "mon" | "work" | undefined) ?? "me";
   // Someone who only takes over Super Admin sees none of the settings yet.
-  const asked = here.menu === "module" || (here.menu === "settings" && !hasSettings) ? ownModule : here.menu;
+  const asked = here.menu === "module" || (here.menu === "settings" && !hasSettings) ? ownMenu : here.menu;
   // The page then says that it doesn't exist, and the menu around it mustn't say otherwise.
   const { link } = here;
   const closed =
@@ -78,10 +80,8 @@ export function AppFrame({
               : asked === "work"
                 ? !work
                 : asked === "mon" && !(link === "/mon-all-devices" || link === placesPage ? devicesToSettle : monitors);
-  const area = closed ? ownModule : asked;
+  const area = closed ? ownMenu : asked;
   const place = closed ? notFound : { ...here, title: record?.path === path ? record.name : here.title };
-  // Monitor and Work share one address everywhere but on the live site, so the page itself says which one it is.
-  const inModule = area === "work" || area === "mon" ? area : frame.module;
   useEffect(() => {
     // Someone with both comes back to this one from plain daydesk.in. Reports and the like belong to neither.
     if (!closed && (here.menu === "work" || here.menu === "mon"))
@@ -99,7 +99,6 @@ export function AppFrame({
         {...notices}
         privateTimes={privateNow}
         logsTime={Boolean(work)}
-        module={inModule}
         settings={hasSettings ? settingsHome : undefined}
         search={
           monitors
@@ -113,7 +112,7 @@ export function AppFrame({
         menu={appMenu(
           area,
           {
-            ...{ modules: frame.modules, module: inModule, has, rights, myDay, mayHaveAi },
+            ...{ modules: frame.modules, rights, myDay, mayHaveAi },
             ...{ alerts, devicesToSettle, schedules, stepsLeft, work },
           },
           words,

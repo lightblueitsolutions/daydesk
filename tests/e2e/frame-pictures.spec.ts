@@ -28,7 +28,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.setViewportSize(tall);
       await openProduct(page, "/fixtures/not-found", theme);
       await expectSamePicture(page, prototype, { ...frame, banner: ".ban.topban" });
-      await expectSameWords(page, prototype, ".m-bar a, .m-pages :is(a, .m-head, button)");
+      await expectSameWords(page, prototype, ".m-bar :is(a, button), .m-pages :is(a, .m-head, .m-title)");
     });
 
     test("Settings, with a table", async ({ page, browser }) => {
@@ -42,7 +42,16 @@ for (const theme of ["light", "dark"] as const) {
       await page.setViewportSize(tall);
       await openProduct(page, "/fixtures/work", theme);
       await expectSamePicture(page, prototype, { ...menuParts, "top bar": "header.topbar" });
-      await expectSameWords(page, prototype, ".m-bar a, .m-pages :is(a, .m-head, button)");
+      await expectSameWords(page, prototype, ".m-bar :is(a, button), .m-pages :is(a, .m-head, .m-title)");
+    });
+
+    test("the menu with icons only", async ({ page, browser }) => {
+      const prototype = await openPrototype(browser, "set-teams", { theme });
+      await openProduct(page, "/fixtures/teams", theme);
+      for (const side of [page, prototype]) await side.getByRole("button", { name: "Show icons only" }).click();
+      await page.mouse.move(700, 400);
+      await prototype.mouse.move(700, 400);
+      await expectSamePicture(page, prototype, frame);
     });
 
     test("a pop-up with a form", async ({ page, browser }) => {
@@ -79,12 +88,9 @@ test("the phone view matches the prototype apart from bigger tap sizes", async (
   await page.setViewportSize(viewport);
   await openProduct(page, "/fixtures/teams", "light");
   await expectSamePart(page, prototype, "table", "main.content .card table");
-  for (const side of [page, prototype]) {
-    await side.getByRole("button", { name: /menu/i }).first().click();
-    await side.locator(".m-bar a", { hasText: "Data" }).click();
-  }
-  await expect(page.locator(".m-head")).toHaveText("Settings · Data");
-  await expectSamePart(page, prototype, "groups", ".m-bar");
+  for (const side of [page, prototype]) await side.getByRole("button", { name: "Open menu" }).click();
+  await expect(page.locator(".m-head b")).toHaveText("Settings");
+  await expectSamePart(page, prototype, "areas", ".m-bar");
   await expectSamePart(page, prototype, "a page in the menu", ".m-page");
-  await expectSameWords(page, prototype, ".m-bar a, .m-pages :is(a, .m-head, .m-foot button)");
+  await expectSameWords(page, prototype, ".m-bar :is(a, button), .m-pages :is(a, .m-head, .m-title)");
 });

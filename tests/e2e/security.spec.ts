@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./test";
+import { menuArea } from "./menu";
 import { box, codeIn, flip, giveApp, newCustomer, newestEmailTo, password, signIn, sql, startOf } from "./people";
 
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
@@ -29,7 +30,7 @@ test("Settings opens from the top bar for those who may, and closes itself to ev
   // These two are a Super Admin's.
   await expect(page.getByRole("heading", { name: "Automatic sign-out" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Signed-in devices" })).toHaveCount(0);
-  await page.getByRole("link", { name: "Back to Monitor" }).click();
+  await menuArea(page, "Monitor").click();
   await expect(page).toHaveURL("/mon-home");
   for (const base of ["manager", "employee"]) {
     await page.context().clearCookies();

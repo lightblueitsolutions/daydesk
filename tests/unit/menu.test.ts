@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import { appMenu, type MenuArea, type MenuFacts } from "@/frame/app-menu";
+import { appMenu, type MenuFacts } from "@/frame/app-menu";
 import { placeOf } from "@/frame/places";
-import type { MenuLink } from "@/frame/types";
+import type { MenuArea, MenuLink } from "@/frame/types";
 import { settingsFor } from "@/modules/settings/pages";
 import { appPages } from "@/modules/sign-in/addresses";
 import { ownWords, productWords } from "@/modules/words/words";
@@ -21,8 +21,6 @@ const modules: MenuFacts["modules"] = [
 const work = { my_open_tasks: 7, projects: 9, sheets: 12, flags: 6, untagged: true, reports: true };
 const everything: MenuFacts = {
   modules,
-  module: "mon",
-  has: { monitoring: true, work: true },
   rights,
   myDay: true,
   mayHaveAi: true,
@@ -32,16 +30,13 @@ const everything: MenuFacts = {
   stepsLeft: 1,
   work,
 };
-const areas: MenuArea[] = ["mon", "work", "settings"];
+const areas: MenuArea[] = ["mon", "work", "settings", "me"];
 const menu = (area: MenuArea, facts: Partial<MenuFacts> = {}, words = productWords) =>
   appMenu(area, { ...everything, ...facts }, words);
-const linksOf = (...args: Parameters<typeof menu>) => {
-  const { groups, me, settings } = menu(...args);
-  return [...(settings ? [settings.all] : []), ...groups.flatMap((group) => group.links), ...me.links];
-};
+const linksOf = (...args: Parameters<typeof menu>) => menu(...args).groups.flatMap(({ links }) => links);
 const hrefs = (links: MenuLink[]) => links.map(({ href }) => href);
 const shape = (...args: Parameters<typeof menu>) =>
-  Object.fromEntries(menu(...args).groups.map(({ label, links }) => [label, links.map((link) => link.label)]));
+  Object.fromEntries(menu(...args).groups.map(({ label, links }) => [label ?? "", links.map((link) => link.label)]));
 
 /** Pages that another page leads to. That one stays lit. */
 const under = {
@@ -73,6 +68,7 @@ test("the groups and their pages are the ones the owner chose", () => {
     Reports: ["Standard reports", "Scheduled emails", "Weekly scorecard"],
   });
   expect(shape("settings")).toEqual({
+    "": ["All settings"],
     Company: ["Organisation Profile", "Subscription", "Location Master", "Terminology Master", "Company Defaults"],
     People: ["User Master", "Teams", "Role Master", "Security and Sign-in", "Support Access"],
     Monitoring: ["Capture Settings", "Rules", "Alert Rules", "Shifts and Breaks", "Productivity Profiles"],
@@ -80,23 +76,18 @@ test("the groups and their pages are the ones the owner chose", () => {
     Messages: ["Template Master", "Notifications", "AI Connector (MCP)"],
     Data: ["Set-up checklist", "Import from spreadsheet", "Data Retention", "Audit Trail"],
   });
-  expect(menu("mon").me.links.map(({ label }) => label)).toEqual([
-    "My Day",
-    "My alerts and disputes",
-    "My profile",
-    "AI Assistant",
-    "Support",
-  ]);
+  expect(shape("me")).toEqual({
+    Me: ["My Day", "My alerts and disputes", "My profile", "AI Assistant", "Support"],
+  });
+  // The button Me leads there from every area.
+  for (const area of areas) expect(menu(area).me).toEqual(linksOf("me"));
 });
 
-test("each page stands once in a menu, with a line that explains it", () => {
+test("each page stands once in a menu", () => {
   for (const area of areas) {
     const links = linksOf(area);
     expect(new Set(hrefs(links)).size).toBe(links.length);
-    for (const { href, label, about } of links) {
-      expect(about, href).toMatch(/^[A-Z].{8,}[^.]$/);
-      expect(about, href).not.toBe(label);
-    }
+    expect(new Set(links.map(({ label }) => label)).size).toBe(links.length);
   }
 });
 
@@ -117,7 +108,7 @@ test("a number says whether something waits, or only how many there are", () => 
 });
 
 test("nobody is shown a page that their role doesn't open", () => {
-  const employee = { rights: ["work.view"], modules: [modules[1]!], module: "work" };
+  const employee = { rights: ["work.view"], modules: [modules[1]!] };
   const few = {
     ...employee,
     ...{ alerts: undefined, devicesToSettle: undefined, schedules: undefined, stepsLeft: undefined },
@@ -133,36 +124,21 @@ test("nobody is shown a page that their role doesn't open", () => {
   expect(shape("mon", watcher).Overview).toEqual(["Yesterday's summary", "Working now", "Live view"]);
   const locked = linksOf("mon", watcher).filter(({ icon }) => icon === "lock");
   expect(hrefs(locked)).toEqual(["/mon-live", "/mon-shots", "/mon-recordings", "/mon-ocr"]);
-  expect(hrefs(menu("mon", { myDay: false, mayHaveAi: false }).me.links)).toEqual(["/me-profile", "/me-support"]);
-});
-
-test("without Monitoring a person's own pages come first", () => {
-  expect(menu("work").meFirst).toBe(false);
-  expect(menu("work", { modules: [modules[1]!] }).meFirst).toBe(true);
-  expect(menu("settings", { modules: [modules[1]!] }).meFirst).toBe(false);
-});
-
-test("Settings leads back to the module that the person came from", () => {
-  expect(menu("settings").settings?.back).toEqual(modules[0]);
-  expect(menu("settings", { module: "work" }).settings?.back).toEqual(modules[1]);
-  expect(menu("settings", { modules: [], work: null }).settings?.back).toBeUndefined();
+  expect(hrefs(menu("mon", { myDay: false, mayHaveAi: false }).me)).toEqual(["/me-profile", "/me-support"]);
 });
 
 test("a company with one module reads nothing about the other", () => {
   const without = (left: RegExp) => rights.filter((right) => !left.test(right));
   const onlyWork = {
     modules: [modules[1]!],
-    module: "work",
-    has: { monitoring: false, work: true },
     rights: without(/^(monitoring|alerts|devices|live|screen|recordings|profiles|capture|rules)/),
   };
-  const texts = (links: MenuLink[]) => links.map(({ label, about }) => `${label}: ${about}`).join("\n");
+  const texts = (links: MenuLink[]) => links.map(({ label }) => label).join("\n");
   expect(texts([...linksOf("work", onlyWork), ...linksOf("settings", onlyWork)])).not.toMatch(
     /device|screenshot|capture|shift|app list/i,
   );
   const onlyMonitoring = {
     modules: [modules[0]!],
-    has: { monitoring: true, work: false },
     rights: without(/^(work|clients|budgets)/),
     work: null,
   };
@@ -182,7 +158,7 @@ test("a company's own words stand in the menu", () => {
   expect(shape("work", {}, words).Jobs).toEqual(["Jobs", "All tickets", "Recurring and checklists"]);
   const own = [...linksOf("mon", {}, words), ...linksOf("work", {}, words)];
   // "Location snapshots" is about where a laptop is, not about one of the company's locations.
-  const told = own.filter(({ href }) => href !== "/mon-location").map(({ label, about }) => `${label} ${about}`);
+  const told = own.filter(({ href }) => href !== "/mon-location").map(({ label }) => label);
   expect(told.join("\n")).not.toMatch(/\b(location|area|project|task)s?\b/i);
 });
 

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "./test";
 import { at, hash, newDevice, tell } from "./made-up-device";
 import { box, expectColumns, newCustomer, signIn, sql, whereItIsMidday } from "./people";
 import { expectEasyToUse } from "./easy-to-use";
-import { menuGroup, menuLink } from "./menu";
+import { menuArea, menuLink } from "./menu";
 
 // The page before stays in the document, hidden, so "main" alone finds two.
 const main = (page: Page) => page.getByRole("main");
@@ -176,7 +176,7 @@ test("a location shows its areas and devices, and one outside the scope says so"
     [customer.id],
   );
   await signIn(page, owner.username);
-  await menuGroup(page, "Devices").click();
+  await menuLink(page, "All Devices").click();
   await expect(page).toHaveURL("/mon-all-devices");
   await menuLink(page, "By location").click();
   await expect(page).toHaveURL("/mon-places");
@@ -218,7 +218,7 @@ test("My Day is in the menu of someone in Interactive mode, and gone when that i
   await checkIn();
   await worked(Date.parse(at("10:00")), 30);
   await signIn(page, asha.username);
-  await menuGroup(page, "Me").click();
+  await menuArea(page, "Me").click();
   await expect(menuLink(page, "My Day")).toHaveAttribute("aria-current", "page");
   await expect(page.getByText("No activity today yet.")).toBeVisible();
   await expect(page.locator("tbody tr").last().getByRole("cell")).toHaveText([
@@ -234,7 +234,7 @@ test("My Day is in the menu of someone in Interactive mode, and gone when that i
   // Nothing is said about it: the page is simply not there for them.
   await page.goto("/me-day");
   await expect(page).toHaveURL("/work-my");
-  await expect(menuGroup(page, "Me")).toHaveAttribute("href", "/me-profile");
+  await expect(menuArea(page, "Me")).toHaveAttribute("href", "/me-profile");
   for (const address of ["/mon-home", "/mon-now", "/mon-places"]) {
     await page.goto(address);
     await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();

@@ -4,7 +4,7 @@ import { appPages, recordPages } from "@/modules/sign-in/addresses";
 import { prototypeNow } from "../pictures/compare";
 import { openAsDemoPerson, sql } from "./people";
 import { deadButtons, notCards, tooSmall, tooWide, widths } from "./phone";
-import { wholeMenu } from "./menu";
+import { menuLinks } from "./menu";
 
 // Every page of the product at the three widths (06-build-plan.md M29, 03-screens.md section 11).
 const height = 740;
@@ -100,12 +100,12 @@ for (const [username, role] of [
     await expect(page.locator("main h1").filter({ visible: true }).first()).toBeVisible();
     const seen = new Set<string>([new URL(page.url()).pathname, "/me-profile"]);
     const links: string[] = [];
-    // The menu of each part of the product shows only once one is in it.
+    // The menu of each area shows only once one is in it.
     for (const address of seen) {
       await open(page, address);
       await expect(page.locator("main h1", { hasText: "Page not found" }), address).toHaveCount(0);
       await expectFits(page, address);
-      for (const link of await wholeMenu(page)) seen.add(link.split("?")[0]!);
+      for (const link of await menuLinks(page)) seen.add(link.split("?")[0]!);
       links.push(...(await linksOn(page)));
     }
     expect(seen.size).toBeGreaterThan(4);

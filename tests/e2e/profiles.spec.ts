@@ -144,7 +144,7 @@ test("a change counts from today on, or in earlier reports too when that is chos
   // The page says who decides, and why.
   await box(page, "Person or device").fill("Karthik");
   await box(page, "App or website").fill("https://youtube.com/watch");
-  await page.getByRole("button", { name: "Show" }).click();
+  await page.getByRole("button", { name: "Show", exact: true }).click();
   await expect(main(page).getByRole("status")).toContainText('Film team decides, because of "youtube.com".');
   await expect(row(page, "Company list Decides|Company list the company")).toHaveCount(1);
 
@@ -198,7 +198,7 @@ test("a shared device has a profile, and what was used but is on no list is mark
   const says = async (app: string) => {
     await box(page, "Person or device").fill("DEV-001");
     await box(page, "App or website").fill(app);
-    await page.getByRole("button", { name: "Show" }).click();
+    await page.getByRole("button", { name: "Show", exact: true }).click();
     return main(page).getByRole("status").filter({ hasText: "decides" });
   };
   await expect(await says("Solitaire")).toContainText('Billing counter decides, because of "everything else".');

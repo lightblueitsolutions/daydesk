@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./test";
 import { openPrototype } from "../pictures/compare";
 import { expectEasyToUse } from "./easy-to-use";
-import { menuGroup, menuLink } from "./menu";
+import { menuArea, menuLink } from "./menu";
 import { as, press, toast } from "./office";
 import { box, emailsTo, newCustomer, openAsDemoPerson, sql } from "./people";
 import { expectSame, sizes } from "./same-picture";
@@ -21,7 +21,7 @@ test("an employee writes to DayDesk support, and the email says who they are and
   const employee = await customer.add("employee", { firstName: "Kiran" });
   const orgId = await orgIdOf(customer);
   const page = await as(browser, employee, "/work-my");
-  await menuGroup(page, "Me").click();
+  await menuArea(page, "Me").click();
   await menuLink(page, "Support").click();
   await expect(page.getByRole("heading", { name: "Support", exact: true })).toBeVisible();
   await expect(note(page)).toHaveText(`The answer comes to your email inbox, ${employee.email}, not inside DayDesk.`);

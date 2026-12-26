@@ -6,7 +6,7 @@ import { newDevice } from "./made-up-device";
 import { as, newProject, newTask, office, press, toast } from "./office";
 import { box, sql } from "./people";
 import { timed, used } from "./worked";
-import { menuGroup, menuLink } from "./menu";
+import { menuLink } from "./menu";
 
 const line = (page: Page, words: string | RegExp) => page.locator("main tr").filter({ visible: true, hasText: words });
 const panel = (page: Page, title: string) =>
@@ -145,7 +145,6 @@ test("an Employee sees nothing of the check, and someone who may only look chang
 
   const theirs = await as(browser, employee, "/work-check");
   await expect(theirs).toHaveURL(/work-my$/);
-  await menuGroup(theirs, "Time").click();
   await expect(menuLink(theirs, "Timesheets")).toBeVisible();
   await expect(menuLink(theirs, "Task vs activity")).toHaveCount(0);
   expect((await theirs.request.get("/report/day-checks/download?format=xlsx")).status()).toBe(404);

@@ -6,7 +6,7 @@ import { Frame } from "@/frame/frame";
 import { productWords } from "@/modules/words/words";
 import { TimerContext } from "@/modules/work/timer-now";
 import type { TimerNow } from "@/modules/work/timer";
-import type { FrameProps } from "@/frame/types";
+import type { FrameProps, MenuArea } from "@/frame/types";
 
 async function signOut() {
   "use server";
@@ -18,6 +18,7 @@ const at = "11:40";
 const demo = {
   home: "/mon-home",
   company: "Demo Exports",
+  fullName: "Demo Exports Private Limited",
   modules: [
     { key: "mon", label: "Monitor", icon: "screen", href: "/mon-home" },
     { key: "work", label: "Work", icon: "board", href: "/work-home" },
@@ -91,9 +92,8 @@ const demo = {
 } satisfies Partial<FrameProps>;
 
 /** What Arjun Menon, Super Admin of Demo Exports, has in the prototype's menu. */
-const facts: Omit<MenuFacts, "module"> = {
+const facts: MenuFacts = {
   modules: demo.modules,
-  has: { monitoring: true, work: true },
   rights: [
     ...["alerts.view", "devices.manage", "live.start", "screenshots.view", "recordings.view", "screen_text.view"],
     ...["monitoring.view", "profiles.view", "capture.view", "rules.view", "work.view", "clients.view", "budgets.view"],
@@ -121,8 +121,8 @@ const locations = {
 };
 
 export async function DemoFrame(
-  props: Pick<FrameProps, "module" | "place" | "privateTimes" | "logsTime"> & {
-    menu: "mon" | "work" | "settings";
+  props: Pick<FrameProps, "place" | "privateTimes" | "logsTime"> & {
+    menu: MenuArea;
     timer?: TimerNow;
     children: ReactNode;
   },
@@ -136,10 +136,10 @@ export async function DemoFrame(
         {...demo}
         announcements={{ ...demo.announcements, closed }}
         locations={{ ...locations, chosen }}
-        module={props.module}
+        iconsOnly={device.get("left-menu")?.value === "icons"}
         privateTimes={props.privateTimes}
         logsTime={props.logsTime}
-        menu={appMenu(props.menu, { ...facts, module: props.module }, productWords)}
+        menu={appMenu(props.menu, facts, productWords)}
         place={props.place}
         signOut={signOut}
       >

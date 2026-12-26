@@ -335,14 +335,13 @@ const locationHead = (
   />
 );
 
-type Scene = Pick<FrameProps, "module" | "place" | "privateTimes" | "logsTime"> & {
-  menu: "mon" | "settings" | "work";
+type Scene = Pick<FrameProps, "place" | "privateTimes" | "logsTime"> & {
+  menu: "mon" | "settings" | "work" | "me";
   timer?: TimerNow;
   page: ReactNode;
 };
 
 const locationMaster = (state: ReactNode): Scene => ({
-  module: "mon",
   menu: "settings",
   place: { trail: ["Settings", "Company"], title: "Location Master", link: "/set-locations" },
   page: (
@@ -356,7 +355,6 @@ const locationMaster = (state: ReactNode): Scene => ({
 const demoCompany = "Demo Exports Private Limited";
 
 const allDevices = (state: ReactNode, failed = false): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "All Devices", link: "/mon-all-devices" },
   page: (
@@ -368,7 +366,6 @@ const allDevices = (state: ReactNode, failed = false): Scene => ({
 });
 
 const oneDevice = (number: string, history = demoHistory(number), more: Partial<DevicePage> = {}): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: ["All Devices"], title: number, link: "/mon-all-devices" },
   page: (
@@ -384,7 +381,6 @@ const oneDevice = (number: string, history = demoHistory(number), more: Partial<
 });
 
 const support = (until?: string): Scene => ({
-  module: "mon",
   menu: "settings",
   place: { trail: ["Settings", "People"], title: "Support Access", link: "/set-support" },
   page: (
@@ -397,7 +393,6 @@ const support = (until?: string): Scene => ({
 
 const indianTime = { timeZone: "Asia/Kolkata", today: "2026-12-22" };
 const connector = (state: ReactNode): Scene => ({
-  module: "mon",
   menu: "settings",
   place: { trail: ["Settings", "Messages"], title: "AI Connector (MCP)", link: "/set-mcp" },
   page: (
@@ -430,8 +425,7 @@ const connectorOf = (connections: typeof demoAiLinks | null, activity = demoAiAc
     </div>,
   );
 const myAssistant = (changes: Partial<ComponentProps<typeof MyAssistant>> = {}): Scene => ({
-  module: "mon",
-  menu: "mon",
+  menu: "me",
   place: { trail: [], title: "AI Assistant", link: "/me-ai" },
   page: (
     <MyAssistant
@@ -447,7 +441,6 @@ const myAssistant = (changes: Partial<ComponentProps<typeof MyAssistant>> = {}):
   ),
 });
 const allowing = (changes: Partial<ComponentProps<typeof AllowCard>> = {}): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "Connect an AI assistant" },
   page: (
@@ -467,7 +460,6 @@ const allowing = (changes: Partial<ComponentProps<typeof AllowCard>> = {}): Scen
 });
 
 const people = (state: ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "People", link: "/mon-people" },
   page: (
@@ -486,13 +478,11 @@ const people = (state: ReactNode): Scene => ({
 });
 
 const onePerson = (title: string, page: ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: ["People"], title, link: "/mon-people" },
   page,
 });
 const typing = (state: ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "Typing and mouse", link: "/mon-input" },
   page: (
@@ -504,7 +494,6 @@ const typing = (state: ReactNode): Scene => ({
 });
 
 const insights = (state: ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "Anomalies and risk", link: "/mon-insights" },
   page: (
@@ -516,7 +505,6 @@ const insights = (state: ReactNode): Scene => ({
 });
 
 const shots = (page: ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "Screenshots", link: "/mon-shots" },
   page,
@@ -531,7 +519,6 @@ const shotsState = (state: ReactNode) =>
   );
 
 const recordings = (page: ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "Recordings", link: "/mon-recordings" },
   page,
@@ -552,7 +539,6 @@ const recordingsState = (state: ReactNode) =>
   );
 
 const screenText = (page: ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "Screen text", link: "/mon-ocr" },
   page,
@@ -576,7 +562,6 @@ const textResults = (found: Found, sees = true) =>
   );
 
 const deliveryLog = (list: ComponentProps<typeof DeliveryLog>["list"]): Scene => ({
-  module: "mon",
   menu: "settings",
   place: { trail: ["Settings", "Messages"], title: "Template Master", link: "/set-templates" },
   page: (
@@ -590,7 +575,6 @@ const deliveryLog = (list: ComponentProps<typeof DeliveryLog>["list"]): Scene =>
 });
 
 const printing = (page: ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "Print jobs", link: "/mon-print" },
   page: (
@@ -604,7 +588,6 @@ const printList = (prints: Prints) => printing(<PrintJobs {...prints} page={1} t
 
 const reader = { today: demoDay.today, opens: { devices: true, company: true } };
 const logPage = (title: string, link: string, head: ReactNode, page: ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title, link },
   page: (
@@ -645,7 +628,6 @@ const failedSignIns = (log: Log<SignIns>) =>
   logPage("Failed sign-ins", "/mon-signins", <SignInsHead />, <FailedSignIns log={log} page={1} reader={reader} />);
 
 const uninstall = (page: ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "Uninstall requests", link: "/mon-uninstall" },
   page: (
@@ -656,7 +638,6 @@ const uninstall = (page: ReactNode): Scene => ({
   ),
 });
 const alertsScene = (page: ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "Alerts", link: "/mon-alerts" },
   page,
@@ -669,8 +650,7 @@ const alertList = (found: AlertsPage, tab: AlertTab = "new") =>
     </>,
   );
 const myAlerts = (alerts: MyAlert[]): Scene => ({
-  module: "mon",
-  menu: "mon",
+  menu: "me",
   place: { trail: [], title: "My alerts and disputes", link: "/me-alerts" },
   page: (
     <>
@@ -680,14 +660,12 @@ const myAlerts = (alerts: MyAlert[]): Scene => ({
   ),
 });
 const alertRules = (rules: AlertRulesPage, maySetNotifications = true): Scene => ({
-  module: "mon",
   menu: "settings",
   place: { trail: ["Settings", "Monitoring"], title: "Alert Rules", link: "/mon-alertrules" },
   page: <AlertRules {...rules} maySetNotifications={maySetNotifications} />,
 });
 const rulesTrail = ["Settings", "Monitoring"];
 const ruleList = (page: RulesPage | ReactNode): Scene => ({
-  module: "mon",
   menu: "settings",
   place: { trail: rulesTrail, title: "Rules", link: "/mon-rules" },
   page: isData<RulesPage>(page, "rules") ? (
@@ -700,13 +678,11 @@ const ruleList = (page: RulesPage | ReactNode): Scene => ({
   ),
 });
 const oneRule = (page: RulePage): Scene => ({
-  module: "mon",
   menu: "settings",
   place: { trail: ["Settings", "Monitoring", "Rules"], title: "Rule", link: "/mon-rules" },
   page: <RuleEditor page={page} choices={{ places: [], teams: [], people: [] }} timeZone="Asia/Kolkata" />,
 });
 const profileList = (page: ProfilesPage | ReactNode, tools?: Tools, requests: AskedApp[] = []): Scene => ({
-  module: "mon",
   menu: "settings",
   place: { trail: rulesTrail, title: "Productivity Profiles", link: "/mon-profiles" },
   page: isData<ProfilesPage>(page, "profiles") ? (
@@ -719,7 +695,6 @@ const profileList = (page: ProfilesPage | ReactNode, tools?: Tools, requests: As
   ),
 });
 const oneProfile = (page: ProfilePage): Scene => ({
-  module: "mon",
   menu: "settings",
   place: { trail: [...rulesTrail, "Productivity Profiles"], title: "Profile", link: "/mon-profiles" },
   page: (
@@ -733,7 +708,6 @@ const oneProfile = (page: ProfilePage): Scene => ({
   ),
 });
 const ruleMessage = (settings: EventSettings): Scene => ({
-  module: "mon",
   menu: "settings",
   place: { trail: ["Settings", "Messages", "Template Master"], title: "Template", link: "/set-templates" },
   page: <OneMessage settings={settings} company={demoCompany} channels={{ push: true, email: true, sms: false }} />,
@@ -742,7 +716,6 @@ const uninstallList = (requests: UninstallRequests, mayApprove = true) =>
   uninstall(<UninstallList {...requests} page={1} when={demoNow} mayApprove={mayApprove} />);
 
 const summary = (page: Summary | ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "Yesterday's summary", link: "/mon-home" },
   page: isData<Summary>(page, "rows") ? (
@@ -755,7 +728,6 @@ const summary = (page: Summary | ReactNode): Scene => ({
   ),
 });
 const reportList = (page: ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "Standard reports", link: "/rep-list" },
   page: (
@@ -766,7 +738,6 @@ const reportList = (page: ReactNode): Scene => ({
   ),
 });
 const report = (answer: Answer | ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: ["Reports"], title: "Attendance", link: "/rep-list" },
   page: isData<Answer>(answer, "found") ? (
@@ -785,7 +756,6 @@ const report = (answer: Answer | ReactNode): Scene => ({
   ),
 });
 const schedules = (list: SchedulesPage | ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "Scheduled emails", link: "/rep-schedules" },
   page: isData<SchedulesPage>(list, "schedules") ? (
@@ -801,7 +771,6 @@ const schedules = (list: SchedulesPage | ReactNode): Scene => ({
   ),
 });
 const importing = (first?: Step, state?: ReactNode): Scene => ({
-  module: "mon",
   menu: "settings",
   place: { trail: ["Settings", "Data"], title: "Import from spreadsheet", link: "/set-import" },
   page: (
@@ -812,7 +781,6 @@ const importing = (first?: Step, state?: ReactNode): Scene => ({
   ),
 });
 const scorecard = (page: ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "Weekly scorecard", link: "/rep-scorecard" },
   page: (
@@ -823,7 +791,6 @@ const scorecard = (page: ReactNode): Scene => ({
   ),
 });
 const targets = (list: TargetsPage | ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "Targets", link: "/mon-targets" },
   page: isData<TargetsPage>(list, "goals") ? (
@@ -839,7 +806,6 @@ const targets = (list: TargetsPage | ReactNode): Scene => ({
   ),
 });
 const board = (page: Board | ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "Working now", link: "/mon-now" },
   page: isData<Board>(page, "places") ? (
@@ -852,7 +818,6 @@ const board = (page: Board | ReactNode): Scene => ({
   ),
 });
 const byLocation = (page: ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "By location", link: "/mon-places" },
   page: (
@@ -863,13 +828,11 @@ const byLocation = (page: ReactNode): Scene => ({
   ),
 });
 const onePlace = (page: OnePlace | ReactNode, title = "Head Office", link = "/loc-ho"): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: ["Places"], title, link: "/mon-places" },
   page: isData<OnePlace>(page, "areas") ? <PlacePage place={page} when={demoNow} page={1} path={link} /> : page,
 });
 const myDay = (page: Days | ReactNode): Scene => ({
-  module: "work",
   menu: "work",
   place: { trail: [], title: "My Day", link: "/me-day" },
   page: isData<Days>(page, "week") ? (
@@ -886,7 +849,6 @@ function isData<Data extends object>(page: unknown, has: keyof Data): page is Da
 }
 
 const live = (page: ReactNode): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "Live view", link: "/mon-live" },
   page,
@@ -908,7 +870,6 @@ const personDay = (number: string) => {
 };
 
 const projects = (state: ReactNode, failed = false): Scene => ({
-  module: "work",
   menu: "work",
   place: { trail: [], title: "Projects", link: "/work-projects" },
   page: (
@@ -920,7 +881,6 @@ const projects = (state: ReactNode, failed = false): Scene => ({
 });
 
 const allTasks = (state: ReactNode, failed = false): Scene => ({
-  module: "work",
   menu: "work",
   place: { trail: [], title: "All tasks", link: "/work-tasks" },
   page: (
@@ -932,14 +892,12 @@ const allTasks = (state: ReactNode, failed = false): Scene => ({
 });
 
 const project = (page: ReactNode, title = demoProject.name): Scene => ({
-  module: "work",
   menu: "work",
   place: { trail: ["Projects"], title, link: "/work-projects" },
   page,
 });
 
 const task = (page: ReactNode, title = demoTask.code): Scene => ({
-  module: "work",
   menu: "work",
   place: { trail: ["Tasks"], title, link: "/work-tasks" },
   page,
@@ -950,7 +908,6 @@ const tasksAs = (view: View, list: TasksPage, show: "all" | "mine" = "all") =>
 const inProject = { look: { view: "board", show: "all" }, choices: workChoices, makesTemplates: true } as const;
 
 const workPage = (title: string, link: string, page: ReactNode): Scene => ({
-  module: "work",
   menu: "work",
   place: { trail: [], title, link },
   page,
@@ -995,7 +952,6 @@ const clientsOf = (list: ClientsPage | undefined, state?: ReactNode) =>
     </>,
   );
 const ratesOf = (list: RatesPage | undefined, state?: ReactNode): Scene => ({
-  module: "mon",
   menu: "settings",
   place: {
     trail: ["Settings", "Work"],
@@ -1075,7 +1031,6 @@ const orgChart = (state: ReactNode) =>
     </>,
   );
 const ownFields = (state: ReactNode): Scene => ({
-  module: "mon",
   menu: "settings",
   place: {
     trail: ["Settings", "Work"],
@@ -1091,7 +1046,6 @@ const ownFields = (state: ReactNode): Scene => ({
 });
 
 const workHome = (state: ReactNode, projects: number): Scene => ({
-  module: "work",
   menu: "work",
   place: { trail: [], title: "Work dashboard", link: "/work-home" },
   page: (
@@ -1103,7 +1057,6 @@ const workHome = (state: ReactNode, projects: number): Scene => ({
 });
 
 const myWork = (state: ReactNode, open: number): Scene => ({
-  module: "work",
   menu: "work",
   place: { trail: [], title: "My Work", link: "/work-my" },
   page: (
@@ -1115,7 +1068,6 @@ const myWork = (state: ReactNode, open: number): Scene => ({
 });
 
 const search = (words: string, results: SearchResults, rights = ["monitoring.view"]): Scene => ({
-  module: "mon",
   menu: "mon",
   place: { trail: [], title: "Search" },
   page: (
@@ -1128,7 +1080,6 @@ const search = (words: string, results: SearchResults, rights = ["monitoring.vie
 
 const scenes: Record<string, Scene> = {
   subscription: {
-    module: "mon",
     menu: "settings",
     place: { trail: ["Settings", "Company"], title: "Subscription", link: "/set-subscription" },
     page: <SubscriptionPage subscription={demoSubscription} {...demoNow} />,
@@ -1375,13 +1326,11 @@ const scenes: Record<string, Scene> = {
     </>,
   ),
   "not-found": {
-    module: "mon",
     menu: "mon",
     place: { trail: [], title: "Not found" },
     page: <NotFound home="/mon-home" />,
   },
   teams: {
-    module: "mon",
     menu: "settings",
     place: { trail: ["Settings", "People"], title: "Teams", link: "/set-teams" },
     page: <Teams create={createTeam} />,
