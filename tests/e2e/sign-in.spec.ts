@@ -181,7 +181,7 @@ test.describe("both sites", () => {
     const areas = page.getByRole("navigation", { name: "Areas" });
     await signIn(page, (await customer.add("employee")).username);
     await expect(menuLink(page, "My Work")).toBeVisible();
-    await expect(areas.locator(".m-name")).toHaveText(["Work", "Me"]);
+    await expect(areas.locator("a .m-name")).toHaveText(["Work", "Me"]);
     await expect(page.getByRole("link", { name: /Monitor/ })).toHaveCount(0);
     await page.context().clearCookies();
     await signIn(page, (await customer.add("manager")).username);
