@@ -7,9 +7,11 @@ on:
     paths:
       [
         "windows/src/DayDesk.Agent.Core/Browser.cs",
+        "windows/src/DayDesk.Agent.Core/Blocking.cs",
         "windows/src/DayDesk.Agent/Helper/Browsers.cs",
         "windows/src/DayDesk.Agent/Helper/Front.cs",
         "windows/trials/m3-ulaa-trial.ps1",
+        "windows/trials/shared.ps1",
         ".github/workflows/more-browsers.yml",
       ]
   workflow_dispatch:
@@ -23,7 +25,7 @@ concurrency:
 
 jobs:
   ulaa:
-    name: Trial with Ulaa
+    name: Trial with Ulaa and an unknown browser
     runs-on: windows-latest
     timeout-minutes: 30
     steps:

@@ -1,6 +1,6 @@
-# M3 and M18 trial with Ulaa, a browser that GitHub's machine doesn't have: its sites, its private window, and a blocked
-# site. It is fetched from its maker, so this trial stands apart from those that a release waits for. For a throwaway
-# machine only.
+# M3 and M18 trial with two browsers that aren't Chrome, Edge or Firefox: their sites, their private window, and a blocked
+# site. One is Ulaa, which is fetched from its maker, so this trial stands apart from those that a release waits for. The
+# other is one that DayDesk has never heard of, and that is installed while it runs. For a throwaway machine only.
 param(
     [Parameter(Mandatory)] [string] $Setup,
     [Parameter(Mandatory)] [string] $StandIn,
@@ -36,8 +36,36 @@ public static class Parts {
 }
 '@
 function Get-Front { Get-Process -Id ([Hands]::InFront()) -ErrorAction SilentlyContinue }
-function Get-App([bool] $Private) { @(Get-Uploads 'apps' | Where-Object { $_.app -eq 'Ulaa' -and $_.privateWindow -eq $Private }) }
-function Close-Ulaa { Get-Process ulaa -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 2 }
+function Close-Browser([string] $File) { Get-Process $File -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 2 }
+
+# A private window first, then a normal one, then the shop, which is blocked. Each browser has its own page numbers.
+function Try-Browser([string] $Program, [string] $Number) {
+    $file = [IO.Path]::GetFileNameWithoutExtension($Program)
+    $common = '--no-first-run', '--no-default-browser-check', "--user-data-dir=$env:TEMP\$file"
+    foreach ($visit in @(
+        @('private', ($common + '--incognito' + "http://localhost:8099/quiet.html?$Number"), 'Kept to myself'), @('normal', ($common + "http://localhost:8099/bill.html?$Number"), 'Shipping bill'))) {
+        Start-Process $Program -ArgumentList $visit[1]
+        $facts["$file-$($visit[0])-took"] = Wait-For { (Get-Front).ProcessName -eq $file -and (Get-Front).MainWindowTitle -match $visit[2] } 90
+        Start-Sleep -Seconds 12
+        Save-Screen "$file-$($visit[0]).png"
+        $front = Get-Front
+        $facts["$file-$($visit[0])-title"] = "$($front.ProcessName) | $($front.MainWindowTitle)"
+        # Only to look at, so a window that can't be read ends nothing.
+        try { $facts["$file-$($visit[0])-parts"] = @([Parts]::Of($front.MainWindowHandle) | Select-Object -First 60) } catch { $facts["$file-$($visit[0])-parts"] = "$_" }
+    }
+    $before = @(Get-Uploads 'ruleFires').Count
+    Start-Process $Program -ArgumentList ($common + 'http://127.0.0.1:8099/shop.html')
+    $took = Wait-For { (Get-Front).ProcessName -eq $file -and (Get-Front).MainWindowTitle -like 'Site blocked*' } 60
+    Start-Sleep -Seconds 1
+    Save-Screen "$file-blocked.png"
+    $facts["$file-blockedIn"] = $took
+    $facts["$file-afterBlock"] = "$((Get-Front).ProcessName) | $((Get-Front).MainWindowTitle)"
+    $checks["$file leaves a blocked site"] = $null -ne $took
+    # They are sent at most once in 75 seconds.
+    $facts["$file-told"] = Wait-For { @(Get-Uploads 'ruleFires').Count -gt $before } 160
+    $checks["$file's block reaches the site"] = @(Get-Uploads 'ruleFires' | Select-Object -Skip $before | Where-Object { $_.rule -eq $rule -and $_.block -eq 'done' }).Count -ge 1
+    Close-Browser $file
+}
 
 try {
     if (Get-Service $service -ErrorAction SilentlyContinue) { throw 'DayDesk is already on this machine.' }
@@ -50,7 +78,7 @@ try {
     $facts.listed = @('HKLM:', 'HKCU:' | ForEach-Object { Get-ChildItem "$_\SOFTWARE\Clients\StartMenuInternet" -ErrorAction SilentlyContinue } | ForEach-Object Name)
     # It may open by itself after it was installed.
     Start-Sleep -Seconds 10
-    Close-Ulaa
+    Close-Browser ulaa
 
     $web = Join-Path $OutFolder 'web'
     New-Item -ItemType Directory -Force $web | Out-Null
@@ -68,36 +96,29 @@ try {
     Wait-For { @(Get-Uploads 'notices').Count -gt 0 } 20 | Out-Null
     Start-Sleep -Seconds 5
 
-    $common = '--no-first-run', '--no-default-browser-check', "--user-data-dir=$env:TEMP\ulaa"
-    foreach ($visit in @(
-        @('private', ($common + '--incognito' + 'http://localhost:8099/quiet.html'), 'Kept to myself'), @('normal', ($common + 'http://localhost:8099/bill.html?bill=77120'), 'Shipping bill'))) {
-        Start-Process $ulaa -ArgumentList $visit[1]
-        $facts["$($visit[0])-took"] = Wait-For { (Get-Front).ProcessName -eq 'ulaa' -and (Get-Front).MainWindowTitle -match $visit[2] } 90
-        Start-Sleep -Seconds 12
-        Save-Screen "ulaa-$($visit[0]).png"
-        $front = Get-Front
-        $facts["$($visit[0])-title"] = "$($front.ProcessName) | $($front.MainWindowTitle)"
-        if ($front.ProcessName -eq 'ulaa') { $facts["$($visit[0])-parts"] = @([Parts]::Of($front.MainWindowHandle) | Select-Object -First 60) }
-    }
+    Try-Browser $ulaa '1001'
 
-    Start-Process $ulaa -ArgumentList ($common + 'http://127.0.0.1:8099/shop.html')
-    $facts.blockedIn = Wait-For { (Get-Front).MainWindowTitle -like 'Site blocked*' } 60
-    Start-Sleep -Seconds 1
-    Save-Screen 'ulaa-blocked.png'
-    $facts.afterBlock = "$((Get-Front).ProcessName) | $((Get-Front).MainWindowTitle)"
-    $checks['Ulaa leaves a blocked site'] = $null -ne $facts.blockedIn
+    # Chrome under another name, written into Windows' list of browsers only now.
+    $other = Join-Path $env:TEMP 'newcomer-app'
+    Copy-Item "$env:ProgramFiles\Google\Chrome\Application" $other -Recurse
+    Rename-Item (Join-Path $other 'chrome.exe') 'newcomer.exe'
+    $entry = 'HKCU:\SOFTWARE\Clients\StartMenuInternet\Newcomer\shell\open\command'
+    New-Item $entry -Force | Out-Null
+    Set-Item $entry "`"$(Join-Path $other 'newcomer.exe')`""
+    Try-Browser (Join-Path $other 'newcomer.exe') '2002'
     Send-Now
-    Wait-For { @(Get-Uploads 'ruleFires').Count } 100 | Out-Null
 
     $facts.apps = @(Get-Uploads 'apps' | ForEach-Object { "$($_.app) | $($_.title) | $($_.address) | $($_.privateWindow)" })
     $facts.fires = @(Get-Uploads 'ruleFires')
-    $checks['Ulaa shows the page and its address'] =
-        @(Get-App $false | Where-Object { $_.title -match 'Shipping bill' -and $_.address -match 'localhost:8099/bill.html\?bill=77120' }).Count -ge 1
-    $private = Get-App $true
-    $checks['Ulaa in private shows its address and never a title'] =
-        @($private | Where-Object { $_.address -match 'localhost:8099/quiet.html' }).Count -ge 1 -and -not ($private | Where-Object { $_.title })
+    foreach ($one in @(@('Ulaa', '1001'), @('the unknown browser', '2002'))) {
+        $here = @(Get-Uploads 'apps' | Where-Object { $_.address -match "\?$($one[1])" })
+        $checks["$($one[0]) shows the page and its address"] = @($here | Where-Object { $_.title -match 'Shipping bill' -and $_.address -match 'bill\.html' -and -not $_.privateWindow }).Count -ge 1
+        $private = @($here | Where-Object { $_.address -match 'quiet\.html' })
+        $checks["$($one[0]) in private shows its address and never a title"] = $private.Count -ge 1 -and @($private | Where-Object { -not $_.privateWindow -or $_.title }).Count -eq 0
+    }
+    $checks['Ulaa goes by its own name'] = @(Get-Uploads 'apps' | Where-Object { $_.app -eq 'Ulaa' }).Count -ge 1
     $checks['the title of a private page is nowhere'] = -not (Select-String -Path $log -Pattern 'Kept to myself')
-    $checks['the site hears that the block worked'] = @($facts.fires | Where-Object { $_.rule -eq $rule -and $_.block -eq 'done' }).Count -ge 1
+    $checks['no browser is taken for one that hides its sites'] = @($facts.fires | Where-Object block -eq 'unseen').Count -eq 0
 }
 catch {
     $checks["stopped early: $_ $($_.ScriptStackTrace)"] = $false
@@ -106,8 +127,10 @@ catch {
 finally {
     $ErrorActionPreference = 'Continue'
     Copy-Item "$dataFolder\program.log" $OutFolder -ErrorAction SilentlyContinue
-    Close-Ulaa
+    Close-Browser ulaa
+    Close-Browser newcomer
     $left = Remove-Program
+    Remove-Item 'HKCU:\SOFTWARE\Clients\StartMenuInternet\Newcomer' -Recurse -ErrorAction SilentlyContinue
     $checks["nothing stays behind $left"] = -not $left
     if ($server) { Stop-Process -Id $server.Id -ErrorAction SilentlyContinue }
     if ($pages) { Stop-Process -Id $pages.Id -ErrorAction SilentlyContinue }

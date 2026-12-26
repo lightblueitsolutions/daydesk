@@ -1,4 +1,5 @@
 using DayDesk.Agent.Core;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace DayDesk.Agent.Tests;
@@ -23,6 +24,62 @@ public sealed class BrowserTests
     [InlineData("iexplore", "IEFrame", true, null)]
     public void Browsers_are_known_from_other_programs(string file, string windowClass, bool isListed, BrowserKind? kind) =>
         Assert.Equal(kind, BrowserFamily.KindOf(file, windowClass, _ => isListed));
+
+    [Fact]
+    public void A_browser_that_was_installed_just_now_is_known_at_once()
+    {
+        var time = new FakeTimeProvider();
+        var (installed, reads) = (new List<string> { "chrome" }, 0);
+        var list = new BrowserList(time, () =>
+        {
+            reads++;
+            return [.. installed];
+        });
+        Assert.True(list.Has("CHROME"));
+        installed.Add("newcomer");
+        Assert.True(list.Has("newcomer", mayBeNew: true));
+
+        // An app that only looks like a browser doesn't have the list read at each look.
+        Assert.False(list.Has("Teams", mayBeNew: true));
+        var before = reads;
+        for (var look = 0; look < 20; look++)
+        {
+            time.Advance(TimeSpan.FromSeconds(0.5));
+            Assert.False(list.Has("Teams", mayBeNew: true));
+            Assert.False(list.Has("notepad"));
+        }
+
+        Assert.Equal(before, reads);
+
+        // It opened before its installer had written it down.
+        installed.Add("Teams");
+        time.Advance(TimeSpan.FromSeconds(15));
+        Assert.True(list.Has("Teams", mayBeNew: true));
+
+        // And one that is gone goes from the list.
+        installed.Remove("newcomer");
+        time.Advance(TimeSpan.FromMinutes(11));
+        Assert.False(list.Has("newcomer"));
+    }
+
+    [Theory]
+    [InlineData(true, 90)]
+    [InlineData(false, 20)]
+    public void A_browser_without_an_address_box_hides_its_sites_soon_when_nobody_knows_it(bool isKnownByName, int looks)
+    {
+        var watch = new BoxWatch();
+        for (var look = 0; look < looks; look++)
+        {
+            Assert.False(watch.Hides(1, hasBox: false, isKnownByName));
+        }
+
+        Assert.True(watch.Hides(1, hasBox: false, isKnownByName));
+
+        // Its box came late after all, and from then on it is one that tells.
+        Assert.False(watch.Hides(1, hasBox: true, isKnownByName));
+        Assert.False(watch.Hides(1, hasBox: false, isKnownByName));
+        Assert.False(watch.Hides(2, hasBox: false, isKnownByName));
+    }
 
     [Theory]
     [InlineData("", false, "Mozilla Firefox", true)]
