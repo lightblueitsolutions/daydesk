@@ -7,6 +7,24 @@ namespace DayDesk.Agent.Tests;
 public sealed class BrowserTests
 {
     [Theory]
+    [InlineData("chrome", "Chrome_WidgetWin_1", false, BrowserKind.Chromium)]
+    [InlineData("MSEDGE", "Chrome_WidgetWin_1", false, BrowserKind.Chromium)]
+    [InlineData("ulaa", "Chrome_WidgetWin_1", false, BrowserKind.Chromium)]
+    [InlineData("zen", "MozillaWindowClass", false, BrowserKind.Firefox)]
+    [InlineData("zen", "MozillaWindowClass", true, BrowserKind.Firefox)]
+    [InlineData("thunderbird", "MozillaWindowClass", false, null)]
+    [InlineData("notepad", "Notepad", false, null)]
+
+    // Many apps are built from Chromium. It is a browser when Windows has it in its list of them, also one that nobody here heard of.
+    [InlineData("Teams", "Chrome_WidgetWin_1", false, null)]
+    [InlineData("newcomer", "Chrome_WidgetWin_1", true, BrowserKind.Chromium)]
+
+    // In that list too, but built in another way.
+    [InlineData("iexplore", "IEFrame", true, null)]
+    public void Browsers_are_known_from_other_programs(string file, string windowClass, bool isListed, BrowserKind? kind) =>
+        Assert.Equal(kind, BrowserFamily.KindOf(file, windowClass, _ => isListed));
+
+    [Theory]
     [InlineData("", false, "Mozilla Firefox", true)]
     [InlineData("", false, "Shoe shop - Google Chrome", true)]
 

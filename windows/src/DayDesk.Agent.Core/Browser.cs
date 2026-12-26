@@ -3,6 +3,33 @@ using System.Text.RegularExpressions;
 
 namespace DayDesk.Agent.Core;
 
+/// <summary>From which of the two families a browser is built. That says where its address stands.</summary>
+public enum BrowserKind
+{
+    Chromium,
+    Firefox,
+}
+
+/// <summary>Tells browsers from other programs.</summary>
+public static class BrowserFamily
+{
+    private static readonly HashSet<string> Chromium = new(
+        [
+            "chrome", "msedge", "brave", "vivaldi", "opera", "chromium", "arc", "comet", "dia", "thorium", "whale", "yandex",
+            "browser", "iron", "epic", "slimjet", "centbrowser", "360chrome", "360se", "coccoc", "maxthon", "sidekick", "wavebox", "ulaa",
+        ],
+        StringComparer.OrdinalIgnoreCase);
+
+    /// <param name="file">The program's file, without its ending.</param>
+    /// <param name="windowClass">Every browser that is built from Firefox has the same one. Those from Chromium share theirs with many apps.</param>
+    /// <param name="isListed">Whether Windows has it in its own list of browsers.</param>
+    public static BrowserKind? KindOf(string file, string windowClass, Func<string, bool> isListed) =>
+        Chromium.Contains(file) ? BrowserKind.Chromium
+        : windowClass == "MozillaWindowClass" && !file.Equals("thunderbird", StringComparison.OrdinalIgnoreCase) ? BrowserKind.Firefox
+        : windowClass.StartsWith("Chrome_WidgetWin_", StringComparison.Ordinal) && isListed(file) ? BrowserKind.Chromium
+        : null;
+}
+
 /// <summary>Tells a browser's private window from a normal one.</summary>
 public static partial class PrivateWindow
 {

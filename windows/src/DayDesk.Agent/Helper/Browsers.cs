@@ -3,12 +3,6 @@ using DayDesk.Agent.Core;
 
 namespace DayDesk.Agent.Helper;
 
-internal enum BrowserKind
-{
-    Chromium,
-    Firefox,
-}
-
 /// <summary>
 /// What a browser's window shows. Address is null while it isn't known. IsPrivate is null when the browser
 /// doesn't say it for sure: then its title stays out.
@@ -38,23 +32,9 @@ internal sealed class Browsers
     private static readonly TimeSpan SearchSoon = TimeSpan.FromSeconds(0.5);
     private static readonly TimeSpan SearchAgain = TimeSpan.FromSeconds(5);
 
-    private static readonly HashSet<string> Chromium = new(
-        [
-            "chrome", "msedge", "brave", "vivaldi", "opera", "chromium", "arc", "comet", "dia", "thorium", "whale", "yandex",
-            "browser", "iron", "epic", "slimjet", "centbrowser", "360chrome", "360se", "coccoc", "maxthon", "sidekick", "wavebox",
-        ],
-        StringComparer.OrdinalIgnoreCase);
-
     private readonly Lock _gate = new();
     private readonly Dictionary<nint, Known> _known = [];
     private int _readers;
-
-    /// <param name="file">The program's file, without its ending.</param>
-    /// <param name="windowClass">Every browser that is built from Firefox has the same one.</param>
-    public static BrowserKind? KindOf(string file, string windowClass) =>
-        Chromium.Contains(file) ? BrowserKind.Chromium
-        : windowClass == "MozillaWindowClass" && !file.Equals("thunderbird", StringComparison.OrdinalIgnoreCase) ? BrowserKind.Firefox
-        : null;
 
     /// <summary>
     /// Answers at once with what was read last, and reads again meanwhile: a browser that hangs must not

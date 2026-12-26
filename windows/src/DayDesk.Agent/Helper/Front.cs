@@ -73,7 +73,7 @@ internal sealed partial class Front
         _lastSeen = new Seen(name, Stopwatch.GetTimestamp());
         var windowClass = ClassOf(window);
         var title = windowClass is "Progman" or "WorkerW" or "Shell_TrayWnd" ? null : WindowTitle.Of(program, TitleOf(window));
-        if (Browsers.KindOf(file, windowClass) is not { } kind)
+        if (BrowserFamily.KindOf(file, windowClass, IsRegistered) is not { } kind)
         {
             // A browser that shows no site is nothing that a profile knows.
             return (new FrontWindow(name, title), HidesSites(file, windowClass) ? null : ProfileName.Of(file, name, isBrowser: false, null), MainOf(window, process));
@@ -98,7 +98,7 @@ internal sealed partial class Front
         var windowClass = ClassOf(window);
         var main = MainOf(window, process);
         var here = new InFront(main, process, file, KnownAs(program, process), null, BrowserSight.None, CanClose: IsWindowEnabled(main));
-        if (Browsers.KindOf(file, windowClass) is not { } kind)
+        if (BrowserFamily.KindOf(file, windowClass, IsRegistered) is not { } kind)
         {
             return here with { Sight = !IsOfFirefox(file, windowClass) && IsRegistered(file) ? BrowserSight.Hides : BrowserSight.None };
         }
