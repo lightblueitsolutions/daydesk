@@ -54,6 +54,8 @@ function Try-Browser([string] $Program, [string] $Number) {
         try { $facts["$file-$($visit[0])-parts"] = @([Parts]::Of($front.MainWindowHandle) | Select-Object -First 60) } catch { $facts["$file-$($visit[0])-parts"] = "$_" }
     }
     $before = @(Get-Uploads 'ruleFires').Count
+    # DayDesk tells of a rule's blocked tries once a minute, so the second browser waits until that is over.
+    if ($before) { Start-Sleep -Seconds 65 }
     Start-Process $Program -ArgumentList ($common + 'http://127.0.0.1:8099/shop.html')
     $took = Wait-For { (Get-Front).ProcessName -eq $file -and (Get-Front).MainWindowTitle -like 'Site blocked*' } 60
     Start-Sleep -Seconds 1
