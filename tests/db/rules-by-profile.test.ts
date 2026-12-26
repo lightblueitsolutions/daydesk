@@ -151,6 +151,27 @@ describe("a rule about what a profile says", () => {
       expect(await names(query, a)).toEqual(["Solitaire", "Some Game"]);
     }));
 
+  it.each([
+    "Change Computer Performance Settings",
+    "Change Printing Settings",
+    "File Picker UI Host",
+    "User Account Control Panel Host",
+    "Windows Problem Reporting",
+  ])("outside: never %s, a window that Windows opens by itself", (own) =>
+    withProfiles(async (query, a) => {
+      await company(query, a, { Tally: "productive" });
+      await rule(query, a, { part: "outside", minutes: 0 });
+      await apps(
+        query,
+        "employee",
+        piece("10:00", "10:05", own),
+        piece("10:05", "10:10", "Tally"),
+        piece("10:10", "10:15", "Windows PowerShell"),
+      );
+      expect(await names(query, a)).toEqual(["Windows PowerShell"]);
+    }),
+  );
+
   it("everything else on the profile says whether there is an outside", () =>
     withProfiles(async (query, a) => {
       await company(query, a, { Tally: "productive", "*": "productive" });
