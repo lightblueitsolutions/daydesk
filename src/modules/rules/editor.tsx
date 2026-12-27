@@ -569,7 +569,7 @@ function ProfileTrigger(props: {
             }
           >
             <option value="own">Whichever applies to them</option>
-            <option value="company">Company list</option>
+            <option value="company">Whole company</option>
             {offered.map(({ id, name }) => (
               <option key={id} value={id}>
                 {name}

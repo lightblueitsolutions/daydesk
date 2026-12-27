@@ -6,94 +6,74 @@ import { Button } from "@/ui/button";
 import { Popup } from "@/ui/dialog";
 import { Icon } from "@/ui/icon";
 import { Badge } from "@/ui/marks";
-import { Panel } from "@/ui/page";
 import { useSaving } from "@/ui/saving";
-import { Table } from "@/ui/table";
 import { answerRequest } from "./actions";
-import { aboutKinds, listName, verdictWords, type AskedApp, type Verdict } from "./list";
+import { listName, verdictWords, type AskedApp, type Verdict } from "./list";
 
 const allowing: Verdict[] = ["productive", "neutral"];
 
-/** What people asked for from the window at their device (03-screens.md section 12). Those that wait come first. */
-export function AskedFor({ requests, timeZone }: { requests: AskedApp[]; timeZone: string }) {
+/** What people asked for from the window at their device (03-screens.md section 12). What waits has a line of its own, and what was
+ * answered in the last 7 days folds away below. */
+export function Requests({ requests, timeZone }: { requests: AskedApp[]; timeZone: string }) {
   const [saving, save] = useSaving();
   const [allowed, setAllowed] = useState<AskedApp>();
-  const waiting = requests.filter(({ state }) => state === "waiting").length;
+  const waiting = requests.filter(({ state }) => state === "waiting");
+  const answered = requests.filter(({ state }) => state !== "waiting");
   const when = (at: string) => momentOf(at, timeZone).replace(/ \d{4},/, "");
+  const said = ({ who, name, device, note, times, asked_at }: AskedApp) => (
+    <>
+      <b>
+        {who ?? "Someone at a shared computer"} asks to use {name}
+      </b>{" "}
+      on {device}
+      {note && `: "${note}"`} · {when(asked_at)}
+      {times > 1 && ` · ${times} times`}
+    </>
+  );
   return (
-    <Panel title={waiting ? `Asked for · ${waiting} waiting` : "Asked for"} flush>
-      <Table
-        rows={requests}
-        rowKey={({ id }) => id}
-        empty="Nobody asked for anything."
-        columns={[
-          {
-            head: "App or website",
-            wrap: true,
-            cell: ({ kind, name, note }) => (
-              <span>
-                <Icon name={aboutKinds[kind][1]} size={14} /> <b>{name}</b>
-                {note && (
-                  <>
-                    <br />
-                    <span className="small muted">&quot;{note}&quot;</span>
-                  </>
-                )}
-              </span>
-            ),
-          },
-          {
-            head: "By",
-            wrap: true,
-            cell: ({ who, device }) => (
-              <span>
-                {who ?? "Someone at a shared device"}
-                <br />
-                <span className="small muted">{device}</span>
-              </span>
-            ),
-          },
-          {
-            head: "Asked",
-            cell: ({ asked_at, times }) => (
-              <span className="small">
-                {when(asked_at)}
-                {times > 1 && ` · ${times} times`}
-              </span>
-            ),
-          },
-          {
-            head: "Answer",
-            cell: (request) =>
-              request.state === "waiting" ? (
-                request.lists ? (
-                  <span className="row nw">
-                    <Button small disabled={saving} onClick={() => setAllowed(request)}>
-                      Allow
-                    </Button>
-                    <Button
-                      small
-                      look="quiet"
-                      disabled={saving}
-                      onClick={() => save(() => answerRequest(request.id, { allow: false }), "Declined")}
-                    >
-                      Decline
-                    </Button>
-                  </span>
-                ) : (
-                  <Badge kind="warning">Waiting</Badge>
-                )
-              ) : (
-                <span className="small">
-                  {request.state === "allowed" ? "Allowed" : "Declined"} by {request.decided_by ?? "someone"}
-                  {request.decided_at && ` · ${when(request.decided_at)}`}
-                </span>
-              ),
-          },
-        ]}
-      />
+    <>
+      {waiting.map((request) => (
+        <div className="ban" key={request.id}>
+          <Icon name="message" />
+          <span className="sp" style={{ overflowWrap: "anywhere" }}>
+            {said(request)}
+          </span>
+          {request.lists ? (
+            <>
+              <Button small disabled={saving} aria-label={`Allow ${request.name}`} onClick={() => setAllowed(request)}>
+                Allow
+              </Button>
+              <Button
+                small
+                look="quiet"
+                disabled={saving}
+                aria-label={`Decline ${request.name}`}
+                onClick={() => save(() => answerRequest(request.id, { allow: false }), "Declined")}
+              >
+                Decline
+              </Button>
+            </>
+          ) : (
+            <Badge kind="warning">Waiting</Badge>
+          )}
+        </div>
+      ))}
+      {answered.length > 0 && (
+        <details className="pf-more">
+          <summary>Answered in the last 7 days ({answered.length})</summary>
+          <div>
+            {answered.map((request) => (
+              <p className="small" key={request.id} style={{ marginTop: 8, overflowWrap: "anywhere" }}>
+                {said(request)}. {request.state === "allowed" ? "Allowed" : "Declined"} by{" "}
+                {request.decided_by ?? "someone"}
+                {request.decided_at && ` · ${when(request.decided_at)}`}
+              </p>
+            ))}
+          </div>
+        </details>
+      )}
       {allowed && <Allow request={allowed} onClose={() => setAllowed(undefined)} />}
-    </Panel>
+    </>
   );
 }
 

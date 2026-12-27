@@ -273,6 +273,7 @@ Rules for every new text or screen:
 | S80 | By location | `mon-places` | Monitor: devices and logs | Everyone except Employee | D4 |
 | S81 | Support | `me-support` | Me (same pages from both modules) | Everyone | — |
 | S82 | One productivity profile | `profile-<ID>` | Settings: Monitoring | Everyone except Employee | D11 |
+| S83 | The productivity sheet | `profile-sheet` | Settings: Monitoring | Admin, Super Admin | D11 |
 
 "Everyone" always means "everyone the role table allows, and only for the people and devices in their scope". Story codes are from 01-prd.md section 6.
 
@@ -945,33 +946,41 @@ Manager, members, locations and shifts of each team. Never used for mode or capt
 
 #### S59 · Productivity Profiles
 
-Every profile of the company: what is in it, whom it is for, and how many people and devices that is. The company list comes first and is for everyone. What no list names is neutral.
+Every area with shared computers, every team and every profile, with what is still to answer there. Since 27 December 2026 it begins with the places and not with lists: someone sees which counter has no answers yet and presses "Set up".
 
-**Which profile decides**, app by app, is the closest one that says something: the person's own, then the device's, the team's, the area's, the location's, one for the whole company, and last the company list. Of two equally close ones a name goes before "everything else", and then the more allowing one wins. Inside one profile the exact name goes first, then a name that means the same app (WhatsApp and WhatsApp.Root), for a website the closest address and then the kind of website, then the longest part of a name, and last "everything else". On a shared device nobody is signed in, so its own profile, its area's or its location's decides, never a team's.
+**Which profile decides**, app by app, is the closest one that says something: the person's own, then the device's, the team's, the area's, the location's, one for the whole company, and last "Whole company", the company's own answers, which are for everyone. Of two equally close ones a name goes before "everything else", and then the more allowing one wins. Inside one profile the exact name goes first, then a name that means the same app (WhatsApp and WhatsApp.Root), for a website the closest address and then the kind of website, then the longest part of a name, and last "everything else". On a shared device nobody is signed in, so its own profile, its area's or its location's decides, never a team's. What nobody has decided counts as neutral.
 
 - **Address:** `mon-profiles`. **Who:** Everyone except Employee. Admins and Super Admins change it. **Stories:** D11.
-- **Top right:** Download a sheet, Upload a sheet, New profile.
-- **Figures:** Profiles; Apps and websites marked; Used, but on no list; Shared devices without a profile.
-- **Table "Asked for"** (only when there is something): what people at a device asked for from the window of a rule (section 12). App or website with the note, By and on which device, Asked and how often, Answer. Those that wait come first; answers stay for 7 days. "Allow" asks on which list, the closest one first, and as what: Productive or Neutral. It counts from today on and the device opens it within a minute. For a rule about a list of things to keep away from, allowing takes the name off that list. "Decline" keeps it blocked under a rule that blocks, also when nobody had used it before. When a closer profile or a wider entry would still hold it back, "Allow" saves nothing and says which of the two it is. With its rule, a waiting request goes too. Someone who may not change profiles sees the table without the buttons.
-- **Table "Profiles":** Profile, Applies to, What is in it, Covers, Updated. A row opens the profile (S82).
-- **Panel "Which profile decides?":** Person or device, App or website, Show. The answer names the profile and the entry, and a table says for each list that counts there why it counts and what it says. Only for who may change profiles.
-- **Table "Used, but on no list":** App or website, Used for, By, Group, for the last 30 days. Above it: Mark them on (which list), Counts (from when), Search. Choosing a group saves at once. Only for who may change profiles.
-- **Pop-up "Download a sheet":** Start with (an empty sheet, or one of the templates). The Excel file explains its columns and lists the names that can stand under "Applies to".
-- **Pop-up "Upload a sheet":** Spreadsheet (.xlsx or .csv) (file); From when it counts. One sheet fills any number of profiles and makes those that are new. A row without a profile goes on the company list. It says what was saved, and for each row that couldn't be read why: "Row 4: the group is "Good". Write Productive, Neutral or Unproductive." It never takes anything off a list.
-- **Empty:** the company list alone, with "Nothing yet". **Error:** "Couldn't load this page." with a "Try again" button.
+- **Top right:** One sheet for all areas (S83), Set up a profile (S82). Only for who may change profiles.
+- **What people asked for** (only when there is something): a line for each app or website that someone at a device asked for from the window of a rule (section 12), with the note, the device and how often. "Allow" asks on which profile, the closest one first, and as what: Productive or Neutral. It counts from today on and the device opens it within a minute. For a rule about a list of things to keep away from, allowing takes the name off that list. "Decline" keeps it blocked under a rule that blocks, also when nobody had used it before. When a closer profile or a wider entry would still hold it back, "Allow" saves nothing and says which of the two it is. With its rule, a waiting request goes too. What was answered in the last 7 days folds away below. Someone who may not change profiles sees the lines without the buttons.
+- **List "Areas and teams":** areas with shared computers that have no profile stand first, then such teams, both with "Not set up" and "Set up". Then every profile by whom it is for, with a bar of the last 30 days (productive, neutral, unproductive, without an answer) and "Answer 4 new" or "Open". "Whole company" stands last.
+- **Panel "Check one app":** Where (an area, a team, a person or a device, or the whole company), App or website, Check. One sentence says what it counts as there and which profile says so. Only for who may change profiles.
+- **Empty:** "Whole company" alone, with "Nothing was used there in the last 30 days". **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S82 · One productivity profile
 
-Set up like a rule (S71): numbered blocks, and beside them one sentence that says what the profile does. Nothing changes before it is saved.
+Three steps, and beside them how the last 30 days would look with these answers. Nothing changes before it is saved. "Whole company" has no name and is for everyone, so it has the last two steps only.
 
-- **Address:** `profile-<ID>`, `profile-new`, `profile-company` for the company list. **Who:** Everyone except Employee reads; Admins and Super Admins change. **Stories:** D11.
-- **Block 1 "Name and start":** Profile name (text); Start from (empty, or a template: Everyday office, Accounts and tax, Sales and customer service, Design and marketing, Pharmacy and clinic counter, Software and IT). The company list has no name.
-- **Block 2 "What is in it":** Add (App or website, Kind of website, Name contains), the names, one on each line, and Group (Productive, Neutral, Unproductive). Nobody has to have opened an app before: an entry counts from its first use. Buttons: Add a template, Copy from another list, Add from a sheet. The table below has App or website, Kind, Group and Remove, with a search and a filter by group. "Everything that is not on this list": ask the next list, or a group.
-- **Block 3 "Who it applies to":** the picker of section 9.1, with devices as well: whole company, locations, areas, the same area in several, teams, devices, people, and exceptions. The company list is for everyone and has no such block.
-- **Block 4 "From when it counts":** From today on (the usual choice); This month's reports too; Last month's too; All reports. Days before that keep what was decided about them, also when people or devices move later.
-- **Beside them "This profile says":** the sentence, how many are in each group, what isn't saved yet, who changed it last, and warnings: nothing is in it, it applies to nobody, or reports that people have seen can change. Buttons: Cancel, Remove, Save.
-- **Pop-up "Remove …?":** its people and devices follow the other lists again. From when it counts. Buttons: Remove.
+- **Address:** `profile-<ID>`, `profile-new`, `profile-company` for the whole company. **Who:** Everyone except Employee reads; Admins and Super Admins change. **Stories:** D11.
+- **Step 1 "Whose computers":** a card to tick for each area with shared computers and each team, with the profile it has now. "Only one" finds a person, a device, a location or any other area by its name. What is ticked goes off the profile that had it, so that each has one.
+- **Step 2 "What is work there":** everything that was used there in the last 30 days, the longest first, with what it is and how long. Each has three answers: Productive, Neutral, Unproductive. "Needs your answer" shows only what nobody has decided about. Below it whole kinds of website at once, and a box for a name that nobody has used yet. DayDesk works out whether it is an app or a website.
+- **What DayDesk suggests:** answers about apps and websites it knows, never about those that are work for some and not for others, such as WhatsApp. In a new profile they are filled in already. In a profile that has answers they only stand beside the name, with "Take all 5 suggestions": nothing that is saved changes by itself, and no suggestion goes against the whole company's answer.
+- **"More choices"** (closed at first): an app or website that nobody has decided about (follows the whole company, or a group); leave someone out; past reports (stay as they are, or work out this month, last month or all of them again).
+- **Step 3 "Read and save":** the whole profile in a few sentences. When something unproductive is opened there: only count it (the usual choice), tell me, show a message on the screen, or block it, as a trial first. That makes a rule (S71). A profile that has rules lists them instead. The name, which is filled in already.
+- **Pop-up "Remove …?":** its people and computers follow the other profiles and the whole company again. Past reports. Buttons: Remove.
 - **When that situation happens:** "An earlier change is still being worked into the reports. That takes a few minutes. Save again after that."
+- **Error:** "Couldn't load this page." with a "Try again" button.
+
+#### S83 · The productivity sheet
+
+The same answers in Excel, for one area, team or profile, or for all of them side by side.
+
+- **Address:** `profile-sheet`, with `?for=` for one of them. **Who:** Admins and Super Admins. **Stories:** D11.
+- **Top right:** Download the sheet, Upload it.
+- **On the page:** Sheet for (which one), a picture of the sheet, and how it works in four lines.
+- **The sheet:** one row for each app and website that was used and each kind of website, with what it is and how long it was used in 30 days. Only the yellow part is to fill in: "Is it work here?", or one column for each area and team. Each yellow cell has a list to pick from, and the answers that count, or that DayDesk suggests where there are none, are in it already. A new name goes in the first empty row. At most 40 columns.
+- **Pop-up "What DayDesk read":** how many answers for whom, and a choice for each cell that isn't clear. Past reports. Nothing is saved before "Save 12 answers". An empty cell changes nothing.
+- A sheet from before 27 December 2026, with a column for the profile and one for the group, is still read. It says what was saved, and for each row that couldn't be read why.
 - **Error:** "Couldn't load this page." with a "Try again" button.
 
 #### S60 · Task and project templates
@@ -1163,7 +1172,7 @@ One page with five numbered blocks on the left. On the right, a panel that stays
 | Type | What the person fills in | Starting value |
 |---|---|---|
 | Website or app used | Site, app or category; for at least (minutes) | 2 minutes |
-| Used something outside the profile | Which productivity profile: whichever applies to each person or device, the company list, or one that is named. What to watch for: what it marks unproductive, everything outside it, or (for one that is named, and the company list) everything it lists. For at least (minutes) | Their own, unproductive, 5 minutes |
+| Used something outside the profile | Which productivity profile: whichever applies to each person or device, the one for the whole company, or one that is named. What to watch for: what it marks unproductive, everything outside it, or (for one that is named, and for the whole company) everything it lists. For at least (minutes) | Their own, unproductive, 5 minutes |
 | Word seen on screen | Word or phrase; only in these apps (optional) | — |
 | Idle too long | Idle longer than (minutes) | 30 |
 | Late start or early finish | Grace (minutes) | 15 |

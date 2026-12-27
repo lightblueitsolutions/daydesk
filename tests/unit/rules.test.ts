@@ -69,7 +69,11 @@ describe("a rule as one sentence", () => {
       { profile: "own", part: "unproductive", minutes: 5 },
       "uses something that their productivity profile marks unproductive for 5 min",
     ],
-    ["profile", { profile: "company", part: "outside", minutes: 0 }, "opens something outside the company list"],
+    [
+      "profile",
+      { profile: "company", part: "outside", minutes: 0 },
+      "opens something outside the profile for the whole company",
+    ],
     ["late", { minutes: 15 }, "starts more than 15 min late or leaves more than 15 min early"],
     ["usb", { kinds: ["storage", "printing"] }, "uses a USB drive or a printer"],
     ["signin", { tries: 3, minutes: 10 }, "has 3 failed Windows sign-ins in 10 min"],

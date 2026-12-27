@@ -337,6 +337,8 @@ it("a profile is given to a team of 2,000 people, and removed again, well inside
       if (counted) await query("analyze public.users, public.team_members, public.scope_items");
       const page = await inside("1s", () => list(query, admin));
       expect(page.profiles.find(({ id }) => id === profile)).toMatchObject({ people: 2001 });
+      const used = await inside("1s", () => asked<{ rows: Row[] }>(query, admin, "public.profile_used($1)", [profile]));
+      expect(used.rows).toHaveLength(2);
     }
     await inside("3s", () => asked(query, admin, "public.profile_end($1)", [profile]));
     await inside("8s", () => query("select app.job_verdicts()"));

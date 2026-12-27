@@ -184,25 +184,26 @@ import { OneMessage } from "@/modules/messages/one";
 import type { EventSettings } from "@/modules/messages/wording";
 import {
   companyProfile,
-  demoOthers,
+  demoAsking,
   demoProfile,
   demoProfileChoices,
   demoProfiles,
   demoRequests,
-  demoTools,
+  demoProfileSheet,
+  frontDesk,
   newDemoProfile,
   noProfiles,
-  noTools,
   oddProfile,
   oddProfiles,
   oddRequests,
-  oddTools,
   readProfile,
   readProfiles,
+  type DemoProfile,
 } from "../profiles";
 import { ProfileEditor } from "@/modules/profiles/editor";
-import type { AskedApp, ProfilePage, ProfilesPage } from "@/modules/profiles/list";
-import { Profiles, ProfilesHead, type Tools } from "@/modules/profiles/list-page";
+import type { AskedApp, ProfilesPage } from "@/modules/profiles/list";
+import { Profiles, ProfilesHead, type Asking } from "@/modules/profiles/list-page";
+import { SheetPage } from "@/modules/profiles/sheet-page";
 import { RuleEditor } from "@/modules/rules/editor";
 import { Rules, RulesHead } from "@/modules/rules/list";
 import type { RulePage, RulesPage } from "@/modules/rules/rules";
@@ -682,11 +683,11 @@ const oneRule = (page: RulePage): Scene => ({
   place: { trail: ["Settings", "Monitoring", "Rules"], title: "Rule", link: "/mon-rules" },
   page: <RuleEditor page={page} choices={{ places: [], teams: [], people: [] }} timeZone="Asia/Kolkata" />,
 });
-const profileList = (page: ProfilesPage | ReactNode, tools?: Tools, requests: AskedApp[] = []): Scene => ({
+const profileList = (page: ProfilesPage | ReactNode, asking?: Asking, requests: AskedApp[] = []): Scene => ({
   menu: "settings",
   place: { trail: rulesTrail, title: "Productivity Profiles", link: "/mon-profiles" },
   page: isData<ProfilesPage>(page, "profiles") ? (
-    <Profiles page={page} requests={requests} tools={tools} timeZone="Asia/Kolkata" />
+    <Profiles page={page} requests={requests} asking={asking} timeZone="Asia/Kolkata" />
   ) : (
     <>
       <ProfilesHead />
@@ -694,18 +695,24 @@ const profileList = (page: ProfilesPage | ReactNode, tools?: Tools, requests: As
     </>
   ),
 });
-const oneProfile = (page: ProfilePage): Scene => ({
+const profilePlace = { trail: [...rulesTrail, "Productivity Profiles"], title: "Profile", link: "/mon-profiles" };
+const oneProfile = (one: DemoProfile): Scene => ({
   menu: "settings",
-  place: { trail: [...rulesTrail, "Productivity Profiles"], title: "Profile", link: "/mon-profiles" },
+  place: profilePlace,
   page: (
     <ProfileEditor
-      page={page}
+      {...one}
       choices={demoProfileChoices}
-      others={demoOthers.filter(({ id }) => id !== page.profile?.id)}
       timeZone="Asia/Kolkata"
-      rules={page.may_change ? "make" : "see"}
+      me="divya"
+      rules={one.page.may_change ? "make" : "see"}
     />
   ),
+});
+const profileSheet = (key: string): Scene => ({
+  menu: "settings",
+  place: profilePlace,
+  page: <SheetPage sheet={demoProfileSheet(key)} />,
 });
 const ruleMessage = (settings: EventSettings): Scene => ({
   menu: "settings",
@@ -776,7 +783,7 @@ const importing = (first?: Step, state?: ReactNode): Scene => ({
   page: (
     <>
       <ImportHead />
-      {state ?? <ImportSteps kinds={["users", "devices", "tasks", "apps"]} first={first} />}
+      {state ?? <ImportSteps kinds={["users", "devices", "tasks", "apps"]} />}
     </>
   ),
 });
@@ -1450,21 +1457,24 @@ const scenes: Record<string, Scene> = {
   "clients-error": clientsOf(undefined, <FailedState />),
   "clients-odd": clientsOf(oddClients),
   "delivery-log": deliveryLog(demoDeliveries),
-  profiles: profileList(demoProfiles, demoTools, demoRequests),
+  profiles: profileList(demoProfiles, demoAsking, demoRequests),
   "profiles-loading": profileList(<LoadingState />),
-  "profiles-empty": profileList(noProfiles, noTools),
+  "profiles-empty": profileList(noProfiles, { people: [], devices: [] }),
   "profiles-error": profileList(<FailedState />),
-  "profiles-odd": profileList(oddProfiles, oddTools, oddRequests()),
+  "profiles-odd": profileList(oddProfiles, demoAsking, oddRequests),
   "profiles-read": profileList(
     readProfiles,
     undefined,
     demoRequests.map((one) => ({ ...one, lists: null })),
   ),
   "profile-new": oneProfile(newDemoProfile),
+  "profile-front-desk": oneProfile(frontDesk),
   "profile-one": oneProfile(demoProfile),
   "profile-company": oneProfile(companyProfile),
   "profile-read": oneProfile(readProfile),
   "profile-odd": oneProfile(oddProfile),
+  "profile-sheet": profileSheet("area:fd"),
+  "profile-sheet-all": profileSheet("all"),
   rules: ruleList(demoRules),
   "rules-loading": ruleList(<LoadingState />),
   "rules-empty": ruleList(noRules),

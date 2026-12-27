@@ -4,8 +4,8 @@ import { itemWords } from "@/modules/scope/scope";
 import type { Words } from "@/modules/words/words";
 import type { IconName } from "@/ui/icon";
 
-/** Which apps and websites count as productive. The company has a list, and there can be any number of profiles, each with
- * what is in it and whom it is for. */
+/** What is work, and what isn't. There can be any number of profiles, each with its answers and whom it is for. The one for the
+ * whole company, called the company list in the code, counts wherever no closer one has an answer. */
 export const verdicts = ["productive", "neutral", "unproductive"] as const;
 export type Verdict = (typeof verdicts)[number];
 export const verdictWords: Record<Verdict, string> = {
@@ -14,11 +14,27 @@ export const verdictWords: Record<Verdict, string> = {
   unproductive: "Unproductive",
 };
 
+/** What can have a profile of its own: an area with shared devices, or a team. */
+export type WorkPlace = {
+  kind: "area" | "team";
+  id: string;
+  name: string;
+  location: string | null;
+  devices: number;
+  people: number;
+  /** All of its devices or people follow a profile. */
+  has_profile?: boolean;
+};
+
 export const profilesPage = "/mon-profiles";
 export const newProfile = "/profile-new";
+/** A counter or a team without a profile begins with what is used there. */
+export const setUpAddress = ({ kind, id }: Pick<WorkPlace, "kind" | "id">) => `${newProfile}?for=${kind}:${id}`;
+export const sheetPage = "/profile-sheet";
+export const sheetAddress = (which: string) => `${sheetPage}?for=${which}`;
 /** Without an ID it is the company's own list. */
 export const profileAddress = (id: string | null) => `/profile-${id ?? "company"}`;
-export const listName = (name: string | null) => name ?? "Company list";
+export const listName = (name: string | null) => name ?? "Whole company";
 
 /** What can stand on a list. `rest` is everything that the list doesn't name. */
 export type EntryKind = "app" | "site" | "category" | "word" | "rest";
@@ -34,6 +50,8 @@ export type Entry = { kind: EntryKind; name: string; verdict: Verdict };
 export type EntryChange = { kind: EntryKind | null; name: string; verdict: Verdict | null };
 
 export type Counts = Record<Verdict, number>;
+/** Minutes of the last 30 days, judged with the answers of now. `open`: nobody has decided about them. */
+export type Minutes = Record<Verdict | "open", number>;
 export type ListedProfile = {
   /** Nothing for the company's own list, which is always the first. */
   id: string | null;
@@ -45,25 +63,41 @@ export type ListedProfile = {
   rest: Verdict | null;
   updated_at: string | null;
   by: string | null;
+  minutes: Minutes;
+  /** How many apps and websites without an answer were used there. */
+  open: number;
 };
 export type ProfilesPage = {
   may_change: boolean;
   profiles: ListedProfile[];
-  figures: {
-    profiles: number;
-    entries: number;
-    /** Used, but on no list. Only for those who may change lists. */
-    unlisted?: number;
-    shared_devices: number;
-    /** Shared devices that a profile covers. */
-    shared_covered: number;
-  };
+  places: WorkPlace[];
 };
 
-/** What was used in the last 30 days and stands on no list. */
-export type Unlisted = {
+/** Something that was used in the last 30 days where a profile counts. Its minutes fall into parts, because not everyone there has
+ * the same other profiles: a `closer` one goes before this profile, and a `wider` one counts where it says nothing. */
+export type UsedRow = {
+  kind: "app" | "site";
+  name: string;
+  minutes: number;
+  /** Other names of the same app. */
+  also: string[];
+  is_part_of_windows: boolean;
+  /** The longest first. */
+  parts: {
+    minutes: number;
+    closer?: Verdict;
+    closer_by?: string;
+    wider?: Verdict;
+    wider_by?: string;
+    by_company?: true;
+  }[];
+};
+export type UsedThere = {
   found: number;
-  rows: { kind: "app" | "site"; name: string; minutes: number; people: number; devices: number }[];
+  /** The longest first, 1,000 at most. */
+  rows: UsedRow[];
+  /** What wider ones say about a whole kind of website. Without a verdict they only name a website of that kind. */
+  kinds: { name: string; verdict: Verdict | null }[];
 };
 export const namesOnAPage = 50;
 
@@ -74,49 +108,90 @@ export type DeviceChoice = {
   device_use: "personal" | "multi_user" | "shared";
   area: string | null;
 };
+export type Category = { name: string; sites: string[] };
+export type OtherProfile = { id: string; name: string; scope: ScopeItem[] };
+export type ProfileRule = { number: string; name: string; state: "active" | "off" | "expired" };
 export type ProfilePage = {
   may_change: boolean;
-  categories: { name: string; sites: string[] }[];
+  categories: Category[];
   devices: DeviceChoice[] | null;
-  /** The rules that name it. Nothing for someone who can't see rules. */
-  rules?: { number: string; name: string; state: "active" | "off" | "expired" }[];
+  /** What to tick, and which profile has it now. Only for someone who may change profiles. */
+  places: WorkPlace[] | null;
+  others: OtherProfile[] | null;
+  /** The rules that watch for it. Nothing for someone who can't see rules. */
+  rules?: ProfileRule[];
   /** Nothing for one that is new. */
-  profile: (Omit<ListedProfile, "people" | "devices"> & { entries: (Entry & { from_day: string | null })[] }) | null;
+  profile:
+    | (Omit<ListedProfile, "people" | "devices" | "minutes" | "open"> & {
+        entries: (Entry & { from_day: string | null })[];
+      })
+    | null;
 };
 
-/** From when a change counts. */
+/** What happens to past reports, and from when a change counts, as the end of a sentence. */
 export const sinces = ["today", "month", "last_month", "all"] as const;
 export type Since = (typeof sinces)[number];
 export const sinceWords: Record<Since, [string, string]> = {
-  today: ["From today on", "Reports of the days before today stay exactly as they are."],
-  month: [
-    "This month's reports too",
-    "Every day of this month is worked out again with this list as it is now. Earlier months stay as they are.",
-  ],
-  last_month: [
-    "Last month's too",
-    "Every day of last month and this month is worked out again with this list as it is now. Earlier months stay as they are.",
-  ],
-  all: [
-    "All reports",
-    "Every day that DayDesk still has is worked out again with this list as it is now. What was decided about them before is replaced.",
-  ],
+  today: ["Stay as they are. It counts from today (usual)", "from today on"],
+  month: ["Work out this month again", "for this whole month"],
+  last_month: ["Work out last month and this month again", "from the start of last month on"],
+  all: ["Work out all reports again", "in all reports"],
 };
 
-/** Which list decides, from the closest to the person to the furthest. */
-export function levelWords({ location, area, team }: Words): Record<number, string> {
-  return {
-    1: "the person",
-    2: "the device",
-    3: `their ${team.one}`,
-    4: `the ${area.one}`,
-    5: `the ${location.one}`,
-    6: "the whole company",
-    7: "the company list",
-  };
+/** "Front Desk (Head Office)": a counter goes by its name, with where it is. */
+export const placeName = ({ name, location }: Pick<WorkPlace, "name" | "location">) =>
+  location ? `${name} (${location})` : name;
+export function pickName(item: ScopeItem, words: Words) {
+  if (item.label === null || !["area", "team", "location", "device"].includes(item.kind)) return itemWords(item, words);
+  const [location, name] = item.label.split(" › ");
+  return item.kind === "area" && name ? placeName({ name, location: location! }) : item.label;
 }
-export const orderWords = ({ location, area, team }: Words) =>
-  `the person's own profile, then the device's, the ${team.one}'s, the ${area.one}'s, the ${location.one}'s, one for the whole company, and last the company list`;
+/** "A, B and C", or "A, B and 7 more". */
+export function named(names: string[], most = 12) {
+  const shown = names.length > most + 1 ? [...names.slice(0, most), `${names.length - most} more`] : names;
+  return shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}` : (shown[0] ?? "");
+}
+/** A name for a new profile, after whom it is for, that no other one has. */
+export function freeName(names: string[], taken: string[]) {
+  const base = named([...new Set(names)], 3)
+    .slice(0, 56)
+    .trim();
+  const has = new Set(taken.map((name) => name.toLowerCase()));
+  let name = base;
+  for (let n = 2; base && has.has(name.toLowerCase()); n++) name = `${base} ${n}`;
+  return name;
+}
+export const picksOn = (scope: ScopeItem[], side: ScopeItem["side"]) => scope.filter((item) => item.side === side);
+/** Both have the same thing in them. */
+export const isSamePick = (a: ScopeItem, b: ScopeItem) =>
+  a.kind === b.kind &&
+  a.target_id === b.target_id &&
+  [...(a.location_ids ?? [])].sort().join() === [...(b.location_ids ?? [])].sort().join();
+export const pickOf = (place: WorkPlace): ScopeItem => ({
+  ...{ side: "include", kind: place.kind, target_id: place.id, location_ids: null, places: null },
+  label: place.location ? `${place.location} › ${place.name}` : place.name,
+});
+
+/** The lines of the page. What needs someone stands first, and the whole company last. */
+export type Line = { key: string; place: WorkPlace } | { key: string; profile: ListedProfile };
+export function linesOf({ places, profiles }: Pick<ProfilesPage, "places" | "profiles">): Line[] {
+  const picked = new Set(profiles.flatMap(({ scope }) => picksOn(scope, "include").map(({ target_id }) => target_id)));
+  const needs = (line: Line) => {
+    if ("place" in line) return line.place.kind === "area" ? 0 : 1;
+    return line.profile.id === null ? 4 : line.profile.open ? 2 : 3;
+  };
+  return [
+    ...places
+      .filter(({ id, devices, people, has_profile }) => !has_profile && !picked.has(id) && devices + people > 0)
+      .map((place): Line => ({ key: `${place.kind}:${place.id}`, place })),
+    ...profiles.map((profile): Line => ({ key: profile.id ?? "company", profile })),
+  ].sort((a, b) => needs(a) - needs(b));
+}
+export const allOf = ({ productive, neutral, unproductive, open }: Minutes) =>
+  productive + neutral + unproductive + open;
+/** What makes up a share of the time, in whole per cent. */
+export const shareOf = (minutes: Minutes, part: keyof Minutes) =>
+  Math.round((minutes[part] * 100) / (allOf(minutes) || 1));
 
 /** One of the lists that count for a person or a device, and what it says about an app. */
 export type Said = {
@@ -147,43 +222,6 @@ export const entryWords = ({ kind, entry }: Pick<Said, "kind" | "entry">) =>
       : kind === "category"
         ? `kind of website: ${entry}`
         : (entry ?? "");
-
-/** Whom a profile is for, in a few words. */
-export function scopeWords(scope: ScopeItem[], words: Words) {
-  const said = (side: ScopeItem["side"]) =>
-    scope.filter((item) => item.side === side).map((item) => itemWords(item, words));
-  const [include, exclude] = [said("include"), said("exclude")];
-  if (!include.length) return "Nobody yet";
-  return exclude.length ? `${include.join(", ")}, except ${exclude.join(", ")}` : include.join(", ");
-}
-
-/** "12 productive, 30 unproductive, everything else neutral". */
-export function countWords(counts: Counts, rest: Verdict | null) {
-  const parts = verdicts
-    .filter((verdict) => counts[verdict])
-    .map((verdict) => `${counts[verdict]} ${verdictWords[verdict].toLowerCase()}`);
-  if (rest) parts.push(`everything else ${verdictWords[rest].toLowerCase()}`);
-  return parts.join(", ") || "Nothing yet";
-}
-
-/** The profile as one sentence. */
-export function profileSentence(
-  profile: { isCompany: boolean; scope: ScopeItem[]; counts: Counts; rest: Verdict | null; since: Since },
-  words: Words,
-) {
-  const { isCompany, scope, counts, rest, since } = profile;
-  const whom = isCompany
-    ? "everyone and every device, wherever no closer profile says something"
-    : scopeWords(scope, words);
-  const from = {
-    today: "from today on",
-    month: "from the 1st of this month on",
-    last_month: "from the 1st of last month on",
-    all: "in all reports",
-  }[since];
-  const what = countWords(counts, rest);
-  return `For ${whom === "Nobody yet" ? "nobody yet" : whom}: ${what === "Nothing yet" ? "nothing yet" : what}, ${from}.`;
-}
 
 /** A row of a spreadsheet, with its number there. */
 export type SheetRow = {
@@ -222,7 +260,7 @@ const quoted = (what: string) => (what ? `"${what.slice(0, 60)}"` : "nothing");
 const whyWords: Record<Problem["why"], (what: string) => string> = {
   profile: (what) => `the profile name ${quoted(what)} must have 2 to 60 letters`,
   profile_blank: (what) =>
-    `no profile is filled in for ${quoted(what)}. Write its name, or Company list if it is for everyone`,
+    `no profile is filled in for ${quoted(what)}. Write its name, or Whole company if it is for everyone`,
   profile_hidden: (what) => `the profile ${quoted(what)} is for people or devices that you don't see`,
   kind: (what) => `${quoted(what)} is no kind. Write App, Website, Kind of website, Name contains or Everything else`,
   name: (what) =>
@@ -232,7 +270,7 @@ const whyWords: Record<Problem["why"], (what: string) => string> = {
   covers_several: (what) =>
     `${quoted(what)} is the name of more than one thing. Write what it is before it, such as "Device: ..."`,
   covers_people: (what) => `${quoted(what)} is the name of more than one person. Write the User ID instead`,
-  covers_company: () => "the company list is for everyone, so it takes nothing under Applies to",
+  covers_company: () => "the one for the whole company is for everyone, so it takes nothing under Applies to",
 };
 /** The customer's own word for it, as it stood in the sheet. */
 const inOwnWords = (what: string, { location, area, team }: Words) =>

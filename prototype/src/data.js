@@ -166,7 +166,7 @@ D.pcs.forEach(p => { p.net = [
   { t: '09:02', kind: p.hw === H2 ? 'Wi-Fi' : 'Cable', name: p.loc === 'mum' ? 'DEX-MUM-5G' : p.loc === 'wh' ? 'DEX-WH' : 'DEX-OFFICE', end: '—' },
   { t: '07:58', kind: 'Internet drop', name: '2m 10s', end: '08:00' }] });
 
-/* Productivity profiles (company list + team lists). */
+/* Productivity profiles (for the whole company and for teams). */
 D.apps = {
   'Microsoft Excel': { cat: 'Office', g: 'p' }, 'Microsoft Word': { cat: 'Office', g: 'p' }, 'Microsoft Outlook': { cat: 'Email', g: 'p' },
   'Tally Prime': { cat: 'Accounting', g: 'p' }, 'Adobe Acrobat': { cat: 'Documents', g: 'p' }, 'Google Chrome': { cat: 'Browser', g: 'n' },
@@ -179,7 +179,7 @@ D.sites = {
   'youtube.com': 'u', 'instagram.com': 'u', 'cricscore.example': 'u', 'shopping.example': 'u', 'movies.example': 'u'
 };
 D.profiles = [
-  { id: 'company', name: 'Company list', scope: 'Whole company', updated: '18 Dec 2026', by: byName('Divya'), over: {} },
+  { id: 'company', name: 'Whole company', scope: 'Whole company', updated: '18 Dec 2026', by: byName('Divya'), over: {} },
   { id: 'creative', name: 'Creative team list', scope: 'Team · Creative', updated: '18 Dec 2026', by: byName('Divya'), over: { 'youtube.com': 'p', 'canva.com': 'p', 'Adobe Photoshop': 'p', 'Adobe Illustrator': 'p', 'instagram.com': 'p' } },
   { id: 'accounts', name: 'Accounts team list', scope: 'Team · Accounts', updated: '19 Dec 2026', by: byName('Thomas'), over: { 'web.whatsapp.com': 'u' } }
 ];

@@ -242,7 +242,7 @@ const listWords = (profile: string | undefined, name?: string | null) =>
   profile === "own"
     ? "their productivity profile"
     : profile === "company"
-      ? "the company list"
+      ? "the profile for the whole company"
       : name
         ? `the profile "${name}"`
         : "a profile you can't see";
