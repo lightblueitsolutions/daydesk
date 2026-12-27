@@ -1,0 +1,53 @@
+name: More browsers
+
+# Trials with browsers that GitHub's machine doesn't have. They are fetched from their makers, whose sites can be out of
+# reach, so neither a merge nor a release waits for this. It runs on pull requests that change how a browser is read.
+on:
+  pull_request:
+    paths:
+      [
+        "windows/src/DayDesk.Agent.Core/Browser.cs",
+        "windows/src/DayDesk.Agent.Core/Blocking.cs",
+        "windows/src/DayDesk.Agent/Helper/Browsers.cs",
+        "windows/src/DayDesk.Agent/Helper/Front.cs",
+        "windows/trials/m3-ulaa-trial.ps1",
+        "windows/trials/shared.ps1",
+        ".github/workflows/more-browsers.yml",
+      ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: more-browsers-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  ulaa:
+    name: Trial with Ulaa and an unknown browser
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with: { global-json-file: windows/global.json }
+      - name: Build the installer and the stand-in server
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet publish src/DayDesk.Agent -c Release -o "$env:RUNNER_TEMP/setup" -p:RestoreLockedMode=true
+          dotnet publish tools/StandInServer -c Release -o "$env:RUNNER_TEMP/stand-in" -p:RestoreLockedMode=true
+        working-directory: windows
+      # The package names its maker's own file and the fingerprint that it must have.
+      - name: Ulaa from its maker
+        shell: pwsh
+        run: choco install ulaa --version 3.0.4 --yes --no-progress
+      - name: Trial
+        shell: powershell
+        run: windows/trials/run.ps1 -Trials 'm3-ulaa'
+      - name: Pictures as text
+        if: always()
+        shell: powershell
+        run: windows/trials/show-pictures.ps1

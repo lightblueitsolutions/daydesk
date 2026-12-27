@@ -105,7 +105,7 @@ internal sealed class LiveStandIn(int port)
 
         using var reader = new StreamReader(context.Request.InputStream);
         var said = await reader.ReadToEndAsync();
-        await write(new JsonObject { ["at"] = DateTime.UtcNow.ToString("O"), ["path"] = path, ["allowed"] = true, ["body"] = path == "/viewer/said" ? JsonNode.Parse(said) : null });
+        await write(new JsonObject { ["at"] = DateTime.UtcNow.ToString("O"), ["path"] = path, ["allowed"] = true, ["cameTo"] = $"{context.Request.LocalEndPoint.Address}", ["body"] = path == "/viewer/said" ? JsonNode.Parse(said) : null });
         var reply = "{}";
         switch (path)
         {

@@ -23,7 +23,9 @@ function Start-Viewer([string] $Name, [string] $Browser, [string] $Page = "$site
     if ($Browser -like '*firefox*') {
         New-Item -ItemType Directory -Force $folder | Out-Null
         Set-Content "$folder\user.js" 'user_pref("browser.aboutwelcome.enabled", false); user_pref("datareporting.policy.dataSubmissionEnabled", false); user_pref("browser.shell.checkDefaultBrowser", false);'
-        # Now and then it finds no address of its own on Windows 11, and then its picture never comes. It notes why.
+        # Firefox takes its own address from the network over which the page came: IPv4 or IPv6. "localhost" is both, and these
+        # machines have no internet over IPv6, so with that name it now and then had no address and no picture. It notes why.
+        $page = $page -replace '//localhost:', '//127.0.0.1:'
         New-Item -ItemType Directory -Force "$folder-notes" | Out-Null
         ($env:MOZ_LOG, $env:MOZ_LOG_FILE) = 'timestamp,mtransport:5,nicer:5,signaling:4,nsNotifyAddr:5', "$folder-notes\firefox"
         $opened = Start-Process $Browser -PassThru -ArgumentList '-no-remote', '-profile', "`"$folder`"", '-new-window', "`"$page`""
@@ -88,6 +90,7 @@ try {
             $facts.processorsUsed = [math]::Round(($process.TotalProcessorTime.TotalSeconds - $before) / 5, 2)
             $facts.memoryMb = [math]::Round($process.WorkingSet64 / 1MB)
         }
+        $facts["$name.pageCameTo"] = @(Get-Content $log -Encoding UTF8 | ConvertFrom-Json | Where-Object { $_.path -like '/viewer*' } | Select-Object -Last 1 | ForEach-Object { $_.cameTo })
         # A few from a good run too: only beside those does one see what was different.
         if ($name -eq 'firefox') {
             $most = if ($saw.shows) { 60 } else { 400 }

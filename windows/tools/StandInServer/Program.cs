@@ -28,6 +28,8 @@ var site = new SiteStandIn(Path.Combine(Path.GetDirectoryName(files)!, "site"));
 
 using var listener = new HttpListener();
 listener.Prefixes.Add($"http://localhost:{port}/");
+// "localhost" can be reached over IPv6 as well. Whoever has to come over IPv4 uses this one.
+listener.Prefixes.Add($"http://127.0.0.1:{port}/");
 listener.Start();
 while (true)
 {

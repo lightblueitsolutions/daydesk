@@ -119,6 +119,7 @@ It can't stand in for a real USB stick, a cable that is pulled out, paper from a
 - M2: the notice on two screens. On a small screen, and at 125% and 150%, it is tried on GitHub's machine before each release.
 - M2: a device that ran version 0.1.12 or later, was reset and is installed again shows the device ID that it had, and One device names its earlier number and who had it. Hardware inventory shows Desktop or Laptop and the computer's UUID.
 - M3: a private browser window shows its app, and its site if Windows allows it, without a title.
+- M3 and M18: in Ulaa each site shows with its address, a private window without a title, and a blocked site closes. The same in any other browser that the office uses and that isn't Chrome, Edge or Firefox.
 - M3: a figure on the site matches an hour that a person timed by hand, and arrives within 5 minutes.
 - M4: clicks and minutes with the mouse match a count by hand, also with a touchpad and with a key held down.
 - M5: a new screenshot frequency, blur and off each reach the device within a minute of saving, and hold for the right account on a multi-user device.

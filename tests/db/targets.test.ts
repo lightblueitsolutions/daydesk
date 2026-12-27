@@ -45,11 +45,9 @@ type Page = {
 };
 const page = (query: Query, person: Person) => asked<Page>(query, person, "public.targets_page()");
 
-/** The Monday of last week, and this month's days, in India. */
-const lastMonday = (() => {
-  const today = new Date(dayFromNow(0));
-  return dayFromNow(-((today.getUTCDay() + 6) % 7) - 7);
-})();
+/** A day of last week, from its Monday (0) on, and this month's days, in India. */
+const lastWeek = (day: number) => dayFromNow(day - 7 - ((new Date(dayFromNow(0)).getUTCDay() + 6) % 7));
+const lastMonday = lastWeek(0);
 const today = dayFromNow(0);
 const month = today.slice(0, 7);
 /** A day of the month before this one, so that a test doesn't depend on today's date. */
@@ -140,16 +138,18 @@ describe("targets for hours", () => {
   it("keep the old one for the weeks before a change", async () => {
     await start(async (query, a) => {
       const { admin, employee } = a.people;
-      await worked(query, a, employee, lastMonday, 480, 300);
+      // Up to the Saturday of last week, which leaves that week unfinished on every day of this one, also on a Sunday.
+      const [monday, saturday] = [lastWeek(-7), lastWeek(5)];
+      await worked(query, a, employee, monday, 480, 300);
       await setTarget(query, admin, { for: "person", who: employee.id, worked: "45" });
       await query("update public.targets set starts_on = $1::date - 30", [lastMonday]);
       await setTarget(query, admin, { for: "person", who: employee.id, worked: "20" });
       const { rows } = await asked<{ rows: Row[] }>(query, admin, "public.report_run('targets', $1)", [
-        { from: lastMonday, to: today },
+        { from: monday, to: saturday },
       ]);
-      expect(rows).toMatchObject([{ week: lastMonday, worked: 480, worked_target: 2700 }]);
+      expect(rows).toMatchObject([{ week: monday, worked: 480, worked_target: 2700 }]);
       const { rows: _, ...about } = await asked<Row>(query, admin, "public.report_run('targets', $1)", [
-        { from: lastMonday, to: today },
+        { from: monday, to: saturday },
       ]);
       // Nobody has one for productive hours, so there is no column for it.
       expect(about).toMatchObject({ has_worked: true, has_productive: false });

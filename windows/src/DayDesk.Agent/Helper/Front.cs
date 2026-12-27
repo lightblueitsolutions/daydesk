@@ -9,18 +9,14 @@ namespace DayDesk.Agent.Helper;
 /// <summary>Says which program and which page is in front.</summary>
 internal sealed partial class Front
 {
-    /// <summary>Compare is asked twice a second. A browser that has just begun shows its box only after a while.</summary>
-    private const int EnoughLooks = 90;
-    private const int MostWindows = 200;
     private static readonly TimeSpan JustBefore = TimeSpan.FromSeconds(3);
 
     private readonly Browsers _browsers = new();
     private readonly ConcurrentDictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
+    private readonly BrowserList _installed = new(TimeProvider.System, InstalledBrowsers);
 
-    /// <summary>How often a browser's window was in front without an address box. Only Compare uses it.</summary>
-    private readonly Dictionary<nint, int> _withoutBox = [];
-    private volatile HashSet<string>? _registered;
-    private long _registeredAt;
+    /// <summary>Only Compare uses it.</summary>
+    private readonly BoxWatch _boxes = new();
     private volatile Seen? _lastSeen;
     private volatile string? _newNotepad;
 
@@ -73,7 +69,7 @@ internal sealed partial class Front
         _lastSeen = new Seen(name, Stopwatch.GetTimestamp());
         var windowClass = ClassOf(window);
         var title = windowClass is "Progman" or "WorkerW" or "Shell_TrayWnd" ? null : WindowTitle.Of(program, TitleOf(window));
-        if (Browsers.KindOf(file, windowClass) is not { } kind)
+        if (KindOf(file, windowClass) is not { } kind)
         {
             // A browser that shows no site is nothing that a profile knows.
             return (new FrontWindow(name, title), HidesSites(file, windowClass) ? null : ProfileName.Of(file, name, isBrowser: false, null), MainOf(window, process));
@@ -98,27 +94,26 @@ internal sealed partial class Front
         var windowClass = ClassOf(window);
         var main = MainOf(window, process);
         var here = new InFront(main, process, file, KnownAs(program, process), null, BrowserSight.None, CanClose: IsWindowEnabled(main));
-        if (Browsers.KindOf(file, windowClass) is not { } kind)
+        if (KindOf(file, windowClass) is not { } kind)
         {
-            return here with { Sight = !IsOfFirefox(file, windowClass) && IsRegistered(file) ? BrowserSight.Hides : BrowserSight.None };
+            return here with { Sight = !IsOfFirefox(file, windowClass) && _installed.Has(file) ? BrowserSight.Hides : BrowserSight.None };
         }
 
-        if (_browsers.Ask(window, kind, TitleOf(window)) is not { } page || main != window)
+        var page = _browsers.Ask(window, kind, TitleOf(window));
+        if (main != window)
         {
             return here with { Sight = BrowserSight.Reads };
         }
 
-        // A window that has shown its box once is one that tells.
-        if (_withoutBox.Count > MostWindows)
-        {
-            _withoutBox.Clear();
-        }
-
-        var looks = _withoutBox[window] = page.HasBox ? int.MinValue : _withoutBox.GetValueOrDefault(window) is >= 0 and var before ? before + 1 : int.MinValue;
-        return here with { Address = page.Address, IsEmpty = page.IsEmpty, Sight = looks > EnoughLooks ? BrowserSight.Hides : BrowserSight.Reads };
+        // A window that Windows never lets be read counts as one without a box.
+        var hides = _boxes.Hides(window, page?.HasBox == true, BrowserFamily.IsKnownByName(file, kind));
+        return here with { Address = page?.Address, IsEmpty = page?.IsEmpty == true, Sight = hides ? BrowserSight.Hides : BrowserSight.Reads };
     }
 
-    private bool HidesSites(string file, string windowClass) => IsOfFirefox(file, windowClass) || IsRegistered(file);
+    private BrowserKind? KindOf(string file, string windowClass) =>
+        BrowserFamily.KindOf(file, windowClass, listed => _installed.Has(listed, mayBeNew: true));
+
+    private bool HidesSites(string file, string windowClass) => IsOfFirefox(file, windowClass) || _installed.Has(file);
 
     /// <summary>Firefox and its kin open with a small window that has no bars yet.</summary>
     private static bool IsOfFirefox(string file, string windowClass) =>
@@ -140,19 +135,9 @@ internal sealed partial class Front
     public void SendAway(nint window, string address) => _browsers.Open(window, address);
 
     /// <summary>Windows keeps a list of the browsers that were installed.</summary>
-    private bool IsRegistered(string file)
+    private static IEnumerable<string> InstalledBrowsers()
     {
-        const int readAgainMs = 600_000;
-        var known = _registered;
-        if (known is null || Environment.TickCount64 - Interlocked.Read(ref _registeredAt) > readAgainMs)
-        {
-            Interlocked.Exchange(ref _registeredAt, Environment.TickCount64);
-            _registered = known = [.. new[] { Registry.LocalMachine, Registry.CurrentUser }.SelectMany(BrowsersIn)];
-        }
-
-        return known.Contains(file.ToUpperInvariant());
-
-        static IEnumerable<string> BrowsersIn(RegistryKey root)
+        foreach (var root in new[] { Registry.LocalMachine, Registry.CurrentUser })
         {
             using var list = root.OpenSubKey(@"SOFTWARE\Clients\StartMenuInternet");
             foreach (var name in list?.GetSubKeyNames() ?? [])
@@ -160,7 +145,7 @@ internal sealed partial class Front
                 using var command = list!.OpenSubKey($@"{name}\shell\open\command");
                 if (command?.GetValue(null) is string { Length: > 0 } path)
                 {
-                    yield return Path.GetFileNameWithoutExtension(path[0] == '"' ? path[1..].Split('"')[0] : path).ToUpperInvariant();
+                    yield return Path.GetFileNameWithoutExtension(path[0] == '"' ? path[1..].Split('"')[0] : path);
                 }
             }
         }
