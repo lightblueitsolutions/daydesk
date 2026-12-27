@@ -17,8 +17,8 @@ export async function expectSame(page: Page, prototype: Page, size: Size, parts:
     .locator("a:not(p a, .ban a), button, input")
     .filter({ visible: true })
     .all()) {
-    // A tap on the words beside a tick box counts too.
-    const inLabel = control.locator("xpath=self::*[@type='checkbox']/parent::label");
+    // A tap on the words beside a tick box or a choice counts too.
+    const inLabel = control.locator("xpath=self::*[@type='checkbox' or @type='radio']/parent::label");
     // The first link of a row, or of a line in a list, covers all of it.
     const row = control.locator(
       "xpath=self::*[contains(@class, 'rowlink')]/ancestor::tr | self::*[@class='cover']/ancestor::*[@class='li']",

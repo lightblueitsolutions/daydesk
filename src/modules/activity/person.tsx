@@ -262,7 +262,7 @@ export function PersonDay(props: {
                     return (
                       <>
                         {look ? <Badge kind={look}>{words}</Badge> : <Neutral>{words}</Neutral>}
-                        {by && <div className="small muted">{by.list ?? "Company list"}</div>}
+                        {by && <div className="small muted">{by.list ?? "Whole company"}</div>}
                       </>
                     );
                   },

@@ -1,7 +1,8 @@
 import "server-only";
 
 import { asPerson, run } from "@/lib/database/clients";
-import type { ProfilePage, ProfilesPage, AskedApp, Unlisted } from "./list";
+import { itemsToSend, type ScopeItem, type ScopePreview } from "@/modules/scope/scope";
+import type { AskedApp, ProfilePage, ProfilesPage, UsedThere } from "./list";
 
 export const getProfiles = async () => run<ProfilesPage>(await asPerson(), "profiles_page");
 
@@ -11,5 +12,10 @@ export const getProfile = async (which: string) => run<ProfilePage | null>(await
 /** What waits for an answer, and what was answered in the last 7 days. */
 export const getRequests = async () => run<AskedApp[]>(await asPerson(), "profile_requests_page");
 
-export const getUnlisted = async (search: string, page: number) =>
-  run<Unlisted>(await asPerson(), "profiles_unlisted", { search, page });
+/** What was used where a profile counts. `items`: whom it would be for, when that isn't saved. */
+export const getUsed = async (which: string, items?: ScopeItem[]) =>
+  run<UsedThere>(await asPerson(), "profile_used", { which, items: items ? itemsToSend(items) : null });
+
+/** Whom it would cover. */
+export const getCovers = async (items: ScopeItem[]) =>
+  run<ScopePreview>(await asPerson(), "profile_preview", { items: itemsToSend(items) });

@@ -3,27 +3,34 @@ import { mostRows, verdicts, type EntryKind, type SheetRow } from "./list";
 
 const mostBytes = 2_000_000;
 
-/** The cells of a spreadsheet, read in the browser: the file itself never leaves it. */
-export async function readCells(file: File): Promise<{ cells: string[][] } | { problem: string }> {
+export type Tab = { name: string; cells: string[][] };
+/** Every tab of a spreadsheet, read in the browser: the file itself never leaves it. */
+export async function readTabs(file: File): Promise<{ tabs: Tab[] } | { problem: string }> {
   if (!file.size) return { problem: "Choose a spreadsheet." };
   if (file.size > mostBytes) return { problem: "This file is too big. 2 MB is the most." };
   const kind = /\.(xlsx|csv)$/i.exec(file.name)?.[1]?.toLowerCase();
   if (!kind) return { problem: "Choose an .xlsx or .csv file." };
   try {
-    return { cells: kind === "csv" ? csvCells(textOf(await file.arrayBuffer())) : await xlsxCells(file) };
+    return {
+      tabs: kind === "csv" ? [{ name: "", cells: csvCells(textOf(await file.arrayBuffer())) }] : await xlsxTabs(file),
+    };
   } catch {
     return { problem: "This file can't be read. Save it again as .xlsx or .csv." };
   }
 }
+/** Only the cells of the first tab. */
+export async function readCells(file: File): Promise<{ cells: string[][] } | { problem: string }> {
+  const read = await readTabs(file);
+  return "problem" in read ? read : { cells: read.tabs[0]?.cells ?? [] };
+}
 
-export async function readList(file: File, words: Words): Promise<{ rows: SheetRow[] } | { problem: string }> {
-  const read = await readCells(file);
-  if ("problem" in read) return read;
-  const rows = listRows(read.cells, words);
+/** The older kind of sheet, with a row for each answer and a column "Group". DayDesk gave it out until 27 December 2026. */
+export function readList(cells: string[][], words: Words): { rows: SheetRow[] } | { problem: string } {
+  const rows = listRows(cells, words);
   if (!rows)
     return {
       problem:
-        'The columns weren\'t found. The first row needs heads such as "App or website" and "Group". Download a sheet has them.',
+        "This isn't the sheet from this page. Download it here, fill in the yellow part and upload the same file.",
     };
   if (!rows.length)
     return { problem: "Nothing found in this file. It needs an app or website and a group in each row." };
@@ -43,14 +50,17 @@ export function textOf(bytes: ArrayBuffer): string {
   }
 }
 
-async function xlsxCells(file: File) {
+async function xlsxTabs(file: File): Promise<Tab[]> {
   // Loaded only when someone imports.
-  const { readSheet } = await import("read-excel-file/universal-single-thread");
-  const sheet = await readSheet(file);
-  return sheet.map((row) =>
-    // Excel keeps a day as a moment, at midnight in London.
-    row.map((cell) => (cell === null ? "" : cell instanceof Date ? cell.toISOString().slice(0, 10) : String(cell))),
-  );
+  const { default: readAll } = await import("read-excel-file/universal-single-thread");
+  const tabs = await readAll(file);
+  return tabs.map(({ sheet, data }) => ({
+    name: sheet,
+    cells: data.map((row) =>
+      // Excel keeps a day as a moment, at midnight in London.
+      row.map((cell) => (cell === null ? "" : cell instanceof Date ? cell.toISOString().slice(0, 10) : String(cell))),
+    ),
+  }));
 }
 
 /** Cells of a CSV file. Excel writes semicolons in some countries, and a cell in quotes can hold anything. */
@@ -151,7 +161,8 @@ export function listRows(cells: string[][], words: Words): SheetRow[] | undefine
     return [
       {
         row: line + 1,
-        profile: cell("profile", 80),
+        // The database knows the list for everyone by this name.
+        profile: cell("profile", 80).replace(/^whole company$/i, "Company list"),
         covers: coversOf(cell("covers", 2000), words),
         kind,
         name: kind === "rest" ? "*" : cell("name", 300),

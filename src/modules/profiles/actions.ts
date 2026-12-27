@@ -12,15 +12,13 @@ import {
   profilesPage,
   recalculated,
   sinces,
-  verdictWords,
   type Decided,
-  type Entry,
   type EntryChange,
   type Problem,
-  type ProfilePage,
   type SheetRow,
   type Since,
   type Uploaded,
+  type UsedThere,
   type Verdict,
 } from "./list";
 
@@ -43,42 +41,50 @@ const refusals = {
   "invalid: changes": { problem: "5,000 changes is the most at a time." },
 };
 
-/** `counts_from` only comes from our own buttons, but anyone can send anything. */
+/** `since` only comes from our own buttons, but anyone can send anything. */
 const sinceOf = (asked: unknown): Since => sinces.find((since) => since === asked) ?? "today";
-type Saved = { id: string | null; saved: number; recounted: boolean };
 
-/** Saves a profile, or the company's list. Only what changed is sent. */
-export async function saveProfile(
-  which: string,
-  typed: { name?: string; scope?: ScopeItem[]; changes: EntryChange[] },
-  since: Since,
-): Promise<SaveResult> {
-  const saved = await change<Saved>(
+/** One list to save. `rule`: a new rule for what is unproductive there. */
+export type Job = {
+  which: string;
+  typed: { name?: string; scope?: ScopeItem[]; changes: EntryChange[] };
+  rule?: { name: string; minutes: number; actions: Record<string, unknown> };
+};
+type Made = { recounted: boolean; lists: { id: string | null; name: string | null; rule: string | null }[] };
+
+/** Saves any number of lists, all of them or none. Only what changed is sent. What is picked now goes off the profile that had it. */
+export async function saveLists(jobs: Job[], since: Since): Promise<SaveResult> {
+  const saved = await change<Made>(
     profilesPage,
-    "profile_put",
+    "profiles_set_up",
     {
-      which,
-      typed: {
-        ...(typed.name !== undefined && { name: typed.name }),
-        ...(typed.scope && { scope: itemsToSend(typed.scope) }),
-        changes: typed.changes,
-      },
+      jobs: jobs.map(({ which, typed, rule }) => ({
+        which,
+        moves: typed.scope !== undefined,
+        typed: {
+          ...(typed.name !== undefined && { name: typed.name }),
+          ...(typed.scope && { scope: itemsToSend(typed.scope) }),
+          changes: typed.changes,
+        },
+        ...(rule && { rule }),
+      })),
       since: sinceOf(since),
     },
     {
       ...refusals,
-      ...(typed.changes.length > 0 && {
+      ...(jobs.some(({ typed }) => typed.changes.length > 0) && {
         "invalid: name": {
-          problem:
-            "The profile needs a name of 2 to 60 letters, and each app or website at most 120. A name to look for needs 3 letters.",
+          problem: "The profile needs a name of 2 to 60 letters, and each app or website at most 120.",
         },
       }),
     },
   );
   if (!saved.ok) return saved;
+  const { recounted, lists } = saved.answer;
+  const [one] = lists;
   return {
     ok: true,
-    done: `Saved · ${since === "today" ? "counts from today on" : recalculated(saved.answer.recounted)}`,
+    done: `${lists.length === 1 ? `${listName(one!.name)} is saved` : `${lists.length} profiles are saved`} · ${since === "today" ? "it counts from today on" : recalculated(recounted)}`,
   };
 }
 
@@ -96,17 +102,7 @@ export async function removeProfile(profile: string, since: Since): Promise<Save
   return { ok: true, done: `Profile removed${since === "today" ? "" : ` · ${recalculated(gone.answer.recounted)}`}` };
 }
 
-/** Marks one app or website that was used and is on no list. */
-export async function markName(
-  which: string,
-  entry: Pick<Entry, "kind" | "name" | "verdict">,
-  since: Since,
-): Promise<SaveResult> {
-  const saved = await saveProfile(which, { changes: [entry] }, since);
-  return saved.ok ? { ...saved, done: `${entry.name} → ${verdictWords[entry.verdict]}` } : saved;
-}
-
-/** Takes in a whole sheet: any number of profiles at once. Rows that can't be read are named, and the rest is saved. */
+/** Takes in a sheet of the kind that DayDesk gave out until 27 December 2026: any number of profiles at once. Rows that can't be read are named, and the rest is saved. */
 export async function uploadSheet(
   rows: SheetRow[],
   since: Since,
@@ -178,26 +174,22 @@ export async function previewCovers(items: ScopeItem[]): Promise<ScopePreview | 
   }
 }
 
-/** What stands on another list, to copy it. */
-export async function readEntries(which: string): Promise<Entry[] | undefined> {
+/** What was used there, for whom someone has just ticked. */
+export async function usedThere(which: string, items: ScopeItem[]): Promise<UsedThere | undefined> {
   try {
-    const page = await run<ProfilePage | null>(await asPerson(), "profile_read", { which });
-    return page?.profile?.entries.map(({ kind, name, verdict }) => ({ kind, name, verdict }));
+    return await run<UsedThere>(await asPerson(), "profile_used", { which, items: itemsToSend(items) });
   } catch {
     return undefined;
   }
 }
 
-/** Which list decides about an app for someone or for a device, and why. */
-export async function whoDecides(
-  who: { person?: string; device?: string },
-  typed: string,
-): Promise<Decided | undefined> {
+export type Where = { person?: string; device?: string; area?: string; team?: string; everyone?: true };
+/** What an app or a website counts as somewhere, and which profile says so. */
+export async function whatCounts(where: Where, typed: string): Promise<Decided | undefined> {
   try {
     return await run<Decided>(await asPerson(), "profile_decides", {
-      person: who.person ?? null,
-      device: who.device ?? null,
-      typed,
+      ...{ person: where.person ?? null, device: where.device ?? null, typed },
+      ...{ area: where.area ?? null, team: where.team ?? null, everyone: where.everyone ?? false },
     });
   } catch {
     return undefined;

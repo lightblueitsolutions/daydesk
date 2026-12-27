@@ -251,6 +251,14 @@ export const attacks: Attack[] = [
   },
   { call: "profile_decides('{users}', null, 'Tally')" },
   { call: "profile_decides(null, '{devices}', 'Tally')" },
+  { call: "profile_decides(null, null, 'Tally', '{areas}')" },
+  { call: "profile_decides(null, null, 'Tally', null, '{teams}')" },
+  { call: "profile_used('{productivity_profiles}')" },
+  ...scopes.map((scope) => ({ call: `profile_used('new', '${scope}')` })),
+  { call: `profiles_set_up('[{"which": "{productivity_profiles}", "typed": {"name": "Another"}}]')` },
+  ...scopes.map((scope) => ({
+    call: `profiles_set_up('[{"which": "new", "moves": true, "typed": {"name": "Another", "scope": ${scope}}}]')`,
+  })),
   { call: `target_save('{"for": "person", "who": "{users}", "worked": "40"}')` },
   { call: `target_save('{"for": "team", "who": "{teams}", "worked": "40"}')` },
 

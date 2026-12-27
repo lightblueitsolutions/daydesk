@@ -1,12 +1,13 @@
-import type { Counts, Entry, EntryChange, EntryKind, Verdict } from "./list";
+import type { Category, Entry, EntryChange, EntryKind, Minutes, UsedRow, UsedThere, Verdict } from "./list";
+import { guessedKinds, guessFor } from "./suggestions";
 
 /** What is on a list while someone changes it. Nothing is saved before they press Save. */
 export type DraftEntry = Entry & {
   /** We only guess whether it is an app or a website, so the database decides. */
   isGuess?: true;
-  /** It came with the template that the new profile starts from. */
-  isStart?: true;
 };
+/** Without an answer it is only a name that someone typed. */
+export type Named = Pick<DraftEntry, "kind" | "name" | "isGuess">;
 
 /** The same as the database tells apart. */
 export const keyOf = ({ kind, name }: Pick<Entry, "kind" | "name">) => `${kind} ${name.trim().toLowerCase()}`;
@@ -15,19 +16,6 @@ const address = /^(https?:\/\/)?([\p{L}\d-]+\.)+\p{L}[\p{L}\d-]*(:\d+)?([/?#].*)
 /** An address is a website, unless it ends the way a program does. */
 export const guessKind = (name: string): "app" | "site" =>
   address.test(name.trim()) && !/\.(exe|root)$/i.test(name.trim()) ? "site" : "app";
-
-/** Why a name can't stand on a list, in words that end the sentence "X ...". Nothing: it can. */
-export function whyNot(kind: EntryKind | null, name: string, categories: string[]): string | undefined {
-  const typed = name.trim();
-  if (kind === "rest") return;
-  if (kind === "category")
-    return categories.some((one) => one.toLowerCase() === typed.toLowerCase())
-      ? undefined
-      : "is no kind of website here";
-  if (kind === "word" && typed.length < 3) return "is too short to look for. 3 letters is the least";
-  if (kind === "site" && !address.test(typed)) return "is no address of a website, such as youtube.com";
-  if (tidyName(kind ?? guessKind(typed), typed).length > 120) return "is too long. 120 letters is the most";
-}
 
 /** A website goes by its bare address. */
 export const tidyName = (kind: EntryKind, name: string) => {
@@ -40,41 +28,18 @@ export const tidyName = (kind: EntryKind, name: string) => {
         .replace(/[/?#:].*$/, "")
     : plain;
 };
+export const longestName = 120;
 
-export const draftOf = (kind: EntryKind | null, typed: string, verdict: Verdict): DraftEntry => {
-  const is = kind ?? guessKind(typed);
-  return { kind: is, name: tidyName(is, typed), verdict, ...(!kind && { isGuess: true as const }) };
+export const namedBy = (typed: string): Named => {
+  const kind = guessKind(typed);
+  return { kind, name: tidyName(kind, typed), isGuess: true };
 };
 
-/** With another group. From then on it is the person's own choice, whatever template it came with. */
-export const regroup = ({ isStart, ...entry }: DraftEntry, verdict: Verdict): DraftEntry => ({
-  ...entry,
-  ...(isStart && entry.verdict === verdict && { isStart }),
-  verdict,
-});
-
-/** Puts entries on the draft. What is there already gets the new group, or stays as it is with `onlyNew`. */
-export function putOn(draft: DraftEntry[], added: DraftEntry[], onlyNew = false): DraftEntry[] {
-  const all = new Map(draft.map((entry) => [keyOf(entry), entry]));
-  const fresh = new Map<string, DraftEntry>();
-  for (const entry of added) {
-    const key = keyOf(entry);
-    if (!all.has(key)) fresh.set(key, entry);
-    else if (!onlyNew) all.set(key, regroup(all.get(key)!, entry.verdict));
-  }
-  // The newest stand first, where the person looks.
-  return [...fresh.values(), ...all.values()];
-}
-
-/** The draft with another template under it. What the person put there themselves stays. */
-export const startFrom = (draft: DraftEntry[], template: Entry[]) => {
-  const own = draft.filter(({ isStart }) => !isStart);
-  const has = new Set(own.map(keyOf));
-  return [
-    ...own,
-    ...template.filter((entry) => !has.has(keyOf(entry))).map((entry): DraftEntry => ({ ...entry, isStart: true })),
-  ];
-};
+/** With this answer about one name in place of the one before. Without a verdict it goes. */
+export const withAnswer = (entries: DraftEntry[], about: Named, verdict: Verdict | null): DraftEntry[] => [
+  ...entries.filter((entry) => keyOf(entry) !== keyOf(about)),
+  ...(verdict ? [{ ...about, verdict }] : []),
+];
 
 /** Only what differs from what is saved, so that nobody undoes what someone else did meanwhile. */
 export function changesOf(saved: Entry[], draft: DraftEntry[]): EntryChange[] {
@@ -88,13 +53,113 @@ export function changesOf(saved: Entry[], draft: DraftEntry[]): EntryChange[] {
   ];
 }
 
-export function countsOf(draft: Entry[]): Counts {
-  const counts: Counts = { productive: 0, neutral: 0, unproductive: 0 };
-  for (const { kind, verdict } of draft) if (kind !== "rest") counts[verdict]++;
-  return counts;
-}
 export const restOf = (draft: Entry[]) => draft.find(({ kind }) => kind === "rest")?.verdict ?? null;
-export const withRest = (draft: DraftEntry[], verdict: Verdict | null): DraftEntry[] => {
-  const named = draft.filter(({ kind }) => kind !== "rest");
-  return verdict ? [...named, { kind: "rest", name: "*", verdict }] : named;
+export const rest: Named = { kind: "rest", name: "*" };
+
+const plainApp = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/\.(exe|root)$/, "");
+/** "m.youtube.com", "youtube.com", "com". */
+const partsOf = (site: string) => {
+  const parts = site.toLowerCase().split(".");
+  return parts.map((_, from) => parts.slice(from).join("."));
 };
+export const categoryOf = (site: string, categories: Category[]) => {
+  const parts = partsOf(site);
+  return categories.find(({ sites }) => parts.some((part) => sites.includes(part)))?.name;
+};
+
+/** The entry that decides about something that was used, in the order of the database (app.said): its own name, then the kind of
+ * website it is, then a part of its name. What is said about everything else isn't among them. */
+export function entryFor(
+  row: Pick<UsedRow, "kind" | "name" | "also">,
+  entries: DraftEntry[],
+  categories: Category[],
+): DraftEntry | undefined {
+  const of = (kind: EntryKind) => entries.filter((entry) => entry.kind === kind);
+  const longest = (some: DraftEntry[]) => some.toSorted((a, b) => b.name.length - a.name.length)[0];
+  const name = row.name.toLowerCase();
+  const words = () => longest(of("word").filter((entry) => name.includes(entry.name.toLowerCase())));
+  if (row.kind === "app") {
+    const called = [plainApp(name), ...row.also];
+    const apps = of("app");
+    return (
+      apps.find((entry) => entry.name.toLowerCase() === name) ??
+      apps.find((entry) => called.includes(plainApp(entry.name))) ??
+      words()
+    );
+  }
+  const parts = partsOf(name);
+  const category = categoryOf(name, categories)?.toLowerCase();
+  return (
+    longest(of("site").filter((entry) => parts.includes(entry.name.toLowerCase()))) ??
+    of("category").find((entry) => entry.name.toLowerCase() === category) ??
+    words()
+  );
+}
+
+/** What DayDesk would answer where nobody has: about whole kinds of website, and about what was used and it knows. Never where a wider
+ * profile has an answer, because that one counts already. */
+export function suggestionsFor(
+  used: UsedThere,
+  { entries, refused, categories }: { entries: DraftEntry[]; refused: ReadonlySet<string>; categories: Category[] },
+): Entry[] {
+  const has = new Set(entries.map(keyOf));
+  const isFree = (entry: Entry) => !has.has(keyOf(entry)) && !refused.has(keyOf(entry));
+  const kinds = categories
+    .filter(({ name }) => !used.kinds.some((kind) => kind.name === name))
+    .flatMap(({ name }): Entry[] => {
+      const verdict = guessedKinds[name];
+      return verdict ? [{ kind: "category", name, verdict }] : [];
+    })
+    .filter(isFree);
+  const known = [...entries, ...kinds];
+  const isAll = restOf(entries) !== null;
+  const names = used.rows.flatMap((row): Entry[] => {
+    if (entryFor(row, known, categories)) return [];
+    if (!isAll && row.parts.some(({ closer, wider }) => !closer && wider)) return [];
+    const { verdict } = guessFor(row);
+    return verdict ? [{ kind: row.kind, name: row.name, verdict }] : [];
+  });
+  return [...kinds, ...names.filter(isFree)];
+}
+
+export type Judged = {
+  /** What it counts as there, or for most of its time when that differs. Nothing: nobody has decided about some of it. */
+  verdict: Verdict | null;
+  because: "entry" | "rest" | "wider" | "closer" | null;
+  entry?: DraftEntry;
+  /** The other profile that decides. Nothing for one that the reader doesn't see. */
+  by?: string;
+  by_company?: true;
+};
+export function judge(row: UsedRow, entries: DraftEntry[], categories: Category[]): Judged {
+  const entry = entryFor(row, entries, categories);
+  if (entry) return { verdict: entry.verdict, because: "entry", entry };
+  const all = restOf(entries);
+  if (all) return { verdict: all, because: "rest" };
+  if (row.parts.some(({ closer, wider }) => !closer && !wider)) return { verdict: null, because: null };
+  const most = row.parts.find(({ closer }) => !closer);
+  if (most) return { verdict: most.wider!, because: "wider", by: most.wider_by, by_company: most.by_company };
+  return { verdict: row.parts[0]!.closer!, because: "closer", by: row.parts[0]!.closer_by };
+}
+
+/** How the last 30 days would look with these answers. */
+export function minutesOf(rows: UsedRow[], entries: DraftEntry[], categories: Category[]): Minutes {
+  const sums: Minutes = { productive: 0, neutral: 0, unproductive: 0, open: 0 };
+  const all = restOf(entries);
+  for (const row of rows) {
+    const own = entryFor(row, entries, categories)?.verdict ?? all;
+    for (const { minutes, closer, wider } of row.parts) sums[closer ?? own ?? wider ?? "open"] += minutes;
+  }
+  return sums;
+}
+
+/** Kinds of website stand in a sentence as "social media". */
+const inSentence = ({ kind, name }: Entry) =>
+  kind === "category" ? name.toLowerCase() : kind === "word" ? `names with "${name}"` : name;
+/** What gets an answer, in words. What someone did not use yet is in it too. */
+export const saidAs = (entries: Entry[], verdict: Verdict) =>
+  entries.filter((entry) => entry.verdict === verdict && entry.kind !== "rest").map(inSentence);

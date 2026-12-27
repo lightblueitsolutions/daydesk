@@ -818,7 +818,7 @@ All 98 version 1 stories. "Screen" is the page name in the prototype source. The
 | D6 | Screenshot or record from live view | `mon-live` | screenshots, recordings | capture_now, record_start |
 | D8 | Employee My Day | `me-day` | daily_summaries | Read only |
 | D10 | Working now board | `mon-now` | Devices, daily_summaries | Read only |
-| D11 | Productivity profiles | `mon-profiles`, `profile` | productivity_groups, productivity_items, productivity_profiles, scope_sets, scope_items, daily_summaries | profiles_page, profile_read, profile_put, profile_end, profiles_upload, profiles_unlisted, profile_preview, profile_decides |
+| D11 | Productivity profiles | `mon-profiles`, `profile`, `profile-sheet` | productivity_groups, productivity_items, productivity_profiles, scope_sets, scope_items, daily_summaries | profiles_page, profile_read, profile_used, profile_preview, profile_decides, profiles_set_up, profile_end, profiles_upload |
 | D12 | Targets | `mon-targets` | targets | target_save |
 | D21 | Managers monitored too | `mon-people` | teams, users | Read only |
 | D22 | Not monitored people hidden | `set-users` | users | user_update |
