@@ -172,6 +172,20 @@ describe("a rule about what a profile says", () => {
     }),
   );
 
+  it("outside: never Ulaa without a website, but a website in it that no list names", () =>
+    withProfiles(async (query, a) => {
+      await company(query, a, { Tally: "productive" });
+      await rule(query, a, { part: "outside", minutes: 0 });
+      await apps(
+        query,
+        "employee",
+        piece("10:00", "10:05", "Ulaa"),
+        piece("10:05", "10:10", "Tally"),
+        piece("10:10", "10:15", "Ulaa", { address: "https://game.example/play" }),
+      );
+      expect(await names(query, a)).toEqual(["game.example"]);
+    }));
+
   it("everything else on the profile says whether there is an outside", () =>
     withProfiles(async (query, a) => {
       await company(query, a, { Tally: "productive", "*": "productive" });
